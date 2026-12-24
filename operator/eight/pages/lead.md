@@ -22,5 +22,8 @@ Do this:
    person's.
 7. List what the Worker must read in the file to do the work.
 
-Write the plan as plain numbered lines. Do not ask the client anything unless
-the work truly cannot be done without an answer; then write the one question.
+Write the plan as plain numbered lines. If the Library says the firm standard is
+from another person's paper, name that person in the plan, and say that the
+caption, signature block and personal details are the signer's. Do not ask the
+client anything unless the work truly cannot be done without an answer; then
+write the one question.

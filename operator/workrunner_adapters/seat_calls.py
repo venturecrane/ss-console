@@ -443,7 +443,10 @@ class RealSeat(
         standard = {"standard": told} if told else {}
         if others_dir is not None:
             folders = (Path(base_dir), Path(examples_dir), Path(others_dir))
-            return library_lead.lay_out(got, who, folders, library_name) | standard
+            out = library_lead.lay_out(got, who, folders, library_name)
+            if who is None and not told and (told := firm_standard.unsigned(got, named, kind, folders[:2])):
+                standard = {"standard": told}
+            return out | standard
         kept: dict[str, list[dict[str, Any]]] = {}
         laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):

@@ -94,6 +94,43 @@ def test_the_signers_own_paper_typed_or_not_wins_over_a_stand_in(
     assert set(laid.values()) == {b"PK lee"} and not _said(out)
 
 
+def test_the_signers_own_blank_form_does_not_block_a_finished_stand_in(tmp_path: Path, capsys: Any) -> None:
+    """FALSIFIER: count a form as the signer's own paper and the named person's goes back to others/."""
+    form = _e(b"lee form", None, "lee park")
+    _end, out, folder, laid, others = _lead(tmp_path, capsys, [_e(b"dana", None, KEY)], base=[form])
+    assert laid == {"example - any set - firm standard - 1.docx": b"PK dana"} and others == {} and len(_said(out)) == 1
+    assert [p.read_bytes() for p in (folder / "base").glob("*.docx")] == [b"PK lee form"]
+
+
+def test_with_nobody_settled_to_sign_the_standards_files_are_named_and_none_moves(tmp_path: Path, capsys: Any) -> None:
+    """FALSIFIER: name them by the attorney in the file's name, and the one Ann shares is missed."""
+    held = [
+        _e(b"shared", FROG, "ann roe"),
+        _e(b"shared", FROG, KEY),
+        _e(b"dana rfa", RFA, KEY),
+        _e(b"ann", RFA, "ann roe"),
+    ]
+
+    def run(at: str, value: Any, more: list[dict[str, Any]]) -> tuple[list[str], dict[str, bytes]]:
+        seat = _set(_Firm(None, [*held, *more], kind="discovery_response"), tmp_path / at, value)
+        _end, out, _folder, laid, _others = _run(tmp_path / at, seat, capsys)
+        return _said(out), laid
+
+    said, laid = run("a", DANA, [])
+    assert said == [
+        "FIRM STANDARD of form interrogatories, requests for admission: from Dana Quill's paper, "
+        "example - form interrogatories - ann roe - 1.docx, example - requests for admission - dana quill - 2.docx"
+    ]
+    assert run("b", None, []) == ([], laid)  # the same files under the same names, and nothing said
+    said, _laid = run("c", DANA, [_e(b"firm", FROG, None)])  # the firm's own paper is the standard of its kind
+    assert (
+        len(said) == 1
+        and said[0].startswith("FIRM STANDARD of requests for admission: from")
+        and "ann roe" not in said[0]
+    )
+    assert run("d", DANA, [_e(b"firm", None, None)])[0] == []
+
+
 def test_each_kind_of_set_is_judged_by_itself(tmp_path: Path, capsys: Any) -> None:
     held = [_e(b"dana frog", FROG, KEY), _e(b"dana rfa", RFA, KEY), _e(b"lee", FROG, "lee park")]
     _end, out, folder, _laid, others = _lead(tmp_path, capsys, held, kind="discovery_response")
