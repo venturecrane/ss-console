@@ -15,15 +15,13 @@ from eight.tests.plumbing import fake_seat
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {
-    **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND, "accept": COMMAND, "record": TEXT},
-    **{"record_for": WHICH, "share_of_limit": SHARE, "work_waits": YES_NO},
+    **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND},
+    **{"share_of_limit": SHARE, "work_waits": YES_NO},
     **{"limit_usd": USD, "limit_for": WHICH, "limit_not_for": WHICH},
 }
 ALWAYS = {"name", "describe", "start", "share_of_limit", "work_waits"}
 #: A key -> what means nothing, or stops a request, without it.
 NEEDS = {
-    "record": {"record_for", "accept"},
-    "record_for": {"record"},
     "limit_usd": {"limit_for"},
     "limit_for": {"limit_usd"},
     "limit_not_for": {"limit_for"},
@@ -83,16 +81,14 @@ def wrong(eight: Any) -> list[str]:
     out += _value(USD, eight["limit_usd"]) if "limit_usd" in eight else []
     runs = [e for e in eight.get("ready_made", []) if isinstance(e, dict)]
     out += ["a run that is no entry"] if len(runs) < len(eight.get("ready_made", [])) else []
-    for one in ("name", "record"):
-        given = [e[one] for e in runs if one in e]
-        out += [f"two runs have the same {one}"] if len({str(g) for g in given}) < len(given) else []
+    names = [str(e.get("name")) for e in runs]
+    out += ["two runs have the same name"] if len(set(names)) < len(names) else []
     for e in runs:
         at = e.get("name", "a run")
         out += [f"{at}: {k} is missing" for k in sorted(ALWAYS - set(e))]
         out += [f"{at}: {k} without {n}" for k in NEEDS if k in e for n in sorted(NEEDS[k] - set(e))]
         out += [f"{at}: {k}: {w}" for k, v in e.items() for w in (_value(KEYS[k], v) if k in KEYS else ["not a key"])]
         out += [] if re.fullmatch(r"[a-z][a-z0-9_]*", str(at)) else [f"{at}: the name is not a plain one"]
-        out += [] if e.get("record") in (None, fake_seat._block_name()) else [f"{at}: the seat knows no such record"]
     return out
 
 
@@ -107,8 +103,7 @@ def test_every_firms_settings_are_whole_and_right() -> None:
 def good() -> dict[str, Any]:
     run = {
         **{"name": "sorter", "describe": "Sorts.", "start": ["{python}", "-m", "eight.tool", "{row}", "{words}"]},
-        **{"accept": ["{python}", "-c", "1"], "record": fake_seat._block_name()},
-        **{"record_for": {"envelope.lane": [min(LANES)]}, "share_of_limit": 0.5, "work_waits": True},
+        **{"status": ["{python}", "-c", "1"], "share_of_limit": 0.5, "work_waits": True},
         **{"limit_usd": 300, "limit_for": {"document_class": ["any"]}, "limit_not_for": {"reason": ["any"]}},
     }
     return {"limit_usd": 200, "ready_made": [run]}
@@ -118,7 +113,7 @@ def test_a_right_one_is_right() -> None:
     assert wrong(good()) == [] and wrong({}) == []
 
 
-@pytest.mark.parametrize("key", sorted(ALWAYS | {"record_for", "accept", "record", "limit_usd", "limit_for"}))
+@pytest.mark.parametrize("key", sorted(ALWAYS | {"limit_usd", "limit_for"}))
 def test_a_half_written_entry_is_found(key: str) -> None:
     bad = good()
     del bad["ready_made"][0][key]
@@ -128,11 +123,10 @@ def test_a_half_written_entry_is_found(key: str) -> None:
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("record_for", {}),
-        ("record_for", {"lane": [min(LANES)]}),  # the envelope's, not the row's own
-        ("record_for", {"envelope.lane": min(LANES)}),
-        ("record_for", {"envelope.lane": ["no-such-lane"]}),
-        ("record", "another"),
+        ("limit_for", {}),
+        ("limit_for", {"lane": [min(LANES)]}),  # the envelope's, not the row's own
+        ("limit_for", {"envelope.lane": min(LANES)}),
+        ("limit_for", {"envelope.lane": ["no-such-lane"]}),
         ("limit_for", {"document_clas": ["any"]}),
         ("limit_usd", "300"),
         ("limit_usd", 0),
@@ -140,9 +134,10 @@ def test_a_half_written_entry_is_found(key: str) -> None:
         ("work_waits", "yes"),
         ("start", "one line"),
         ("start", ["{python}", "-m", "eight.no_such_program"]),
-        ("accept", ["{pyhton}"]),
+        ("status", ["{pyhton}"]),
         ("name", "Two words"),
-        ("recrod_for", {"envelope.lane": [min(LANES)]}),
+        ("limit_fro", {"envelope.lane": [min(LANES)]}),
+        ("accept", ["{python}", "-c", "1"]),  # nothing here judges the work: the finish does
     ],
 )
 def test_a_wrong_entry_is_found(key: str, value: Any) -> None:

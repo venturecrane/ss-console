@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import cost, reply, take
+from eight.plumbing import cost, take
 from eight.tests.plumbing.fake_seat import ROW, FakeSeat, killed_everywhere
 
 OTHER = "01HZZZZZZZZZZZZZZZZZZZZZZ2"
@@ -88,10 +88,9 @@ def test_nor_is_one_a_lead_or_an_older_coordinator_holds(home: Path) -> None:
     assert take.take(FakeSeat(), home, {}) == "to_monitor"
 
 
-@pytest.mark.parametrize("name", [reply.DONE, "delivered.json"])
-def test_an_answered_request_is_not_taken(home: Path, name: str) -> None:
-    (home / name).parent.mkdir(parents=True)
-    (home / name).write_text("{}")
+def test_an_answered_request_is_not_taken(home: Path) -> None:
+    home.mkdir(parents=True)
+    (home / "delivered.json").write_text("{}")
     seat = FakeSeat()
     assert take.take(seat, home, {}) == "already_delivered" and not seat.calls
 

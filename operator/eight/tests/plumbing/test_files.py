@@ -81,7 +81,7 @@ def test_a_matter_is_set_once_and_a_refusal_is_said_plainly(seat: FakeSeat, home
     assert set_matter(seat, home, "2002", ELSEWHERE)[0] and seat.rows[ROW]["matter_id"] == ELSEWHERE
     asked = len(seat.writes())
     assert set_matter(seat, home, "2002", ELSEWHERE)[0] and len(seat.writes()) == asked
-    ops.handover_stage(seat, owed_id=ROW)
+    seat.call("handover_stage", owed_id=ROW)
     ok, words = set_matter(seat, home, "1001", MATTER)
     assert not ok and "can no longer be changed. Nothing was changed." in words
 
@@ -231,7 +231,7 @@ def test_a_record_of_the_first_copy_that_is_broken_is_never_none(held: str, home
 def test_a_name_no_disk_takes_is_made_one_it_does(home: Path) -> None:
     files.whole(home / LISTING, json.dumps([{"id": "f-1", "name": "a/b" + "n" * 300, "ext": ".pdf"}]))
     shown = files._shown(home, "f-1")
-    assert shown.startswith("f-1 a_bnn") and shown.endswith("n.pdf") and len(shown.encode()) == 200
+    assert shown.startswith("f-1 bnn") and shown.endswith("n.pdf") and len(shown.encode()) == 200
     assert files._shown(home, "f-2") == "f-2 f-2"
 
 

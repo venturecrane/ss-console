@@ -1619,3 +1619,93 @@ def test_runs_cut_off_by_their_budget_are_never_counted_unchanged(tmp_path: Path
         for _ in range(4):
             _tick(env)
         assert len(_lines(tmp_path / how / "agents")) == 4 and not _person(env), how
+
+
+def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:
+    """On the standalone route (operator/eight/settings.json). FALSIFIER: drop the deny of eight.standalone, or of the
+    adapters, and an agent can save and reply by itself beside the one finish."""
+    from fnmatch import fnmatchcase
+
+    lead = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())
+    got = json.loads((BIN.parents[1] / "eight" / "settings.json").read_text())
+    assert [got[k] for k in ("disableAllHooks", "claudeMdExcludes")] == [
+        lead[k] for k in ("disableAllHooks", "claudeMdExcludes")
+    ]
+    deny = [r[5:-1] for r in got["permissions"]["deny"] if r.startswith("Bash(")]
+    allow = [r[5:-1] for r in got["permissions"]["allow"] if r.startswith("Bash(")]
+    assert len(allow) == 2 and all(a.endswith("python -m eight.tool *") for a in allow)
+    py = "cd /home/ops/dev/ss-console/operator && runners/jobs/.venv/bin/python"
+    for verb in ("thread", "library", "ready"):
+        assert not any(fnmatchcase(f"{py} -m eight.tool {verb} {ROW}", d) for d in deny)
+    for words in (
+        *(f"-m eight.{m} {ROW}" for m in ("standalone", "coordinator", "supervisor", "finish", "plumbing.take")),
+        f"-m workrunner_adapters.row_tools thread {ROW}",
+        "-c 'from eight import standalone'",
+        "-c 'from eight.plumbing import seat'",
+        "-m jobs.seat",
+        "eight/standalone.py",
+    ):
+        assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words
+    assert any(fnmatchcase("fly ssh console -a hermes-x", d) for d in deny)
+
+
+REAL_FLOCK = f"""#!{sys.executable}
+import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[2]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(1)
+"""
+
+
+def _switched(t: Path, value: object, taken: bool = False, held: bool = False, **others: object) -> tuple[bool, ...]:
+    """One tick with this seat's monitor.eight at ``value`` (None: absent) and other firms' at ``others``: whether the
+    eight components' Supervisor ran, a lead started, and the checkout was refreshed. ``taken``: the request is one
+    the standalone route took; ``held``: its ready-made run is still going."""
+    t.mkdir()
+    env = _env(t)
+    _exe(t / "bin" / "flock", REAL_FLOCK)
+    firms = {"hermes-x": value} | {f"hermes-{k}": v for k, v in others.items()}
+    base = {"lead": True, "model": "model-x"}
+    ws = {
+        app: {"seat_app": app, "monitor": base | ({} if v is None else {"eight": v})}
+        for app, v in reversed(firms.items())  # another firm's stands first
+    }
+    (t / "repo" / "operator" / "ops-machine" / "workspaces.json").write_text(json.dumps({"workspaces": ws}))
+    _request(env)
+    home = Path(env["HOME"])
+    if taken:
+        mark = home / "state" / "monitor" / "eight" / ROW / "route"
+        mark.parent.mkdir(parents=True)
+        mark.write_text("standalone\n")
+    ready = home / "workrunner" / ROW / "ready" / "lock"
+    ready.parent.mkdir()
+    with ready.open("w") as lock:
+        if held:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        _tick(env)
+    ran = any(line.startswith("eight.supervisor --model model-x") for line in _lines(t / "py"))
+    return ran, bool(_lines(t / "agents")), bool(_lines(t / "refreshed"))
+
+
+def test_the_supervisor_runs_only_where_this_seats_own_switch_names_a_route_of_the_eight(tmp_path: Path) -> None:
+    """FALSIFIER: read any word as on, or any firm's switch as this one's."""
+    supervisor, lead = (True, False, True), (False, True, True)
+    for n, value in enumerate((True, "standalone")):
+        assert _switched(tmp_path / f"on{n}", value) == supervisor, value
+    for n, value in enumerate((None, False, "Standalone")):
+        assert _switched(tmp_path / f"off{n}", value) == lead, value
+    assert _switched(tmp_path / "other", None, y="standalone") == lead
+
+
+def test_a_request_ends_on_the_route_it_was_taken_on_and_no_lead_starts_on_it(tmp_path: Path) -> None:
+    """FALSIFIER: go by the switch alone: a lead starts on a request the standalone route may have saved already, and
+    saves and replies again."""
+    for n, value in enumerate((None, False, True)):
+        assert _switched(tmp_path / f"taken{n}", value, taken=True) == (True, False, True), value
+
+
+def test_nothing_is_refreshed_and_no_lead_starts_while_a_ready_made_run_goes_on(tmp_path: Path) -> None:
+    """FALSIFIER: look at the requests' own locks alone, and the checkout changes beneath the run."""
+    assert _switched(tmp_path / "on", "standalone", taken=True, held=True) == (True, False, False)
+    assert _switched(tmp_path / "off", None, held=True) == (False, False, False)

@@ -1,4 +1,4 @@
-"""Programs the settings declare: started one at a time, paid for, and asked about the finished work. Real processes."""
+"""Programs the settings declare: started one at a time and paid for. Real processes."""
 
 from __future__ import annotations
 
@@ -12,9 +12,8 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import CASE_FILES, Row, cost, ready_made, save, since
+from eight.plumbing import cost, ready_made
 
-ROW = Row("row", "<r@example.test>", "conv", "", "m", "1001", {"id": "row", "envelope": {"lane": "x"}})
 #: Reports its pid, then waits for the file "go"; settles what it was told to and ends as told.
 PROGRAM = """
 import json, os, pathlib, sys, time
@@ -180,73 +179,3 @@ def test_its_own_status_command_is_asked_only_when_nothing_runs(home: Path, tmp_
     finish(home)
     assert "It says: it stands well" in ask(home, settings, "sorter", "status")[1]
     assert (home / "asked").read_text() == "x"
-
-
-# -- the finished work -------------------------------------------------------------------------------------------------
-
-
-def judge(home: Path, tmp: Path, code: str, *names: str, **more: Any) -> list[ready_made.Finding]:
-    entries = [entry(name=n, accept=["{python}", "-c", code], **more) for n in names or ("sorter",)]
-    made = [{"path": "/w/One.docx", "file_id": "f-1"}, {"path": "/w/tmp.docx", "name": "Two.docx"}]
-    return ready_made.accept(home, ROW, {"form": "new_document"}, made, firm(tmp, entry(name="silent"), *entries))
-
-
-def test_accept_is_given_the_work_and_its_answer_goes_in_the_record(home: Path, tmp_path: Path) -> None:
-    (home / CASE_FILES).mkdir(parents=True)
-    kept = home / CASE_FILES / "f-1 As the client has it.docx"
-    kept.write_bytes(b"x")
-    assert ready_made.for_the_record(home) is None
-    echo = "import sys; print(sys.stdin.read())"
-    assert judge(home, tmp_path, echo, record="block") == []
-    got = ready_made.for_the_record(home)
-    assert got and got["block"]["row"] == ROW.raw and got["block"]["result"] == {"form": "new_document"}
-    assert got["block"]["files"] == [
-        {"path": "/w/One.docx", "name": "As the client has it.docx", "file_id": "f-1", "base": str(kept)},
-        {"path": "/w/tmp.docx", "name": "Two.docx", "file_id": "", "base": ""},
-    ]
-    assert judge(home, tmp_path, "pass", record="block") == [] and ready_made.for_the_record(home) == {}
-
-
-def test_any_finding_refuses_the_work_in_the_commands_own_words(home: Path, tmp_path: Path) -> None:
-    assert judge(home, tmp_path, "pass") == []
-    found = judge(home, tmp_path, "print('One is short.'); print('Two is wrong.'); raise SystemExit(1)", "a", "b")
-    assert [(f.name, f.line, f.fixable) for f in found][:2] == [
-        ("a", "One is short.", True),
-        ("a", "Two is wrong.", True),
-    ] and len(found) == 4
-    assert ready_made.for_the_record(home) is None  # what was accepted before says nothing of this work
-    assert not judge(home, tmp_path, "print('Nobody can.'); raise SystemExit(3)")[0].fixable
-
-
-@pytest.mark.parametrize("code", ["raise ValueError", "raise SystemExit(2)", "print('x'); raise SystemExit(7)", "print('no json')"])  # fmt: skip
-def test_a_command_that_broke_has_not_accepted_anything(home: Path, tmp_path: Path, code: str) -> None:
-    with pytest.raises((ready_made.Unanswered, ValueError)):  # its answer was no JSON
-        judge(home, tmp_path, code, record="block")
-    assert ready_made.for_the_record(home) is None
-    assert "ValueError" not in code or "ValueError" in (home / ready_made.BROKE).read_text()
-
-
-def test_one_that_never_answers_or_is_not_there_has_not_either(
-    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(ready_made, "ASK_S", 0.2)
-    with pytest.raises(ready_made.Unanswered):
-        judge(home, tmp_path, "import time; time.sleep(5)")
-    with pytest.raises(ready_made.Unanswered):
-        ready_made.accept(home, ROW, {}, [], firm(tmp_path, entry(accept=["/not/there"])))
-
-
-def test_once_a_save_began_the_work_is_not_judged_again_and_its_record_stays(
-    tmp_path: Path, home: Path, monkeypatch
-) -> None:
-    """A second judgement could refuse what the client already has, and would take away what the seat needs."""
-    save.keep(home / ready_made.PASSED, {"block": {"a": 1}})
-    monkeypatch.setattr(save, "began", lambda _home: True)
-    settings = firm(tmp_path, entry(accept=["/bin/sh", "-c", "echo no; exit 3"], record="block"))
-    assert ready_made.accept(home, ROW, {}, [], settings) == []
-    assert ready_made.for_the_record(home) == {"block": {"a": 1}}
-
-
-def test_a_run_never_has_the_name_of_the_leads_step(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv(since.STEP, "lead")
-    assert since.STEP not in ready_made._env(firm(tmp_path))

@@ -12,18 +12,18 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from jobs import case_turn
+from workrunner_adapters.row_tools import SEAT_TOKEN
 
-from eight.plumbing import CUT_OFF, NOTHING_SENT, OPS, SENDS, UNREACHABLE, ops
+from eight.plumbing import OPS, ops
 from eight.plumbing import reads
 from eight.plumbing import seat as real
-from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
+from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
 
-GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {"owed_id": ROW}, "write": {"id": "w"}}
+GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1]}
 
 
 class Says:
@@ -47,8 +47,7 @@ def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -
     assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
     assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
-    default = {"about": "wording"} if op == "handover_prefer" else {}  # the one default with a word of its own
-    assert seat.asked == [(op, needed(op) | default)]  # any other optional one left alone is not sent
+    assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
 
 
 @pytest.mark.parametrize("op", sorted(ops.SHAPES))
@@ -59,46 +58,28 @@ def test_a_good_answer_with_a_part_missing_or_wrong_is_no_answer(op: str) -> Non
         for bad in ({k: v for k, v in whole.items() if k != key}, {**whole, key: None}):
             got = getattr(ops, op)(Says(bad), **needed(op))
             assert got == {"ok": False, "error": "no_payload", "malformed": [key]}
-            assert ops.lost(got)  # so a write is looked for, never sent again
 
 
 @pytest.mark.parametrize("answer", [None, [], {}, {"ok": 1}, {"ok": False}, {"ok": False, "error": ""}])
 def test_what_is_no_answer_at_all_is_said_as_none(answer: Any) -> None:
-    got = ops.end_upload(Says(answer), write={}, error=None)
+    got = ops.handover_matter(Says(answer), owed_id=ROW, number="1001", id=MATTER)
     assert (got["ok"], got["error"]) == (False, "no_payload")
 
 
-def test_a_reclaim_must_say_when() -> None:
-    assert ops.handover_answered(Says({"ok": True, "claimed_at": "t"}), owed_id=ROW, reclaim=True)["ok"]
-    assert not ops.handover_answered(Says({"ok": True, "answered": False}), owed_id=ROW, reclaim=True)["ok"]
-
-
-def test_lost_is_only_what_may_have_happened() -> None:
-    def lost(code: str) -> bool:
-        return ops.lost({"ok": False, "error": code})
-
-    assert all(lost(c) and lost(f"{c}:why") for c in UNREACHABLE) and all(map(lost, CUT_OFF))
-    assert not any(map(lost, NOTHING_SENT | {"version_refused", "no_folder"})) and not ops.lost({"ok": True})
-
-
 def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
-    seat, path = FakeSeat(), tmp_path / "a.docx"
-    path.write_bytes(b"invented")
+    seat = FakeSeat()
     fid = seat.add_file("b.docx", b"other")
     asked: dict[str, dict[str, Any]] = {
         "handover_row": {"owed_id": ROW},
         "handover_mail": {"owed_id": ROW},
         "matter_listing": {"matter_id": MATTER},
-        "matter_folders": {"matter_id": MATTER},
-        "file_meta": {"matter_id": MATTER, "file_id": fid},
-        "read_sha": {"matter_id": MATTER, "file_id": fid},
+        "pull_files": {"matter_id": MATTER, "files": {fid: "b.docx"}, "dest": str(tmp_path)},
+        "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
-        "make_folder": {"matter_id": MATTER, "name": "New"},
-        "send_file": {"matter_id": MATTER, "folder_id": FOLDER, "folder_name": "", "name": "a.docx", "path": str(path)},
     }
     assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
-    assert "send_file" in SENDS and len(seat.calls) == len(asked)
+    assert len(seat.calls) == len(asked)
 
 
 # -- the real seat's reads ---------------------------------------------------------------------------------------------
@@ -192,31 +173,12 @@ def test_smds_notes_are_taken_only_when_they_are_roots_own(
     }
 
 
-def test_who_is_an_attorney_is_the_rosters_word_and_never_a_guess(
+def test_pages_kept_on_the_seat(
     here: list[list[str]], seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from jobs.attorneys import roster
-
-    waits, root = set(), real.RealSeat.root
-    monkeypatch.setattr(real.RealSeat, "root", lambda *a, **k: (waits.add(k.get("wait")), root(*a, **k))[1])
-    fake = FakeSeat()
-    monkeypatch.setattr(roster, "DEFAULT_DIR", str(tmp_path))
-    held = tmp_path / roster.FILE_NAME
-    for text in (None, " ", "{half", next(iter(fake.firm_files.values()))):
-        if text is not None:
-            held.write_text(text)
-        fake.firm_files = {"attorneys/attorneys.json": text or ""}
-        for email in ("avery.quill@example.test", "nobody@example.test", ""):
-            assert ops.attorney_of(seat, email=email) == ops.attorney_of(fake, email=email)
-    held.write_bytes(b"\xff{}")
-    assert ops.attorney_of(seat, email="")["error"] == "roster_unusable"
-    assert not here and waits == {reads.SHORT_S}  # no program of ours ran there, and nothing waited long on it
-
-
-def test_pages_kept_on_the_seat(here: list[list[str]], seat: real.RealSeat, tmp_path: Path) -> None:
     from jobs.matter.store import PageStore
 
-    seat.layout["JOBS_TEXTCACHE"] = str(tmp_path)
+    monkeypatch.setattr(reads.seat_layout, "JOBS_TEXTCACHE", str(tmp_path))
     assert PageStore(tmp_path, lane="a").put(sha(b"a"), 1, "0a1b2c3d4e5f", "Invented.", MATTER, stop_reason="end_turn")
     assert ops.page_readings(seat, sha256=sha(b"a"), pages=[1, 2])["pages"] == {"1": "Invented.", "2": None}
 
@@ -267,25 +229,12 @@ class Ssh:
         return dest.write_bytes(self.bytes[url.rpartition("/")[2]])
 
 
-def test_a_matters_files_and_folders(wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_matters_files(wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(real, "SshSeat", Ssh)
     monkeypatch.setattr("jobs.seat.SshSeat", Ssh)
     old = today().RealSeat(APP, REPO, log=lambda _line: None)
-    for op in ("matter_listing", "matter_folders"):
-        got = getattr(ops, op)(seat, matter_id=MATTER)
-        assert got == old(op, {"matter_id": MATTER}) and len(got["files"]) == 1
-
-
-def test_a_files_bytes_as_they_are_now(wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(real, "SshSeat", Ssh)
-    meta = {"ok": True, "version": "v", "folder_id": "d", "name": "A.pdf", "deleted": False}
-    wire.says = [done(meta)]
-    good = {"ok": True, "sha256": sha(b"three"), "folder_id": "d", "name": "A.pdf"}
-    assert ops.read_sha(seat, matter_id=MATTER, file_id="f3") == good
-    wire.says = [done({**meta, "deleted": True})]
-    assert ops.read_sha(seat, matter_id=MATTER, file_id="f3")["error"] == "not_readable"
-    wire.says = [done(code=1, err=real.CRASHED)]
-    assert ops.read_sha(seat, matter_id=MATTER, file_id="f3")["error"] == "no_payload"  # could not look: never "gone"
+    got = ops.matter_listing(seat, matter_id=MATTER)
+    assert got == old("matter_listing", {"matter_id": MATTER}) and len(got["files"]) == 1
 
 
 def test_files_come_by_id_each_named_when_it_did_not(
@@ -331,37 +280,8 @@ def test_files_come_by_id_each_named_when_it_did_not(
     assert pull("f3", partial=True)["failed"] == {"f3": "no_space"} and not (dest / "f3.pdf").exists()  # never half
 
 
-def test_the_stores_address_is_in_no_error_and_no_log(
-    wire: Wire, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    said: list[str] = []
-    seat, path = real.RealSeat(APP, REPO, log=said.append), tmp_path / "a"
-    path.write_bytes(b"invented")
-    url, sent = "https://store.example.test/x?signature=Zebra", []  # type: tuple[str, list[Any]]
-    ends: list[tuple[Any, str]] = [
-        (httpx.Response(200), ""),
-        (httpx.Response(403), "upload_refused"),
-        (httpx.ConnectError(url), "upload_refused"),
-        (httpx.ReadTimeout(url), "upload_failed"),
-        (httpx.RemoteProtocolError(url), "upload_failed"),
-    ]
-    for end, code in ends:
-
-        def put(asked: str, content: Any, end: Any = end, **more: Any) -> Any:
-            sent.append((asked, content.read(), more["headers"]))
-            if isinstance(end, Exception):
-                raise end
-            return end
-
-        monkeypatch.setattr(httpx, "put", put)
-        got = ops.put_bytes(seat, url=url, path=str(path))
-        assert got == ({"ok": False, "error": code} if code else {"ok": True})
-    assert sent == [(url, b"invented", {"Content-Type": "", "Content-Length": "8"})] * len(ends)
-    assert "Zebra" not in " ".join(said) and len(said) == len(ends)
-
-
 def test_a_rehearsal_opens_no_live_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FLY_API_TOKEN", "set")
+    monkeypatch.setenv(SEAT_TOKEN, "set")
     home = tmp_path / "case" / ROW
     home.mkdir(parents=True)
     assert real.open_seat(APP, REPO, home).slug == "example"
@@ -377,10 +297,10 @@ def test_the_seats_token_is_read_here_when_an_agents_shell_has_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("FLY_API_TOKEN", "")
+    monkeypatch.setenv(SEAT_TOKEN, "")
     (tmp_path / ".ops-secrets").write_text("export FLY_API_TOKEN='an invented one'\n")
     real.open_seat(APP, REPO, tmp_path)
-    assert real.os.environ["FLY_API_TOKEN"] == "an invented one" and "invented" not in "".join(capsys.readouterr())
+    assert real.os.environ[SEAT_TOKEN] == "an invented one" and "invented" not in "".join(capsys.readouterr())
 
 
 @pytest.mark.parametrize("queued", [0.0, 100.0])

@@ -34,12 +34,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters.row_tools import SEAT_APP
+
 from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, REQUEST_DIR, UNREACHABLE, Row, Seat
 from eight.plumbing import cost, files, library, ready_made, thread
 from eight.plumbing.thread import Say
-
-#: Where the seat's name is, in the environment of each agent (agents.py sets it).
-SEAT_APP = "OPS_SEAT_APP"
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {

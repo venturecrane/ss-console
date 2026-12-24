@@ -49,6 +49,7 @@ def _dirs(tmp: Path) -> tuple[Path, Path]:
 
 
 OPERATOR = HERE.parent
+PLUMBING = OPERATOR / "eight" / "plumbing"
 #: Methods that take a name and read no seat: a dict's, and a recipe step's context (workrunner/api.py ``Ctx``),
 #: whose ``read("library", ...)`` is served from the folders this module laid out (seat_doorway.py ``read``).
 NOT_SEAT = {"get", "pop", "setdefault"} | {n for n in dir(api.Ctx) if not n.startswith("_")}
@@ -92,7 +93,7 @@ def test_no_module_reads_the_library_or_the_voice_but_handed() -> None:
     lead's route did from 12-16. Any seat read of either, in any form, anywhere under operator/ but handed.py fails."""
     found = []
     for path in _code():
-        if path == HERE / "handed.py":
+        if path in (HERE / "handed.py", PLUMBING / "reads.py"):  # the second: see the next test
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -100,6 +101,14 @@ def test_no_module_reads_the_library_or_the_voice_but_handed() -> None:
             continue
         found += [f"{path.relative_to(OPERATOR)}:{n}" for n in _seat_reads(tree)]
     assert found == []
+
+
+def test_the_eight_components_library_is_read_in_one_place_which_lays_the_voice_out_too() -> None:
+    """FALSIFIER: call ``ops.library`` from another file of theirs, or drop ``_voice`` from plumbing/library.py's
+    ``lay``. Their own seat read is reads.py's, so what the scan above guards is held here instead."""
+    theirs = {p: p.read_text(encoding="utf-8") for p in _code() if OPERATOR / "eight" in p.parents}
+    assert [p for p, text in theirs.items() if "ops.library(" in text] == [PLUMBING / "library.py"]
+    assert "= _voice(" in theirs[PLUMBING / "library.py"]
 
 
 @pytest.mark.parametrize(

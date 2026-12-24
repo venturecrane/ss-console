@@ -1,4 +1,4 @@
-"""The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
+"""The reads that are more than one command: files in pieces, a matter's listing, files by their ids.
 
 Each is ``name(seat, **args)``, named as its call in ``__init__.py``, and ``RealSeat.call`` finds it by that name. "It is
 not there" and "it could not be looked at" are always two answers here: the second is an error, never a nothing.
@@ -17,18 +17,15 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import httpx
-from jobs.attorneys import roster
+from jobs import seat_layout
 from jobs.matter import pull
-from jobs.proof.readback import remote_sha
 from jobs.seat import normalize_file
 
 if TYPE_CHECKING:
     from eight.plumbing.seat import RealSeat
 
 Answer = dict[str, Any]
-CONFIG, NOTES, NOTE_BYTES = "/var/lib/smd-config", "/opt/data/.smd-root/working-notes", 4000
-SHORT_S = 120  # what is asked after the reply, which nothing waits on
+CONFIG, NOTES, NOTE_BYTES = seat_layout.SMD_CONFIG, "/opt/data/.smd-root/working-notes", 4000
 GONE = (400, 404, 410)
 ROLES = {"styles": "base", "marked": "base", "prototypes": "base", "example": "examples"}
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
@@ -65,34 +62,17 @@ def answer_file(seat: RealSeat, graph_message_id: str, attachment_id: str, dest:
     return {"ok": False, "error": "file_unreadable"} if got["ok"] else got
 
 
-def attorney_of(seat: RealSeat, email: str) -> Answer:
-    """The firm's roster, read here. One nobody could read is never "": that would say a real attorney is not one."""
-    data = _file(seat, f"{roster.DEFAULT_DIR}/{roster.FILE_NAME}", wait=SHORT_S)
-    if not data or not data.strip():
-        return {"ok": False, "error": "roster_missing"}
-    try:
-        found = roster.parse(data.decode("utf-8"))
-    except ValueError:
-        return {"ok": False, "error": "roster_unusable"}
-    if found.status != roster.OK:
-        return {"ok": False, "error": "roster_unusable"}
-    who = found.by_email(email)
-    return {"ok": True, "attorney": who.name if who else ""}
-
-
 def page_readings(seat: RealSeat, sha256: str, pages: list[int]) -> Answer:
     if not re.fullmatch(r"[0-9a-f]{64}", sha256) or not 0 < len(pages) <= 400:
         return {"ok": False, "error": "bad_query"}
-    args = (seat.layout["JOBS_TEXTCACHE"], sha256, ",".join(str(int(p)) for p in pages))
-    return seat.program("page_readings", *args, python=seat.layout["JOBS_PYTHON"])
+    args = (seat_layout.JOBS_TEXTCACHE, sha256, ",".join(str(int(p)) for p in pages))
+    return seat.program("page_readings", *args, python=seat_layout.JOBS_PYTHON)
 
 
-def _look(seat: RealSeat, path: str, **wait: int) -> tuple[bool, bytes] | None:
+def _look(seat: RealSeat, path: str) -> tuple[bool, bytes] | None:
     """What is at a root-only path: whether it was read whole, and its bytes. None: the seat says nothing is there."""
     q = shlex.quote(path)
-    done = seat.root(
-        ["sh", "-c", f"if [ -e {q} ]; then echo @@SEAT@@HAVE; cat {q}; else echo @@SEAT@@NONE; fi"], b"", **wait
-    )
+    done = seat.root(["sh", "-c", f"if [ -e {q} ]; then echo @@SEAT@@HAVE; cat {q}; else echo @@SEAT@@NONE; fi"])
     if b"@@SEAT@@HAVE\n" in done.stdout:
         return done.returncode == 0, done.stdout.split(b"@@SEAT@@HAVE\n", 1)[1]
     if b"@@SEAT@@NONE" in done.stdout:
@@ -100,8 +80,8 @@ def _look(seat: RealSeat, path: str, **wait: int) -> tuple[bool, bytes] | None:
     raise SeatUnreachable("no answer from the seat")
 
 
-def _file(seat: RealSeat, path: str, **wait: int) -> bytes | None:
-    if (got := _look(seat, path, **wait)) and not got[0]:
+def _file(seat: RealSeat, path: str) -> bytes | None:
+    if (got := _look(seat, path)) and not got[0]:
         raise SeatUnreachable("half a file from the seat")
     return got[1] if got else None
 
@@ -160,17 +140,6 @@ def library(seat: RealSeat, kind: str, dest: str) -> Answer:
     return {"ok": True, "files": files, "kinds": kinds, "attorneys": sorted({w for w in who if w})}
 
 
-def file_meta(seat: RealSeat, matter_id: str, file_id: str) -> Answer:
-    """A file that is gone breaks today's program as a failed read does, so what it broke on is asked for: only the
-    client's system saying it holds no such file is ``deleted``."""
-    got = seat.connector("file_meta", matter_id, file_id)
-    if got.get("error") == "no_payload":
-        why = seat.connector("files_meta", matter_id, file_id)
-        if why["ok"] and why["files"][0].get("status") in GONE:
-            return {"ok": True, "version": "", "folder_id": "", "name": "", "deleted": True}
-    return got
-
-
 def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
     ssh = seat.ssh()
     rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
@@ -178,31 +147,6 @@ def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
     keep = ("id", "name", "ext", "size", "folderId", "modified", "created")
     return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),
                                    "folder": paths.get(str(r.get("folderId")), "")} for r in rows]}  # fmt: skip
-
-
-def matter_folders(seat: RealSeat, matter_id: str) -> Answer:
-    ssh = seat.ssh()
-    folders = [{k: f.get(k) for k in ("id", "name", "parentId", "path")} for f in ssh.folder_tree(matter_id)]
-    rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
-    return {"ok": True, "folders": folders, "files": [{k: f.get(k) for k in ("folderId", "created")} for f in rows]}
-
-
-def read_sha(seat: RealSeat, matter_id: str, file_id: str) -> Answer:
-    """Its bytes as they are now. ``not_readable``: gone, or it holds none. A look that failed is never that."""
-    meta, sha = file_meta(seat, matter_id, file_id), None
-    if not meta["ok"]:
-        return meta
-    with tempfile.TemporaryDirectory(prefix="readback-") as work:
-        try:
-            sha = None if meta["deleted"] else remote_sha(seat.ssh(), matter_id, file_id, Path(work))
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code not in (403, 404):
-                raise ConnectionError from None
-        except httpx.HTTPError:
-            raise ConnectionError from None  # its words hold the address, which is a credential
-    if sha is None:
-        return {"ok": False, "error": "not_readable"}
-    return {"ok": True, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
 
 
 def pull_files(seat: RealSeat, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:

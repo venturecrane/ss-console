@@ -7,20 +7,18 @@ here against an invented connector.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import io
 import json
-import re
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any
 
 import pytest
 
-from eight.plumbing import CUT_OFF, NOTHING_SENT, OPS, UNREACHABLE, ops
+from eight.plumbing import CUT_OFF, NOTHING_SENT, OPS, UNREACHABLE
 from eight.plumbing import reads, scripts
 from eight.plumbing import seat as real
 from eight.tests.plumbing.fake_seat import ROW
@@ -86,26 +84,17 @@ def today(name: str = "seat_calls") -> Any:
 
 # -- what is asked, against today's door -------------------------------------------------------------------------------
 
-RECORD = {"owed_id": ROW, "form": "answer", "files": [], "message": "Invented words."}
 BROKER: dict[str, dict[str, Any]] = {
     "handover_row": {"owed_id": ROW},
     "handover_mail": {"owed_id": ROW},
-    "handover_answered": {"owed_id": ROW, "reclaim": True},
-    "handover_stage": {"owed_id": ROW},
-    "handover_end": {"owed_id": ROW, "code": "cost_limit"},
     "handover_matter": {"owed_id": ROW, "number": "INV-0001", "id": M},
-    "handover_prefer": {"owed_id": ROW, "quote": "Invented words.", "kind": "a_kind", "signer": "Avery Quill"},
-    "handover_deliver": {"record": RECORD},
     "answer_thread": {"request_ref": "<a@example.test>", "since": "2026-01-05T10:00:00Z"},
 }
 
 
 @pytest.mark.parametrize("op", BROKER)
-def test_the_brokers_calls_are_todays_to_the_letter(
-    op: str, wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_brokers_calls_are_todays_to_the_letter(op: str, wire: Wire, seat: real.RealSeat) -> None:
     old = today().RealSeat(APP, REPO, log=lambda _line: None)
-    monkeypatch.setattr(real.secrets, "token_hex", lambda _n: "0a1b2c3d")
     assert old(op, BROKER[op]) == {"ok": True}
     theirs, wire.calls = wire.calls, []
     assert seat.call(op, **BROKER[op]) == {"ok": True}
@@ -113,51 +102,29 @@ def test_the_brokers_calls_are_todays_to_the_letter(
     assert all("smd-workspace-call:workspace:" in argv[-1] for argv, _i, _e in wire.calls)
 
 
-CONNECTORS: dict[str, dict[str, Any]] = {
-    "make_folder": {"matter_id": M, "name": 'A "new" one', "parent_id": "d"},
-    "cases": {"words": "Vale  v. Ash"},
-}
-
-
-@pytest.mark.parametrize("op", CONNECTORS)
-def test_the_connectors_calls_are_todays_to_the_letter(op: str, wire: Wire, seat: real.RealSeat) -> None:
-    old = today().RealSeat(APP, REPO, log=lambda _line: None)
-    old(op, CONNECTORS[op])
-    seat.call(op, **CONNECTORS[op])
+def test_the_connectors_call_is_todays_to_the_letter(wire: Wire, seat: real.RealSeat) -> None:
+    old, asked = today().RealSeat(APP, REPO, log=lambda _line: None), {"words": "Vale  v. Ash"}
+    old("cases", asked)
+    seat.call("cases", **asked)
     theirs, ours = wire.calls
-    assert ours == theirs and ours[2]["SMD_ACTOR"] == "workrunner"
+    assert ours[:2] == theirs[:2] and "SMD_ACTOR" not in ours[2]  # it only reads, so it names no writer
     assert ours[2]["SMD_SEAT_CALL"].startswith("smd-workspace-call:workspace:") and ours[2]["SMD_SEAT_TIMEOUT"]
-
-
-def test_a_small_file_is_placed_for_the_agent_user_sent_and_taken_away(
-    wire: Wire, seat: real.RealSeat, tmp_path: Path
-) -> None:
-    path = tmp_path / "a.docx"
-    path.write_bytes(b"invented")
-    seat.call("send_file", matter_id=M, folder_id="d", folder_name="", name="a.docx", path=str(path))
-    spool = f"/tmp/smd-workrunner-{hashlib.sha256(b'invented').hexdigest()[:16]}"
-    put, sent, gone = wire.calls
-    assert put[1] == b"invented" and f"cat > {spool} && chown hermes {spool}" in put[0][-1]
-    assert spool in sent[0][-1] and gone[0][-1].endswith(f"rm -f {spool}")
 
 
 # -- tries -------------------------------------------------------------------------------------------------------------
 
 READS = sorted(op for op, o in OPS.items() if o.read and op in real.WAYS)
-WRITES = sorted(op for op, o in OPS.items() if not o.read and op in real.WAYS)
-ARGS: dict[str, Any] = {"owed_id": ROW, "code": "cost_limit", "write": {"write_id": "w"}, "error": None}
+SET = {"owed_id": ROW, "number": "1001", "id": M}
 
 
-def given(op: str, tmp_path: Path) -> dict[str, Any]:
-    (tmp_path / "a").write_bytes(b"invented")
-    names = [n for n in OPS[op].args.split() if not n.endswith("?")]
-    return {n: ARGS.get(n, str(tmp_path / "a") if n == "path" else "x") for n in names}
+def given(op: str) -> dict[str, Any]:
+    return {n: ROW if n == "owed_id" else "x" for n in OPS[op].args.split()}
 
 
 @pytest.mark.parametrize("op", READS)
-def test_a_read_waits_a_restart_out(op: str, wire: Wire, seat: real.RealSeat, tmp_path: Path) -> None:
+def test_a_read_waits_a_restart_out(op: str, wire: Wire, seat: real.RealSeat) -> None:
     wire.says = [done(code=255)] * 5 + [subprocess.TimeoutExpired("x", 1), done({"ok": True})]
-    assert seat.call(op, **given(op, tmp_path)) == {"ok": True}
+    assert seat.call(op, **given(op)) == {"ok": True}
     assert len(wire.lines()) == 7 and wire.slept == [10, 20, 30, 60, 60, 60]
 
 
@@ -181,27 +148,25 @@ LOST += [subprocess.TimeoutExpired("x", 1), ConnectionResetError()]
 
 
 @pytest.mark.parametrize("say", LOST)
-@pytest.mark.parametrize("op", WRITES)
-def test_a_write_is_asked_once_and_a_lost_answer_says_it_may_have_happened(
-    op: str, say: Any, wire: Wire, seat: real.RealSeat, tmp_path: Path
+def test_the_write_is_asked_once_and_a_lost_answer_says_it_may_have_happened(
+    say: Any, wire: Wire, seat: real.RealSeat
 ) -> None:
     wire.says = [say]
-    got = seat.call(op, **given(op, tmp_path))
-    assert ops.lost(got) and got["error"].partition(":")[0] in UNREACHABLE | CUT_OFF
+    code = seat.call("handover_matter", **SET)["error"]
+    assert code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF
     assert len(wire.lines()) == 1 and not wire.slept
 
 
-@pytest.mark.parametrize("op", ["send_file", "send_version", "handover_matter", "handover_prefer"])
 @pytest.mark.parametrize(
     ("put", "code"),
     [
-        (done(code=255), ["seat_unreachable:nothing_placed"]),
-        (subprocess.TimeoutExpired("x", 1), ["seat_unreachable:nothing_placed"]),
-        (done(b"@@SEAT@@NOT_PLACED", 1), ["spool_failed", "record_not_placed"]),
+        (done(code=255), "seat_unreachable:nothing_placed"),
+        (subprocess.TimeoutExpired("x", 1), "seat_unreachable:nothing_placed"),
+        (done(b"@@SEAT@@NOT_PLACED", 1), "record_not_placed"),
     ],
 )
 def test_what_was_never_placed_was_never_sent(
-    op: str, put: Any, code: list[str], wire: Wire, seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    put: Any, code: str, wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def run(argv: list[str], **kw: Any) -> Any:
         wire.calls.append((argv, b"", {}))
@@ -210,8 +175,7 @@ def test_what_was_never_placed_was_never_sent(
         return put
 
     monkeypatch.setattr(subprocess, "run", run)
-    got = seat.call(op, **given(op, tmp_path))
-    assert got["error"] in code and got["error"] in NOTHING_SENT and not ops.lost(got) and not wire.lines()
+    assert seat.call("handover_matter", **SET)["error"] == code and code in NOTHING_SENT and not wire.lines()
 
 
 def test_a_broker_not_up_is_the_seat_out_of_reach(wire: Wire, seat: real.RealSeat) -> None:
@@ -223,19 +187,12 @@ def test_a_broker_not_up_is_the_seat_out_of_reach(wire: Wire, seat: real.RealSea
     ("op", "args", "code"),
     [
         ("handover_row", {"owed_id": "../x"}, "bad_id"),
-        ("handover_deliver", {"record": {"owed_id": ""}}, "bad_id"),
-        ("handover_end", {"owed_id": ROW, "code": "deadline"}, "bad_id"),
+        ("handover_matter", {**SET, "owed_id": ""}, "bad_id"),
         ("answer_thread", {"request_ref": "r", "since": ""}, "bad_ref"),
         ("cases", {"words": "  "}, "bad_words"),
         ("cases", {"words": "x" * 121}, "bad_words"),
         ("page_readings", {"sha256": "x", "pages": [1]}, "bad_query"),
         ("firm_files", {"names": ["../secret"]}, "bad_query"),
-        (
-            "begin_file",
-            {"matter_id": M, "folder_id": "", "folder_name": "New", "name": "a", "sha256": "s"},
-            "no_folder",
-        ),
-        ("put_bytes", {"url": "http://example.test/x", "path": __file__}, "upload_refused"),
     ],
 )
 def test_a_bad_question_never_leaves(op: str, args: dict[str, Any], code: str, wire: Wire, seat: real.RealSeat) -> None:
@@ -246,47 +203,26 @@ def test_a_misspelled_call_raises_and_every_other_is_answered(seat: real.RealSea
     for op, args in (("handover_row", {}), ("handover_row", {"owed_id": ROW, "dry": True})):
         with pytest.raises(TypeError):
             seat.call(op, **args)
-    held = {op for op in OPS if op in real.WAYS or hasattr(reads, op)}
-    assert set(OPS) - held <= {"handover_deliver", "put_bytes"} and not wire.calls
+    assert all(op in real.WAYS or hasattr(reads, op) for op in OPS) and not wire.calls
 
 
 # -- the programs, run against an invented connector -------------------------------------------------------------------
 
 
 class Client:
-    """The connector's client: what it holds, and what it was told to write."""
+    """The connector's client: what it holds."""
 
-    def __init__(self) -> None:
-        self.wrote: list[tuple[Any, ...]] = []
-        self.fails: Exception | None = None
-        self.answer: Any = None
-        person = {"firstName": "Rowan", "lastName": "Vale", "birthLastName": "Thorn", "birthDate": "1980-02-03T00:00"}
-        file = {"versionId": "v1", "folder": {"id": "d"}, "name": "A", "fileExtension": ".docx", "isDeleted": False}
-        self.held: dict[str, Any] = {
-            f"/matters/{M}": {"clientIds": ["c1", None]},
-            "/contacts/c1": {"person": {**person, "previousNames": "R. Ash; Rowan Ash"}},
-            f"/matters/{M}/documents/files/{F}": file,
-            "/matters": {"value": [{"id": "1", "number": "INV-1"}, {"id": "1"}, {"id": "2", "title": "Two"}]},
-        }
+    held: dict[str, Any] = {
+        f"/matters/{M}": {"clientIds": ["c1", None]},
+        "/matters": {"value": [{"id": "1", "number": "INV-1"}, {"id": "1"}, {"id": "2", "title": "Two"}]},
+    }
 
     def get(self, path: str, **_asked: Any) -> Any:
         return self.held.get(path)
 
-    def request(self, _verb: str, path: str) -> Any:
-        if self.fails:
-            raise self.fails
-        return self.held.get(path)
-
-    def __getattr__(self, name: str) -> Any:
-        def write(*args: Any, **more: Any) -> Any:
-            self.wrote.append((name, args, more))
-            if self.fails:
-                raise self.fails
-            if self.answer is not None:
-                return self.answer
-            return SimpleNamespace(file_id="f9", url="https://store.example.test/x", write={"write_id": "w"})
-
-        return write
+    def request(self, verb: str, path: str) -> Any:
+        assert (verb, path) == ("GET", f"/matters/{M}/documents/files/{F}")
+        return {"name": "A", "fileExtension": ".docx", "isDeleted": False}
 
 
 @pytest.fixture
@@ -336,65 +272,25 @@ def told(name: str, *args: str) -> Any:
 SAME = {
     "cases": "seat_scripts.CASES_SCRIPT",
     "responsible_attorney": "seat_scripts.ATTORNEY_SCRIPT",
-    "file_meta": "seat_scripts.META_SCRIPT",
     "files_meta": "seat_pull.FILES_META_SCRIPT",
     "page_readings": "seat_order.PAGES_SCRIPT",
     "library": "seat_scripts.LIBRARY_SCRIPT",
     "working_notes": "working_notes.SEAT",
-    "make_folder": "matter_folders.MAKE_SCRIPT",
-    "send_file": "seat_scripts.FILE_SCRIPT",
-    "end_upload": "seat_scripts.END_SCRIPT",
 }
-CHANGED = {"send_version": "VERSION_SCRIPT", "begin_file": "BEGIN_FILE_SCRIPT", "begin_version": "BEGIN_VERSION_SCRIPT"}
 
 
 @pytest.mark.parametrize("name", SAME)
 def test_a_program_is_todays_to_the_byte(name: str) -> None:
     module, constant = SAME[name].split(".")
+    assert set(scripts.PROGRAMS) == set(SAME)
     assert scripts.PROGRAMS[name] == getattr(today(module), constant)
 
 
-def test_only_three_programs_differ_and_only_as_said() -> None:
-    assert set(scripts.PROGRAMS) - set(SAME) == set(CHANGED)
-    for name, constant in CHANGED.items():
-        old, new = (t.splitlines() for t in (getattr(today("seat_scripts"), constant), scripts.PROGRAMS[name]))
-        added = [line.strip() for line in new if line.strip() not in {o.strip() for o in old}]
-        assert bool(added) == (name == "send_version")  # the two begins only lose lines
-
-
-def test_the_changed_writes_do_what_todays_do_and_a_broken_one_says_nothing(client: Client, tmp_path: Path) -> None:
-    old, spool = today("seat_scripts"), tmp_path / "spool"
-    args = {"begin_file": (M, "d", "", "a", "s"), "begin_version": (M, F, "v1", "d", "a", "s")}
-    args["send_version"] = (M, F, "v1", "d", "a", str(spool))
-    for name, asked in args.items():
-        spool.write_bytes(b"invented")
-        said = told(name, *asked)
-        spool.write_bytes(b"invented")
-        assert said["ok"] and said == play(getattr(old, CHANGED[name]), *asked)
-        assert spool.exists() == (name != "send_version")
-        assert client.wrote[-1] == client.wrote[-2]
-        client.fails = RuntimeError("the store closed the connection")
-        spool.write_bytes(b"invented")
-        assert told(name, *asked) is None  # it may have happened
-        client.fails = None
-    client.fails = RuntimeError("add_file_version: file 'x': its version changed; nothing sent")
-    spool.write_bytes(b"invented")
-    assert told("send_version", *args["send_version"]) == {"ok": False, "error": "version_refused"}
-    assert not spool.exists()
-    words = (REPO / "operator/connectors/smokeball/smokeball_connector/uploads.py").read_text()
-    words = words.split("def begin_add_file_version(")[1].split("    def ")[0]  # each refusal there ends so, as we ask
-    assert words.count("raise ") == 2 == len(re.findall(r'nothing sent"\)?\n', words))
-
-
-def test_a_file_that_is_gone_is_told_from_one_that_could_not_be_read(
-    client: Client, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_what_the_connectors_programs_say(client: Client, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(seat, "connector", lambda *a: told(*a) or {"ok": False, "error": "no_payload"})
-    assert seat.call("file_meta", matter_id=M, file_id=F)["version"] == "v1"
+    found = seat.call("cases", words="Vale")
+    assert found["ok"] and [m["id"] for m in found["matters"]] == ["1", "2", "3"] and found["more"] is False
     assert seat.call("responsible_attorney", matter_id=M) == {"ok": True, "name": "Avery Quill"}
     assert seat.call("responsible_attorney", matter_id="none") == {"ok": True, "name": ""}
-    client.fails = RuntimeError("no")
-    for status, said in ((404, None), (500, "no_payload"), (429, "no_payload"), (403, "no_payload")):
-        client.fails.status = status  # type: ignore[attr-defined]
-        got = seat.call("file_meta", matter_id=M, file_id=F)
-        assert got.get("error") == said and got.get("deleted", False) == (said is None)
+    (row,) = told("files_meta", M, F)["files"]
+    assert (row["id"], row["file"]["name"], row["file"]["isDeleted"]) == (F, "A", False)

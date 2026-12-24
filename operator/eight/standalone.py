@@ -1,8 +1,7 @@
 """The route where ``monitor.eight`` is ``standalone``: the conversation, the client's file, the money and the firm's
 ready-made runs are reached through ``plumbing``. Saving, replying and every other ending are finish.py's, unchanged.
 
-It holds two doors to the Operator: ``reads``, the plumbing's own, and ``call``, the one today's finish asks through.
-"""
+It holds two doors to the Operator: ``reads``, the plumbing's own, and ``call``, the one today's finish asks through."""
 
 from __future__ import annotations
 
@@ -34,8 +33,10 @@ Your reach into the client's file, the conversation, the Document Library and th
 Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
 of {repo}/operator/eight/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
-names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that name.
-The work goes in {work}/. Nobody resumes you. When a tool says to wait, wait and ask it again, or hand back."""
+names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
+name. Where your page says row_tools it means eight.tool. When the request names the person who signs, give that name to
+`library` with `--for`, and say in the plan whose papers the work takes. The work goes in {work}/.
+Nobody resumes you. When a tool says to wait, wait and ask it again, or hand back."""
 
     def __init__(self, rec: Record, seat: tuple[Seat, SeatCall]) -> None:
         self.reads, call = seat

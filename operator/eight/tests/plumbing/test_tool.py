@@ -12,8 +12,8 @@ from types import ModuleType
 import pytest
 
 from eight import tool
-from eight.plumbing import cost, library, ready_made, save, since, thread
-from eight.tests.plumbing.fake_seat import CLAIMED, MATTER, ROW, FakeSeat
+from eight.plumbing import cost, library, ready_made, thread
+from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
 CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python"
@@ -101,40 +101,6 @@ def test_new_says_whether_to_read_again(seat: FakeSeat, home: Path, capsys: pyte
     assert command(home, "new") == 0
     out = capsys.readouterr().out
     assert "1 new email(s) and a note from the Operator" in out and SECRET not in out
-
-
-def test_only_a_leads_own_reading_is_what_the_work_is_made_from(
-    seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def read_to() -> str:
-        return str(since.mark(home)["read_to"])
-
-    assert command(home, "thread") == 0  # a Worker's or a Checker's
-    with pytest.raises(save.Stop, match="thread_unread"):
-        read_to()
-    monkeypatch.setenv(since.STEP, "lead 1")
-    seat.fail(error="mailbox_unread", op="answer_thread")
-    assert command(home, "thread") == 1
-    with pytest.raises(save.Stop, match="thread_unread"):
-        read_to()  # not whole: nothing was read
-    assert command(home, "thread") == 0 and read_to() == CLAIMED
-    monkeypatch.delenv(since.STEP)
-    seat.mail["conv-1"].append(seat.message("m-2", SECRET, "2026-01-05T10:30:00.000Z"))
-    assert command(home, "thread") == 0 and thread.read_to(home) == "2026-01-05T10:30:00.000Z"
-    assert read_to() == CLAIMED  # no Lead has read it
-    assert since.ours(seat, home).claimed_at == CLAIMED
-    with pytest.raises(save.Stop, match="new_email"):
-        since.unchanged(seat, home)
-
-
-def test_mail_a_lead_reads_later_in_the_same_step_is_read(
-    seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(since.STEP, "lead 1")
-    assert command(home, "thread") == 0
-    seat.mail["conv-1"].append(seat.message("m-2", SECRET, "2026-01-05T10:30:00.000Z"))
-    assert command(home, "thread") == 0
-    since.unchanged(seat, home)
 
 
 def test_the_files_verbs_work_end_to_end(
@@ -232,20 +198,19 @@ def denied(command: str) -> bool:
     "command",
     [
         f"{CALL} -m workrunner_adapters.row_tools thread {ROW}",
-        f"{CALL} -m eight.plumbing.saves {ROW}",
+        f"{CALL} -m eight.plumbing.take {ROW}",
         f"{CALL} -c 'from eight.plumbing import ops'",
         f"{CALL} -c 'from eight import finish'",
         f"{CALL} -c 'import eight.finish'",
         f"{CALL} -m eight.coordinator {ROW}",
         f"{CALL} -c 'from jobs.seat import x'",
-        f"{CALL} eight/plumbing/reply.py",
+        f"{CALL} eight/plumbing/take.py",
         "fly ssh console -a app",
         "/usr/local/bin/fly ssh sftp",
         "cat ~/.ops-secrets",
         "echo $FLY_API_TOKEN",
-        f"{since.STEP}=x {CALL} -m eight.tool thread {ROW}",
         "echo x > ~/state/monitor/eight/x.json",
-        f"rm ~/workrunner/{ROW}/saves/one.json",
+        f"rm ~/workrunner/{ROW}/finish/one.json",
         f"echo 99 > ~/workrunner/{ROW}/cap_usd",
     ],
 )

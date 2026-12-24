@@ -17,14 +17,12 @@ Do this:
 5. Choose the papers to start from, in this order: the person's own paper of
    this kind if they have one; otherwise the firm-wide paper; otherwise the
    closest paper of another person, and say that you did. A paper the Library
-   labels "firm standard" is the firm-wide paper: name it so in the plan. When
-   the request names someone, name that person to the `library` tool (`--for`).
-   Say in the plan whose papers the work takes.
+   labels "firm standard" is the firm-wide paper: name it so in the plan.
 6. List the User Profile preferences that apply: firm-wide first, then this
    person's.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
-8. If your tools offer a ready-made run (`recipe`) for a new document of this
+8. If row_tools offers a ready-made run (`recipe`) for a new document of this
    kind, say so in the plan and give the command.
 
 Write the plan as plain numbered lines. If the Library says the firm standard is

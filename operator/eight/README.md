@@ -75,17 +75,30 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 ## The two routes
 
 A workspace's `monitor.eight` (ops-machine/workspaces.json) says how a new
-request is taken. `standalone`: everything code does is in `plumbing/`, reached
-through `finish.py`, and the agents' one tool is `tool.py`. `true`: the route
-before it, whose code is elsewhere and is reached through `old_route.py`. Absent
-is off. A request ends on the route it was taken on, even when the switch is
-turned back or off meanwhile. When no workspace says
-`true` and none of its requests is open, `old_route.py` is deleted.
+request is taken. Absent is off.
 
-On `standalone` a new email, or a reply somebody else sent, is read by the Lead
-before ours goes, up to three times. Once a document is saved it stays as it
-is, and only the words of our reply can still change. A request that goes to SMD
-is given back on the seat as well, so nothing here can still answer it.
+- `true`: the agents' one tool is `row_tools`, and everything code does is
+  today's (`finish.py`, over `workrunner_adapters/`).
+- `standalone`: the conversation, the client's file, the Document Library, the
+  User Profile, the cost limit and the ready-made runs are reached through clean
+  code of their own (`standalone.py`, over `plumbing/`). The agents' one tool is
+  `tool.py`, and `settings.json` denies them any other way to the seat. Saving,
+  replying and every other ending are `finish.py`'s, the same as on `true`.
+
+No workspace says `standalone` yet. A request ends on the route it was taken on,
+even when the switch is moved or turned off meanwhile: `plumbing/take.py` writes
+it down.
+
+Save-and-reply was rewritten too, and set aside: it is on the branch
+`aside/eight-save-reply-rewrite`, and nothing here uses it.
+
+Two things are accepted as they are:
+
+- A Worker or a Checker that reads the conversation again moves the mark of what
+  has been read, on both routes. An email that came just before counts as read,
+  though the Lead has not seen it. The Worker's page tells it what to do then.
+- On `standalone`, a lasting preference stated by someone who is not the signer
+  is recorded under the name of the person who made the request.
 
 ## What makes it this client's
 

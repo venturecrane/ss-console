@@ -147,7 +147,7 @@ def test_a_reply_with_no_document_goes_out_once_through_both_real_doors(stand: S
     assert stand.go() == "filed"
 
     assert [step for step, _m in stand.ran] == ["lead", "worker", "checker"]
-    assert all("eight.tool" in m and "row_tools" not in m for _s, m in stand.ran)
+    assert all("-m eight.tool" in m and "workrunner_adapters.row_tools" not in m for _s, m in stand.ran)
     assert stand.wire.verbs.count("deliver") == 1 and len(stand.seat.deliveries) == 1
     assert [r["message"] for r in stand.seat.replies] == ["The answer is four."]
     assert not list((stand.home / "inbox").glob("task-*")) and not stand.wire.placed
