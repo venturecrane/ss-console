@@ -1,5 +1,5 @@
 {
-  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. workrunner.enabled_kinds lists the drafting job kinds the work runner (operator/workrunner, bin/ops-workrunner-run) takes over while they wait on the seat unrun; empty is off. workrunner.firm_answers (true, or absent for off) lets the work runner read the firm's reply to a job's one fixed question from the request thread and go on with it (operator/workrunner_adapters/firm_answer.py); on for ashton-price only. workrunner.firm_standard_attorney (one person's name, or absent for off) has that person's papers in the Document Library stand as the firm's own for each kind neither the signer nor the firm has a paper of (operator/workrunner_adapters/firm_standard.py). monitor.lead (true, or absent for off) runs one lead per email conversation while a firm job request waits (bin/ops-monitor, finisher/lead-brief.md), on the firm key, held to Claude Code's own --max-budget-usd, the request's runaway stop. monitor.model names the lead's model (its worker is its own sub-agent): named, never defaulted. monitor.verify (true, \"agent\", or absent for off) has the check read each factual statement of a document against the page it rests on before it is filed: true by two readers that did not write it (operator/workrunner_adapters/result_verify.py), \"agent\" by the checking agent, section by section against the matter file (operator/workrunner_adapters/check_agent.py); monitor.check_max_usd (a number, or absent for none) is the most one check by the checking agent may spend, beside the row's own side ceiling (operator/workrunner_adapters/check_questions.py check_max). monitor.eight (true, \"standalone\", or absent for off) runs each handed request through the eight components instead of the lead (operator/eight/README.md; standalone is their route on their own code, true the one before it): a Hand-off Coordinator runs a Lead, a Worker and a Checker, a Supervisor keeps requests moving, and code saves once and sends the one reply; on for ashton-price since 2026-12-24.",
+  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. workrunner.enabled_kinds lists the drafting job kinds the work runner (operator/workrunner, bin/ops-workrunner-run) takes over while they wait on the seat unrun; empty is off. workrunner.firm_answers (true, or absent for off) lets the work runner read the firm's reply to a job's one fixed question from the request thread and go on with it (operator/workrunner_adapters/firm_answer.py); on for ashton-price only. workrunner.firm_standard_attorney (one person's name, or absent for off) has that person's papers in the Document Library stand as the firm's own for each kind neither the signer nor the firm has a paper of (operator/workrunner_adapters/firm_standard.py). monitor.lead (true, or absent for off) runs one lead per email conversation while a firm job request waits (bin/ops-monitor, finisher/lead-brief.md), on the firm key, held to Claude Code's own --max-budget-usd, the request's runaway stop. monitor.model names the lead's model (its worker is its own sub-agent): named, never defaulted. monitor.verify (true, \"agent\", or absent for off) has the check read each factual statement of a document against the page it rests on before it is filed: true by two readers that did not write it (operator/workrunner_adapters/result_verify.py), \"agent\" by the checking agent, section by section against the matter file (operator/workrunner_adapters/check_agent.py); monitor.check_max_usd (a number, or absent for none) is the most one check by the checking agent may spend, beside the row's own side ceiling (operator/workrunner_adapters/check_questions.py check_max). monitor.eight (true, \"standalone\", or absent for off) runs each handed request through the eight components instead of the lead (operator/eight/README.md; standalone is their route on their own code, true the one before it and the fallback): a Hand-off Coordinator runs a Lead, a Worker and a Checker, a Supervisor keeps requests moving, and code saves once and sends the one reply; on for ashton-price since 2026-12-24. eight (read on the standalone route alone) holds the firm's cost limit for one request, limit_usd, and ready_made, the programs its agents may start (operator/eight/plumbing/ready_made.py explains each key).",
   "workspaces": {
     "ashton-price": {
       "app": "ops-ashton-price",
@@ -52,7 +52,74 @@
         "model": "claude-opus-5-6",
         "verify": "agent",
         "check_max_usd": 9,
-        "eight": true
+        "eight": "standalone"
+      },
+      "eight": {
+        "limit_usd": 200,
+        "ready_made": [
+          {
+            "name": "recipe",
+            "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. A chronology is handed back only from its file: correct an entry in place, keep every entry, and change at most a tenth of it.",
+            "start": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.row_tools",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}",
+              "recipe-run",
+              "{row}",
+              "--",
+              "{words}"
+            ],
+            "status": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.row_tools",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}",
+              "recipe",
+              "{row}",
+              "status"
+            ],
+            "share_of_limit": 0.5,
+            "limit_usd": 450,
+            "limit_for": {
+              "envelope.lane": ["medchron"],
+              "document_class": ["medical_chronology"]
+            },
+            "limit_not_for": {
+              "envelope.lane": ["demand"]
+            },
+            "work_waits": true
+          },
+          {
+            "name": "prepare",
+            "describe": "Reads the whole of the matter's file, every page, for work that needs all of it. What it read is listed in prepared/index.json in the request's folder.",
+            "start": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.row_tools",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}",
+              "prepare-run",
+              "{row}"
+            ],
+            "share_of_limit": 0.5,
+            "work_waits": false
+          }
+        ]
       }
     }
   }
