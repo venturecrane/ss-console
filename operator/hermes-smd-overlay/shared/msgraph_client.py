@@ -38,6 +38,7 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from shared import automatic_mail
 from shared import reply_text as reply_text_mod
 from shared.mail_text import html_to_text
 from shared.same_origin_redirects import open_same_origin
@@ -231,10 +232,27 @@ def normalize_message(raw: dict[str, Any], *, mailbox: str) -> dict[str, Any]:
     # it to DELTA_SELECT is unproven on a live tenant, and a failing delta poll
     # stops the firm's inbound. Added only when non-empty, so an empty-body DTO
     # is byte-identical to before. ``auto_submitted`` is never set here: the
-    # delta select carries no headers, so the DTO default (False) holds.
+    # delta select carries no headers; the poller reads them per message
+    # (``MsGraphClient.get_message_headers``) and sets it when they say so.
     reply_text = reply_text_mod.strip_quoted_reply(body_text)
     if reply_text:
         dto["reply_text"] = reply_text
+    return dto
+
+
+def mark_automatic(client: Any, dto: dict[str, Any]) -> dict[str, Any]:
+    """``dto`` with ``auto_submitted: True`` when the message's own headers say a
+    machine sent it (``shared.automatic_mail``), for the router to drop before
+    any turn. The poller calls it just before forwarding, so echoes, duplicates
+    and handled mail cost no read. Headers that cannot be read are no verdict:
+    ``dto`` is returned exactly as it was."""
+    try:
+        headers = client.get_message_headers(dto.get("message_id") or "")
+    except Exception as exc:  # noqa: BLE001 - unreadable headers never hold mail
+        logger.info("msgraph: headers unread (%s); forwarded as before", type(exc).__name__)
+        return dto
+    if automatic_mail.is_automatic(headers):
+        dto["auto_submitted"] = True
     return dto
 
 
@@ -566,6 +584,18 @@ class MsGraphClient:
         poller falls back to when a delta item omits the body)."""
         return self.request("GET", self._mail_url(f"messages/{message_id}"))
 
+    def get_message_headers(self, message_id: str) -> Any:
+        """One message's ``internetMessageHeaders`` (``[{name, value}, ...]``), the
+        documented way to read them (GET message with ``$select``). Not in
+        DELTA_SELECT: a field the delta rejects would stop the firm's inbound,
+        and a changed select restarts every seat's cursor."""
+        resp = self.request(
+            "GET",
+            self._mail_url(f"messages/{message_id}"),
+            params={"$select": "internetMessageHeaders"},
+        )
+        return resp.get("internetMessageHeaders") if isinstance(resp, dict) else None
+
     def poll_delta(self, delta_link: str | None = None) -> tuple[list[Any], str | None, bool]:
         """Drain the inbox delta query, following ``@odata.nextLink`` pages, and
         return ``(raw_messages, delta_link, cursor_reset)``.
@@ -715,5 +745,6 @@ __all__ = [
     "build_client_from_env",
     "has_body_content",
     "html_to_text",
+    "mark_automatic",
     "normalize_message",
 ]

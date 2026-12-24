@@ -30,6 +30,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.utils import parseaddr
 
+from shared import automatic_mail
+
 # Closed provider vocabulary — grows by adapter, in lock-step with the seam
 # normalizer registry below and ss-console's ACCEPTED_SEND_PROVIDERS.
 PROVIDER_AGENTMAIL = "agentmail"
@@ -50,9 +52,9 @@ class InboundMessage:
 
     ``reply_text`` is the reader's own words with the quoted history removed by
     the provider (AgentMail ``extracted_text``, Graph ``uniqueBody``), and
-    ``auto_submitted`` the RFC 3834 ``Auto-Submitted`` verdict. Both feed only the
-    deterministic digest-reply parser; neither enters :meth:`to_dict` (the
-    directive the model reads already carries ``body_text``).
+    ``auto_submitted`` the :func:`shared.automatic_mail.is_automatic` verdict
+    (a machine sent it: the router drops it before any turn). Neither enters
+    :meth:`to_dict` (the directive the model reads already carries ``body_text``).
     """
 
     provider: str
@@ -135,28 +137,6 @@ def _address_list(raw: object) -> list[str]:
 
 def _str_or_empty(raw: object) -> str:
     return raw.strip() if isinstance(raw, str) else ""
-
-
-def _auto_submitted(headers: object) -> bool:
-    """RFC 3834: an ``Auto-Submitted`` header whose value is anything but ``no``
-    marks machine-sent mail (out-of-office, auto-reply). Accepts the header set
-    as a mapping (case-insensitive name) or a list of ``{name, value}`` pairs;
-    anything else, or no such header, is ``False`` (a person wrote it)."""
-    values: list[object] = []
-    if isinstance(headers, dict):
-        values = [
-            v for k, v in headers.items() if isinstance(k, str) and k.lower() == "auto-submitted"
-        ]
-    elif isinstance(headers, list):
-        for pair in headers:
-            if isinstance(pair, dict) and str(pair.get("name", "")).lower() == "auto-submitted":
-                values.append(pair.get("value"))
-    for value in values:
-        if isinstance(value, list):
-            value = value[0] if value else ""
-        if isinstance(value, str) and value.strip() and value.strip().lower() != "no":
-            return True
-    return False
 
 
 def _authentication_results(msg: dict) -> dict | None:
@@ -249,7 +229,7 @@ def _normalize_agentmail(payload: dict) -> InboundMessage | None:
         # ``extracted_text``. No fallback to ``text`` -- that carries the quote,
         # and a quoted numbered list must never read as the reader's answer.
         reply_text=_str_or_empty(msg.get("extracted_text")),
-        auto_submitted=_auto_submitted(msg.get("headers")),
+        auto_submitted=automatic_mail.is_automatic(msg.get("headers")),
         authentication_results=_authentication_results(msg),
     )
 

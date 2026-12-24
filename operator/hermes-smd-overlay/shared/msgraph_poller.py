@@ -708,7 +708,8 @@ class MsGraphPoller:
             state.clear_failure(message_id)
             return False
         with self._forwarding.one(retry=failing):
-            self._forward(dto, message_id)
+            # A machine's own headers mark it for the router to drop (no turn).
+            self._forward(msgraph_client.mark_automatic(self._client, dto), message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
         if isinstance(received_at, str):

@@ -67,6 +67,7 @@ from shared.webhook_read_surface import (
 )
 
 from . import (  # noqa: F401 - surface for tests
+    automatic,
     daily_limit,
     enrollment_redeem,
     recovered,
@@ -923,17 +924,16 @@ def _dispatch(**kwargs: Any) -> dict | None:
             rewake_outcome.record(_rewake_id, rewake_outcome.STATE_REFUSED, reason=failure)
         return {"action": "skip"}
 
-    # ADR 0106: an invite code from an unlisted sender on a guide seat that
-    # switches enrollment on is decided here, in code, and never dispatched.
-    enrollment = _enrollment_attempt(source, payload)
-    if enrollment is not None:
-        return enrollment
-
-    # The per-sender daily limit (sender_enrollment.daily_limit, daily_limit.py):
-    # decided here, where the sender is verified, before any model turn.
-    limited = _daily_limit_attempt(source, payload)
-    if limited is not None:
-        return limited
+    # Decided here, where the delivery is verified, before any model turn, each
+    # dropping it or leaving it to flow as before: a machine's email (an
+    # out-of-office, a list mailing: automatic.py); ADR 0106's invite code from
+    # an unlisted sender on a guide seat that switches enrollment on; the
+    # per-sender daily limit (sender_enrollment.daily_limit, daily_limit.py).
+    dropped = (lambda s, p: automatic.attempt(s, p, _D1_CLIENT), _enrollment_attempt)
+    for attempt in (*dropped, _daily_limit_attempt):
+        decided = attempt(source, payload)
+        if decided is not None:
+            return decided
 
     # ADR 0027 — attach an inbound provenance envelope to the dispatched
     # content and record it for the pre_llm_call quarantine chokepoint. The
