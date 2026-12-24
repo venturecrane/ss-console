@@ -43,6 +43,13 @@ FRESH = (
     "copy to prove it catches them,"
 )
 
+#: The check itself did not run (it crashed, or a part was unavailable): one line for both.
+NOT_RUN = (
+    "The check itself did not run, so nothing is filed from it. Leave the document as it is and run row_tools "
+    "`check` again. If it fails again, say so in your final message and end READY TO FILE: code checks again before "
+    "filing."
+)
+
 SAYS: dict[str, str] = {
     # -- the result itself ---------------------------------------------------------------------------------------
     "form_unknown": 'result.json "form" must be "new_document", "revision" or "answer": set it and check again.',
@@ -57,12 +64,8 @@ SAYS: dict[str, str] = {
     "then build the revision on that copy and check again.",
     "base_not_live": "The file you built this revision on has changed on the case since: row_tools `fetch` it again "
     "and build the revision on the copy as it is now.",
-    "check_crashed": "The check itself did not run, so nothing is filed from it. Leave the document as it is and run "
-    "row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
-    "again before filing.",
-    "check_unavailable": "The check itself did not run, so nothing is filed from it. Leave the document as it is and "
-    "run row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
-    "again before filing.",
+    "check_crashed": NOT_RUN,
+    "check_unavailable": NOT_RUN,
     "check_failed": "A part of the check failed on this file: check again; if it fails again, say so in your final "
     "message.",
     # -- the Word file -------------------------------------------------------------------------------------------
@@ -72,11 +75,14 @@ SAYS: dict[str, str] = {
     "internal_id_in_text": "One of our own ids is in this document's words: take it out and check again.",
     "internal_mark_in_file": "A mark of ours is left in this file: take it out and check again.",
     "cut_page_differs": "A page of this cut differs from its source: build it again from the source file.",
+    "field_reads_removed_data": "A field in {what} shows another matter's words: type this case's words there as "
+    "plain text.",
+    "hidden_data_left": "Code left the source file's hidden data ({what}), ours to fix: say so in your final message.",
     "wrong_matter": "This file is going to another case than this request's: file it only on this request's case.",
     "file_not_handed_over": "This revises a file the request was not handed: revise only a file of this case you "
     "fetched.",
-    "ssn_in_file": "A full Social Security number is in this file. In a Word file it is refused: take it out or "
-    "mask it. In a PDF, sheet or text file you file as it is, judge whether the firm keeps it there.",
+    "ssn_in_file": "A full Social Security number is in this file: in a Word file, take it out or mask it; in a "
+    "PDF, sheet or text file filed as it is, judge whether the firm keeps it there.",
     "ssn_in_message": "Your message holds a full Social Security number: take it out.",
     "format_differs": "Fix each difference from the firm's example, or say why it stands.",
     # -- every value from a source ---------------------------------------------------------------------------
@@ -92,13 +98,13 @@ SAYS: dict[str, str] = {
     "firm's own wording, not another matter's detail left from the example.",
     "answer_not_cited": "A value in this answer is in no source of yours: cite the page that prints it in claims, or "
     "take it out.",
-    "date_written_unchecked": "The firm's time zone is not known, so the date this document is written was not "
-    "checked: see that it is today's date where the firm is.",
+    "date_written_unchecked": "The firm's time zone is not known, so this document's date was not checked: see "
+    "that it is today's date where the firm is.",
     "base_text_removed": "This revision drops a paragraph of the live file the request does not name: put it back "
     "unless the attorney asked for it to go.",
-    "total_not_codes": "The letter's total is not code's total of the bills: state the total code gives from the "
-    "bills you listed.",
-    "walled_text": "Words from a walled document are in this letter: take them out; a walled document is never quoted.",
+    "total_not_codes": "The letter's total is not code's total of the bills: state code's total of the bills you "
+    "listed.",
+    "walled_text": "Words from a walled document are in this letter: take them out, never quote one.",
     # -- claims and bills ------------------------------------------------------------------------------------
     "quote_not_on_page": "This claim's quote is not on the page it cites: copy the quote exactly from that page, or "
     "cite the page that prints it.",

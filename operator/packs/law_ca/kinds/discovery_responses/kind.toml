@@ -78,6 +78,14 @@ owner = "workspace"
 text = "After its revisions a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
 owner = "smd"
 
+[stops.field_reads_removed_data]
+text = "After its revisions a Word file still shows, in a field, another matter's words (hidden data filing removes, or its case-system id), so it was not filed."
+owner = "workspace"
+
+[stops.hidden_data_left]
+text = "A Word file built from another document still holds hidden data of it (its properties, variables, comments or tracked changes) that code should have removed, so it was not filed."
+owner = "smd"
+
 [stops.internal_id_in_text]
 text = "After its revisions a document still shows one of our own internal ids (a file id, a checksum or a job id) in its text, so it was not filed."
 owner = "smd"
