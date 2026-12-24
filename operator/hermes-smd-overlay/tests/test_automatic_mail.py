@@ -485,3 +485,26 @@ def test_a_replayed_automatic_reply_is_marked_as_the_poller_marks(tmp_path, monk
     assert code == 0
     block = json.loads(sent[0])["inbound_message"]
     assert (block["automatic"], block["answers_own_mail"]) == (True, True)
+
+
+@pytest.mark.parametrize(
+    ("field", "dropped"),
+    [("absent", False), ("false", True), ("true", False), ("not a boolean", False)],
+)
+def test_an_unknown_attachment_field_is_read_as_an_attachment(
+    tmp_path, monkeypatch, field, dropped
+) -> None:
+    """Unknown is the safe direction: only Graph's own ``false`` lets it drop."""
+    oof = [
+        {"name": "Auto-Submitted", "value": "auto-replied"},
+        {"name": "In-Reply-To", "value": _NOTICE},
+    ]
+    signals = _signals(oof)
+    if field == "absent":
+        del signals["hasAttachments"]
+    else:
+        signals["hasAttachments"] = {"false": False, "true": True}.get(field, "false")
+    payload = _through_poller(tmp_path, _Graph("g-att", signals, sent_ids={_NOTICE}))
+    assert payload["inbound_message"]["has_attachments"] is not dropped
+    _mod, result = _route(tmp_path, monkeypatch, payload)
+    assert (result == {"action": "skip"}) is dropped
