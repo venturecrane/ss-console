@@ -35,6 +35,12 @@ step_in_limit_s = 172800
 text = "A reading run did not finish: it ran out of time or budget, failed, or left no usable result twice. Nothing was entered; the next slot reads the same documents again."
 owner = "smd"
 
+# Checked before any read is paid (job.py ``documents_step``): the slot's reads are expected to cost more than the
+# job may spend. Raising the cap is a spend decision, so it is SMD's.
+[stops.over_cap]
+text = "The slot's documents are longer than the job's cap can pay to read three times, by the estimate made before any read. Nothing was read, spent or entered; the next slot plans the same documents and stops the same way until the cap is raised."
+owner = "smd"
+
 [effects.stage_record]
 text = "stage the three reads of the slot's documents for the seat's writer, which decides and enters"
 

@@ -37,17 +37,28 @@ def _amount(value: Any) -> float | None:
     return float(value)
 
 
-def naming(raw: Any, messages: int, joint: bool = False) -> dict[str, Any] | None:
+def _range(doc: dict[str, Any]) -> tuple[int, int]:
+    """(one past the last message number an index entry holds, the first): the whole document, or its part's."""
+    count = int(doc["messages"])
+    first, last = doc.get("first_message"), doc.get("last_message")
+    if type(first) is not int or type(last) is not int:
+        return count, 0
+    return min(last + 1, count), first
+
+
+def naming(raw: Any, messages: int, joint: bool = False, first: int = 0) -> dict[str, Any] | None:
     """One event as a read names it, or None when it is not an event at all (no kind the brief lists). On a
     matter with more than one plaintiff (``joint``: the index lists its plaintiffs) it carries the read's
     ``plaintiff``, the name it gives or None (joint or not stated): the seat enters the event on the tab two
-    of the three reads' names match, or marked joint on the first tab (runners/jobs/jobs/negotiation/joint.py)."""
+    of the three reads' names match, or marked joint on the first tab (runners/jobs/jobs/negotiation/joint.py).
+    A message number is the document's own, kept only when it is in ``first`` up to (not including)
+    ``messages``: a part of a long document holds only some of its messages (batches.py ``entries``)."""
     if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
         return None
     n = _int(raw.get("message"))
     sentence = raw.get("sentence")
     out = {
-        "message": n if n is not None and 0 <= n < messages else NO_MESSAGE,
+        "message": n if n is not None and max(first, 0) <= n < messages else NO_MESSAGE,
         "sentence": sentence[:MAX_SENTENCE] if isinstance(sentence, str) else "",
         "kind": str(raw["kind"]),
         "amount": _amount(raw.get("amount")),
@@ -62,7 +73,8 @@ def naming(raw: Any, messages: int, joint: bool = False) -> dict[str, Any] | Non
 def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     """file_id -> every event the run names in that document (an empty list for a document it names none
     in). A document the run gives no entry for names nothing; an entry for a document not in the index is
-    dropped."""
+    dropped. A document read in parts has an entry per part, each with the same file id and the message numbers
+    it holds (``first_message``, ``last_message``): every part's namings go to the one file id."""
     if not isinstance(raw, dict) or not isinstance(raw.get("documents"), list):
         raise ReadUnusable("events.json holds no documents list")
     by_doc = {int(d["doc"]): d for d in index}
@@ -74,7 +86,8 @@ def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any
         doc = by_doc.get(key) if key is not None else None
         if doc is None or not isinstance(entry.get("events"), list):
             continue
-        named = (naming(e, int(doc["messages"]), bool(doc.get("plaintiffs"))) for e in entry["events"])
+        end, first = _range(doc)
+        named = (naming(e, end, bool(doc.get("plaintiffs")), first) for e in entry["events"])
         kept = out[str(doc["file_id"])]
         kept.extend(n for n in named if n is not None)
         del kept[MAX_EVENTS:]
