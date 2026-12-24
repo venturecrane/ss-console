@@ -100,9 +100,6 @@ EXAMPLE_KINDS = (
     "complaint",
     "cross_complaint",
     "answer",
-    "declaration",
-    "pleading_notes",
-    "fee_agreement_addendum",
 )
 EXAMPLE = "example"
 #: A kind the registry does not name, that the firm's own papers showed and a

@@ -285,16 +285,8 @@ describe('every copy of the kind list agrees with the registry', () => {
     // a pleadings chart and a response to an OSC by the drafting job's law-pack kinds alone,
     // which check every value they state on its cited page (packs/law_ca/documents/cited.py).
     // No chat turn renders them, so they are in the library's lists and not the renderer's.
-    // The pleadings a court files (complaint, cross-complaint, answer), a declaration, an attorney's
-    // notes on a pleading and a fee agreement addendum by the workspace's lead alone.
-    const LEAD_ONLY = [
-      'complaint',
-      'cross_complaint',
-      'answer',
-      'declaration',
-      'pleading_notes',
-      'fee_agreement_addendum',
-    ]
+    // The pleadings a court files (complaint, cross-complaint, answer) by the workspace's lead alone.
+    const LEAD_ONLY = ['complaint', 'cross_complaint', 'answer']
     const JOB_ONLY = ['medical_chronology', 'pleadings_chart', 'osc_response', ...LEAD_ONLY]
     expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
     expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([

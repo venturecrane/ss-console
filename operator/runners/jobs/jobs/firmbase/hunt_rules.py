@@ -131,7 +131,7 @@ UNRULED = {
         for k in (
             "letter", "settlement_statement", "separate_statement", "motion_package", "minors_compromise",
             "trial_binder", "production_list", "pleadings_chart", "osc_response", "complaint", "cross_complaint",
-            "answer", "declaration", "pleading_notes", "fee_agreement_addendum",
+            "answer",
         )
     },
 }  # fmt: skip
