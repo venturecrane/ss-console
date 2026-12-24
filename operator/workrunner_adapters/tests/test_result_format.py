@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -605,10 +607,35 @@ def test_markup_the_source_carried_is_counted_for_the_lead_and_the_leads_own_is_
     assert said["what"] == "1 tracked changes and 0 comments" and said["file"] == "Letter.docx"
 
 
-def test_the_shared_check_is_given_the_slots_accepted_base_and_the_rows_start(tmp_path: Path) -> None:
+def test_the_shared_check_is_given_the_rows_start_and_no_base(tmp_path: Path) -> None:
     home = _home(tmp_path)
     (home / "inputs" / "base").mkdir()
     (home / "inputs" / "base" / "Base.docx").write_bytes(b"the firm's accepted base")
     row = {**DEMAND, "envelope": {}, "claimed_at": "2026-03-04T05:06:00Z"}
     checks = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
-    assert checks.bases == (b"the firm's accepted base",) and checks.since == "2026-03-04T05:06:00Z"
+    assert checks.since == "2026-03-04T05:06:00Z" and not hasattr(checks, "bases")
+
+
+def test_a_locked_fields_shown_words_are_text_the_leads_content_checks_read() -> None:
+    """Why the rule is sound (records_contract/borrowed.py findings): after the reset a footer field is locked to its
+    result, and that result is in the text result_sweep.paragraphs gives every content check, its code never."""
+    from records_contract import borrowed
+
+    from workrunner_adapters import result_sweep
+
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DOCPROPERTY Company </w:instrText></w:r>'
+             '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Sample Firm Shown</w:t></w:r>'
+             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')  # fmt: skip
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(
+            "word/document.xml", f"<w:document {w}><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>"
+        )
+        z.writestr("word/footer1.xml", f"<w:ftr {w}><w:p>{field}</w:p></w:ftr>")
+        z.writestr("docProps/app.xml", '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   'extended-properties"><Company>Sample Firm Stored</Company></Properties>')  # fmt: skip
+    filed = borrowed.reset(buf.getvalue())
+    assert b'w:fldLock="1"' in zipfile.ZipFile(io.BytesIO(filed)).read("word/footer1.xml")
+    footer = [p.text for p in result_sweep.paragraphs(filed) or [] if p.part == "footer"]
+    assert footer == ["Sample Firm Shown"]  # the result the reader sees; never "DOCPROPERTY", never the stored value

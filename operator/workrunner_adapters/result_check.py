@@ -477,7 +477,7 @@ def _file_checks(files: list[File], row: dict[str, Any], pack: str, home: Path,
     files as held)."""
     matter = str(row.get("matter_id") or "")
     shared = flow.checks_for(pack, result_format.examples_dirs(home, row), row_kind(row))
-    checks = result_format.filing_checks(home, row, shared)  # with the firm's bases and the row's start
+    checks = result_format.filing_checks(home, row, shared)  # with the row's start
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
         x["file_id"] for x in _live(home, row, prepared(home))
     )
