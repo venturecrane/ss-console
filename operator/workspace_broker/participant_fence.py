@@ -52,6 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from shared import smd_addresses  # pyright: ignore[reportMissingImports]
 
 from .space_people import LANE_SPACE, people_emails
 from .recipient_policy import (
@@ -64,8 +65,9 @@ from .recipient_policy import (
 )
 from . import note_recipients, seat_config
 
-#: SMD's own domains. Mirrors the overlay's ``customer_config.OPS_REPLY_DOMAINS``.
-SMD_DOMAINS = frozenset({"smd.services", "smdurgan.com"})
+#: SMD's own domains: the overlay's ``shared.smd_addresses``, their one home (the broker image copies it,
+#: ``operator/templates/Dockerfile``).
+SMD_DOMAINS = smd_addresses.OPS_REPLY_DOMAINS
 
 FENCE_PARTICIPANTS = "participants"
 FENCE_UNVERIFIABLE = "participants_unverifiable"

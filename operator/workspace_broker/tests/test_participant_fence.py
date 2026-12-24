@@ -883,3 +883,13 @@ def test_the_smd_note_lane_admits_its_authored_admin_and_no_one_else(tmp_path: P
     for other in ("attorney@firm.example", "paralegal@firm.example"):
         with pytest.raises(pf.FenceRefused):
             pf.check_send(facts, [other], lane="skill:smd-note", anchor=None, resolve=resolve)
+
+
+def test_smd_domains_have_one_home() -> None:
+    """SMD's own domains come from the overlay's shared.smd_addresses, never a second copy here."""
+    from shared import smd_addresses  # pyright: ignore[reportMissingImports]
+
+    from workspace_broker import rehearsal_fence
+
+    assert pf.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
+    assert rehearsal_fence.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
