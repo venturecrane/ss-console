@@ -185,26 +185,27 @@ def _refusing(seat: Seat, times: int) -> list[int]:
     return calls
 
 
-def test_a_row_the_tab_did_not_take_is_entered_next_run_and_emailed_once_then(tmp_path, monkeypatch, capsys):
-    seat = _seat(tmp_path, monkeypatch, firm_kept=False)
-    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
-    _refusing(seat, 1)
-    j1, _ = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
-    assert _emails(seat, [j1]) == [] and "f1" not in arrivals.cursor("negotiation", M1, data=seat.state)
-    j2, _ = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
-    texts = _emails(seat, [j1, j2])
-    assert len(texts) == 1 and "Entered in Negotiation Details, row 1." in texts[0]
-    assert seat.sb.tabs[M1][0]["rows"][0]["offer_amount"] == "15000"
-
-
-def test_a_row_the_tab_never_takes_is_held_for_smd_after_three_runs_and_the_firm_is_sent_nothing(
+def test_a_row_the_tab_did_not_take_is_told_once_on_the_first_run_and_entered_silently_next_run(
     tmp_path, monkeypatch, capsys
 ):
     seat = _seat(tmp_path, monkeypatch, firm_kept=False)
     seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _refusing(seat, 1)
+    j1, _ = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    first = _emails(seat, [j1])
+    assert len(first) == 1 and "Not entered" in first[0] and "the tab could not be updated" in first[0]
+    assert "f1" not in arrivals.cursor("negotiation", M1, data=seat.state)  # entered again next run
+    j2, _ = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert _emails(seat, [j1, j2]) == first
+    assert seat.sb.tabs[M1][0]["rows"][0]["offer_amount"] == "15000"
+
+
+def test_a_row_the_tab_never_takes_is_told_once_then_held_for_smd_after_three_runs(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, firm_kept=False)
+    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
     _refusing(seat, 99)
     jobs = [_run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})[0] for _ in range(3)]
-    assert _emails(seat, jobs) == []
+    assert [len(seat.notices(j)) for j in jobs] == [1, 0, 0]
     held = state_mod.load(seat.state / "held.json", [])
     assert [(h["file_id"], h["reason"]) for h in held] == [("f1", "the Operator could not enter it after three tries")]
     assert [a["code"] for a in seat.client.alerts] == ["review_held"]
@@ -248,26 +249,48 @@ def test_a_confirm_cut_short_after_the_record_sends_its_email_and_no_later_job_s
 # ---- the first run under the record --------------------------------------------------------------------
 
 
-def test_the_first_run_records_what_the_matter_already_holds_and_emails_only_what_is_new(tmp_path, monkeypatch, capsys):
-    """No record yet (a seat that sent notices before this). A document the cursor already held comes back with
-    a moved stamp and new bytes, holding an offer told before: recorded, not emailed. An offer on the firm's tab:
-    recorded. A new document's new offer: emailed."""
+def _old_file_comes_back(seat: Seat, fid: str, name: str, body: str, day: int) -> None:
+    """A file the cursor already held (before this record), re-saved with new bytes."""
+    seat.sb.add_file(fid, name, carrier_email(body, day), f"2026-10-{day:02d}T17:00:00Z")
+    arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
+    seat.sb.blobs[fid] = carrier_email(body + "\n\nCasey", day)
+    next(f for f in seat.sb.files[M1] if f["id"] == fid)["modified"] = "2026-11-02T09:00:00Z"
+
+
+def test_the_first_run_keeps_silent_an_old_documents_offer_the_seed_holds(tmp_path, monkeypatch, capsys):
+    """No record yet. The tab holds an offer of 20,000; an old document comes back holding that same offer:
+    silent. A later document with the same offer: silent too."""
+    seat = _seat(tmp_path, monkeypatch, rows=[{**STAFF, "offer_amount": "20000", "offer_date": "2026-10-20"}])
+    said = "We offer $20,000 to settle."
+    _old_file_comes_back(seat, "f1", "Offer 10-20", said, 20)
+    j1, _ = _run(seat, capsys, {"f1": three(read(0, said, "offer", 20000))})
+    assert _emails(seat, [j1]) == []
+    got = state_mod.announced(seat.state, M1)
+    assert got["seeded"] and sorted(o["cents"] for o in got["offers"]) == [2_000_000, 9_000_000]
+
+
+def test_the_first_run_announces_a_new_offer_added_to_an_old_document_once(tmp_path, monkeypatch, capsys):
+    """No record yet. An old thread comes back with a new offer the seed does not hold: announced and recorded."""
     seat = _seat(tmp_path, monkeypatch, rows=[{**STAFF, "offer_amount": "20000", "offer_date": "2026-09-20"}])
-    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
-    arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)  # told by the older code
-    seat.sb.blobs["f1"] = carrier_email(OFFER + "\n\nCasey", 5)
-    seat.sb.files[M1][1]["modified"] = "2026-10-09T09:00:00Z"
-    seat.sb.add_file("f3", "Offer 10-30", carrier_email("We now offer $31,000.", 30), "2026-10-30T17:00:00Z")
-    reads = {"f1": three(read(0, OFFER, "offer", 15000)), "f3": three(read(0, "We now offer $31,000.", "offer", 31000))}
-    j1, _ = _run(seat, capsys, reads)
+    said = "We now offer $31,000."
+    _old_file_comes_back(seat, "f1", "Offer 10-30", said, 30)
+    j1, _ = _run(seat, capsys, {"f1": three(read(0, said, "offer", 31000))})
     texts = _emails(seat, [j1])
     assert len(texts) == 1 and "$31,000" in texts[0]
-    got = state_mod.announced(seat.state, M1)
-    cents = sorted(o["cents"] for o in got["offers"])
-    assert got["seeded"] and cents == [1_500_000, 2_000_000, 3_100_000, 9_000_000]
+    assert any(o["cents"] == 3_100_000 for o in state_mod.announced(seat.state, M1)["offers"])
+
+
+def test_the_first_run_seeds_the_offers_a_retrying_document_already_told(tmp_path, monkeypatch, capsys):
+    """A document waiting for a retry when the record began: its kept notice key names an offer of 15,000.
+    A second document with that offer on the first run: silent."""
+    seat = _seat(tmp_path, monkeypatch)
+    state_mod.dump(
+        seat.state / state_mod.RETRYING,
+        {M1: {"number": "200123", "title": "Doe v. Example", "files": {"fx": ["fx:0:offer:1500000"]}}},
+    )
     seat.sb.add_file("f2", "Re Offer 10-05", _reply_quoting(6, OFFER), "2026-10-06T18:00:00Z")
-    j2, _ = _run(seat, capsys, {"f2": three(read(1, OFFER, "offer", 15000))})
-    assert len(_emails(seat, [j1, j2])) == 1
+    j1, _ = _run(seat, capsys, {"f2": three(read(1, OFFER, "offer", 15000))})
+    assert _emails(seat, [j1]) == []
 
 
 # ---- the offer key ---------------------------------------------------------------------------------------
