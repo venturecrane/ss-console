@@ -276,6 +276,12 @@ class ChronSeat:
         return {"ok": True, "folder_id": folder_id or "fo-1", "file_id": f"new-{len(self.ops)}", "name": name,
                 "bytes": len(data), "sha256": sha}  # fmt: skip
 
+    def op_matter_folders(self, matter_id: str) -> dict[str, Any]:
+        return {"ok": True, "folders": [], "files": []}  # each folder named is made (matter_folders.py)
+
+    def op_make_folder(self, matter_id: str, name: str, parent_id: str = "") -> dict[str, Any]:
+        return {"ok": True, "folder_id": "fo-1"}
+
     def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
         sha = hashlib.sha256(self.chronology).hexdigest()
         return {
