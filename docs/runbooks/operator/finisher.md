@@ -368,8 +368,10 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
   seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the
   request and the thread by those ids, up to its claim, into the job's home only. A later email in the
-  same thread before the claim is covered by the row's delivery; after the claim its own row waits until
-  the one ahead has ended. A row whose thread is not resolved yet is not offered.
+  same thread that has a row of its own, before the claim or after it, is never closed by this row's
+  delivery: its row waits until the one ahead has ended, is then offered, and its lead (the same one,
+  resumed) ends it by its own delivery or by ALREADY ANSWERED naming the reply that answered it. A row
+  whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while another live hand-over is on the same matter or thread (the candidate line's keys, hashes of the
@@ -452,7 +454,27 @@ again, the check is `facts_not_verified` when no real refusal stands (a refusal 
 the lead's fix holds), then `verify_unreached` once the wait has passed, decided on cached answers too so a rerun on the same files gives the same verdict
 (`check_tally.py`). A planted value is one the checker's own search finds nowhere. Nothing is held back
 from the real reads for a plant; a copy with no room left is unread, never a miss or a hold, and counted as `unread`
-in the note. A
+in the note.
+The checking agent also reads the lead's reply, first and whether or not a file is filed (`check:reply`,
+`reply_question.py`): code cuts it into numbered sentences, leaving out only a line that is, word for word, one of
+the seat's own act lines in the row's seat note, and a reader that did not write it names each sentence whose point
+is that the person should take an action, however it is worded (a question, a request, an instruction, a suggestion
+or a recommendation). Each refuses (`reply_asks`), never standing as a note, its words a line of
+`facts-check.txt`. Every text read is recorded by its sha256 with the sentences named (`reply-read.json`); a text
+recorded as asking is refused by every later check of it, read or not, and once any reply of a row was found
+asking only a reply with a clean read of its exact text goes out: one that cannot be read is `reply_not_reread`
+(`fixable: false`, SMD's). Each refusal for asking is a send-back of the row, whatever the text; after 2, the next
+is `reply_asks_bound` (`fixable: false`): the
+monitor takes the row to SMD (`to_smd`, the inbox task listing the asking sentences), nothing filed or sent; at
+most 3 reads of the reply, about $0.37 at their most and $0.20 typical. On a row where no reply was found asking, a text never read refuses `reply_not_read`
+(`fixable: false`): nothing is staged, the lead is not resumed, and the monitor tries again next tick
+(`verify_unavailable`). That wait is the facts' own: once the check is set aside (`verify_unreached` after the
+40-minute bound, or at once for a cause waiting cannot clear; `verify_crashed`), the row files and sends with the
+reply unread, the note `reply_unread` (`was`: the cause) in check.json and the cause in `reply-read.json`. A purse
+with no room for the reply is that note at once (`was: spend_cap`), never a wait: undelivered work is the worse
+miss. The reply restaged after a new email is read the same way. Not read: an empty message, and an answer that
+files nothing on a row with no case set and nothing filed whose last case search found no case (`cases.txt`
+empty: asking which case). A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
 document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the

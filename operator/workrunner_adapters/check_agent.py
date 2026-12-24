@@ -7,6 +7,8 @@ each filed Word file into units, and each unit is one fresh call (check_call.py:
 the loop is code's). An answer may ask to see more; code fulfils it for free and the unit is read once more with it.
 A question's ``notes`` (each file's, needing no call) join the check's notes.
 Before any of it, result_verify ``unsourced`` runs as it does for the readers: those findings go back first.
+A question of the whole result (``Question.whole``: the reply, reply_question.py) is asked first, whether or not a
+file is filed and with no page to read against; its refusals are never bounded (``Question.bounded``).
 
 WHAT HOLDS A FILING. Only a refusal the question's own second read backs (facts: the other model answers
 ``differs`` on the same page). The same refusal goes back at most check_questions ``REFUSALS`` times ("sent back n
@@ -325,7 +327,7 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
     answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
     second = check_tally.again(run, seeds, plants, answered)
     answered |= dict(zip([u.key for u in second], run.pool.each(run.one, second), strict=True))
-    if rated := check_tally.rate(run, real, [*plants, *second], answered):
+    if run.q.plants is not None and (rated := check_tally.rate(run, real, [*plants, *second], answered)):
         notes.append(rated)
     run.missed = not check_tally.proven(real, second, answered)
     read = sum(1 for u in real if answered.get(u.key) is not None)
@@ -410,6 +412,30 @@ def _not_verified(ctx: Ctx) -> list[dict[str, Any]]:
             for f in ctx.files if word(f.name)]  # fmt: skip
 
 
+def _readable(ctx: Ctx, runs: list[tuple[Run, list[Unit]]], per_file: list[dict[str, Any]], total: int
+              ) -> tuple[list[tuple[Run, list[Unit]]], list[dict[str, Any]], Any]:  # fmt: skip
+    """(the runs to ask, the notes of the documents' questions left unasked, None), or ([], [], the check's answer)
+    when nothing is asked. A question of the whole result (``Question.whole``, the reply) is asked whatever the documents give:
+    with no document unit, the documents' own way out (check_exits ``NO_UNITS``) is said beside it; with no page
+    to read against, they are ``checker_partial`` and it is still asked."""
+    from workrunner_adapters import facts_question
+
+    reading = [(r, us) for r, us in runs if r.q.whole is None]
+    if not reading:
+        found, said, skipped = check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when nothing to ask
+        if not runs:
+            return [], [], (found, _merge(said + per_file) if said else said, skipped)  # beside it, a file's notes
+        return runs, said, None
+    pages = facts_question.plan(ctx)["pages"]
+    handed = any(m.kind in ("text", "picture") for _r, us in reading for u in us for m in u.material)
+    if handed or any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
+        return runs, [], None
+    if len(reading) == len(runs):
+        return [], [], ([], [{"code": PARTIAL, "at": [0, total]}], ["verify"])
+    rest = [x for x in runs if x not in reading]
+    return rest, [{"code": PARTIAL, "at": [0, sum(len(us) for _r, us in reading)]}], None
+
+
 def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], gate: Callable[[], None],
              lines: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     from packs.law_ca.documents import models as model_table
@@ -421,18 +447,14 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     started = clock()
     runs, per_file = [], [n for q in questions() if q.notes for f in ctx.files for n in q.notes(ctx, f)]
     for q in questions():
-        units = [u for f in ctx.files for u in q.units(ctx, f)]
+        units = [u for f in ctx.files for u in q.units(ctx, f)] + (q.whole(ctx) if q.whole else [])
         if units:
             runs.append((Run(ctx, q, model_table.of(q.model_key), q.prefix(ctx) if q.prefix else "", cache, call,
                              started + wall_s, clock, gate), units))  # fmt: skip
     total = sum(len(u) for _r, u in runs)
-    if not runs:
-        found, said, skipped = check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when nothing to ask
-        return found, _merge(said + per_file) if said else said, skipped  # beside it, a file's own notes
-    pages = facts_question.plan(ctx)["pages"]
-    handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
-    if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
-        return [], [{"code": PARTIAL, "at": [0, total]}], ["verify"]
+    runs, aside, ended = _readable(ctx, runs, per_file, total)
+    if ended is not None:
+        return ended
     want = sum(sum(projected(r, [*u, *(p := _plants(r, u)), *(p if r.q.proof else [])])) for r, u in runs)
     findings, notes, whole, once = [], [], True, {}
     ending = hashlib.sha256(json.dumps(ctx.result, sort_keys=True, default=str).encode()).hexdigest()
@@ -453,7 +475,9 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 left = None if purse is None else max(0.0, purse.left - purse.spent)
                 refusals, noted, done = ask_question(run, units, left)
                 unsettled = {str(n[k]) for n in noted for k in ("_key", "_page_key") if n.get(k)}
-                sent, stands, said, counted = bound(home, run.q, refusals, done, len(lines), ending, unsettled)
+                sent, stands, said, counted = (
+                    bound(home, run.q, refusals, done, len(lines), ending, unsettled) if run.q.bounded
+                    else check_bound.unbounded(run.q, refusals, len(lines)))  # fmt: skip
                 once |= counted
                 findings += sent
                 notes += [*stands, *noted]
@@ -474,8 +498,12 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     elif not findings:
         verify_wait.clear(home)
     ctx.memo["asked"] = total if whole else 0
-    notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
-    skipped = ["verify"] if any(n["code"] in (PARTIAL, UNREACHED) or n.get("dropped") for n in notes) else []
+    notes = _merge(notes + per_file + aside) + facts_sections.unasked(
+        ctx
+    )  # a sentence no line asks: said, never silent
+    skipped = (
+        ["verify"] if any(n["code"] in (PARTIAL, UNREACHED) or n.get("dropped") for n in notes) else []
+    )  # fewer than all
     found, said = [_clean(f) for f in findings], [_clean(n) for n in notes]
     check_bound.commit(home, once)  # last: a check cut short or crashed before here spends no file's round
     return found, said, skipped

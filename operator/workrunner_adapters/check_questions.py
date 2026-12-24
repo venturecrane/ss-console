@@ -33,6 +33,8 @@ bound, the asking again of a malformed answer, the bound of two send-backs, and 
   ``stands_say`` what that note tells the lead.
 - ``notes(ctx, file) -> list[note]``: optional; notes about one file that need no call (structure: a paper with
   no reference paper of the firm's to compare with). The runner calls it once per file of every check.
+- ``whole(ctx) -> list[Unit]``: optional; the units of a question about the result as a whole (the reply,
+  reply_question.py), asked whether or not a file is filed. ``bounded`` false: its refusals go back every time.
 - ``quote(refusal) -> str``: the one line of the quote file (``<row home>/facts-check.txt``) the refusal points to;
   the matter's words stay there, never in check.json.
 
@@ -150,6 +152,11 @@ class Question:
     #: Whether a planted copy missed twice holds the filing (check_tally ``again``, ``proven``): a section is
     #: proven only when its reader caught what was planted in it.
     proof: bool = False
+    #: A question about the result as a whole, not one file (``whole(ctx) -> list[Unit]``): its units are asked
+    #: whether or not a file is filed, and it reads no page of the matter (the reply, reply_question.py).
+    whole: Callable[[Ctx], list[Unit]] | None = None
+    #: False: a refusal is sent back every time it is found, never standing as a note after :data:`REFUSALS`.
+    bounded: bool = True
 
 
 def _monitor(slug_file: Path | None, workspaces: Path | None) -> dict[str, Any]:
@@ -189,9 +196,9 @@ def check_max(slug_file: Path | None = None, workspaces: Path | None = None) -> 
 def questions() -> list[Question]:
     """Every question the checking agent asks, in order (imported here, so a question's module loads only in agent
     mode). A further question is added to this list."""
-    from workrunner_adapters import facts_question, structure_question
+    from workrunner_adapters import facts_question, reply_question, structure_question
 
-    return [facts_question.QUESTION, structure_question.QUESTION]
+    return [reply_question.QUESTION, facts_question.QUESTION, structure_question.QUESTION]
 
 
 __all__ = ["AGENT", "OFF", "READERS", "REFUSALS", "Answer", "Ctx", "Guarded", "Material", "NoRoom", "Question",

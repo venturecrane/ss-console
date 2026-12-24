@@ -235,3 +235,17 @@ def test_a_value_printed_only_on_a_scan_is_never_planted(tmp_path: Path, world: 
                         [file_of(doc("Quill Dental charged $418.25 at intake."))], blind, GOOD)  # fmt: skip
     assert not any(":plant" in k for k in _keys(blind)) and _f == []  # a page no one read: unknown, not planted
     assert [n["at"] for n in notes if n["code"] == "checker_catch_rate"] == [[0, 0, 0, 0]]
+
+
+def test_the_replys_refusals_stand_alone_beside_a_missed_plant(tmp_path: Path, world: Confirm) -> None:
+    from workrunner_adapters import reply_question
+    from workrunner_adapters.tests import test_reply_question as rq
+
+    home = home_of(tmp_path, PAGES)
+    letter = [file_of(doc(*LETTER))]
+    asking = {"form": "new_document", "message": rq.DELIVERED}
+    found, _n, _s = run(home, letter, Model(rq.reader), GOOD, result=asking, row={"matter_id": "m-1"})
+    assert {f["code"] for f in found} == {reply_question.ASKS}  # the reply's asks, said alone
+    clean = {"form": "new_document", "message": rq.CLEAN}
+    found, _n, _s = run(home, letter, Model(rq.reader), GOOD, result=clean, row={"matter_id": "m-1"})
+    assert {f["code"] for f in found} == {"facts_not_verified"}  # the reply fixed, the missed plant still holds
