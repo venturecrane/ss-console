@@ -9,12 +9,12 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
-from docx import Document
 
 from workrunner_adapters import handover_staged, result_check
 
@@ -297,9 +297,10 @@ def test_what_todays_lead_spent_counts_against_the_limit(place: Place, tmp_path:
 
 
 def test_a_document_with_a_full_social_security_number_is_not_saved(place: Place, tmp_path: Path) -> None:
-    made = Document()
-    made.add_paragraph("Her number is 219-09-9999.")
-    made.save(str(tmp_path / "made.docx"))
+    word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    said = "<w:body><w:p><w:r><w:t>Her number is 219-09-9999.</w:t></w:r></w:p></w:body>"
+    with zipfile.ZipFile(tmp_path / "made.docx", "w") as made:
+        made.writestr("word/document.xml", f"<w:document {word}>{said}</w:document>")
     agent = (tmp_path / "claude").read_text().replace("Paper.txt", "Paper.docx")
     copied = '(work / "Paper.docx").write_bytes((t / "made.docx").read_bytes())'
     (tmp_path / "claude").write_text(agent.replace('(work / "Paper.docx").write_text(f"draft {n}")', copied))
