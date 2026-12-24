@@ -74,6 +74,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
+from records_contract import first_copy
+
 from workrunner_adapters import lead_says, row_files, row_library, still_ours, thread_lines, tool_says
 from workrunner_adapters.thread_lines import ours_to_answer
 from workrunner_adapters.seat_calls import SeatCall, error_code
@@ -237,6 +239,7 @@ def _listed(home: Path) -> dict[str, dict[str, Any]]:
 
 
 def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> str:
+    from workrunner_adapters import result_check
     from workrunner_adapters.names import fitted
 
     if not row.get("matter_id"):
@@ -246,10 +249,12 @@ def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> st
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
     was = {i: {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.glob(f"{i} *")} for i in ids}
+    laid = result_check.laid(home, row)  # before this fetch: the work may have been begun from one of these
     got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest), "partial": True})
     if not got.get("ok"):
         return f"fetch_{got.get('error') or 'refused'}"
     for fid, sha in (got.get("sha256") or {}).items():
+        first_copy.keep(home, fid, sha, laid.get(fid, ""))
         for old, held in was.get(fid, {}).items():
             if held != sha:  # the firm changed the file: a reading of its earlier pages is none of these
                 shutil.rmtree(home / "pages" / fid, ignore_errors=True)

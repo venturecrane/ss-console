@@ -5,24 +5,16 @@ It holds two doors to the Operator: ``reads``, the plumbing's own, and ``call``,
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import handover_from_worker, handover_staged, prepare_reads, result_check
+from workrunner_adapters import prepare_reads
 from workrunner_adapters.seat_calls import SeatCall
 
 from eight import finish
-from eight.plumbing import CASE_FILES, CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, ready_made, seat, thread
+from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Row, Seat
+from eight.plumbing import cost, ready_made, seat, thread
 from eight.record import Record
-
-#: The seat's word that the client changed a file after it was fetched, nothing saved.
-CHANGED = ("revise_delivered_changed", "file_delivered_file_changed")
-FETCH_AGAIN = (
-    "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
-    "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
-)
 
 
 class Route(finish.Route):
@@ -79,47 +71,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def busy(self) -> bool:
         return ready_made.awaited(self.rec.home, self.settings)
 
-    def finish(self) -> str:
-        self._bases()
-        return super().finish()
-
-    def _revised(self) -> tuple[dict[str, Any], list[tuple[dict[str, Any], str]]]:
-        """The Worker's result, and each new version in it with the id of the file here it stands for."""
-        try:
-            made = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8"))
-            listed = [f for f in made.get("files") or [] if f.get("file_id") or f.get("revises")]
-        except (OSError, ValueError, TypeError, AttributeError):
-            return {}, []  # not whole: the finish says so
-        here = [p.name.partition(" ") for p in (self.rec.home / CASE_FILES).glob("* *")]
-        out = []
-        for f in listed:  # by its id, else by the name it revises, as result_check ``_target`` finds it
-            wanted = result_check.shown(str(f.get("revises") or ""))
-            ids = [i for i, _, name in here if (i == str(f["file_id"]) if f.get("file_id") else name == wanted)]
-            out += [(f, ids[0])] if len(ids) == 1 else []
-        return made, out
-
-    def _bases(self) -> None:
-        """What each new version was made from is code's to say: the first copy fetched here. A copy fetched since may
-        hold changes of the client's that the work never saw, and one with no record of a first fetch is no base at all."""
-        made, revised = self._revised()
-        for f, fid in revised:
-            f["base_sha256"] = files.first_sha(self.rec.home, fid) or "unrecorded"
-        if revised:
-            thread.whole(self.rec.work / "result.json", json.dumps(made, indent=1))
-
     def sent_back(self, code: str) -> str:
-        """Where the client changed a file, its copy here is forgotten, so the next one fetched is the base."""
-        back = super().sent_back(code).replace("row_tools", "eight.tool")
-        if "not saved, base_not_live" not in back and not (code in CHANGED and self._nothing_saved()):
-            return back
-        for _f, fid in self._revised()[1]:
-            files.start_over(self.rec.home, fid)
-        return "\n".join([*(line for line in back.splitlines() if "base_not_live" not in line), FETCH_AGAIN])
-
-    def _nothing_saved(self) -> bool:
-        done = self.rec.home / handover_staged.FINISH_HOME
-        cut = (self.rec.home / handover_from_worker.RESTAGE).exists()
-        return not cut and (not done.exists() or handover_from_worker.nothing_reached(done))
+        return super().sent_back(code).replace("row_tools", "eight.tool")
 
     def reserve(self, least: float) -> tuple[Path, float] | None:
         """The limit is first lowered to what today's count leaves the conversation: the firm's programs keep to it too."""

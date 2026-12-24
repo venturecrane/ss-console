@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.general.handover import flow
+from records_contract import first_copy
 from workrunner_adapters import handed
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline
@@ -274,6 +275,7 @@ def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
         live = seat("read_sha", {"matter_id": matter_id, "file_id": fid})
         if not live.get("ok") or live.get("sha256") == f.get("base_sha256"):
             continue
+        first_copy.laid_over(home, fid, f["base_sha256"])  # before the pull: work begun from it is never based on this
         got = seat("pull_files", {"matter_id": matter_id, "files": {fid: f["name"]}, "dest": str(folder)})
         sha = (got.get("sha256") or {}).get(fid) if got.get("ok") else None
         if sha:

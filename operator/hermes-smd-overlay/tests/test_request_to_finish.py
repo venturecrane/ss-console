@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import pytest
+from records_contract import first_copy
 
 from tests.test_job_intake_envelopes import GATEWAY, IMID, _envelope
 
@@ -240,6 +241,7 @@ def _prepared(home: Path, live: bytes) -> None:
     ]  # fmt: skip
     (home / row_tools.CASE_FILES / "files").mkdir(parents=True, exist_ok=True)
     (home / row_tools.CASE_FILES / "files" / f"{LIVE_ID} Draft.docx").write_bytes(live)
+    first_copy.keep(home, LIVE_ID, hashlib.sha256(live).hexdigest())
     (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
     (p / "READY").touch()
     (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
