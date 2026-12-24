@@ -22,6 +22,9 @@ the note beside the filed documents.
   (a GUID, or the 24-character hex the seat lays matter files out under), a sha256 or a prefix of one, a job
   id (a ULID). A real index of exhibits carried 15 file-id prefixes into the firm's document (2026-12-09):
   the seat names each matter file "<id> <name>", and the index kept the id.
+- ``field_reads_removed_data`` and ``hidden_data_left`` (records_contract.borrowed ``findings``, the one rule
+  every filing route holds to): a Word file not this matter's own whose field shows words of the hidden data the
+  filing removes, the drafter's to type plainly; and hidden data the reset should have removed, ours to fix.
 - ``count_short``: a kind that counts (a propounded set) gives in result.json the count of requests the
   firm asked for and the count it wrote; fewer written than asked is short. The firm's own number or range
   is the firm's word (a real request asked for 125 to 150 and got 75, 2026-12-07).
@@ -35,7 +38,7 @@ import re
 import zipfile
 from typing import Any
 
-from records_contract import file_marks
+from records_contract import borrowed, file_marks
 
 from packs.law_ca.documents import rendered, word_parts
 
@@ -47,7 +50,10 @@ HOLD = (
     "format_differs",
     "internal_id_in_text",
     file_marks.CODE,
+    *borrowed.CODES,
 )
+#: The codes on what a made file holds besides its words: marks of ours, and the hidden data of its source.
+FILE_CODES = (file_marks.CODE, *borrowed.CODES)
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 #: And a mark code could not fill (documents/fill.py): [[SERVED n]] or [[COPY file | n]] left as words.
 MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
@@ -78,6 +84,11 @@ MARK_SAY = (
     "domain, our tools or an internal id, in the text, a header, a field, or the name of a style, shape or "
     "bookmark. Name each style and shape plainly, as the firm would."
 )
+FIELD_SAY = (
+    "A field in {what} shows words read from the hidden data of the document this was built from, which the "
+    "filing removes: type this case's words there as plain text in place of the field."
+)
+LEFT_SAY = "Code left hidden data of the document this was built from in the file ({what}): a defect of ours."
 COUNT_SAY = (
     "The request asks for at least {asked} requests and this set has {written}. Write the set to the count "
     "the request asks for, every request numbered in order."
@@ -170,4 +181,29 @@ def id_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, An
         if found:
             say = ID_SAY.format(count=len(found), first=found[0][:8] + "...")
             out.append({"file": d["name"], "request": None, "code": "internal_id_in_text", "rule": None, "say": say})
+    return out
+
+
+def _own(data: bytes, d: dict[str, Any], inputs: dict[str, Any]) -> bool:
+    """A made file is this matter's own when it is a new version of a delivered file (``revises``, on a revision)
+    or its hidden data names the row's matter (records_contract.borrowed ``own``)."""
+    return borrowed.own(data, str(inputs["matter"]), inputs.get("revise") is True and bool(d.get("revises")))
+
+
+def scrubbed(data: bytes, d: dict[str, Any], inputs: dict[str, Any]) -> bytes:
+    """A made Office file as it is filed (records_contract.file_marks ``scrub``), its provenance read here."""
+    return file_marks.scrub(data, own=_own(data, d, inputs))
+
+
+def borrowed_findings(documents: list[dict[str, Any]], read: Any, inputs: dict[str, Any]) -> list[dict[str, Any]]:
+    """records_contract.borrowed ``findings`` on each made Word file (``read(ref)`` its bytes, before the scrub),
+    against the row's matter; a new version of a delivered file (``revises``, on a revision) is this matter's own."""
+    out = []
+    for d in documents:
+        if not str(d.get("name", "")).lower().endswith(".docx"):
+            continue
+        revises = inputs.get("revise") is True and bool(d.get("revises"))
+        for f in borrowed.findings(read(d), str(inputs["matter"]), revises):
+            say = (FIELD_SAY if f["code"] == borrowed.FIELD else LEFT_SAY).format(what=f["what"])
+            out.append({"file": d["name"], "request": None, "code": f["code"], "rule": None, "say": say})
     return out

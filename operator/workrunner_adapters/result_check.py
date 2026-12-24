@@ -86,6 +86,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -562,7 +563,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
     notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
-    found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
+    found, noted = look_only.findings(home / CHECK_JSON, revised, partial(file_marks.scrub, own=True))  # its own
     findings, notes = findings + found, notes + noted
     if prep is not None:
         found, noted = _document_findings(home, files, prep, good, row, result, replay, bar_bases)

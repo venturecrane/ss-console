@@ -43,7 +43,9 @@ def _check(name: str, data: bytes, examples: list[bytes], kind: str = "") -> lis
 
 def test_the_parts_are_filings_own_functions() -> None:
     checks = checks_mod.pack_checks("law_ca", [], kind="")
-    assert checks.marks is file_marks.left_after_scrub and checks.ready is file_marks.scrub
+    assert checks.marks is file_marks.left_after_scrub and checks.ready is file_marks.scrub_ours
+    # The shared check resets a Word file's hidden data after it (filing_check ``ready``), which with this is
+    # file_marks.scrub, the function filing runs.
     assert checks.format is not None and checks.cut is None
 
 

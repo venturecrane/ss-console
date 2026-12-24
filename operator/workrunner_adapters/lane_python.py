@@ -59,7 +59,8 @@ COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
     # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
     # own rule (packs/law_ca/documents/revise/pairing.py); every made Word file is checked and scrubbed for
-    # marks of ours before it is filed (documents/code_checks.py, job.py: records_contract.file_marks). The demand
+    # marks of ours before it is filed (documents/code_checks.py, job.py: records_contract.file_marks), and held
+    # to the hidden-data rule every filing route holds to (records_contract.borrowed). The demand
     # is one of them: it drafts on the shared document job, its lay-out is the jobs runner's own code
     # (jobs/demand/workspace_layout.py), and it walls a transcribed page by the contract's rule
     # (packs/law_ca/demand/steps.py).
@@ -74,6 +75,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "pymupdf",
         "numpy",
         "records_contract",
+        "records_contract.borrowed",
         "records_contract.file_marks",
         "records_contract.file_names",
         "records_contract.relate",

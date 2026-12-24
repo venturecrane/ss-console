@@ -400,12 +400,12 @@ def _scrub_part(part: str, xml: bytes) -> bytes:
     return xml
 
 
-def scrub(data: bytes) -> bytes:
+def scrub(data: bytes, own: bool = False) -> bytes:
     """The file as it is filed: every mark of ours that code can fix fixed (:func:`scrub_ours`), and a Word
-    file's hidden data reset (``borrowed.reset``: nothing of the document it was built from, another matter's
-    properties, document variables and custom XML among it); the same bytes when there is nothing to fix, or
-    when the bytes are not a readable Office file."""
-    return borrowed.reset(scrub_ours(data))
+    file's hidden data reset (``borrowed.reset``; ``own``: the file is this matter's own document, which keeps
+    its own, ``borrowed.own``); the same bytes when there is nothing to fix, or when the bytes are not a readable
+    Office file."""
+    return borrowed.reset(scrub_ours(data), own=own)
 
 
 def scrub_ours(data: bytes) -> bytes:

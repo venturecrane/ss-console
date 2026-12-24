@@ -11,9 +11,9 @@ trade:
 * ``cut``: every cut PDF page compared with its source page (no caller supplies one today: ``None`` blocks
   a cut document, as below);
 * the row's own, in code here: the document is on the handed-over matter, a new version names only
-  a file the hand-over was given, and a Word file shows and keeps no data of another matter from the
-  document it was built from (``records_contract/borrowed.py`` ``another_matter``, read on the file as
-  made, before the scrub resets its hidden data: what the scrub removes cannot be compared after it).
+  a file the hand-over was given, and a Word file shows no words of the hidden data the filing removes and
+  keeps none the reset should have removed (``records_contract/borrowed.py`` ``findings``, read on the file as
+  made, before the reset: what it removes cannot be compared after it).
 
 A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavailable:<part>``, a blocking
 finding: a caller whose pack supplies no such part files nothing that needs it.
@@ -21,11 +21,14 @@ A part that raises is ``check_failed:<part>``, blocking too. Never a pass by def
 
 THE SCRUB COMES FIRST, as filing does it. Filing makes a Word file ready before anything reads it
 (``jobs/filing.py`` ``ready_bytes``: every mark of ours code can fix is scrubbed), and files those bytes. A
-pack's ``ready`` is that same function: :func:`ready` runs it, and every part reads the ready bytes. A part
+pack's ``ready`` is that same function, without the reset of a Word file's hidden data, which :func:`ready` runs
+after it by where the file came from (``borrowed.own``: this matter's own document keeps its own); every part
+reads the ready bytes. A part
 read before the scrub refuses a document the scrub would clean, which is what the workspace's $0 proof found
 on the firm's own finished documents (2026-12-10). The caller files :func:`ready`'s bytes, never the raw ones.
 
-Findings are ``{"code", "file", "part"}``: codes and file names only, never document text.
+Findings are ``{"code", "file", "part"}`` (and a hidden-data finding's ``what``, the part and the field or the
+kind of data, and ``fixable``): codes, part names and file names only, never document text.
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ CODES = (
     "internal_mark_in_file",
     "cut_page_differs",
     "wrong_matter",
-    borrowed.CODE,
+    *borrowed.CODES,
     "file_not_handed_over",
     "check_unavailable",
     "check_failed",
@@ -91,19 +94,26 @@ def _office(name: str) -> bool:
     return name.lower().endswith((".docx", ".xlsx"))
 
 
+def _ready_bytes(doc: Document, ready_fn: Ready) -> bytes:
+    data = ready_fn(doc.data)
+    if _word(doc.name):
+        data = borrowed.reset(data, own=borrowed.own(doc.data, doc.matter, bool(doc.revises)))
+    return data
+
+
 def ready(doc: Document, checks: Checks) -> Document:
-    """``doc`` as it is filed: an office file through the pack's filing scrub, any other file as it is. A
-    scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
+    """``doc`` as it is filed: an office file through the pack's filing scrub and a Word file's hidden data reset,
+    any other file as it is. A scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
     if checks.ready is None or not _office(doc.name):
         return doc
     try:
-        data = checks.ready(doc.data)
+        data = _ready_bytes(doc, checks.ready)
     except Exception:  # noqa: BLE001 - check() reports it; the bytes stay as they were
         return doc
     return doc if data == doc.data else replace(doc, data=data)
 
 
-def _run(part: str, name: str, fn: Callable[[], Sequence[Any]]) -> list[dict[str, str]] | None:
+def _run(part: str, name: str, fn: Callable[[], Sequence[Any]]) -> list[dict[str, Any]] | None:
     try:
         return [] if not fn() else None
     except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
@@ -112,23 +122,26 @@ def _run(part: str, name: str, fn: Callable[[], Sequence[Any]]) -> list[dict[str
 
 def check(
     documents: Iterable[Document], *, matter: str, handed_files: frozenset[str] | None, checks: Checks
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Every blocking finding on the documents; [] only when every part ran and found nothing.
 
     ``matter``: the matter the work was handed over on. ``handed_files``: the file ids a new version may
     name (None: no new version may be filed)."""
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     docs = list(documents)
     for part in PARTS:
         if getattr(checks, part) is None and _needed(part, docs):
             out.append({"code": "check_unavailable", "file": "", "part": part})
     for doc in docs:
         if _word(doc.name):
-            found = _run("borrowed", doc.name, lambda d=doc: borrowed.another_matter(d.data, matter))
-            out += found if found is not None else [{"code": borrowed.CODE, "file": doc.name, "part": "row"}]
+            try:
+                found = borrowed.findings(doc.data, matter, bool(doc.revises))
+                out += [{**f, "file": doc.name, "part": "borrowed"} for f in found]
+            except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
+                out.append({"code": "check_failed", "file": doc.name, "part": "borrowed"})
         if checks.ready is not None and _office(doc.name):
             try:
-                doc = replace(doc, data=checks.ready(doc.data))
+                doc = replace(doc, data=_ready_bytes(doc, checks.ready))
             except Exception:  # noqa: BLE001 - a scrub that cannot run blocks, never passes
                 out.append({"code": "check_failed", "file": doc.name, "part": "ready"})
         if doc.matter != matter:
@@ -147,8 +160,8 @@ def _needed(part: str, docs: list[Document]) -> bool:
     return bool(docs)
 
 
-def _parts(doc: Document, checks: Checks) -> list[dict[str, str]]:
-    out: list[dict[str, str]] = []
+def _parts(doc: Document, checks: Checks) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     if checks.format is not None and _word(doc.name):
         fmt = checks.format
         try:
