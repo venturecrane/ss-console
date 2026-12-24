@@ -1,0 +1,437 @@
+# The one list of what must be true of finished work before it is filed. control/checklist.py is the only loader; the
+# checklist runner, the Supervisor's list of what is covered, the words a send-back carries and the Proof Bench judge
+# all read it there. A property's id is written nowhere else (tests/test_checklist.py).
+#
+#   id                 stable, never reused
+#   says               the property in one sentence, no name of a kind of document, a firm or a person
+#   check              "code" | "reasoning"
+#   runs               "module:callable"; the callable's form is in control/checklist_run.py
+#   on_fail            "send_back" (the lead can fix it) | "hold" (the lead cannot)
+#   not_verified_when  the closed list of codes for an input that does not exist; empty: never. Beside these the runner
+#                      itself leaves a reasoning property not verified when the money for it is spent or its readers
+#                      twice missed a planted error (checklist_run.py)
+#   plants             copies with known errors are read beside it; every reasoning property has them
+#   list               "document" | "act" (work that is not a document: only when the result lists acts)
+#   when               "first": before anything else, its failure uncounted (the world moved, not the work);
+#                      "main"; "last": once every other outcome is known; "acted": after the act, by the finish;
+#                      "reading": judges the readers, not the work
+#   reply              also checked when only a new reply goes out, its files filed already
+#   worth              of a reasoning property: when the money does not cover all, the lowest goes first
+
+version = 1
+
+[[property]]
+id = "no_new_message_since_read"
+says = "No new message has come in the thread since the lead read it"
+check = "code"
+runs = "control.code_items:no_new_message"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "first"
+reply = true
+worth = 0
+
+[[property]]
+id = "result_form_valid"
+says = "The result has a known form, its matter is set and every file it names can be read"
+check = "code"
+runs = "control.code_items:result_form"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = true
+worth = 0
+
+[[property]]
+id = "revision_of_live_file"
+says = "A revision is a version of the live file, and the copy it was made from is still the live one"
+check = "code"
+runs = "control.code_items:revision_base"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "only_faulted_places_changed"
+says = "Since the last send-back, nothing changed outside the places it named"
+check = "code"
+runs = "control.code_items:changed_elsewhere"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "not_a_copy_already_held"
+says = "No new file is a copy of one the matter already holds, unless the thread asks for a copy"
+check = "code"
+runs = "control.code_items:not_already_held"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "folder_of_earlier_copy"
+says = "A new file goes in the folder the thread names, else in the one that holds its earlier copy or the thread's earlier delivery"
+check = "code"
+runs = "control.code_items:folder"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "cited_quote_on_its_page"
+says = "Every cited quote is on the page it cites"
+check = "code"
+runs = "control.code_items:quotes"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "totals_add_up"
+says = "Every total adds up"
+check = "code"
+runs = "control.code_items:totals"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "layout_of_starting_example"
+says = "The document was started from the recorded starting example and keeps its layout"
+check = "code"
+runs = "control.code_items:layout"
+on_fail = "send_back"
+not_verified_when = ["empty_shelf", "code_cannot_settle"]
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "table_rows_all_rendered"
+says = "Every table row is on the rendered pages"
+check = "code"
+runs = "control.code_items:table_rows"
+on_fail = "send_back"
+not_verified_when = ["code_cannot_settle"]
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "exhibit_cover_from_example"
+says = "Each filed exhibit opens with the cover laid from the firm's example"
+check = "code"
+runs = "control.code_items:exhibit_covers"
+on_fail = "send_back"
+not_verified_when = ["empty_shelf"]
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "no_other_persons_page"
+says = "No page is labelled as another person's"
+check = "code"
+runs = "control.code_items:other_persons_page"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "no_other_attorneys_details"
+says = "No other attorney's or matter's details are in the words"
+check = "code"
+runs = "control.code_items:other_details"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "nothing_of_ours_in_file"
+says = "Nothing of ours was left in a file, read before code cleans it"
+check = "code"
+runs = "control.code_items:our_marks"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "no_full_social_security_number"
+says = "No full social security number is in a document or the reply"
+check = "code"
+runs = "control.code_items:social_security"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = true
+worth = 0
+
+[[property]]
+id = "nothing_from_walled_file"
+says = "Nothing comes from a walled file"
+check = "code"
+runs = "control.code_items:walled"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "reply_names_every_file"
+says = "The reply names every drafted document and counts the exhibits"
+check = "code"
+runs = "control.code_items:reply_names_files"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = true
+worth = 0
+
+[[property]]
+id = "pack_rule"
+says = "Each rule the pack sets for this work holds"
+check = "code"
+runs = "control.code_items:pack_rules"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "pack_rule_past_fixing"
+says = "Each rule the pack sets that the lead cannot mend holds"
+check = "code"
+runs = "control.code_items:pack_rules_past_fixing"
+on_fail = "hold"
+not_verified_when = []
+plants = false
+list = "document"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "request_done_and_only_that"
+says = "The result does what the thread asks now, and only that"
+check = "reasoning"
+runs = "control.ask_items:request_done"
+on_fail = "send_back"
+not_verified_when = []
+plants = true
+list = "document"
+when = "main"
+reply = true
+worth = 80
+
+[[property]]
+id = "facts_match_matter_file"
+says = "Every stated fact is what the matter file says"
+check = "reasoning"
+runs = "control.ask_items:facts"
+on_fail = "send_back"
+not_verified_when = ["no_readable_page_in_matter", "no_readable_units"]
+plants = true
+list = "document"
+when = "main"
+reply = false
+worth = 70
+
+[[property]]
+id = "attachment_statement_true"
+says = "What a paper says about an attachment is true of the attachment"
+check = "reasoning"
+runs = "control.ask_items:attachment_statements"
+on_fail = "send_back"
+not_verified_when = ["no_readable_units"]
+plants = true
+list = "document"
+when = "main"
+reply = false
+worth = 60
+
+[[property]]
+id = "same_fact_reads_the_same"
+says = "One fact reads the same in every drafted file and in the reply"
+check = "reasoning"
+runs = "control.ask_items:same_facts"
+on_fail = "send_back"
+not_verified_when = ["no_readable_units"]
+plants = true
+list = "document"
+when = "main"
+reply = false
+worth = 40
+
+[[property]]
+id = "sections_of_this_work"
+says = "The sections and tables are the ones this work has"
+check = "reasoning"
+runs = "control.ask_items:sections"
+on_fail = "send_back"
+not_verified_when = ["empty_shelf", "no_readable_units"]
+plants = true
+list = "document"
+when = "main"
+reply = false
+worth = 20
+
+[[property]]
+id = "written_rule_followed"
+says = "Each numbered line of the firm's and the signer's written rules is followed"
+check = "reasoning"
+runs = "control.profile_lines:lines"
+on_fail = "send_back"
+not_verified_when = ["no_readable_units"]
+plants = true
+list = "document"
+when = "main"
+reply = false
+worth = 50
+
+[[property]]
+id = "reply_asks_nothing"
+says = "The reply asks the sender for nothing"
+check = "reasoning"
+runs = "control.ask_items:reply_asks_nothing"
+on_fail = "send_back"
+not_verified_when = []
+plants = true
+list = "document"
+when = "main"
+reply = true
+worth = 90
+
+[[property]]
+id = "reply_states_not_verified"
+says = "The reply states as a fact each thing that could not be verified"
+check = "reasoning"
+runs = "control.ask_items:reply_states_not_verified"
+on_fail = "send_back"
+not_verified_when = []
+plants = true
+list = "document"
+when = "last"
+reply = true
+worth = 100
+
+[[property]]
+id = "act_target_is_one"
+says = "What an act is done to exists and is exactly one thing"
+check = "code"
+runs = "control.acts:target_is_one"
+on_fail = "send_back"
+not_verified_when = []
+plants = false
+list = "act"
+when = "main"
+reply = false
+worth = 0
+
+[[property]]
+id = "reply_claims_only_acts_listed"
+says = "The reply claims no more than the acts listed"
+check = "reasoning"
+runs = "control.acts:reply_claims"
+on_fail = "send_back"
+not_verified_when = []
+plants = true
+list = "act"
+when = "main"
+reply = true
+worth = 85
+
+[[property]]
+id = "act_read_back"
+says = "Each act, read back from the matter, was done"
+check = "code"
+runs = "control.acts:read_back"
+on_fail = "hold"
+not_verified_when = []
+plants = false
+list = "act"
+when = "acted"
+reply = false
+worth = 0
+
+[[property]]
+id = "reading_answered_in_form"
+says = "Every question put to a reader is answered in the fixed form, its quotes verbatim"
+check = "code"
+runs = "control.checklist_run:answered_in_form"
+on_fail = "hold"
+not_verified_when = []
+plants = false
+list = "document"
+when = "reading"
+reply = false
+worth = 0
+
+[[property]]
+id = "checklist_finished_in_time"
+says = "The checklist did not go its whole wait without a new answer"
+check = "code"
+runs = "control.checklist_run:finished"
+on_fail = "hold"
+not_verified_when = []
+plants = false
+list = "document"
+when = "reading"
+reply = false
+worth = 0
