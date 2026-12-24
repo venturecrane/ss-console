@@ -108,3 +108,19 @@ def test_the_attendant_keeps_what_was_said_and_how_it_ended(
     live.attend(run, argv)
     assert json.loads((run / "ended.json").read_text(encoding="utf-8")) == {"code": code}
     assert (run / "said.json").read_text(encoding="utf-8").strip() == ("Read it." if code == 3 else "")
+
+
+def test_in_a_rehearsal_no_run_is_started_and_none_already_told_is_attended(
+    ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from control.reasoners import REHEARSAL_ENV, InRehearsal
+
+    launched = Launched()
+    run = Path(live.Live({"third": "m"}, launched).start(ask))
+    monkeypatch.setenv(REHEARSAL_ENV, str(tmp_path))
+    with pytest.raises(InRehearsal):
+        live.Live({"third": "m"}, launched).start(ask)
+    ran = tmp_path / "ran"
+    with pytest.raises(InRehearsal):
+        live.attend(run, [sys.executable, "-c", f"open({str(ran)!r}, 'w')"])
+    assert len(launched.runs) == 1 and not ran.exists()

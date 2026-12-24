@@ -14,7 +14,9 @@ import io
 import json
 import os
 import pwd
+import signal
 import sys
+import time
 import urllib.error
 from pathlib import Path
 from types import ModuleType
@@ -38,9 +40,11 @@ def _module() -> ModuleType:
 class Opener:
     def __init__(self, answer: bytes = b"", fail: Exception | None = None) -> None:
         self.answer, self.fail, self.sent = answer, fail, []
+        self.timeouts: list[float] = []
 
     def open(self, request: Any, timeout: float) -> Any:
         self.sent.append(request)
+        self.timeouts.append(timeout)
         if self.fail is not None:
             raise self.fail
         return io.BytesIO(self.answer)
@@ -122,3 +126,45 @@ def test_a_machine_with_no_client_key_makes_no_direct_call(wall: dict[str, Any],
     rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages")
     assert rc == 2 and "client's own key" in out and wall["opener"].sent == []
     assert _main(wall, monkeypatch, capsys, b"", "--api-ready")[0] == 1
+
+
+class Trickle(io.BytesIO):
+    """An answer that keeps coming, so no single read of it is ever late."""
+
+    def read(self, _size: int | None = -1) -> bytes:
+        while True:
+            time.sleep(0.01)
+
+
+def test_a_call_given_a_time_ends_by_it_even_while_its_answer_is_still_coming(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    monkeypatch.setattr(wall["opener"], "open", lambda _request, timeout: Trickle())
+    began = time.monotonic()
+    rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", "messages", "--timeout", "1")
+    assert (rc, out.strip()) == (wall["agent"].API_NET_EXIT, "NET TimeoutError")
+    assert time.monotonic() - began < 10
+    assert signal.alarm(0) == 0, "nothing is left to go off later"
+
+
+def test_a_time_is_taken_last_and_in_bounds_and_a_call_without_one_is_as_it_was(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    assert _main(wall, monkeypatch, capsys, BODY, "--api", "messages")[0] == 0
+    assert _main(wall, monkeypatch, capsys, BODY, "--api", "messages", "--timeout", "90")[0] == 0
+    assert wall["opener"].timeouts == [wall["agent"].API_TIMEOUT_S, 90] and signal.alarm(0) == 0
+    batch = ("batch-get", "msgbatch_abc123", "--timeout", "90")
+    assert _main(wall, monkeypatch, capsys, b"", "--api", *batch)[0] == 0
+    sent = len(wall["opener"].sent)
+    for bad in (
+        ("messages", "--timeout"),
+        ("messages", "--timeout", "0"),
+        ("messages", "--timeout", "1801"),
+        ("messages", "--timeout", "-5"),
+        ("messages", "--timeout", "1.5"),
+        ("--timeout", "9", "messages"),
+        ("--timeout", "9"),
+    ):
+        rc, out = _main(wall, monkeypatch, capsys, BODY, "--api", *bad)
+        assert rc == 2 and out.startswith("REFUSED_HERE"), bad
+    assert len(wall["opener"].sent) == sent

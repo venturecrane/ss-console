@@ -43,6 +43,8 @@ TAKE, LAY, LEAD, CHECK, DELIVER, HELD, SETTLE, IDLE = (
     "settle",
     "idle",
 )
+#: The steps something is being done or spent in.
+AT_WORK = (TAKE, LAY, LEAD, CHECK, DELIVER)
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -225,9 +227,24 @@ def catch_up(setup: Setup, p: Pass) -> int:
 # -- the matter, the shelf and the lines -----------------------------------------------------------------------
 
 
+def side(p: Pass) -> Path:
+    """Where the paid reading keeps the matter it laid out (workrunner_adapters/prepare_reads.py ``matter_side``)."""
+    return p.home.parent / ".matter" / p.request_id
+
+
+def drop_matter(p: Pass) -> None:
+    """All that was brought here of a matter: another one's pages are never read as this one's."""
+    for held in ("case-files", "prepared", "pages", "exhibits", "inputs/matter"):
+        shutil.rmtree(p.home / held, ignore_errors=True)
+    (p.home / "exhibits.json").unlink(missing_ok=True)
+    shutil.rmtree(side(p), ignore_errors=True)
+
+
 def lay_matter(setup: Setup, p: Pass) -> None:
     """Which matter, and all it holds, by folder."""
-    matter = str(p.get("matter_id") or "")
+    matter, was = str(p.get("matter_id") or ""), p.home / "matter"
+    if was.is_file() and was.read_text(encoding="utf-8") not in ("", matter):
+        drop_matter(p)
     write_whole(p.home / "matter", matter)
     if not matter:
         return
@@ -237,8 +254,10 @@ def lay_matter(setup: Setup, p: Pass) -> None:
     except PortFailed as exc:
         raise NotLaid(f"matter_{exc.code}") from None
     rows = [
-        {"file_id": f.file_id, "name": f.name, "folder": folders.get(f.folder_id, ""), "size": f.size} for f in files
-    ]
+        {"file_id": f.file_id, "id": f.file_id, "name": f.name, "ext": Path(f.name).suffix.lower(),
+         "folder": folders.get(f.folder_id, ""), "size": f.size}
+        for f in files
+    ]  # fmt: skip
     write_json(p.home / "case-files" / "listing.json", rows)
 
 
@@ -314,6 +333,7 @@ def lay(setup: Setup, p: Pass) -> None:
 
 
 __all__ = [
+    "AT_WORK",
     "CHECK",
     "DELIVER",
     "HELD",
@@ -326,6 +346,7 @@ __all__ = [
     "NotSettled",
     "Pass",
     "catch_up",
+    "drop_matter",
     "lay",
     "lay_lines",
     "lay_matter",
@@ -334,6 +355,7 @@ __all__ = [
     "locked",
     "passes",
     "read_json",
+    "side",
     "when",
     "write_json",
 ]

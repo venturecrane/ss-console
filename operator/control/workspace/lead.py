@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,7 @@ from control.coordinator.doors import ANSWERED, NOTHING_ASKED
 from control.coordinator.limits import CORRECTION as OF_SMD
 from control.items.reasoning_inputs import paras
 from control.workspace import home as hm
+from control.workspace.runs import OPERATOR
 from workrunner_adapters.seat_home import write_whole
 
 if TYPE_CHECKING:
@@ -72,8 +74,9 @@ Write `{ANSWER}` in the request's folder, then end. It is one JSON object, in on
 
    - `emails`: every email of the request, "{ANSWERED}" or "{NOTHING_ASKED}". When none asks for anything, the rest
      stays empty.
-   - `asks_firm`: true only when the work cannot go on without an answer from them that no file and no message holds.
-     The reply is that one question, and nothing is filed.
+   - `asks_firm`: true only when all the request may cost is spent and the work still cannot go on without an answer
+     that no file and no message holds. Before then it is sent back: do what can be done without it. The reply is that
+     one question, and nothing is filed.
    - `files`: each `{{"path", "name", "folder", "started_from"}}`, or for a new version of a file on the matter
      `{{"path", "name", "revises": "<file id>", "base_sha256"}}`, the sha256 being of the copy you started from.
      `folder` is one of `{{"id"}}`, `{{"path"}}` or `{{"same_as": "<file id>"}}`, with `"asked"` when the thread names
@@ -91,6 +94,34 @@ Write `{ANSWER}` in the request's folder, then end. It is one JSON object, in on
 
 3. Someone here has already sent the answer: {{"say": "{ALREADY}", "message_id": "<the sent message's id>"}}
 """
+
+
+_TOOLS = """\
+## Your tools
+
+`{command} <verb> {request} ...`, from any folder. Each prints the paths it wrote and ends with a line that says how it
+went.
+
+- `cases <words>`: the matters a name or number fits, with their ids.
+- `fetch <file id>...`: those files as they are now, into `case-files/files/`, each with its sha256.
+- `read <file id> <pages>`: those pages as text, into `pages/<file id>/`. `save <file id> <page> <text file>` keeps your
+  own reading of a page you opened yourself.
+- `prepare`: every page of the matter read, in the background, when much of it bears on the work. Ask again to see how
+  it stands; wait for `ready` before you end.
+- `library <kind>`: that kind's papers again, with those of others here where whoever signs has none. With no kind, what
+  is laid out. `rules <kind>`: what is recorded of how that kind is written here; `rules exhibits` for exhibits.
+- `examples-find <kind>`, then `examples-keep <kind> <id> --attorney "<who signed it>" --signed-as "<the line it signs
+  with>" --why "<one line>"`: a finished paper found among the matters when the Library has none of the kind. Ask for
+  the kind with `{lay}` afterwards.
+- `exhibit records|bills|other <mark> <file id>[:without=<pages>]...`: one exhibit, built with its cover. Every
+  exhibit is made with it, and never changed afterwards. Its file is the path it prints last.
+"""
+
+
+def tools(p: hm.Pass) -> str:
+    """The commands it has (control/workspace/tools.py), as they are run for this request."""
+    at = f"env PYTHONPATH={OPERATOR}:{OPERATOR / 'runners' / 'jobs'} {sys.executable} -m control.workspace.tools"
+    return _TOOLS.format(command=at, request=p.request_id, lay=LAY).strip()
 
 
 # -- told ------------------------------------------------------------------------------------------------------
@@ -114,7 +145,8 @@ def first(setup: Setup, p: hm.Pass) -> str:
         lines.append(f"Work on it was not taken before: {REFUSED.get(code, code)}")
     if p.get("correction"):
         lines.append(corrected(p))
-    return "\n\n".join([BRIEF.read_text(encoding="utf-8").strip(), _FORMS.strip(), "## This request", "\n".join(lines)])
+    brief = BRIEF.read_text(encoding="utf-8").strip()
+    return "\n\n".join([brief, _FORMS.strip(), tools(p), "## This request", "\n".join(lines)])
 
 
 def corrected(p: hm.Pass) -> str:
@@ -173,6 +205,8 @@ def no_such(what: str, code: str) -> str:
     return f"Nothing was laid out: {what} could not be found as you named it ({code})."
 
 
+#: To an answer that asks the business something while there is still money to go on with.
+TOO_SOON = "`asks_firm`: the work can still go on. Do all that can be done without that answer, and say `false`."
 NO_ANSWER = f"You ended without a readable `{ANSWER}`. Carry on, and write it when you are done."
 GO_ON = "The request is yours again. Carry on from where the work stands, and answer as before."
 CUT_OFF = "You were cut off. Carry on from where the work stands."
@@ -213,6 +247,8 @@ def _lay_faults(setup: Setup, p: hm.Pass, raw: dict[str, Any]) -> Iterable[str]:
 
 
 def _already_faults(setup: Setup, p: hm.Pass, raw: dict[str, Any]) -> Iterable[str]:
+    if silent(p):
+        yield "A correction is made in a file or answered under `kept`: no message answers it."
     if not isinstance(raw.get("message_id"), str) or not raw["message_id"]:
         yield "`message_id` names the message that was sent."
 
@@ -228,6 +264,8 @@ def _ready_faults(setup: Setup, p: hm.Pass, raw: dict[str, Any]) -> Iterable[str
     yield from _verdict_faults(p, raw)
     if not isinstance(raw.get("reply") or "", str):
         yield "`reply` is a text."
+    if raw.get("asks_firm") is True and (silent(p) or raw.get("files") or raw.get("acts")):
+        yield "With `asks_firm` there is the question in `reply` and nothing else, and a correction asks nobody."
     if silent(p) and not raw.get("files") and not shown(p, raw):
         yield "The correction is neither made in a file nor answered under `kept` with words found where you say."
     for f in raw.get("files") or []:
@@ -325,13 +363,9 @@ def _built(p: hm.Pass, f: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _entry(p: hm.Pass, f: Mapping[str, Any]) -> dict[str, Any]:
-    """One file of the result. The Supervisor's paper of where files go reads the older names beside the new."""
-    said = f.get("folder")
-    folder: dict[str, Any] = said if isinstance(said, dict) else {}
-    where = next((str(folder[k]) for k in ("path", "id", "same_as") if folder.get(k)), "")
+    """One file of the result."""
     keep = {k: f[k] for k in ("revises", "base_sha256", "folder", "copy_asked") if f.get(k)}
-    path = str((p.home / str(f["path"])).resolve())
-    return {"path": path, "name": str(f["name"]), **keep, "file_id": f.get("revises") or "", "folder_name": where}
+    return {"path": str((p.home / str(f["path"])).resolve()), "name": str(f["name"]), **keep}
 
 
 def _form(files: Sequence[Mapping[str, Any]], raw: Mapping[str, Any]) -> str:
@@ -370,7 +404,7 @@ def manifest(p: hm.Pass, answer: Mapping[str, Any]) -> dict[str, Any]:
         where = {k: f[k] for k in ("revises", "base_sha256")} if f.get("revises") else {"folder": folder}
         items.append({"name": f["name"], "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), **where})
     reply = "" if silent(p) else str(answer.get("reply") or "")
-    asks = {"asks_firm": True} if answer.get("asks_firm") is True else {}
+    asks = {"asks_firm": True} if answer.get("asks_firm") is True and reply and not items else {}
     return head | {"verdicts": dict(answer["emails"]), "reply_text": reply, "items": items, **asks}
 
 

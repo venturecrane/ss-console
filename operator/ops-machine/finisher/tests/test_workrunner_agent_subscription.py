@@ -228,6 +228,7 @@ def test_the_canary_marks_this_image_and_only_a_full_pass_on_this_image_counts(
         Path(keyed[-1]).write_text(name)
     monkeypatch.setattr(agent, "KEYED", tuple(keyed))
     monkeypatch.setattr(agent, "MARK_UID", os.getuid())  # root's on a workspace; this test's user here
+    monkeypatch.setattr(agent, "READ_SETTINGS", str(Path(__file__).resolve().parents[1] / "reader-settings.json"))
 
     def wall_checks(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
         if argv[:4] == ["runuser", "-u", "finisher", "--"]:  # the runner's three checks, all passing

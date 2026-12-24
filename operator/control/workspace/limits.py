@@ -32,6 +32,13 @@ LOST_RUNS = 3
 #: The whole check of one attempt, by the clock; its own steps end far sooner (control/flow.py).
 CHECK_S = 6 * HOUR
 
+# -- the paid reading of a matter --
+
+#: One run of it, by the clock, and what is left of that when it starts nothing more. One that did not end goes on
+#: when it is asked for again; what it may cost is authored.
+PREPARE_S = 6 * HOUR
+PREPARE_LAST_S = 10 * MIN
+
 # -- the pace --
 
 #: Between two looks of a check that waits for a reader.

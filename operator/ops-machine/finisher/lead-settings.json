@@ -11,6 +11,18 @@
   ],
   "permissions": {
     "deny": [
+      "Edit(~/workrunner/control/passes/**)",
+      "Write(~/workrunner/control/passes/**)",
+      "Edit(//home/ops/workrunner/control/passes/**)",
+      "Write(//home/ops/workrunner/control/passes/**)",
+      "Edit(~/workrunner/control/homes/*/cap_usd)",
+      "Write(~/workrunner/control/homes/*/cap_usd)",
+      "Edit(//home/ops/workrunner/control/homes/*/cap_usd)",
+      "Write(//home/ops/workrunner/control/homes/*/cap_usd)",
+      "Edit(~/workrunner/control/homes/*/worker-runs/**)",
+      "Write(~/workrunner/control/homes/*/worker-runs/**)",
+      "Edit(//home/ops/workrunner/control/homes/*/worker-runs/**)",
+      "Write(//home/ops/workrunner/control/homes/*/worker-runs/**)",
       "Edit(~/state/monitor/**)",
       "Write(~/state/monitor/**)",
       "Edit(//home/ops/state/monitor/**)",

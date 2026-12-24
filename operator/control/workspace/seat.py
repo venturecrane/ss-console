@@ -38,8 +38,10 @@ class Seat:
     def take(self, request_id: str, pass_n: int, taker: str) -> Answer:
         return self._ask("take", request_id=request_id, pass_n=pass_n, taker=taker, speaks=list(SPEAKS))
 
-    def sync(self, request_id: str, token: str) -> Answer:
-        return self._ask("sync", request_id=request_id, token=token, speaks=list(SPEAKS))
+    def sync(self, request_id: str, token: str, held: bool = False, code: str = "", why: str = "") -> Answer:
+        """``held``: nothing more is done on it here until something new comes, and why."""
+        more = {"held": True, "code": code, "why": why} if held else {}
+        return self._ask("sync", request_id=request_id, token=token, speaks=list(SPEAKS), **more)
 
     def matter(self, request_id: str, token: str, matter_id: str) -> Answer:
         return self._ask("matter", request_id=request_id, token=token, matter_id=matter_id, speaks=list(SPEAKS))

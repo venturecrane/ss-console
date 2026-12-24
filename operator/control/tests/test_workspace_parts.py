@@ -3,6 +3,7 @@ the two launchers."""
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -11,14 +12,18 @@ import sys
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from control import pricing
-from control.checklist_run import load_work
+from control import pack, pricing
+from control import supervisor_inputs as si
+from control.checklist_run import Fault, load_work
 from control.items import code_inputs, reasoning_inputs
 from control.ports import Ask, Item, Limit
+from control.reasoners import asks
+from control.tests.test_supervisor import docx
 from control.tests.workspace_world import KIND, Workspace, lay, ready
 from control.workspace import correct, home, lead, runs, seat, wiring
 
@@ -145,16 +150,21 @@ def test_an_answer_out_of_form_is_said_in_words(
     assert any(told in f for f in lead._ready_faults(w.setup, p, raw))
 
 
-def test_the_one_reasoner_and_the_parts_are_made_of_what_is_handed_in(tmp_path: Path) -> None:
+def test_the_one_reasoner_and_the_parts_are_made_of_the_pack_the_row_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     name = next(iter(pricing.table()))
     models, sent = {"first": name, "second": name, "third": name}, []
+    known = {"lamps": SimpleNamespace(models=lambda: models)}
+    monkeypatch.setattr(pack, "load", lambda name: known[name])
+    home.write_json(tmp_path / "home" / "row.json", {"pack": "lamps"})
 
     def send(params: dict[str, Any], _seconds: float) -> dict[str, Any]:
         sent.append(params)
         raise RuntimeError("no call is made in a test")
 
     launched: list[Path] = []
-    of = wiring.readers(models, send, lambda _argv, run: launched.append(run), 2)
+    of = wiring.readers(send, lambda _argv, run: launched.append(run), 2)
     folder = tmp_path / "in"
     folder.mkdir()
     (folder / "brief.md").write_text("Read it.", encoding="utf-8")
@@ -163,8 +173,39 @@ def test_the_one_reasoner_and_the_parts_are_made_of_what_is_handed_in(tmp_path: 
     assert handle.startswith("folder:") and launched and not sent
     assert of(tmp_path / "home").result(handle) is None  # another process finds it by its handle
     w = Workspace(tmp_path)
-    own = replace(w.setup, given=None, models=models).parts
+    drawn_by: list[str] = []
+    setup = replace(w.setup, given=None, eyes=lambda name: (drawn_by.append(name), w.setup.eyes(name))[1])
+    own = setup.parts_for({"pack": "lamps"})
+    assert drawn_by == ["lamps"]
     assert own.supervisor is not None and own.plants is not None and own.rebuttals is not None
+
+
+def test_the_live_eyes_print_a_word_file_as_the_pack_they_are_named_for_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paper = tmp_path / "count.docx"
+    paper.write_bytes(docx("Two lamps are lit."))
+    prints: list[bytes | None] = [b"%PDF one", None]
+    asked: list[str] = []
+
+    def load(name: str) -> SimpleNamespace:
+        asked.append(name)
+        return SimpleNamespace(pdf=lambda _data: prints.pop(0))
+
+    def render(path: Path, n: int) -> str:
+        return base64.b64encode(path.read_bytes() + f" page {n}".encode()).decode()
+
+    monkeypatch.setattr(pack, "load", load)
+    monkeypatch.setattr(asks, "renderer", lambda: SimpleNamespace(render=render, close=lambda: None))
+    draw = si.live_eyes("lamps").draw
+    assert asked == ["lamps"]
+    assert draw(paper, [1, 2]) == {1: b"%PDF one page 1", 2: b"%PDF one page 2"}
+    assert draw(paper, [1]) == {}  # this machine could not print it
+
+
+def test_the_live_eyes_of_a_pack_that_is_not_there_are_refused() -> None:
+    with pytest.raises(Fault, match="unknown_pack"):
+        si.live_eyes("no_such_trade")
 
 
 def test_the_transport_carries_arguments_and_bytes_and_tells_silence(tmp_path: Path) -> None:

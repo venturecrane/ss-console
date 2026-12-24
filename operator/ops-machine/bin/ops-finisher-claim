@@ -89,6 +89,8 @@
 # document job's claim has no keys (its matter is not known to the claim), so a hand-over still waits while
 # any recipe document job is live, and each recipe job waits while any hand-over is live; recipe jobs run
 # beside each other, as before. A start given no <keys> (an older tick) waits on any live claim of the group.
+# The job runner's control works beside the hand-overs while a workspace has both: a hand-over also waits on a request of
+# the control's that is on its matter or thread ("WAIT <job> control <request>", control_busy).
 # Accounts: a run that meets the usage limit ends waiting_usage:<marker> (workrunner_adapters/sitting_end.py
 # deferred_ending) and is offered again on its own beat, so runs side by side spend nothing twice; and still,
 # for a hand-over, a claim of the group waiting on a usage limit (waiting with reason waiting_usage:...) counts
@@ -264,6 +266,20 @@ group_busy() {
   done | head -1
 }
 
+# control_busy <keys json>: the request of the job runner's control at work here (operator/control/workspace) on the
+# same matter or thread as a hand-over, or nothing: each pass keeps the keys of what it is on, made as the
+# candidates' are (control/workspace/older.py, which looks the other way). One that itself waits behind a hand-over
+# holds none back. A workspace with no control has no passes, and nothing waits.
+control_busy() {
+  local f
+  for f in "$HOME"/workrunner/control/passes/*.json; do
+    [ -f "$f" ] || continue
+    jq -r --argjson keys "$1" \
+      'select((.step // "" | IN("take", "lay", "lead", "check", "deliver")) and ((.behind // "") == "")
+        and ((.keys // []) as $theirs | any($keys[]; IN($theirs[])))) | input_filename' "$f" 2>/dev/null
+  done | head -1 | sed 's:.*/::; s:\.json$::'
+}
+
 # keys_json <keys>: a claim's keys (a hand-over's, "m<hex>,t<hex>") as a JSON list, [] for none.
 keys_json() { jq -cn --arg k "$1" '$k | split(",") | map(select(. != ""))'; }
 
@@ -285,6 +301,10 @@ one_at_a_time() {
     fi
   elif [ "$group" = documents ]; then
     re="$HANDOVER"  # recipe document jobs run beside each other as before: each waits only on a hand-over
+  fi
+  if [ -n "$keys" ]; then
+    other=$(control_busy "$keys")
+    if [ -n "$other" ]; then echo "WAIT $1 control $other"; return 0; fi
   fi
   other=$(group_busy "$1" "$re" "$usage" "$keys")
   [ -n "$other" ] || return 1
