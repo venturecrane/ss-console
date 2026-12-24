@@ -25,6 +25,15 @@ WHICH RULES A DOCUMENT GETS is decided here, in code, by the document's kind and
 the attorney whose name it goes out under (:func:`applicable`). A rule for
 another kind or another attorney is never selected.
 
+A KIND THIS RELEASE DOES NOT KNOW (2026-12-23). The image and the jobs bundle
+are released apart and either can be rolled back, so a reader can meet a file a
+newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
+:data:`KINDS` is kept and selected by no document this release makes for
+that kind, and it is said as its name (:func:`kind_words`). Only a malformed
+kind makes the file a problem, because one stored rule must never stop every
+job. What may be RECORDED is
+unchanged: the writers still accept only :data:`KINDS`.
+
 STDLIB ONLY: both venvs and both test suites load it.
 """
 
@@ -32,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -62,6 +72,11 @@ KINDS: tuple[str, ...] = (
     "letter",
     "settlement_statement",
 )
+
+#: The shape of a document kind's name: lowercase letters, digits and
+#: underscores, starting with a letter. A stored kind of this shape outside
+#: :data:`KINDS` is one a later release knows; any other shape is a broken file.
+KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
 
 #: The kinds only a chat turn makes. No queued job makes them, so none reads
 #: this file for them: a chat turn reads the rule from its class's installed
@@ -176,8 +191,8 @@ def _rule_problems(rule: Any) -> list[str]:
     if not _strings(rule.get("wording")):
         return [f"rule {rid} has no wording list"]
     kinds = rule.get("doc_kinds")
-    if not _strings(kinds) or not kinds or any(k not in KINDS for k in kinds):
-        return [f"rule {rid} names no known document kind"]
+    if not _strings(kinds) or not kinds or any(not KIND_SLUG.match(k) for k in kinds):
+        return [f"rule {rid} names a malformed document kind"]
     attorney = rule.get("attorney")
     if attorney is not None and (not isinstance(attorney, str) or not attorney.strip()):
         return [f"rule {rid} has a malformed attorney"]
@@ -297,9 +312,27 @@ def block(rules: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def kind_words(kind: str) -> tuple[str, str]:
+    """How ``kind`` is said, singular and plural. A kind this release does not
+    know is said as its name, underscores as spaces, both ways: never raises."""
+    said = KIND_WORDS.get(kind)
+    if said is not None:
+        return said
+    plain = " ".join(str(kind).replace("_", " ").split())
+    return plain, plain
+
+
+def in_order(kinds: Any) -> list[str]:
+    """``kinds`` as they are said: the known in the registry's order, then each
+    well-formed kind this release does not know, in its own order, once."""
+    given = [] if isinstance(kinds, str) else [k for k in (kinds or ()) if isinstance(k, str)]
+    later = [k for k in given if k not in KINDS and KIND_SLUG.match(k)]
+    return [k for k in KINDS if k in given] + list(dict.fromkeys(later))
+
+
 def kinds_said(kinds: list[str] | tuple[str, ...]) -> str:
     """``mediation briefs and memos``: the kinds in the registry's order, plural."""
-    words = [KIND_WORDS[k][1] for k in KINDS if k in kinds]
+    words = [kind_words(k)[1] for k in in_order(kinds)]
     if len(words) <= 1:
         return "".join(words)
     return ", ".join(words[:-1]) + " and " + words[-1]
@@ -320,6 +353,7 @@ __all__ = [
     "RULE_CLASS",
     "SCHEMA_VERSION",
     "SET_TYPES",
+    "KIND_SLUG",
     "SET_TYPE_KINDS",
     "SET_TYPE_WORDS",
     "UNUSABLE",
@@ -328,6 +362,8 @@ __all__ = [
     "Store",
     "applicable",
     "block",
+    "in_order",
+    "kind_words",
     "kinds_said",
     "name_key",
     "read",
