@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -28,8 +29,8 @@ from control.ports import Attachment, FileRow, Folder, Limit, Message, PortFaile
 from control.reasoners import asks
 from control.reasoners import live as live_reader
 from control.supervisor_memory import ProposedLine
+from control.workspace import acts, wiring
 from control.workspace import seat as seats
-from control.workspace import wiring
 from control.workspace.older import Older
 from control.workspace.runs import LiveChecks, LiveLeads
 from control.workspace.tools import Desk
@@ -240,15 +241,20 @@ class Practice:
 
     def __init__(self, look: Look, reads: SeatCall) -> None:
         self._look, self._reads = look, reads
+        self._matter: dict[str, str] = {}  # file id -> the matter it was listed on
 
     def folders(self, matter: str) -> list[Folder]:
         return [Folder(**f) for f in self._look("folders", matter=matter)]
 
     def files(self, matter: str) -> list[FileRow]:
-        return [FileRow(**f) for f in self._look("files", matter=matter)]
+        listed = [FileRow(**f) for f in self._look("files", matter=matter)]
+        self._matter.update((f.file_id, matter) for f in listed)
+        return listed
 
     def read_back(self, file_id: str) -> ReadBack:
-        return ReadBack(**self._look("read_back", file_id=file_id))
+        """The seat looks on the matters of its open requests; this names the file's own, for one of no open request."""
+        on = self._matter.get(file_id)
+        return ReadBack(**self._look("read_back", file_id=file_id, **({"matter": on} if on else {})))
 
     def cases(self, words: str) -> dict[str, Any]:
         return self._reads("cases", {"words": words})
@@ -290,7 +296,7 @@ class Practice:
     def _elsewhere(self, *_a: Any, **_k: Any) -> Any:
         raise PortFailed("not_on_the_workspace")
 
-    make_folder = add_file = add_version = _elsewhere
+    make_folder = add_file = add_version = move_file = fetch = _elsewhere
 
 
 class Profile:
@@ -379,11 +385,11 @@ def setup() -> wiring.Setup | None:
 
 
 def made(a: Authored, call: seats.Call, seat_reads: SeatCall) -> wiring.Setup:
-    at, look = root(), Look(call)
+    at, look, seat = root(), Look(call), seats.Seat(call)
     return wiring.Setup(
         root=at,
         machine=a.slug,
-        seat=seats.Seat(call),
+        seat=seat,
         ports=Ports(Practice(look, seat_reads), Mail(look, seat_reads), cast(Reasoner, _Never()), Clock()),
         reasoner=wiring.readers(asks.walled(), live_reader.detached, a.reads_at_once),
         leads=LiveLeads(CLAUDE, a.lead_model, LEAD_SETTINGS, OPERATOR.parent, leads_env(os.environ, a.slug)),
@@ -400,6 +406,7 @@ def made(a: Authored, call: seats.Call, seat_reads: SeatCall) -> wiring.Setup:
         memory=at / "memory",
         eyes=si.live_eyes,
         is_forward=forward,
+        act=partial(acts.do, seat),
         older=Older(Path.home() / "finisher" / "claims", seat_reads),
     )
 

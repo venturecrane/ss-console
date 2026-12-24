@@ -35,6 +35,7 @@ _DELETES = {
     "request_waits": ("DELETE FROM request_waits WHERE request_id = ?",),
     "request_results": ("DELETE FROM request_results WHERE request_id = ?",),
     "request_filings": ("DELETE FROM request_filings WHERE request_id = ?",),
+    "request_acts": ("DELETE FROM request_acts WHERE request_id = ?",),
     "request_replies": ("DELETE FROM request_replies WHERE request_id = ?",),
     "request_related": ("DELETE FROM request_related WHERE ? IN (request_id, other_id)",),
     "requests": (

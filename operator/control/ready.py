@@ -2,7 +2,8 @@
 
 Every gate is looked at and says so on a line of its own, ``ok <gate>`` or ``GAP <gate> <code>``. The last line is
 ``CONTROLREADY <commit>`` when every one is open, and is not there otherwise. Nothing is taken from the seat, no model
-is asked, and what is made is thrown away. The seat's own side is control/live/ready_seat.py.
+is asked, and what is made is thrown away. Before the last line the seat is told the commit, and its answer says
+whether it runs the same one: its switch does not go on otherwise. The seat's own side is control/live/ready_seat.py.
 """
 
 from __future__ import annotations
@@ -93,6 +94,14 @@ def offers(setup: Setup) -> None:
         raise Gap(str(got.get("error")))
 
 
+def tell(setup: Setup, at: str) -> None:
+    got = setup.seat.ready(at)
+    if "release" not in got:
+        raise Gap(str(got.get("error")))
+    if got["release"] != at:
+        raise Gap("the_seat_runs_another_commit")
+
+
 def every_state() -> None:
     """One invented request, taken, laid out, worked, checked, filed on an invented firm and closed, by stand-ins."""
     from control.tests.workspace_world import Workspace, lay, ready
@@ -128,8 +137,9 @@ def main(say: Callable[[str], None] = print) -> int:
     gate("imports", imports)
     gate("checklist", the_checklist)
     a: Authored | None = gate("authored", _authored)
+    setup: Setup | None = None
     if a is not None:
-        setup: Setup | None = gate("setup", _setup)
+        setup = gate("setup", _setup)
         if setup is not None:
             gate("parts", lambda: setup.parts_for({"pack": setup.pack}))
             gate("memory", lambda: writable(setup.memory))
@@ -137,6 +147,8 @@ def main(say: Callable[[str], None] = print) -> int:
     gate("signed_in", signed_in)
     gate("reader_settings", lambda: READER_SETTINGS.stat())
     gate("every_state", every_state)
+    if not gaps and setup is not None:
+        gate("told_the_seat", lambda: tell(setup, at))
     if not gaps:
         say(f"{SENTINEL} {at}")
     return 1 if gaps else 0

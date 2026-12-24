@@ -377,6 +377,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("control_settle", _only(ROOT), control_verbs.settle),
     Verb("control_mail", _only(ROOT), control_verbs.mail),
     Verb("control_answered", _only(ROOT), control_verbs.answered),
+    Verb("control_file", _only(ROOT), attachment_intake.put_verb),
     Verb("control_reply", _only(ROOT), control_verbs.reply),
     Verb("control_sent", _only(ROOT), control_verbs.sent),
     # Gateway-only from here down.

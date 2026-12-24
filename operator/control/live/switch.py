@@ -25,11 +25,15 @@ EVENT = "control"
 #: Beside it: who reads an email's words for Intake, and what one read may cost. No program names a model of its own.
 READER_KEY = "request_control_reader"
 
+#: And what the work on one request may cost: the firm is asked nothing before it is spent.
+REQUEST_KEY = "request_control_usd"
+
 DIR_ENV = "SMD_LANE_PROOFS_DIR"
-DEFAULT_DIR = "/run/smd-jobs"
 AUTHORED = "lane-proofs.yaml"
 RUNTIME = "lane-proofs.runtime.json"
 LOWERED = "control-lowered.json"
+#: The commit at which the firm's workspace said it was ready (ready_seat.py).
+WORKSPACE_READY = "control-workspace-ready.json"
 
 
 @dataclass(frozen=True)
@@ -45,11 +49,17 @@ class Reading:
     why: str = ""
     ceiling: str = OFF
     since: str = ""  # when root's last word was given
-    reader: Reader | None = None  # there whenever the ceiling is not off
+    #: These two are there whenever the ceiling is not off.
+    reader: Reader | None = None
+    request_usd: float | None = None
 
 
 def folder(directory: Path | str | None = None) -> Path:
-    return Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
+    if said := directory or os.environ.get(DIR_ENV):
+        return Path(said)
+    from shared.seat_layout import JOBS_RUN
+
+    return Path(JOBS_RUN)
 
 
 def ceiling(document: Any) -> str:
@@ -69,15 +79,22 @@ def reader(document: Any) -> Reader:
     raise ValueError(f"{READER_KEY} needs a model and a positive usd_per_read")
 
 
-def _authored(at: Path) -> tuple[str, Reader | None]:
+def request_usd(document: Any) -> float:
+    usd = document.get(REQUEST_KEY) if isinstance(document, dict) else None
+    if isinstance(usd, int | float) and usd is not True and usd > 0:
+        return float(usd)
+    raise ValueError(f"{REQUEST_KEY} needs a positive amount")
+
+
+def _authored(at: Path) -> tuple[str, Reader | None, float | None]:
     import yaml
 
     path = at / AUTHORED
     if not path.is_file():
-        return OFF, None
+        return OFF, None, None
     document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     most = ceiling(document)
-    return most, None if most == OFF else reader(document)
+    return (most, None, None) if most == OFF else (most, reader(document), request_usd(document))
 
 
 def _last(at: Path) -> dict[str, Any]:
@@ -96,14 +113,15 @@ def _lowered(at: Path) -> str:
 def read(directory: Path | str | None = None) -> Reading:
     at = folder(directory)
     try:
-        most, by = _authored(at)
+        most, by, usd = _authored(at)
         if most == OFF:
             return Reading(OFF, why="not_authored")
         last = _last(at)
         said, since = last.get("value"), str(last.get("at") or "")
         if most == ON and said == ON and since > _lowered(at):
-            return Reading(ON, ceiling=most, since=since, reader=by)
-        return Reading(SHADOW, why="no_go_on_the_seat" if most == ON else "", ceiling=most, since=since, reader=by)
+            return Reading(ON, ceiling=most, since=since, reader=by, request_usd=usd)
+        why = "no_go_on_the_seat" if most == ON else ""
+        return Reading(SHADOW, why=why, ceiling=most, since=since, reader=by, request_usd=usd)
     except Exception as exc:  # noqa: BLE001 - every unreadable shape is one answer, and it takes nothing new
         return Reading(OFF, sure=False, why=f"unreadable:{type(exc).__name__}")
 
@@ -134,7 +152,9 @@ __all__ = [
     "OFF",
     "ON",
     "READER_KEY",
+    "REQUEST_KEY",
     "SHADOW",
+    "WORKSPACE_READY",
     "Reader",
     "Reading",
     "ceiling",
@@ -142,4 +162,5 @@ __all__ = [
     "note_lowered",
     "read",
     "reader",
+    "request_usd",
 ]

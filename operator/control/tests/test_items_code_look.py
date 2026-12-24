@@ -75,6 +75,11 @@ def test_no_example_and_an_example_not_said(desk: Desk) -> None:
     assert desk.wrong(code_items.layout) == ["Boat letter.docx"]
 
 
+def test_a_new_version_whose_copy_was_not_fetched_is_told_to_fetch_it(desk: Desk) -> None:
+    desk.file("Boat letter.docx", docx(raw=para("The boat is blue.") + sheet()), revises="f1")
+    assert [f.why for f in desk.says(code_items.layout) if "Fetch it" in f.why]
+
+
 def test_a_new_version_is_held_to_the_live_copy(desk: Desk) -> None:
     desk.lay("case-files/files/f1 Boat letter.docx", docx(raw=para("The boat is grey.", "Papyrus") + sheet()))
     desk.file("Boat letter.docx", docx(raw=para("The boat is blue.", "Papyrus") + sheet()), revises="f1")

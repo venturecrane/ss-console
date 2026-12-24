@@ -74,3 +74,25 @@ def test_the_validator_and_the_reader_read_the_same_words(bare: str, means: str)
         lane_proof.CONTROL_VALUES,
     )
     assert (switch.AUTHORED, switch.RUNTIME) == (lane_proof.AUTHORED_NAME, lane_proof.RUNTIME_NAME)
+
+
+def test_what_one_request_may_cost_is_authored_or_the_control_is_off(tmp_path: Path) -> None:
+    author(tmp_path, "shadow")
+    assert switch.read(tmp_path).request_usd == 5.0
+    for wrong in (None, 0, -1, True, "5"):
+        with pytest.raises(ValueError, match=switch.REQUEST_KEY):
+            switch.request_usd({switch.REQUEST_KEY: wrong})
+
+
+def test_the_gate_and_the_command_that_turns_it_on_read_one_file() -> None:
+    from jobs import lane_proof_cli
+
+    assert switch.WORKSPACE_READY == lane_proof_cli.CONTROL_WORKSPACE_READY
+
+
+def test_a_files_name_is_made_one_the_broker_takes() -> None:
+    from control.live import reply_files
+
+    assert reply_files.plain("Lamp count: 9/2030 [final].PDF") == "Lamp count 9 2030 final.pdf"
+    assert reply_files.plain("///.pdf") == "document.pdf"
+    assert len(reply_files.plain("a" * 400)) == reply_files.NAME_MAX + len(".pdf")

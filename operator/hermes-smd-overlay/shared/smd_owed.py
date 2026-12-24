@@ -18,7 +18,7 @@ import logging
 import os
 from typing import Any
 
-from shared import act_broker, broker_socket
+from shared import act_broker, broker_socket, request_control
 
 logger = logging.getLogger(__name__)
 
@@ -211,9 +211,11 @@ def open_page(send: Any = None) -> dict[str, Any]:
         return {**empty, "unavailable": True}
     if not isinstance(answer, dict) or answer.get("ok") is not True:
         return {**empty, "unavailable": True}
+    control = request_control.waiting()
     return {
         "entries": [r for r in answer.get("owed") or [] if isinstance(r, dict)],
         "owed_jobs": [r for r in answer.get("owed_jobs") or [] if isinstance(r, dict)],
+        **({"control": control} if control is not None else {}),
         "cursor": None,
     }
 

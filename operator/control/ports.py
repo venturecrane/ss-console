@@ -119,6 +119,19 @@ class PracticeSystem(Protocol):
     def voice(self, kind: str, whose: dict[str, Any], dest: str) -> dict[str, Any]: ...
 
 
+class MatterFiles(Protocol):
+    """What the control's acts on a matter's own files need besides (coordinator/acts.py, and the reply door's files).
+    Apart from :class:`PracticeSystem`: only the seat does them, and a saved case never does."""
+
+    def move_file(self, matter: str, file_id: str, folder_id: str) -> None:
+        """Into another folder of the same matter. The file keeps its id, name and bytes."""
+        ...
+
+    def fetch(self, matter: str, file_id: str, path: Path) -> None:
+        """The file's bytes as they are now, written to ``path``."""
+        ...
+
+
 # -- mail ------------------------------------------------------------------------------------------------------
 
 
@@ -145,12 +158,28 @@ class Message:
     attachments: tuple[Attachment, ...] = ()
 
 
+class SentFile(NamedTuple):
+    name: str
+    path: Path  # the bytes, whole
+    sha256: str
+
+
 @dataclass(frozen=True)
 class Reply:
     request_id: str  # the record it answers; what ``sent_lookup`` finds it by
     in_reply_to: str  # the message_id it answers
     to: tuple[str, ...]
     text: str
+    #: Of the matter's own, attached. ``PortFailed(FILES_REFUSED)`` when they may not go: then nothing was sent.
+    files: tuple[SentFile, ...] = ()
+    #: The Operator's own answer to this email is known of, and this one goes all the same.
+    also: bool = False
+
+
+#: The mailbox will not carry these files to this person, and never will: no reply went.
+FILES_REFUSED = "files_refused"
+#: The Operator itself has already answered this very email, by its own path: no reply went.
+OPERATOR_ANSWERED = "operator_answered"
 
 
 class Mail(Protocol):
@@ -256,6 +285,8 @@ class Ports:
 
 
 __all__ = [
+    "FILES_REFUSED",
+    "OPERATOR_ANSWERED",
     "STATUSES",
     "Answered",
     "Ask",
@@ -266,6 +297,7 @@ __all__ = [
     "Item",
     "Limit",
     "Mail",
+    "MatterFiles",
     "Message",
     "PortFailed",
     "Ports",
@@ -273,4 +305,5 @@ __all__ = [
     "ReadBack",
     "Reasoner",
     "Reply",
+    "SentFile",
 ]

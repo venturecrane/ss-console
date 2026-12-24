@@ -105,6 +105,11 @@ class Client:
             raise ValueError("refused: its version changed")
         return N(file_id=file_id, url=file_id, write="w")
 
+    def move_file(self, matter, file_id, folder_id, file_name=""):
+        d = self.load()
+        d["files"][file_id] |= {"name": file_name, "folder": {"id": folder_id}}
+        self.save(d)
+
     def end_upload(self, write, error=None):
         d = self.load()
         d["ended"].append(error)
@@ -191,6 +196,18 @@ def test_a_file_is_known_by_its_id_before_its_bytes_go_and_reads_back_the_same(
     assert p.read_back(file_id).bytes == 15
     with pytest.raises(PortFailed, match="changed"):
         p.add_version(file_id, row.version, letter)
+
+
+def test_a_file_is_moved_with_its_name_and_its_bytes_and_can_be_fetched(
+    smokeball: Smokeball, letter: Path, tmp_path: Path
+) -> None:
+    p, got = smokeball(), tmp_path / "got"
+    file_id = p.add_file(MATTER, "f-1", "letter.txt", letter, lambda _i: None)
+    p.move_file(MATTER, file_id, "f-2")
+    back = p.read_back(file_id)
+    assert (back.folder_id, back.bytes) == ("f-2", 8) and p.files(MATTER)[0].name == "letter.txt"
+    p.fetch(MATTER, file_id, got)
+    assert got.read_bytes() == b"a letter"
 
 
 def test_the_seat_down_before_the_id_is_kept_sends_no_bytes(smokeball: Smokeball, letter: Path) -> None:
@@ -539,13 +556,22 @@ def test_ready_only_when_every_gate_is_open_and_the_record_is_untouched(
     author(w.jobs, "shadow")
     w.poll()
     w.rounds()
+    release = tmp_path / "REF"
+    release.write_text("a" * 40)
+    monkeypatch.setattr(ready_seat, "RELEASE", release)
+    assert ready()["not_ready"] == ["workspace"]
+    assert ready_seat.ready(lambda: w._open(None, None), "b" * 40)["not_ready"] == ["workspace"]
     before = live.store(w.home).read_bytes()
+    assert ready_seat.ready(lambda: w._open(None, None), "a" * 40)["ready"]
     said = ready()
     assert said["ready"], said["not_ready"]
     assert live.store(w.home).read_bytes() == before
     customer.write_text(json.dumps({**firm, "a": [{"lamp_allowance_per_cycle": 3}]}))
     said = ready()
     assert said["not_ready"] == ["allowances_not_applied"] and said["allowances"] == ["lamp_allowance_per_cycle"]
+    customer.write_text(json.dumps({**firm, "a": [{"lamp_allowance_per_cycle": 3}], "limits": {"mode": "proceed"}}))
+    said = ready()  # the seat goes on past them, on the older path too
+    assert said["ready"] and said["allowances"] == ["lamp_allowance_per_cycle"]
     customer.write_text(json.dumps({"customer_id": "firm"}))
     assert ready()["not_ready"] == ["mail_path"]
 

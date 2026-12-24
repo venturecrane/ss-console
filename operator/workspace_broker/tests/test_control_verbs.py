@@ -2,18 +2,34 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import sqlite3
+from hashlib import sha256
 
 import pytest
 
-from workspace_broker import bound_replies, control_verbs, smd_owed
+from workspace_broker import bound_replies, control_operator, control_verbs, smd_owed
 from workspace_broker.msgraph_ops import MsGraphRefused, MsGraphTransportError
 
-from .test_reply_binding import ADMIN, AGENT_UID, GATEWAY_PID, GRAPH_ID, IMID, STRANGER, FakeMailbox, _broker, _rows
+from .test_msgraph_reply_files import PDF, DraftGraph
+from .test_reply_binding import (
+    ADMIN,
+    AGENT_UID,
+    GATEWAY_PID,
+    GRAPH_ID,
+    IMID,
+    STRANGER,
+    YAML,
+    FakeMailbox,
+    _broker,
+    _rows,
+)
 
 ROOT_PID = 7
 VERBS = (
     "control_answered",
+    "control_file",
     "control_listed",
     "control_mail",
     "control_reply",
@@ -179,8 +195,6 @@ def test_a_send_that_did_not_land_is_sent_again_only_once_settled(broker, box, m
 
 
 def test_a_reply_the_operator_sent_is_seen_and_a_could_not_is_not(broker):
-    import json
-
     listed(broker)
     assert ask(broker, "control_answered", graph_id=GRAPH_ID)["sent_id"] == ""
     for could_not, sent_id in ((True, "NO"), (False, "YES")):
@@ -205,3 +219,102 @@ def test_what_the_older_path_waits_to_hear_on_is_told_of_the_person_it_asked(bro
         )
     assert waiting(ADMIN) is True and waiting(STRANGER) is False
     assert "waiting" not in ask(broker, "control_answered", graph_id=GRAPH_ID)
+
+
+# -- what the older path did, and what it would have written ---------------------------------------------------------
+
+
+def _own_reply(broker):
+    meta = json.dumps({"in_reply_to": GRAPH_ID, "sent_message_id": "OWN"})
+    broker.ledger.append({"action_type": "REPLY_SENT", "actor": "operator", "metadata": meta})
+
+
+def test_an_email_the_operator_has_answered_gets_no_second_reply_unless_that_is_known(broker, box):
+    listed(broker)
+    _own_reply(broker)
+    with pytest.raises(control_operator.AnsweredByOperator):
+        reply(broker)
+    assert not box.replies() and not _rows(broker, "CONFIRM_SEND_DISPATCHED")
+    assert reply(broker, also=True)["sent_id"] and len(box.replies()) == 1
+
+
+def test_an_email_taken_from_the_older_path_is_entered_as_arrived_once(tmp_path, box):
+    broker = _broker(tmp_path, box, inbound_row=False)
+    listed(broker)
+    for _ in range(2):
+        ask(broker, "control_settle", graph_id=GRAPH_ID, said="taken", arrived={"sender": ADMIN, "text": "Two lamps."})
+    [said] = _rows(broker, "INBOUND_RECEIVED")
+    assert (said["vendor_message_id"], said["trust_class"], said["surface"]) == (GRAPH_ID, "internal", "control")
+    assert said["sender_key"] and ADMIN not in json.dumps(said) and "lamps" not in json.dumps(said)
+
+
+def test_an_email_that_asks_nothing_or_was_let_go_first_is_not_entered(tmp_path, box):
+    broker = _broker(tmp_path, box, inbound_row=False)
+    listed(broker)
+    ask(broker, "control_settle", graph_id=GRAPH_ID, said="forward")
+    ask(broker, "control_settle", graph_id=GRAPH_ID, said="taken", arrived={"sender": ADMIN, "text": "x"})
+    listed(broker, graph_id="OTHER")
+    ask(broker, "control_settle", graph_id="OTHER", said="taken")
+    assert not _rows(broker, "INBOUND_RECEIVED")
+
+
+def test_a_note_is_not_bound_to_an_email_the_control_has_answered(broker):
+    from workspace_broker.reply_binding import _inbound_turn_did_not_reply
+
+    listed(broker)
+    assert _inbound_turn_did_not_reply(str(broker.audit_db_path), GRAPH_ID, "2000") is None
+    reply(broker)
+    assert "already answered" in str(_inbound_turn_did_not_reply(str(broker.audit_db_path), GRAPH_ID, "2000"))
+
+
+# -- a reply with the matter's files (ADR 0102) ----------------------------------------------------------------------
+
+STAFF_YAML = YAML + f"matter_file_delivery:\n  recipients:\n    - {ADMIN}\n"
+
+
+class Drafts(FakeMailbox):
+    """The mailbox, with the draft a files reply is built as."""
+
+    def __init__(self, **over):
+        super().__init__(**over)
+        self.of = DraftGraph(sender=ADMIN)
+
+    def __call__(self, request, timeout=None):
+        url = request.full_url
+        if "createReply" in url or "/DRAFT1" in url or request.method in ("PATCH", "DELETE"):
+            return self.of(request, timeout)
+        return super().__call__(request, timeout)
+
+
+def _put(broker, data):
+    sha = sha256(data).hexdigest()
+    payload = {"offset": 0, "chunk_b64": base64.b64encode(data).decode(), "final": True, "sha256": sha}
+    handle = ask(broker, "control_file", payload=payload)["handle"]
+    return {"name": "lamps.pdf", "content_type": "application/pdf", "handle": handle, "sha256": sha}
+
+
+@pytest.fixture
+def drafts(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMD_BROKER_ATTACHMENT_SPOOL", str(tmp_path / "attachment-spool"))
+    return Drafts(attachments=[])
+
+
+def test_the_matters_files_go_with_the_one_reply_and_leave_the_spool(tmp_path, drafts):
+    broker = _broker(tmp_path, drafts, STAFF_YAML)
+    listed(broker)
+    file = _put(broker, PDF)
+    first = reply(broker, attachments=[file])["sent_id"]
+    assert drafts.of.sent and [a["raw"] for a in drafts.of.attachments] == [PDF]
+    assert reply(broker)["sent_id"] == first and not drafts.replies()
+    assert not list((tmp_path / "attachment-spool").iterdir())
+
+
+@pytest.mark.parametrize(("yaml_text", "tamper"), [(YAML, ""), (STAFF_YAML, "bytes"), (STAFF_YAML, "cc")])
+def test_files_that_may_not_go_send_nothing_and_leave_the_request_its_reply(tmp_path, drafts, yaml_text, tamper):
+    broker = _broker(tmp_path, drafts, yaml_text)
+    listed(broker)
+    drafts.of.tamper = tamper
+    with pytest.raises(control_operator.FilesNotSent):
+        reply(broker, attachments=[_put(broker, PDF)])
+    assert not drafts.of.sent
+    assert reply(broker, text="It is in the matter.")["sent_id"] and len(drafts.replies()) == 1

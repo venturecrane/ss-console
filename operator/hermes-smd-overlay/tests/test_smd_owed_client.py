@@ -4,7 +4,7 @@ the hourly triage uses with no lookback (review 2026-11-19). Values invented."""
 
 from __future__ import annotations
 
-from shared import runtime_read, smd_owed
+from shared import request_control, runtime_read, smd_owed
 
 
 def test_an_unread_broker_is_reported_never_empty(monkeypatch) -> None:
@@ -30,6 +30,18 @@ def test_the_runtime_read_serves_the_brokers_open_items(monkeypatch) -> None:
     page = runtime_read.read_runtime("smd_owed", db_path=None)
     assert sent == [{"action": "smd_owed_open"}]
     assert page == {"entries": [{"id": "o-1"}], "owed_jobs": [{"id": "j-1"}], "cursor": None}
+
+
+def test_the_page_carries_what_the_request_control_says_waits_and_only_where_it_ran(
+    monkeypatch,
+) -> None:
+    def broker(_payload):
+        return {"ok": True, "owed": [], "owed_jobs": []}
+
+    assert "control" not in smd_owed.open_page(broker)
+    said = {"age_s": 4.0, "requests": [{"id": "R-1", "state": "stuck", "codes": ["WORK_S"]}]}
+    monkeypatch.setattr(request_control, "waiting", lambda: said)
+    assert smd_owed.open_page(broker)["control"] == said
 
 
 def test_a_record_is_true_only_when_the_broker_says_so() -> None:

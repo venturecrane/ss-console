@@ -12,6 +12,7 @@ from pathlib import Path
 from control import live
 from control.live import ready_seat, switch
 from control.tests.live_world import OVERLAY
+from shared import seat_layout
 
 OPERATOR = OVERLAY.parent
 #: The one thing of the workspace's that the seat's half loads: what a question put to a model may say.
@@ -22,7 +23,7 @@ def _sources() -> dict[str, str]:
     """What the image copies to the control's own root: each source, and where it lands."""
     out = {}
     for line in (OPERATOR / "templates/Dockerfile").read_text().splitlines():
-        if line.startswith("COPY") and line.split()[-1].startswith(live.IMPORTS):
+        if line.startswith("COPY") and line.split()[-1].startswith(seat_layout.CONTROL_ROOT):
             *sources, to = line.split()[1:]
             out.update({s: to for s in sources})
     return out
@@ -48,7 +49,7 @@ def test_what_the_image_carries_is_all_the_seat_needs(tmp_path: Path) -> None:
         "print(sorted(m for m in sys.modules if m.startswith("
         "('packs', 'jobs', 'plugins', 'hermes', 'workrunner', 'control.workspace', 'control.live.workspace'))))"
     )
-    path = os.pathsep.join(str(p) for p in (root / live.IMPORTS.strip("/"), broker, OVERLAY))
+    path = os.pathsep.join(str(p) for p in (root / seat_layout.CONTROL_ROOT.strip("/"), broker, OVERLAY))
     done = subprocess.run(  # noqa: S603 - this Python and the line above, no shell
         [sys.executable, "-c", loads],
         cwd=tmp_path,

@@ -213,6 +213,10 @@ paths:
     path: /opt/workspace-broker
   broker_python:
     path: '{broker_root}/.venv/bin/python'
+  # The request control's package root (operator/control, live/ on a seat): what a
+  # program puts on its import path to run it.
+  control_root:
+    path: /opt/smd-control
 
   # ---- audit and sockets ----
   audit_run:
@@ -294,8 +298,8 @@ restated:
     ids: [hermes_python3, jobs_python, broker_python, broker_root]
     why: the boot smoke sends this file over ssh, so it cannot import a tree's module
   - file: operator/templates/Dockerfile
-    ids: [jobs_bundle]
-    why: an image RUN line that makes the bundle's mount target, in a layer built before the one that COPYs the generated file
+    ids: [jobs_bundle, control_root]
+    why: image COPY and RUN lines, in layers that cannot read the generated file
 
 # Seat paths the sprawl census finds in five or more files that are deliberately
 # NOT declared, each with the reason. The generation test fails when a path in

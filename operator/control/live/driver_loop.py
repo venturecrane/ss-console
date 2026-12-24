@@ -25,7 +25,7 @@ from typing import Any
 from control import live
 from control.coordinator import attach, limits, schema
 from control.coordinator.coordinator import Coordinator
-from control.live import switch
+from control.live import switch, waiting
 from control.live.mail import Broker, LiveMail
 from control.live.seat import Seat, open_seat
 from control.ports import PortFailed, Reasoner
@@ -213,9 +213,20 @@ class Round:
             if r is None or row["control"] != attach.LIVE or r.state == limits.LISTED:
                 continue
             if row["said"] == "hold" and r.state != limits.WITH_OPERATOR:  # that one waits for its turn to be started
-                self.settle(row["graph_id"], said="taken")
+                self.settle(row["graph_id"], said="taken", **self._arrival(row, r))
             if not r.open and not row["outgrew"]:
                 self.settle(row["graph_id"], control="")
+
+    def _arrival(self, row: dict[str, Any], r: Record) -> dict[str, Any]:
+        """What the audit log's row of the email's arrival is made from. Mail that asks for nothing has none."""
+        if r.why == "not_a_request":
+            return {}
+        try:
+            there = self.mail.incoming(row["conversation_id"])
+        except PortFailed:
+            there = []  # the row is written all the same, without who sent it
+        email = next((m for m in there if m.message_id == row["graph_id"]), None)
+        return {"arrived": {"sender": email.sender, "text": email.text} if email else {}}
 
     def give_back(self, kept: set[str]) -> set[str]:
         """The switch is no longer on: whatever nothing went out for is the older path's again. ``kept``: what an
@@ -293,6 +304,7 @@ class Loop:
             else:
                 control.advance()  # shadow records act on nothing outside
             r.say()
+            waiting.write(seat.store, self.now())
         finally:
             control.close()
             seat.practice.close()

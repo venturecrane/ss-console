@@ -12,8 +12,6 @@ from pathlib import Path
 #: Root's alone: the record of every request, the finished files until they are filed, and the reads of Intake.
 HOME = Path("/opt/data/control")
 HOME_ENV = "SMD_CONTROL_HOME"
-#: Where the seat image keeps this package (templates/Dockerfile).
-IMPORTS = "/opt/smd-control"
 
 
 def join_broker() -> None:
@@ -41,4 +39,4 @@ def asks(at: Path) -> Path:
     return at / "asks"
 
 
-__all__ = ["HOME", "HOME_ENV", "IMPORTS", "asks", "home", "join_broker", "spool", "store"]
+__all__ = ["HOME", "HOME_ENV", "asks", "home", "join_broker", "spool", "store"]

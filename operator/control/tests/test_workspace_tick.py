@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +11,7 @@ import pytest
 
 from control.coordinator import read
 from control.corrections import Line
+from control.ports import FILES_REFUSED, OPERATOR_ANSWERED, PortFailed
 from control.tests import parts as pt
 from control.tests.workspace_world import KIND, NONE_TIME, Workspace, lay, ready
 from control.tests.world import MATTER, MIN, Killed
@@ -28,6 +31,7 @@ def test_a_request_is_done_checked_and_given_back(tmp_path: Path) -> None:
     assert w.lead.given == [10.0, 9.5]
     assert [x.says for x in w.profile.proposed] == ["Dates are in full"]
     assert w.at(one).step == hm.IDLE
+    assert date.fromisoformat((w.at(one).home / ".DELIVERED").read_text().strip())  # the daily sweep counts from it
 
 
 def test_what_the_check_finds_goes_back_to_the_lead(tmp_path: Path) -> None:
@@ -242,12 +246,59 @@ def test_work_that_changes_after_it_was_ready_is_not_given(tmp_path: Path) -> No
     assert w.at(one)["held"]["code"] == "not_what_was_ready" and "blob" not in w.calls
 
 
-def test_an_act_nothing_can_do_is_held_before_the_reply(tmp_path: Path) -> None:
-    acts = [{"do": "make_folder", "parent_id": "f-1", "to": "Ledgers"}]
-    w = Workspace(tmp_path, ready(files=[], acts=acts))
-    one = w.firm.email("m-1")
-    w.tick(5)
-    assert w.at(one).step == hm.HELD and not w.firm.mail.sent
+LIST = b"a lamp list"
+OF_LIST = {"file_id": "old-1", "sha256": sha256(LIST).hexdigest()}
+FOLDER = {"do": "make_folder", "parent_id": "f-1", "to": "Ledgers"}
+
+
+def _asked_of_files(tmp_path: Path, *acts: dict[str, str], **over: Any) -> tuple[Workspace, str]:
+    w = Workspace(
+        tmp_path, lay(kinds=[]), ready(files=[], acts=list(acts), **over), ready(files=[], reply="It is there.")
+    )
+    w.firm.practice.put(MATTER, "old-1", "f-1", "list.pdf", LIST)
+    return w, w.firm.email("m-1")
+
+
+def test_acts_are_done_before_the_reply_and_a_file_goes_with_it(tmp_path: Path) -> None:
+    w, one = _asked_of_files(
+        tmp_path, FOLDER, {"do": "move_file", **OF_LIST, "to": "f-2"}, {"do": "send_file", **OF_LIST}
+    )
+    w.tick(8)
+    assert w.firm.why(one) == "delivered", w.at(one)["held"]
+    assert w.firm.practice.held["old-1"][1].folder_id == "f-2" and w.firm.practice.moves == 1
+    assert "Ledgers" in [f.name for f in w.firm.practice.folders(MATTER)]
+    [reply] = w.firm.mail.sent
+    assert [f.name for f in reply.files] == ["list.pdf"] and w.calls.count("act") == 2
+
+
+def test_a_list_with_a_new_name_in_it_is_held_whole_by_its_own_code(tmp_path: Path) -> None:
+    w, one = _asked_of_files(tmp_path, FOLDER, {"do": "rename_file", **OF_LIST, "to": "Lamps.pdf"})
+    w.tick(6)
+    assert w.at(one).step == hm.HELD and w.at(one)["held"]["code"] == "rename_not_available"
+    assert not w.firm.mail.sent and "act" not in w.calls
+
+
+def test_files_the_mailbox_will_not_carry_are_told_to_the_lead(tmp_path: Path) -> None:
+    w, one = _asked_of_files(tmp_path, {"do": "send_file", **OF_LIST})
+    w.firm.mail.fail = PortFailed(FILES_REFUSED)
+    w.tick(4)
+    w.firm.mail.fail = None
+    w.tick(8)
+    assert ld.REFUSED[FILES_REFUSED] in "".join(w.lead.told)
+    assert w.firm.why(one) == "delivered" and [r.files for r in w.firm.mail.sent] == [()]
+
+
+def test_the_operators_own_reply_is_laid_where_the_lead_is_told_to_read_it(tmp_path: Path) -> None:
+    w, one = _asked_of_files(tmp_path)
+    w.firm.mail.fail = PortFailed(OPERATOR_ANSWERED)
+    w.tick(4)
+    w.firm.mail.fail = None
+    w.firm.mail.arrive("own-1", "It is a blue one.", sender="desk@seat.example")
+    w.tick(8)
+    assert ld.REFUSED[ld.ELSEWHERE] in "".join(w.lead.told)
+    laid = hm.read_json(w.root / "homes" / one / hm.SENT)["messages"]
+    assert [m["text"] for m in laid] == ["It is a blue one."]
+    assert w.firm.why(one) == "delivered" and len(w.firm.mail.sent) == 1
 
 
 def _fix(home: Path, _words: str) -> dict[str, Any]:

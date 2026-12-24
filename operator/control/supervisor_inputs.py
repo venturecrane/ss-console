@@ -27,6 +27,7 @@ from typing import Any, NamedTuple
 
 from control import checklist_run as cr
 from control.supervisor_word import Paper, word
+from workrunner_adapters import page_heads
 
 FINISHED, THREAD, FIELDS, MATTER, EMAIL, EXAMPLE, BASE, TOLD = (
     "finished", "thread", "fields", "matter", "email", "example", "base", "told",
@@ -213,13 +214,8 @@ def _thread(home: Path, folder: Folder) -> None:
     folder.paper("thread.txt", THREAD, "thread", paper, "the whole thread, oldest first")
 
 
-_PAGE = re.compile(r"(?m)^=== .* \| page (\d+) ===$")
-
-
 def _pages(text: str) -> Paper:
-    marks = list(_PAGE.finditer(text))
-    ends = [m.start() for m in marks[1:]] + [len(text)]
-    return [(f"page {m[1]}", text[m.end() : e].strip("\n")) for m, e in zip(marks, ends, strict=True)]
+    return [(f"page {p.page}{f', {p.mark}' if p.mark else ''}", p.text) for p in page_heads.pages(text)]
 
 
 def _email(name: str, paper: Paper) -> tuple[Paper, str]:

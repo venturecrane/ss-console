@@ -2,7 +2,7 @@
 
 - the mailbox: ``listed``.
 - the Operator: ``operator_reply``, ``to_workspace``.
-- the workspace: ``offers``, ``take``, ``sync``, ``matter``, ``blob``, ``result``.
+- the workspace: ``offers``, ``take``, ``sync``, ``matter``, ``act``, ``blob``, ``result``.
 - SMD: ``correct``.
 - the driver: ``advance``, and ``release`` when the control is switched off.
 
@@ -21,9 +21,9 @@ import tempfile
 from collections.abc import Callable, Iterable
 from hashlib import sha256
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, cast
 
-from control.coordinator import attach, clock, corrections, elsewhere, limits, machine, schema
+from control.coordinator import attach, clock, corrections, elsewhere, limits, machine, matter_acts, schema
 from control.coordinator import result as results
 from control.coordinator.doors import Doors, sha_of
 from control.coordinator.driver import Driver
@@ -37,8 +37,8 @@ PROTOCOL = 1
 _CODE = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,79}")
 _IDS = re.compile(r"(?=[^\s,]*[\d_:])[\w.:-]{1,80}(?:[\s,]+(?=[^\s,]*[\d_:])[\w.:-]{1,80}){0,49}", re.ASCII)
 SUPPORTS = (
-    *("offers", "take", "sync", "matter", "blob", "result", "correct"),
-    *("held", "delivered", "already_answered", "same_as", "revises", "asks_firm", "refutes"),
+    *("offers", "take", "sync", "matter", "act", "blob", "result", "correct"),
+    *("held", "delivered", "already_answered", "same_as", "revises", "asks_firm", "refutes", "sends"),
 )
 
 Answer = dict[str, Any]
@@ -49,6 +49,7 @@ class Coordinator:
         self._conn, self._ports = schema.connect(db), ports
         self._doors = Doors(self._conn, Path(spool), ports.practice, ports.mail)
         self._driver, self._checks = Driver(self._conn, ports, self._doors, reading), reading.checks
+        self._request_usd = reading.request_usd
 
     def close(self) -> None:
         self._conn.close()
@@ -184,13 +185,18 @@ class Coordinator:
             "follows": r["follows"],
             "related": attach.related(self._conn, request_id),
             "already_sent": near,  # to the same people, on what may be this same ask, since this one came
-            "refused_before": [e.facts["code"] for e in machine.receipts(self._conn, request_id, "refused:")],
+            "refused_before": self._refused_before(request_id),
         }
         key, how = f"pass:{r['pass_n']}:take:{n}", (r["state"], WITH_WORKSPACE, machine.WORKSPACE)
         facts = {"taker": taker, "answer": answer}
         machine.move(self._conn, request_id, *how, key, facts, now=now, sets={"heartbeat_at": now})
         elsewhere.tell(self._conn, r, near, machine.WORKSPACE, now)
         return self._told_words(answer)
+
+    def _refused_before(self, request_id: str) -> list[str]:
+        """Every code the work was not taken for: as it was given, or when it was to be filed or sent."""
+        kinds = ("refused:", "send_back:", "elsewhere:")
+        return [e.facts["code"] for k in kinds for e in machine.receipts(self._conn, request_id, k)]
 
     def _told_words(self, answer: Answer) -> Answer:
         """With SMD's correction, when there is one: its words are kept in one place, never in a receipt."""
@@ -257,6 +263,18 @@ class Coordinator:
 
         return self._call(act, speaks)
 
+    def act(self, request_id: str, token: str, act: dict[str, Any], speaks: Iterable[int] | None = None) -> Answer:
+        """Do one act on the matter's own files, once (matter_acts.py); ``target_id`` is the file or folder it is about."""
+
+        def do(now: float) -> Answer:
+            r = self._holder(request_id, token)
+            if r["state"] != WITH_WORKSPACE or r["origin"] == limits.CORRECTION:
+                raise Refused("wrong_state", state=r["state"])
+            machine.beat(self._conn, request_id, now)
+            return {"target_id": matter_acts.do(self._conn, cast(matter_acts.Matter, self._ports.practice), r, act)}
+
+        return self._call(do, speaks)
+
     def blob(self, request_id: str, token: str, sha: str, source: IO[bytes]) -> Answer:
         """Keep one finished file's bytes until the request ends."""
 
@@ -291,7 +309,7 @@ class Coordinator:
                 raise Refused("result_already_accepted")
             machine.beat(self._conn, request_id, now)
             try:
-                checked = results.check(self._conn, self._doors, self._ports.practice, r, manifest)
+                checked = results.check(self._conn, self._doors, self._ports.practice, r, manifest, self._request_usd)
                 return self._accept(r, checked, sha, now)
             except Refused as exc:
                 if r["origin"] == limits.CORRECTION and exc.code in limits.STOPS_A_CORRECTION:

@@ -16,7 +16,7 @@ from control.coordinator import schema
 from control.coordinator.coordinator import Coordinator
 from control.coordinator.facts import Reading
 from control.intake.facts import Firm
-from control.live import before_offer
+from control.live import before_offer, switch
 from control.live import mail as mailbox
 from control.live.practice import Practice, start
 from control.live.reasoner import MODEL_KEY
@@ -168,6 +168,7 @@ def open_seat(reasoner: Reasoner | None = None, by: Reader | None = None, near: 
         split=split,
         is_forward=lambda email: email.subject.strip().casefold().startswith(_FORWARD),
         answers_operator=answers_operator(ask, box),
+        request_usd=switch.read().request_usd,
     )
     practice = Practice(start(seat_layout.SMOKEBALL_PYTHON), matters(live.store(at), near))
     return Seat(at, box, practice, reading, reasoner or ReadsNothing())

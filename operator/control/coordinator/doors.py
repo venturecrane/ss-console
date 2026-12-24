@@ -13,13 +13,13 @@ import sqlite3
 from datetime import datetime
 from hashlib import file_digest, sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from control.coordinator import attach, elsewhere, limits, machine, schema
+from control.coordinator import attach, elsewhere, limits, machine, matter_acts, schema
 from control.coordinator.folders import Item, Place, item, resolve
 from control.coordinator.machine import Refused
 from control.coordinator.text import check_text
-from control.ports import Mail, PortFailed, PracticeSystem, Reply
+from control.ports import FILES_REFUSED, OPERATOR_ANSWERED, Mail, PortFailed, PracticeSystem, Reply, SentFile
 
 ANSWERED, NOTHING_ASKED = "answered", "nothing_asked"
 
@@ -183,7 +183,7 @@ class Doors:
 
     def reply(self, request_id: str, text: str, *, by: str, to_graph_id: str, now: float) -> str:
         """Send the request's one reply, or find that it was sent; the sent message's id. ``by``: the coordinator
-        with a filed result, or the Operator answering the email itself."""
+        with a filed result and the matter's files it says to send, or the Operator answering the email itself."""
         check_text(text)
         held = machine.row(self._conn, request_id)
         prior = self._reply(request_id)
@@ -195,16 +195,35 @@ class Doors:
         if prior:
             if sent_id := self.settle(request_id, now=now):
                 return sent_id
-            if now - prior["claimed_at"] < limits.RESEND_AFTER_S:
+            if prior["state"] != "lost" and now - prior["claimed_at"] < limits.RESEND_AFTER_S:
                 raise Refused("reply_unsettled")
+        files = self._to_send(request_id) if by == machine.COORDINATOR else ()
         recipient = self._claim_reply(held, to_graph_id, text, by, now)
+        own = f"operator:{to_graph_id}"
+        also = machine.receipt(self._conn, request_id, f"told:{own}") is not None
         try:
-            sent_id = self._mail.send(Reply(request_id, to_graph_id, (recipient,), text))
-        except PortFailed:
+            sent_id = self._mail.send(Reply(request_id, to_graph_id, (recipient,), text, files, also))
+        except PortFailed as exc:
+            if exc.code == FILES_REFUSED:
+                self._mark_reply(request_id, "lost")  # nothing went, and with these files nothing will
+                raise Refused(FILES_REFUSED) from None
+            if exc.code == OPERATOR_ANSWERED:
+                self._mark_reply(request_id, "lost")
+                told = [{"request_id": request_id, "sent_id": own}]
+                with schema.tx(self._conn):  # whoever works on it is told of that reply, and stopped by it only once
+                    elsewhere.tell(self._conn, held, told, machine.REPLY_DOOR, now)
+                raise Refused("answered_elsewhere", replies=told) from None
             self._mark_reply(request_id, "unknown")  # it may have gone: the next try looks before it sends
             raise
         self._sent(request_id, sent_id, now)
         return sent_id
+
+    def _to_send(self, request_id: str) -> tuple[SentFile, ...]:
+        manifest = self.manifest(request_id)
+        if not (sends := manifest.get("sends") or []):
+            return ()
+        practice = cast(matter_acts.Matter, self._practice)
+        return matter_acts.sent_with(practice, manifest["matter_id"], sends, lambda s: self.blob(request_id, s), sha_of)
 
     def settle(self, request_id: str, *, now: float) -> str:
         """Whether a reply that did not say it was sent was sent: its id, with the record moved on, or empty."""
@@ -307,7 +326,7 @@ class Doors:
         return True
 
     def _may_be_released(self, held: sqlite3.Row, filed: list[str]) -> None:
-        if filed or self._reply(held["id"]):
+        if filed or self._reply(held["id"]) or matter_acts.any_done(self._conn, held["id"]):
             raise Refused("something_went_out")
         if self._conn.execute("SELECT 1 FROM request_corrections WHERE request_id = ?", (held["id"],)).fetchone():
             raise Refused("holds_a_correction")  # the older path would never hear of it

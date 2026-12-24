@@ -9,9 +9,11 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
+from control import checklist as cl
 from control import supervisor_inputs as si
 from control.corrections import ADDED, Added, Entry, Line, decide
 from control.ports import Limit, Ports, PracticeSystem
@@ -19,7 +21,7 @@ from control.reasoners.scripted import Saved, Scripted
 from control.supervisor_memory import ProposedLine
 from control.tests import parts as pt
 from control.tests.world import MATTER, PAT, REN, FakePractice, Killed, World
-from control.workspace import check
+from control.workspace import acts, check
 from control.workspace.home import Pass
 from control.workspace.runs import Ended
 from control.workspace.seat import NOT_REACHED, Answer, Seat
@@ -32,6 +34,9 @@ NONE_TIME = datetime(2031, 1, 5, tzinfo=timezone.utc)
 
 #: What the Lead does in one run: given its folder and the words it was told, its answer, or None for none.
 Does = Callable[[Path, str], dict[str, Any] | None]
+
+#: The shipped rows on what is done to a matter's own files, before and after.
+ACTS = [r for r in cl.load().properties if r.list == cl.ACT and r.check == cl.CODE]
 
 
 class Practice(FakePractice):
@@ -178,10 +183,14 @@ class Workspace:
     def _setup(self) -> Setup:
         firm, none = self.firm, cast(Any, None)
         parts = pt.flow.Parts(
-            pt.listed(pt.prop("ink", "grey_ink")), pt.Plants(0), pt.Rebuttals(), pt.Supervisor("Dates are in full")
+            pt.listed(pt.prop("ink", "grey_ink"), *ACTS),
+            pt.Plants(0),
+            pt.Rebuttals(),
+            pt.Supervisor("Dates are in full"),
         )
+        seat = Seat(self.call)
         return Setup(
-            root=self.root, machine="desk-1", seat=Seat(self.call),
+            root=self.root, machine="desk-1", seat=seat, act=partial(acts.do, seat),
             ports=Ports(cast(PracticeSystem, firm.practice), firm.mail, none, firm.clock),
             reasoner=lambda _home: self.reads, leads=self.lead, checks=self.checks, profile=self.profile,
             people=decide.People((decide.Person("pat", (PAT,)), decide.Person("ren", (REN,), attorney=False))),

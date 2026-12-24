@@ -56,6 +56,7 @@ class FakePractice:
     held: dict[str, tuple[str, FileRow, bytes]] = field(default_factory=dict)
     fail: dict[str, BaseException] = field(default_factory=dict)  # by call; "begun" is after the id, before the bytes
     uploads: int = 0
+    moves: int = 0
     made: int = 0
 
     def _maybe(self, call: str) -> None:
@@ -77,6 +78,19 @@ class FakePractice:
         new = Folder(f"made-{self.made}", name, parent_id, f"{above}/{name}" if above else name)
         self.tree[matter].append(new)
         return new.folder_id
+
+    def move_file(self, matter: str, file_id: str, folder_id: str) -> None:
+        self._maybe("move_file")
+        on, row, content = self.held[file_id]
+        assert on == matter
+        self.moves += 1
+        self.held[file_id] = (on, replace(row, folder_id=folder_id), content)
+        self._maybe("moved")
+
+    def fetch(self, matter: str, file_id: str, path: Path) -> None:
+        self._maybe("fetch")
+        assert self.held[file_id][0] == matter
+        path.write_bytes(self.held[file_id][2])
 
     def add_file(self, matter: str, folder_id: str, name: str, path: Path, begun: Callable[[str], None]) -> str:
         self._maybe("add_file")
@@ -235,6 +249,7 @@ READING = Reading(
     split=lambda text: (text, ""),
     is_forward=lambda _m: False,
     answers_operator=lambda _m: False,
+    request_usd=1.0,
 )
 
 

@@ -15,6 +15,8 @@ from control import supervisor_inputs as si
 from control.supervisor_word import word
 from control.tests.parts import World, prop
 from control.tests.test_supervisor import NS, Desk, docx, eyes
+from workrunner_adapters import page_heads
+from workrunner_adapters.verify_pictures import LEAD_MARK
 
 STYLES = f"""<w:styles {NS}>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Quill"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults>
@@ -266,3 +268,19 @@ def test_a_file_that_is_no_word_file_is_read_by_page(desk: Desk) -> None:
     assert sorted(p.name for p in (folder.root / "finished").glob("*.png")) == [
         f"a.docx page {n}.png" for n in (1, 2, 3, 5)
     ]
+
+
+def test_a_page_the_lead_read_itself_is_laid_and_said_to_be(desk: Desk) -> None:
+    """Through the program that saves it (row_tools save), so the head it writes is the head read here."""
+    saved = desk.home / "pages" / "f3"
+    saved.mkdir(parents=True)
+    marked = page_heads.head("Letter.pdf", 2, LEAD_MARK)
+    (saved / "2.txt").write_text(f"{marked}\nThe second page.", encoding="utf-8")
+    (saved / "3.txt").write_text("a page saved with no head", encoding="utf-8")
+    index(desk)
+    got = text(lay(desk), "matter/Letter.pdf.txt")
+    assert "[page 1] PRIVATE" in got and f"[page 2, {LEAD_MARK}] The second page." in got and "no head" not in got
+
+
+def test_text_with_no_page_head_has_no_pages() -> None:
+    assert page_heads.pages("") == page_heads.pages("words\n=== not a head ===\nmore") == []

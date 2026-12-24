@@ -12,11 +12,15 @@ from collections.abc import Callable
 from typing import Any
 
 from control import live
-from control.ports import Attachment, Message, PortFailed, Reply
+from control.live import reply_files
+from control.ports import FILES_REFUSED, OPERATOR_ANSWERED, Attachment, Message, PortFailed, Reply
 
 SOCKET = "/run/smd-workspace-broker/broker.sock"
 #: Above what the broker itself gives the mailbox to answer.
 CALL_S = 120.0
+
+#: The broker's refusals of a reply that mean something of their own (workspace_broker/control_operator.py).
+_REFUSED = {"broker_FilesNotSent": FILES_REFUSED, "broker_AnsweredByOperator": OPERATOR_ANSWERED}
 
 #: One verb and its arguments to the broker's answer; ``PortFailed`` when there is none, or it is a refusal.
 Broker = Callable[..., dict[str, Any]]
@@ -76,9 +80,14 @@ class LiveMail:
     def send(self, reply: Reply) -> str:
         if sent_id := self.adopt.get(reply.request_id):
             return sent_id
-        said = {"request_id": reply.request_id, "graph_id": reply.in_reply_to, "text": reply.text}
+        said: dict[str, Any] = {"request_id": reply.request_id, "graph_id": reply.in_reply_to, "text": reply.text}
+        if reply.files:
+            said["attachments"] = reply_files.spooled(reply.files, lambda payload: self.ask("file", payload=payload))
         (to,) = reply.to
-        return self.ask("reply", **said, to=to)["sent_id"]
+        try:
+            return self.ask("reply", **said, to=to, also=reply.also)["sent_id"]
+        except PortFailed as exc:
+            raise PortFailed(_REFUSED.get(exc.code, exc.code)) from None
 
     def sent_lookup(self, request_id: str) -> str | None:
         return self.adopt.get(request_id) or self.ask("sent", request_id=request_id)["sent_id"] or None

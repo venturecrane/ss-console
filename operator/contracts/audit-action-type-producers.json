@@ -164,7 +164,7 @@
     "INBOUND_RECEIVED": {
       "side": "overlay",
       "overlayProducer": "plugins/hermes-smd-webhook-router (pre_gateway_dispatch, ADR 0027)",
-      "reason": "one row per untrusted inbound item is written by the runtime webhook router as it lands."
+      "reason": "one row per untrusted inbound item is written by the runtime webhook router as it lands; for an email the request control takes, which starts no turn, the workspace broker writes it (workspace_broker/control_verbs.py, metadata surface \"control\")."
     },
     "RBAC_EVENT": {
       "side": "overlay",

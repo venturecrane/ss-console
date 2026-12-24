@@ -235,7 +235,6 @@ Overall bounds: at most 2 Lead rounds per property, at most 2 Supervisor reads, 
 - `profile_lines.py`, `plants_gate.py`, `acts.py`.
 - `supervisor.py`, `supervisor_memory.py`.
 - `flow.py`: steps 2 to 11 and the state under `<row home>/control/`.
-- `switch.py`: reads `monitor.control`.
 - `tests/`.
 
 **Elsewhere:**

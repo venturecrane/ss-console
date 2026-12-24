@@ -33,7 +33,8 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any
 
-from . import bound_replies, firm_answer, msgraph_lookup
+from . import attachment_intake, bound_replies, firm_answer, msgraph_lookup, msgraph_reply_files
+from . import control_operator as operator
 from .broker_context import BrokerContext
 from .handover_mail import SELECT, _sender
 from .mail_text import html_to_text
@@ -143,7 +144,8 @@ def rows(broker: BrokerContext, _action: str, _request: dict[str, Any], _pid: in
 
 
 def settle(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """Change what is said of one email; ``was`` is what was said before."""
+    """Change what is said of one email; ``was`` is what was said before. ``arrived`` ({sender, text}): the email no
+    turn will run for is entered in the audit log, once, as the older path enters its own."""
     graph_id = _text(request, "graph_id", _GRAPH_ID)
     said, control = request.get("said"), request.get("control")
     if said not in (None, *SAID) or control not in (None, "", LIVE, SHADOW):
@@ -151,9 +153,13 @@ def settle(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: i
     flags = [None if (v := request.get(k)) is None else int(v is True) for k in ("taken_in", "outgrew")]
     conn = _db(broker)
     try:
+        row = conn.execute("SELECT said FROM control_emails WHERE graph_id = ?", (graph_id,)).fetchone()
+        arrived = request.get("arrived")
+        if isinstance(arrived, dict) and row and (row["said"], said) == (HOLD, TAKEN):
+            # Before the word is changed: twice after a restart between the two, and never not at all.
+            operator.arrived(broker, graph_id, str(arrived.get("sender") or ""), str(arrived.get("text") or ""))
         conn.execute("BEGIN IMMEDIATE")
         with conn:
-            row = conn.execute("SELECT said FROM control_emails WHERE graph_id = ?", (graph_id,)).fetchone()
             conn.execute(
                 "UPDATE control_emails SET said = COALESCE(?, said), control = COALESCE(?, control), "
                 "taken_in = COALESCE(?, taken_in), outgrew = COALESCE(?, outgrew) WHERE graph_id = ?",
@@ -264,45 +270,11 @@ def answered(
     try:
         more: dict[str, Any] = {}
         if request.get("sender") is not None:
-            more = {"waiting": _waiting(broker, conn, normalize_address(_text(request, "sender")))}
-        row = conn.execute("SELECT * FROM control_emails WHERE graph_id = ?", (graph_id,)).fetchone()
-        if row is None:
-            return {"ok": True, "sent_id": "", **more}
-        since = datetime.fromtimestamp(row["listed_at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-        said = conn.execute(
-            "SELECT metadata FROM audit_log WHERE action_type = 'REPLY_SENT' AND ts >= ? ORDER BY ts", (since,)
-        ).fetchall()
+            who = normalize_address(_text(request, "sender"))
+            more = {"waiting": operator.waiting(broker.customer_path, conn, who, _now())}
+        return {"ok": True, "sent_id": operator.answered(conn, graph_id), **more}
     finally:
         conn.close()
-    emails = {graph_id, row["internet_message_id"]} - {""}
-    for (raw,) in said:
-        try:
-            meta = json.loads(raw or "{}")
-        except ValueError:
-            continue
-        if not isinstance(meta, dict) or meta.get("could_not"):
-            continue
-        if {str(meta.get("in_reply_to") or ""), str(meta.get("message_id") or "")} & emails:
-            return {"ok": True, "sent_id": str(meta.get("sent_message_id") or "") or f"operator:{graph_id}", **more}
-    return {"ok": True, "sent_id": "", **more}
-
-
-#: What the older path may be waiting to hear on from a person, by the table it keeps it in.
-_OPEN = {
-    "pending_rules": "SELECT 1 FROM pending_rules WHERE consumed_at IS NULL AND declined_at IS NULL "
-    "AND lapsed_at IS NULL AND expires_at >= :now AND kind != 'ops_request' "
-    "AND (instructed_by = :who OR (:admin AND for_admin = 1)) LIMIT 1",
-    "send_as_acts": "SELECT 1 FROM send_as_acts WHERE status IN ('open', 'sending') AND approver = :who "
-    "AND expires_at >= :now LIMIT 1",
-}
-
-
-def _waiting(broker: BrokerContext, conn: sqlite3.Connection, who: str) -> bool:
-    from .enrollment_verbs import _admins  # here: it loads the enrollment store
-
-    asked = {"now": _now(), "who": who, "admin": int(who in _admins(broker.customer_path))}
-    there = {n for (n,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    return any(conn.execute(sql, asked).fetchone() is not None for table, sql in _OPEN.items() if table in there)
 
 
 # -- the reply -------------------------------------------------------------------------------------------------
@@ -411,8 +383,20 @@ def _claiming(broker: BrokerContext, request_id: str, email: dict[str, str]) -> 
     return ops
 
 
+def _own_answer(broker: BrokerContext, graph_id: str) -> str:
+    conn = _db(broker)
+    try:
+        return operator.answered(conn, graph_id)
+    finally:
+        conn.close()
+
+
 def reply(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """Send a request's one reply, in the thread of the email it answers and to whoever wrote that email."""
+    """Send a request's one reply, in the thread of the email it answers and to whoever wrote that email.
+
+    ``attachments``: files of the matter, already in the broker's spool (``control_file``), held to the fences of a
+    staff reply's (msgraph_reply_files.py); :class:`FilesNotSent` when they may not go. Refused as answered when the
+    Operator has itself replied to the email meanwhile, unless ``also`` says that is known."""
     request_id, graph_id = _text(request, "request_id", _REQUEST_ID), _text(request, "graph_id", _GRAPH_ID)
     text = _text(request, "text", most=100_000)
     to = normalize_address(_text(request, "to"))
@@ -422,6 +406,8 @@ def reply(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int
         if _now() - row["claimed_at"] < UNSETTLED_S:
             raise MsGraphTransportError("an earlier try has not settled")
         _give_back(broker, request_id)
+    if request.get("also") is not True and _own_answer(broker, graph_id):
+        raise operator.AnsweredByOperator("the Operator has itself answered that email")
     email = msgraph_lookup.received_by_graph_id(_ops(broker), graph_id)
     if email is None:
         raise MsGraphRefused("that email is not in this mailbox's Inbox")
@@ -429,30 +415,52 @@ def reply(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int
         raise MsGraphRefused("that email was sent by someone other than the person named")
     from . import note_send  # here: it loads every lane's reply code
 
-    ops = _claiming(broker, request_id, email)
+    payload: dict[str, Any] = {"message_id": graph_id, "comment": text, "html": note_send.plain_html(text)}
+    if files := request.get("attachments"):
+        payload |= {"attachments": files, "asker_only": True}
     try:
-        done = dispatch_transmit(
-            broker,
-            action,
-            {
-                "payload": {"message_id": graph_id, "comment": text, "html": note_send.plain_html(text)},
-                "anchor": {"kind": "graph_message", "graph_message_id": graph_id},
-            },
-            send=ops.reply,
-            reply=ops.reply,
-            refused=MsGraphRefused,
-            transport=MsGraphTransportError,
-            attempted_for_send=lambda _payload: [to],
-            identity_key="mailbox",
-            channel="msgraph",
-        )
-    except Exception:
-        if bound_replies.outcome(str(broker.audit_db_path), _key(request_id)) == "claimed":
-            bound_replies.settle(str(broker.audit_db_path), _key(request_id), "unknown")
+        done = _transmit(broker, action, _claiming(broker, request_id, email), payload, to)
+    except (MsGraphRefused, msgraph_reply_files.FilesRefused) as exc:
+        if files and _over_its_files(exc):
+            _give_back(broker, request_id)
+            raise operator.FilesNotSent(str(exc)) from exc
+        _unsettled(broker, request_id)
         raise
+    except Exception:
+        _unsettled(broker, request_id)
+        raise
+    finally:
+        for f in files if isinstance(files, list) else ():
+            attachment_intake.discard(attachment_intake.default_spool_dir(), f.get("handle"))
     sent_id = str(done.get("graph_message_id") or "")
     _sent(broker, request_id, sent_id or _key(request_id), bool(sent_id))
     return {"ok": True, "sent_id": sent_id or _key(request_id)}
+
+
+def _over_its_files(exc: Exception) -> bool:
+    """Refused before the draft was sent, over what it carries."""
+    return isinstance(exc, msgraph_reply_files.FilesRefused) or str(exc).startswith("attachment refused:")
+
+
+def _unsettled(broker: BrokerContext, request_id: str) -> None:
+    if bound_replies.outcome(str(broker.audit_db_path), _key(request_id)) == "claimed":
+        bound_replies.settle(str(broker.audit_db_path), _key(request_id), "unknown")
+
+
+def _transmit(broker: BrokerContext, action: str, ops: MsGraphOps, payload: dict[str, Any], to: str) -> dict[str, Any]:
+    graph_id = payload["message_id"]
+    return dispatch_transmit(
+        broker,
+        action,
+        {"payload": payload, "anchor": {"kind": "graph_message", "graph_message_id": graph_id}},
+        send=ops.reply,
+        reply=ops.reply,
+        refused=MsGraphRefused,
+        transport=MsGraphTransportError,
+        attempted_for_send=lambda _payload: [to],
+        identity_key="mailbox",
+        channel="msgraph",
+    )
 
 
 __all__ = ["answered", "listed", "mail", "outgrew", "reply", "rows", "sent", "settle"]

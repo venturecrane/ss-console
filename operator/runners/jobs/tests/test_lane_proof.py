@@ -502,14 +502,16 @@ def test_the_hand_over_switch_is_a_list_of_known_reasons(tmp_path: Path):
 
 
 READER = {"model": "a-model", "usd_per_read": 0.03}
+WHOLE = {"request_control_reader": READER, "request_control_usd": 5}
 
 
 @pytest.mark.parametrize(
     ("said", "problem"),
     [
         ({"request_control": "off"}, ""),
-        ({"request_control": "shadow", "request_control_reader": READER}, ""),
-        ({"request_control": True, "request_control_reader": READER}, ""),
+        ({"request_control": "shadow", **WHOLE}, ""),
+        ({"request_control": True, **WHOLE}, ""),
+        ({"request_control": "shadow", "request_control_reader": READER}, "request_control_usd"),
         ({"request_control": "shadow"}, "usd_per_read"),
         ({"request_control": "on", "request_control_reader": {"model": "m", "usd_per_read": 0}}, "usd_per_read"),
         ({"request_control": "live"}, "must be one of"),
@@ -522,7 +524,7 @@ def test_the_request_control_is_authored_whole(said, problem, tmp_path):
     assert [problem in f for f in found] == ([True] if problem else [])
 
 
-def test_the_request_control_goes_on_only_by_roots_word_and_only_as_far_as_the_file_lets_it(tmp_path):
+def test_the_request_control_goes_on_only_by_roots_word_and_only_as_far_as_the_file_lets_it(tmp_path, monkeypatch):
     def said() -> list[str]:
         return [e["value"] for e in lane_proof.read_events(tmp_path) if e["event"] == lane_proof.CONTROL_EVENT]
 
@@ -534,6 +536,14 @@ def test_the_request_control_goes_on_only_by_roots_word_and_only_as_far_as_the_f
     authored.write_text("schema: 1\nlanes: {}\nrequest_control: on\n")
     assert _cli(tmp_path, "control", "on", why="", by="Someone") == 2
     assert _cli(tmp_path, "control", "off", why="ready", by="Someone") == 2
+    release = tmp_path / "REF"
+    release.write_text("a" * 40)
+    monkeypatch.setattr(lane_proof_cli.run_record, "IMAGE_REF_FILE", release)
+    said_ready = tmp_path / lane_proof_cli.CONTROL_WORKSPACE_READY
+    assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 1  # the workspace has said nothing
+    said_ready.write_text(json.dumps({"commit": "b" * 40}))
+    assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 1  # or said it of another commit
+    said_ready.write_text(json.dumps({"commit": "a" * 40}))
     assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 0
     assert _cli(tmp_path, "control", "shadow", why="stop", by="Someone") == 0
     assert said() == ["on", "shadow"]

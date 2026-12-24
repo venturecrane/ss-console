@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from control import checklist as cl
-from control import switch
 
 ROW = """
 [[property]]
@@ -105,13 +104,3 @@ def test_no_kind_firm_or_pack_name_is_typed_into_the_control() -> None:
     home, names = Path(cl.__file__).parent, cl.known_names()
     typed = {f"{p.name}: {t}" for p in home.rglob("*.py") if "tests" not in p.parts for t in _strings(p) & names}
     assert typed == set()
-
-
-@pytest.mark.parametrize(("value", "on"), [(True, True), (False, False), ("true", False), (None, False)])
-def test_the_switch_is_on_only_when_exactly_true(tmp_path: Path, value: object, on: bool) -> None:
-    slug, spaces = tmp_path / "slug", tmp_path / "w.json"
-    slug.write_text("heron\n", encoding="utf-8")
-    monitor = {} if value is None else {"control": value}
-    spaces.write_text(json.dumps({"workspaces": {"heron": {"monitor": monitor}}}), encoding="utf-8")
-    assert switch.on(slug, spaces) is on
-    assert switch.on(tmp_path / "absent", spaces) is False

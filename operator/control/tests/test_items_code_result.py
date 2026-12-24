@@ -14,7 +14,7 @@ import pytest
 from control import checklist as cl
 from control import checklist_run as cr
 from control import code_items
-from control.ports import FileRow, Folder, Message, Ports, ReadBack
+from control.ports import FileRow, Folder, Message, PortFailed, Ports, ReadBack
 from control.tests.parts import prop
 from control.tests.test_supervisor import docx
 
@@ -34,7 +34,6 @@ class Office:
         self.held: dict[str, tuple[FileRow, bytes]] = {}
         self.tree = [Folder("d1", "Letters", "", "Letters"), Folder("d2", "Sent", "d1", "Letters/Sent")]
         self.inbox: list[Message] = []
-        self.reply = ""
 
     def put(self, file_id: str, name: str, data: bytes, folder: str = "d1") -> None:
         self.held[file_id] = (FileRow(file_id, folder, name, len(data), "v1", "", ""), data)
@@ -49,11 +48,11 @@ class Office:
         row, data = self.held[file_id]
         return ReadBack(sha(data), len(data), row.folder_id)
 
-    def incoming(self, _conversation: str = "") -> list[Message]:
-        return self.inbox
-
-    def sent_lookup(self, _request: str) -> str | None:
-        return self.reply or None
+    def incoming(self, conversation: str | None = None) -> list[Message]:
+        """One conversation at a time, as the seat's own mailbox gives them (control/live/workspace.py)."""
+        if not conversation:
+            raise PortFailed("one_conversation_at_a_time")
+        return [m for m in self.inbox if m.conversation_id == conversation]
 
 
 class Desk:
@@ -62,7 +61,7 @@ class Desk:
     def __init__(self, home: Path) -> None:
         self.home, self.office = home, Office()
         self.row: dict[str, Any] = {
-            "matter_id": "m1", "conversation_id": "c1", "claimed_at": "2030-01-02T10:00:00Z", "request_id": "r1",
+            "matter_id": "m1", "conversation_ids": ["c1"], "claimed_at": "2030-01-02T10:00:00Z", "request_id": "r1",
             "pack": "law_ca",
         }  # fmt: skip
         self.result: dict[str, Any] = {"form": "new_document", "message": "Boat letter is filed.", "files": []}

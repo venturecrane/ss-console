@@ -964,6 +964,8 @@ def test_a_self_serve_seat_gets_the_same_checks_as_any_seat(monkeypatch):
         if ".decommissioned." not in p.parent.name and cli.seat_product(yaml.safe_load(p.read_text())) == "hosted-agent"
     ]
     assert "smd-office" in hosted
+    # A shell that holds the console's own key would otherwise read the real seats.
+    monkeypatch.delenv("OPERATOR_RUNTIME_READ_SECRET", raising=False)
     # smd-office is paused (seat.yaml); this test is about the product branch.
     monkeypatch.setattr(cli.seat_dirs, "paused_slugs", lambda root: {})
     rows = [_inbound(NOW - timedelta(hours=1)), _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=5))]

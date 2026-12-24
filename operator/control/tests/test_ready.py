@@ -17,9 +17,10 @@ def opened(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     settings = tmp_path / "reader-settings.json"
     settings.write_text("{}")
     seat: dict[str, Any] = {"ok": True, "offers": []}
+    runs = {"release": ready.commit(), "ok": False}
     setup = SimpleNamespace(
         memory=tmp_path / "memory",
-        seat=SimpleNamespace(offers=lambda: seat),
+        seat=SimpleNamespace(offers=lambda: seat, ready=lambda at: runs | {"told": at}),
         pack="lamps",
         parts_for=lambda row: row["pack"],
     )
@@ -28,7 +29,7 @@ def opened(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     monkeypatch.setattr(ready, "READER_SETTINGS", settings)
     monkeypatch.setattr(ready, "_authored", lambda: setup)
     monkeypatch.setattr(ready, "_setup", lambda: setup)
-    return SimpleNamespace(seat=seat, setup=setup, settings=settings)
+    return SimpleNamespace(runs=runs, seat=seat, setup=setup, settings=settings)
 
 
 def said() -> tuple[int, list[str]]:
@@ -53,6 +54,20 @@ def test_a_gate_that_is_shut_is_named_and_the_last_line_is_not_there(
     assert code == 1
     assert "GAP seat control_off" in lines and "GAP reader_settings FileNotFoundError" in lines
     assert not any(ln.startswith(ready.SENTINEL) for ln in lines)
+
+
+@pytest.mark.parametrize(
+    ("answer", "gap"),
+    [({"release": "0" * 40}, "the_seat_runs_another_commit"), ({"error": "not_reached"}, "not_reached")],
+)
+def test_a_seat_that_was_not_told_or_runs_another_commit_is_a_gap(
+    opened: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, answer: dict[str, str], gap: str
+) -> None:
+    monkeypatch.setattr(ready, "every_state", lambda: None)
+    opened.runs.clear()
+    opened.runs.update(answer)
+    code, lines = said()
+    assert code == 1 and lines[-1] == f"GAP told_the_seat {gap}"
 
 
 def test_a_workspace_with_no_control_is_a_gap(monkeypatch: pytest.MonkeyPatch) -> None:

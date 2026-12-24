@@ -14,16 +14,16 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from shared import seat_layout
 from shared.release_hold import Waiting
 
 logger = logging.getLogger("request_control")
 
 ROOT_ENV = "SMD_CONTROL_ROOT"
-ROOT = "/opt/smd-control"
 
 
 def _join() -> bool:
-    root = os.environ.get(ROOT_ENV) or ROOT
+    root = os.environ.get(ROOT_ENV) or seat_layout.CONTROL_ROOT
     if not os.path.isdir(os.path.join(root, "control", "live")):
         return False
     if root not in sys.path:
@@ -47,6 +47,19 @@ def taken(dto: dict[str, Any]) -> bool:
     return said == TAKEN
 
 
+def waiting() -> dict[str, Any] | None:
+    """The control's requests that need SMD, for the hourly triage; None where the control never wrote any."""
+    if not _join():
+        return None
+    try:
+        from control.live.waiting import told
+
+        return told()
+    except Exception as exc:  # noqa: BLE001 - what cannot be read is said, never taken for nothing waiting
+        logger.error("request control: what waits could not be read (%s)", type(exc).__name__)
+        return {"unreadable": True}
+
+
 def run(stop: Callable[[], bool], sleep: Callable[[float], None] = time.sleep) -> None:
     """The control's loop, until ``stop``."""
     if _join():
@@ -58,4 +71,4 @@ def run(stop: Callable[[], bool], sleep: Callable[[float], None] = time.sleep) -
         sleep(1.0)
 
 
-__all__ = ["run", "taken"]
+__all__ = ["run", "taken", "waiting"]

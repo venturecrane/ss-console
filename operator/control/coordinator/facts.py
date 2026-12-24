@@ -60,6 +60,8 @@ class Reading:
     is_forward: Callable[[Message], bool]
     #: Whether the Operator asked this thread something and still holds the answer open on its older path.
     answers_operator: Callable[[Message], bool]
+    #: What the work on one request may cost, as authored. Until it is spent, nothing is asked of the firm; None: never.
+    request_usd: float | None = None
 
 
 def _when(m: Message) -> datetime:

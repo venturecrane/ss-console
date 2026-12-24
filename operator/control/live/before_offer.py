@@ -3,11 +3,12 @@ read where it is kept today and never copied: the hard stop (``shared.cost_break
 (``safety.sticky_stop.inbound_daily_cap``) and who may ask for work (a Named Administrator whom the broker's reply
 policy lets be answered, both from customer.yaml).
 
-The cap counts requests, so an email that may belong to work already open passes it: the work would not see it
-otherwise. One that turns out to be a request of its own is stopped before it is offered.
+The cap counts requests, polled mail like any other, and stops a new one before its words are read, which costs money.
+An email in the conversation of work already open passes it: the work would not see it otherwise.
 
-What a firm may ask for in a cycle (its allowance) is NOT here: it is counted by kind of document, and no record says
-its kind. ``ready_seat`` names it for a seat that has one.
+What a firm may ask for in a cycle (its allowance) is NOT here. A seat whose authored limits go on past it is stopped
+by none today, on the older path either (workspace_broker/job_measures.py ``lifted``); one that would be stopped is
+refused the switch (``ready_seat``), because an allowance is counted by kind of document and no record says its kind.
 """
 
 from __future__ import annotations
@@ -36,11 +37,10 @@ _LISTED = (
     "JOIN requests r ON r.id = e.request_id WHERE e.graph_id = ?"
 )
 _OPENED = "SELECT id, opened_at, control FROM requests WHERE id = ?"
-#: Another open request that the email may belong to: its conversation's, or one of the same person's.
+#: The open request of the email's own conversation.
 _MAY_JOIN = """
-SELECT 1 FROM requests r JOIN request_emails e ON e.request_id = r.id
-WHERE r.id <> ? AND r.control = ? AND r.state IN (?, ?, ?, ?)
-AND (e.sender = ? OR EXISTS (SELECT 1 FROM request_conversations c WHERE c.request_id = r.id AND c.conversation_id = ?))
+SELECT 1 FROM requests r JOIN request_conversations c ON c.request_id = r.id
+WHERE r.id <> ? AND r.control = ? AND r.state IN (?, ?, ?, ?) AND c.conversation_id = ?
 """
 #: The states, past listing, in which a request still takes an email.
 _TAKES_MAIL = tuple(s for s in limits.JOINABLE if s != limits.LISTED)
@@ -60,7 +60,7 @@ class SeatChecks:
             own = conn.execute(_LISTED, (message_id,)).fetchone()
             if own is None or not self._over(conn, own):
                 return ""
-            near = (own["id"], own["control"], *_TAKES_MAIL, sender, own["conversation_id"])
+            near = (own["id"], own["control"], *_TAKES_MAIL, own["conversation_id"])
             return "" if conn.execute(_MAY_JOIN, near).fetchone() else DAILY_CAP
 
     def offering(self, work: Work) -> str:

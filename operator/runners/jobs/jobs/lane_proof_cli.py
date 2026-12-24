@@ -43,7 +43,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import job_lanes, lane_proof, proof_run, seat_layout
+from . import job_lanes, lane_proof, proof_run, run_record, seat_layout
+
+#: Beside the events: the commit at which the firm's workspace said the control is ready there
+#: (operator/control/live/ready_seat.py writes it).
+CONTROL_WORKSPACE_READY = "control-workspace-ready.json"
 
 DEFAULT_RUN_DIR = seat_layout.JOBS_RUN
 #: Each daemon lane's queue under the run dir (the entrypoints' exports).
@@ -181,6 +185,22 @@ def _control_says(run_dir: Path) -> tuple[str, dict[str, Any]]:
     return str(lane_proof.control_ceiling(doc or {})), said[-1] if said else {}
 
 
+def _workspace_ready(run_dir: Path, release: str) -> bool:
+    """Whether the firm's workspace has said it is ready at this seat's own release."""
+    try:
+        said = json.loads((run_dir / CONTROL_WORKSPACE_READY).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(release) and isinstance(said, dict) and said.get("commit") == release
+
+
+def _release() -> str:
+    try:
+        return run_record.IMAGE_REF_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def _control(run_dir: Path, value: str, why: str, by: str) -> int:
     if value not in ("on", "shadow") or not why.strip():
         print("control needs on or shadow, and --why")
@@ -188,6 +208,9 @@ def _control(run_dir: Path, value: str, why: str, by: str) -> int:
     ceiling, _last = _control_says(run_dir)
     if value == "on" and ceiling != "on":
         print(f"refused: the authored file holds this seat at {ceiling}")
+        return 1
+    if value == "on" and not _workspace_ready(run_dir, _release()):
+        print("refused: the firm's workspace has not said CONTROLREADY at this seat's release")
         return 1
     event = {"event": lane_proof.CONTROL_EVENT, "value": value, "why": why.strip()[:300], "by": by}
     row = lane_proof.append_event(run_dir, event)

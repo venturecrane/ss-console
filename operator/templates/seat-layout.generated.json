@@ -43,6 +43,10 @@
       "path": "/opt/connectors",
       "when": "always"
     },
+    "control_root": {
+      "path": "/opt/smd-control",
+      "when": "always"
+    },
     "customer_yaml": {
       "path": "/var/lib/smd-config/customer.yaml",
       "env": [

@@ -74,7 +74,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import lead_says, row_files, row_library, still_ours, thread_lines, tool_says
+from workrunner_adapters import lead_says, page_heads, row_files, row_library, still_ours, thread_lines, tool_says
 from workrunner_adapters.thread_lines import ours_to_answer
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
@@ -277,7 +277,7 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     got = order_pages.chained(_SeatStore(seat), root=home.parent / "page-store").readings(sha, pages)
     name = found[0].name.partition(" ")[2]
     for n, text in sorted(got.items()):
-        write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
+        write_whole(home / "pages" / fid / f"{n}.txt", f"{page_heads.head(name, n)}\n{text}\n")
         print(home / "pages" / fid / f"{n}.txt")
     unsaved = [n for n in pages if n not in got]
     if unsaved:
@@ -322,7 +322,7 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
 
     out = home / "pages" / fid / f"{int(page)}.txt"
     name = found[0].name.partition(" ")[2]
-    write_whole(out, f"=== {name} | page {int(page)} | {LEAD_MARK} ===\n{text or '(blank page)'}\n")
+    write_whole(out, f"{page_heads.head(name, int(page), LEAD_MARK)}\n{text or '(blank page)'}\n")
     print(out)
     return "saved 1"
 
@@ -350,7 +350,7 @@ def filed_reading(home: Path, name: str, data: bytes, page: int, text: str) -> P
     from workrunner_adapters.result_cites import filed_key
 
     out = home / "pages" / filed_key(hashlib.sha256(data).hexdigest()) / f"{page}.txt"
-    write_whole(out, f"=== {name} | page {page} ===\n{text or '(blank page)'}\n")
+    write_whole(out, f"{page_heads.head(name, page)}\n{text or '(blank page)'}\n")
     return out
 
 

@@ -58,12 +58,18 @@ def test_a_follow_up_in_the_thread_reaches_the_work_at_the_cap(w: World) -> None
     assert w.state(first) == "offered"
 
 
-def test_a_follow_up_in_a_new_thread_reaches_the_work_and_a_new_ask_by_the_same_person_does_not_pass(w: World) -> None:
+def test_past_the_cap_having_open_work_buys_no_read_of_an_email_in_another_thread(w: World) -> None:
     use(w, cap=1)
+    new(w, "a")
+    asked = len(w.reader.asked)
+    assert w.why(new(w, "other")) == "released" and len(w.reader.asked) == asked
+
+
+def test_a_follow_up_in_a_new_thread_reaches_the_work_under_the_cap(w: World) -> None:
+    use(w, cap=2)
     first = new(w, "a")
     w.reader.says = [said("work", joins=1, relation="same")]
     assert new(w, "a2") == first
-    assert w.why(new(w, "other")) == "released"  # read, and found to be a request of its own
 
 
 def test_follow_ups_are_not_counted(w: World) -> None:
@@ -147,7 +153,7 @@ def test_on_the_seat_each_is_read_where_it_is_kept(w: World, tmp_path: Path, mon
 def test_every_table_the_count_reads_is_the_coordinators(w: World) -> None:
     conn = schema.connect_read_only(w.store)
     try:
-        for sql, n in ((before_offer._BEFORE, 2), (before_offer._LISTED, 1), (before_offer._MAY_JOIN, 8)):
+        for sql, n in ((before_offer._BEFORE, 2), (before_offer._LISTED, 1), (before_offer._MAY_JOIN, 7)):
             conn.execute(sql, ("",) * n)
         assert len(before_offer._TAKES_MAIL) == 4
     finally:
