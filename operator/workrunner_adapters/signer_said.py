@@ -74,9 +74,9 @@ WRITE_S, LATE_S = rd.PULL_TIMEOUT_S + 10, rd.PULL_TIMEOUT_S + 30
 MAX_ONE = 40 * 1024 * 1024
 #: The most characters laid in ``signer-said.txt``: about what one careful read holds; the rest is named by file.
 MAX_CHARS = 60_000
-#: How long the check waits in-process for a live run before it refuses, polled every POLL_S: a scan nearly done
+#: How long the check waits in-process for a live run before it refuses, polled every WAIT_EVERY_S: a scan nearly done
 #: costs no refusal at all.
-WAIT_S, POLL_S = 60, 2
+WAIT_S, WAIT_EVERY_S = 60, 2
 #: The check's code while the run reads; its code when a finished scan was never yet printed to the lead (a row tool
 #: prints it, :func:`told`); its note when the run stopped at a cap.
 READING, UNSEEN, PARTIAL = "signer_emails_being_read", "signer_said_not_yet_shown", "signer_scan_partial"
@@ -400,7 +400,7 @@ def _waited(home: Path) -> bool:
         start(home, home.name, None)
     until = time.monotonic() + WAIT_S
     while alive(home) and time.monotonic() < until:
-        time.sleep(POLL_S)
+        time.sleep(WAIT_EVERY_S)
     return alive(home)
 
 

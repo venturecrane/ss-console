@@ -486,7 +486,7 @@ def test_what_was_read_is_carried_and_only_new_emails_restart_the_scan(tmp_path:
 def test_the_check_waits_for_a_run_that_ends_inside_its_bound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = _home(tmp_path)
     monkeypatch.setattr(signer_said, "WAIT_S", 20)
-    monkeypatch.setattr(signer_said, "POLL_S", 0.1)
+    monkeypatch.setattr(signer_said, "WAIT_EVERY_S", 0.1)
     holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1)"])
     threading.Thread(target=holder.wait, daemon=True).start()  # reaped as it ends, as a detached run is
     try:
