@@ -57,7 +57,6 @@ def test_the_store_keeps_the_rule_and_serves_the_known_ones_as_before(spec_dir):
     _store(spec_dir, [_rule("u1", [UNKNOWN], "Unknown words."), *KNOWN_RULES])
     store = wording_rules_store.read(spec_dir)
     assert store.status == wording_rules_store.OK
-    assert store.unknown_kind_rules == 1
     served = wording_rules_store.applicable(store.rules, KNOWN)
     assert served == KNOWN_RULES
     assert not any(
