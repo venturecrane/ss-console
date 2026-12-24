@@ -856,6 +856,17 @@ def test_both_readers_differing_on_a_picture_page_refuse_and_say_it_was_read_fro
     assert again.calls == []
 
 
+def test_the_same_letter_built_in_a_later_clock_second_is_the_same_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second checks above build their letter again and read every verdict from the cache, which the control
+    is keyed into by the file's hash: a letter stamped with the clock was another file once the build crossed
+    zipfile's 2 s grain (CI runs 51401860605, 51383563418, 51473728475: line 854 found nothing)."""
+    import time
+
+    first = _doc(*FILLER, "Invented Clinic billed $4,210.00.")
+    monkeypatch.setattr(time, "localtime", lambda *_a: time.gmtime(time.time() + 3600))
+    assert _doc(*FILLER, "Invented Clinic billed $4,210.00.") == first
+
+
 def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_read_from_its_picture(tmp_path: Path) -> None:
     """The variation the fix was not built from: a photograph, not a scanned PDF."""
     pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
