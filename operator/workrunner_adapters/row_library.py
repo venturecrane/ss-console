@@ -95,6 +95,27 @@ def _not_read(folder: Path, laid_out: dict[str, Any], laid: list[Path]) -> str:
     return ""
 
 
+def _show(home: Path, folder: Path, kind: str, laid_out: dict[str, Any], laid: list[Path]) -> None:
+    """The lines the lead is shown of one kind as laid out in ``folder``: its rules and SMD's notes, its papers
+    (``laid``), whose stand for the firm's, and the voice."""
+    rules, ruled = folder / "rules.txt", laid_out["rules"]
+    given = ruled.get("ok") and rules.is_file()
+    notes, skipped = folder / working_notes.NAME, ruled.get("notes_skipped")
+    for line in [
+        *([str(rules), *tool_says.once(home, [tool_says.RULES])] if given else []),
+        *firm_rules.said(kind, ruled),
+        *([str(notes), *tool_says.once(home, [working_notes.SMD_NOTES])] if notes.is_file() else []),
+        *([f"SMD NOTES LEFT OUT: {skipped}"] if skipped else []),
+    ]:
+        print(line)
+    for f in laid:  # the finished papers first: a new document starts as a copy of one
+        print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")
+    for line in laid_out["library"].get("standard") or []:  # whose paper stands for the firm's, or why nobody's does
+        print(line)
+    for line in handed.told(folder / "examples"):  # the voice the paper is written in, after the papers
+        print(line)
+
+
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], signer: str = "") -> str:
     """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
     check in ``check`` then reads, result_format.examples_dirs), and that signer's rules in ``rules.txt`` beside them.
@@ -120,7 +141,6 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     n, held = 0, set[str]()
     for kind, sub in slots:
         folder = home / "library" / (sub or kind)
-        rules = folder / "rules.txt"
         laid_out = _lay_library(seat, folder, kind, whose)
         got = laid_out["library"]
         laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
@@ -130,20 +150,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         if gone:
             print(f"TAKEN OUT OF inputs/: {gone} other attorneys' examples and forms of {kind}; draft from {folder}")
         held |= set(got.get("kinds") or [])
-        ruled = laid_out["rules"]
-        given = ruled.get("ok") and rules.is_file()
-        notes, skipped = folder / working_notes.NAME, ruled.get("notes_skipped")
-        for line in [
-            *([str(rules), *tool_says.once(home, [tool_says.RULES])] if given else []),
-            *firm_rules.said(kind, ruled),
-            *([str(notes), *tool_says.once(home, [working_notes.SMD_NOTES])] if notes.is_file() else []),
-            *([f"SMD NOTES LEFT OUT: {skipped}"] if skipped else []),
-        ]:
-            print(line)
-        for f in laid:  # the finished papers first: a new document starts as a copy of one
-            print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")
-        for line in handed.told(folder / "examples"):  # the voice the paper is written in, after the papers
-            print(line)
+        _show(home, folder, kind, laid_out, laid)
         others = _docx(folder / OTHERS)
         n += len(laid) + len(others)
         signer = str((whose or {}).get("name") or (whose or {}).get("key") or "")
