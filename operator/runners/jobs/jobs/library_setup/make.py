@@ -125,6 +125,16 @@ class Unusable(ValueError):
         self.code = code
 
 
+def refuse_shown(blob: bytes) -> None:
+    """Raise ``Unusable`` (``shows_removed_data``) when a field or bound content control of the firm's paper shows
+    another matter's data (``records_contract.shown_data``): the clean locks what fields show, so a base made from it
+    would keep that matter's words and excuse them in every draft."""
+    from records_contract import shown_data
+
+    if shown_data.shows_removed(blob):
+        raise Unusable(shown_data.CODE)
+
+
 @dataclass(frozen=True)
 class Made:
     data: bytes
@@ -392,6 +402,8 @@ def make(kind: str, blob: bytes, source: Source, identity: Iterable[str], chart_
     from ..drafting.outcome import DraftingFailed
 
     from .plan import PLAN_ERROR, adopter, reason_code
+
+    refuse_shown(blob)
 
     try:
         adopt = adopter(kind)

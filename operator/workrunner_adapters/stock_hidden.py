@@ -10,7 +10,8 @@ carry hidden data is a count, not a guess, before any is re-cleaned.
 HOW. One root seat call: a script run by the seat's jobs python (``-I``) reads the installed ledger and each Word
 copy it names (every base and example in use; a court form is a PDF), from the seat's own spec folder. The
 definition of hidden data is the filing check's own (``records_contract`` ``safe_xml``, ``word_parts``,
-``word_elements`` and ``borrowed``, loaded as a package of their own, never the seat's installed copy), read here from the package this python imports, or with ``--contract-ref`` from that git ref of the
+``word_elements``, ``borrowed`` and ``shown_data``, loaded as a package of their own, never the seat's installed
+copy), read here from the package this python imports, or with ``--contract-ref`` from that git ref of the
 checkout (``git show``), and sent to the seat on standard input, so it runs on a seat whose image predates the
 definition and never on a second copy of it. Nothing is written anywhere; no file's bytes or words leave the seat.
 
@@ -20,7 +21,11 @@ a ``STOCKHIDDENPROPS <field> <files>`` per core or application property field (i
 ``title`` or ``Company``) non-empty in that many held files, ``STOCKHIDDENPROPS_IN_BODY <n> NOT_IN_BODY <m>``: of
 the held files with any such value, how many hold one (four characters or more, folded for case and white space)
 that the document's own words also hold in their first 20,000 characters, and how many hold only values its words
-do not; then ``STOCKHIDDENCHECKED <held> <with hidden data> <missing copies>``; ``STOCKHIDDEN unread <code>`` when it could not
+do not; a ``STOCKHIDDENSHOWS <base|example> field_text <n> shows_removed_data <m>`` per group: how many held files
+have a reading field or bound content control showing words, and how many show a case-system id or words their
+custom properties, custom XML data or document variables hold (``records_contract.shown_data``, the rule the base
+makers and the re-clean use);
+then ``STOCKHIDDENCHECKED <held> <with hidden data> <missing copies>``; ``STOCKHIDDEN unread <code>`` when it could not
 read. Codes, ids and counts only; never a name, a value or a word.
 """
 
@@ -38,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 #: The definition's modules, in the order they import one another.
-MODULES = ("safe_xml", "word_parts", "word_elements", "borrowed")
+MODULES = ("safe_xml", "word_parts", "word_elements", "borrowed", "shown_data")
 CONTRACT_REL = "operator/connectors/_contract/records_contract"
 _TOKEN = re.compile(r"^[a-z0-9_.]{1,80}$")
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,40}$")
@@ -57,6 +62,7 @@ for name, src in q["sources"]:
     setattr(pkg, name, mod)
     exec(compile(base64.b64decode(src).decode(), "records_contract/" + name + ".py", "exec"), mod.__dict__)
 B = sys.modules["records_contract.borrowed"]
+SD = sys.modules["records_contract.shown_data"]
 from operator_connector_sdk.library import copies, ledger as L
 read = L.read_installed(q["specs"])
 import html, re
@@ -70,7 +76,8 @@ def props(data):
     body = fold(html.unescape(b" ".join(TEXT.findall(read[1]["word/document.xml"])).decode("utf-8", "replace")))[:20000]
     return {k for k, _v in pairs}, any(len(fold(v)) >= 4 and fold(v) in body for _k, v in pairs)
 out = {"ok": read.ledger is not None or read.status == "empty", "error": "" if read.ledger is not None
-       or read.status == "empty" else "ledger_unreadable", "held": 0, "missing": 0, "files": [], "props": {}, "in_body": 0, "not_in_body": 0}
+       or read.status == "empty" else "ledger_unreadable", "held": 0, "missing": 0, "files": [], "props": {}, "in_body": 0, "not_in_body": 0,
+       "shows": {"base": [0, 0], "example": [0, 0]}}
 files = __import__("pathlib").Path(q["specs"]) / copies.COPIES_REL
 for e in (read.ledger.entries if read.ledger is not None else ()):
     if e.is_court_form:
@@ -82,6 +89,10 @@ for e in (read.ledger.entries if read.ledger is not None else ()):
     out["held"] += 1
     left = B.left(got.data, own_file=False)
     fields, in_body = props(got.data)
+    text, removed = SD.shows_text(got.data), SD.shows_removed(got.data)
+    tally = out["shows"]["example" if e.contract == "example" else "base"]
+    tally[0] += text
+    tally[1] += removed
     for k in fields:
         out["props"][k] = out["props"].get(k, 0) + 1
     if fields:
@@ -138,6 +149,10 @@ def lines(got: dict[str, Any]) -> list[str]:
     out.append(
         f"STOCKHIDDENPROPS_IN_BODY {int(got.get('in_body') or 0)} NOT_IN_BODY {int(got.get('not_in_body') or 0)}"
     )
+    seen = got.get("shows") if isinstance(got.get("shows"), dict) else {}
+    for group in ("base", "example"):
+        pair = seen.get(group) if isinstance(seen.get(group), list) and len(seen.get(group)) == 2 else [0, 0]
+        out.append(f"STOCKHIDDENSHOWS {group} field_text {int(pair[0])} shows_removed_data {int(pair[1])}")
     return [*out, f"STOCKHIDDENCHECKED {int(got.get('held') or 0)} {len(files)} {int(got.get('missing') or 0)}"]
 
 

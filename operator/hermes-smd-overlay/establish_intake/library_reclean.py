@@ -18,6 +18,12 @@ is a PDF and is never read). The copy is read from the vault and checked against
   file it began from by these parts, so a re-clean changes nothing it reads;
 * ``look_changed``: the clean would change a look part (a comment's mark or a tracked change in a header or footer,
   where removing it changes the part). Counted, never written, unless ``--with-look-changed``;
+* ``shows_removed_data``: a BASE (not an example) whose visible field result or bound content control shows a
+  case-system id, or words equal to a value held in its custom properties, custom XML data or document variables
+  (where a case system keeps a matter's data): the reset would lock another matter's words into the firm's base.
+  Counted, never written, whatever the flags (``records_contract.shown_data``, which says what it cannot
+  catch). A base showing words from its describing properties (its title, company and the like) is not judged by this rule: those are counted as
+  ``base_shows_field_text`` (any base with a reading field or bound control showing words), a fact for a reader;
 * ``failed <code>``: ``copy_missing``, ``copy_sha_mismatch``, ``not_word``, ``too_large``, ``still_hidden``.
 
 The dry run (no ``--confirm``) prints those counts and a digest of the plan, and writes nothing. ``--confirm DIGEST``
@@ -52,7 +58,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from records_contract import borrowed, safe_xml
+from records_contract import borrowed, safe_xml, shown_data
 
 from establish_intake import library_accept as A
 from shared import library_ledger as L
@@ -81,9 +87,10 @@ CT = "[Content_Types].xml"
 @dataclass(frozen=True)
 class Planned:
     entry: L.Entry
-    status: str  # unchanged | would_clean | look_changed | failed
+    status: str  # unchanged | would_clean | look_changed | shows_removed_data | failed
     code: str = ""
     clean: bytes = b""
+    shows_text: bool = False
 
     @property
     def new_sha(self) -> str:
@@ -175,18 +182,22 @@ def plan_entry(entry: L.Entry, data: bytes | None, with_look: bool) -> Planned:
         return Planned(entry, "failed", "copy_sha_mismatch")
     if not A.blank_form.is_word_package(data):
         return Planned(entry, "failed", "not_word")
+    base = entry.contract != L.EXAMPLE
+    shows_text = base and shown_data.shows_text(data)
+    if base and shown_data.shows_removed(data):
+        return Planned(entry, shown_data.CODE, shows_text=shows_text)
     clean = borrowed.reset(data, own=False)
     if clean == data and not borrowed.left(data, own_file=False):
-        return Planned(entry, "unchanged")
+        return Planned(entry, "unchanged", shows_text=shows_text)
     if bad := byte_refusals(clean):
-        return Planned(entry, "failed", bad[0])
+        return Planned(entry, "failed", bad[0], shows_text=shows_text)
     try:
         changed = look_changed(data, clean)
     except (safe_xml.Refused, zipfile.BadZipFile, KeyError):
         return Planned(entry, "failed", "not_word")
     if changed and not with_look:
-        return Planned(entry, "look_changed")
-    return Planned(entry, "would_clean", "look_changed" if changed else "", clean)
+        return Planned(entry, "look_changed", shows_text=shows_text)
+    return Planned(entry, "would_clean", "look_changed" if changed else "", clean, shows_text)
 
 
 def plan(vault: A.Vault, with_look: bool) -> tuple[bytes | None, L.Ledger, list[Planned]]:
@@ -224,7 +235,10 @@ def digest_of(current: bytes | None, planned: list[Planned], by: str, with_look:
 
 
 def counts(planned: list[Planned]) -> dict[str, Any]:
-    out: dict[str, Any] = {"would_clean": 0, "unchanged": 0, "look_changed": 0, "failed": {}}
+    out: dict[str, Any] = {
+        "would_clean": 0, "unchanged": 0, "look_changed": 0, shown_data.CODE: 0, "failed": {},
+        "base_shows_field_text": sum(p.shows_text for p in planned),
+    }  # fmt: skip
     for p in planned:
         if p.status == "failed":
             out["failed"][p.code] = out["failed"].get(p.code, 0) + 1
@@ -312,7 +326,12 @@ def run(vault: A.Vault, *, by: str, confirm: str | None, at: str, batch: int = B
     except ValueError:
         return {"status": "error", "reasons": ["ledger_unreadable"]}
     out: dict[str, Any] = {**counts(planned), "digest": digest_of(current, planned, by, with_look)}
-    todo = [p for p in planned if p.status == "would_clean"]
+    todo = [
+        p
+        for p in planned
+        if p.status == "would_clean"
+        and not (p.entry.contract != L.EXAMPLE and shown_data.shows_removed(p.clean))
+    ]
     if confirm is None:
         return {"status": "dry_run", **out}
     if confirm != out["digest"]:

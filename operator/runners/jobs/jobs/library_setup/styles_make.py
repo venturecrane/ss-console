@@ -118,6 +118,7 @@ def make_styles(kind: str, blob: bytes, identity: Iterable[str] = ()) -> StylesM
     Raises ``Unusable`` with a code; never returns a file that kept a client word."""
     from ..firmbase.adopt import clean_package, library_clean
 
+    make_mod.refuse_shown(blob)
     cleared = _cleared_body(kind, blob)
     removed = make_mod.dropped(cleared)
     made, removed["body_pictures"] = make_mod.drop_body_pictures(cleared)
