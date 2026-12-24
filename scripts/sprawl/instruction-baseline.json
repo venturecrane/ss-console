@@ -5,7 +5,7 @@
   "operator/skills/matter-inbox-router/SKILL.md": 12640,
   "operator/workrunner_adapters/facts_question.py::BRIEF": 696,
   "operator/workrunner_adapters/lead_says_rows.py::*": 1557,
-  "operator/workrunner_adapters/lead_says.py::*": 2626,
+  "operator/workrunner_adapters/lead_says.py::*": 2625,
   "operator/workrunner_adapters/reply_question.py::*": 320,
   "operator/workrunner_adapters/reply_question.py::BRIEF": 228,
   "operator/workrunner_adapters/structure_question.py::BRIEF": 370,

@@ -59,25 +59,31 @@ def _snippet(text: str, value: str) -> str:
     return flat[start : start + SNIPPET]
 
 
-def search(ctx: Ctx, value: str, kind: str, near: str, sentence: str = "") -> tuple[list[tuple[str, int, str]], int]:
-    """(the ranked hits, each (file, page, snippet); page 0 for a text that is no record page; how many there were)."""
+def corpus(ctx: Ctx) -> list[tuple[str, int, str]]:
+    """Everything a search reads, each (file, page, text); page 0 for a text that is no record page. The lead's own
+    reading is never in it; read once per check (``ctx.memo``)."""
     from workrunner_adapters import facts_question as fq
 
-    test, want = _matches(value, kind), _words(f"{near} {sentence}") - _words(value)
+    if isinstance(got := ctx.memo.get("corpus"), list):
+        return got
     pl = fq.plan(ctx)
+    out = [(name, n, text) for name in sorted(pl["pages"]) for n, text in enumerate(pl["pages"][name], 1)
+           if text.strip() and not fq.lead_read(text)]  # fmt: skip
+    other = "the request, its thread, the base or the typed fields"
+    out += [(other, 0, t) for t in verify_found.other_texts(ctx.home, ctx.row, getattr(ctx.saved, "prep", None))]
+    ctx.memo["corpus"] = out
+    return out
+
+
+def search(ctx: Ctx, value: str, kind: str, near: str, sentence: str = "") -> tuple[list[tuple[str, int, str]], int]:
+    """(the ranked hits, each (file, page, snippet); page 0 for a text that is no record page; how many there were)."""
+    test, want = _matches(value, kind), _words(f"{near} {sentence}") - _words(value)
     if kind == "words":  # the pages that print the most of the words (facts_words.py)
         from workrunner_adapters import facts_words
 
         found = facts_words.hits(ctx, value, sentence)
         return [(name, n, _snippet(text, _first(text, value))) for _s, name, n, text in found[:HITS]], len(found)
-    hits: list[tuple[int, str, int, str]] = []
-    for name in sorted(pl["pages"]):
-        for n, text in enumerate(pl["pages"][name], 1):
-            if text.strip() and not fq.lead_read(text) and test(text):  # the lead's reading is never searched
-                hits.append((len(want & _words(text)), name, n, text))
-    for text in verify_found.other_texts(ctx.home, ctx.row, getattr(ctx.saved, "prep", None)):
-        if test(text):
-            hits.append((len(want & _words(text)), "the request, its thread, the base or the typed fields", 0, text))
+    hits = [(len(want & _words(text)), name, n, text) for name, n, text in corpus(ctx) if test(text)]
     hits.sort(key=lambda h: (-h[0], h[1], h[2]))
     return [(name, n, _snippet(text, value)) for _s, name, n, text in hits[:HITS]], len(hits)
 
@@ -122,4 +128,4 @@ def fulfil(ctx: Ctx, unit: Unit, asks: list[dict[str, Any]]) -> list[Material]:
     return [*listed, *pages]
 
 
-__all__ = ["HITS", "OPENED", "fulfil", "open_page", "search"]
+__all__ = ["HITS", "OPENED", "corpus", "fulfil", "open_page", "search"]

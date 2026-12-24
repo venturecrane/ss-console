@@ -42,6 +42,9 @@ RESEND_AFTER_S = 600.0
 SENDS = 2
 #: That failure: the finish hands it back (finish_from ``file_all``: ``help_filing_unproven``).
 NEVER_READ = "upload_never_read"
+#: The begun file no longer where its begin left it (moved or deleted by the firm): its record dropped and one fresh
+#: begin made (``FRESH`` in the new record); gone again, the finish ends it.
+GONE, FRESH = "begun_file_gone", "fresh_begin"
 #: Each read or write of the PUT may wait this long; the whole upload has no wall of its own.
 PUT_TIMEOUT_S = 120.0
 _LIMIT_NAME = "_MAX_DOWNLOAD_BYTES"
@@ -207,8 +210,12 @@ class UploadOps:
         filing's begin is recorded, the finish's own."""
         mark = Path(begun) if begun else None
         held = _read(mark)
+        fresh = bool(held and held.get(FRESH))
         if held and held.get("sha256") == sha and held.get("file_id"):
-            return self._complete(matter_id, name, path, sha, held, mark)
+            done = self._complete(matter_id, name, path, sha, held, mark)
+            if done.get("error") != GONE or fresh:
+                return done  # a second begun file gone is an ordinary failure: the finish ends it
+            fresh = True  # the firm moved or deleted the placeholder, nothing of ours on it: one fresh begin
         got = self._connector(BEGIN_FILE_SCRIPT, matter_id, folder_id, folder_name, name, sha)
         if got.get("error") == SEAT_OLDER:
             return None
@@ -217,7 +224,11 @@ class UploadOps:
             if got.get("write"):
                 self._end(got["write"], "no_file_id")
             return {"ok": False, "error": "begin_failed"}
-        held = {k: got.get(k) for k in ("file_id", "folder_id", "write")} | {"sha256": sha}
+        held = (
+            {k: got.get(k) for k in ("file_id", "folder_id", "write")}
+            | {"sha256": sha}
+            | ({FRESH: True} if fresh else {})
+        )
         _write(mark, held)  # before the PUT: a cut short begin is completed, never begun again
         return self._send(matter_id, url, path, sha, held, mark, name)
 
@@ -247,7 +258,7 @@ class UploadOps:
             return {"ok": False, "error": NEVER_READ, "folder_id": held.get("folder_id")}
         meta = self._connector(META_SCRIPT, matter_id, file_id)
         if not meta.get("ok") or meta.get("deleted") or meta.get("folder_id") != held.get("folder_id"):
-            return {"ok": False, "error": "begun_file_gone"}
+            return {"ok": False, "error": GONE}
         if (again := self._remote_sha(matter_id, file_id)) is not None:  # read again just before sending
             self._end(held.get("write"), None if again == sha else "begun_file_changed")
             _write(mark, {**held, "write": None})
