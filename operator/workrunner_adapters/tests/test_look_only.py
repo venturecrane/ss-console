@@ -4,6 +4,7 @@ invented letter with a header, its logo, a footnote, a comment and a table."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import zipfile
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from records_contract import first_copy
 
 from workrunner_adapters import look_only, result_check
 
@@ -91,6 +93,7 @@ def _run(tmp_path: Path, new: bytes) -> dict[str, Any]:
     live = home / "case-files" / "files"
     live.mkdir(parents=True, exist_ok=True)
     (live / "f1 Letter.docx").write_bytes(LIVE)
+    first_copy.keep(home, "f1", hashlib.sha256(LIVE).hexdigest())
     made = tmp_path / "new.docx"
     made.write_bytes(new)
     row = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "drafting"}}

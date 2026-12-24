@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from records_contract import first_copy
+
 from workrunner_adapters import handover_from_worker, handover_staged, matter_copies, result_bar, result_check
 from workrunner_adapters import handover_finish, row_tools
 from workrunner_adapters.dry_sitting import FINISH
@@ -223,6 +225,7 @@ def compare(saved: Path, scratch: Path, seen: Counter[str]) -> tuple[str, list[s
     for fid, copies in here.items():  # one laid before the listing last changed has a name neither would give now
         if now := [p for p in copies if p.name == today[fid]]:
             case.seat.held[fid] = now[0]
+            first_copy.keep(case.a, fid, _sha(now[0]))  # one saved before the record was kept has none
         elif fid in revised:
             raise NotComparable("named_by_an_older_listing")
         else:
@@ -241,10 +244,7 @@ def compare(saved: Path, scratch: Path, seen: Counter[str]) -> tuple[str, list[s
     if theirs != {fid: [(p.name, _sha(p))] for fid, p in case.seat.held.items()}:
         out.append("fetched")
     ours = staged(case.a, case.seat, case.result)
-    based = [dict(f) for f in case.result["files"]]
-    for f in (f for f in based if f.get("file_id")):  # as standalone.Route ``_bases`` hands it on
-        f["base_sha256"] = files.first_sha(case.b, f["file_id"])
-    laid = staged(case.b, case.seat, {**case.result, "files": based})
+    laid = staged(case.b, case.seat, case.result)
     if ours["check"] is None or laid["check"] is None:
         raise NotComparable("check_not_written")
     out += [k for k in ours if ours[k] != laid[k]]

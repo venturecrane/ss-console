@@ -16,6 +16,7 @@
 * :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
 * :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
+* :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 * :mod:`records_contract.plan_refusals`: the one closed registry of why a seat's plan read refuses.
 
@@ -29,6 +30,7 @@ from records_contract import (
     facts,
     file_marks,
     filing_check,
+    first_copy,
     internal,
     limits,
     matters,
@@ -49,6 +51,7 @@ __all__ = [
     "facts",
     "file_marks",
     "filing_check",
+    "first_copy",
     "internal",
     "limits",
     "matters",
