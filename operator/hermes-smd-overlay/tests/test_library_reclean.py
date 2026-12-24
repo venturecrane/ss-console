@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from records_contract import borrowed
+from records_contract import borrowed, shown_data
 
 from establish_intake import library_accept as LA
 from establish_intake import library_reclean as R
@@ -39,7 +39,15 @@ def _p(inner: str) -> str:
     return f"<w:p>{inner}</w:p>"
 
 
-def paper(*, hidden: str = "all", header_field: bool = False, n: int = 0) -> bytes:
+def paper(
+    *,
+    hidden: str = "all",
+    header_field: bool = False,
+    n: int = 0,
+    foot: str = "<w:r><w:t>Page</w:t></w:r>",
+    company: str = "",
+    extra: dict[str, tuple[str, str]] | None = None,
+) -> bytes:
     """A Word file with styles, numbering, theme, font table, header, footer and settings, and the hidden data
     ``hidden`` names: ``all``, ``variables``, ``tracked``, ``comments``, ``properties`` or ``none``."""
     head = _p(f"<w:r><w:t>Running head {n}</w:t></w:r>")
@@ -90,14 +98,18 @@ def paper(*, hidden: str = "all", header_field: bool = False, n: int = 0) -> byt
         "word/theme/theme1.xml": '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
         ' name="Plain"/>',
         "word/header1.xml": f'<w:hdr xmlns:w="{W}">{head}</w:hdr>',
-        "word/footer1.xml": f'<w:ftr xmlns:w="{W}">{_p("<w:r><w:t>Page</w:t></w:r>")}</w:ftr>',
+        "word/footer1.xml": f'<w:ftr xmlns:w="{W}">{_p(foot)}</w:ftr>',
         "word/document.xml": f'<w:document xmlns:w="{W}"><w:body>{body}<w:sectPr/></w:body></w:document>',
         "docProps/core.xml": '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/'
         'metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
         f"<dc:creator>{creator}</dc:creator></cp:coreProperties>",
         "docProps/app.xml": '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
-        f'extended-properties"><Application>Microsoft Office Word</Application><Pages>{n + 1}</Pages></Properties>',
+        f'extended-properties"><Application>Microsoft Office Word</Application><Pages>{n + 1}</Pages>'
+        f"{f'<Company>{company}</Company>' if company else ''}</Properties>",
     }
+    for name, (ct, text) in (extra or {}).items():
+        over[name] = ct
+        parts[name] = text
     if hidden in ("all", "comments"):
         over["word/comments.xml"] = f"{WML}.comments+xml"
         rels.append(("comments", "comments.xml"))
@@ -252,3 +264,82 @@ def test_the_answer_carries_counts_and_codes_only(tmp_path: Path) -> None:
     out = R.run(vault, by="Pat SMD", confirm=dry["digest"], at=AT)
     text = repr(dry) + repr(out)
     assert HIDDEN not in text and "file-0001" not in text and "Ivo" not in text
+
+
+FIRM = "Tarn Hollow Partners"
+CLIENT = "Sorrel Fenwick"
+CUSTOM_CT = f"{OD}.custom-properties+xml"
+CUSTOM = (
+    '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"'
+    ' xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+    '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="MatterClient">'
+    f"<vt:lpwstr>{CLIENT}</vt:lpwstr></property></Properties>"
+)
+
+
+def _field(instr: str, shown: str) -> str:
+    return f'<w:fldSimple w:instr=" {instr} "><w:r><w:t>{shown}</w:t></w:r></w:fldSimple>'
+
+
+def _bound(shown: str) -> str:
+    return (
+        '<w:sdt><w:sdtPr><w:dataBinding w:xpath="/m:matter[1]/m:client[1]" w:storeItemID="{11111111-2222-3333-'
+        f'4444-555555555555}}"/></w:sdtPr><w:sdtContent><w:r><w:t>{shown}</w:t></w:r></w:sdtContent></w:sdt>'
+    )
+
+
+def _dry(
+    tmp_path: Path, data: bytes, contract: str = L.STYLES, with_look: bool = True
+) -> tuple[dict, FakeVault]:
+    fake, vault = _seat(tmp_path, [(_entry(1, data, contract), data)])
+    return R.run(vault, by="Pat SMD", confirm=None, at=AT, with_look=with_look), fake
+
+
+def test_a_base_whose_footer_field_shows_a_matter_property_is_never_cleaned_and_locked(
+    tmp_path: Path,
+) -> None:
+    data = paper(hidden="none", foot=_field("DOCPROPERTY MatterClient", CLIENT), extra={
+        "docProps/custom.xml": (CUSTOM_CT, CUSTOM)})  # fmt: skip
+    assert shown_data.shows_removed(data)
+    dry, fake = _dry(tmp_path, data)
+    assert (dry["shows_removed_data"], dry["would_clean"], dry["base_shows_field_text"]) == (
+        1,
+        0,
+        1,
+    ), dry
+    puts = list(fake.puts)
+    vault = _vault(tmp_path, fake)
+    out = R.run(vault, by="Pat SMD", confirm=dry["digest"], at=AT, with_look=True)
+    assert out["written"] == 0 and fake.puts == puts and CLIENT not in repr(out)
+    # the same paper as an example (a finished paper, never a base) is cleaned: an example excuses nothing
+    assert _dry(tmp_path / "ex", data, L.EXAMPLE)[0]["would_clean"] == 1
+
+
+def test_a_bound_control_or_a_case_id_in_a_header_is_matter_data_too() -> None:
+    """Variations the rule was not built from: a content control bound to custom XML, and a field showing a
+    case-system id whatever property it reads."""
+    item = f'<m:matter xmlns:m="urn:invented:matter"><m:client>{CLIENT}</m:client></m:matter>'
+    bound = paper(
+        hidden="none", foot=_bound(CLIENT), extra={"customXml/item1.xml": ("application/xml", item)}
+    )
+    assert shown_data.shows_removed(bound)
+    guid = paper(hidden="none", foot=_field("TITLE", "Ref 0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d"))
+    assert shown_data.shows_removed(guid)
+
+
+def test_a_base_showing_the_firms_company_is_cleaned_and_its_field_excused_in_a_draft(
+    tmp_path: Path,
+) -> None:
+    """The firm's own name shown from a describing property is not matter data: the base is cleaned with the words
+    kept (the reset locks the field), counted as showing field text and as a look change; a draft begun from the
+    cleaned base that shows the same words in the same field files unrefused, by the base's visible result alone,
+    while with no base the field is refused (#4869's rule)."""
+    data = paper(hidden="none", foot=_field("DOCPROPERTY Company", FIRM), company=FIRM)
+    assert not shown_data.shows_removed(data)
+    dry, _fake = _dry(tmp_path, data)
+    assert (dry["would_clean"], dry["look_changed"], dry["base_shows_field_text"]) == (1, 1, 1), dry
+    clean = borrowed.reset(data, own=False)
+    assert FIRM.encode() in _parts(clean)["word/footer1.xml"] and borrowed.left(clean) == []
+    draft = paper(hidden="none", n=4, foot=_field("DOCPROPERTY Company", FIRM), company=FIRM)
+    assert [f["code"] for f in borrowed.findings(draft, "m-1", bases=())] == [borrowed.FIELD]
+    assert borrowed.findings(draft, "m-1", bases=(clean,)) == []

@@ -376,6 +376,7 @@ def make_chronology_base(blob: bytes, identity: Iterable[str]) -> ChronologyMade
     from .frame_make import _with_body
     from .styles_make import _blank_notes_and_people
 
+    make_mod.refuse_shown(blob)
     judge = Judge(identity)
     body, kept, counts = blank_body(blob, judge)
     made, counts["body_pictures"] = make_mod.drop_body_pictures(body)

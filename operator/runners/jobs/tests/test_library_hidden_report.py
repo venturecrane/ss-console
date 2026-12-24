@@ -84,9 +84,26 @@ def test_a_property_value_the_words_also_hold_is_counted_in_body(tmp_path: Path)
     assert HIDDEN not in "\n".join(lines) and "quillon" not in "\n".join(lines).casefold()
 
 
+def test_the_report_counts_a_base_whose_field_shows_a_matter_value(tmp_path: Path) -> None:
+    from test_library_clean import _footer_showing
+
+    shows, plain = _footer_showing(dirty(), HIDDEN), _footer_showing(dirty(), "Firm words")
+    a, b = hashlib.sha256(shows).hexdigest(), hashlib.sha256(plain).hexdigest()
+    _installed(tmp_path, [_entry("f-1", a, "styles"), _entry("f-2", b)], {a: shows, b: plain})
+    lines = H.lines(H.read(_Seat(tmp_path), H.sources()))
+    assert "STOCKHIDDENSHOWS base field_text 1 shows_removed_data 1" in lines
+    assert "STOCKHIDDENSHOWS example field_text 1 shows_removed_data 0" in lines
+    assert HIDDEN not in "\n".join(lines)
+
+
 def test_the_report_reads_its_definition_from_a_git_ref_and_says_when_it_cannot_read(tmp_path: Path) -> None:
     repo = Path(__file__).resolve().parents[4]
     assert H.sources("HEAD", repo) == H.sources()  # the committed definition is the one this python imports
     assert H.lines({"ok": False, "error": "ledger_unreadable"}) == ["STOCKHIDDEN unread ledger_unreadable"]
     empty = H.read(_Seat(tmp_path / "none"), H.sources())
-    assert H.lines(empty) == ["STOCKHIDDENPROPS_IN_BODY 0 NOT_IN_BODY 0", "STOCKHIDDENCHECKED 0 0 0"]
+    assert H.lines(empty) == [
+        "STOCKHIDDENPROPS_IN_BODY 0 NOT_IN_BODY 0",
+        "STOCKHIDDENSHOWS base field_text 0 shows_removed_data 0",
+        "STOCKHIDDENSHOWS example field_text 0 shows_removed_data 0",
+        "STOCKHIDDENCHECKED 0 0 0",
+    ]

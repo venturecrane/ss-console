@@ -252,3 +252,33 @@ def test_a_stocked_example_is_kept_whole_without_hidden_data() -> None:
     assert made is not None and answer["status"] == "made"
     assert library_hidden(made.data) == [] and made.data == library_clean(src)
     assert _texts(made.data) == _texts(library_clean(src))
+
+
+def _footer_showing(blob: bytes, shown: str, reads: str = "MatterRef") -> bytes:
+    parts = _parts(blob)
+    (footer,) = [n for n in parts if re.fullmatch(r"word/footer\d*\.xml", n)]
+    field = f'<w:fldSimple w:instr=" DOCPROPERTY {reads} "><w:r><w:t>{shown}</w:t></w:r></w:fldSimple>'
+    parts[footer] = parts[footer].replace(b"</w:p>", field.encode() + b"</w:p>", 1)
+    return _pack(parts)
+
+
+def test_a_paper_whose_footer_field_shows_a_matter_value_never_becomes_a_base() -> None:
+    """The clean locks what fields show, so a base made from a paper whose footer shows a value its custom properties
+    hold would keep that matter's words: every base maker refuses it (``shows_removed_data``), and the same paper with
+    the field showing other words is made."""
+    from jobs.library_setup.chronology_make import make_chronology_base
+    from jobs.library_setup.make import Unusable
+    from jobs.library_setup.styles_make import make_styles
+
+    bad = _footer_showing(dirty(), HIDDEN)
+    for maker in (lambda b: make_styles("discovery_response", b, ()), lambda b: make_chronology_base(b, ())):
+        try:
+            maker(bad)
+        except Unusable as exc:
+            assert exc.code == "shows_removed_data" and HIDDEN not in str(exc)
+        else:
+            raise AssertionError("a base was made from a paper showing a matter's value")
+    try:
+        make_styles("discovery_response", _footer_showing(dirty(), "Page"), ())
+    except Unusable as exc:
+        assert exc.code != "shows_removed_data"

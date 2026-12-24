@@ -149,6 +149,7 @@ def make_prototypes(blob: bytes, layout: str, identity: Iterable[str]) -> Demand
 
     if layout not in LAYOUTS:
         raise Unusable("unknown_layout", layout)
+    make_mod.refuse_shown(blob)
     body, kinds, counts = blank_body(blob)
     if not kinds:
         raise Unusable("untagged", "no PROTO:<kind> paragraph; a filed letter must be tagged first")
