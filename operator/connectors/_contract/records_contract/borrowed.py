@@ -56,7 +56,7 @@ import posixpath
 import re
 import zipfile
 
-from records_contract import safe_xml, word_elements
+from records_contract import safe_xml, word_elements, word_parts
 
 #: A file not this matter's own shows words of the hidden data the filing removes: the lead types them plainly.
 FIELD = "field_reads_removed_data"
@@ -68,7 +68,7 @@ CODES = (FIELD, LEFT)
 NOTE = "source_markup_removed"
 
 CORE, APP, CUSTOM = "docProps/core.xml", "docProps/app.xml", "docProps/custom.xml"
-SETTINGS, SETTINGS_RELS, TYPES = "word/settings.xml", "word/_rels/settings.xml.rels", "[Content_Types].xml"
+TYPES = word_parts.TYPES
 CUSTOM_XML, THUMBNAIL = "customXml/", "docProps/thumbnail"
 #: The core properties that stay: when the file was made, saved and printed, and how often it was saved.
 KEPT_CORE = frozenset({"created", "modified", "lastPrinted", "revision"})
@@ -86,10 +86,7 @@ HLINKS = "HLinks"
 LINK_SETTINGS = ("docVars", "attachedTemplate", "mailMerge")
 #: A case-system id as the firm's system writes one: a GUID, with or without braces, any case.
 CASE_ID = re.compile(r"(?i)(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])")
-#: The parts whose words a reader sees.
-_STORY = re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$")
-#: The parts of a file's comments and of the people who wrote them or its tracked changes.
-_COMMENTS = re.compile(r"word/(?:comments\w*|people)\.xml$")
+#: Which parts hold words, settings, comments or another Word file: read from the package (records_contract.word_parts).
 _TEXT = re.compile(rb">([^<]+)<")
 _REL = re.compile(
     rb"<"
@@ -102,7 +99,6 @@ _REL = re.compile(
     re.S,
 )
 _TYPE_ENTRY = re.compile(rb"<" + word_elements.ANY + rb"Override\b[^>]*?/>")
-COMMENTS = "word/comments.xml"
 _DATE = re.compile(rb'\s(?:[\w.-]+:)?date="([^"]+)"')
 _ID = re.compile(rb'\s(?:[\w.-]+:)?id="([^"]+)"')
 _COMMENT_TAG = re.compile(rb"<(?:[\w.-]+:)?comment")
@@ -131,15 +127,14 @@ def _strings(el: safe_xml.Element) -> list[str]:
     return [(e.text or "").strip() for e in el.iter() if (e.text or "").strip()]
 
 
-def _links_shown(parts: dict[str, bytes]) -> set[str]:
+def _links_shown(parts: dict[str, bytes], m: word_parts.Parts) -> set[str]:
     """Every link the document shows: each hyperlink relationship's target of a story part, each bookmark."""
     out: set[str] = set()
-    for name, xml in parts.items():
-        if name.startswith("word/_rels/") and _STORY.match("word/" + name.rsplit("/", 1)[-1][: -len(".rels")]):
-            for m in _REL.finditer(xml):
-                if b"/hyperlink" in m.group(0) and (t := re.search(rb'\sTarget="([^"]*)"', m.group(0))):
-                    out.add(html.unescape(t.group(1).decode("utf-8", "replace")))
-        elif _STORY.match(name):
+    for name in m.story:
+        for link in _REL.finditer(parts.get(word_parts.rels_of(name), b"")):
+            if b"/hyperlink" in link.group(0) and (t := re.search(rb'\sTarget="([^"]*)"', link.group(0))):
+                out.add(html.unescape(t.group(1).decode("utf-8", "replace")))
+        if xml := parts.get(name):
             p = word_elements.w_prefix(xml)
             marks = b"".join(xml[s:e] for s, _i, _c, e in word_elements.spans(xml, "bookmarkStart", p))
             out |= {html.unescape(v.decode()) for v in re.findall(rb"\s" + p + rb'name="([^"]*)"', marks)}
@@ -163,64 +158,71 @@ def _after(tag: bytes, since: str) -> bool:
     return bool(since and d and d.group(1).decode("ascii", "replace")[:19] >= since[:19])
 
 
-def _ours_comments(parts: dict[str, bytes], since: str) -> set[bytes]:
-    """The ids of the comments written at or after ``since``: the job's own."""
-    xml = parts.get(COMMENTS)
-    if not xml or not since:
-        return set()
-    p = word_elements.w_prefix(xml)
-    tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", p)]
-    return {m.group(1) for t in tags if _after(t, since) and (m := _ID.search(t))}
+def _ours_comments(parts: dict[str, bytes], since: str, m: word_parts.Parts) -> dict[str, set[bytes]]:
+    """For each comments part, the ids of its comments written at or after ``since``: the job's own."""
+    out: dict[str, set[bytes]] = {}
+    for name in m.comments if since else ():
+        xml = parts[name]
+        tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", word_elements.w_prefix(xml))]
+        if ids := {g.group(1) for t in tags if _after(t, since) and (g := _ID.search(t))}:
+            out[name] = ids
+    return out
 
 
 def _kept(since: str, ids: set[bytes]) -> word_elements.Kept | None:
-    """What of a file's markup is the job's own and kept: a tracked change dated at or after ``since``, and the
-    marks of a comment that is (by its id). None: nothing is."""
+    """What of a part's markup is the job's own and kept: a tracked change dated at or after ``since``, and the
+    marks of a comment that is (by its id, in the part's own comments). None: nothing is."""
     if not since:
         return None
 
     def kept(tag: bytes) -> bool:
         if _COMMENT_TAG.match(tag):
-            m = _ID.search(tag)
-            return bool(m and m.group(1) in ids)
+            got = _ID.search(tag)
+            return bool(got and got.group(1) in ids)
         return _after(tag, since)
 
     return kept
 
 
-def _markup(parts: dict[str, bytes], since: str) -> tuple[int, int]:
+def _kept_in(name: str, since: str, m: word_parts.Parts, ours: dict[str, set[bytes]]) -> word_elements.Kept | None:
+    """The kept rule of a story part (its own comments part's ids) or of a comments part (its ids)."""
+    return _kept(since, ours.get(m.comments_of.get(name, name), set()))
+
+
+def _markup(parts: dict[str, bytes], since: str, m: word_parts.Parts) -> tuple[int, int]:
     """(tracked changes, comments) the file holds that are not the job's own (written before ``since``)."""
-    ids = _ours_comments(parts, since)
-    kept = _kept(since, ids)
-    changes = sum(word_elements.changes(xml, kept) for n, xml in parts.items() if _STORY.match(n))
-    xml = parts.get(COMMENTS, b"")
-    tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", word_elements.w_prefix(xml))]
-    return changes, sum(1 for t in tags if not ((m := _ID.search(t)) and m.group(1) in ids))
+    ours = _ours_comments(parts, since, m)
+    changes = sum(word_elements.changes(parts[n], _kept_in(n, since, m, ours)) for n in m.story)
+    comments = 0
+    for name in m.comments:
+        xml = parts[name]
+        tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", word_elements.w_prefix(xml))]
+        comments += sum(1 for t in tags if not ((g := _ID.search(t)) and g.group(1) in ours.get(name, set())))
+    return changes, comments
 
 
 def removed(data: bytes, own: bool = False, since: str = "") -> tuple[int, int]:
     """(tracked changes, comments) :func:`reset` removes from the file: none from this matter's own."""
     read = _parts(data)
-    return (0, 0) if own or read is None else _markup(read[1], since)
+    if own or read is None:
+        return (0, 0)
+    changes, comments = _markup(read[1], since, word_parts.read(read[1]))
+    for name in word_parts.read(read[1]).packages:  # a Word file held inside this one is reset as a file
+        inner = removed(read[1][name], own, since)
+        changes, comments = changes + inner[0], comments + inner[1]
+    return changes, comments
 
 
 # -- the package: parts, relationships, content types -------------------------------------------------------------
 
 
-def _dropped(name: str, own: bool, ours: bool = False) -> bool:
+def _dropped(name: str, own: bool, m: word_parts.Parts, ours: dict[str, set[bytes]]) -> bool:
     """Whether a part goes: the thumbnail always; for a file not this matter's own, its custom properties, custom
-    XML data and comments too (its comments kept where the job wrote one of its own, ``ours``)."""
+    XML data and comments too (a folder's comments kept where the job wrote one of its own there, ``ours``)."""
     if name.startswith(THUMBNAIL):
         return True
-    return not own and (name == CUSTOM or name.startswith(CUSTOM_XML) or (bool(_COMMENTS.match(name)) and not ours))
-
-
-def _target(rels: str, target: str) -> str:
-    """The part a relationship of ``rels`` targets, as a package name."""
-    if target.startswith("/"):
-        return target[1:]
-    base = posixpath.dirname(posixpath.dirname(rels))
-    return posixpath.normpath(posixpath.join(base, target))
+    mine = any(posixpath.dirname(c) == posixpath.dirname(name) for c in ours)
+    return not own and (name == CUSTOM or name.startswith(CUSTOM_XML) or (name in m.comments and not mine))
 
 
 def _drop_rels(rels: str, xml: bytes, gone: set[str], used: bytes | None = None) -> bytes:
@@ -231,7 +233,7 @@ def _drop_rels(rels: str, xml: bytes, gone: set[str], used: bytes | None = None)
         rel = m.group(0)
         target = re.search(rb'\sTarget="([^"]*)"', rel)
         external = re.search(rb'\sTargetMode="External"', rel)
-        if target and not external and _target(rels, html.unescape(target.group(1).decode())) in gone:
+        if target and not external and word_parts.target(rels, html.unescape(target.group(1).decode())) in gone:
             return b""
         rid = re.search(rb'\sId="([^"]*)"', rel)
         if used is not None and rid and b'"' + rid.group(1) + b'"' not in used:
@@ -252,19 +254,20 @@ def _drop_types(xml: bytes, gone: set[str]) -> bytes:
 # -- the reset -----------------------------------------------------------------------------------------------------
 
 
-def _reset_part(name: str, xml: bytes, shown: set[str], kept: word_elements.Kept | None = None) -> bytes:
+def _reset_part(name: str, xml: bytes, shown: set[str], m: word_parts.Parts, kept: word_elements.Kept | None = None
+                ) -> bytes:  # fmt: skip
     """A part of a file not this matter's own, as filed: ``kept`` keeps the job's own markup."""
     if name == CORE:
         return _blank_children(xml, KEPT_CORE)
     if name == APP:
         return _blank_children(xml, KEPT_APP | ({HLINKS} if _hlinks_shown(xml, shown) else set()))
-    if name == SETTINGS:
+    if name in m.settings:
         for setting in LINK_SETTINGS:
             xml = word_elements.edit(xml, setting, keep_inner=False, p=word_elements.w_prefix(xml))
         return xml
-    if _STORY.match(name):
+    if name in m.story:
         return _story(name, xml, kept)
-    if name == COMMENTS and kept is not None:
+    if name in m.comments and kept is not None:
         return word_elements.edit(xml, "comment", keep_inner=False, p=word_elements.w_prefix(xml), kept=kept)
     return xml
 
@@ -293,23 +296,26 @@ def reset(data: bytes, own: bool = False, since: str = "") -> bytes:
     if read is None:
         return data
     infos, parts = read
-    ids = set() if own else _ours_comments(parts, since)
-    kept = _kept(since, ids)
-    gone = {n for n in parts if _dropped(n, own, bool(ids))}
-    shown = _links_shown(parts)
+    m = word_parts.read(parts)
+    ours = {} if own else _ours_comments(parts, since, m)
+    gone = {n for n in parts if _dropped(n, own, m, ours)}
+    shown = _links_shown(parts, m)
     fixed: dict[str, bytes] = {}
     for n, b in parts.items():
         if n in gone:
             continue
-        if not own and n.endswith(".xml"):
-            b = _reset_part(n, b, shown, kept)
+        if n in m.packages:
+            b = reset(b, own=own, since=since)  # a Word file inside this one, reset as a file
+        elif not own and n.endswith(".xml"):
+            b = _reset_part(n, b, shown, m, _kept_in(n, since, m, ours))
         if n.endswith(".rels"):
             b = _drop_rels(n, b, gone)
         if n == TYPES:
             b = _drop_types(b, gone)
         fixed[n] = b
-    if SETTINGS_RELS in fixed:
-        fixed[SETTINGS_RELS] = _drop_rels(SETTINGS_RELS, fixed[SETTINGS_RELS], gone, used=fixed.get(SETTINGS, b""))
+    for s in m.settings:  # a settings part's template link goes with the setting that named it
+        if (rels := word_parts.rels_of(s)) in fixed:
+            fixed[rels] = _drop_rels(rels, fixed[rels], gone, used=fixed.get(s, b""))
     if not gone and all(fixed[n] == parts[n] for n in parts):
         return data
     buf = io.BytesIO()
@@ -323,11 +329,12 @@ def reset(data: bytes, own: bool = False, since: str = "") -> bytes:
 # -- what the file holds, read by parsing --------------------------------------------------------------------------
 
 
-def _pairs(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
+def _pairs(parts: dict[str, bytes], m: word_parts.Parts | None = None) -> set[tuple[str, str, str]]:
     """Every value the file's hidden data holds that a reset of a file not this matter's own removes, with where it
     is held: (part, property, value). Its describing properties (not a kept stamp or count), its custom properties,
     document variables and custom XML data."""
     out: set[tuple[str, str, str]] = set()
+    m = m or word_parts.read(parts)
     for name, xml in parts.items():
         kept = {CORE: KEPT_CORE, APP: KEPT_APP | {HLINKS}}.get(name, frozenset())
         try:
@@ -336,11 +343,11 @@ def _pairs(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
                 for el in safe_xml.parse(xml):
                     key = el.attrib.get("name") or _local(el.tag)
                     out |= {(part, key, t) for t in _strings(el)} if _local(el.tag) not in kept else set()
-            elif name == SETTINGS:
+            elif name in m.settings:
                 for el in safe_xml.parse(xml).iter():
                     if _local(el.tag) == "docVar":
                         got = {_local(k): v.strip() for k, v in el.attrib.items()}
-                        out |= {(SETTINGS, got.get("name", ""), got["val"])} if got.get("val") else set()
+                        out |= {(name, got.get("name", ""), got["val"])} if got.get("val") else set()
         except safe_xml.Refused:
             continue
     return out
@@ -387,21 +394,24 @@ def left(data: bytes, own_file: bool = False, since: str = "") -> list[str]:
     if read is None:
         return []
     parts = read[1]
+    m = word_parts.read(parts)
     out: list[str] = ["thumbnail"] if any(n.startswith(THUMBNAIL) for n in parts) else []
+    for name in sorted(m.packages):  # a Word file inside this one is read as a file
+        out += [f"{name}: {what}" for what in left(parts[name], own_file, since)]
     if own_file:
         return out
     try:
         if any(n == CUSTOM or n.startswith(CUSTOM_XML) for n in parts):
             out.append("custom properties or custom XML data")
-        changes, comments = _markup(parts, since)
-        ours = _ours_comments(parts, since)
-        if comments or (not ours and any(_COMMENTS.match(n) for n in parts)):
+        changes, comments = _markup(parts, since, m)
+        ours = _ours_comments(parts, since, m)
+        if comments or (not ours and m.comments):
             out.append("comments")
-        if SETTINGS in parts and _names(parts[SETTINGS]) & set(LINK_SETTINGS):
+        if any(_names(parts[s]) & set(LINK_SETTINGS) for s in m.settings):
             out.append("document variables, template or mail merge")
-        if _hidden(parts):
+        if _pairs(parts, m):
             out.append("document properties")
-        story = set().union(*(_names(b) for n, b in parts.items() if _STORY.match(n)))
+        story = set().union(*(_names(parts[n]) for n in m.story))
         if changes or (not ours and any(n.startswith("comment") for n in story)):
             out.append("tracked changes or comment marks")
         if "dataBinding" in story:
@@ -409,7 +419,7 @@ def left(data: bytes, own_file: bool = False, since: str = "") -> list[str]:
         if (
             APP in parts
             and HLINKS in {_local(el.tag) for el in safe_xml.parse(parts[APP])}
-            and not _hlinks_shown(parts[APP], _links_shown(parts))
+            and not _hlinks_shown(parts[APP], _links_shown(parts, m))
         ):
             if any(_strings(el) for el in safe_xml.parse(parts[APP]) if _local(el.tag) == HLINKS):
                 out.append("hyperlinks the document does not show")
@@ -434,8 +444,8 @@ def findings(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes
     out: list[dict[str, object]] = []
     if not mine:
         values, firm = {_fold(v) for v in _hidden(read[1])}, _firm_shown(tuple(bases))
-        for name, xml in read[1].items():
-            if _STORY.match(name):
+        for name in sorted(word_parts.read(read[1]).story):
+            if xml := read[1][name]:
                 for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
                     if _fold(f.shows) and _fold(f.shows) in values and _fold(f.shows) not in firm:
                         out.append({"code": FIELD, "what": f"{name} ({f.reads})"})
