@@ -111,6 +111,9 @@ DOCUMENT_CLASSES = (
     "complaint",
     "cross_complaint",
     "answer",
+    "declaration",
+    "pleading_notes",
+    "fee_agreement_addendum",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -216,6 +219,9 @@ EXAMPLE_KINDS = (
     "complaint",
     "cross_complaint",
     "answer",
+    "declaration",
+    "pleading_notes",
+    "fee_agreement_addendum",
 )
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")

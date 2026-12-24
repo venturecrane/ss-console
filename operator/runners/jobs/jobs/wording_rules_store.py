@@ -16,6 +16,8 @@ jobs runner in different venvs and neither imports the other:
 ``operator/hermes-smd-overlay/shared/wording_rules_store.py`` and
 ``operator/runners/jobs/jobs/wording_rules_store.py``.
 ``tests/test_wording_rules_store_parity.py`` (both sides) fails if they differ.
+Each sits beside its tree's copy of :mod:`kinds_list`, the generated one list of
+kinds (``operator/bin/gen-kinds-list.py``), which it imports as a sibling.
 
 THREE ANSWERS, the layout store's: ``NONE`` is a seat with no wording rules,
 ``OK`` is a file its manifest vouches for, ``UNUSABLE`` is a store that is
@@ -34,7 +36,8 @@ kind makes the file a problem, because one stored rule must never stop every
 job. What may be RECORDED is
 unchanged: the writers still accept only :data:`KINDS`.
 
-STDLIB ONLY: both venvs and both test suites load it.
+STDLIB ONLY: both venvs and both test suites load it, and the workspace broker
+(the seat image copies it and its :mod:`kinds_list` into the broker's ``shared``).
 """
 
 from __future__ import annotations
@@ -46,6 +49,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import kinds_list
+
 #: The schema of ``wording.json``. Bumped with the applier's renderer.
 SCHEMA_VERSION = 1
 #: The output class whose rules shape a filed document (ADR 0083).
@@ -56,51 +61,39 @@ MANIFEST = "manifest.json"
 #: The manifest's section naming this file and its digest.
 MANIFEST_KEY = "wordings"
 
-#: Every kind of document a wording rule may cover. The drafting lane's seven
-#: (``plugins/hermes-smd-lanes/drafting.py`` ``DOCUMENT_CLASSES``), the demand
-#: lane's one, and the two a chat turn makes: the plain letter, and the client's
-#: settlement statement (the settlement-statement-feeder skill, 2026-11-25).
-KINDS: tuple[str, ...] = (
-    "mediation_brief",
-    "discovery_set",
-    "discovery_response",
-    "memo",
-    "depo_outline",
-    "pleadings_chart",
-    "osc_response",
-    "demand_letter",
-    "letter",
-    "settlement_statement",
-)
+#: Every kind of document a wording rule may cover: the firm's one list
+#: (``operator/contracts/document-kinds.yaml``, rendered into :mod:`kinds_list`),
+#: in the order rules name them (``rules_order``: the ten this store held until
+#: 2026-12-23 first, as they have been stored and said since 2026-11-06, then each
+#: kind added since). Until 2026-12-23 this was a list of ten typed here, so a
+#: rule about a complaint, an answer or a medical chronology could not be kept.
+KINDS: tuple[str, ...] = kinds_list.RULES_ORDER
 
 #: The shape of a document kind's name: lowercase letters, digits and
 #: underscores, starting with a letter. A stored kind of this shape outside
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
 KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
 
-#: The kinds only a chat turn makes. No queued job makes them, so none reads
-#: this file for them: a chat turn reads the rule from its class's installed
-#: spec (``classes/work_product/<property>.md``, where the applier renders every
+#: The kinds only a chat turn makes (the list's ``produced_by`` is the chat tool
+#: alone). No queued job makes them, so none reads this file for them: a chat
+#: turn reads the rule from its class's installed spec
+#: (``classes/work_product/<property>.md``, where the applier renders every
 #: confirmed rule of the class).
-CHAT_KINDS: frozenset[str] = frozenset({"letter", "settlement_statement"})
+CHAT_KINDS: frozenset[str] = frozenset(
+    k for k in KINDS if kinds_list.PRODUCED_BY[k] == ("chat_tool",)
+)
 
-#: The kinds a queued job makes and reads these rules for, so a rule for only
-#: chat-made kinds is never called in effect by a lane.
-LANE_KINDS: frozenset[str] = frozenset(k for k in KINDS if k not in CHAT_KINDS)
+#: The kinds some reader applies these rules to: one of the kind's producers has
+#: code that reads ``wording.json`` for what it makes (the list's
+#: ``rules_read_by``: the seat's drafting and demand jobs, and the workspace's
+#: lead for what is handed to it). Only for these does the install letter call a
+#: rule in effect.
+LANE_KINDS: frozenset[str] = frozenset(
+    k for k in KINDS if any(kinds_list.RULES_READ_BY.get(p) for p in kinds_list.PRODUCED_BY[k])
+)
 
-#: How each kind is said to a person, singular and plural.
-KIND_WORDS: dict[str, tuple[str, str]] = {
-    "mediation_brief": ("mediation brief", "mediation briefs"),
-    "discovery_set": ("set of discovery requests", "sets of discovery requests"),
-    "discovery_response": ("discovery response", "discovery responses"),
-    "memo": ("memo", "memos"),
-    "depo_outline": ("deposition outline", "deposition outlines"),
-    "pleadings_chart": ("pleadings chart", "pleadings charts"),
-    "osc_response": ("response to an Order to Show Cause", "responses to an Order to Show Cause"),
-    "demand_letter": ("demand letter", "demand letters"),
-    "letter": ("letter", "letters"),
-    "settlement_statement": ("settlement statement", "settlement statements"),
-}
+#: How each kind is said to a person, singular and plural (the list's ``said``).
+KIND_WORDS: dict[str, tuple[str, str]] = {k: kinds_list.SAID[k] for k in KINDS}
 
 #: Who a document is written for. A rule may be limited to one reader; a rule
 #: with none covers every reader. The job lanes pass each document's reader, the

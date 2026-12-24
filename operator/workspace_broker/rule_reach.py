@@ -23,10 +23,20 @@ from __future__ import annotations
 import re
 from typing import Any
 
+# The one list of kinds (shared.kinds_list, generated from operator/contracts/document-kinds.yaml): the seat image
+# copies that stdlib file into the broker beside the wording store; a process with no overlay (the jobs runner's wire
+# census) reads the runner's copy, the same bytes (operator/bin/tests/test_kinds_list_generation.py).
+try:
+    from shared import kinds_list
+except ImportError:  # pragma: no cover - the jobs runner's venv
+    from jobs import kinds_list  # pyright: ignore[reportMissingImports]
+
 from .establishment_validation import EstablishmentValidationError, _require_class_slug, _require_property
 
 _KIND = re.compile(r"\A[a-z0-9_]{1,40}\Z")
-MAX_KINDS = 10
+#: As many kinds as the list holds, so a rule "for all our documents" (every kind) is carried. Until 2026-12-23 a
+#: typed ten, which the list outgrew: every rule for all the firm's documents would have been refused.
+MAX_KINDS = len(kinds_list.KEYS)
 MAX_ATTORNEY_CHARS = 120
 
 #: The served set types, in the runner's order (``drafting/set_types.py``

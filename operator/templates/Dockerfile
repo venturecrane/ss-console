@@ -543,6 +543,9 @@ COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/work
 # The same for the one list of document kinds the root's wording store holds (shared.wording_rules_store, stdlib
 # only): the broker refuses a kind the root would reject before it writes or shows anything for it.
 COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-broker/shared/wording_rules_store.py
+# With the one list of kinds it imports as a sibling (shared.kinds_list, generated, stdlib only), which the broker
+# also reads to bound how many kinds one rule may name (workspace_broker/rule_reach.py).
+COPY operator/hermes-smd-overlay/shared/kinds_list.py /opt/workspace-broker/shared/kinds_list.py
 # And the closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker
 # writes that reply's owed row before it sends it, and refuses the send when it cannot (workspace_broker/promise_owed.py).
 COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
@@ -569,7 +572,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, operator_connector_sdk.library.roster" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, workspace_broker.rule_reach, shared.kinds_list, operator_connector_sdk.library.roster" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
