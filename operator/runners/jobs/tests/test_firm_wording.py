@@ -138,7 +138,8 @@ def test_on_an_untrustworthy_store_raises_before_anything_is_paid(tmp_path, monk
     elif tear == "digest":
         path.write_text(path.read_text("utf-8") + " ", "utf-8")
     else:
-        _store(_spec_store, [{**_rule("a9a9a9a9", ["memo"]), "doc_kinds": ["chronology"]}])
+        # A malformed kind; a well-formed one this release does not know is kept (test_wording_rules_unknown_kind.py).
+        _store(_spec_store, [{**_rule("a9a9a9a9", ["memo"]), "doc_kinds": ["Chronology!"]}])
     _switch(tmp_path, monkeypatch, on=True)
     with pytest.raises(firm_wording.StoreUnusable):
         firm_wording.freeze(tmp_path, "memo", None)
