@@ -42,7 +42,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import finish_from, handover_finish, handover_staged, matter_copies, result_check
+from workrunner_adapters import finish_from, handover_finish, handover_staged, lead_says, matter_copies, result_check
 from workrunner_adapters.handover_finish import STAGE_LOCK  # the finish's own name for the lock, one home
 from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
@@ -60,6 +60,43 @@ VERIFY_UNAVAILABLE = "verify_unavailable"
 MATTER_UNREAD = "matter_unread"
 #: The refusals that say only that a read could not be had: the facts, or the reply (reply_question ``NOT_READ``).
 UNREAD = (VERIFY_UNREAD, "reply_not_read")
+
+
+def _refusals(home: Path) -> list[dict[str, Any]]:
+    """What the last check refused, as check.json has it; none when it passed, or does not read."""
+    try:
+        return json.loads((home / result_check.CHECK_JSON).read_text(encoding="utf-8"))["findings"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def refused(home: Path) -> str:
+    """The codes of what the last check refused, for SMD's line: codes alone, no file's name and no client's words."""
+    codes = sorted({str(f["code"]) for f in _refusals(home)})
+    return f" The save refused: {', '.join(codes)}." if codes else ""
+
+
+def nothing_made(work: Path) -> bool:
+    """Whether the Worker's hand-back is a document's with no document in it: work it could not make."""
+    try:
+        result = json.loads((work / "result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False  # none, or half of one: the save says so
+    return isinstance(result, dict) and result.get("form") != "answer" and not result.get("files")
+
+
+def sent_back(home: Path, end: str) -> str:
+    """What the check refused, for the Worker to fix (eight/coordinator.py ``finish``): one line a finding, its code
+    and its own words. "", so SMD's, when ``end`` is not :data:`CHECK_FAILED`, when any finding is not the Worker's to
+    fix, when check.json does not read, or once a filing was cut short (:data:`RESTAGE`, matter_copies ``UNCHANGED``):
+    some of it may be saved, so "not saved" may be untrue."""
+    found = _refusals(home) if end == CHECK_FAILED and not (home / RESTAGE).exists() else []
+    if any(f.get("fixable") is False or f["code"] in (matter_copies.UNCHANGED, *matter_copies.CUT_ENDS) for f in found):
+        return ""
+    return "\n".join(
+        f"WRONG: not saved, {f['code']} {f.get('file') or ''}: {lead_says.said(f)['say']}".replace(" :", ":")
+        for f in found
+    )
 
 
 def stage_result(

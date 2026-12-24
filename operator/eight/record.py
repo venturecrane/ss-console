@@ -1,10 +1,8 @@
 """One request's record: a folder with one state file, kept where the agents may not write (``~/state/monitor``).
 
 ``state.json`` holds each finished step's words, written before the next step starts, so a run killed anywhere goes on
-from there. ``lock`` is held while a run of the request lives; the agent it started holds it too, so a request whose
-Coordinator died is not started again while its agent still works, and bin/ops-monitor neither changes the checkout nor
-starts a lead under it. SMD is told and a task is closed here, in the same
-places bin/ops-monitor does both.
+from there. ``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and
+bin/ops-monitor neither changes the checkout nor starts a lead. SMD is told and a task closed here, where it does both.
 """
 
 from __future__ import annotations
@@ -81,8 +79,7 @@ class Record:
         os.close(self.lock)
 
     def tell_smd(self, code: str, line: str) -> None:
-        """A task for SMD (bin/ops-monitor ``to_smd``) and one page. The page carries the code alone; the line, which
-        may hold the client's words, stays on this machine."""
+        """A task for SMD (bin/ops-monitor ``to_smd``), and a page of the code alone: the line may hold client words."""
         held = self.home / "staged" / "filed"
         names = "; ".join(sorted(p.name for p in held.iterdir())) if held.is_dir() else ""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
