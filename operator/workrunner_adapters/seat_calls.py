@@ -340,12 +340,13 @@ class RealSeat(
 
     # -- the ops --------------------------------------------------------------------------------------
 
-    def _read_file(self, path: str) -> bytes | None:
+    def _read_file(self, path: str, timeout_s: int = TIMEOUT_S) -> bytes | None:
         """A root-only file's bytes, or None when the seat says it is not there. An answer with neither
         mark raises SeatUnreachable: a dropped connection is never read as an absent file."""
         q = shlex.quote(path)
         script = f"if [ -e {q} ]; then echo {SENTINEL}HAVE; cat {q}; else echo {SENTINEL}NONE; fi"
-        out = self._root(["sh", "-c", script]).stdout
+        argv = ["sh", "-c", script]
+        out = (self._root(argv, timeout_s=timeout_s) if timeout_s != TIMEOUT_S else self._root(argv)).stdout
         # The mark is looked for anywhere: whatever the ssh session printed first is not the file.
         have, none = f"{SENTINEL}HAVE\n".encode(), f"{SENTINEL}NONE".encode()
         if have in out:

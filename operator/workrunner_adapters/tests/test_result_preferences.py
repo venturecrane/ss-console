@@ -1,9 +1,10 @@
-"""The signer's own sentences in a revision request kept as preferences, and nobody else's (result_preferences.py).
-Every name, address and sentence here is invented."""
+"""The signer's own sentences in any message of theirs in a request's thread kept as preferences, and nobody else's
+(result_preferences.py). Every name, address and sentence here is invented."""
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -17,13 +18,23 @@ SAYS_TOO = "Number the general objections and refer to them by number afterwards
 KIND = "discovery_response"
 
 
-def _home(tmp_path: Path, request: str, *, who: str = ME, signer: str = SIGNER, subject: str = "RE: Responses") -> Path:
+def _home(
+    tmp_path: Path,
+    request: str,
+    *,
+    who: str = ME,
+    signer: str = SIGNER,
+    subject: str = "RE: Responses",
+    laid: bool = True,
+) -> Path:
     home = tmp_path / "row"
     (home / "inputs" / "request").mkdir(parents=True)
     (home / "inputs" / "request" / "request.txt").write_text(
         f"From: {who}\nReceived: 2026-12-01T10:00:00Z\nSubject: {subject}\n\n{request}"
     )
     (home / "requester").write_text(who)
+    if not laid:
+        return home
     lib = home / "library"
     (lib / f"{KIND}.1" / "examples").mkdir(parents=True)
     (lib / f"{KIND}.1" / "examples" / "choice.json").write_text(json.dumps({"attorney": {"name": signer}}))
@@ -84,29 +95,210 @@ def test_a_forwarded_request_is_dropped(tmp_path: Path) -> None:
     assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
 
 
+FORMS = ("new_document", "revision", "answer")
+
+
+@pytest.mark.parametrize("form", FORMS)
 @pytest.mark.parametrize(
     ("who", "signer"),
     [("assist@firm.example", SIGNER), (ME, "Robin Ledger"), (ME, "Morgan Vale"), ("morgan@firm.example", SIGNER)],
 )
-def test_only_the_attorney_who_signs_it(tmp_path: Path, who: str, signer: str) -> None:
-    """A paralegal, a staff signer's document, another attorney's document, another attorney asking."""
-    kept, notes = _check(_home(tmp_path, SAYS, who=who, signer=signer), SAYS)
+def test_only_the_attorney_who_signs_it(tmp_path: Path, who: str, signer: str, form: str) -> None:
+    """A paralegal, a staff signer's document, another attorney's document, another attorney asking: whatever the
+    result's form."""
+    kept, notes = _check(_home(tmp_path, SAYS, who=who, signer=signer), SAYS, form=form)
     assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SIGNER]
 
 
-def test_not_a_revision_keeps_nothing(tmp_path: Path) -> None:
-    kept, notes = _check(_home(tmp_path, SAYS), SAYS, form="new_document")
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_REVISION]
+@pytest.mark.parametrize("form", FORMS)
+def test_the_signers_standing_rule_is_kept_from_any_request(tmp_path: Path, form: str) -> None:
+    """A new document, a revision and an answer alike: the signer's own sentence in their own message is kept.
+
+    FALSIFIER: only a revision's were kept, so an attorney's standing rule stated in a new request or a question on a
+    matter was dropped, and a later draft of that kind broke it."""
+    kept, notes = _check(_home(tmp_path, f"Hi,\n\nPlease draft it. {SAYS}"), SAYS, form=form)
+    assert kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": SIGNER}] and notes == []
 
 
-def test_too_short_too_long_another_kind_and_a_fourth_are_dropped(tmp_path: Path) -> None:
+def test_a_question_with_no_library_laid_keeps_the_attorneys_rule_with_the_seats_name_for_them(tmp_path: Path) -> None:
+    """VARIATION: an answer, no document, nothing laid, so neither a signer nor a roster in the row. The quote is kept
+    for the seat to name its requester (seat_handover ``attorney_of``), and the seat is sent that roster name as the
+    signer, the one preference_record accepts: the roster attorney of the requester's email. Nothing is listed."""
+    home = _home(tmp_path, SAYS, laid=False)
+    kept, notes = _check(home, SAYS, form="answer")
+    assert notes == [] and kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": rp.ASK_SEAT,
+                                     "requester": ME}]  # fmt: skip
+    calls: list = []
+    rp.after_delivery(_seat([{"ok": True, "attorney": SIGNER}, {"ok": True, "accepted": True}], calls), home, "owed-1")
+    assert calls == [("attorney_of", {"email": ME}), ("handover_prefer", {"owed_id": "owed-1", "quote": SAYS,
+                     "kind": KIND, "signer": SIGNER, "about": "wording"})]  # fmt: skip
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_a_question_whose_row_kept_the_roster_names_the_requester_from_it(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    for choice in (home / "library").glob("*/examples/choice.json"):
+        choice.unlink()  # a roster kept, nobody settled on
+    kept, notes = _check(home, SAYS, form="answer")
+    assert notes == [] and [k["signer"] for k in kept] == ["Avery  Quill"]
+
+
+def test_a_paralegals_question_with_nothing_laid_is_dropped_and_never_listed(tmp_path: Path) -> None:
+    """No alarm for a paralegal's question: by the row's kept roster at the check, by the seat's after delivery."""
+    other = _home(tmp_path / "b", SAYS, who="assist@firm.example")
+    for choice in (other / "library").glob("*/examples/choice.json"):
+        choice.unlink()
+    assert [n["what"] for n in _check(other, SAYS, form="answer")[1]] == [rp.NOT_SIGNER]
+    assert rp.listed(tmp_path / "b") == ["PREFERENCESLISTED"]
+    home = _home(tmp_path, SAYS, who="assist@firm.example", laid=False)
+    assert _check(home, SAYS, form="answer") == ([{"quote": SAYS, "kind": KIND, "about": "wording",
+                                                   "signer": rp.ASK_SEAT, "requester": "assist@firm.example"}], [])  # fmt: skip
+    calls: list = []
+    rp.after_delivery(_seat([{"ok": True, "attorney": ""}], calls), home, "owed-1")
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert [v for v, _ in calls] == ["attorney_of"]  # never asked to keep it, and never asked again
+    assert json.loads((home / rp.RECORDED).read_text())[0]["state"] == rp.NOT_THEIRS_STATE
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_a_seat_that_cannot_name_the_requester_is_asked_again_and_listed_after_its_tries(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS, laid=False)
+    _check(home, SAYS, form="answer")
+    calls: list = []
+    for answer in [OSError("unreached"), {"ok": False, "error": "roster_missing"}] * (rp.MAX_TRIES // 2):
+        rp.after_delivery(_seat([answer], calls), home, "owed-1")
+    assert [v for v, _ in calls] == ["attorney_of"] * rp.MAX_TRIES
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.SEAT_UNANSWERED]]
+
+
+def test_the_seats_roster_read_names_an_attorney_by_email_only(tmp_path: Path) -> None:
+    from workrunner_adapters import seat_calls, seat_handover
+    from workrunner_adapters.tests.test_firm_rules import ROSTER
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    bounds: list = []
+
+    def read(_path: str, timeout_s: int = 0, data: bytes | None = json.dumps(ROSTER).encode()) -> bytes | None:
+        bounds.append(timeout_s)
+        return data
+
+    seat._read_file = read  # type: ignore[method-assign]
+    assert seat.op_attorney_of(" PAT@firm.example ") == {"ok": True, "attorney": "Pat Asker"}
+    assert seat.op_attorney_of("assist@firm.example") == {"ok": True, "attorney": ""}  # read, and names nobody
+    assert set(bounds) == {seat_handover.PREFER_TIMEOUT_S} and "attorney_of" not in seat_calls.READS
+    # FALSIFIER: a roster that could not be read was answered "", and a real attorney's rule ended as a paralegal's.
+    for data, error in ((None, "roster_missing"), (b"  ", "roster_missing"), (b"\xff\xfe", "roster_unusable"),
+                        (b"{not json", "roster_unusable"), (b'{"attorneys": 7}', "roster_unusable")):  # fmt: skip
+        seat._read_file = lambda _p, timeout_s=0, d=data: d  # type: ignore[method-assign]
+        assert seat.op_attorney_of("pat@firm.example") == {"ok": False, "error": error}, data
+
+
+def test_a_write_that_fails_leaves_the_old_record_and_no_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / rp.DROPPED
+    path.write_text("[]")
+    monkeypatch.setattr(rp.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        rp._whole(path, [{"answer": 1, "code": "too_many"}])
+    assert path.read_text() == "[]" and not list(tmp_path.glob(".*.tmp"))
+
+
+def test_a_record_whose_time_cannot_be_read_is_listed_as_of_now(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: listed at epoch 0, the triage read it as two days old and dropped it unseen."""
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS, kind="medical_chronology")
+    real = Path.stat
+
+    def stat(self: Path, *a: object, **k: object):
+        if self.name == rp.DROPPED:
+            raise PermissionError("denied")
+        return real(self, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "stat", stat)
+    (line,) = rp.listed(tmp_path)[:-1]
+    assert line.split()[3] == rp.UNREADABLE and abs(int(line.split()[1]) - time.time()) < 60
+
+
+def test_a_rule_for_another_kind_is_kept_without_laying_its_library_and_the_rows_checks_are_untouched(
+    tmp_path: Path,
+) -> None:
+    """VARIATION: discovery responses being drafted, and the attorney also states a rule for demand letters. It is
+    kept under the store's kind for demand letters with the row's own signer, and the row's library (its asked.json
+    and its signer's choice) is exactly as laid: nothing laid another kind's papers to keep it."""
+    from workrunner_adapters import result_format
+
+    home = _home(tmp_path, f"Please draft the responses. {SAYS}\n\n{SAYS_TOO}")
+    asked = home / "library" / result_format.ASKED
+    asked.write_text(json.dumps([[KIND, ""]]))
+    before = {p: p.read_bytes() for p in (home / "library").rglob("*") if p.is_file()}
+    notes = rp.checked(home, {"form": "new_document", "preferences": [
+        {"quote": SAYS, "kind": KIND}, {"quote": SAYS_TOO, "kind": "demand_letter.pre_suit"}]})  # fmt: skip
+    kept = json.loads((home / rp.KEPT).read_text())
+    assert notes == [] and [(k["kind"], k["signer"]) for k in kept] == [(KIND, SIGNER), ("demand_letter", SIGNER)]
+    assert {p: p.read_bytes() for p in (home / "library").rglob("*") if p.is_file()} == before
+    assert not (home / "library" / "demand_letter").exists()
+
+
+@pytest.mark.parametrize("name", [rp.DROPPED, rp.RECORDED])
+def test_a_record_cut_off_is_listed_unreadable_never_clean(tmp_path: Path, name: str) -> None:
+    """FALSIFIER: a truncated record read as an empty list, so the listing printed its sentinel and nothing else."""
+    home = _home(tmp_path, SAYS)
+    (home / name).parent.mkdir(parents=True, exist_ok=True)
+    (home / name).write_text('[{"answer": 1, "co')
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.UNREADABLE]]
+
+
+def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS, kind="medical_chronology")
+    monkeypatch.setattr(rp, "_their_texts", lambda *_: (_ for _ in ()).throw(LookupError("broken")))
+    rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND}]})
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_checked"]]
+    assert not list(home.glob(".*.tmp"))
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_a_forwarded_message_is_dropped_whatever_the_form(tmp_path: Path, form: str) -> None:
+    kept, notes = _check(_home(tmp_path, SAYS, subject="Fwd: Responses"), SAYS, form=form)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+
+
+def test_too_short_and_too_long_are_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> None:
     long = "Use the long form for every caption. " * 9
-    more = [f"Write rule number {n} the way the firm writes it." for n in range(4)]
-    home = _home(tmp_path, "\n\n".join(["Shorter, please.", long, *more]))
+    more = "Write rule number one the way the firm writes it."
+    home = _home(tmp_path, "\n\n".join(["Shorter, please.", long, more]))
     assert [n["what"] for n in _check(home, "Shorter, please.", long.strip())[1]] == [rp.SIZE, rp.SIZE]
-    assert [n["what"] for n in _check(home, more[0], kind="letter")[1]] == [rp.NOT_KIND]
-    kept, notes = _check(home, *more)
-    assert len(kept) == rp.MAX_KEPT and [n["what"] for n in notes] == [rp.TOO_MANY]
+    assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
+                                                   "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
+
+
+def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None:
+    more = [f"Write rule number {n} the way the firm writes it." for n in range(rp.MAX_KEPT + 1)]
+    home = _home(tmp_path, "\n\n".join(more), subject="New request")
+    kept, notes = _check(home, *more, form="new_document")
+    assert len(kept) == rp.MAX_KEPT == 5 and [n["what"] for n in notes] == [rp.TOO_MANY]
+    (line, end) = rp.listed(tmp_path)
+    assert (
+        line.split()[0] == "PREFERENCE" and line.split()[2:] == [home.name, "too_many"] and end == "PREFERENCESLISTED"
+    )
+
+
+def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    kept, notes = _check(home, SAYS, kind="medical_chronology", form="new_document")
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_STORE_KIND]
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
+    assert SAYS not in "\n".join(rp.listed(tmp_path))  # ids and codes only
+    _check(home, SAYS)  # a later check of the row that keeps it clears the line
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_the_most_kept_matches_the_seats_rules_per_attorney_and_kind() -> None:
+    from workspace_broker import preference_record
+
+    assert rp.MAX_KEPT == preference_record.PER_ATTORNEY_KIND
 
 
 def test_a_dropped_one_never_refuses_and_notes_use_only_check_keys(tmp_path: Path) -> None:
@@ -206,6 +398,10 @@ def test_the_retries_stop_after_max_tries_and_a_refusal_is_never_asked_again(tmp
             "owed-3",
         )
     assert len(more) == 1 and json.loads((refused / rp.RECORDED).read_text())[0]["state"] == "refused"
+    codes = sorted(ln.split()[2:] for ln in rp.listed(tmp_path)[:-1])
+    assert codes == [["row", rp.SEAT_UNANSWERED]] and sorted(
+        ln.split()[2:] for ln in rp.listed(tmp_path / "b")[:-1]
+    ) == [["row", rp.SEAT_REFUSED]]
 
 
 def test_the_pass_stops_asking_at_its_budget_and_keeps_the_rest_for_later(tmp_path: Path) -> None:
@@ -255,7 +451,7 @@ def test_a_check_that_breaks_keeps_none_and_says_so(tmp_path: Path, monkeypatch:
     notes = rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND}]})
     assert [n["what"] for n in notes] == [rp.NOT_CHECKED]
     assert json.loads((home / rp.KEPT).read_text()) == []
-    assert rp.checked(home, None)[0]["what"] == rp.NOT_CHECKED  # type: ignore[arg-type]
+    assert rp.checked(home, None) == [] and json.loads((home / rp.KEPT).read_text()) == []  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -337,3 +533,34 @@ def test_the_seats_call_for_a_preference_is_bounded_short_and_carries_its_about(
         and seat_handover.PREFER_TIMEOUT_S < seat_calls.TIMEOUT_S
     )
     assert json.loads(placed[0])["about"] == "layout"
+
+
+def test_a_new_documents_preference_goes_through_the_real_check_and_reaches_the_seat_after_delivery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real path, no model: a new document's result staged through handover_from_worker and result_check, then
+    after_delivery against a fake seat. FALSIFIER: the check kept nothing from a request that was not a revision."""
+    from workrunner_adapters import handover_staged
+    from workrunner_adapters.tests import test_result_check as rc
+
+    home = rc._home(tmp_path)
+    (home / "inputs" / "request").mkdir(parents=True)
+    (home / "inputs" / "request" / "request.txt").write_text(
+        f"From: {ME}\nReceived: 2026-12-01T10:00:00Z\nSubject: New brief\n\nPlease draft the brief. {SAYS}"
+    )
+    (home / "requester").write_text(ME)
+    lib = home / "library"
+    (lib / "mediation_brief.1" / "examples").mkdir(parents=True)
+    (lib / "mediation_brief.1" / "examples" / "choice.json").write_text(json.dumps({"attorney": {"name": SIGNER}}))
+    (lib / "attorney-marks.json").write_text(json.dumps([{"name": SIGNER, "marks": [["email address", ME]]}]))
+    result = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS,
+                     preferences=[{"quote": SAYS, "kind": "mediation_brief"}])  # fmt: skip
+    end, _ = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, rc._check(home)
+    assert json.loads((home / rp.KEPT).read_text()) == [
+        {"quote": SAYS, "kind": "mediation_brief", "about": "wording", "signer": SIGNER}
+    ]
+    calls: list = []
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert calls == [("handover_prefer", {"owed_id": "owed-1", "quote": SAYS, "kind": "mediation_brief",
+                                          "signer": SIGNER, "about": "wording"})]  # fmt: skip

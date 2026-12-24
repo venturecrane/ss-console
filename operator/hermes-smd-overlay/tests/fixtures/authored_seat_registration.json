@@ -135,6 +135,10 @@
    ],
    [
     "pre_tool_call",
+    "hermes-smd-lanes"
+   ],
+   [
+    "pre_tool_call",
     "hermes-smd-peer-memory"
    ],
    [
@@ -554,6 +558,10 @@
    [
     "pre_tool_call",
     "hermes-smd-initiation"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-lanes"
    ],
    [
     "pre_tool_call",
@@ -983,6 +991,10 @@
    ],
    [
     "pre_tool_call",
+    "hermes-smd-lanes"
+   ],
+   [
+    "pre_tool_call",
     "hermes-smd-peer-memory"
    ],
    [
@@ -1362,6 +1374,10 @@
    [
     "pre_tool_call",
     "hermes-smd-initiation"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-lanes"
    ],
    [
     "pre_tool_call",
@@ -1748,6 +1764,10 @@
    [
     "pre_tool_call",
     "hermes-smd-initiation"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-lanes"
    ],
    [
     "pre_tool_call",
@@ -2149,6 +2169,10 @@
    ],
    [
     "pre_tool_call",
+    "hermes-smd-lanes"
+   ],
+   [
+    "pre_tool_call",
     "hermes-smd-peer-memory"
    ],
    [
@@ -2508,6 +2532,10 @@
    [
     "pre_tool_call",
     "hermes-smd-initiation"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-lanes"
    ],
    [
     "pre_tool_call",
@@ -2886,6 +2914,10 @@
    [
     "pre_tool_call",
     "hermes-smd-initiation"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-lanes"
    ],
    [
     "pre_tool_call",
