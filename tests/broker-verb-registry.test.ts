@@ -83,6 +83,14 @@ const EXPECTED_VERBS = [
   'casework_event_append',
   // CONFIG_WRITE from the root config and skills appliers (not the gateway).
   'config_write_append',
+  // The request control (control_verbs.py): the poller lists an email, the rest is the root control loop's.
+  'control_answered',
+  'control_listed',
+  'control_mail',
+  'control_reply',
+  'control_rows',
+  'control_sent',
+  'control_settle',
   'correction_propose',
   // The demand job's request edge (demand_verbs.py): submit gateway-or-root,
   // reads open to the agent, record and resume root only.

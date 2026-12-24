@@ -276,12 +276,16 @@ def record(
     owed_id = _ulid()
     code = _text(fields.get("refusal_code")) or kind
     reason = handover.reason_for(kind, code) if request_ref else ""
+    from . import control_verbs  # here: it loads the senders, which load this module
+
     try:
         conn = _connect(db_path)
         try:
             with conn:
                 if refuse_if is not None and refuse_if(conn):  # the seat answered it itself: nothing is written
                     return False
+                if reason and control_verbs.outgrew(conn, request_ref):  # the request control's record passes it on
+                    return True
                 if close_first and reason:
                     lane, klass, number = close_first
                     _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")

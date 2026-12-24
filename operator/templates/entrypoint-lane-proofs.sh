@@ -39,3 +39,6 @@ done
 # group jobs execute-only, like jobs/ (the child traverses to its own dir).
 install -d -o root -g root -m 0700 "${JOBS_DATA_DIR}/lane-holds"
 install -d -o root -g jobs -m 0710 "${JOBS_DATA_DIR}/lane-proofs"
+# The request control's record of the firm's emails (operator/control/live, switched by request_control in the file
+# above): client words, root's alone, and outside entrypoint.sh's ownership sweep. Empty until the switch is not off.
+install -d -o root -g root -m 0700 /opt/data/control

@@ -65,10 +65,11 @@ def test_one_loop_that_crashes_restarts_and_the_others_keep_running(monkeypatch)
     assert starts["steady"] == 1
 
 
-def test_the_table_is_the_five_root_loops_and_each_one_imports() -> None:
+def test_the_table_is_the_root_loops_and_each_one_imports() -> None:
     from config_applier import __main__ as config_main
     from establish_intake import __main__ as intake_main
     from firm_inputs_applier import __main__ as firm_inputs_main
+    from shared import request_control
     from skills_applier import __main__ as skills_main
     from spec_applier import __main__ as spec_main
 
@@ -78,6 +79,7 @@ def test_the_table_is_the_five_root_loops_and_each_one_imports() -> None:
         "skills_applier",
         "firm_inputs_applier",
         "establish_intake",
+        "request_control",
     }
     for builder in (
         config_main.build_loop,
@@ -85,6 +87,7 @@ def test_the_table_is_the_five_root_loops_and_each_one_imports() -> None:
         skills_main.build_loop,
         firm_inputs_main.build_loop,
         intake_main.serve,
+        request_control.run,
     ):
         assert callable(builder)
     # `python -m <loop>` keeps working on its own: tests and a hand run on a seat use it.

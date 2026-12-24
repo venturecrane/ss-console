@@ -15,6 +15,7 @@
 #   operator/bin/lane-proof.sh <slug> pull <job_id> [DEST]
 #   operator/bin/lane-proof.sh <slug> accept <job_id> --evidence vfy_... --by <name>
 #   operator/bin/lane-proof.sh <slug> revoke <lane-key> --why "..." --by <name> [--taken-by workrunner]
+#   operator/bin/lane-proof.sh <slug> control on|shadow --why "..." --by <name>
 #   operator/bin/lane-proof.sh <slug> withdraw <lane> <job_id> --by <name> --why "..."
 #
 # Runs as ROOT on the seat, on purpose and unlike seat-probe.sh: the proof
@@ -37,7 +38,7 @@ set -euo pipefail
 SLUG="${1:-}"
 ACTION="${2:-}"
 [ -n "${SLUG}" ] && [ -n "${ACTION}" ] || {
-  echo "usage: $0 <slug> status | dry-run <job> [--wait S] | keep <job> | pull <job> [DEST] | accept <job> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <lane> <job> --by NAME --why ..." >&2
+  echo "usage: $0 <slug> status | dry-run <job> [--wait S] | keep <job> | pull <job> [DEST] | accept <job> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | control on|shadow --why ... --by NAME | withdraw <lane> <job> --by NAME --why ..." >&2
   exit 2
 }
 shift 2
@@ -61,7 +62,7 @@ on_seat() {
 }
 
 case "${ACTION}" in
-  status | dry-run | keep | accept | revoke)
+  status | dry-run | keep | accept | revoke | control)
     on_seat "${JOBS}" lane-proof "${ACTION}" "$@"
     ;;
   withdraw)
@@ -88,7 +89,7 @@ case "${ACTION}" in
     find "${DEST}" -type f \( -name '*.docx' -o -name '*.xlsx' -o -name 'proof.json' -o -name 'dry-run-report.txt' \) | sort
     ;;
   *)
-    echo "unknown action '${ACTION}' (status, dry-run, keep, pull, accept, revoke, withdraw)" >&2
+    echo "unknown action '${ACTION}' (status, dry-run, keep, pull, accept, revoke, control, withdraw)" >&2
     exit 2
     ;;
 esac

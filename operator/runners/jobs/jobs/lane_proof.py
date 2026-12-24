@@ -403,6 +403,29 @@ def closed_note(closed: dict[str, str]) -> str:
     return f"this kind is closed on this seat{when}{why}"
 
 
+#: Whether the seat's mail goes through the request control (``operator/control/live/switch.py``, its one reader):
+#: the most it may be. ``on`` also takes root's own go on the seat (``jobs lane-proof control on``).
+CONTROL_KEY, CONTROL_READER_KEY, CONTROL_EVENT = "request_control", "request_control_reader", "control"
+CONTROL_VALUES = ("off", "shadow", "on")
+
+
+def control_ceiling(doc: dict[str, Any]) -> Any:
+    """The authored value; YAML reads a bare ``on`` or ``off`` as true or false."""
+    said = doc.get(CONTROL_KEY, "off")
+    return ("on" if said else "off") if isinstance(said, bool) else said
+
+
+def _control_problems(doc: dict[str, Any]) -> list[str]:
+    ceiling, reader = control_ceiling(doc), doc.get(CONTROL_READER_KEY)
+    if ceiling not in CONTROL_VALUES:
+        return [f"{CONTROL_KEY} must be one of {list(CONTROL_VALUES)}"]
+    model, usd = (reader.get("model"), reader.get("usd_per_read")) if isinstance(reader, dict) else (None, None)
+    good = isinstance(model, str) and model.strip() and isinstance(usd, int | float) and usd is not True and usd > 0
+    if not good and (ceiling != "off" or reader is not None):
+        return [f"{CONTROL_READER_KEY} needs a model and a positive usd_per_read"]
+    return []
+
+
 def validate(path: Path) -> list[str]:
     """Problems with an authored ``lane-proofs.yaml``; empty when it is good.
     The provisioner refuses to stage a file with any: a typo in a key would
@@ -415,8 +438,8 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY)
-    problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
+    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY, CONTROL_KEY, CONTROL_READER_KEY)
+    problems = [f"unknown top-level key {k!r}" for k in doc if k not in known] + _control_problems(doc)
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
     reasons = doc.get(HANDOVER_KEY, [])
@@ -450,6 +473,8 @@ def validate(path: Path) -> list[str]:
 
 __all__ = [
     "AUTHORED_NAME",
+    "CONTROL_EVENT",
+    "control_ceiling",
     "HANDOVER_KEY",
     "HANDOVER_OPTIONS",
     "HANDOVER_OPTIONS_KEY",

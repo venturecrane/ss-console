@@ -57,6 +57,12 @@ def _intake(stop: Stop) -> None:
     serve(stop)
 
 
+def _control(stop: Stop) -> None:
+    from shared import request_control
+
+    request_control.run(stop)
+
+
 #: name -> (run, the log-level env var the loop's own ``main`` read).
 POLLERS: dict[str, tuple[Callable[[Stop], None], str]] = {
     "config_applier": (_config, "SMD_APPLIER_LOG_LEVEL"),
@@ -64,6 +70,7 @@ POLLERS: dict[str, tuple[Callable[[Stop], None], str]] = {
     "skills_applier": (_skills, "SMD_SKILLS_LOG_LEVEL"),
     "firm_inputs_applier": (_firm_inputs, "SMD_FIRM_INPUTS_LOG_LEVEL"),
     "establish_intake": (_intake, "SMD_ESTABLISH_LOG_LEVEL"),
+    "request_control": (_control, "SMD_CONTROL_LOG_LEVEL"),
 }
 
 

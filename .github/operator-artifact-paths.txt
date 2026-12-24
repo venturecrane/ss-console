@@ -46,9 +46,8 @@ operator/requirements/connector-smokeball.txt
 # that, because an artifact path is allowed as a COPY source.
 operator/workrunner/**
 operator/workrunner_adapters/**
-# The rebuilt control and its Proof Bench: in no seat image either; a change to them runs
-# their suites and builds none.
-operator/control/**
+# The rebuilt control's Proof Bench: in no seat image either; a change to it runs its suites and
+# builds none. The control itself (operator/control) is NOT here: the image carries its seat half.
 operator/bench/**
 operator/packs/**
 operator/ops-machine/finisher/**

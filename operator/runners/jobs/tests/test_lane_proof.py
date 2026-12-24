@@ -499,3 +499,41 @@ def test_the_hand_over_switch_is_a_list_of_known_reasons(tmp_path: Path):
     assert any("handover_reasons" in p for p in lane_proof.validate(f))
     f.write_text(yaml.safe_dump({**base, "handover_reasons": "change_to_filed"}))
     assert any("handover_reasons" in p for p in lane_proof.validate(f))
+
+
+READER = {"model": "a-model", "usd_per_read": 0.03}
+
+
+@pytest.mark.parametrize(
+    ("said", "problem"),
+    [
+        ({"request_control": "off"}, ""),
+        ({"request_control": "shadow", "request_control_reader": READER}, ""),
+        ({"request_control": True, "request_control_reader": READER}, ""),
+        ({"request_control": "shadow"}, "usd_per_read"),
+        ({"request_control": "on", "request_control_reader": {"model": "m", "usd_per_read": 0}}, "usd_per_read"),
+        ({"request_control": "live"}, "must be one of"),
+    ],
+)
+def test_the_request_control_is_authored_whole(said, problem, tmp_path):
+    at = tmp_path / lane_proof.AUTHORED_NAME
+    at.write_text(yaml.safe_dump({"schema": 1, "lanes": {}, "revoked": [], **said}))
+    found = lane_proof.validate(at)
+    assert [problem in f for f in found] == ([True] if problem else [])
+
+
+def test_the_request_control_goes_on_only_by_roots_word_and_only_as_far_as_the_file_lets_it(tmp_path):
+    def said() -> list[str]:
+        return [e["value"] for e in lane_proof.read_events(tmp_path) if e["event"] == lane_proof.CONTROL_EVENT]
+
+    assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 1
+    authored = tmp_path / lane_proof.AUTHORED_NAME
+    authored.write_text("schema: 1\nlanes: {}\nrequest_control: shadow\n")
+    assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 1
+    assert said() == []
+    authored.write_text("schema: 1\nlanes: {}\nrequest_control: on\n")
+    assert _cli(tmp_path, "control", "on", why="", by="Someone") == 2
+    assert _cli(tmp_path, "control", "off", why="ready", by="Someone") == 2
+    assert _cli(tmp_path, "control", "on", why="ready", by="Someone") == 0
+    assert _cli(tmp_path, "control", "shadow", why="stop", by="Someone") == 0
+    assert said() == ["on", "shadow"]
