@@ -71,6 +71,7 @@ from zoneinfo import ZoneInfo
 from config_applier.applier import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
 from shared.ids import iso_utc, sha256
+from spec_applier import stored_kinds
 
 logger = logging.getLogger(__name__)
 
@@ -310,6 +311,7 @@ def render_spec(body: str, adjustments: Sequence[dict], zone: ZoneInfo | None = 
     and never reaching the file the model reads.
     """
     block = ""
+    adjustments = stored_kinds.said(adjustments)
     if adjustments:
         lines = [ADJUSTMENTS_HEADING, "", ADJUSTMENTS_PREAMBLE, ""]
         lines.extend(_bullet(adj, zone) for adj in adjustments)
@@ -389,6 +391,10 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
     the worse outcome by a distance — the firm confirmed a sentence by reply and
     was told it was in effect, so a spec that quietly installs without it makes
     the seat's own confirmation a lie, and nothing anywhere would say so.
+
+    One exception, a rule's kinds as another release stored them: a well-formed
+    kind this release does not know is not a fault (``stored_kinds``). A kind
+    shaped like no kind still refuses the whole document: no release writes one.
     """
     if raw is None:
         return (), []
@@ -448,7 +454,7 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
             entry["applied_by"] = applied_by
         # The document kinds and attorney the rule covers, recorded at proposal
         # and carried here only when present (``shared/wording_rules.py``).
-        reach, reach_errors = wording_rules.reach_fields(item, where)
+        reach, reach_errors = wording_rules.reach_fields(item, where, stored=True)
         if reach_errors:
             errors.extend(reach_errors)
             continue
@@ -865,6 +871,7 @@ def apply(
             source_digest=source_digest,
         )
 
+    kinds = stored_kinds.report(specs)
     try:
         installed, pruned = _install(target, specs, source_digest, slug, zone)
     except OSError as exc:
@@ -875,7 +882,7 @@ def apply(
         installed=installed,
         pruned=pruned,
         source_digest=source_digest,
-        metadata={"spec_count": len(installed)},
+        metadata={"spec_count": len(installed), **kinds},
     )
 
 

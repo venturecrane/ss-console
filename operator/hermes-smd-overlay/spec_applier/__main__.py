@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from shared import seat_layout
+from spec_applier import stored_kinds
 from spec_applier.applier import (
     SpecApplyError,
     SpecApplyOutcome,
@@ -231,6 +232,7 @@ class SpecPollLoop:
                 list(result.pruned),
                 result.source_digest,
             )
+            _say_kinds(result)
         elif result.outcome is SpecApplyOutcome.REJECTED:
             logger.warning(
                 "spec_applier: REJECTED — %s; keeping the installed spec tree (fail-static)",
@@ -341,6 +343,13 @@ def build_loop() -> SpecPollLoop:
     )
 
 
+def _say_kinds(result: Any) -> None:
+    """Print the coded line for rules kept with a kind this release does not know: codes and numbers only."""
+    line = stored_kinds.coded_line(result.metadata)
+    if line:
+        print(line, flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for ``python -m spec_applier [--once]``.
 
@@ -417,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
                 result.outcome.value,
                 len(result.installed),
             )
+            _say_kinds(result)
         return 0
 
     stopped = {"flag": False}

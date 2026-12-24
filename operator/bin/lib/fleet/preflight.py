@@ -53,6 +53,16 @@
    a hand release marked the client seat failed, and the declaration merged
    minutes later (#3775) could not move the halted release without a person
    running `fleet release <id> --only <seat>` from a laptop.
+
+4. THE FIRM'S RULES. The seat's spec applier reads the whole rules document in
+   the vault (``vaults/<slug>/output-classes.json``) on every install and
+   refuses all of it on a fault it does not accept. The release's own reader is
+   asked about the document the seat holds now (rules_validate.RulesValidator,
+   added 2026-12-23): a release that refuses a document the seat's current
+   release reads, or that could not be asked, is refused, so no release (a
+   rollback above all) reaches a seat where every rule the firm states would
+   stop reaching its documents. One the current release refuses too is
+   reported, not blocking: the seat already refuses it today.
 """
 
 from __future__ import annotations
@@ -71,6 +81,7 @@ from .d1 import decode_json_list
 from .fly import Fly
 from .lane_validate import LaneValidator
 from .r2 import R2, image_key
+from .rules_validate import RulesValidator
 
 # lane -> what in vaults/<slug>/ shows the seat authors it: the one file of a
 # file lane, the prefix of a dir lane (operator/contracts/job-lanes.yaml).
@@ -258,17 +269,23 @@ class PreflightChecker:
         r2: R2,
         declarations: LaneInputDeclarations | None = None,
         lane_validator: LaneValidator | None = None,
+        rules_validator: RulesValidator | None = None,
     ) -> None:
         self.fly = fly
         self.r2 = r2
         self.declarations = declarations
         self.lane_validator = lane_validator
+        self.rules_validator = rules_validator
 
     @classmethod
     def for_ctx(cls, ctx: Any) -> "PreflightChecker":
         """The checker a real run uses: the repo's declarations and the release's own validator."""
         return cls(
-            ctx.fly, ctx.r2, LaneInputDeclarations(ctx.runner, ctx.repo), LaneValidator(ctx.runner, ctx.repo, ctx.r2)
+            ctx.fly,
+            ctx.r2,
+            LaneInputDeclarations(ctx.runner, ctx.repo),
+            LaneValidator(ctx.runner, ctx.repo, ctx.r2),
+            RulesValidator(ctx.runner, ctx.repo, ctx.r2),
         )
 
     def authored_lanes(self, seat: str) -> list[str]:
@@ -340,4 +357,8 @@ class PreflightChecker:
             (lambda lane: validator.validates(seat, lane, sha)) if validator is not None else None,
         )
         problems += lane_problems
+        if self.rules_validator is not None:
+            rules = self.rules_validator.verdict(seat, sha, current_sha)
+            problems += rules.problems
+            notes = [*notes, *rules.notes]
         return Preflight(not problems, problems, notes)

@@ -105,7 +105,6 @@ def test_a_layout_clause_is_not_said_to_the_model_twice(tmp_path, monkeypatch):
     "reach",
     [
         {"doc_kinds": []},
-        {"doc_kinds": ["chronology"]},
         {"doc_kinds": ["memo", "memo"]},
         {"attorney": ATTORNEY},
         {"doc_kinds": ["memo"], "attorney": " "},
@@ -122,6 +121,19 @@ def test_a_malformed_reach_refuses_the_whole_document(tmp_path, monkeypatch, rea
     assert record is None and any(
         "doc_kinds" in p or "attorney" in p or "reader" in p for p in problems
     )
+
+
+def test_a_stored_kind_this_release_does_not_know_installs_but_a_new_one_is_refused(
+    tmp_path, monkeypatch
+):
+    """2026-12-23: a well-formed kind a newer release stored no longer refuses the whole document on
+    the read path (tests/test_rule_install_unknown_kind.py); the intake still refuses it as new."""
+    result, _ = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["chronology"])])
+    assert result.applied
+    record, problems = EstablishIntake._verify_adjustment(
+        {**_adj(doc_kinds=["chronology"]), "sha256": "x", "applied_by": ADMIN}
+    )
+    assert record is None and any("doc_kinds" in p for p in problems)
 
 
 def test_the_intake_carries_the_reach_it_verified():

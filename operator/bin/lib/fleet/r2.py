@@ -46,6 +46,10 @@ ENDPOINT_ENV = "R2_ENDPOINT_URL"
 CONFIG_BUCKET_ENV = "R2_BUCKET_CONFIG"
 CONFIG_BUCKET_DEFAULT = "smd-customer-config"
 
+#: The aws client's own error code for an object that is not there: ``An error occurred (404) when calling the
+#: HeadObject operation`` from ``s3 cp``, ``(NoSuchKey)`` from a GetObject.
+NOT_FOUND_RE = re.compile(r"An error occurred \((?:404|NoSuchKey)\) when calling")
+
 POINTER_KEY_RE = re.compile(
     r"^vaults/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]/(skills-pointer|bundles/[a-z][a-z0-9-]{0,31}-pointer)\.json$"
 )
@@ -170,13 +174,19 @@ class R2:
             ["aws", *args, "--endpoint-url", self.endpoint], env=self._auth, input_text=input_text, timeout=120
         )
 
-    def get_bytes(self, key: str) -> bytes | None:
-        """The object's bytes, or None on a 404. Any other failure is a ToolingError."""
+    def get_bytes(self, key: str, strict: bool = False) -> bytes | None:
+        """The object's bytes, or None on a 404. Any other failure is a ToolingError.
+
+        ``strict``: None only when the client names the error code itself (:data:`NOT_FOUND_RE`), so an error
+        that merely mentions a missing thing (an endpoint, a profile) is a failure, never "no object"."""
         with tempfile.TemporaryDirectory() as tmp:
             dest = os.path.join(tmp, "obj")
             res = self._aws("s3", "cp", f"s3://{self.bucket}/{key}", dest, "--only-show-errors")
             if not res.ok:
-                if "404" in res.text or "does not exist" in res.text.lower() or "not found" in res.text.lower():
+                if strict:
+                    if NOT_FOUND_RE.search(res.text):
+                        return None
+                elif "404" in res.text or "does not exist" in res.text.lower() or "not found" in res.text.lower():
                     return None
                 raise ToolingError(f"R2 read of {key} failed: {res.text.strip()[:300]}")
             with open(dest, "rb") as fh:
