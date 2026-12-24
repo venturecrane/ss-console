@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 import re
@@ -88,10 +89,22 @@ def test_the_one_call_that_changes_anything_sets_the_matter() -> None:
     }
     there = "cases responsible_attorney files_meta page_readings library working_notes"
     assert set(scripts.PROGRAMS) == set(there.split())
-    text = inspect.getsource(reads) + inspect.getsource(real)
-    asked = re.findall(r"seat\.program\(\"(\w+)\"(?:, \"(\w+)\")?", text)
-    assert set(asked) == {("page_readings", ""), ("library", ""), ("working_notes", "read")}
-    assert set(re.findall(r"seat\.broker\((\S+?)[,)]", text)) == {"*ask"} and 'ask = ("answer-file", ' in text
+    asked = set()
+    for node in ast.walk(ast.parse(inspect.getsource(reads))):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr in ("broker", "program", "connector"):
+                asked.add((node.func.attr, ast.unparse(node.args[0])))
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "ask":
+            asked.add(("ask", ast.unparse(node.value)))
+    assert asked == {
+        ("broker", "*ask"),
+        ("ask", "('answer-file', graph_message_id, attachment_id)"),
+        ("program", "'page_readings'"),
+        ("program", "'library'"),
+        ("program", "'working_notes'"),
+        ("connector", "'responsible_attorney'"),
+        ("connector", "'files_meta'"),
+    }
 
 
 def test_the_fake_takes_what_the_contract_says_and_what_todays_finish_asks() -> None:

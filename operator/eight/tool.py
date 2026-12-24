@@ -34,6 +34,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters.prepare_reads import side_ceiling
 from workrunner_adapters.row_tools import SEAT_APP
 
 from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, REQUEST_DIR, UNREACHABLE, Row, Seat
@@ -123,7 +124,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         "fetch": lambda: files.fetch(seat, home, row, rest, say),
         "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
         "save": lambda: files.save(home, row, rest[0], rest[1], Path(rest[2]), say),
-        "ready": lambda: ready_made.ready(home, rest, settings or {}, say),
+        "ready": lambda: ready_made.ready(home, rest, settings or {}, say, side_ceiling),
     }[verb]()
 
 

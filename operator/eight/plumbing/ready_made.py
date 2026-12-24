@@ -33,6 +33,7 @@ from eight.plumbing.thread import whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
+Cap = Callable[[Path], float]  #: the most a run beside the conversation's lead may be given, for a request's folder
 #: The program, and its exit written down after it: nothing of ours stays behind to wait for it.
 RUN = '"$@"; echo $? > "$0"'
 
@@ -41,7 +42,7 @@ def declared(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {str(e["name"]): e for e in settings.get("ready_made") or []}
 
 
-def ready(home: Path, rest: list[str], settings: dict[str, Any], say: Callable[[str], None]) -> bool:
+def ready(home: Path, rest: list[str], settings: dict[str, Any], say: Callable[[str], None], most: Cap) -> bool:
     """The agents' ``ready`` verb: no words, the runs there are; else ``<name> start [words]`` or ``<name> status``."""
     runs = declared(settings)
     if not runs:
@@ -56,12 +57,9 @@ def ready(home: Path, rest: list[str], settings: dict[str, Any], say: Callable[[
         say(f"Give one of these names, then `start` or `status`: {', '.join(runs)}.")
         return False
     entry = runs[rest[0]]
-    ok, line = _start(home, entry, rest[2:], settings) if rest[1] == "start" else _stands(home, entry, settings)
+    ok, line = _start(home, entry, rest[2:], settings, most) if rest[1] == "start" else _stands(home, entry, settings)
     say(line)
     return ok
-
-
-# -- one at a time -----------------------------------------------------------------------------------------------------
 
 
 def _hold(home: Path) -> int | None:
@@ -85,8 +83,8 @@ def running(home: Path) -> bool:
 
 
 def awaited(home: Path, settings: dict[str, Any]) -> bool:
-    """Whether the next agent must wait: a run is going whose entry says the work needs what it makes."""
-    return running(home) and declared(settings)[_begun(home)[-1]["name"]]["work_waits"] is True
+    """Whether the next agent must wait: a run is going whose entry says the work needs what it makes, or is no longer there."""
+    return running(home) and declared(settings).get(_begun(home)[-1]["name"], {}).get("work_waits", True) is True
 
 
 def _begun(home: Path) -> list[dict[str, Any]]:
@@ -101,7 +99,7 @@ def _begun(home: Path) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: r["at"])
 
 
-def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[str, Any]) -> tuple[bool, str]:
+def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[str, Any], cap: Cap) -> tuple[bool, str]:
     name = str(entry["name"])
     if (lock := _hold(home)) is None:
         return False, f"{_GOING} Only one goes at a time, so nothing was started now."
@@ -113,7 +111,7 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
             last = _said(home, entry, mine[-1], settings)
             if len(mine) >= TRIES:
                 return False, f"{name} did not finish in {TRIES} tries: do without it. {last}"
-        if (money := cost.reserve(home, name, float(entry["share_of_limit"]))) is None:
+        if (money := cost.reserve(home, name, float(entry["share_of_limit"]), most=cap(home))) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
         run = home / FOLDER / money.result.stem
         whole(run.with_suffix(".run"), json.dumps({"name": name, "words": words, "at": time.time()}))
@@ -151,9 +149,6 @@ def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict
         text = out.read_text(encoding="utf-8", errors="replace") if out.is_file() else ""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return f"It says: {lines[-1]}" if lines else "It left no word."
-
-
-# -- the settings' commands --------------------------------------------------------------------------------------------
 
 
 def _at(settings: dict[str, Any]) -> Path:

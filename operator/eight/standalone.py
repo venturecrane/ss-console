@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import handover_from_worker, handover_staged, result_check
+from workrunner_adapters import handover_from_worker, handover_staged, prepare_reads, result_check
 from workrunner_adapters.seat_calls import SeatCall
 
 from eight import finish
@@ -100,10 +100,10 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def _bases(self) -> None:
         """What each new version was made from is code's to say: the first copy fetched here. A copy fetched since may
-        hold changes of the client's that the work never saw."""
+        hold changes of the client's that the work never saw, and one with no record of a first fetch is no base at all."""
         made, revised = self._revised()
         for f, fid in revised:
-            f["base_sha256"] = files.first_sha(self.rec.home, fid)
+            f["base_sha256"] = files.first_sha(self.rec.home, fid) or "unrecorded"
         if revised:
             thread.whole(self.rec.work / "result.json", json.dumps(made, indent=1))
 
@@ -122,7 +122,12 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         return not cut and (not done.exists() or handover_from_worker.nothing_reached(done))
 
     def reserve(self, least: float) -> tuple[Path, float] | None:
-        return cost.reserve(self.rec.home, "eight", 0.5, least=least)
+        """The limit is first lowered to what today's count leaves the conversation: the firm's programs keep to it too."""
+        home = self.rec.home
+        if (over := cost.left(home) - prepare_reads.conversation_left(home)) > 0:
+            limit = float((home / cost.LIMIT).read_text(encoding="utf-8")) - over
+            thread.whole(home / cost.LIMIT, f"{limit:.2f}\n")
+        return cost.reserve(home, "eight", 0.5, least=least)
 
     def settle(self, out: Path, session: str, begun: str) -> None:
         cost.settle_agent(out, session)

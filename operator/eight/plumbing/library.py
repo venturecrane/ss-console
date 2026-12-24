@@ -14,13 +14,13 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
+from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import CUT_OFF, LATER, LIBRARY, NOTHING_SENT, REQUEST_DIR, RULES, UNREACHABLE, Row, Seat, ops
 
-SETTING, OTHERS, ROSTER, SPECS = "firm_standard_attorney", "others", "attorneys/attorneys.json", "specs/"
+SETTING, SPECS, ROSTER = "firm_standard_attorney", "specs/", f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"
 WORDING, LAYOUT = (f"{SPECS}classes/work_product/{n}.json" for n in ("wording", "layout"))
-DESCRIBED = "library-keeper/kinds.json"  # beside the rows: the Library's upkeep describes the kinds it named
+OTHERS, DESCRIBED = "others", "library-keeper/kinds.json"  # the second: the upkeep's words on the kinds it named
 SMD_NOTES = (
     "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, "
     "and they are never quoted or mentioned to the firm."

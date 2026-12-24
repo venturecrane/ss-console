@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import time
@@ -63,7 +64,7 @@ def until(done: Callable[[], bool]) -> None:
 
 def ask(home: Path, settings: dict[str, Any], *words: str) -> tuple[bool, str]:
     said: list[str] = []
-    return ready_made.ready(home, list(words), settings, said.append), "\n".join(said)
+    return ready_made.ready(home, list(words), settings, said.append, lambda _: math.inf), "\n".join(said)
 
 
 def started(home: Path) -> list[Any]:
@@ -107,6 +108,13 @@ def test_one_is_started_goes_on_alone_and_is_paid_for(home: Path, tmp_path: Path
     ok, said = ask(home, settings, "sorter", "status")
     assert ok and said == "sorter has finished. It says: made it in out/one.txt"
     assert cost.left(home) == 98 and len(started(home)) == 1
+
+
+def test_a_run_going_whose_name_has_left_the_settings_is_waited_for(home: Path, tmp_path: Path) -> None:
+    ask(home, firm(tmp_path, entry()), "sorter", "start")
+    assert ready_made.awaited(home, firm(tmp_path)) is True
+    finish(home)
+    assert ready_made.awaited(home, firm(tmp_path)) is False
 
 
 def test_one_that_did_its_work_is_never_paid_for_twice(home: Path, tmp_path: Path) -> None:

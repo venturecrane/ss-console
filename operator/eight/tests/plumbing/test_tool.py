@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import fnmatch
 import json
 import sys
@@ -125,7 +126,7 @@ def test_ready_made_runs_are_given_this_firms_own_settings_and_the_words(
 ) -> None:
     given: list[object] = []
 
-    def ready(home: Path, rest: list[str], settings: dict[str, object], say: Callable[[str], None]) -> bool:
+    def ready(home: Path, rest: list[str], settings: dict[str, object], say: Callable[[str], None], _: object) -> bool:
         given.extend([home, rest, settings])
         say("started")
         return False
@@ -179,11 +180,13 @@ def test_a_command_that_breaks_says_what_to_do_and_logs_no_words_of_the_client(
 
 
 def test_no_line_tells_an_agent_to_end_and_be_started_again() -> None:
+    """Every string the command can print, its comments apart."""
     folder = Path(tool.__file__).parent
     for path in (folder / "tool.py", folder / "plumbing" / "thread.py", folder / "plumbing" / "files.py"):
-        words = path.read_text().lower()
-        for wrong in ("resume", "end your turn", "you will be started", "end now"):
-            assert wrong not in words, f"{path.name}: {wrong}"
+        strings = [n.value for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Constant)]
+        words = [s.lower() for s in strings if isinstance(s, str)]
+        wrong = ("resume", "end your turn", "you will be started", "end now")
+        assert words and [w for w in words if any(bad in w for bad in wrong)] == [], path.name
 
 
 # -- the settings --------------------------------------------------------------------------------------------------------

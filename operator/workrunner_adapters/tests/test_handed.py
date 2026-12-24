@@ -103,12 +103,20 @@ def test_no_module_reads_the_library_or_the_voice_but_handed() -> None:
     assert found == []
 
 
+def _called(tree: ast.AST) -> set[str]:
+    return {ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+
+
 def test_the_eight_components_library_is_read_in_one_place_which_lays_the_voice_out_too() -> None:
     """FALSIFIER: call ``ops.library`` from another file of theirs, or drop ``_voice`` from plumbing/library.py's
-    ``lay``. Their own seat read is reads.py's, so what the scan above guards is held here instead."""
-    theirs = {p: p.read_text(encoding="utf-8") for p in _code() if OPERATOR / "eight" in p.parents}
-    assert [p for p, text in theirs.items() if "ops.library(" in text] == [PLUMBING / "library.py"]
-    assert "= _voice(" in theirs[PLUMBING / "library.py"]
+    ``_lay``. Their own seat read is reads.py's, so what the scan above guards is held here instead."""
+    theirs = [p for p in _code() if OPERATOR / "eight" in p.parents]
+    assert [p for p in theirs if "ops.library" in _called(ast.parse(p.read_text(encoding="utf-8")))] == [
+        PLUMBING / "library.py"
+    ]
+    tree = ast.parse((PLUMBING / "library.py").read_text(encoding="utf-8"))
+    calls = {n.name: _called(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert {"ops.library", "_lay"} <= calls["lay"] and "_voice" in calls["_lay"]
 
 
 @pytest.mark.parametrize(

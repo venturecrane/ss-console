@@ -15,11 +15,11 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import result_bar, row_tools, seat_calls
+from workrunner_adapters import prepare_reads, result_bar, row_tools, seat_calls
 from workrunner_adapters.tests import test_result_bar as bar
 
-from eight import agents, coordinator, finish, standalone
-from eight.plumbing import CASE_FILES, LISTING, files, ready_made, take, thread
+from eight import agents, coordinator, finish, standalone, tool
+from eight.plumbing import CASE_FILES, LISTING, cost, files, ready_made, take, thread
 from eight.plumbing import seat as plumbing_seat
 from eight.record import Place, Record
 from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat, sha
@@ -168,6 +168,29 @@ def test_an_email_after_the_lead_read_sends_it_back_to_the_lead_before_the_one_r
     assert [r["message"] for r in stand.seat.replies] == ["Four, and five."]
 
 
+# -- the money ---------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("unread", [False, True])
+def test_a_request_may_cost_what_its_conversation_has_left_as_on_the_route_before(stand: Stand, unread: bool) -> None:
+    """An earlier request of the conversation spent 120 of its 200."""
+    earlier = stand.home / "workrunner" / f"{ROW[:-1]}2"
+    lead = prepare_reads._lead(stand.row_home)
+    (earlier / cost.RUNS).mkdir(parents=True)
+    (earlier / cost.RUNS / "recipe-1.json").write_text('{"total_cost_usd": 120}')
+    lead.mkdir(parents=True)
+    (lead / "cap").write_text("200")
+    (lead / "homes").write_text(str(earlier))
+    if unread:
+        (lead / "spend-unread").touch()
+    (stand.row_home / cost.LIMIT).write_text("200.00\n")
+    had = prepare_reads.conversation_left(stand.row_home)  # what the route before it halves
+    got = standalone.Route(stand.rec, (stand.seat, finish.Route.open_seat(stand.rec))).reserve(agents.LEAST_USD)
+    assert had == (0 if unread else 80) and float((stand.row_home / cost.LIMIT).read_text()) == had
+    assert got is None if unread else got is not None and got[1] == 40
+    assert cost.left(stand.row_home) == had / 2  # what a ready-made run may then take its share of
+
+
 # -- a ready-made run's work -------------------------------------------------------------------------------------------
 
 #: The run's stand-in: told it was given its money, as today's own program asks it, it leaves what a finished one does.
@@ -197,12 +220,34 @@ def test_a_ready_made_runs_measured_work_passes_the_bar_at_the_save_and_work_wit
     monkeypatch.setattr(subprocess, "run", SUBPROCESS_RUN)
 
     assert not bar.save(home, row, result).ok  # FALSIFIER: the same work with no run behind it is not saved
-    assert ready_made.ready(home, ["recipe", "start"], settings, said.append), said
+    assert ready_made.ready(home, ["recipe", "start"], settings, said.append, prepare_reads.side_ceiling), said
     stop = time.monotonic() + 60
     while ready_made.running(home) and time.monotonic() < stop:
         time.sleep(0.05)
-    assert ready_made.ready(home, ["recipe", "status"], settings, said.append), said
+    assert ready_made.ready(home, ["recipe", "status"], settings, said.append, prepare_reads.side_ceiling), said
     assert bar.save(home, row, result).ok and bar.bar_findings(home) == []
+
+
+@pytest.mark.parametrize("lead_had, gets", [(None, 50), (30, 15)])
+def test_a_ready_made_run_is_given_no_more_than_the_route_before_gave_a_run_beside_its_lead(
+    stand: Stand, lead_had: int | None, gets: int
+) -> None:
+    """A new request of 200, half of it the work's own, in a conversation whose lead was last given ``lead_had``."""
+    home, lead = stand.row_home, prepare_reads._lead(stand.row_home)
+    (lead / "runs").mkdir(parents=True)
+    (lead / "cap").write_text("200")
+    (lead / "homes").write_text(str(home))
+    if lead_had is not None:
+        (lead / "runs" / "1.given").write_text(str(lead_had))
+        (lead / "runs" / "1.since").write_text("2026-01-02T03:04:05Z")
+    (home / cost.LIMIT).write_text("200.00\n")
+    assert cost.reserve(home, "eight", 0.5) is not None
+    today = prepare_reads.side_ceiling(home)
+    entry = {"name": "recipe", "describe": "An invented run.", "share_of_limit": 0.5, "work_waits": True}
+    settings = {**stand.settings, "repo": str(REPO), "ready_made": [{**entry, "start": ["/usr/bin/true"]}]}
+    said = list[str]()
+    assert tool.run("ready", stand.seat, home, ["recipe", "start"], said.append, settings=settings), said
+    assert float((home / cost.RUNS / "recipe-1.given").read_text()) == gets <= today
 
 
 # -- a new version of the client's file --------------------------------------------------------------------------------
@@ -275,6 +320,28 @@ def test_a_worker_sent_back_to_a_changed_file_saves_once_on_the_clients_own_newe
     assert stand.go() == "filed"
     assert held["data"] == b"their newer words and ours" and held["version"] == 2
     assert len(stand.seat.replies) == len(stand.seat.deliveries) == 1
+
+
+def test_a_copy_with_no_record_of_its_first_fetch_is_never_a_base(revised: tuple[Stand, str]) -> None:
+    """FALSIFIER: write the empty base and it is saved, on a copy nobody can say the work was made from."""
+    stand, fid = revised
+    held, draft = stand.seat.matters[MATTER]["files"][fid], stand.rec.work / "Draft.txt"
+    refused: list[str] = []
+
+    def works() -> None:
+        stand.fetch(fid)
+        files._first(stand.row_home, fid).unlink()
+        draft.write_text("ours")
+        stand.back("revision", "Draft.txt is changed.", {"path": str(draft), "file_id": fid})
+
+    def works_again() -> None:
+        refused.extend(f["code"] for f in json.loads((stand.row_home / "check.json").read_text())["findings"])
+        stand.back("revision", "Draft.txt is changed.", {"path": str(draft), "file_id": fid})
+
+    stand.does |= {"worker": works, "fix refused": works_again}
+    assert stand.go().startswith("person:")
+    assert refused == ["base_not_live"] and held["data"] == b"their words" and held["version"] == 1
+    assert not stand.seat.replies
 
 
 def test_a_version_named_by_the_file_it_revises_gets_its_base_from_code_too(revised: tuple[Stand, str]) -> None:
