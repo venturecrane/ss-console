@@ -15,13 +15,14 @@ python -m bench run --class control --cases-dir <folder>  # the cases that cost 
 python -m bench run --case <id> --cases-dir <folder>
 ```
 
-Each case prints one line, `CASE <id> <slot> <class> pass|fail|void|unfilled <reason>`, and the last line is
+Each case prints one line, `CASE <id> <slot> <class> pass|partial|fail|void|unfilled <reason>`, and the last line is
 `BENCH <passed>/<total>`. The command exits 0 only when every slot asked for passed. Nothing else is kept: each case
 runs in a folder that is deleted after.
 
 | Verdict    | What it means                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------- |
 | `pass`     | The control did exactly what the case expects                                                |
+| `partial`  | A past document passed every check that could be run, and some could not be. Not a pass      |
 | `fail`     | It did something else, or raised an error                                                    |
 | `void`     | Nothing was proven: the case was refused, asked for something it did not save, or cannot run |
 | `unfilled` | No case fills the slot. It counts as not passing                                             |
@@ -116,19 +117,38 @@ PY=runners/jobs/.venv/bin/python
 folders the row's lead asked for: a help in choosing the slot, never the choice. A row listed as `job` is the older job
 frame's and is refused (`a_job_row_is_not_a_document_request`).
 
-**What the older route's rows lack.** Delivery deletes a row's request and the rules it was served, and that route never
-recorded which paper a document began as. The `SAVED` line names what is missing in `gaps=`, and the case is
-`void case_lacks:<gaps>` until it is saved again with it. Remove the case's folder first.
+**What the older route's rows lack, and where it is read from.** Delivery deletes a row's request and thread, and that
+route never recorded which paper a document began as. `save` reads again what the workspace still keeps. `sources` in
+the case's `case.json` says where each came from, and `gaps=` on the `SAVED` line names what is still missing.
 
-| Gap                               | What fills it                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `request_text`                    | `--mail`: `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`              |
-| `profile_lines`                   | `--profile`: the lines as `inputs/profile.json` holds them. Give `[]` only when none were served    |
-| `starting_example`                | `--starting`: the paper on the row's own shelf. Not needed when the shelf holds one                 |
-| `matter_listing`, `folder_path`   | Nothing by hand: the row did not keep where the matter's files are, or the filing made a new folder |
-| `reply_names_a_file_filed_before` | Nothing by hand: the reply names a file that an earlier finish filed                                |
-| `revised_file`, `library_shelf`   | Nothing by hand: the replaced file was not kept, or several kinds were laid and none is the slot's  |
-| `revised_file_listing`            | Nothing by hand: the replaced file is not in the row's listing                                      |
+| Input             | Where it is read from                                                                                                                                                                                                         | When it is a gap                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Request text      | The session of the row's lead, which was shown `inputs/request/request.txt` and `thread.txt`: its id in `~/state/monitor/lead-<conversation>/sid`, its file under `~/.claude/projects/`. Taken only when both were read whole | `request_text`: neither the session nor `--mail` gives it                                   |
+| Profile lines     | The row's own `library/<kind>/rules.txt`, each kind's own rules. A row laid no rules has no lines, which is a fact                                                                                                            | `profile_lines`: a `rules.txt` that says the rules could not all be read                    |
+| Library shelf     | The slot's kind, or everything the row was laid when it has no papers of that name                                                                                                                                            | Never                                                                                       |
+| Starting example  | The one paper laid. None laid means it began from no example, which is a fact                                                                                                                                                 | `starting_example`: several were laid and nothing recorded which. `--starting` says it      |
+| Folder            | The matter's listing. A folder the filing made is on no listing, so it is known by its id alone                                                                                                                               | `folder_path`: the filing recorded no folder at all                                         |
+| Matter, revisions | The row's listing and the files its lead opened                                                                                                                                                                               | `matter_listing`, `revised_file`, `revised_file_listing`, `reply_names_a_file_filed_before` |
+
+What is handed in goes first: `--mail` is `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`,
+and `--profile` the lines as `inputs/profile.json` holds them. To save a row again with more, remove its case's folder
+first.
+
+**The request card is no source.** `~/inbox/closed-monitor-<time>-<row>.md` is written by `ops-workrunner-run`
+(`hand_work_task`) and holds the row's id, its matter and why it was handed over, and none of the client's words. It also
+goes before its row does: the sweep deletes an inbox note 30 days after it was written, and a row 30 days after it was
+delivered.
+
+**A gap stops only the checks that need it.** The others run. The case is then `partial`, which is not counted as a pass:
+
+```
+CASE <case id> <slot> control partial not_shown:<why>=<check>,<check>;<why>=<check>
+```
+
+`<why>` is a gap, `no_saved_read` (the check wanted something of the matter that the row did not keep) or
+`no_saved_answer` (no reader ever answered that check for this case: it needs a paid read). The Supervisor judges the
+whole of the work, so it is not asked of a case with any gap but `starting_example`. A `fail` with `not_shown` behind it
+is still a failure: the check that failed had all it reads.
 
 A workspace with no `control` settings of its own is refused with `no_settings`. Give `--settings <file>`, holding the
 `pack`, `checker`, `supervisor` and `limits` of a `control` object in `ops-machine/workspaces.json`.
@@ -137,14 +157,14 @@ A workspace with no `control` settings of its own is refused with `no_settings`.
 answers saved with it. A pass means the control would let that delivered result out, or, for a known-bad one, that a
 reader catches it. It says nothing of how well the control drafts that kind.
 
-| Reason                                     | What it means                                                               |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `no_saved_answer:<step>:<ask id>`          | The readers never answered this question for the case: it needs a paid read |
-| `no_saved_read:<call>`                     | The check wanted something of the matter that the row did not keep          |
-| `send_back:<property>:<reader>`            | The control would have sent a delivered result back                         |
-| `caught_by:<readers>;missed_by:<readers>`  | On a known-bad case: who found it wrong and who did not                     |
-| `missed_by:checklist,supervisor`           | A known-bad result passed both: a `fail`                                    |
-| `a_reader_never_finished`, `could_not_run` | Nothing was proven                                                          |
+| Reason                                     | What it means                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| `not_shown:<why>=<checks>`                 | What was not judged, and why. The rest of the line stands without it |
+| `send_back:<property>:<reader>`            | The control would have sent a delivered result back                  |
+| `caught_by:<readers>;missed_by:<readers>`  | On a known-bad case: who found it wrong and who did not              |
+| `missed_by:checklist,supervisor`           | A known-bad result passed both: a `fail`                             |
+| `missed_by:checklist;not_shown:...`        | A known-bad result passed what could be run: `void`, not a `fail`    |
+| `a_reader_never_finished`, `could_not_run` | Nothing was proven                                                   |
 
 **The paid read.** A case with no saved answers, which is every case of the older route, needs one. It is paid, so it is
 run only with the Captain's yes, and never on the client's key. Its answers are kept in the case, so later runs cost
@@ -157,9 +177,19 @@ $PY -m bench run --class read --paid --account <whose> --reasoner <module>:<name
 `--account` is the caller's word. The bench refuses the client's key by that name and in its own environment, but it
 cannot see which account a launcher it starts falls back to.
 
-**How long a case is kept.** The workspace removes a delivered row 30 days after its delivery (`bin/ops-sweep`). A case
-is outside that sweep: it says when its row was delivered (`delivered_at`) and saved (`saved_at`), and stays until
-somebody removes its folder.
+**How long a case is kept.** A case does not outlive its row. The daily sweep (`bin/ops-sweep`) removes a delivered row
+30 days after its delivery, and `prune` then removes the case, whose `case.json` names the row home it came from
+(`source_home`). It touches nothing else. `--dry` says what would go and removes nothing.
+
+```bash
+$PY -m bench prune --out ~/bench --rows ~/workrunner --rows ~/workrunner/control/homes --dry
+$PY -m bench prune --out ~/bench --rows ~/workrunner --rows ~/workrunner/control/homes
+```
+
+Each line is `PRUNED <case>` (`WOULD_PRUNE` with `--dry`) or `KEPT <case> <why>`. `KEPT` means it could not be told
+whether the row is gone, and the command then exits 1: the folder its rows lie in was not given
+(`its_rows_were_not_given`) or is not there now (`its_rows_are_not_there`), its `case.json` cannot be read
+(`unreadable`) or names no row (`names_no_source`), or its folder could not be deleted (`not_deleted`).
 
 ## When the control or the bench changes
 

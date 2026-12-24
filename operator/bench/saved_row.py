@@ -10,9 +10,9 @@ WHAT AN OLD ROW HOLDS ONCE DELIVERED. No ``result.json`` and no ``staged/``, so 
 is ``message`` of ``finish/record-sent.json``, whose ``files`` say which one replaced a file. One never delivered, saved
 only as a known-bad, still has its ``result.json``, and ``staged/`` when it got so far.
 
-Delivery removes the old route's request, thread and rules (seat_home ``keep_as_delivered``), so they have to be handed
-in again; what is still not there is a GAP, by its code, and is never filled with an empty one: a check that found no
-rule to break would pass.
+Delivery removes the old route's request, thread and rules (seat_home ``keep_as_delivered``). bench/saved_fill.py reads
+again what the workspace still keeps of them. What is still not there is a GAP, by its code, and is never filled with an
+empty one: a check that found no rule to break would pass. The checks a gap stops are not run (bench/unshown.py).
 
 Nothing here prints, and every refusal is a code. No link is followed.
 """
@@ -24,7 +24,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,6 +69,7 @@ class Row:
     starting: str = ""
     shelf_kinds: list[str] = field(default_factory=list)  # what its lead asked the Library for
     gaps: list[str] = field(default_factory=list)
+    sources: dict[str, Any] = field(default_factory=dict)  # by input, where the case has it from: codes only
 
 
 def read(path: Path, empty: Any = None) -> Any:
@@ -350,44 +351,53 @@ def _pages(pdf: Path) -> int:
 
 
 def _shelf(row: Row, kind: str | None) -> dict[str, Any]:
-    root, kinds = row.home / "library", row.shelf_kinds
-    own = kind if kind in kinds else kinds[0] if len(kinds) == 1 else ""
-    if kinds and not own:
-        row.gaps.append("library_shelf")
+    """The papers its lead was laid: the slot's own kind's, or, where the lead asked for others, all it was laid. Which
+    of several the document began as was recorded nowhere, and is not guessed."""
 
-    def there(sub: str) -> list[str]:
-        folder = root / own / sub
-        found = sorted(folder.glob("*.docx")) if own and folder.is_dir() else []
+    def there(sub: str, kinds: Sequence[str]) -> list[str]:
+        found = [p for k in kinds for p in sorted((row.home / "library" / k / sub).glob("*.docx"))]
         return [str(p.relative_to(row.home)) for p in found if not p.is_symlink()]
 
-    base, examples = there("base"), there("examples")
-    every = [*base, *examples]
-    began = _inside(row.home, row.starting) if row.starting else every[0] if len(every) == 1 else ""
-    if row.starting and began not in every:
+    def papers(kinds: Sequence[str]) -> list[str]:
+        return [p for sub in ("base", "examples", "others") for p in there(sub, kinds)]
+
+    began = _inside(row.home, row.starting) if row.starting else ""
+    if row.starting and began not in papers(row.shelf_kinds):
         raise NotSavable("starting_is_not_on_the_shelf")
+    own = Path(began).parts[1] if began else kind
+    kinds = [own] if own in row.shelf_kinds and papers([own]) else row.shelf_kinds
+    every, base, examples = papers(kinds), there("base", kinds), there("examples", kinds)
+    row.sources["starting_example"] = "by_hand" if began else {0: "none_laid", 1: "one_laid"}.get(len(every), "")
+    if len(every) == 1:
+        began = every[0]
     if every and not began and any(not f.get("revises") for f in row.result["files"]):
         row.gaps.append("starting_example")
+        row.sources["starting_example"] = "not_recorded"
     return {"examples": examples} | ({"base": base[0]} if base else {}) | ({"starting": began} if began else {})
 
 
 def _gaps(row: Row) -> None:
-    """What the checks need and the row home does not have. A folder named by an id alone cannot be shown to be there."""
+    """What the checks need and the row home does not have. A folder the filing made is on no listing: its id is the
+    fact there is, and saved_mail.matter lists it by that."""
     home, files = row.home, row.result.get("files") or []
     if any(not f.get("path") for f in files):
         raise NotSavable("result_file_missing")
     if row.filed_shas is not None and row.delivered_at:
         if sorted(row.filed_shas) != sorted(sha(home / f["path"]) for f in files):
             raise NotSavable("result_is_not_what_was_filed")
-    if not words(home / REQUEST).strip():
-        row.gaps.append("request_text")
-    if not isinstance(read(home / PROFILE), list):
-        row.gaps.append("profile_lines")
+    for name, there in (
+        ("request_text", bool(words(home / REQUEST).strip())),
+        ("profile_lines", isinstance(read(home / PROFILE), list)),
+    ):
+        row.sources[name] = "row" if there else "not_kept"
+        row.gaps += [] if there else [name]
     if not row.listing or any(f["folder"] is None for f in row.listing):
         row.gaps.append("matter_listing")
-    known = {f["folder_id"] for f in row.listing if f["folder"]}
     folders = [f.get("folder") or {} for f in files if not f.get("revises")]
-    if not all(isinstance(f, dict) and (f.get("path") or f.get("same_as") or f.get("id") in known) for f in folders):
+    if not all(isinstance(f, dict) and (f.get("path") or f.get("same_as") or f.get("id")) for f in folders):
         row.gaps.append("folder_path")
+    known = {f["folder_id"] for f in row.listing}
+    row.sources["folders_known_by_id_alone"] = sum(bool(f.get("id")) and f["id"] not in known for f in folders)
     listed = {f["id"] for f in row.listing}
     if any(f.get("revises") and f["revises"] not in listed for f in files):
         row.gaps.append("revised_file_listing")

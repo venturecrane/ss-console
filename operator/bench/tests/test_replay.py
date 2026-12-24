@@ -13,9 +13,11 @@ import pytest
 from bench import replay, run, save
 from bench.slots import load
 from bench.tests import rows
+from control import checklist as cl
 from control.ports import Ask, Limit
 from control.reasoners import REHEARSAL_ENV, InRehearsal, live
 from control.tests import test_flow_joined as joined
+from workrunner_adapters.firm_rules import for_lead
 
 GOOD, BAD = rows.slot("draft").slot, rows.slot("read").slot
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -58,16 +60,32 @@ def test_a_delivered_result_is_found_ready_again_at_no_cost(tmp_path: Path, out:
     assert total == 1 + sum(s.klass == "control" for s in load()) and lines.count(line) == 1
 
 
-def test_a_question_with_no_saved_answer_voids_the_case(tmp_path: Path, out: Path) -> None:
+def test_a_question_with_no_saved_answer_is_not_asked_and_the_rest_is_judged(tmp_path: Path, out: Path) -> None:
     folder = _save(rows.control_row(tmp_path), out)
     held = json.loads((folder / "answers.json").read_text())
     last = next(a for a in held["answers"] if a["step"] == replay.SUPERVISOR)
     held["answers"].remove(last)
     rows.lay(folder / "answers.json", held)
-    assert _run(out).reason == f"no_saved_answer:{last['step']}:{last['ask_id']}"
+    line = _run(out)
+    assert (line.verdict, line.reason) == ("partial", "not_shown:no_saved_answer=supervisor")
     rows.lay(folder / "answers.json", {})
     line = _run(out)
-    assert line.verdict == "void" and line.reason.startswith("no_saved_answer:")
+    gone = _gone(line)["no_saved_answer"]
+    assert (
+        line.verdict == "partial"
+        and "supervisor" in gone
+        and len(gone) > 2
+        and gone < READ_BY_A_READER | {"supervisor"}
+    )
+
+
+def _gone(line: run.Line) -> dict[str, set[str]]:
+    """Each check that was not run, by why, off the end of a line."""
+    said = line.reason.partition("not_shown:")[2]
+    return {why: set(some.split(",")) for why, _, some in (part.partition("=") for part in said.split(";")) if why}
+
+
+READ_BY_A_READER = {p.id for p in cl.load().properties if p.check == cl.REASONING}
 
 
 def test_a_good_result_the_control_would_send_back_fails_by_its_property(tmp_path: Path, out: Path) -> None:
@@ -118,17 +136,113 @@ def _old(tmp_path: Path, out: Path) -> Path:
 
 def test_a_paid_read_keeps_its_answers_and_the_next_run_costs_nothing(tmp_path: Path, out: Path) -> None:
     folder = _old(tmp_path, out)
-    assert _run(out).reason.startswith("no_saved_answer:")
+    assert set(_gone(_run(out))) == {"no_saved_answer"}
     line = _run(out, rows.PAID, "read")
     assert (line.klass, line.verdict, line.reason) == ("read", "pass", "")
     assert json.loads((folder / "case.json").read_text())["class"] == "control"
     assert _run(out).verdict == "pass"
 
 
-def test_a_row_with_a_gap_is_never_replayed(tmp_path: Path, out: Path) -> None:
-    _save(rows.old_row(tmp_path), out)
-    for how, klass in ((rows.HOW, "control"), (rows.PAID, "read")):
-        assert _run(out, how, klass).reason == "case_lacks:profile_lines,request_text"
+def _plain_old(tmp_path: Path, out: Path, change: Any = lambda _home: None, slot: str = GOOD, *more: str) -> Path:
+    """The old route's row as it stands on the workspace, with nothing handed in."""
+    home = rows.old_row(tmp_path)
+    change(home)
+    return _save(home, out, slot, *more)
+
+
+def test_with_no_request_text_what_does_not_need_it_is_judged(tmp_path: Path, out: Path) -> None:
+    folder = _plain_old(tmp_path, out)
+    assert json.loads((folder / "case.json").read_text())["gaps"] == ["request_text"]
+    line = _run(out)
+    gone = _gone(line)
+    assert line.verdict == "partial" and set(gone) == {"request_text", "no_saved_answer"}
+    assert "supervisor" in gone["request_text"] and joined.row("fa" + "cts").id in gone["request_text"]
+    assert gone["no_saved_answer"] < READ_BY_A_READER
+    assert _run(out, rows.PAID, "read").verdict == "partial"
+    assert set(_gone(_run(out))) == {"request_text"}  # what could be asked was, and is kept
+
+
+def _another(home: Path) -> None:
+    shelf = home / "library" / "letters" / "examples"
+    (shelf / "two.docx").write_bytes((shelf / "one.docx").read_bytes())
+
+
+def _half_a_rulebook(home: Path) -> None:
+    rows.lay(home / "library" / "letters" / "rules.txt", for_lead("letters", {"wording": b"{"}, None, None)[0])
+
+
+def _made_folder(home: Path) -> None:
+    filed = home / "finish" / "finish-filed.json"
+    said = json.loads(filed.read_text())
+    said["0"]["folder_id"] = "letters-made-by-the-filing"
+    rows.lay(filed, said)
+
+
+def _no_folder(home: Path) -> None:
+    filed = home / "finish" / "finish-filed.json"
+    said = json.loads(filed.read_text())
+    said["0"]["folder_id"] = ""
+    rows.lay(filed, said)
+
+
+def _short_list(home: Path) -> None:
+    (home / "case-files" / "listing.json").unlink()
+
+
+def _names_another(home: Path) -> None:
+    sent = home / "finish" / "record-sent.json"
+    said = json.loads(sent.read_text())
+    rows.lay(sent, said | {"files": [*said["files"], {"file_id": "x9", "name": "old.docx", "sha256": "0" * 64}]})
+
+
+@pytest.mark.parametrize(
+    ("change", "why", "supervised"),
+    [
+        (_another, "starting_example", True),
+        (_half_a_rulebook, "profile_lines", False),
+        (_no_folder, "folder_path", False),
+        (_short_list, "no_saved_read", False),
+        (_names_another, "reply_names_a_file_filed_before", False),
+    ],
+)
+def test_what_a_case_lacks_stops_only_the_checks_that_read_it(
+    tmp_path: Path, out: Path, change: Any, why: str, supervised: bool
+) -> None:
+    mail = rows.lay(tmp_path / "mail.json", rows.MAIL)
+    _plain_old(tmp_path, out, change, GOOD, "--mail", str(mail))
+    line = _run(out)
+    gone = _gone(line)
+    assert line.verdict == "partial" and gone[why], line
+    assert supervised == ("supervisor" in gone["no_saved_answer"])
+    if supervised:
+        assert len(gone[why]) == 1 and _run(out, rows.PAID, "read").reason == f"not_shown:{why}={min(gone[why])}"
+
+
+def test_a_folder_the_filing_made_is_a_fact_by_its_id(tmp_path: Path, out: Path) -> None:
+    mail = rows.lay(tmp_path / "mail.json", rows.MAIL)
+    folder = _plain_old(tmp_path, out, _made_folder, GOOD, "--mail", str(mail))
+    raw = json.loads((folder / "case.json").read_text())
+    assert (raw["gaps"], raw["sources"]["folders_known_by_id_alone"]) == ([], 1)
+    line = _run(out, rows.PAID, "read")
+    assert (line.verdict, line.reason) == ("pass", "")
+
+
+def test_a_known_bad_is_caught_by_what_could_be_run_and_never_cleared_by_it(tmp_path: Path, out: Path) -> None:
+    bad = ("--known-bad", "wrong_day")
+    _plain_old(tmp_path, out, lambda _home: None, BAD, *bad)
+    line = _run(out)
+    assert line.verdict == "void" and line.reason.startswith("missed_by:checklist;not_shown:")
+    again_ = tmp_path / "again"
+    _plain_old(
+        again_, again_ / "bench", lambda home: rows.lay(home / "finish" / "record-sent.json", _silent(home)), BAD, *bad
+    )
+    line = _run(again_ / "bench")
+    assert line.verdict == "pass" and line.reason.startswith("caught_by:checklist;not_shown:")
+
+
+def _silent(home: Path) -> dict[str, Any]:
+    """The reply that went out, saying nothing of what was filed."""
+    return json.loads((home / "finish" / "record-sent.json").read_text()) | {"message": "Done."}
 
 
 @pytest.mark.parametrize("less", [{"paid": False}, {"account": None}, {"account": "client-key"}, {"reasoner": None}])

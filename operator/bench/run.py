@@ -1,9 +1,11 @@
 """The bench's runner: ``python -m bench run [--class control] [--case <id>] [--cases-dir <path>]``, from operator/.
 
-One line per case, ``CASE <id> <slot> <class> pass|fail|void|unfilled <reason>``, then ``BENCH <n>/<total>``: the
+One line per case, ``CASE <id> <slot> <class> pass|partial|fail|void|unfilled <reason>``, then ``BENCH <n>/<total>``: the
 slots passed out of the slots asked for. Nothing else is stored: each case runs in a folder that is deleted after.
 
 - ``pass``: the judge found exactly what the case expects.
+- ``partial``: a document case found ready by every check that could be run, and some could not be, for what the case
+  lacks (bench/replay.py). It is not counted as passed.
 - ``fail``: the control ran and did something else, or raised.
 - ``void``: nothing was proven either way: the case was refused, asked for something it did not save, or has nothing
   to run it.

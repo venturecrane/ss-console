@@ -86,8 +86,9 @@ def test_an_old_row_is_put_in_the_controls_words(tmp_path: Path, out: Path) -> N
 
 def test_what_delivery_removed_is_a_gap_and_never_filled(tmp_path: Path, out: Path) -> None:
     assert _save(rows.old_row(tmp_path), out) == 0
-    assert _case(out)["gaps"] == ["profile_lines", "request_text"]
-    assert not (out / rows.ROW.lower() / "home" / "inputs" / "profile.json").exists()
+    raw = _case(out)
+    assert (raw["gaps"], raw["sources"]["request_text"]) == (["request_text"], "not_kept")
+    assert not (out / rows.ROW.lower() / "home" / "inputs" / "request").exists()
 
 
 def test_what_a_document_began_as_is_said_by_hand_when_the_shelf_does_not_settle_it(tmp_path: Path, out: Path) -> None:
@@ -219,14 +220,17 @@ def test_a_file_the_reply_names_and_this_finish_did_not_file_is_a_gap(tmp_path: 
     assert _case(out)["gaps"] == ["reply_names_a_file_filed_before"]
 
 
-def test_a_folder_the_matters_list_does_not_have_is_a_gap(tmp_path: Path, out: Path) -> None:
+def test_a_folder_the_matters_list_does_not_have_is_known_by_its_id(tmp_path: Path, out: Path) -> None:
     home = rows.old_row(tmp_path)
     filed = home / "finish" / "finish-filed.json"
     said = json.loads(filed.read_text())
     said["0"]["folder_id"] = "made-by-the-filing"
     rows.lay(filed, said)
     assert _save(home, out, *_handed(out, home)) == 0
-    assert _case(out)["gaps"] == ["folder_path"]
+    assert _case(out)["gaps"] == []
+    matter = json.loads((out / rows.ROW.lower() / "matter.json").read_text())["matters"][0]
+    made = "made-by-the-filing"
+    assert {"id": made, "name": made, "parent_id": ""} in matter["folders"]
 
 
 @pytest.mark.parametrize("more", [["--slot", "no-such"], ["--slot", CONTROL]])
