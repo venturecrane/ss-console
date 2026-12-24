@@ -41,7 +41,7 @@ from typing import Any
 
 from .. import arrivals
 from . import decide, joint, messages as msgs, notice as notice_mod, rows as rows_mod
-from . import scan as scan_mod, state as state_mod
+from . import scan as scan_mod, state as state_mod, told as told_mod
 from .place import FIRM_EMAIL, Outcome
 
 GAVE_UP = "the Operator could not read it after three tries"
@@ -65,7 +65,7 @@ class Context:
 
     def record(self, matter_id: str) -> dict[str, Any]:
         """The matter's record of the offers the firm was told of (``state.announced``)."""
-        return state_mod.announced(self.state, matter_id)
+        return told_mod.announced(self.state, matter_id)
 
 
 def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
@@ -83,14 +83,15 @@ def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
     return {"by": by, "kind": kind, "amount": amount[0][0] if amount else None, "amount_confirmed": False, "date": sent}
 
 
-def _offer(ev: dict[str, Any]) -> dict[str, Any]:
-    """The record's key of an other-side event as the firm's notice states it."""
-    return state_mod.offer_key("theirs", ev.get("kind"), ev.get("amount"), ev.get("date"))
+def _offer(ev: dict[str, Any], who: Any) -> dict[str, Any]:
+    """The record's key of an other-side event as the firm's notice states it, made to ``who``."""
+    return told_mod.offer_key("theirs", ev.get("kind"), ev.get("amount"), ev.get("date"), who)
 
 
-def _told_before(kept: dict[str, Any]) -> list[dict[str, Any]]:
+def _told_before(kept: dict[str, Any], who: Any, on: str) -> list[dict[str, Any]]:
     """The offers the per-document notice keys of ``retrying.json`` name (``_key``: file, message, kind,
-    cents), with no date: what the firm was told from documents still waiting for a retry, for the seed."""
+    cents): what the firm was told from documents still waiting for a retry, for the seed. They carry no date
+    or plaintiff: each is taken as kept ``on`` this run, made to ``who`` (the one tab, else none proven)."""
     out = []
     for keys in (kept.get("files") or {}).values():
         for k in keys or []:
@@ -98,7 +99,7 @@ def _told_before(kept: dict[str, Any]) -> list[dict[str, Any]]:
             if len(parts) != 4 or not parts[3].isdigit():
                 continue
             kind = "acceptance" if parts[2] == decide.ACCEPTANCE else parts[2]
-            out.append(state_mod.offer_key("theirs", kind, int(parts[3]) / 100, None))
+            out.append(told_mod.offer_key("theirs", kind, int(parts[3]) / 100, None, who, on))
     return out
 
 
@@ -148,8 +149,26 @@ class _Matter:
     def known(self, offer: dict[str, Any]) -> bool:
         """The firm was told of this offer, or it is on the matter's Negotiation Details, or this run already
         plans it."""
-        seen = [*(self.rec.get("offers") or []), *self.on_tab, *self.planned, *self.seed]
-        return any(state_mod.same_offer(offer, k) for k in seen)
+        seen = [*(self.rec.get("offers") or []), *self.planned, *self.seed]
+        if any(told_mod.same_offer(offer, k) for k in seen):
+            return True
+        return any(told_mod.same_offer(offer, k) for k in self.on_tab)
+
+    def who(self, o: Outcome, where: dict[int, tuple[dict[str, Any], bool]]) -> Any:
+        """The plaintiff an outcome's offer was made to: the one tab, else the tab it was placed on (``"all"``
+        when joint), else None (no one tab proven)."""
+        if not self.multi:
+            return 0
+        got = where.get(id(o))
+        if got is None:
+            return None
+        tab, is_joint = got
+        return told_mod.JOINT if is_joint else int(tab.get("plaintiff_index") or 0)
+
+    def saved(self, fid: str) -> str:
+        """The day the document was saved: an undated reading's date (``told`` ``at``)."""
+        f = next((f for f in self.m.files if str(f.get("id")) == fid), None)
+        return scan_mod.doc_of(f)["saved"] if f is not None else ""
 
     def before(self, fid: str) -> list[str]:
         return list(((self.ctx.notified.get(self.m.id) or {}).get("files") or {}).get(fid) or [])
@@ -161,6 +180,7 @@ class _Matter:
         if key in self.before(fid) or key in self.sent.get(fid, []):
             return
         if offer is not None:
+            offer = {**offer, "at": offer.get("at") or rows_mod.real_date(self.saved(fid)[:10])}
             if self.known(offer):
                 return
             if fid in self.m.quiet:
@@ -173,7 +193,7 @@ class _Matter:
             self.planned.append(offer)
         self.notices.append({**spec, "key": key, "matter": self.matter, "offer": offer})
 
-    def surface(self, o: Outcome, rd: dict[str, Any], doc: decide.Doc, meta: dict[str, Any]) -> None:
+    def surface(self, o: Outcome, rd: dict[str, Any], doc: decide.Doc, meta: dict[str, Any], who: Any) -> None:
         """A final surfacing: the firm's "not entered" notice (an other-side event two reads call real),
         and the hold kept for SMD (and for the hourly triage)."""
         ev = _event(o, rd, doc)
@@ -183,7 +203,7 @@ class _Matter:
             rec = {"event": ev, "status": "not_entered", "reason": o.reason}
             text = notice_mod.acceptance(self.matter, meta, ev, rec) if ev["kind"] == decide.ACCEPTANCE else None
             text = text or notice_mod.compose(self.matter, meta, rec)
-            self.notify(o.file_id, _key(o), {"type": "fixed", "status": "not_entered", "text": text}, _offer(ev))
+            self.notify(o.file_id, _key(o), {"type": "fixed", "status": "not_entered", "text": text}, _offer(ev, who))
         self.held.append(
             {
                 "matter_id": self.m.id,
@@ -207,6 +227,7 @@ class _Matter:
         """A row code entered on ``tab``: its group's entry (one group per file and tab, so each tab keeps
         its own row numbers), and its notice when it is the other side's."""
         pidx = int(tab.get("plaintiff_index") or 0)
+        who = (told_mod.JOINT if is_joint else pidx) if self.multi else 0
         key = f"{self.m.id}:{o.file_id}:{pidx}"
         group = next((g for g in self.groups if g["key"] == key), None)
         if group is None:
@@ -226,7 +247,7 @@ class _Matter:
         if o.kind == decide.ACCEPTANCE:
             party = {"by": o.party, "kind": o.kind, "answers_date": o.answers_date}
             amount = o.cents / 100 if o.cents is not None else None
-            offer = state_mod.offer_key("theirs", decide.ACCEPTANCE, amount, o.date)
+            offer = told_mod.offer_key("theirs", decide.ACCEPTANCE, amount, o.date, who)
             self.notify(o.file_id, _key(o), {**base, "type": "acceptance", "event": party}, offer)
         elif o.side == "theirs" and o.kind in rows_mod.NOTICE_KINDS:
             ev = {
@@ -236,7 +257,7 @@ class _Matter:
                 "amount_confirmed": True,
                 "date": o.date,
             }
-            self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev}, _offer(ev))
+            self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev}, _offer(ev, who))
 
 
 def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:
@@ -328,9 +349,14 @@ def matter_plan(
     other: decide.Other,
 ) -> dict[str, Any]:
     """One matter's writes, notices, state and cursor (JSON)."""
-    pm = _Matter(ctx, m, len(tabs) > 1, on_tab=state_mod.tab_offers(tabs), rec=ctx.record(m.id))
+    try:
+        rec = ctx.record(m.id)
+    except told_mod.Unreadable as exc:
+        return _waits(ctx, m, str(exc))
+    multi = len(tabs) > 1
+    pm = _Matter(ctx, m, multi, on_tab=told_mod.tab_offers(tabs, ctx.today), rec=rec)
     if pm.seeding:
-        pm.seed += pm.on_tab + _told_before(ctx.notified.get(m.id) or {})
+        pm.seed += pm.on_tab + _told_before(ctx.notified.get(m.id) or {}, None if multi else 0, ctx.today)
     pm.counts["matters_seeded"] += int(m.seed)
     by_fid = {d["file_id"]: d for d in rm["docs"]}
     outcomes, where = _decided(ctx, tabs, by_fid, docs, other)
@@ -349,8 +375,30 @@ def matter_plan(
                 tab, is_joint = where[id(o)]
                 pm.enter(o, meta, tab, is_joint)
         for o in _retry(pm, fid, outs):
-            pm.surface(o, by_fid[fid], docs[fid], meta)
+            pm.surface(o, by_fid[fid], docs[fid], meta, pm.who(o, where))
     return {**_finish(pm, rm), "outcomes": [o.to_json() for o in outcomes]}
+
+
+#: Why a matter waits: its record of what the firm was told cannot be read. Nothing is entered, sent or moved
+#: on it, the file is never written over, and SMD is paged every run until it is mended.
+RECORD_UNREADABLE = "the record of what the firm was told on this matter could not be read"
+
+
+def _waits(ctx: Context, m: scan_mod.Matter, why: str) -> dict[str, Any]:
+    """A matter whose record cannot be read (``told.Unreadable``): its state left as it stands (the cursor at its
+    prior stamps, so every new file is planned again), no notice, no record write, and a hold that pages SMD."""
+    matter = {"id": m.id, "number": str(m.row.get("number") or ""), "title": str(m.row.get("title") or "")}
+    base = m.prior if m.prior is not None else {}
+    held = {"matter_id": m.id, "matter_number": matter["number"], "file_id": "", "file": "", "by": "",
+            "kind": "record", "amount": None, "date": None, "reason": f"{RECORD_UNREADABLE} ({why})",
+            "channel": "triage", "held_by": "code", "retry": False}  # fmt: skip
+    return {
+        "matter": matter, "groups": [], "notices": [], "held": [held], "attempts": {},
+        "cursor": [{"id": fid, "modified": stamp} for fid, stamp in sorted(base.items())],
+        "quiet": sorted(m.quiet) or None, "retrying": ctx.notified.get(m.id) or None, "not_read": [],
+        "announce": None, "write_attempts": {}, "counts": {"offers_held_final": 1, "matters_waiting": 1},
+        "outcomes": [],
+    }  # fmt: skip
 
 
 def _finish(pm: _Matter, rm: dict[str, Any]) -> dict[str, Any]:
@@ -394,4 +442,4 @@ def _finish(pm: _Matter, rm: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-__all__ = ["GAVE_UP", "NO_TAB", "UNNAMED_PLAINTIFF", "Context", "matter_plan"]
+__all__ = ["GAVE_UP", "NO_TAB", "RECORD_UNREADABLE", "UNNAMED_PLAINTIFF", "Context", "matter_plan"]

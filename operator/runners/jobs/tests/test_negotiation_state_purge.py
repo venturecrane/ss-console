@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 
 from jobs import arrivals
-from jobs.negotiation import state as state_mod
+from jobs.negotiation import state as state_mod, told as told_mod
 
 M1 = "11111111-1111-4111-8111-111111111111"
 M2 = "22222222-2222-4222-8222-222222222222"
@@ -21,9 +21,9 @@ def _seed(st):
     (st / state_mod.LEGACY[0]).write_text(
         json.dumps({M1: {"f2": [{"kind": "offer"}]}, M2: {"f9": [{"kind": "offer"}]}})
     )
-    offer = state_mod.offer_key("theirs", "offer", 15000, "2026-10-05")
-    state_mod.record_announced(st, M1, [offer], ["a" * 64], "J1")
-    state_mod.record_announced(st, M2, [offer], ["b" * 64], "J2")
+    offer = told_mod.offer_key("theirs", "offer", 15000, "2026-10-05")
+    told_mod.record(st, M1, [offer], ["a" * 64], "J1")
+    told_mod.record(st, M2, [offer], ["b" * 64], "J2")
     (st / state_mod.ATTEMPTS).write_text(
         json.dumps({"f2": 1, f"{state_mod.HELD_KEY}f1": 1, f"{state_mod.WRITE_KEY}f2": 1, "f9": 2})
     )
@@ -43,7 +43,8 @@ def test_one_matter_is_purged_and_probed_and_another_kept(tmp_path):
     assert state_mod.main(["probe", "--matter", M1, "--state-dir", str(st)]) == 0
     assert arrivals.cursor("negotiation", M2, data=st) == {"f9": "1"}
     assert M1 not in (st / state_mod.LEGACY[0]).read_text() and M2 in (st / state_mod.LEGACY[0]).read_text()
-    assert M1 not in (st / state_mod.ANNOUNCED).read_text() and M2 in (st / state_mod.ANNOUNCED).read_text()
+    assert not state_mod.record_path(st, M1).exists() and state_mod.record_path(st, M2).exists()
+    assert not list((st / state_mod.ANNOUNCED).glob(f".{state_mod.record_path(st, M1).name}*"))
     assert json.loads((st / state_mod.ATTEMPTS).read_text()) == {"f9": 2}
     assert json.loads((st / state_mod.HELD).read_text()) == [{"matter_id": M2, "file_id": "f9"}]
 

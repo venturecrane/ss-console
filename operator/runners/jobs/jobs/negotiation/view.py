@@ -29,7 +29,7 @@ from typing import Any
 from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
-from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod
+from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod, told as told_mod
 from .job import NegotiationJobError, _seed
 
 
@@ -167,13 +167,18 @@ def job_view(
 
 def unchanged(v: View, state: Path) -> View:
     """A planned document whose bytes the matter's record says were already decided to the end
-    (``announced.json`` ``read``) is not planned: no model reads it again, and the cursor moves past it
+    (``told`` ``read``) is not planned: no model reads it again, and the cursor moves past it
     (``scan.Matter.unchanged``). A re-saved file whose bytes did not change, or a second copy of the same
     bytes, costs nothing and can email nothing (2026-12-23)."""
     keep = []
     for mid, fid in v.planned:
+        try:
+            done = told_mod.announced(state, mid)["read"]
+        except told_mod.Unreadable:
+            v.docs.pop(fid, None)  # the matter waits for SMD (``enter_outcomes._waits``): no model reads it now
+            continue
         sha = v.docs.get(fid, {}).get("sha256")
-        if sha and sha in state_mod.announced(state, mid)["read"]:
+        if sha and sha in done:
             v.matters[mid].unchanged.add(fid)
             v.docs.pop(fid, None)
             continue
