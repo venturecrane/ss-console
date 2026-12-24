@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -31,7 +32,7 @@ from typing import Any
 import pytest
 
 import shared
-from shared import kinds_list, rule_reach, wording_letter, wording_rules, wording_rules_store
+from shared import kinds_list, lane_proofs, rule_reach, wording_letter, wording_rules, wording_rules_store
 
 #: The store's kinds before this change, in its order (origin/main).
 OLD_TEN = (
@@ -61,7 +62,18 @@ def spec_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(seat))
     d = tmp_path / "specs"
     monkeypatch.setenv("SMD_SPEC_DIR", str(d))
+    monkeypatch.setenv(lane_proofs.DIR_ENV, str(tmp_path / "no-proofs"))  # this seat hands nothing over
     return d
+
+
+def _hands(spec_dir: Path) -> None:
+    """This seat hands a firm person's requests to its workspace (``lane-proofs.yaml`` ``handover_reasons``)."""
+    proofs = spec_dir.parent / "proofs"
+    proofs.mkdir(exist_ok=True)
+    (proofs / lane_proofs.AUTHORED_NAME).write_text(
+        "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - request\n", "utf-8"
+    )
+    os.environ[lane_proofs.DIR_ENV] = str(proofs)
 
 
 def _store(spec_dir: Path, rules: list[dict[str, Any]]) -> None:
@@ -176,6 +188,8 @@ def test_a_complaint_rule_is_accepted_read_and_selected_for_complaints_only(spec
     for kind in wording_rules_store.KINDS:
         got = wording_rules_store.applicable(store.rules, kind, ATTORNEY)
         assert (rule in got) is (kind == "complaint"), kind
+    assert _letter("c1") is None  # a seat that hands nothing to its workspace makes no complaint
+    _hands(spec_dir)
     assert _letter("c1") == (
         "Your rule is in effect",
         "admin@firm.example applied the rule you asked for:\n\nREADBACK\n\n"
@@ -245,6 +259,7 @@ def test_a_kind_only_the_fixture_lists_flows_end_to_end(spec_dir, listed):
     assert rule_reach.reach_sentence([FIXTURE_KIND], None) == (
         "(This rule covers site survey reports, for any attorney, for any reader, and nothing else.)"
     )
+    _hands(spec_dir)
     assert _letter("f1") == (
         "Your rule is in effect",
         "admin@firm.example applied the rule you asked for:\n\nREADBACK\n\n"

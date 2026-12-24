@@ -72,7 +72,7 @@ SAID: dict[str, tuple[str, str]] = {
     "settlement_statement": ("settlement statement", "settlement statements"),
     "separate_statement": ("separate statement", "separate statements"),
     "motion_package": ("motion package", "motion packages"),
-    "minors_compromise": ("minor's compromise", "minor's compromises"),
+    "minors_compromise": ("minor's compromise", "minors' compromises"),
     "trial_binder": ("trial binder", "trial binders"),
     "production_list": ("production list", "production lists"),
     "medical_chronology": ("medical chronology", "medical chronologies"),
@@ -81,6 +81,17 @@ SAID: dict[str, tuple[str, str]] = {
     "complaint": ("complaint", "complaints"),
     "cross_complaint": ("cross-complaint", "cross-complaints"),
     "answer": ("answer", "answers"),
+}
+
+#: Other words a firm's message names a kind in, beside how it is said (the
+#: registry's ``also_said``): only kinds that have any.
+ALSO_SAID: dict[str, tuple[str, ...]] = {
+    "discovery_set": ("discovery set", "discovery sets", "discovery request", "discovery requests", "interrogatories", "set of discovery", "sets of discovery", "request for production", "requests for production", "request for admission", "requests for admission", "request for admissions", "requests for admissions"),
+    "discovery_response": ("answer to interrogatories", "answers to interrogatories"),
+    "demand_letter": ("demands",),
+    "mediation_brief": ("brief", "briefs", "persuasive brief", "persuasive briefs"),
+    "memo": ("memoranda", "memorandum", "memorandums"),
+    "depo_outline": ("depo outline", "depo outlines"),
 }
 
 #: The paths that make each kind today (the registry's ``produced_by``).
@@ -140,6 +151,7 @@ def said(kind: object) -> tuple[str, str]:
 
 
 __all__ = [
+    "ALSO_SAID",
     "KEYS",
     "PRODUCED_BY",
     "RULES_ORDER",

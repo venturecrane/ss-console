@@ -11,14 +11,20 @@ names the kinds of document it covers, and optionally the attorney whose
 documents it covers. The model proposes both; they stand only when:
 
 * every proposed kind is NAMED in the requester's own message
-  (:func:`kinds_named`, matched against a fixed list of kind names), or the
-  message says the rule is for all of the firm's documents; and
+  (:func:`kinds_named`: each kind's said words from the one list of kinds,
+  singular and plural, and its ``also_said``, whole phrases, longest first), or
+  the message says the rule is for all of the firm's documents; and
 * a proposed attorney is the requester, or is named in the requester's own
   message.
 
 The kinds of a request are the kinds the requester's own words name. Code has no
-other record of what a chat turn's request was about, so a rule stated without
-naming a kind is not placed: the model is told to ask which documents it is for.
+other record of what a chat turn's request was about, so a rule whose words name
+no kind is recorded as stated with its reach UNRESOLVED
+(:data:`shared.wording_rules.UNRESOLVED_KIND`, 2026-12-23): it applies to no
+document, the install letter says it is recorded and not yet in effect, and SMD
+is paged to place it (``rule_dispatch._page_unread_rule``). Nobody asks the
+person which documents it is for: until then the model was told to ask, and an
+attorney who had said what he wanted was asked a question about it.
 
 THE SWITCH. With the seat's ``logic_in_code.wording_rules`` on, a proposal that
 reaches further is refused with the reach the words allow, so the model proposes
@@ -35,7 +41,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from shared import layout_rules, wording_rules_store
+from shared import kinds_list, layout_rules, wording_rules, wording_rules_store
 
 logger = logging.getLogger(__name__)
 
@@ -64,27 +70,43 @@ _RESPONSE_WORDS = (
     r"(?:requests?|interrogatory|interrogatories|rogs?|rfps?|rfas?) (?:asks?|seeks?|calls?|demands?)\b"
 )
 
-#: Each kind's names, matched against the requester's words lowered with quotes
-#: and apostrophes dropped (:func:`shared.layout_rules.normalize`).
-_KIND_NAMES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("mediation_brief", re.compile(r"\b(?:mediation |persuasive )?briefs?\b")),
-    # 2026-11-21 (the A&P seat): "responses to the requests for production" and
-    # "RFP responses" named only discovery_set, the reach was cut to nothing, and
-    # the confirmed rule went where no drafting lane reads it.
-    ("discovery_response", re.compile(_RESPONSE_WORDS)),
-    (
-        "discovery_set",
-        re.compile(
-            r"\bdiscovery (?:sets?|requests?)\b|\binterrogatories\b|\bsets? of discovery\b"
-            r"|\brequests? for (?:production|admissions?)\b"
-        ),
-    ),
-    ("memo", re.compile(r"\bmemos?\b|\bmemoranda\b|\bmemorandums?\b")),
-    ("depo_outline", re.compile(r"\bdepo(?:sition)? outlines?\b")),
-    ("demand_letter", re.compile(r"\bdemand letters?\b|\bdemands\b")),
-    ("letter", re.compile(r"(?<!demand )\bletters?\b")),
-    ("settlement_statement", re.compile(r"\bsettlement statements?\b")),
-)
+#: A discovery RESPONSE named in the work's own words ("Response #3", "any
+#: request asks for", "responses to the requests for production"): a pattern, not
+#: a phrase, so it is not in the list's words. Searched beside the phrases, never
+#: consuming them, as before. (2026-11-21: "responses to the requests for
+#: production" and "RFP responses" named only a discovery set, so a confirmed rule
+#: went where no drafting lane reads it.)
+_RESPONSE_KIND = "discovery_response"
+_RESPONSE_RE = re.compile(_RESPONSE_WORDS)
+
+
+def _phrases() -> tuple[tuple[re.Pattern[str], frozenset[str]], ...]:
+    """Each phrase a kind is said in (the list's ``said``, singular and plural, and its ``also_said``),
+    normalized as the requester's words are, longest first, with the kinds it names."""
+    by_phrase: dict[str, set[str]] = {}
+    for kind in wording_rules_store.KINDS:
+        for words in (*wording_rules_store.KIND_WORDS[kind], *kinds_list.ALSO_SAID.get(kind, ())):
+            by_phrase.setdefault(layout_rules.normalize(words), set()).add(kind)
+    ordered = sorted(by_phrase, key=lambda p: (-len(p), p))
+    return tuple(
+        (re.compile(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])"), frozenset(by_phrase[p]))
+        for p in ordered
+    )
+
+
+_PHRASES = _phrases()
+
+
+def _phrase_kinds(words: str) -> set[str]:
+    """The kinds the words name by phrase. A longer phrase is matched first and its words are then taken, so
+    "demand letters" names a demand letter and not a letter too."""
+    named: set[str] = set()
+    for pattern, kinds in _PHRASES:
+        words, hits = pattern.subn(lambda m: "\x00" * len(m.group()), words)
+        if hits:
+            named |= kinds
+    return named
+
 
 #: Each reader's names, matched the same way. A reader is recorded only when the
 #: requester's words name one; absent, a rule covers every reader.
@@ -120,7 +142,9 @@ def kinds_named(text: Any) -> tuple[str, ...]:
     words = layout_rules.normalize(str(text or ""))
     if _ALL_KINDS.search(words):
         return wording_rules_store.KINDS
-    named = {kind for kind, pattern in _KIND_NAMES if pattern.search(words)}
+    named = _phrase_kinds(words)
+    if _RESPONSE_RE.search(words):
+        named.add(_RESPONSE_KIND)
     return tuple(k for k in wording_rules_store.KINDS if k in named)
 
 
@@ -154,25 +178,23 @@ def _proposed(subject: dict[str, Any]) -> tuple[list[str], str | None, str | Non
 
 
 def _kinds_refusal(kinds: list[str], allowed: tuple[str, ...]) -> str:
+    """Why the proposed kinds cannot stand, else ``""``. Words that name no kind are not refused: the rule is
+    recorded with its reach unresolved (:func:`check`), and nothing here tells the model to ask."""
+    if not allowed:
+        return ""
     said = wording_rules_store.kinds_said(allowed)
     if not kinds:
-        if allowed:
-            why = f"Their own message names {said}: set subject.doc_kinds to {list(allowed)}."
-        else:
-            why = (
-                "Their own message names no kind of document, so ask them which documents "
-                "the rule is for before proposing it."
-            )
-        return f"Refused: a rule about the firm's documents names the kinds it covers. {why}"
+        return (
+            "Refused: a rule about the firm's documents names the kinds it covers. "
+            f"Their own message names {said}: set subject.doc_kinds to {list(allowed)}."
+        )
     unknown = [k for k in kinds if k not in wording_rules_store.KINDS]
     if unknown:
         return f"Refused: {unknown} is not a kind of document. Kinds: {list(wording_rules_store.KINDS)}."
     if [k for k in kinds if k not in allowed]:
-        named = f"names only {said}" if allowed else "names no kind of document"
         return (
-            f"Refused: their own message {named}, so the rule covers only that. Propose it for "
-            f"{list(allowed) or 'the kinds they name once you have asked'}; it reaches further only "
-            "if they say so in their own words."
+            f"Refused: their own message names only {said}, so the rule covers only that. Propose it for "
+            f"{list(allowed)}; it reaches further only if they say so in their own words."
         )
     return ""
 
@@ -180,9 +202,14 @@ def _kinds_refusal(kinds: list[str], allowed: tuple[str, ...]) -> str:
 def check(subject: dict[str, Any], own_text: str, requester_name: str | None) -> Reach:
     """Does the proposed reach stand on the requester's own words?"""
     kinds, attorney, reader = _proposed(subject)
-    refusal = _kinds_refusal(kinds, kinds_named(own_text))
+    allowed = kinds_named(own_text)
+    refusal = _kinds_refusal(kinds, allowed)
     if refusal:
         return Reach((), None, refusal)
+    if not allowed:
+        kinds = [
+            wording_rules.UNRESOLVED_KIND
+        ]  # recorded as stated, applied to no document, paged to SMD
     if attorney and not _said_by(attorney, own_text, requester_name):
         return Reach(
             (),
@@ -226,7 +253,7 @@ def narrowed(subject: dict[str, Any], own_text: str, requester_name: str | None)
 
 def reach_sentence(kinds: Any, attorney: Any, reader: Any = None) -> str:
     """The read-back's statement of reach, rendered by code: exactly what is recorded."""
-    kinds = wording_rules_store.in_order(kinds)
+    kinds = [k for k in wording_rules_store.in_order(kinds) if k != wording_rules.UNRESOLVED_KIND]
     if not kinds:
         return ""
     whose = f"in {attorney}'s name" if attorney else "for any attorney"
@@ -290,6 +317,8 @@ def subject_for_broker(
         return base
     if on:
         kinds, attorney, reader = _proposed(subject)
+        if not kinds_named(_own(entry)):
+            kinds = [wording_rules.UNRESOLVED_KIND]  # what :func:`check` let through
         reach: dict[str, Any] = {}
         if kinds:
             reach = {"doc_kinds": kinds}

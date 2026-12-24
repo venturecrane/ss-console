@@ -48,6 +48,7 @@ class ContractError(ValueError):
 class Kinds:
     keys: tuple[str, ...]
     said: dict[str, tuple[str, str]]
+    also_said: dict[str, tuple[str, ...]]
     produced_by: dict[str, tuple[str, ...]]
     rules_order: tuple[str, ...]
     rules_read_by: dict[str, tuple[str, ...]]
@@ -61,6 +62,17 @@ def _said(key: str, raw: Any) -> tuple[str, str]:
     if not isinstance(raw, list) or len(raw) != 2 or not all(isinstance(w, str) and w.strip() == w and w for w in raw):
         raise ContractError(f"{key}.said must be [singular, plural], two plain strings")
     return raw[0], raw[1]
+
+
+def _also_said(key: str, raw: Any, said: tuple[str, str]) -> tuple[str, ...]:
+    """Other words a firm's message names the kind in, beside its ``said`` (``shared/rule_reach.py``)."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not raw or not all(isinstance(w, str) and w.strip() == w and w for w in raw):
+        raise ContractError(f"{key}.also_said must be a non-empty list of plain strings when present")
+    if len(set(raw)) != len(raw) or set(raw) & set(said):
+        raise ContractError(f"{key}.also_said repeats a word, or one of its said words")
+    return tuple(raw)
 
 
 def _producers(key: str, raw: Any) -> tuple[str, ...]:
@@ -89,6 +101,7 @@ def parse(doc: Any) -> Kinds:
         raise ContractError("the registry has no kinds list")
     keys: list[str] = []
     said: dict[str, tuple[str, str]] = {}
+    also: dict[str, tuple[str, ...]] = {}
     produced: dict[str, tuple[str, ...]] = {}
     for entry in doc["kinds"]:
         key = entry.get("key") if isinstance(entry, dict) else None
@@ -96,12 +109,15 @@ def parse(doc: Any) -> Kinds:
             raise ContractError(f"a kind's key is missing, malformed or repeated: {key!r}")
         keys.append(key)
         said[key] = _said(key, entry.get("said"))
+        extra = _also_said(key, entry.get("also_said"), said[key])
+        if extra:
+            also[key] = extra
         produced[key] = _producers(key, entry.get("produced_by"))
     order = doc.get("rules_order")
     if not isinstance(order, list) or sorted(order) != sorted(keys) or len(set(order)) != len(order):
         raise ContractError("rules_order must name every kind exactly once")
     read_by = _read_by(doc.get("rules_read_by"), {p for ps in produced.values() for p in ps})
-    return Kinds(tuple(keys), said, produced, tuple(order), read_by)
+    return Kinds(tuple(keys), said, also, produced, tuple(order), read_by)
 
 
 def load(path: Path) -> Kinds:
@@ -125,6 +141,7 @@ def render(kinds: Kinds) -> str:
     keys = "".join(f"    {_q(k)},\n" for k in kinds.keys)
     order = "".join(f"    {_q(k)},\n" for k in kinds.rules_order)
     said = "".join(f"    {_q(k)}: ({_q(a)}, {_q(b)}),\n" for k, (a, b) in kinds.said.items())
+    also = "".join(f"    {_q(k)}: {_seq(ws)},\n" for k, ws in kinds.also_said.items())
     produced = "".join(f"    {_q(k)}: {_seq(ps)},\n" for k, ps in kinds.produced_by.items())
     read_by = "".join(f"    {_q(p)}: {_seq(xs)},\n" for p, xs in kinds.rules_read_by.items())
     return _TEMPLATE.format(
@@ -134,6 +151,7 @@ def render(kinds: Kinds) -> str:
         keys=keys,
         order=order,
         said=said,
+        also=also,
         produced=produced,
         read_by=read_by,
     )
@@ -172,6 +190,11 @@ RULES_ORDER: tuple[str, ...] = (
 SAID: dict[str, tuple[str, str]] = {{
 {said}}}
 
+#: Other words a firm's message names a kind in, beside how it is said (the
+#: registry's ``also_said``): only kinds that have any.
+ALSO_SAID: dict[str, tuple[str, ...]] = {{
+{also}}}
+
 #: The paths that make each kind today (the registry's ``produced_by``).
 PRODUCED_BY: dict[str, tuple[str, ...]] = {{
 {produced}}}
@@ -205,6 +228,7 @@ def said(kind: object) -> tuple[str, str]:
 
 
 __all__ = [
+    "ALSO_SAID",
     "KEYS",
     "PRODUCED_BY",
     "RULES_ORDER",

@@ -39,7 +39,11 @@ def report(specs: Iterable[Any]) -> dict[str, int]:
         adj["id"]
         for spec in specs
         for adj in spec.adjustments
-        if wording_rules.unknown_kinds(adj.get("doc_kinds"))
+        if [
+            k
+            for k in wording_rules.unknown_kinds(adj.get("doc_kinds"))
+            if k != wording_rules.UNRESOLVED_KIND
+        ]
     )
     if unknown:
         logger.warning(

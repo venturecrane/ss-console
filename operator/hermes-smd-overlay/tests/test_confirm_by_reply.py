@@ -639,12 +639,16 @@ def test_a_new_rule_from_the_same_sender_after_a_commit_is_still_proposed(seat):
     assert out["readback"].startswith(new)
 
 
-def test_a_first_rule_naming_no_kind_still_asks_which_documents(seat):
-    mod, _state = seat
+def test_a_first_rule_naming_no_kind_is_recorded_unresolved_and_nobody_is_asked(seat):
+    """2026-12-23. FALSIFIER: the gate blocked the proposal and told the model to ask which documents the rule
+    is for, so an attorney who had said what he wanted was asked a question."""
+    mod, state = seat
     _reply(mod, "Make them shorter from now on.")
-    verdict = _propose_gate(mod, "Keep them shorter.")
-    assert verdict["action"] == "block"
-    assert "ask them which documents the rule is for" in verdict["message"]
+    assert _propose_gate(mod, "Keep them shorter.") is None
+    out = _propose(mod, "Keep them shorter.", session="sess-1")
+    sent = [r for r in _proposed(state) if r.get("text") == "Keep them shorter."]
+    assert sent and sent[-1]["subject"]["doc_kinds"] == ["unresolved"]
+    assert "ask" not in json.dumps(out).lower()
 
 
 CHANGES_WITH_RULES = """Please make these changes:
