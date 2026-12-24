@@ -287,7 +287,7 @@ def test_five_are_kept_and_a_sixth_is_dropped_and_listed(tmp_path: Path) -> None
 
 def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path) -> None:
     home = _home(tmp_path, SAYS)
-    kept, notes = _check(home, SAYS, kind="medical_chronology", form="new_document")
+    kept, notes = _check(home, SAYS, kind="site_survey_report", form="new_document")
     assert kept == [] and [n["what"] for n in notes] == [rp.NOT_STORE_KIND]
     assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
     assert SAYS not in "\n".join(rp.listed(tmp_path))  # ids and codes only
