@@ -1,0 +1,68 @@
+{
+  "case": "put-it-in-the-original-folder",
+  "slot": "put-it-in-the-original-folder",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [
+      {
+        "folder": "Intake/First papers",
+        "name": "intake-sheet-corrected.txt",
+        "sha256": "5bdaf9af6874b88a9da4a32fe28ccc1f922cb6f18d119e9946f2e1ee75f75721"
+      }
+    ],
+    "replies": 1,
+    "closed": "delivered",
+    "held_by": "workspace"
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [
+      {
+        "name": "intake-sheet-corrected.txt",
+        "sha256": "5bdaf9af6874b88a9da4a32fe28ccc1f922cb6f18d119e9946f2e1ee75f75721"
+      }
+    ],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "3155dc5d554ef6ee01a8aba263c76303c0eb7e7fd3e66c47f04a6faecc22dfb9",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "8734632a6352f63ab70390120da151aa14d997ed2db0704dd8409017ef8092bf",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The corrected sheet is beside the first one.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "intake-sheet-corrected.txt",
+                "folder": {
+                  "same_as": "sheet-1"
+                }
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

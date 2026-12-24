@@ -22,7 +22,35 @@
       "takes_s": 300
     },
     "files": [],
-    "verdicts": null,
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "839be4117852a6fa653b08476198fbc3866f16d7bd4830583a46712e899dd9b0",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "fa91d1396c55f3d1d1c9fa57a777d418d330d3cc0f37e11d3d02662afa3298d9",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The visit is on June 9."
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 300
+      }
+    ],
     "source": "invented"
   },
   "key": null

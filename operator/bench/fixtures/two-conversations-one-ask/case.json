@@ -1,0 +1,90 @@
+{
+  "case": "two-conversations-one-ask",
+  "slot": "two-conversations-one-ask",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [
+      {
+        "folder": "Outgoing/Notes",
+        "name": "visit-note.txt",
+        "sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+      }
+    ],
+    "replies": 1,
+    "closed": "delivered",
+    "held_by": "workspace",
+    "passes": 1
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [
+      {
+        "name": "visit-note.txt",
+        "sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+      }
+    ],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "5c7e6d79d4fd46ba954c2d17e41c8795747b250abed6c774ee1277de3e6173cd",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "5895028b206e35ca6c8b04dff039c425cbbac91926831be1744bd9a1f2b47b33",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The note is in Outgoing/Notes.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "folder": {
+                  "path": "Outgoing/Notes"
+                }
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      },
+      {
+        "step": "lead",
+        "ask_id": "fcca6aa81dace231a1a44da8c56ff49d00068337cd9ba33117bdb05e2b124126",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The note is in Outgoing/Notes.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "folder": {
+                  "path": "Outgoing/Notes"
+                }
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

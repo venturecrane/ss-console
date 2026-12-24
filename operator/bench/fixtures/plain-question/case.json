@@ -1,0 +1,48 @@
+{
+  "case": "plain-question",
+  "slot": "plain-question",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [],
+    "replies": 1,
+    "closed": "answered",
+    "held_by": "operator"
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "0b958c56243823d32e3d140903211c1856fc44d611835296546c9e8eb48874a2",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "question",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "operator",
+        "ask_id": "e77aba7f98553cbdfce0efe00f5a3c996c36527df112eb74fc3a5584a6bf2b0d",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "It is on June 9."
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 60
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

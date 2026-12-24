@@ -8,9 +8,8 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
-from control.coordinator import attach
 from control.coordinator.limits import JOINABLE
 from control.intake.facts import Candidate, EmailFacts, Firm, Said, addr, as_files
 from control.ports import Mail, Message, PortFailed
@@ -21,10 +20,39 @@ _IDS = re.compile(r"<[^<>\s]+>")
 
 
 @dataclass(frozen=True)
+class Work:
+    """What is about to be offered to the workspace, as the seat's checks are asked of it."""
+
+    request_id: str  # of a correction: the request it corrects
+    origin: str  # "email" or "correction"
+    senders: tuple[str, ...]  # everyone whose email is on it; none for a correction, which is SMD's
+    matter_id: str  # empty until it is settled
+    intake_class: str
+    act: str
+
+
+class Checks(Protocol):
+    """The seat's own safeguards, which the control asks and never keeps. Each answers "" when the work may go on, else
+    a code of why not, and the request goes back to the older path. ``PortFailed``: the seat cannot say now. It is asked
+    again, and until it says yes nothing is read, offered or done."""
+
+    def listing(self, message_id: str, sender: str) -> str:
+        """Whether an email may be taken up at all: the hard stop and the day's cap. Asked before anything is paid for,
+        and it may be asked again of the same email: one that counts, counts by ``message_id``."""
+        ...
+
+    def offering(self, work: Work) -> str:
+        """Whether this may be asked, and the allowance: once for each request, before its first offer. Nothing was
+        listed for a correction, so its answer covers the hard stop too."""
+        ...
+
+
+@dataclass(frozen=True)
 class Reading:
     """How one seat reads its mail: its firm, and what only the seat can say of a message."""
 
     firm: Firm
+    checks: Checks
     is_automatic: Callable[[Message, Headers], bool]
     authenticated: Callable[[Message, Headers], bool]
     #: An email's text as (the sender's own words or None, the quoted or forwarded part).
@@ -50,8 +78,9 @@ def message(mail: Mail, e: sqlite3.Row) -> Message:
     return found
 
 
-def email_facts(conn: sqlite3.Connection, mail: Mail, reading: Reading, own: sqlite3.Row, email: Message) -> EmailFacts:
-    """``own``: the listed record the email is on."""
+def email_facts(mail: Mail, reading: Reading, own: sqlite3.Row, email: Message) -> EmailFacts:
+    """``own``: the listed record the email is on. That its conversation has an open record is not told: the words are
+    read all the same, and listing.py joins it to that record unless they are a plain question."""
     headers: Headers
     try:
         headers = mail.headers(email.message_id)
@@ -79,14 +108,14 @@ def email_facts(conn: sqlite3.Connection, mail: Mail, reading: Reading, own: sql
         to=email.recipients,
         operator_wrote=tuple(Said(reading.split(m.text)[0], m.subject) for m in earlier if m.ours),
         answers_operator=reading.answers_operator(email),
-        open_record=attach.joinable(conn, email.conversation_id or None, own["id"]),
     )
 
 
 def candidates(conn: sqlite3.Connection, mail: Mail, reading: Reading, own: sqlite3.Row) -> list[Candidate]:
     """The records opened before this one that still take mail, with their first emails."""
     open_ones = conn.execute(
-        "SELECT * FROM requests WHERE n < ? AND control = ? AND state IN (SELECT value FROM json_each(?)) ORDER BY n",
+        "SELECT * FROM requests WHERE n < ? AND control = ? AND origin = 'email' "
+        "AND state IN (SELECT value FROM json_each(?)) ORDER BY n",
         (own["n"], own["control"], json.dumps(JOINABLE)),
     )
     return [_candidate(conn, mail, reading, r) for r in open_ones.fetchall()]

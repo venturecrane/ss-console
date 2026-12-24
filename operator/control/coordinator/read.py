@@ -23,6 +23,7 @@ class RequestView:
     id: str
     state: str
     holder: str  # "operator", "workspace", "code"; empty once closed
+    origin: str  # "email" or "correction"
     control: str
     pass_n: int
     mail_seq: int
@@ -31,7 +32,9 @@ class RequestView:
     act: str
     follows: str | None
     related: tuple[str, ...]
-    flags: tuple[str, ...]  # the limits that have been raised on it, while it is open
+    flags: tuple[
+        str, ...
+    ]  # the limits raised on it, why a correction stopped or the workspace holds it, while it is open
     opened_at: float
 
 
@@ -71,11 +74,20 @@ class ReplyView:
 
 
 @dataclass(frozen=True)
+class CorrectionView:
+    id: str
+    corrects: str
+    request_id: str | None  # None while it waits for the request to close
+    at: float
+
+
+@dataclass(frozen=True)
 class Closed:
     why: str
     at: float
     firm: str
     flag: bool
+    because: str  # of a request given back: the code of the seat's check that stopped it
 
 
 @contextmanager
@@ -90,7 +102,9 @@ def _open(store: Path) -> Iterator[sqlite3.Connection]:
 def _flags(conn: sqlite3.Connection, r: sqlite3.Row) -> tuple[str, ...]:
     if r["state"] == CLOSED or r["control"] != attach.LIVE:
         return ()
-    raised = [e.facts["limit"] for e in machine.receipts(conn, r["id"], "limit:") if e.facts["flag"]]
+    raised = [
+        e.facts.get("limit") or e.facts["code"] for e in machine.receipts(conn, r["id"], "") if e.facts.get("flag")
+    ]
     return tuple(dict.fromkeys(raised))
 
 
@@ -99,6 +113,7 @@ def _request(conn: sqlite3.Connection, r: sqlite3.Row) -> RequestView:
         id=r["id"],
         state=r["state"],
         holder=_HOLDERS.get(r["state"], "code"),
+        origin=r["origin"],
         control=r["control"],
         pass_n=r["pass_n"],
         mail_seq=r["mail_seq"],
@@ -164,10 +179,19 @@ def replies(store: Path, request_id: str) -> list[ReplyView]:
         return [ReplyView(*p) for p in conn.execute(sql, (request_id,))]
 
 
+def corrections(store: Path) -> list[CorrectionView]:
+    """Every correction taken, in order."""
+    sql = "SELECT id, corrects, request_id, at FROM request_corrections ORDER BY n"
+    with _open(store) as conn:
+        return [CorrectionView(*c) for c in conn.execute(sql)]
+
+
 def closed(store: Path, request_id: str) -> Closed | None:
     with _open(store) as conn:
         r, end = machine.row(conn, request_id), machine.receipt(conn, request_id, "close")
-        return Closed(r["why"], r["closed_at"], end.facts["firm"], end.facts["flag"]) if end else None
+        if end is None:
+            return None
+        return Closed(r["why"], r["closed_at"], end.facts["firm"], end.facts["flag"], end.facts["because"])
 
 
 def snapshot(store: Path) -> dict[str, Any]:

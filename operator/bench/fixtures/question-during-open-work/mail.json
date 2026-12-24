@@ -1,0 +1,23 @@
+{
+  "mailbox": "operator@firm.example",
+  "request": {
+    "id": "m-1",
+    "sender": "pat@firm.example",
+    "received_at": "2031-03-04T16:59:00Z",
+    "subject": "Alder note",
+    "text": "Please write Ren Alder a note confirming the June visit.",
+    "headers": {}
+  },
+  "thread": [],
+  "later": [
+    {
+      "id": "m-2",
+      "sender": "pat@firm.example",
+      "received_at": "2031-03-04T17:10:00Z",
+      "subject": "Alder note",
+      "text": "Which day is the July visit?",
+      "headers": {}
+    }
+  ],
+  "promises": []
+}

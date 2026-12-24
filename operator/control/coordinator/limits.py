@@ -25,8 +25,14 @@ CLOSED = "closed"
 OPEN = (LISTED, WITH_OPERATOR, OFFERED, WITH_WORKSPACE, STUCK, RETURNED, FILED, REPLIED)
 #: While a record is here a later email may still join it; after, its result is already made.
 JOINABLE = (LISTED, WITH_OPERATOR, OFFERED, WITH_WORKSPACE, STUCK)
+#: While a record is here a correction joins it: it is the workspace's, and its result is not made yet.
+CORRECTABLE = (OFFERED, WITH_WORKSPACE, STUCK)
 #: While a record is here, no other record that may be the same ask is given to the workspace.
 UNDER_WAY = (WITH_WORKSPACE, RETURNED, FILED, REPLIED)
+
+# -- what opened it --------------------------------------------------------------------------------------------
+
+EMAIL, CORRECTION = "email", "correction"
 
 # -- the clock -------------------------------------------------------------------------------------------------
 
@@ -45,7 +51,7 @@ EXTEND, FLAG = "extend", "flag"
 class Step:
     do: str  # a state to go to, or EXTEND or FLAG
     times: int | None = None  # how often this step may be taken for one request; None: every time
-    alive: bool = False  # only while the workspace's heartbeat is fresh
+    alive: bool | None = None  # only while the workspace's heartbeat is fresh, or only while it is not
     flag: bool = False  # the Hourly Watch raises it
 
 
@@ -65,14 +71,22 @@ class Limit:
 _ONCE_MORE_THEN_STUCK = (Step(OFFERED, times=1), Step(STUCK, flag=True))
 _SAY_SO = (Step(FLAG, times=1, flag=True),)
 
+_WORK_OVER = (
+    Step(EXTEND, times=1, alive=True),
+    # Its worker is gone and no other took it up: nothing failed but the taking, so it stays on offer.
+    Step(OFFERED, alive=False, flag=True),
+    *_ONCE_MORE_THEN_STUCK,
+)
+
+# Nothing runs in ``stuck``: each offer after failed work is one more paid pass, so only a new email or a correction,
+# which bring something new to look at, offer it again.
 LIMITS: dict[str, Limit] = {
+    "LISTED_S": Limit((LISTED,), _SAY_SO, seconds=45 * MIN),
     # A kind whose job runs on the seat is never the workspace's to do.
     "OPERATOR_ANSWER_S": Limit((WITH_OPERATOR,), (Step(OFFERED),), seconds=30 * MIN, unless=(KEPT_JOB,)),
     "OFFER_TAKE_S": Limit((OFFERED,), _SAY_SO, seconds=45 * MIN),
-    "WORK_S": Limit((WITH_WORKSPACE,), (Step(EXTEND, times=1, alive=True), *_ONCE_MORE_THEN_STUCK), seconds=12 * HOUR),
+    "WORK_S": Limit((WITH_WORKSPACE,), _WORK_OVER, seconds=12 * HOUR),
     "RESULT_REFUSALS_MAX": Limit((WITH_WORKSPACE,), _ONCE_MORE_THEN_STUCK, counts="refusals", most=3),
-    # Each try from here is one more paid pass at the work, so it is slow; a new email does not wait for it.
-    "STUCK_RETRY_S": Limit((STUCK,), (Step(OFFERED),), seconds=12 * HOUR),
     "FILE_S": Limit((RETURNED,), _SAY_SO, seconds=1 * HOUR),
     "REPLY_S": Limit((FILED,), _SAY_SO, seconds=1 * HOUR),
     "REQUEST_MAX_S": Limit(OPEN, _SAY_SO, seconds=24 * HOUR),
@@ -90,10 +104,12 @@ RESEND_AFTER_S = 1 * MIN
 REPLY_LOST_S = 10 * MIN
 
 #: Refusals of a result that are no failing of the work, so they do not count toward RESULT_REFUSALS_MAX.
-NOT_COUNTED = frozenset({"new_mail", "bytes_missing", "answered_elsewhere"})
+NOT_COUNTED = frozenset({"new_mail", "mail_being_sorted", "bytes_missing", "answered_elsewhere"})
 #: What stops a filing that trying again cannot mend: the workspace looks again, this many times for one request.
 SEND_BACK = frozenset({"bytes_missing", "base_changed", "revised_file_gone", "folder_ambiguous", "folder_not_found"})
 SEND_BACKS_MAX = 1
+#: What stops a correction for good: the firm has changed, or removed, the file it corrects. It is never overwritten.
+STOPS_A_CORRECTION = frozenset({"base_changed", "revised_file_gone"})
 
 
 # -- how a request ends ----------------------------------------------------------------------------------------
@@ -109,12 +125,18 @@ class Ending:
     firm: str = NOTHING  # or a key of SENTENCES
     flag: bool = False  # whether the Hourly Watch raises it
     answers: bool = True  # the mail it covers is dealt with; mail after that goes on a record of its own
+    origin: str = ""  # only a record opened so
 
 
 #: The closed list of close reasons.
 ENDINGS: dict[str, Ending] = {
     "delivered": Ending((REPLIED,)),
     "answered": Ending((REPLIED,)),
+    # The firm was asked something the work cannot go on without: its answer opens a record that follows this one.
+    "asked_firm": Ending((REPLIED,)),
+    # New versions were filed in place, and nobody was told.
+    "corrected": Ending((FILED,), origin=CORRECTION),
+    # Of a correction: the work showed that nothing was wrong. That is raised, to whoever thought so.
     "nothing_asked": Ending((LISTED, FILED)),
     "already_answered": Ending((FILED,)),
     "not_a_request": Ending((LISTED,)),

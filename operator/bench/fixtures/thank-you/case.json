@@ -1,0 +1,36 @@
+{
+  "case": "thank-you",
+  "slot": "thank-you",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [],
+    "replies": 0,
+    "closed": "nothing_asked",
+    "held_by": "operator"
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "30b12d2d9cf495a5b31274e662de834425a761e8df01f29d7b1fd4550dc200ad",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "nothing",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

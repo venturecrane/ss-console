@@ -33,7 +33,7 @@ def _case(tmp_path: Path, slot: Slot, **changed: Any) -> Path:
     raw["key"] = {"files": [{"path": "key/accepted.txt", "sha256": _sha(folder / "key" / "accepted.txt")}]}
     raw["key"]["origin"] = "firm_accepted"
     if slot.klass != "control":
-        raw["stub"]["lead_result"] = None
+        raw["stub"] |= {"lead_result": None, "verdicts": None}
     if slot.klass == "read":
         raw["expect"] = CAUGHT
     raw |= changed

@@ -1,0 +1,40 @@
+{
+  "matters": [
+    {
+      "id": "matter-1",
+      "number": "0001",
+      "title": "Alder",
+      "folders": [
+        {
+          "id": "f-1",
+          "name": "Outgoing",
+          "parent_id": ""
+        },
+        {
+          "id": "f-2",
+          "name": "Notes",
+          "parent_id": "f-1"
+        },
+        {
+          "id": "f-3",
+          "name": "Intake",
+          "parent_id": ""
+        },
+        {
+          "id": "f-4",
+          "name": "First papers",
+          "parent_id": "f-3"
+        }
+      ],
+      "files": [
+        {
+          "id": "sheet-1",
+          "name": "intake-sheet.txt",
+          "folder_id": "f-4",
+          "path": "matter/intake-sheet.txt",
+          "created": "2031-02-01T17:00:00Z"
+        }
+      ]
+    }
+  ]
+}

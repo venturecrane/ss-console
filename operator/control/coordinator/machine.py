@@ -16,6 +16,8 @@ from typing import Any
 from control.coordinator import schema
 from control.coordinator.limits import (
     CLOSED,
+    CORRECTABLE,
+    EMAIL,
     FILED,
     JOINABLE,
     LIMITS,
@@ -38,6 +40,7 @@ OPERATOR = "operator"
 COORDINATOR = "coordinator"
 WORKSPACE = "workspace"
 CLOCK = "clock"
+CORRECTOR = "corrector"
 FILE_DOOR = "file"
 REPLY_DOOR = "reply"
 CLOSE_DOOR = "close"
@@ -46,6 +49,7 @@ CLOSE_DOOR = "close"
 TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
     {
         (NEW, LISTED, POLLER),
+        (NEW, OFFERED, CORRECTOR),
         (LISTED, WITH_OPERATOR, INTAKE),
         (LISTED, OFFERED, INTAKE),
         (WITH_OPERATOR, REPLIED, REPLY_DOOR),
@@ -56,8 +60,12 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         (WITH_WORKSPACE, RETURNED, WORKSPACE),
         (WITH_WORKSPACE, OFFERED, CLOCK),
         (WITH_WORKSPACE, STUCK, CLOCK),
-        (STUCK, OFFERED, CLOCK),
+        # Only something new to look at offers it again.
         (STUCK, OFFERED, POLLER),
+        (STUCK, OFFERED, CORRECTOR),
+        # A correction of a file the firm has changed since.
+        (WITH_WORKSPACE, STUCK, COORDINATOR),
+        (RETURNED, STUCK, COORDINATOR),
         (RETURNED, FILED, FILE_DOOR),
         # What was asked for cannot be filed as asked; or the same person was answered elsewhere since, and nothing
         # is sent. The workspace looks again.
@@ -71,9 +79,12 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         (STUCK, CLOSED, CLOSE_DOOR),
         (FILED, CLOSED, CLOSE_DOOR),
         (REPLIED, CLOSED, CLOSE_DOOR),
-        # Receipts that change no state: a later email; Intake's ask; the Operator's turn, or what it was told; a
-        # retake, a matter or a refused result; a failed try; a limit that extends or only says so.
+        # Receipts that change no state: a later email, or a correction; Intake's ask, or that the email may be
+        # listed; the Operator's turn, or what it was told; that the work may be offered; a retake, a matter or a
+        # refused result; a failed try; a limit that extends or only says so.
         *((state, state, POLLER) for state in JOINABLE if state != STUCK),
+        *((state, state, CORRECTOR) for state in CORRECTABLE if state != STUCK),
+        (OFFERED, OFFERED, COORDINATOR),
         (LISTED, LISTED, INTAKE),
         (WITH_OPERATOR, WITH_OPERATOR, COORDINATOR),
         (WITH_WORKSPACE, WITH_WORKSPACE, WORKSPACE),
@@ -223,15 +234,28 @@ def _event(
     return Receipt(request_id, n, now, by, frm, to, pass_n, named, facts)
 
 
-def open_request(conn: sqlite3.Connection, *, control: str, follows: str | None, key: str, now: float) -> str:
-    """A new record, ``listed``: its id. The caller writes its email in the same transaction."""
+def open_request(
+    conn: sqlite3.Connection,
+    *,
+    control: str,
+    follows: str | None,
+    key: str,
+    now: float,
+    origin: str = EMAIL,
+    matter: str = "",
+) -> str:
+    """A new record: its id. One an email opens is ``listed``; a correction is already sorted, and is ``offered``. The
+    caller writes the email, or the correction, in the same transaction."""
     request_id = new_id(now)
+    state, by = (LISTED, POLLER) if origin == EMAIL else (OFFERED, CORRECTOR)
+    pass_n = int(state == OFFERED)
     with schema.tx(conn):
         conn.execute(
-            "INSERT INTO requests (id, state, control, follows, mail_seq, opened_at) VALUES (?, ?, ?, ?, 1, ?)",
-            (request_id, LISTED, control, follows, now),
+            "INSERT INTO requests (id, state, origin, control, follows, matter_id, pass_n, mail_seq, opened_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+            (request_id, state, origin, control, follows, matter, pass_n, now),
         )
-        _event(conn, request_id, now, (NEW, LISTED, POLLER), 0, key, {"seq": 1})
+        _event(conn, request_id, now, (NEW, state, by), pass_n, key, {"seq": 1})
         _set_waits(conn, dict(row(conn, request_id)), True, now)
     return request_id
 
