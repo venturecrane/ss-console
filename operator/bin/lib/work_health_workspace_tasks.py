@@ -18,7 +18,9 @@ Each is a stable key per task, so it is NEW once and "still open" after, until
 the task is taken or answered.
 
 And one line for each open row the check holds on the firm's own sections and tables
-(``STRUCTURE`` lines, work_health_workspace_structure.py, 2026-12-21).
+(``STRUCTURE`` lines, work_health_workspace_structure.py, 2026-12-21), and one for each
+signer's preference that was not kept (``PREFERENCE`` lines,
+work_health_workspace_preferences.py, 2026-12-23).
 
 And one line for a delivered row that filed a new Word document (not a note or
 an exhibit copy) whose kept record (``staged/staged.json`` ``library[].voice``,
@@ -50,6 +52,7 @@ from typing import Any, Optional
 from bin.lib import seat_bound
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
+from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_structure as structure
 
@@ -77,6 +80,7 @@ LIST = (
     'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
     + NO_VOICE
     + structure.COMMAND
+    + prefs.COMMAND
     + "echo LISTED"
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
@@ -120,10 +124,10 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     if tasks is None:
         return None, f"the hand-work tasks on {ws['app']} could not be listed"
     voiced = "VOICELISTED" in out.split()
-    held = structure.parse(out)
+    held, kept = structure.parse(out), prefs.parse(out)
     return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "structure": held or {},
             "structure_read": held is not None, "stock_gaps": structure.stock_gaps(out),
-            "read_at": now.isoformat()}, ""  # fmt: skip
+            "preferences": kept or [], "preferences_read": kept is not None, "read_at": now.isoformat()}, ""  # fmt: skip
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -211,6 +215,8 @@ def items(
             cache[ws["app"]] = reading
             if not reading.get("structure_read"):
                 gaps.setdefault(ws["seat"], []).append(structure.GAP)
+            if not reading.get("preferences_read"):
+                gaps.setdefault(ws["seat"], []).append(prefs.GAP)
             if not reading.get("voice_read"):
                 gaps.setdefault(ws["seat"], []).append(
                     "delivered documents' voice not checked: the listing did not run."
@@ -224,6 +230,7 @@ def items(
         last = cache.get(ws["app"])
         if last is not None:
             out += task_items(ws, last, now) + voice_items(ws, last, now) + structure.items(ws, last, now)
+            out += prefs.items(ws, last, now)
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps

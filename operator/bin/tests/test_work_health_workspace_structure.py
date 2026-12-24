@@ -39,7 +39,7 @@ def _runner(listing: str):
     return run
 
 
-HELD = f"STRUCTURE {ROW} section_added\nSTRUCTURE {ROW} table_rows_keyed_differently\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+HELD = f"STRUCTURE {ROW} section_added\nSTRUCTURE {ROW} table_rows_keyed_differently\nVOICELISTED\nSTRUCTURELISTED\nPREFERENCESLISTED\nLISTED\n"
 
 
 def test_parse_groups_codes_by_row_and_keeps_only_the_shape() -> None:
@@ -66,13 +66,16 @@ def test_a_row_whose_check_passes_is_no_longer_listed(tmp_path: Path) -> None:
     repo, cache = _repo(tmp_path), tmp_path / "c.json"
     tasks.items(repo, NOW, cache, _runner(HELD))
     later = NOW + timedelta(hours=5)
-    cleared = f"STRUCTURE {OTHER} section_missing\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+    cleared = f"STRUCTURE {OTHER} section_missing\nVOICELISTED\nSTRUCTURELISTED\nPREFERENCESLISTED\nLISTED\n"
     items, _ = tasks.items(repo, later, cache, _runner(cleared))
     assert [i for i in items if i.kind == structure.KIND] == []  # OTHER is seen for the first time now
 
 
 def test_a_listing_whose_structure_check_did_not_run_is_a_gap_never_clean(tmp_path: Path) -> None:
-    for listing, gap in (("VOICELISTED\nLISTED\n", True), ("VOICELISTED\nSTRUCTURELISTED\nLISTED\n", False)):
+    for listing, gap in (
+        ("VOICELISTED\nLISTED\n", True),
+        ("VOICELISTED\nSTRUCTURELISTED\nPREFERENCESLISTED\nLISTED\n", False),
+    ):
         _, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / f"c{gap}.json", _runner(listing))
         said = [g for lines in gaps.values() for g in lines if g == structure.GAP]
         assert bool(said) is gap, (listing, gaps)
@@ -91,7 +94,7 @@ def test_the_command_prints_nothing_on_a_workspace_with_no_checkout(tmp_path: Pa
 def test_a_row_filed_past_a_structure_refusal_is_an_item_at_once_never_said_to_be_held(tmp_path: Path) -> None:
     """FALSIFIER: read as a held row, it would wait two hours and then say nothing was filed, which is false."""
     repo, cache = _repo(tmp_path), tmp_path / "c.json"
-    listing = f"STRUCTURE {OTHER} {structure.PASSED}\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+    listing = f"STRUCTURE {OTHER} {structure.PASSED}\nVOICELISTED\nSTRUCTURELISTED\nPREFERENCESLISTED\nLISTED\n"
     items, gaps = tasks.items(repo, NOW, cache, _runner(listing))
     (it,) = [i for i in items if i.kind in (structure.KIND, structure.PASSED_KIND)]
     assert it.kind == structure.PASSED_KIND and OTHER in it.key and gaps == {}
@@ -101,7 +104,7 @@ def test_a_row_filed_past_a_structure_refusal_is_an_item_at_once_never_said_to_b
 def test_a_stock_gap_is_an_item_at_once_naming_the_row_and_the_kind(tmp_path: Path) -> None:
     """FALSIFIER: read STRUCTURE lines only and a paper compared with nothing, its kind missing from the firm's
     library, is a line nobody at SMD sees."""
-    listing = f"STOCKGAP {ROW} harbor_petition\nSTOCKGAP bad row words\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+    listing = f"STOCKGAP {ROW} harbor_petition\nSTOCKGAP bad row words\nVOICELISTED\nSTRUCTURELISTED\nPREFERENCESLISTED\nLISTED\n"
     assert structure.stock_gaps(listing) == {ROW: ["harbor_petition"]}
     assert structure.stock_gaps(f"STOCKGAP {ROW} harbor_petition\n") == {}  # the listing did not run
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
