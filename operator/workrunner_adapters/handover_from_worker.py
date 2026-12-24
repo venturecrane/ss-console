@@ -8,7 +8,7 @@ lead's result.
 CHECK FIRST (result_check.py): before anything is held, code's checks run on the result and write
 ``<home>/check.json``. A result that fails holds nothing, leaves no ``staged/``, prints
 ``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path. One whose
-every finding is ``facts_not_verified`` (the independent read could not be had) ends ``verify_unavailable`` instead:
+every finding is ``facts_not_verified`` or ``signer_emails_being_read`` (code still reading) ends ``verify_unavailable``:
 nothing held, the lead not sent back, the monitor tries again next tick.
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
@@ -46,6 +46,9 @@ CHECK_FAILED = "check_failed"
 #: not sent back, since nothing in the document is wrong; bin/ops-monitor tries again on its next tick.
 VERIFY_UNREAD = "facts_not_verified"
 VERIFY_UNAVAILABLE = "verify_unavailable"
+#: The same holds while the signer's saved emails are still read (signer_said ``READING``): code is working, not the
+#: lead, and the run ends within its wall.
+WAITS = frozenset({VERIFY_UNREAD, "signer_emails_being_read"})
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
@@ -86,7 +89,7 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return f"handover_row_{row.get('error') or 'unread'}"
     checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id)
     if not checked.ok:
-        unread = all(f.get("code") == VERIFY_UNREAD for f in checked.findings)
+        unread = all(f.get("code") in WAITS for f in checked.findings)
         return VERIFY_UNAVAILABLE if unread else CHECK_FAILED
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
     held = handover_staged.hold(seat, home)

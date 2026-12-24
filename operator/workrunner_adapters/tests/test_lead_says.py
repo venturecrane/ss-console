@@ -427,7 +427,7 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                     ("done", "signer_said.py (wanted)"), ("no_listing", "signer_said.py (wanted)"),
                     ("no_signer", "signer_said.py (wanted)")],
     "signer-scan-run": [("done", "signer_said.py (run)"), ("running", "signer_said.py (run)"), ("no_listing", "signer_said.py (scan)"),
-                        ("no_signer", "signer_said.py (scan)")],
+                        ("no_signer", "signer_said.py (scan)"), ("abandoned", "signer_said.py (scan)")],
     "check": [("ok", "row_tools.py:551"), ("failed 2", "row_tools.py:551"), ("usage", "row_tools.py:594")],
 }  # fmt: skip
 #: Ends given the row generic on purpose, each with why no words of their own fit: none today.
@@ -531,7 +531,9 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_recipe", "run"): {"end": "_close's, scanned", "why": "refused: REHEARSAL"},
     ("signer_said", "verb"): {"run(seat, home, row)": "run, scanned", "got": "start, scanned"},
     ("signer_said", "start"): {"why": "wanted, scanned"},
-    ("signer_said", "run"): {"str(got.get('ended') or 'done')": "scan's ended: done, no_listing or no_signer (listed)"},
+    ("signer_said", "run"): {
+        "str(got.get('ended') or 'done')": "scan's ended: done, no_listing, no_signer or abandoned (listed)"
+    },
 }
 
 

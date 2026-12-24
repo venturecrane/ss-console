@@ -60,16 +60,9 @@ def asks(refusing: list[Any]) -> bool:
     return not refusing
 
 
-#: Findings that wait on something code is doing, never on the lead: the same one again is no repeat.
-WAITS = frozenset({"signer_emails_being_read"})  # signer_said ``READING``
-
-
 def repeat(check_json: Path, cleaned: list[dict[str, Any]]) -> bool:
-    """Every finding of this check, refusing or not, was the last failed check's: the lead changed nothing it named.
-    A check with a finding that waits (:data:`WAITS`) is never one."""
+    """Every finding of this check, refusing or not, was the last failed check's: the lead changed nothing it named."""
     last, before = _before(check_json)
-    if any(f.get("code") in WAITS for f in cleaned):
-        return False
     return bool(cleaned) and last.get("ok") is False and {key(f) for f in cleaned} <= before
 
 
