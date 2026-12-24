@@ -48,7 +48,7 @@ def test_a_reworded_sentence_keeps_its_count_and_stands_after_two(tmp_path: Path
 def test_a_corrected_value_clears_the_count_and_another_fact_on_the_page_has_its_own(
     tmp_path: Path, world: Confirm
 ) -> None:
-    home, model = home_of(tmp_path, {BILLS: [BILL_PAGE]}), Model(_honest)
+    home, model = home_of(tmp_path, {BILLS: [BILL_PAGE]}), Model(_honest, catches=True)
     assert _ends(home, "Harbor Imaging billed $1,840.00 for the study.", model) == "1 of 2."
     assert _ends(home, "Harbor Imaging billed $1,135.00 for that study.", model) == "1 of 2."  # another dispute
     assert _ends(home, "Harbor Imaging billed $2,975.00 for the study.", model) == "clear"  # what the page prints

@@ -466,3 +466,55 @@ def test_the_put_streams_the_file_with_its_length_and_an_empty_content_type(
     assert SIG not in str(refused.value) and str(refused.value) == "put_http_403"
     with pytest.raises(ValueError, match="not_https"):
         seat_upload.put_presigned(f"http://up.invalid/f-1?sig={SIG}", doc, 4096)
+
+
+# -- every wait on a begun upload has a bound and a stated ending ------------------------------------------------
+
+
+def _finish(tmp_path: Path, answer: dict[str, Any]) -> str | list[dict[str, Any]]:
+    home, out = tmp_path / "home", tmp_path / "out"
+    (out / "filed").mkdir(parents=True, exist_ok=True)
+    (out / "filed" / "a.pdf").write_bytes(b"%")
+    m = {"matter_id": "m-1", "filings": [{"kind": "new", "name": "a.pdf", "kept": "a.pdf", "sha256": "s",
+                                          "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
+    home.mkdir(exist_ok=True)
+    return finish_from.file_all(lambda op, _a: answer if op == "file" else {"ok": False}, home, out, m, lambda _f: "F")
+
+
+def test_a_store_that_refuses_twice_ends_the_filing_never_waits_on(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: read a refusal as pending and a fresh upload goes out every tick, for ever."""
+    s, _v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 4), tmp_path / "finish-begun" / "0.json"
+
+    def refused(*_a: Any) -> None:
+        raise RuntimeError("put_http_403")
+
+    monkeypatch.setattr(seat_upload, "put_presigned", refused)
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING  # once: the next tick tries the same file
+    got = _file(s, doc, begun)
+    assert got["error"] == seat_upload.UPLOAD_REFUSED  # SENDS refusals: ended
+    assert _finish(tmp_path, got) == "help_filing_unproven"  # the row's own cut-short ending, never another wait
+
+
+def test_a_begun_file_the_firm_removed_is_begun_fresh_once_then_ends(seat, tmp_path: Path) -> None:
+    """FALSIFIER: wait on a begun file gone and the document never files; begin fresh every time and a firm that
+    keeps removing it gets a new placeholder every tick."""
+    s, v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 3), tmp_path / "finish-begun" / "0.json"
+    begun.parent.mkdir(parents=True)
+    v.files["f-1"] = {"folder": "fo-elsewhere", "name": doc.name, "version": "v0", "data": b""}  # moved by the firm
+    begun.write_text(json.dumps({"file_id": "f-1", "folder_id": "fo-1", "write": None, "sha256": _sha(doc)}))
+    got = _file(s, doc, begun)
+    assert got["ok"] and got["file_id"] == "f-2" and v.files["f-2"]["data"] == doc.read_bytes()  # one fresh begin
+    v.files["f-3"] = {"folder": "fo-elsewhere", "name": doc.name, "version": "v0", "data": b""}
+    begun.write_text(json.dumps({"file_id": "f-3", "folder_id": "fo-1", "write": None, "sha256": _sha(doc),
+                                 seat_upload.FRESH: True}))  # fmt: skip
+    got = _file(s, doc, begun)
+    assert got["error"] == seat_upload.GONE and len(v.files) == 3  # gone again: no second fresh begin
+    assert _finish(tmp_path, got) == "help_filing_unproven"
+
+
+def _sha(doc: Path) -> str:
+    return hashlib.sha256(doc.read_bytes()).hexdigest()

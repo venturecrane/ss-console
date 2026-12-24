@@ -101,7 +101,7 @@ def test_one_sentence_s_leads_split_or_together_never_refuse_a_true_sentence(
     monkeypatch.setattr(facts_question, "LEAD_CHARS", cap)
     home = home_of(tmp_path, {"a.pdf": ["Statement. Billed 500.00 for the study. " + "x" * 80],
                               "b.pdf": ["Receipt. Paid 500.00 by insurer. " + "y" * 80]})  # fmt: skip
-    model = Model(_honest)
+    model = Model(_honest, catches=True)
     world.verdict = lambda _st, page: "states" if "Billed 500.00" in page else "differs"  # an honest reader
     found, notes, _s = run(home, [file_of(doc("Harbor billed $500.00 for the study."))], model,
                            {"bills": [bill("$500.00", "a.pdf", 1), bill("$500.00", "b.pdf", 1)]})  # fmt: skip
@@ -157,7 +157,7 @@ def test_round_two_replaces_round_one_and_one_fact_gives_one_refusal(tmp_path: P
         f = {"n": 1, "verdict": "wrong", "what": "amount", "file": BILLS, "page": 1, "prints": "Paid 1,840.00"}
         return {"findings": [f, dict(f)], "asks": [{"n": 2, "open": {"file": BILLS, "page": 2}}] if r == 1 else []}
 
-    found, _n, _s = run(home, [file_of(doc(FIRST, "Seen at Harbor $2,975.00 billed."))], Model(rule),
+    found, _n, _s = run(home, [file_of(doc(FIRST, "Seen at Harbor $2,975.00 billed."))], Model(rule, catches=True),
                         {"bills": [bill("$1,840.00", BILLS, 1), bill("$2,975.00", BILLS, 1)]})  # fmt: skip
     assert len(found) == 1 and len(world.calls) == 1
     assert (home / check_bound.QUOTES).read_text().count("\n") == 1
@@ -321,9 +321,10 @@ def test_confirms_come_before_the_plants_and_starved_plants_record_no_measure(
     found, notes, _s = run(home, [file_of(doc(text))], model, GOOD)
     assert len(found) == len(world.calls) == 15  # 0.01 for the section, then 0.001 each while room is left
     assert not any(k.endswith(":plant") for _m, k, _t, _l, _p in model.calls)
-    assert {"code": "checker_catch_rate", "at": [0, 0, 0, 0]} in notes
+    assert {"code": "checker_catch_rate", "at": [0, 0, 0, 0], "unread": 1} in notes  # said, never silent
     (line,) = (home / prepare_reads.RUNS / "check-rate.jsonl").read_text().splitlines()
     assert json.loads(line)["reason"] == "no_room" and json.loads(line)["planted"] == 0
+    assert json.loads(line)["unread"] == 1
 
 
 def test_a_second_round_with_no_room_keeps_the_first_round_s_refusal(tmp_path: Path, world: Confirm,
@@ -448,4 +449,4 @@ def test_the_picture_decides_only_what_the_layer_does_not_hold() -> None:
 
     assert "the picture decides only what the layer does not hold" in facts_question.BRIEF
     assert "The picture decides only what the layer does not hold" in verify_reader.PICTURE_BRIEF
-    assert facts_question.VERSION == "facts-v6"
+    assert facts_question.VERSION == "facts-v7"

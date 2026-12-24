@@ -47,7 +47,7 @@ PYEOF
 """
 PY = """#!/bin/sh
 case "$2" in *lead_spend) [ ! -e {t}/spend-unread ] || {{ echo "Traceback: invented"; exit 0; }} ;; esac
-case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
+case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says|*matter_copies) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
@@ -319,6 +319,42 @@ def test_a_finish_code_resumes_the_lead(tmp_path: Path) -> None:
     _tick(env)
     _tick(env)
     assert "deliver_invented_refusal" in _lines(tmp_path / "agents")[1] and _closed(env) == []
+
+
+def test_a_filing_cut_short_resumes_the_lead_with_the_finishs_own_words(tmp_path: Path) -> None:
+    """FALSIFIER: resume with the check.json words and the lead, finding nothing there, ends READY TO FILE with the
+    same staging again (matter_copies ``CUT_SAY``, lead_says ``BY_VERB``)."""
+    from workrunner_adapters import lead_says, matter_copies
+
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "finish", matter_copies.CUT_SHORT)
+    _tick(env)
+    _tick(env)
+    resumed = _lines(tmp_path / "agents")[1]
+    assert lead_says.BY_VERB["finish", matter_copies.CUT_SHORT] in resumed and "check.json" not in resumed
+    assert _closed(env) == []
+
+
+def test_the_cut_short_staging_sent_again_unchanged_twice_is_smds_and_nothing_more_is_filed(tmp_path: Path) -> None:
+    """FALSIFIER: leave ``restage_unchanged_after_cut_short`` out of ``unfixable`` and the lead is sent back with the
+    same files forever."""
+    from workrunner_adapters import matter_copies
+
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": matter_copies.UNCHANGED, "fixable": False}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    for _ in range(3):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1
+    (page,) = _lines(tmp_path / "pages")
+    assert matter_copies.UNCHANGED in page
+    assert any(f"person:{matter_copies.UNCHANGED}" in x for x in _closed(env))
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))
 
 
 def test_a_new_firm_email_resumes_the_lead_and_nothing_is_staged(tmp_path: Path) -> None:

@@ -640,3 +640,14 @@ def test_the_registered_submits_say_the_workspace_takes_them_only_on_a_switched_
             assert description.endswith(plugin.demand.HANDED_NOTE), name
         else:
             assert description == authored, name
+
+
+def test_the_registered_records_submit_says_how_this_seat_sends_records():
+    """As registered: the records submit's sentence follows the seat's own matter_file_delivery."""
+    from shared import matter_file_reply, seat_doc
+
+    plugin = load_plugin("hermes-smd-lanes")
+    description = _tools()["records_job_submit"]["description"]
+    reviewed = matter_file_reply.review_by_smd(seat_doc.live_doc())
+    assert (plugin.records.REVIEWED in description) is reviewed
+    assert (plugin.records.CHECKED in description) is not reviewed
