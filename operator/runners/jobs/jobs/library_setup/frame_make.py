@@ -375,7 +375,11 @@ def make_frame(kind: str, blob: bytes, identity: list[str], blocks: Iterable[Ite
         raise Unusable("frame_too_long", f"{len(fixed)} fixed strings")
     kept = {f"kept_{r}": sum(1 for t, _h in regions[r] if t != HOLE) for r in regions}
     counts.update({"fixed_strings": len(fixed), **kept})
-    return FrameMade(_with_body(styles.data, paragraphs), tuple(fixed), set_type, counts)
+    from ..firmbase.adopt import library_clean
+
+    # The frame's wording is the source's own paragraphs: no tracked change, comment mark or field data of its
+    # matter travels with them (firmbase.adopt.library_clean).
+    return FrameMade(library_clean(_with_body(styles.data, paragraphs)), tuple(fixed), set_type, counts)
 
 
 __all__ = [

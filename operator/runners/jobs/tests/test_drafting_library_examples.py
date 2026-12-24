@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import io
+import zipfile
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
@@ -126,7 +127,13 @@ def test_the_root_writers_example_set_types_are_the_jobs():
 def test_stocking_keeps_the_filed_paper_whole_and_names_its_type():
     blob = _paper("filed")
     made, answer = stock.example_made(RESPONSE, blob, RFA)
-    assert made is not None and made.data == blob and made.set_type == RFA
+    assert made is not None and made.set_type == RFA
+    # Kept whole: its words and look byte for byte; only hidden data of its matter goes (firmbase.library_clean).
+    from jobs.firmbase import library_clean, library_hidden
+
+    assert made.data == library_clean(blob) and library_hidden(made.data) == []
+    with zipfile.ZipFile(io.BytesIO(blob)) as a, zipfile.ZipFile(io.BytesIO(made.data)) as b:
+        assert all(a.read(n) == b.read(n) for n in ("word/document.xml", "word/styles.xml"))
     assert answer == {"status": "made", "contract": "example", "set_type": RFA}
 
 

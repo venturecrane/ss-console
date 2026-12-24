@@ -86,6 +86,8 @@ from spec_applier.applier import SpecApplyError
 
 SCOPE = "library_accept"
 EXAMPLES_HELD = "this seat does not accept examples yet (logic_in_code.library_examples is off); nothing written"
+#: The code of a file that still holds hidden data of the matter it came from (:func:`hidden_refusals`).
+HIDDEN_DATA_LEFT = "hidden_data_left"
 COURT_FORM_ELSEWHERE = "a served court form is kept by establish_intake.library_form, not as a Word file; nothing written"
 SUBMISSION = "submission.json"
 COPY_NAME = "file.docx"
@@ -430,6 +432,7 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
         )
     if not blank_form.is_word_package(acc.data):
         return [*out, "the file is not a Word document package (.docx)"], ()
+    out += hidden_refusals(acc.data)
     if acc.contract == L.EXAMPLE:
         # A finished document of the firm's, kept whole: its case words are the
         # point of it, and a draft takes only its format and voice (module doc).
@@ -445,6 +448,17 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     checked = blank_form.check(acc.data, acc.fixed_strings, document_fixed=document_fixed)
     out += [f"no-client-text check: {p}" for p in checked.problems]
     return out, checked.fixed_used
+
+
+def hidden_refusals(data: bytes) -> list[str]:
+    """The hidden data a Word file of any contract still holds from the matter it came from, by kind of data
+    and never a value: the filing check's own reading (``records_contract.borrowed.left``), so a file this
+    writer accepts is never refused at filing for what it came with. The makers clean it first
+    (``jobs.firmbase.adopt.library_clean``); this is the last gate."""
+    from records_contract import borrowed
+
+    left = borrowed.left(data, own_file=False)
+    return [f"{HIDDEN_DATA_LEFT}: {', '.join(left)}"] if left else []
 
 
 def _example_held(acc: Acceptance) -> list[str]:
