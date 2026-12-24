@@ -152,6 +152,18 @@ describe('the footer', () => {
     expect(text).toContain('1 requester messages on held jobs, 0 later replies sent.')
   })
 
+  it('a handed request nobody picked up stays unanswered until a reply reached them (0155)', () => {
+    const waiting = row(A, 'handed_waiting', { minutes: 40 })
+    const couldNot = row(A, 'handed_done', { job_state: 'failed', replies: 0, minutes: 700 })
+    expect(summarize([waiting]).stillUnanswered).toBe(1)
+    expect(summarize([waiting, couldNot]).stillUnanswered).toBe(1)
+    const delivered = row(A, 'handed_done', { job_state: 'delivered', replies: 1, minutes: 90 })
+    expect(summarize([waiting, delivered]).stillUnanswered).toBe(0)
+    const text = renderReport([row(B, 'handed', { minutes: 2 }), waiting], 'then')
+    expect(text).toContain('handed to the workspace at +2m')
+    expect(text).toContain('NO REPLY after 40m, workspace not started')
+  })
+
   it('a later reply is listed under its request and counted (0141)', () => {
     const rows = [row(A, 'replied'), row(A, 'followup', { minutes: 50 })]
     const s = summarize(rows)

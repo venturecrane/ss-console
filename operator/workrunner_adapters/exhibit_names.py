@@ -5,7 +5,7 @@ WHY (a delivered set, 2026-12-16): a response said its documents were produced a
 files filed, and its photographs were under another letter than the firm's rule gives them; nothing said either. Code
 cannot say them: "Exhibit D" in a response can be this result's own, one already on the case, one to a deposition or
 one to another filing, and the words around it are what tells which. So ``row_tools check`` writes
-``<home>/exhibits.txt`` and the lead settles every line (finisher/lead-brief.md). Nothing here reads the words: each
+``<home>/exhibits.txt`` and the lead settles every line (its head says how: tool_says ``EXHIBITS_HEAD``). Nothing here reads the words: each
 place is its own short piece of text, each different one once, with how many times it stands there.
 
 The file holds the documents' own words, so its path and counts are what is printed (row_tools' rule, as ``cases``).
@@ -22,6 +22,7 @@ from typing import Any
 from packs.law_ca import wordxml
 from workrunner_adapters import exhibit_check as xc
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.tool_says import EXHIBITS_HEAD
 
 OUT = "exhibits.txt"
 #: Where a document speaks of an exhibit, and how much of the text after it is shown.
@@ -91,7 +92,7 @@ def write(home: Path, result: dict[str, Any], firm: dict[str, Any] | None, rules
     texts += [(name, _words(p)) for p, name in files if _sha(p) not in built]  # an exhibit's own pages are not ours
     named = [(who, got) for who, text in texts if (got := places(text))]
     absent = [p for sha, p in built.items() if sha not in held]
-    out = ["EXHIBITS THE DOCUMENTS NAME: settle each one against the files and the firm's rules below."]
+    out = [EXHIBITS_HEAD]
     for who, got in named:
         out += ["", f"{who}:", *(f"  {n} x  {piece}" for piece, n in got)]
     out += [] if named else ["", "  none"]

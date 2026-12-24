@@ -298,18 +298,21 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
     *) echo "code:$code" ;;
   esac
 }
-unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's own (result_bar.py
-  # chronology_not_measured, fixable false: no recipe run can bring a measured chronology), or the staging a filing
-  # cut short sent again unchanged a second time (matter_copies.py, fixable false then). A crashed or unavailable check
-  # is not it: the lead is resumed with those, as always.
-  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured"
-    or .code == "restage_unchanged_after_cut_short")) | .code] | first // empty' \
+unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's (result_bar.py
+  # chronology_not_measured: no recipe run can bring a measured chronology), a reply still asking past its bound
+  # (reply_question.py reply_asks_bound) or unread where one asked before (reply_not_reread), or the staging a filing
+  # cut short sent again unchanged a second time (matter_copies.py, fixable false then). A crashed or unavailable
+  # check is not it: the lead is resumed, as always.
+  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured" or .code == "reply_asks_bound" or .code == "reply_not_reread" or .code == "restage_unchanged_after_cut_short")) | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hourly triage reads and one page; the
   # row closed and the lead not resumed for it. Prints its done: line.
-  printf 'Row: %s\nEnding: %s\nLead session: %s\n' "$2" "$3" "$(cat "$1/sid" 2>/dev/null)" \
-    > "$HOME/inbox/pending-$(now)-$2-person.md"
+  local task; task="$HOME/inbox/pending-$(now)-$2-person.md"
+  printf 'Row: %s\nEnding: %s\nLead session: %s\n' "$2" "$3" "$(cat "$1/sid" 2>/dev/null)" > "$task"
+  if [ "$3" = reply_asks_bound ]; then  # the reply's asking sentences, each a line of the row's quote file
+    { echo "Asking sentences:"; grep '^[0-9]*\. the reply, sentence ' "$HOME/workrunner/$2/facts-check.txt" 2>/dev/null; } >> "$task"
+  fi
   page "monitor $2 $3"
   echo "done:person:$3"
 }
@@ -352,13 +355,16 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
     code:*)
       got=${got#code:}
       if unreached "$got" || [ "$got" = seat_turn_open ]; then got="wait:$got"  # the seat's turn ends first, then the finish
+      elif [ "$got" = reply_asks_bound ] || [ "$got" = reply_not_reread ]; then got=$(to_smd "$d" "$r" "$got")  # a restaged reply past its bound, or unread where one asked
+      elif [ "$got" = reply_asks ]; then  # the reply restaged after a new email asks something (reply_question.py)
+        got="resume:your new reply for $r was not sent: each sentence of it that asks is a numbered line of ~/workrunner/$r/facts-check.txt. $(py_plain workrunner_adapters.reply_question say) End READY TO FILE $r again"
       elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
         again "$d" "monitor $r $got"; got="wait:$got"
       elif gone "$r"; then  # the row is the seat's no more: filed only when this finish's receipts say so
         if [ "$GONE" = person ]; then got="done:closed:elsewhere"  # a person's now: never filed by this finish
         else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
       elif [ "${2%% *}" = file ] && [ "$got" = check_failed ] && stuck=$(unfixable "$r") && [ -n "$stuck" ]; then
-        got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring
+        got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring, a reply asking past its bound
       elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
         got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
       elif [ "${2%% *}" = nothing ]; then

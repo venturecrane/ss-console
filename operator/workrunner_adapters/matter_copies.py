@@ -240,6 +240,14 @@ def sort_out(
     return [f for f in found if f not in notes], notes, kept, [on.carried[s] for s in shas if s in on.carried]
 
 
+def keep(raw: list[Any], files: list[Any], on: Against) -> tuple[list[Any], list[dict], list[dict], list[dict]]:
+    """result_check ``run``: of the checked ``files`` (each beside its staged ``raw``), those held to be filed, then
+    :func:`sort_out`'s findings, notes and receipts carried."""
+    pairs = [(h.name, r.data, h.data, not h.file_id) for r, h in zip(raw, files, strict=True)]
+    found, notes, kept, carried = sort_out(pairs, on)
+    return [f for f, k in zip(files, kept, strict=True) if k], found, notes, carried
+
+
 def main(argv: list[str] | None = None) -> int:
     """``python -m workrunner_adapters.matter_copies <code>``: the finish's words for its ending ``code`` on one line
     (bin/ops-monitor's resume), or an empty line for any other."""
@@ -253,5 +261,5 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 
-__all__ = ["CODES", "COPY", "IDENTITY_UNPROVEN", "SHAS", "WAITS", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "on_seat",
+__all__ = ["CODES", "COPY", "IDENTITY_UNPROVEN", "SHAS", "WAITS", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "keep", "on_seat",
            "sort_out", "unchanged"]  # fmt: skip

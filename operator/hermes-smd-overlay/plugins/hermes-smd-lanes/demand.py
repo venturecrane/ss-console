@@ -22,7 +22,7 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, whole_email
+from shared import inbound, lane_proofs, whole_email
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance
@@ -251,4 +251,28 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
 }
 
-__all__ = ["TOOLS", "demand_allowance", "demand_job_status", "demand_job_submit"]
+#: On a seat that hands a firm person's job requests to its workspace (``lane_proofs.hands_over_requests``), the
+#: submit's description says so: the workspace reads the matter and the email itself, so the lane's skill page is not
+#: read before the call (the routing page conditions that read on this sentence, 2026-12-23).
+HANDED_NOTE = (
+    " On this seat the request goes to the firm's own workspace, which reads the matter and the email itself: "
+    "resolve the one matter and call this; nothing else is needed from you."
+)
+
+
+def for_seat(tools: dict[str, Any], name: str = "demand_job_submit") -> dict[str, Any]:
+    """``tools`` with ``name``'s description carrying :data:`HANDED_NOTE` where this seat hands requests over."""
+    if name not in tools or not lane_proofs.hands_over_requests():
+        return tools
+    description, schema, handler = tools[name]
+    return {**tools, name: (description + HANDED_NOTE, schema, handler)}
+
+
+__all__ = [
+    "HANDED_NOTE",
+    "TOOLS",
+    "demand_allowance",
+    "demand_job_status",
+    "demand_job_submit",
+    "for_seat",
+]

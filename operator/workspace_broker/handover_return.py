@@ -21,7 +21,8 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
   turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
   :class:`HandoverLedger` marks it). A row another route
-  delivered meanwhile (closed) answers ``already_delivered``; nothing is recorded twice.
+  delivered meanwhile (closed) answers ``already_delivered``; nothing is recorded twice. It closes only its own
+  row: another request in the same conversation is never closed by it (:func:`deliver`).
 * ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
@@ -353,7 +354,14 @@ def deliver(
 
     A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
     debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
-    anything is written, so no chronology reaches the firm off the page allowance."""
+    anything is written, so no chronology reaches the firm off the page allowance.
+
+    A delivery closes its own row and no other. Another row of the conversation still open is offered next
+    (finisher/candidates.py) and ends by its own delivery, or by its own quiet ending naming this reply
+    (``answered_by``), which bin/ops-monitor takes only for a row its lead was given. Until 2026-12-23 a delivery
+    also closed every unclaimed row of its conversation opened before its claim, on the guess that the thread read
+    with it held that email and the reply answered it; no lead had been given that row, and a request was closed
+    unanswered."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
     text = handover_settle.reply_text(form, proven, answer, message)
@@ -398,33 +406,10 @@ def deliver(
         if debits:
             matter = _matter_id(db_path, _envelope(row["envelope_json"]))
             _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
-        if form not in handover_settle.QUIETS:  # a quiet ending answered only its own email: it covers no sibling
-            _cover(conn, owed_id, now)
         conn.commit()
     finally:
         conn.close()
     return {"ok": True, "delivered": True}
-
-
-def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
-    """A later email in the same thread that arrived before the claim was read with the thread and answered by
-    this delivery: its own row, still waiting, is closed as covered (the design's section 2). One that opened
-    after the claim stays: it waits its turn (the tick offers it once this row has ended)."""
-    row = conn.execute("SELECT conversation_id, claimed_at FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-    if row is None or not row["conversation_id"] or not row["claimed_at"]:
-        return
-    conn.execute(
-        "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE conversation_id = ? AND id != ? AND reason != '' "
-        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ?",
-        (
-            now,
-            f"handover_covered:{owed_id}",
-            row["conversation_id"],
-            owed_id,
-            handover.TAKER_WORKSPACE,
-            row["claimed_at"],
-        ),
-    )
 
 
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
