@@ -58,9 +58,9 @@ def test_a_draft_showing_its_own_words_is_filed_with_the_hidden_data_reset(tmp_p
     assert b'w:fldLock="1"' in zipfile.ZipFile(io.BytesIO(filed)).read("word/header1.xml")
 
 
-def test_a_draft_built_from_the_firms_accepted_base_keeps_the_property_its_footer_shows(tmp_path: Path) -> None:
-    """Review of #4869, item 1: the base the job reads (``firm_base``) carries the property its field shows: the
-    firm's own, so the draft is filed, not held, and keeps it."""
+def test_a_draft_built_from_the_firms_accepted_base_files_its_footer_as_shown(tmp_path: Path) -> None:
+    """Review of #4869: the base the job reads (``firm_base``) carries the property its field shows, so the field is
+    not refused; the draft is still reset as any borrowed file (the field locked to its words), never "own"."""
     (tmp_path / "firm_base").mkdir()
     (tmp_path / "firm_base" / "Base.docx").write_bytes(_draft("Pat Example"))
     drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
@@ -68,7 +68,9 @@ def test_a_draft_built_from_the_firms_accepted_base_keeps_the_property_its_foote
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.Done) and "holdfix" not in ctx.brief_of
     filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == "Set.docx")["sha256"]]
-    assert b"Pat Example" in zipfile.ZipFile(io.BytesIO(filed)).read("docProps/custom.xml")
+    z = zipfile.ZipFile(io.BytesIO(filed))
+    assert "docProps/custom.xml" not in z.namelist()
+    assert b"Pat Example" in z.read("word/header1.xml") and b'w:fldLock="1"' in z.read("word/header1.xml")
 
 
 def test_unseen_a_tracked_change_the_source_carried_is_removed_and_said_never_silently(tmp_path: Path) -> None:
