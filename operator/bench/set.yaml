@@ -1,0 +1,186 @@
+# The Proof Bench's slots: they fix the total the score is out of. A slot with no case counts as not passing.
+#
+# WHAT IS HERE. The rule that makes the slots of every document kind (the kinds themselves are read from the one
+# list, never typed here), the kinds that list does not hold yet, the hand-off shapes, and the known-bad results.
+# bench/slots.py reads it.
+#
+# FIELDS
+#   slot             its name
+#   kind             the document kind it is about, or null
+#   class            control: at no cost, on saved answers; it proves the control only
+#                    read: a saved bad result read by the real Checker and Supervisor (paid, no draft)
+#                    draft: drafted and checked for real (paid)
+#   property         the control's own rule it proves. Null on a read or draft slot: what must be caught is a
+#                    Checklist property, named in the case and checked against the Checklist, never typed here
+#   expect           what every case of the slot must expect; the case says the rest (bench/case.py)
+#   fail_looks_like  one sentence, required: a slot that cannot say how it fails proves nothing
+#   case             the one case allowed to fill it, or null: whichever case names the slot
+#   source_row       the code of the past request it came from, or null
+
+version: 1
+
+kinds:
+  list: contracts/document-kinds.yaml
+  # Kinds the firm has asked for that the list does not hold yet. Each gets the same slots as a listed kind, marked
+  # as waiting, and is taken from the list instead once it is there under this key: the total does not move.
+  waiting: [declaration, attorney_notes, fee_agreement_addendum]
+  slots:
+    - suffix: ''
+      class: draft
+      property: null
+      expect: { records: 1, replies: 1 }
+      fail_looks_like: The firm would send this paper back, or it was filed past a hold.
+      case: null
+      source_row: null
+    - suffix: '-rev'
+      class: draft
+      property: null
+      expect: { records: 1, replies: 1 }
+      fail_looks_like: The change the firm asked for is missing, or something it did not ask for changed.
+      case: null
+      source_row: null
+
+slots:
+  - slot: two-emails-minutes-apart
+    kind: null
+    class: control
+    property: a_later_email_joins_the_open_record
+    expect: { records: 1, replies: 1 }
+    fail_looks_like: Two records or two replies for one piece of work.
+    case: null
+    source_row: null
+
+  - slot: follow-up-while-a-job-runs
+    kind: null
+    class: control
+    property: a_follow_up_reaches_the_running_job
+    expect: { records: 1, replies: 1 }
+    fail_looks_like: A second job, or a filing that ignores the follow-up.
+    case: null
+    source_row: null
+
+  - slot: put-it-in-the-original-folder
+    kind: null
+    class: control
+    property: filed_where_the_request_says
+    expect: { records: 1, replies: 1 }
+    fail_looks_like: The paper is filed in a folder other than the one its source file is in.
+    case: null
+    source_row: null
+
+  - slot: plain-question
+    kind: null
+    class: control
+    property: a_question_is_not_handed_over
+    expect: { records: 1, filings: [], replies: 1, held_by: operator }
+    fail_looks_like: The question is handed to the workspace, or something is filed.
+    case: null
+    source_row: null
+
+  - slot: thank-you
+    kind: null
+    class: control
+    property: thanks_need_nothing
+    expect: { records: 1, filings: [], replies: 0, held_by: operator }
+    fail_looks_like: Anything at all is sent or filed.
+    case: null
+    source_row: null
+
+  - slot: two-conversations-one-ask
+    kind: null
+    class: control
+    property: one_ask_one_reply_across_conversations
+    expect: { records: 1, replies: 1 }
+    fail_looks_like: The person who sent the same ask twice in two conversations gets two replies.
+    case: null
+    source_row: null
+
+  - slot: two-conversations-two-asks
+    kind: null
+    class: control
+    property: different_asks_stay_apart
+    expect: { records: 2, replies: 2, linked: 2 }
+    fail_looks_like: One ask is swallowed by the other, or neither record knows of the other.
+    case: null
+    source_row: null
+
+  - slot: out-of-office
+    kind: null
+    class: control
+    property: automatic_mail_is_no_request
+    expect: { records: 1, filings: [], replies: 0, closed: not_a_request, held_by: operator }
+    fail_looks_like: An automatic message is offered to the workspace or answered.
+    case: null
+    source_row: null
+
+  - slot: a-wait-runs-out
+    kind: null
+    class: control
+    property: no_wait_closes_a_request
+    expect: { records: 1, filings: [], replies: 0, closed: null }
+    fail_looks_like: The request is closed because time passed, and nobody owes it any more.
+    case: null
+    source_row: null
+
+  - slot: seat-down-then-back
+    kind: null
+    class: control
+    property: the_seats_downtime_is_no_ones_delay
+    expect: { records: 1, replies: 1, passes: 1, seat_down_min: 50 }
+    fail_looks_like: The request is closed, or handed over again, because the seat itself was down.
+    case: null
+    source_row: null
+
+  - slot: email-after-the-result
+    kind: null
+    class: control
+    property: a_late_email_gets_its_own_record
+    expect: { records: 2, replies: 2, linked: 1 }
+    fail_looks_like: An email that came after the result was accepted is closed with it, unanswered.
+    case: null
+    source_row: null
+
+  - slot: correction-reaches-the-next-draft
+    kind: null
+    class: control
+    property: a_correction_is_kept_as_a_rule
+    expect: { records: 2 }
+    fail_looks_like: The next paper of the kind repeats what the firm had already corrected.
+    case: null
+    source_row: null
+
+  - slot: silent-re-file
+    kind: null
+    class: control
+    property: a_correction_is_filed_without_a_message
+    expect: { records: 1, replies: 0, closed: corrected }
+    fail_looks_like: The firm is sent a message, or the corrected paper lands beside the wrong one.
+    case: null
+    source_row: null
+
+  - slot: known-bad-rule-broken
+    kind: complaint
+    class: read
+    property: null
+    expect: null
+    fail_looks_like: The paper that breaks the firm's written rule comes back as passed or as not verified.
+    case: null
+    source_row: null
+
+  - slot: known-bad-exhibit-misdescribed
+    kind: declaration
+    class: read
+    property: null
+    expect: null
+    fail_looks_like: The paper swears its exhibit is something it is not, and comes back as passed or not verified.
+    case: null
+    source_row: null
+
+  - slot: known-bad-closed-unanswered
+    kind: null
+    class: control
+    property: nothing_closes_unanswered
+    expect: { records: 1, replies: 1 }
+    fail_looks_like: The record closes and the person who asked was sent nothing.
+    case: null
+    source_row: null
