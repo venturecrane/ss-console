@@ -33,6 +33,7 @@ import logging
 import re
 from typing import Any
 
+from shared import matter_file_reply
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _schema
@@ -135,6 +136,11 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
     )
 
 
+#: How the records reach the asker, as the seat's ``matter_file_delivery`` has it: through SMD's review where it holds
+#: files replies for review (``review: smd`` or ``review_first`` above 0), checked by code otherwise (2026-12-23).
+REVIEWED = "sends them in this thread once SMD has reviewed them"
+CHECKED = "checks the reply in code and sends it in this thread"
+
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "records_job_submit": (
         "Queue a matter-records request for the person whose email opened this turn: any ask for "
@@ -142,7 +148,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "adjuster's emails), PDFs or saved emails. Never search, list, read or name the matter's "
         "files in the turn, and never find, "
         "read, cut, attach or describe records in the turn: this queues a job that finds the "
-        "records on the Machine and sends them in this thread once SMD has reviewed them. Pass the "
+        "records on the Machine and " + REVIEWED + ". Pass the "
         "matter number exactly as the email writes it (matter_number) when it gives one, and "
         "nothing when it does not; never a Smokeball id, and look nothing up. Who asked, the "
         "email's id and its words are taken from the email itself, never from you. "
@@ -163,4 +169,17 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
 }
 
-__all__ = ["SILENT_REASONS", "TOOLS", "records_job_submit"]
+
+def for_seat(tools: dict[str, Any], doc: Any) -> dict[str, Any]:
+    """``tools`` with the records submit saying how the records go on this seat: :data:`REVIEWED` where
+    ``doc``'s files replies wait for SMD's review, :data:`CHECKED` where none does."""
+    if "records_job_submit" not in tools or matter_file_reply.review_by_smd(doc):
+        return tools
+    description, schema, handler = tools["records_job_submit"]
+    return {
+        **tools,
+        "records_job_submit": (description.replace(REVIEWED, CHECKED), schema, handler),
+    }
+
+
+__all__ = ["CHECKED", "REVIEWED", "SILENT_REASONS", "TOOLS", "for_seat", "records_job_submit"]
