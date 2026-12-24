@@ -1,7 +1,7 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
 
-A request's runs are reserved and counted with its other paid runs (prepare_reads ``reserve``, ``conversation_left``).
-Each may spend half of what is left, so it and the paid runs it starts (side_run.py) never pass the limit together.
+A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``, ``settle``).
+Each may spend half of what is left, so it and the paid runs it starts never pass the limit together.
 """
 
 from __future__ import annotations
@@ -14,11 +14,13 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Any
-
-from workrunner_adapters import lead_spend, prepare_reads
+from typing import TYPE_CHECKING, Any
 
 from eight.record import Place, Record
+from eight.tool import SEAT_APP
+
+if TYPE_CHECKING:
+    from eight.finish import Route
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude"
@@ -33,11 +35,11 @@ class Stopped(Exception):
     """A step stopped without finishing: the Supervisor may start it again, once."""
 
 
-def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
+def launch(place: Place, settings: Path, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
            seconds: float | None = None) -> None:  # fmt: skip
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
-    env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", "FLY_API_TOKEN")} | {"OPS_LEAD": "1"}
-    settings = place.repo / "operator" / "ops-machine" / "finisher" / "lead-settings.json"
+    env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", "FLY_API_TOKEN")}
+    env.update({"OPS_LEAD": "1", SEAT_APP: place.seat_app})  # eight.tool reads the second
     cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
     with out.open("w", encoding="utf-8") as said:
@@ -72,25 +74,22 @@ def words(got: dict[str, Any] | None) -> str:
     return str(got["result"])
 
 
-def run(rec: Record, step: str, message: str) -> str:
+def run(rec: Record, route: Route, step: str, message: str) -> str:
     """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again."""
     last = rec.state.get("run") or {}
     if last.get("step") == step and not last.get("taken"):
         out = Path(last["out"])
         if (got := answer(out)) is None:
-            cost = lead_spend.spent(lead_spend.projects_dir(), last["sid"], last["since"])
-            if cost is not None:  # else it stays counted at all it was given
-                prepare_reads.settle(out, cost)
+            route.settle(out, last["sid"], last["since"])
         rec.save(run={**last, "taken": True})
         with contextlib.suppress(Stopped):
             return words(got)
-    left = prepare_reads.conversation_left(rec.home)  # what today's lead spent on it before the switch counts too
-    if left < LEAST_USD:
+    if (money := route.reserve(LEAST_USD)) is None:
         raise CostLimit
-    out, sid = prepare_reads.reserve(rec.home, "eight", left / 2), str(uuid.uuid4())
+    (out, limit), sid = money, str(uuid.uuid4())
     since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec.save(run={"step": step, "sid": sid, "since": since, "out": str(out)})
-    launch(rec.place, message, left / 2, sid, out, rec.lock)
+    launch(rec.place, route.agent_settings(rec.place.repo), message, limit, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})
     return words(got)

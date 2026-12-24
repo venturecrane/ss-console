@@ -17,10 +17,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters.still_ours import slug
+from eight.plumbing import take
+from eight.plumbing.thread import whole
 
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}$")
+SLUG_FILE = Path("/etc/smd-ops-workspace")
+
+
+def slug() -> str:
+    """The workspace's name, as bin/ops-monitor reads it."""
+    given = os.environ.get("OPS_WORKSPACE_SLUG", "")
+    return given or (SLUG_FILE.read_text(encoding="utf-8").strip() if SLUG_FILE.is_file() else "")
 
 
 @dataclass
@@ -32,15 +39,20 @@ class Place:
     model: str
     home: Path = field(default_factory=Path.home)
 
-    def switched_on(self) -> bool:
-        """``monitor.eight`` for this seat in workspaces.json, beside today's route switches; absent is off."""
+    def switch(self) -> bool | str:
+        """``monitor.eight`` for this seat in workspaces.json: ``standalone``, or True for the route before it; off is
+        False. It says how a NEW request is taken. One taken already ends on its own route (``Record.route``)."""
         path = self.repo / "operator" / "ops-machine" / "workspaces.json"
         spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-        return any(w.get("seat_app") == self.seat_app and w.get("monitor", {}).get("eight") is True for w in spaces)
+        said = next((w.get("monitor", {}).get("eight") for w in spaces if w.get("seat_app") == self.seat_app), False)
+        return said if said is True or said == take.STANDALONE else False
 
     def open_rows(self) -> list[str]:
+        """The eight components' open requests. Switched off, those taken on the standalone route are still theirs: the
+        lead before them cannot read their receipts, and would save the same document again."""
         tasks = sorted((self.home / "inbox").glob("task-monitor-*.md"))
-        return [m.group() for t in tasks if (m := ROW.search(t.stem))]
+        rows = [m.group() for t in tasks if (m := ROW.search(t.stem))]
+        return rows if self.switch() else [r for r in rows if take.route(self.home / "workrunner" / r)]
 
 
 class Record:
@@ -49,6 +61,7 @@ class Record:
         self.dir = place.home / "state" / "monitor" / "eight" / row
         self.home = place.home / "workrunner" / row
         self.work = place.home / "work" / slug() / f"handover-{row}"
+        self.route = take.route(self.home)  # written when the request was taken; "" for the route before standalone
         self.lock = -1
         self.state = self._read()
 
@@ -59,9 +72,8 @@ class Record:
             return {"step": "", "said": {}, "opened": time.time(), "restarts": 0, "stopped": "", "told": ""}
 
     def save(self, **now: Any) -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
         self.state.update(now, at=time.time())
-        write_whole(self.dir / "state.json", json.dumps(self.state, indent=1))
+        whole(self.dir / "state.json", json.dumps(self.state, indent=1))
 
     def take(self) -> bool:
         """This process now runs the request; False when another, or an agent one left behind, still does."""
@@ -83,7 +95,7 @@ class Record:
         held = self.home / "staged" / "filed"
         names = "; ".join(sorted(p.name for p in held.iterdir())) if held.is_dir() else ""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-        write_whole(
+        whole(
             self.place.home / "inbox" / f"pending-{stamp}-{self.row}-person.md",
             f"Row: {self.row}\nEnding: {code}\n{line}\nRecord: {self.dir}\nWork: {self.work}\n"
             f"Staged documents: {names or 'none'}\n",

@@ -68,8 +68,9 @@
 # someone to run it by hand. Under the lock bin/ops-workrunner-run refreshes it under, never waited for, and never
 # while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
 # logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
-# THE EIGHT COMPONENTS (operator/eight/README.md): where this seat's monitor.eight is true (absent is off), the requests
-# are its Coordinator's and Supervisor's (eight/supervisor.py, each tick), and no lead is started here.
+# THE EIGHT COMPONENTS (operator/eight/README.md): where this seat's monitor.eight is true or "standalone" (its two
+# routes; absent is off), the requests are its Coordinator's and Supervisor's (eight/supervisor.py, each tick), and no
+# lead is started here.
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT,
 # OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS, OPS_WORKRUNNER_REFRESH_SECONDS.
 set -uo pipefail
@@ -536,9 +537,10 @@ tend() {  # tend <conversation>
 }
 
 lead_running() { local p; for p in "$ST"/lead-*/pid; do [ -e "$p" ] && alive "$p" && return 0; done; return 1; }
-eight_running() {  # a request of the eight components runs: its lock, which an agent holds on after its Coordinator died
+eight_running() {  # a request of the eight components runs: its lock, which an agent holds on after its Coordinator died,
+  # or a ready-made run's, which goes on by itself
   local l
-  for l in "$ST"/eight/*/lock; do
+  for l in "$ST"/eight/*/lock "$HOME"/workrunner/*/ready/lock; do
     [ ! -e "$l" ] || (flock -n 8) 8< "$l" || return 0
   done
   return 1
@@ -610,7 +612,11 @@ if [ -z "$MODEL" ]; then
   exit 0
 fi
 rm -f "$ST/no-model"
-if [ "$(conf eight)" = true ]; then
+case "$(conf eight)" in true | standalone) eight=1 ;; *) eight= ;; esac
+for t in "$HOME"/inbox/task-monitor-*.md; do  # one taken on the standalone route ends there, switched off or not: a
+  r=${t##*-} && [ ! -e "$ST/eight/${r%.md}/route" ] || eight=1  # lead cannot read its receipts, and would save again
+done
+if [ -n "$eight" ]; then
   export OPS_HC_URL
   mkdir -p "$ST/eight"
   lead_running && exit 0  # a lead started before the switch ends first

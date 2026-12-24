@@ -109,6 +109,8 @@ LISTS = ("list", "prepare-run", "recipe-run")
 PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
 REQUESTER = "requester"
+#: Where the seat app's name is, in the environment of each agent (eight/agents.py sets it too).
+SEAT_APP = "OPS_SEAT_APP"
 
 
 def write_whole(path: Path, text: str) -> None:
@@ -644,7 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     ):  # examples-keep (row_examples.py)
         ap.add_argument(flag, default="")
     ap.add_argument("--new-kind", action="store_true", help="examples-keep: a kind no name there is matches")
-    ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
+    ap.add_argument("--seat-app", default=os.environ.get(SEAT_APP, ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
     a = ap.parse_args(argv)

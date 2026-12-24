@@ -16,8 +16,8 @@
  *   client-lane  code a client's request runs through on a seat or on the
  *                client's ops workspace (the job runners, connectors, skills,
  *                the broker, the overlay's plugins and shared modules, the
- *                drafting templates, the packs, the work runner and the
- *                workspace's finisher, work-runner and monitor programs)
+ *                drafting templates, the packs, the work runner, the eight
+ *                components and the workspace's finisher, work-runner and monitor programs)
  *   seat         what a seat is built and booted from (the image templates,
  *                the overlay's bootstrap and appliers, a live customer.yaml,
  *                provisioning and boot smoke), and the client workspaces'
@@ -68,6 +68,7 @@ export const TOUCH_RULES = [
   // finisher that claims each job: every one reaches a client.
   { cls: 'client-lane', re: /^operator\/packs\// },
   { cls: 'client-lane', re: /^operator\/workrunner(_adapters)?\// },
+  { cls: 'client-lane', re: /^operator\/eight\// },
   { cls: 'client-lane', re: /^operator\/ops-machine\/finisher\// },
   // The workspace's programs that run a client's job, named for the component
   // they belong to: the finisher (its tick, claims and walls), the work runner

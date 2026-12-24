@@ -1,0 +1,161 @@
+"""The programs ``seat.py`` and ``reads.py`` run on the client's seat: their texts, and no logic of this side's.
+
+Every one is today's text to the byte (the name after it is where from; test_seat.py holds them equal), and is run only
+to read: ``working_notes`` can write too, and is only ever told "read".
+"""
+
+PROGRAMS = {
+    "cases": """
+import json, sys
+from smokeball_connector import server, matter_resolution as mr
+from smokeball_connector.client import build_client_from_env
+c, words, cap = build_client_from_env(), sys.argv[1], 25
+r = c.get("/matters", Search=words, Limit=cap) or {}
+ms = [m for m in (r.get("value") if isinstance(r, dict) else None) or [] if isinstance(m, dict)]
+more = len(ms) >= cap
+try:  # by person too, the way the connector resolves a matter (matter_resolution): contacts, then their matters
+    people = mr.contacts_by_name(c, words)
+    more = more or len(people) >= mr.MAX_NAME_CONTACTS
+    for p in people:
+        got = mr._get(c, "/matters", ContactId=p["id"], Limit=cap)
+        more = more or len(got) >= cap
+        ms += got
+except mr.SearchFailed:
+    more = True  # the people search could not be read: the list is not all there is
+seen, out = set(), []
+for m in ms:
+    if str(m.get("id") or "") not in seen:
+        seen.add(str(m.get("id") or ""))
+        out.append(m)
+server._attach_captions_to_list(c, {"value": out})
+keys = ("number", "id", "title", "caption", "status")
+print("@@SEAT@@" + json.dumps({"ok": True, "more": more, "matters": [{k: str(m.get(k) or "") for k in keys} for m in out]}))
+""",  # seat_scripts.CASES_SCRIPT
+    "responsible_attorney": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+from smokeball_connector.form_letter_facts import responsible_attorney
+c = build_client_from_env()
+matter = c.get("/matters/" + sys.argv[1]) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
+""",  # seat_scripts.ATTORNEY_SCRIPT
+    "files_meta": """
+import json, sys, time
+from smokeball_connector.client import build_client_from_env
+mid, fids = sys.argv[1:3]
+KEYS = ("name", "fileName", "sizeBytes", "size", "fileExtension", "folder", "dateCreated", "dateModified", "isDeleted")
+c, out = build_client_from_env(), []
+for fid in fids.split(","):
+    try:
+        m = c.request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
+        out.append({"id": fid, "file": {k: m.get(k) for k in KEYS} if m else None})
+    except Exception as exc:
+        out.append({"id": fid, "status": getattr(exc, "status", None)})
+    time.sleep(0.25)
+print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
+""",  # seat_pull.FILES_META_SCRIPT
+    "page_readings": """
+import json, sys
+from jobs.matter.store import PageStore
+root, sha = sys.argv[1], sys.argv[2]
+pages = [int(p) for p in sys.argv[3].split(",") if p]
+held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+if not hasattr(held, "any_reading"):
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
+""",  # seat_order.PAGES_SCRIPT
+    "library": """
+import base64, json, sys
+BASES = ('styles', 'marked', 'prototypes')
+EXAMPLE = 'example'
+root = sys.argv[1] + "/library"
+kind = sys.argv[2]
+def ledger():
+    try:
+        doc = json.load(open(root + "/accepted.json"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get("entries") if isinstance(doc, dict) else None
+    return [e for e in rows or [] if isinstance(e, dict)]
+def entries():
+    return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
+def word(e):
+    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+
+COURT_FORM = 'court_form'
+
+def blob(e):
+    return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
+def court_forms():
+    out = []
+    for e in ledger():
+        if e.get("kind") != kind or e.get("contract") != COURT_FORM:
+            continue
+        try:
+            data = word(e)
+        except (OSError, KeyError, TypeError):
+            continue
+        out.append({"data": data, "sha256": e.get("sha256"), "attorney": e.get("attorney"),
+                    "court_form": e.get("court_form") if isinstance(e.get("court_form"), dict) else {}})
+    return out
+mine = entries()
+kinds = sorted({str(e.get("kind")) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,)})
+attorneys = sorted({str(e["attorney"]) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,) and e.get("attorney")})
+base = [e for e in mine if e["contract"] in BASES]
+examples = [e for e in mine if e["contract"] == EXAMPLE]
+print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
+                               "forms": court_forms(), "kinds": kinds, "attorneys": attorneys}))
+""",  # seat_scripts.LIBRARY_SCRIPT
+    "working_notes": """
+import base64, hashlib, json, os, stat, sys
+verb, root, cap, names = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
+def look(path, flags, kind, at=None):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | flags, dir_fd=at)
+    st = os.fstat(fd)
+    if not kind(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022:
+        raise PermissionError
+    return fd
+def folder(make):
+    at = None
+    for part in os.path.split(root):
+        try:
+            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
+        except FileNotFoundError:
+            if not make:
+                raise
+            os.mkdir(part, 0o700, dir_fd=at)
+            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
+    return at
+def note(name, make=False):
+    try:
+        data = os.read(look(name + ".txt", 0, stat.S_ISREG, folder(make)), cap + 1)
+    except FileNotFoundError:
+        return ["none", ""]
+    except OSError:
+        return ["not root's own", ""]
+    if len(data) > cap:
+        return ["over %d bytes" % cap, ""]
+    return [hashlib.sha256(data).hexdigest(), base64.b64encode(data).decode()]
+def gone(name, at):
+    try:
+        os.unlink(name, dir_fd=at)
+    except FileNotFoundError:
+        pass
+if verb != "read":
+    (name, was, new), data = names, sys.stdin.buffer.read() if verb == "put" else b""
+    names = [name]
+    whole = verb == "remove" or hashlib.sha256(data).hexdigest() == new
+    if whole and was != "not root's own" and note(name, verb == "put")[0] == was:
+        at = folder(False)
+        if verb == "remove":
+            gone(name + ".txt", at)
+        else:
+            gone(".new", at)
+            fd = os.open(".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
+print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
+""",  # working_notes.SEAT
+}

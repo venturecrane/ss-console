@@ -133,6 +133,38 @@ def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path
     assert ended == f"end {ROW} 1 done could_not:check_blocked"
 
 
+def _switched(tmp: Path, spaces: dict[str, object] | None, kind: str = "as_asked") -> tuple[str, str, list[str]]:
+    """One run on a checkout whose workspaces.json holds ``spaces``, {seat app: its monitor.eight}: the driver's argv,
+    the claim's end, and what was left for the monitor, less the folder this run was in and the time in a name."""
+    tmp.mkdir()
+    if spaces is not None:
+        at = tmp / "repo" / "operator" / "ops-machine" / "workspaces.json"
+        at.parent.mkdir(parents=True)
+        monitors = {app: {"lead": True} | ({} if v is None else {"eight": v}) for app, v in spaces.items()}
+        at.write_text(json.dumps({"workspaces": {a: {"seat_app": a, "monitor": m} for a, m in monitors.items()}}))
+    driver, ended = _run(tmp, kind, "to_monitor")
+    left = sorted((tmp / "home" / "inbox").glob("*"))
+    told = [f"{p.name.split('-')[0]}\n{p.read_text()}" for p in left]
+    return driver.replace(str(tmp), ""), ended, [t.replace(str(tmp), "") for t in told]
+
+
+def test_only_a_firm_switched_to_standalone_has_its_requests_taken_the_new_way(tmp_path: Path) -> None:
+    """FALSIFIER: read the switch of any workspace in place of this seat's own, or take true for standalone. With the
+    switch true, absent, off, or another firm's, everything is what it is with no switch in the file at all."""
+    today = _switched(tmp_path / "today", None)
+    assert today[0].startswith("-m workrunner_adapters.handover_job " + ROW) and len(today[2]) == 1
+    for n, spaces in enumerate((
+        {"hermes-x": True}, {"hermes-x": None}, {"hermes-x": False}, {"hermes-x": "Standalone"},
+        {"hermes-x": True, "hermes-y": "standalone"}, {"hermes-y": "standalone"}, {"hermes-y": "standalone", "hermes-x": None},
+    )):  # fmt: skip
+        assert _switched(tmp_path / str(n), spaces) == today, spaces
+    taken = _switched(tmp_path / "taken", {"hermes-y": True, "hermes-x": "standalone"})
+    was = "workrunner_adapters.handover_job"
+    assert taken == (today[0].replace(was, "eight.plumbing.take"), *today[1:])  # the same words, ending and task
+    records = [_switched(tmp_path / f"r{n}", {"hermes-x": v}, "records")[0] for n, v in enumerate((True, "standalone"))]
+    assert records[0] == records[1] and records[0].startswith("-m workrunner_adapters.seat_job ")
+
+
 def _tasks(tmp: Path) -> list[Path]:
     return sorted((tmp / "home" / "inbox").glob("*")) if (tmp / "home" / "inbox").exists() else []
 
