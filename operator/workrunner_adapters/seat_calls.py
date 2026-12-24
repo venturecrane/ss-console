@@ -474,7 +474,7 @@ class RealSeat(
         slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``).
         ``unread``: the job's attorney could not be read, and rules.txt says so. The lead's own Library folder takes
         SMD's working notes beside them (working_notes.py); a recipe's ``inputs/`` never does."""
-        left_out = working_notes.lay(self._root, kind, Path(dest).parent) if every and kind else ""
+        slot, folder = kind, Path(dest).parent
         kind, variant = firm_rules.kind_of(kind)
         stores = {n: self._read_file(f"{SPECS}/classes/work_product/{n}.json") for n in ("wording", "layout")}
         if whose is not None:
@@ -489,6 +489,10 @@ class RealSeat(
         if every:
             text, told = firm_rules.for_lead(kind, stores, who, reader)
             Path(dest).write_text(text, encoding="utf-8")
+            try:  # after the rules, asked once: notes that cannot be read never hold the firm's rules back
+                left_out = working_notes.lay(self._root, slot, folder) if slot else ""
+            except (SeatUnreachable, subprocess.SubprocessError, ConnectionError, TimeoutError):
+                left_out = "the notes could not be read"
             return {"ok": True, **told, **({"notes_skipped": left_out} if left_out else {})}
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, reader, unread)
         Path(dest).write_text(text, encoding="utf-8")

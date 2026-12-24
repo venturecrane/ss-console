@@ -212,19 +212,23 @@ From the firm's ops workspace, write the note's whole new text to a file (it
 replaces the old one), then:
 
 ```bash
-python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file note.txt --dry-run
-python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file note.txt --confirm <digest>
+cd ~/dev/ss-console/operator
+export PYTHONPATH=$PWD:$PWD/runners/jobs
+runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --dry-run
+runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --confirm <digest>
 ```
 
 `--all` in place of `--kind` is the note for every kind; `--remove` in place of
 `--text-file` takes a note away, with the same dry run and digest. Use the kind's
 name as `row_tools library` gives it: a misspelled one is stored and never read,
-so read the file name the dry run prints. A digest is refused once the note on
-the seat has changed. The command prints fingerprints, bytes and lines, never the
-note's words, and deletes `note.txt` once the note is on the seat.
+so read the file name the dry run prints. A digest is good for one seat and is
+refused once the note on it has changed. The command prints fingerprints, bytes and lines, never the
+note's words, and deletes `~/note.txt` once the note is on the seat.
 
-`SMD NOTES LEFT OUT` in the library's lines names a note that was not read (too
-long, or not root's own file): put it again with the command. A Checker's line
+`SMD NOTES LEFT OUT` in the library's lines says why a note was not read. Too long:
+put a shorter one. Could not be read: the seat did not answer that once, and the
+next library call asks again. Not root's own: the command refuses it too, since
+something other than root put it there; find out what before anything else. A Checker's line
 that begins `NOTE DISAGREES` means a note is against the request, a rule or an
 example: correct or remove it.
 

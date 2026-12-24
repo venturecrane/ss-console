@@ -45,7 +45,7 @@ class _Seat(RealSeat):
         self.whose, self.held, self.kind = whose, {"examples": examples, "base": base or []}, kind
 
     def _root(self, argv: list[str], stdin: bytes = b"") -> Any:
-        if working_notes.READ in argv:  # SMD's notes: test_working_notes.py
+        if working_notes.SEAT in argv:  # SMD's notes: test_working_notes.py
             return type("Done", (), {"stdout": b'@@SEAT@@{"working_notes": {}}', "returncode": 0})()
         mine = self.held if argv[-1] == self.kind else {"examples": [], "base": []}
         payload = {"ok": True, **mine, "kinds": [self.kind] if any(self.held.values()) else ["other_invented"]}

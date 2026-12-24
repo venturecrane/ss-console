@@ -64,6 +64,7 @@ def _lay_library(seat: SeatCall, folder: Path, kind: str, whose: dict[str, Any] 
         (folder / sub).mkdir(parents=True)
     rules = folder / "rules.txt"
     rules.unlink(missing_ok=True)
+    (folder / working_notes.NAME).unlink(missing_ok=True)
     return handed.lay(
         seat,
         kind,

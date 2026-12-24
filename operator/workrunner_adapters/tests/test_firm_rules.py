@@ -418,7 +418,7 @@ def test_a_row_or_lead_that_names_the_packs_kind_gets_the_rules_recorded_under_t
     seat = RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
     files = {"wording.json": json.dumps(WORDING).encode(), "layout.json": json.dumps(LAYOUT).encode()}
     seat._read_file = lambda path: files.get(Path(path).name)  # type: ignore[method-assign]
-    monkeypatch.setattr(working_notes, "read", lambda _root, _names: {})  # SMD's notes: test_working_notes.py
+    monkeypatch.setattr(working_notes, "ask", lambda _root, *_a: {})  # SMD's notes: test_working_notes.py
     for every in (False, True):
         dest = tmp_path / f"rules-{every}.txt"
         assert seat("rules", {"kind": asked, "dest": str(dest), "every": every})["ok"]
