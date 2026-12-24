@@ -893,3 +893,20 @@ def test_smd_domains_have_one_home() -> None:
 
     assert pf.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
     assert rehearsal_fence.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
+
+
+def test_smd_domains_load_with_no_overlay_on_the_path(monkeypatch) -> None:
+    """The jobs runner and the workspace import this module with no ``shared`` package: the same file, by path."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_shared(name, *args, **kwargs):
+        if name == "shared" or name.startswith("shared."):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_shared)
+    module = pf._smd_addresses()
+    assert module.__name__ == "workspace_broker._smd_addresses"
+    assert module.OPS_REPLY_DOMAINS == pf.SMD_DOMAINS

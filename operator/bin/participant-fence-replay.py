@@ -78,9 +78,7 @@ def load_fence(path: Path | None) -> ModuleType:
     INTO the seat's ``workspace_broker`` package so its relative imports resolve
     against the seat's ``recipient_policy``."""
     if path is None:
-        root = Path(__file__).resolve().parents[1]
-        # The fence reads SMD's domains from the overlay's shared.smd_addresses, their one home.
-        sys.path[:0] = [str(root), str(root / "hermes-smd-overlay")]
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from workspace_broker import participant_fence
 
         return participant_fence
