@@ -555,7 +555,15 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
-    return signer_said.after(home, rid, _argv(where), check(home, row, Path(rest[0]), seat)) if rest else "usage"
+    return _check(seat, home, rid, row, rest, where)
+
+
+def _check(seat: SeatCall, home: Path, rid: str, row: dict[str, Any], rest: list[str], where: dict[str, Any]) -> str:
+    """The lead's own ``check``: it first waits for a reading of the signer's emails nearly done; the finish's not."""
+    if not rest:
+        return "usage"
+    signer_said.settle(home, rid, _argv(where))
+    return signer_said.after(home, rid, _argv(where), check(home, row, Path(rest[0]), seat))
 
 
 def _argv(where: dict[str, Any]) -> list[str]:

@@ -17,10 +17,18 @@ WHAT IS WANTED. A scan is wanted when none was finished for the row's current si
 emails (each email's id and saved date): a signer settled anew, or a new or changed email, begins one; what an
 earlier run read of unchanged emails is carried, not read again (signer_read ``carried``).
 
-WHILE IT READS. The check waits for a live run up to :data:`WAIT_S`, then refuses a Word document with
-:data:`READING` (its pid and start time, as side_run.py reads them, and never past the wall); a READING alone is no
+WHILE IT READS. The check refuses a Word document with :data:`READING` while a run holds the row (its pid and start
+time, as side_run.py reads them, and never past the wall), at once; only the lead's own ``row_tools check`` waits
+for it first, up to :data:`WAIT_S` (:func:`settle`), so the monitor's tick is never held. A READING alone is no
 check failure to the monitor, which tries again next tick without resuming the lead (handover_from_worker
-``WAITS``). Once ended, a scan stopped at a cap is the note :data:`PARTIAL`. A failure here is a note, never a refusal.
+``UNREAD``). A finished scan with messages no row tool has shown is refused once as :data:`UNSEEN`, the refusal
+itself showing it. Once ended, a scan stopped at a cap is the note :data:`PARTIAL`. A failure here is a note, never
+a refusal.
+
+LIMITS. One email over :data:`MAX_ONE`, pulled or already on disk, is named, not read. An email is kept as begun
+before it is read, so one a run died reading is named ``read_died`` and not read again. Pulls are held to the seat's
+load across rows (signer_share.py): one scan pulling per matter, two per workspace, and a matter's finished reads
+shared by its rows.
 
 ONE RUN AT A TIME. The run writes only while its own pid holds the mark and it is inside the wall; a run that finds
 itself otherwise ends without writing. Its pulls are in a folder of its own pid.
@@ -46,6 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import signer_read as rd
+from workrunner_adapters import signer_share
 from workrunner_adapters.signer_read import Said, kept, said, theirs
 
 #: Where the row's case files are laid out (row_tools ``CASE_FILES``; a test holds the two the same).
@@ -151,10 +160,17 @@ class Scan:
         self.read[str(row["id"])] = rd.entry(str(row.get("updated") or ""), got)
 
     def reuse(self, row: dict[str, Any]) -> bool:
-        e = self.carried.get(str(row["id"]))
+        """Whether an earlier read of this email (same saved date) stands: its messages taken, or, one a run died
+        reading, named ``read_died`` and never read again."""
+        fid = str(row["id"])
+        e = self.carried.get(fid)
         if e is None or e.get("updated") != str(row.get("updated") or ""):
             return False
-        self.took(row, rd.unkept(e))
+        if e.get("begun") is True:
+            self.not_read.append(f"{fid} read_died")
+            self.read[fid] = e
+        else:
+            self.took(row, rd.unkept(e))
         return True
 
 
@@ -195,34 +211,71 @@ def scan(seat: Any, home: Path, matter: str, stop: Callable[[], bool] = lambda: 
     mine, others = rd.roster(home)
     if mine is None:
         return _summary(home, {"ended": "no_signer"})
-    rows, began, signer = rd.emails(listed), time.monotonic(), str(mine.get("name"))
-    run, folder = Scan(len(rows), rd.carried(home, signer)), home / CASE / f"{PULLS}-{os.getpid()}"
-    for n, row in enumerate(rows):
-        if run.reuse(row):
-            continue
-        local = _on_disk(home, str(row["id"])) is not None
-        if not local and int(row.get("size") or 0) > MAX_ONE:
-            run.not_read.append(f"{row['id']} oversize")
-            continue
-        if _capped(row, local, run) or _stopped(home, began, stop):
-            run.not_read += [f"{r['id']} over_cap" for r in rows[n:] if str(r["id"]) not in run.carried]
-            break
-        run.pulled_bytes += 0 if local else int(row.get("size") or 0)
-        run.read_now += 1
-        _one(seat, home, folder, matter, row, run, (mine, others))
-        if ours():
-            rd.keep(home, signer, {**run.carried, **run.read})
-            with contextlib.suppress(OSError):
-                (home / CASE / PROGRESS).write_text(f"{n + 1} of {len(rows)}", encoding="utf-8")
-    shutil.rmtree(folder, ignore_errors=True)
+    rows, began, who = rd.emails(listed), time.monotonic(), (str(mine.get("name")), rd.roster_key(mine, others))
+    run = Scan(len(rows), {**signer_share.carried(home, matter, *who), **rd.carried(home / CASE / rd.READ, *who)})
+    gate, folder = signer_share.Gate(home, matter), home / CASE / f"{PULLS}-{os.getpid()}"
+    try:
+        _loop(seat, home, folder, matter, rows, run, (mine, others), who, gate, began, stop, ours)
+    finally:
+        gate.leave()
+        shutil.rmtree(folder, ignore_errors=True)
     if not ours():
         return {"ended": "abandoned"}  # another run holds the row, or this one is past its wall: nothing written
     found = kept(run.found)
     laid, chars = lay(home, found, run.not_read)
-    return _summary(home, {"ended": "done", "signer": signer, "emails": rd.pairs(rows),
+    return _summary(home, {"ended": "done", "signer": who[0], "roster": who[1], "emails": rd.pairs(rows),
                            "total": run.total, "scanned": run.scanned, "back_to": run.back_to,
                            "with_own": run.with_own, "with_quoted": run.with_quoted, "messages": len(found),
                            "laid": laid, "chars": chars, "not_read": run.not_read, "at": str(time.time())})  # fmt: skip
+
+
+def _too_large(home: Path, row: dict[str, Any]) -> str:
+    """Why an email is not read for its size: a pull over :data:`MAX_ONE` by its listed size, a file already on
+    disk over it by its own; "" when it is read."""
+    local = _on_disk(home, str(row["id"]))
+    if local is not None:
+        return "too_large" if local.stat().st_size > MAX_ONE else ""
+    return "oversize" if int(row.get("size") or 0) > MAX_ONE else ""
+
+
+def _loop(seat: Any, home: Path, folder: Path, matter: str, rows: list[dict[str, Any]], run: Scan, people: tuple[Any, Any],
+          who: tuple[str, str], gate: signer_share.Gate, began: float, stop: Callable[[], bool],
+          ours: Callable[[], bool]) -> None:  # fmt: skip
+    shared = False
+    for n, row in enumerate(rows):
+        fid = str(row["id"])
+        if run.reuse(row):
+            continue
+        if why := _too_large(home, row):
+            run.not_read.append(f"{fid} {why}")
+            continue
+        local = _on_disk(home, fid) is not None
+        if _capped(row, local, run) or _stopped(home, began, stop):
+            run.not_read += [f"{r['id']} over_cap" for r in rows[n:] if str(r["id"]) not in run.carried]
+            return
+        if not local and not rd.rehearsal(seat):
+            if not gate.enter(began + WALL_S, stop):  # the seat's load: one scan per matter, SLOTS a workspace
+                run.not_read += [f"{r['id']} seat_busy" for r in rows[n:] if str(r["id"]) not in run.carried]
+                return
+            if not shared:  # what another row of the matter read while this one waited
+                shared, before = True, set(run.carried)
+                run.carried.update(
+                    {k: v for k, v in signer_share.carried(home, matter, *who).items() if k not in before}
+                )
+                if run.reuse(row):
+                    continue
+        run.pulled_bytes += 0 if local else int(row.get("size") or 0)
+        run.read_now += 1
+        if ours():
+            rd.keep(
+                home / CASE / rd.READ, *who, {**run.carried, **run.read, fid: rd.begun(str(row.get("updated") or ""))}
+            )
+        _one(seat, home, folder, matter, row, run, people)
+        if ours():
+            rd.keep(home / CASE / rd.READ, *who, {**run.carried, **run.read})
+            signer_share.share(home, matter, *who, {fid: run.read[fid]} if fid in run.read else {})
+            with contextlib.suppress(OSError):
+                (home / CASE / PROGRESS).write_text(f"{n + 1} of {len(rows)}", encoding="utf-8")
 
 
 def _summary(home: Path, doc: dict[str, Any]) -> dict[str, Any]:
@@ -271,7 +324,10 @@ def wanted(home: Path) -> str:
     if mine is None:
         return "no_signer"
     last = rd.load(home / CASE / SUMMARY) or {}
-    same = last.get("ended") == "done" and last.get("signer") == mine.get("name")
+    same = last.get("ended") == "done" and (last.get("signer"), last.get("roster")) == (
+        mine.get("name"),
+        rd.roster_key(mine, _others),
+    )
     return "done" if same and last.get("emails") == rd.pairs(rd.emails(listed)) else ""
 
 
@@ -365,8 +421,7 @@ def told(home: Path) -> list[str]:
     out += [f"NOT READ {n}" for n in missed[:10]]
     if len(missed) > 10:
         out.append(f"NOT READ and {len(missed) - 10} more, named in {home / CASE / LAID}")
-    with contextlib.suppress(OSError):
-        (home / CASE / SEEN).write_text(str(last.get("at")), encoding="utf-8")  # the check's UNSEEN, answered
+    _show(home, last)
     return [*out, BINDS]
 
 
@@ -381,9 +436,9 @@ PARTIAL_SAY = ("Only the newest of the matter's saved emails were read for the s
 
 
 #: The words for this file's codes (lead_says spreads them in): the check's, and ``signer-scan``'s ends.
-UNSEEN_SAY = ("The signing attorney's own emails in the matter file were read into case-files/signer-said.txt after "
-              "you last ran a row tool: have the helper walk it against the document, change what it settles, and "
-              "end again.")  # fmt: skip
+UNSEEN_SAY = ("The signing attorney's own emails in the matter file were read into case-files/signer-said.txt "
+              "({what}) after you last ran a row tool: have the helper walk it against the document, change what it "
+              "settles, and end again.")  # fmt: skip
 SAYS: dict[str, str] = {"signer_emails_being_read": READING_SAY, "signer_said_not_yet_shown": UNSEEN_SAY,
                         "signer_scan_partial": PARTIAL_SAY}  # fmt: skip
 BY_VERB: dict[tuple[str, str], str] = {
@@ -394,35 +449,45 @@ BY_VERB: dict[tuple[str, str], str] = {
 }
 
 
-def _waited(home: Path) -> bool:
-    """Whether a run still holds the row after :data:`WAIT_S`; a wanted one is begun first (the row's own flags)."""
-    if not alive(home) and wanted(home) == "":
-        start(home, home.name, None)
+def settle(home: Path, rid: str, argv: Sequence[str]) -> None:
+    """Before the lead's own ``row_tools check`` (never the finish's, whose tick waits instead): a wanted run begun,
+    then waited for up to :data:`WAIT_S`, so a scan nearly done costs no refusal."""
+    with contextlib.suppress(OSError):
+        start(home, rid, argv)
     until = time.monotonic() + WAIT_S
     while alive(home) and time.monotonic() < until:
         time.sleep(WAIT_EVERY_S)
-    return alive(home)
 
 
 def check(home: Path, word: bool, replay: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(findings, notes) for the check: a Word document refused while a run reads (or one wanted for the current
-    signer and emails was just begun); a capped scan noted."""
+    """(findings, notes) for the check, at once: a Word document refused while a run reads (one wanted for the
+    current signer, roster and emails is begun first, with the row's own flags); a finished scan with messages that
+    no row tool has shown the lead, refused once (the refusal shows it); a capped scan noted."""
     if replay or not word:
         return [], []
     try:
-        if _waited(home):
+        if not alive(home) and wanted(home) == "":
+            start(home, home.name, None)
+        if alive(home):
             return [{"code": READING, "what": _progress(home)}], []
         last = rd.load(home / CASE / SUMMARY) or {}
-        k, total = int(last.get("scanned") or 0), int(last.get("total") or 0)
+        k, total, n = int(last.get("scanned") or 0), int(last.get("total") or 0), int(last.get("messages") or 0)
         if last.get("ended") != "done" or wanted(home) != "done":
             return [], []
-        unseen = _seen(home) != str(last.get("at"))
-        return [{"code": UNSEEN, "what": f"{last.get('messages')} messages"}] if unseen else [], (
+        unseen = n > 0 and _seen(home) != str(last.get("at"))
+        if unseen:
+            _show(home, last)
+        return [{"code": UNSEEN, "what": f"{n} messages, {home / CASE / LAID}"}] if unseen else [], (
             [{"code": PARTIAL, "what": f"{k} of {total}"}] if k < total else []
         )
     except Exception:  # noqa: BLE001 - a failure here is a note, never a refusal
         return [], [{"code": PARTIAL, "what": "the scan's record could not be read"}]
-    return [], []
+
+
+def _show(home: Path, last: dict[str, Any]) -> None:
+    """The finished scan marked shown: by a row tool's SIGNER SAID line, or by the check's own refusal of it."""
+    with contextlib.suppress(OSError):
+        (home / CASE / SEEN).write_text(str(last.get("at")), encoding="utf-8")
 
 
 def _seen(home: Path) -> str:
@@ -455,7 +520,7 @@ def dry(home: Path) -> list[str]:
     run, failed = Scan(len(rows), {}), 0
     for row in rows:
         path = _on_disk(home, str(row["id"]))
-        if path is None:
+        if path is None or path.stat().st_size > MAX_ONE:
             continue
         try:
             run.took(row, said(_text(path), str(row["id"]), mine, others))
