@@ -99,6 +99,7 @@ SMD_STOPS: frozenset[str] = frozenset(
         "no_records",
         "no_signature",
         "not_an_attorney",
+        "over_cap",
         "revise_exhibit_label_taken",
         "revise_exhibit_too_large",
         "revise_form_by_hand",
