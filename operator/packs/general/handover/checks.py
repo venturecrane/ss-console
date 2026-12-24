@@ -2,9 +2,10 @@
 
 Each part is the SAME function filing uses on main, never a copy, and runs in filing's order:
 
-* ready: the filing scrub, ``records_contract.file_marks.scrub``, the function ``jobs/filing.py``
-  ``ready_bytes`` runs before any row is hashed. The shared check runs it first and every part reads its
-  bytes, so a mark the scrub cleans never refuses a document;
+* ready: the filing scrub of marks of ours, ``records_contract.file_marks.scrub_ours``; the shared check runs it
+  first, then resets a Word file's hidden data by where the file came from (``borrowed.reset``), which is
+  ``file_marks.scrub`` as ``jobs/filing.py`` ``ready_bytes`` runs it; every part reads those bytes, so a mark the
+  scrub cleans never refuses a document;
 * marks: ``file_marks.left_after_scrub``, what filing holds on (``jobs/filing.py`` ``marked``,
   ``documents/code_checks.py`` ``mark_findings``);
 * format: the firm's pack's own check as ``documents/job.py`` runs it before filing,
@@ -63,7 +64,7 @@ def pack_checks(pack: str, examples: Sequence[bytes], *, kind: str = "") -> Chec
     loader = FORMAT_CHECKS.get(pack)
     fmt = loader(kind) if loader is not None else None
     return Checks(
-        format=fmt, marks=file_marks.left_after_scrub, cut=None, examples=tuple(examples), ready=file_marks.scrub
+        format=fmt, marks=file_marks.left_after_scrub, cut=None, examples=tuple(examples), ready=file_marks.scrub_ours
     )
 
 

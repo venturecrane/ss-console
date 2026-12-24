@@ -127,8 +127,7 @@ def _words(xml: bytes) -> list[bytes]:
 
 def test_custom_properties_are_removed():
     after = _parts(borrowed.reset(_docx()))
-    assert b"<property" not in after["docProps/custom.xml"]
-    assert OTHER.encode() not in after["docProps/custom.xml"] and b"Jane Doe" not in after["docProps/custom.xml"]
+    assert "docProps/custom.xml" not in after and OTHER.encode() not in b"".join(after.values())
 
 
 def test_document_variables_the_template_link_and_its_relationship_are_removed():
@@ -199,7 +198,7 @@ def test_a_clean_document_comes_back_byte_for_byte_and_the_reset_holds_twice():
 
 
 def test_the_filing_scrub_resets_a_word_file_but_not_a_workbook():
-    assert b"<property" not in _parts(file_marks.scrub(_docx()))["docProps/custom.xml"]
+    assert "docProps/custom.xml" not in _parts(file_marks.scrub(_docx()))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("xl/workbook.xml", "<workbook/>")
@@ -210,33 +209,180 @@ def test_the_filing_scrub_resets_a_word_file_but_not_a_workbook():
     assert file_marks.scrub(buf.getvalue()) == buf.getvalue()
 
 
-def test_a_field_showing_another_matters_value_refuses():
-    found = borrowed.another_matter(_docx(), OWN)
-    assert found and "DOCPROPERTY field shows ClientName" in found[0]
+def _codes(found):
+    return [f["code"] for f in found]
+
+
+def test_a_field_showing_a_value_of_the_hidden_data_refuses_the_lead_naming_the_place():
+    found = borrowed.findings(_docx(), OWN)
+    assert found == [{"code": borrowed.FIELD, "what": "word/document.xml (ClientName)"}]
 
 
 def test_this_matters_own_document_and_rewritten_words_do_not_refuse():
-    assert borrowed.another_matter(_docx(matter=OWN), OWN) == []  # a revision of this matter's own file
-    assert borrowed.another_matter(_docx(shows="John Example"), OWN) == []  # the lead wrote this case's words
-    assert borrowed.another_matter(_docx(), "") == []  # no row matter: nothing to compare with
+    assert borrowed.findings(_docx(matter=OWN), OWN) == []  # its own data names this matter: its own
+    assert borrowed.findings(_docx(), OWN, revises=True) == []  # a new version of a file of this matter
+    assert borrowed.findings(_docx(shows="John Example"), OWN) == []  # the lead wrote this case's words
 
 
-def test_an_id_the_reset_leaves_refuses(monkeypatch):
-    """The net under the reset: an id that is not this matter's left in a property part (a part the reset did
-    not know) refuses after it."""
-    monkeypatch.setattr(borrowed, "reset", lambda data: data)
-    assert any("left in the file's properties" in line for line in borrowed.another_matter(_docx(shows="x"), OWN))
+def test_unseen_an_unknown_id_is_never_taken_for_another_matter():
+    """Review of #4869: a document id (a GUID that is not this matter's) refused a firm's own document. An id the
+    reset removes refuses nothing; only words a field shows of the removed data do."""
+    doc_id = "cccccccc-0000-4000-8000-000000000001"
+    assert borrowed.findings(_docx(matter=doc_id, shows="John Example"), OWN) == []
+    assert borrowed.findings(_docx(matter=doc_id, shows="John Example"), "") == []
+
+
+def test_what_the_reset_should_have_removed_goes_to_smd_never_the_lead(monkeypatch):
+    monkeypatch.setattr(borrowed, "reset", lambda data, own=False: data)
+    found = borrowed.findings(_docx(shows="x"), OWN)
+    assert _codes(found) == [borrowed.LEFT] and found[0]["fixable"] is False
+    assert "custom properties" in str(found[0]["what"]) and "document variables" in str(found[0]["what"])
+
+
+def test_unseen_a_prefixed_custom_part_is_removed_and_read_the_same():
+    """Review of #4869: ``<op:property>`` survived a reset that matched the unprefixed tag."""
+    pre = (
+        '<op:Properties xmlns:op="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
+        'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+        f'<op:property fmtid="x" pid="2" name="CaseRef"><vt:lpwstr>{OTHER}</vt:lpwstr></op:property></op:Properties>'
+    )
+    data = _edit(_docx(shows="x"), {"docProps/custom.xml": pre.encode()})
+    after = _parts(borrowed.reset(data))
+    assert "docProps/custom.xml" not in after and OTHER.encode() not in b"".join(after.values())
+    assert borrowed.findings(data, OWN) == []
+    assert borrowed.left(data) and borrowed.left(borrowed.reset(data)) == []
+
+
+THUMB_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/>'
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>'
+    "</Relationships>"
+)
+
+
+def test_the_thumbnail_goes_from_every_file_its_own_included():
+    data = _edit(_docx(), {"_rels/.rels": THUMB_RELS.encode(), "docProps/thumbnail.jpeg": b"\xff\xd8picture"})
+    for own in (False, True):
+        after = _parts(borrowed.reset(data, own=own))
+        assert "docProps/thumbnail.jpeg" not in after and b"thumbnail" not in after["_rels/.rels"]
+        assert b"word/document.xml" in after["_rels/.rels"]
+    assert b"custom-properties" not in _parts(borrowed.reset(data))["_rels/.rels"]  # its part went too
+    assert b"custom-properties" in _parts(borrowed.reset(data, own=True))["_rels/.rels"]  # its own stays
+
+
+REVISED = (
+    f'<w:document {W}><w:body><w:p><w:r><w:t xml:space="preserve">Kept </w:t></w:r>'
+    '<w:ins w:id="1" w:author="Other Author" w:date="2024-01-01T00:00:00Z"><w:r><w:t>added</w:t></w:r></w:ins>'
+    '<w:del w:id="2" w:author="Other Author" w:date="2024-01-01T00:00:00Z"><w:r><w:delText>struck words</w:delText></w:r></w:del>'
+    '<w:commentRangeStart w:id="0"/><w:r><w:t>noted</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+    '<w:r><w:rPr><w:b/><w:rPrChange w:id="3" w:author="Other Author"><w:rPr/></w:rPrChange></w:rPr>'
+    '<w:commentReference w:id="0"/></w:r></w:p>'
+    '<w:tbl><w:tr><w:trPr><w:del w:id="4" w:author="Other Author"/></w:trPr><w:tc><w:p><w:r><w:t>gone row</w:t></w:r></w:p></w:tc></w:tr>'
+    "<w:tr><w:tc><w:p><w:r><w:t>kept row</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"
+)
+COMMENTS = f'<w:comments {W}><w:comment w:id="0" w:author="Other Author"><w:p><w:r><w:t>see the other file</w:t></w:r></w:p></w:comment></w:comments>'
+
+
+def _revised() -> bytes:
+    rels = DOC_RELS.replace(
+        "</Relationships>",
+        '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" '
+        'Target="comments.xml"/></Relationships>',
+    )
+    types = TYPES.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="c"/></Types>')
+    return _edit(
+        _docx(shows="x"),
+        {"word/document.xml": REVISED.encode(), "word/comments.xml": COMMENTS.encode(),
+         "word/_rels/document.xml.rels": rels.encode(), "[Content_Types].xml": types.encode()},
+    )  # fmt: skip
+
+
+def test_a_borrowed_files_tracked_changes_are_resolved_and_its_comments_removed():
+    after = _parts(borrowed.reset(_revised()))
+    doc = after["word/document.xml"]
+    assert _words(doc) == [b"Kept ", b"added", b"noted", b"kept row"]
+    for gone in (b"Other Author", b"struck words", b"delText", b"comment", b"gone row", b"rPrChange", b"<w:ins"):
+        assert gone not in doc, gone
+    assert b"<w:b/>" in doc  # the formatting as it now is stays; only the old one goes
+    assert "word/comments.xml" not in after
+    assert b"comments" not in after["word/_rels/document.xml.rels"] and b"comments" not in after["[Content_Types].xml"]
+    assert borrowed.left(borrowed.reset(_revised())) == []
+
+
+def test_this_matters_own_revision_keeps_its_redline_its_comments_and_its_own_properties():
+    after = _parts(borrowed.reset(_revised(), own=True))
+    assert after["word/document.xml"] == REVISED.encode() and "word/comments.xml" in after
+    assert b"CaseRef" in after["docProps/custom.xml"] and b"docVar" in after["word/settings.xml"]
+    assert b"attachedTemplate" in after["word/settings.xml"]
+
+
+def test_hyperlinks_the_document_does_not_show_are_emptied_and_shown_ones_kept():
+    hl = (
+        '<HLinks><vt:vector size="2" baseType="variant"><vt:variant><vt:lpwstr>{url}</vt:lpwstr></vt:variant>'
+        "<vt:variant><vt:i4>5</vt:i4></vt:variant></vt:vector></HLinks>"
+    )
+    shown = DOC_RELS.replace(
+        "</Relationships>",
+        '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
+        'Target="https://example.test/shown" TargetMode="External"/></Relationships>',
+    )
+    other = _docx(shows="x", app_extra=hl.format(url="https://example.test/other-file"))
+    assert b"other-file" not in _parts(borrowed.reset(other))["docProps/app.xml"]
+    kept = _edit(_docx(shows="x", app_extra=hl.format(url="https://example.test/shown")),
+                 {"word/_rels/document.xml.rels": shown.encode()})  # fmt: skip
+    assert b"https://example.test/shown" in _parts(borrowed.reset(kept))["docProps/app.xml"]
+
+
+def test_unseen_fields_reading_any_emptied_property_are_locked_by_rule():
+    """Review of #4869: AUTHOR, TITLE and SUBJECT would go blank when Word updated them. A field that reads what
+    the reset empties is locked; one computed from the document (PAGE) is not."""
+    simple = "".join(
+        f'<w:p><w:fldSimple w:instr=" {k} "><w:r><w:t>v</w:t></w:r></w:fldSimple></w:p>'
+        for k in ("AUTHOR", "TITLE", "SUBJECT", "LASTSAVEDBY", "PAGE")
+    )
+    doc = _parts(borrowed.reset(_docx(shows="x", simple=simple)))["word/document.xml"]
+    for k in ("AUTHOR", "TITLE", "SUBJECT", "LASTSAVEDBY"):
+        assert f'w:instr=" {k} " w:fldLock="1"'.encode() in doc, k
+    assert b'w:instr=" PAGE ">' in doc
+
+
+def test_unseen_a_title_field_showing_the_source_title_refuses():
+    simple = '<w:p><w:fldSimple w:instr=" TITLE "><w:r><w:t>Doe v. Roe Mediation Brief</w:t></w:r></w:fldSimple></w:p>'
+    assert _codes(borrowed.findings(_docx(shows="x", simple=simple), OWN)) == [borrowed.FIELD]
+
+
+def test_a_content_control_bound_to_removed_data_refuses_and_loses_its_binding():
+    bound = (
+        '<w:sdt><w:sdtPr><w:dataBinding w:xpath="/case/client" w:storeItemID="{0}"/></w:sdtPr>'
+        "<w:sdtContent><w:p><w:r><w:t>Jane Doe</w:t></w:r></w:p></w:sdtContent></w:sdt>"
+    )
+    data = _docx(shows="x", simple=bound)
+    assert borrowed.findings(data, OWN) == [{"code": borrowed.FIELD, "what": "word/document.xml (custom XML)"}]
+    assert b"dataBinding" not in _parts(borrowed.reset(data))["word/document.xml"]
 
 
 def test_the_shared_check_refuses_before_the_scrub_and_holds_the_reset_bytes():
-    checks = filing_check.Checks(format=lambda *_a: [], marks=file_marks.left_after_scrub, ready=file_marks.scrub)
+    checks = filing_check.Checks(format=lambda *_a: [], marks=file_marks.left_after_scrub, ready=file_marks.scrub_ours)
     doc = filing_check.Document("Brief.docx", _docx(), OWN)
     found = filing_check.check([doc], matter=OWN, handed_files=None, checks=checks)
-    assert [f["code"] for f in found] == [borrowed.CODE]
+    assert _codes(found) == [borrowed.FIELD] and found[0]["part"] == "borrowed"
     clean = filing_check.Document("Brief.docx", _docx(shows="John Example"), OWN)
     assert filing_check.check([clean], matter=OWN, handed_files=None, checks=checks) == []
     held = filing_check.ready(clean, checks).data
     assert OTHER.encode() not in b"".join(_parts(held).values())
+    mine = filing_check.Document("Brief.docx", _docx(), OWN, revises="file-1")
+    assert b"CaseRef" in _parts(filing_check.ready(mine, checks).data)["docProps/custom.xml"]
+
+
+def _edit(data: bytes, parts: dict[str, bytes]) -> bytes:
+    src = _parts(data)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, b in {**src, **parts}.items():
+            z.writestr(n, b)
+    return buf.getvalue()
 
 
 # ---- every firm example the repo keeps: the reset changes no word and no style -----------------------------
@@ -244,6 +390,8 @@ _OPERATOR = Path(__file__).resolve().parents[3]
 
 
 def test_every_firm_example_fixture_keeps_its_words_and_styles_through_the_filing_scrub():
+    """A part with no tracked change, comment mark or binding keeps every byte but a field's lock; one with them
+    keeps every word but a deletion's (the sweep counts both kinds, so it measured something)."""
     examples = sorted(
         p
         for p in _OPERATOR.rglob("*.docx")
@@ -251,9 +399,16 @@ def test_every_firm_example_fixture_keeps_its_words_and_styles_through_the_filin
         and not any(x.startswith(".") for x in p.relative_to(_OPERATOR).parts)
     )
     assert examples, "no firm example fixtures found: the sweep measured nothing"
+    marked = re.compile(rb"<w:(?:ins|del|moveFrom|moveTo|\w+Change|commentR\w+|dataBinding)\b")
     for p in examples:
         before, after = _parts(p.read_bytes()), _parts(file_marks.scrub(p.read_bytes()))
         for name, xml in before.items():
-            if name.startswith("word/") and name.endswith(".xml") and name != "word/settings.xml":
+            if not (name.startswith("word/") and name.endswith(".xml")) or name == "word/settings.xml":
+                continue
+            if name not in after:
+                assert re.match(r"word/(?:comments\w*|people)\.xml$", name), (p.name, name)
+            elif marked.search(xml):
+                assert set(_words(after[name])) <= set(_words(xml)), (p.name, name)
+            else:
                 assert after[name].replace(b' w:fldLock="1"', b"") == xml, (p.name, name)
         assert not [n for n in after if n.startswith("customXml/")], p.name

@@ -70,7 +70,7 @@ def test_a_clean_firm_file_passes_its_own_document_management_ids_and_words_incl
     assert file_marks.scrub_ours(_docx()) == _docx()
     # The filing scrub still resets the file's hidden data (records_contract.borrowed): a DMS id is another
     # document's, not this filing's.
-    assert b"DocID" not in zipfile.ZipFile(io.BytesIO(file_marks.scrub(_docx()))).read("docProps/custom.xml")
+    assert "docProps/custom.xml" not in zipfile.ZipFile(io.BytesIO(file_marks.scrub(_docx()))).namelist()
 
 
 def test_a_mark_planted_in_core_properties_is_found_and_scrubbed():
