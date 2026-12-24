@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Counts-only replay of the borrowed-data filing check on delivered Word files (records_contract/borrowed.py).
 
-For each ``.docx`` under ``--files`` it runs the real ``borrowed.findings`` exactly as the shared check does
+``refused`` and ``classes`` are the earlier rule (7b00be0ff: a displayed field showing a hidden value, unless a
+base's standard property held it), mirrored here; ``proposed_refused`` is the real ``borrowed.findings`` of this
+branch (a displayed field refused only when it shows another matter's id). For each ``.docx`` under ``--files`` it
+runs the real ``borrowed.findings`` exactly as the shared check does
 (records_contract/filing_check.py ``check``: the pack's ready scrub ``file_marks.scrub_ours`` first, then
-``findings(made, matter, revises, bases, since)``), twice: with the firm's accepted bases under ``--bases`` and with
+``findings(made, matter, revises, since)``), twice: with the firm's accepted bases under ``--bases`` and with
 none. It prints, per file, an opaque index and counts only: refused or not, the class of each refusal, what the reset
 removes (as codes), and the verdict under the proposed rule "refuse a displayed field only when its value names
 another matter's id". Then totals.
@@ -51,20 +54,33 @@ def _slug(label: str) -> str:
     return ("embedded_" if ": " in label else "") + code
 
 
+def _fold(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _firm_shown(bases: tuple[bytes, ...]) -> frozenset[str]:
+    """The earlier rule's base evidence (borrowed.py at 7b00be0ff, ``_firm_shown``, deleted since): the words a base
+    holds in a core or app property with no case-system id, which excused a displayed field showing them."""
+    found = (borrowed._pairs(read[1]) for b in bases if (read := borrowed._parts(b)) is not None)
+    return frozenset(_fold(v) for pairs in found for p, _k, v in pairs
+                     if p in (borrowed.CORE, borrowed.APP) and not borrowed.CASE_ID.search(v))  # fmt: skip
+
+
 def _field_classes(made: bytes, matter: str, bases: tuple[bytes, ...], revises: bool = False) -> list[str]:
-    """The class of each displayed field ``findings`` refuses, read by the same rule it uses (borrowed.py)."""
+    """The class of each displayed field the earlier rule (7b00be0ff) refused, mirrored here: a file not this
+    matter's own whose field shows a value its hidden data holds, unless a base's standard property holds it."""
     read = borrowed._parts(made)
     if read is None or borrowed.own(made, matter, revises):
         return []
     parts = read[1]
     where: dict[str, set[str]] = {}
     for part, _key, value in borrowed._pairs(parts):
-        where.setdefault(borrowed._fold(value), set()).add(part)
-    firm, out = borrowed._firm_shown(bases), []
+        where.setdefault(_fold(value), set()).add(part)
+    firm, out = _firm_shown(bases), []
     for name in sorted(word_parts.read(parts).story):
         if xml := parts[name]:
             for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
-                shows = borrowed._fold(f.shows)
+                shows = _fold(f.shows)
                 if not shows or shows not in where or shows in firm:
                     continue
                 ids = {i.lower() for i in borrowed.CASE_ID.findall(f.shows)} - {matter.lower()}
@@ -83,13 +99,13 @@ def _field_classes(made: bytes, matter: str, bases: tuple[bytes, ...], revises: 
 
 
 def _verdict(made: bytes, matter: str, bases: tuple[bytes, ...], since: str, revises: bool) -> dict[str, object]:
-    found = borrowed.findings(made, matter, revises, bases, since)
-    fields = _field_classes(made, matter, bases, revises)
+    found = borrowed.findings(made, matter, revises, since)  # the real code: the rule now on this branch
+    fields = _field_classes(made, matter, bases, revises)  # the earlier rule, mirrored
     left = [f for f in found if f["code"] == borrowed.LEFT]
     return {
-        "refused": bool(found),
+        "refused": bool(left) or bool(fields),
         "classes": dict(Counter(fields + ["cannot_reset"] * len(left))),
-        "proposed_refused": bool(left) or OTHER_ID in fields,
+        "proposed_refused": bool(found),
     }
 
 
