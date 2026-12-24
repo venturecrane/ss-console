@@ -30,8 +30,9 @@ saved and ``read`` until then; bench/replay.py runs it as either. Beside the fie
 
     <case>/home/          the row home as the control lays one, ``result.json`` with paths from ``home/``
     <case>/answers.json   {"answers": [record, ...], "not_shown": [{"ask_id", "step", "answers"}]}
-    case.json             "row", "route", "delivered_at", "saved_at", "known_bad": code or null, "settings", "gaps",
-                          "shelf_kinds": the Library folders its lead asked for
+    case.json             "row", "source_home", "route", "delivered_at", "saved_at", "known_bad": code or null, "settings", "gaps",
+                          "shelf_kinds": the Library folders its lead asked for; "sources": where each input the
+                          old route's delivery removed was read from again
 
 Its ``expect`` is null, or for a known-bad result the list a read case has. Its key is what was really filed and
 sent, of the origin "operator_delivered", which no other case may have: it is a record and not a mark of quality.
@@ -77,7 +78,7 @@ class Document:
     row: str
     known_bad: str | None  # why the result is bad, a code; None: it was delivered and is to be found ready
     settings: dict[str, Any]
-    gaps: tuple[str, ...]  # what the row home did not hold, so that nothing can be replayed
+    gaps: tuple[str, ...]  # what the row home did not hold: the checks that need it are not run
     not_shown: tuple[dict[str, Any], ...]  # answers the control gave itself where a page could not be drawn
 
 

@@ -1,14 +1,19 @@
 """A document case run through the control's own checks: the Checklist, then the Supervisor (control/flow.py), on the
 result a past request really ended with.
 
-- :func:`saved`, class ``control``: at no cost. Every question is answered from the case; one the case has no answer to
-  is ``void no_saved_answer:<step>:<ask id>``, and nothing is ever made up.
+- :func:`saved`, class ``control``: at no cost. Every question is answered from the case, and nothing is ever made up:
+  a check whose question the case has no answer to is not run.
 - :func:`live`, class ``read``: the readers for real, paid. What they answer is kept in the case, whatever the ending,
   so the next run is at no cost and a run cut short pays only for the rest.
 
 A GOOD case passes when the control finds the delivered result ready. A KNOWN-BAD one passes when the Checklist or the
 Supervisor finds it wrong, both scored on the same bytes (``read_anyway``); the line says who caught it and who did
 not. A reader that could not be had, or a limit reached, is never a catch: it is void.
+
+WHAT A CASE LACKS stops only the checks that need it (bench/unshown.py). A good case some check of which was not run is
+``partial``, never a pass, and says which and why. A failure is a failure all the same: the check that found it had all
+it reads. A known-bad case nobody caught is void while a check was not run: that one might have. A case is void for
+what it lacks only when no check could be run at all.
 
 What is told is codes, property ids and counts. An item, a quote and a file's name may be a client's, and are not.
 """
@@ -21,10 +26,12 @@ import os
 import re
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from bench import judge
+from bench import unshown as un
 from bench.case import ANSWERS, HOME, Case, read_json
 from bench.ports import CaseMail, CasePractice
 from control import checklist as cl
@@ -32,8 +39,8 @@ from control import flow
 from control import pack as packs
 from control.asking import NOT_SHOWN
 from control.live.seat import SystemClock
-from control.ports import Answered, Clock, Limit, Ports, Reasoner
-from control.reasoners.scripted import Scripted
+from control.ports import Answered, Ask, Clock, Limit, Ports, Reasoner
+from control.reasoners.scripted import NoSavedAnswer, Scripted
 from control.state import State
 from control.supervisor_inputs import Eyes
 from control.supervisor_memory import Memory
@@ -45,7 +52,7 @@ EYES = "control.supervisor_inputs:live_eyes"
 #: How long between two looks at a check that is reading, and how many looks before it is given up.
 STEP_S, LOOKS = 5.0, 5000
 ATTEMPT = "bench"
-CHECKLIST, SUPERVISOR = "checklist", "supervisor"
+CHECKLIST, SUPERVISOR = "checklist", un.SUPERVISOR
 #: The control's own names for a reader that never finished: nothing was proven.
 READING = "reading"
 _SAFE = re.compile(r"[A-Za-z0-9_.:-]{1,120}")
@@ -94,6 +101,33 @@ def keep(case: Path, home: Path) -> int:
 # -- the run ---------------------------------------------------------------------------------------------------
 
 
+class _Kept(Scripted):
+    """The case's own answers. An ask it has none to never ends, and whose it was is told: the run is then made again
+    without that check."""
+
+    def __init__(self, case: Case, clock: Clock) -> None:
+        super().__init__(case.answers, clock)
+        self.unanswered: set[str] = set()
+
+    def start(self, ask: Ask) -> str:
+        try:
+            return super().start(ask)
+        except NoSavedAnswer:
+            self.unanswered |= {SUPERVISOR} if ask.step == SUPERVISOR else {i.property for i in ask.items}
+            return ""
+
+    def result(self, handle: str) -> Answered | None:
+        return super().result(handle) if handle else None
+
+
+class _Again(Exception):
+    """This much more the case lacks, found out by the run."""
+
+    def __init__(self, why: str, checks: set[str]) -> None:
+        super().__init__(why)
+        self.why, self.checks = why, checks
+
+
 def _lay(case: Case, made: Path) -> Path:
     """The row home alone in its folder, so that no other request's is taken for a sibling of it."""
     row = case.document.row if case.document else case.id
@@ -119,17 +153,18 @@ def _parts(settings: dict[str, Any], made: Path, eyes: Eyes) -> tuple[flow.Parts
         raise Void(f"settings_not_usable:{type(exc).__name__}") from exc
 
 
-def _read(case: Case, home: Path, ports: Ports, made: Path, eyes: Any, unsaved: Callable[[], list[str]]) -> flow.Ending:
-    """Look after look, until the control ends."""
+def _read(
+    case: Case, home: Path, ports: Ports, parts: flow.Parts, limits: flow.Limits, look: Callable[[], None]
+) -> flow.Ending:
+    """Look after look, until the control ends. ``look``: raises once the case is found to lack something."""
     assert case.document is not None
-    settings, row = case.document.settings, read_json(home / "row.json")
-    parts, limits = _parts(settings, made, eyes(settings.get("pack")))
+    row, bad = read_json(home / "row.json"), case.document.known_bad is not None
+    whole = parts.supervisor is not None
     for _ in range(LOOKS):
         got = flow.run(
-            home, ports, limits, attempt=ATTEMPT, parts=parts, row=row, read_anyway=case.document.known_bad is not None
+            home, ports, limits, attempt=ATTEMPT, parts=parts, row=row, read_anyway=bad, allow_unbuilt=not whole
         )
-        if missing := unsaved():
-            raise Void(",".join(dict.fromkeys(missing)))
+        look()
         if got.ending != flow.WAITING:
             return got
         if got.why != READING:
@@ -138,30 +173,59 @@ def _read(case: Case, home: Path, ports: Ports, made: Path, eyes: Any, unsaved: 
     raise Void("never_ended")
 
 
-def _run(case: Case, made: Path, eyes: Any, clock: Clock, reasoner: Callable[[Path], Reasoner]) -> tuple[str, str]:
-    assert case.document is not None
-    if case.document.gaps:
-        raise Void(f"case_lacks:{','.join(case.document.gaps)}")
-    home = _lay(case, made)
-    for a in case.document.not_shown:
-        State(home).keep_answer(a["ask_id"], a["answers"])
-    who = reasoner(home)
+def _once(
+    case: Case, made: Path, setup: tuple[flow.Parts, flow.Limits], clock: Clock, who: Reasoner, home: Path,
+    gone: set[str],
+) -> flow.Ending:  # fmt: skip
+    """One run without the checks in ``gone``."""
+    parts, limits = setup
+    parts = replace(parts, listed=un.without(parts.listed, gone))
+    if SUPERVISOR in gone:
+        parts = replace(parts, supervisor=None)
+        if unbuilt := [p.id for p in parts.listed.properties if cl.built(p) is None]:
+            raise Void(f"could_not_run:not_built:{unbuilt[0]}")  # let by, it would read as one that found nothing
     practice, mail = CasePractice(case.folder, clock, made), CaseMail(case, clock, made)
 
-    def unsaved() -> list[str]:
-        told = [f"no_saved_answer:{n}" for n in who.missing] if isinstance(who, Scripted) else []
-        return told + [f"no_saved_read:{n}" for n in practice.missing]
+    def look() -> None:
+        if isinstance(who, _Kept) and who.unanswered:
+            raise _Again(un.NO_ANSWER, who.unanswered)
+        if practice.missing:  # each check was run alone before, so this is the Supervisor's folder
+            raise _Again(un.NO_READ, {SUPERVISOR})
 
+    return _read(case, home, Ports(practice, mail, who, clock), parts, limits, look)
+
+
+def _run(case: Case, made: Path, eyes: Any, clock: Clock, reasoner: Callable[[Path], Reasoner]) -> tuple[str, str]:
+    assert case.document is not None
+    document = case.document
+
+    def lay(name: str) -> Path:
+        home = _lay(case, made / name)
+        for a in document.not_shown:
+            State(home).keep_answer(a["ask_id"], a["answers"])
+        return home
+
+    setup = _parts(document.settings, made, eyes(document.settings.get("pack")))
     # What the control's parts print may be a client's words, and this runs where a person or an agent reads along.
     with open(os.devnull, "w", encoding="utf-8") as nowhere:
         with contextlib.redirect_stdout(nowhere), contextlib.redirect_stderr(nowhere):
-            got = _read(case, home, Ports(practice, mail, who, clock), made, eyes, unsaved)
-    return _score(case, home, got)
+            lacks = un.found(case, lay, setup[0].listed, clock)
+            for n in range(len(setup[0].listed.properties) + 2):
+                home, gone = lay(f"run-{n}"), un.ids(lacks)
+                who = reasoner(home)
+                try:
+                    got = _once(case, home.parent.parent, setup, clock, who, home, gone)
+                    return _score(case, home, got, lacks)
+                except _Again as more:
+                    if more.checks <= gone or not isinstance(who, _Kept):
+                        raise Void(f"{more.why}:{','.join(sorted(more.checks))}") from None
+                    lacks.setdefault(more.why, set()).update(more.checks - gone)
+    raise Void("never_ended")
 
 
 def saved(case: Case, made: Path, eyes: Any) -> tuple[str, str]:
     clock = ManualClock(made / "clock.db", start=case.as_of)
-    return _run(case, made, eyes, clock, lambda _home: Scripted(case.answers, clock))
+    return _run(case, made, eyes, clock, lambda _home: _Kept(case, clock))
 
 
 def live(case: Case, made: Path, eyes: Any, reasoner: Callable[[Path], Reasoner]) -> tuple[str, str]:
@@ -196,24 +260,30 @@ def _keep_paid(state: State, got: Answered) -> None:
 # -- the score -------------------------------------------------------------------------------------------------
 
 
-def _score(case: Case, home: Path, got: flow.Ending) -> tuple[str, str]:
+def _score(case: Case, home: Path, got: flow.Ending, lacks: un.Unshown) -> tuple[str, str]:
     assert case.document is not None
     unread = {p.id for p in cl.load().properties if p.when == cl.READING}
     if got.code == flow.SUPERVISOR_UNFINISHED or got.code in unread:
         raise Void(f"a_reader_never_finished:{code(got.why or got.code)}")
     rows = read_json(home / judge.OUTCOME).get("properties") or []
+    more = [un.told(lacks)] if lacks else []
+    if not rows:
+        raise Void(";".join(["nothing_could_be_judged", *more]))
     stopped = [r for r in rows if r["outcome"] in (cl.SEND_BACK, cl.HOLD)]
     if case.document.known_bad is None:
         if got.ending == flow.READY:
-            return "pass", ""
+            return ("partial", more[0]) if more else ("pass", "")
         why = sorted({f"{r['property']}:{r['by']}" for r in stopped}) or [code(got.code or got.why)]
-        return "fail", f"{got.ending}:{','.join(why)}"
-    return _caught(case, home, stopped)
+        return "fail", ";".join([f"{got.ending}:{','.join(why)}", *more])
+    verdict, told = _caught(case, home, stopped, un.ids(lacks))
+    if verdict == "fail" and lacks:  # a check that was not run might have caught it
+        raise Void(";".join([told, *more]))
+    return verdict, ";".join([told, *more])
 
 
-def _caught(case: Case, home: Path, stopped: list[dict[str, Any]]) -> tuple[str, str]:
+def _caught(case: Case, home: Path, stopped: list[dict[str, Any]], gone: set[str]) -> tuple[str, str]:
     by = {SUPERVISOR if r["by"] == SUPERVISOR else CHECKLIST for r in stopped}
-    missed = [w for w in (CHECKLIST, SUPERVISOR) if w not in by]
+    missed = [w for w in (CHECKLIST, SUPERVISOR) if w not in by and w not in gone]
     told = [f"{word}:{','.join(who)}" for word, who in (("caught_by", sorted(by)), ("missed_by", missed)) if who]
     if not by:
         return "fail", ";".join(told)

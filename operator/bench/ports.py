@@ -15,7 +15,8 @@ delivery calls, which this control does not have.
 WHAT A CASE SAVES. ``matter.json``: ``{"matters": [{"id", "number", "title", "folders": [{"id", "name",
 "parent_id"}], "files": [{"id", "name", "folder_id", "path", "created", "updated"}]}]}``; ``path`` is the file's
 bytes in the case; a file a request never fetched has instead its ``size``, and its ``sha256`` where that is known.
-Asked for bytes it has not, the case answers as for any read it did not save.
+Asked for bytes it has not, the case answers as for any read it did not save, and so it does for all of a matter that
+says ``"listed_whole": false``.
 
 ``reads.json``: ``{"<call>": [{"args": {...}, "result": {...}, "lay": {"<argument naming a folder
 or file>": ["path in the case", ...]}}]}``; the first entry whose ``args`` are all in the call's own answers it.
@@ -143,6 +144,9 @@ class CasePractice:
     def _on(self, matter: str) -> dict[str, Folder]:
         if matter not in self._folders:
             raise PortFailed("no_such_matter")
+        if any(str(m["id"]) == matter and m.get("listed_whole") is False for m in self._matters):
+            self.missing.append("listing")
+            raise NotSaved("listing")
         return self._folders[matter]
 
     def _file(self, file_id: str) -> _File:

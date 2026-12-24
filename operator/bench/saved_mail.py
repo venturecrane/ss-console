@@ -60,7 +60,7 @@ def heads(said: Mapping[str, Any]) -> tuple[str, str]:
 
 def matter(row: Row, into: Path) -> dict[str, Any]:
     """``matter.json``: the matter as it was listed to the request, a folder whose id was not listed under one of the
-    case's own."""
+    case's own. ``listed_whole`` false: what is on it is not known, and a check that looks is told so."""
     own = {f["folder"].strip("/"): f["folder_id"] for f in row.listing if f["folder"] and f["folder_id"]}
     ids: dict[str, str] = {}
     folders = []
@@ -74,6 +74,12 @@ def matter(row: Row, into: Path) -> dict[str, Any]:
             folders.append({"id": ids[path], "name": name, "parent_id": parent})
         return ids.get(path, "")
 
+    # A folder the filing made: its id is known and its name is not, so the id is what it is shown by.
+    listed = {f["folder_id"] for f in row.listing}
+    for f in row.result["files"]:
+        made = str((f.get("folder") or {}).get("id") or "") if not f.get("revises") else ""
+        if made and made not in listed | {x["id"] for x in folders}:
+            folders.append({"id": made, "name": made, "parent_id": ""})
     shas = {str(f["revises"]): str(f.get("base_sha256") or "") for f in row.result["files"] if f.get("revises")}
     held = {p.name.partition(" ")[0]: p for p in sorted((into / "case-files" / "files").glob("* *")) if p.is_file()}
     files = []
@@ -87,7 +93,10 @@ def matter(row: Row, into: Path) -> dict[str, Any]:
             one["sha256"] = base
         files.append(one)
     number = str(row.result.get("matter_id") or row.row.get("matter_id") or "matter")
-    return {"matters": [{"id": number, "number": "", "title": "", "folders": folders, "files": files}]}
+    whole = not {"matter_listing", "revised_file_listing"} & set(row.gaps)
+    return {"matters": [
+        {"id": number, "number": "", "title": "", "folders": folders, "files": files, "listed_whole": whole}
+    ]}  # fmt: skip
 
 
 __all__ = ["heads", "mail", "matter", "messages"]

@@ -10,9 +10,10 @@ file types and sha256s. No name, subject, text or path is printed, nor any error
 is not a row code is told by a hash. Which kind of document a row is, is never worked out here.
 
 A row is saved once it was delivered, for its retention: the workspace removes a delivered row 30 days after
-(ops-machine/bin/ops-sweep, by its ``.DELIVERED``). A case has no such mark, so nothing removes it: it says when its
-row was delivered and when it was saved, and is removed by hand. ``--known-bad <why code>`` saves a result that was
-found wrong, delivered or not, for the slots that wait for one.
+(ops-machine/bin/ops-sweep, by its ``.DELIVERED``). A case has no such mark, so the sweep passes it by: it says when its
+row was delivered and when it was saved, and names the row home it came from, and ``python -m bench prune`` removes it
+once that is gone (bench/prune.py). ``--known-bad <why code>`` saves a result that was found wrong, delivered or not,
+for the slots that wait for one.
 """
 
 from __future__ import annotations
@@ -33,11 +34,13 @@ from pathlib import Path
 from typing import Any
 
 from bench import replay
+from bench import saved_fill as fill
 from bench import saved_mail as sm
 from bench import saved_row as sr
 from bench.case import ANSWERS, CASE_ID, CODE, DELIVERED, HOME, CaseRefused, epoch, load_case
 from bench.slots import SET, Slot, load
 from control import checklist as cl
+from workrunner_adapters.lead_spend import projects_dir
 from workrunner_adapters.seat_home import write_whole
 
 VERBS = ("save", "list", "classify")
@@ -193,6 +196,7 @@ class _Save:
         self.mail = _handed(args.mail, dict, "mail_unreadable")
         self.profile = _handed(args.profile, list, "profile_unreadable")
         self.handed = _handed(args.settings, dict, "settings_unreadable")
+        self.monitor, self.sessions = args.monitor, args.sessions
 
     def __call__(self) -> list[str]:
         if self.bad is None and sr.route(self.home) and not sr.delivered(self.home):
@@ -242,26 +246,40 @@ class _Save:
             "case": self.id, "slot": self.slot.slot, "class": "control" if any(answers.values()) else "read",
             "as_of": sr.iso(as_of), "expect": self.expect, "key": key,
             "stub": {"lead_result": None, "verdicts": None, "source": f"row {row_code(row.home.name)}", "files": stub},
-            "row": row.home.name, "route": row.route, "delivered_at": row.delivered_at, "saved_at": sr.iso(time.time()),
+            "row": row.home.name, "source_home": str(row.home), "route": row.route, "delivered_at": row.delivered_at, "saved_at": sr.iso(time.time()),
             "known_bad": self.bad, "settings": settings, "gaps": sorted(set(row.gaps)),
-            "shelf_kinds": row.shelf_kinds,
+            "shelf_kinds": row.shelf_kinds, "sources": row.sources,
         })  # fmt: skip
         return sum(map(len, answers.values()))
 
     def _hand_in(self, row: sr.Row, into: Path) -> None:
-        """What delivery removed from the row, as a person read it again from where it is kept."""
-        if self.mail is not None:
-            try:
-                texts = sm.heads(self.mail)
-            except (KeyError, TypeError, AttributeError):
-                raise sr.NotSavable("mail_unreadable") from None
-            for rel, text in zip((sr.REQUEST, sr.THREAD), texts, strict=True):
+        """What delivery removed from the row: as a person read it again, else from what the workspace still keeps."""
+        texts, source = self._request(row)
+        if texts:
+            for rel, text in texts.items():
                 (into / rel).parent.mkdir(parents=True, exist_ok=True)
                 (into / rel).write_text(text, encoding="utf-8")
-            row.gaps = [g for g in row.gaps if g != "request_text"]
+            self._filled(row, "request_text", source)
         if self.profile is not None:
             _json(into / sr.PROFILE, self.profile)
-            row.gaps = [g for g in row.gaps if g != "profile_lines"]
+            self._filled(row, "profile_lines", "by_hand")
+        elif "profile_lines" in row.gaps and (lines := fill.profile(row)) is not None:
+            _json(into / sr.PROFILE, lines)
+            self._filled(row, "profile_lines", "rules_laid" if lines else "none_laid")
+
+    def _request(self, row: sr.Row) -> tuple[dict[Path, str] | None, str]:
+        if self.mail is not None:
+            try:
+                return dict(zip((sr.REQUEST, sr.THREAD), sm.heads(self.mail), strict=True)), "by_hand"
+            except (KeyError, TypeError, AttributeError):
+                raise sr.NotSavable("mail_unreadable") from None
+        if "request_text" not in row.gaps:
+            return None, ""
+        return fill.request(row, self.monitor, self.sessions), "lead_session"
+
+    @staticmethod
+    def _filled(row: sr.Row, gap: str, source: str) -> None:
+        row.gaps, row.sources[gap] = [g for g in row.gaps if g != gap], source
 
     @staticmethod
     def _latest(into: Path, row: sr.Row) -> str:
@@ -294,7 +312,7 @@ class _Save:
         return [
             f"SAVED {self.id} row={row_code(row.home.name)} slot={self.slot.slot} route={row.route} delivered={at} "
             f"files={files} bytes={size} finished={len(kept)} filed={filed} answers={answers} "
-            f"kinds={kinds(row.shelf_kinds)} gaps={','.join(sorted(set(row.gaps))) or 'none'}",
+            f"kinds={kinds(row.shelf_kinds)} request={row.sources['request_text']} gaps={','.join(sorted(set(row.gaps))) or 'none'}",
             *(f"SHA {self.id} {s}" for s in kept),
         ]
 
@@ -318,7 +336,7 @@ def _own_only(folder: Path) -> None:
 # -- the command -----------------------------------------------------------------------------------------------
 
 
-class _Quiet(argparse.ArgumentParser):
+class Quiet(argparse.ArgumentParser):
     """A wrong command line may hold a client's words, and argparse would say them back."""
 
     def error(self, message: str) -> Any:
@@ -326,7 +344,7 @@ class _Quiet(argparse.ArgumentParser):
 
 
 def _parser() -> argparse.ArgumentParser:
-    verbs = (parser := _Quiet(prog="bench")).add_subparsers(dest="command", required=True, parser_class=_Quiet)
+    verbs = (parser := Quiet(prog="bench")).add_subparsers(dest="command", required=True, parser_class=Quiet)
     save, rows, pair = (verbs.add_parser(v) for v in VERBS)
     save.add_argument("row_home", type=Path)
     save.add_argument("--slot", help="as classified, when it is not given")
@@ -334,6 +352,8 @@ def _parser() -> argparse.ArgumentParser:
     save.add_argument("--known-bad", metavar="WHY_CODE")
     save.add_argument("--property", action="append", default=[], help="what a known-bad result must be caught on")
     save.add_argument("--mail", type=Path, help="mail.json of the thread, for a row that no longer has it")
+    save.add_argument("--monitor", type=Path, default=Path.home() / "state" / "monitor", help="the leads' folders")
+    save.add_argument("--sessions", type=Path, default=projects_dir(), help="the leads' own sessions")
     save.add_argument("--profile", type=Path, help="profile.json, for a row that no longer has it")
     save.add_argument("--starting", default="", help="the library paper an old row's document began as")
     save.add_argument("--settings", type=Path, help="the control's settings, where the workspace has none")
@@ -368,4 +388,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["VERBS", "case_id", "list_rows", "main", "row_code"]
+__all__ = ["VERBS", "Quiet", "case_id", "list_rows", "main", "row_code"]
