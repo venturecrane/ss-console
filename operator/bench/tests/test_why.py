@@ -18,7 +18,6 @@ from control.tests import test_flow_joined as joined
 
 SLOT = rows.slot("draft").slot
 ID = rows.ROW.lower()
-CONTROL = Path(__file__).resolve().parents[2]
 #: Words of the invented client's that no line may hold.
 THEIRS = ("etter", "log.", "Bell", "yard", "caretaker", "Drafts", "Casey", "Morgan", "a.docx")
 
@@ -49,6 +48,8 @@ class Told:
         assert why.main(["why", "--case", ID, "--cases-dir", str(out), *empty]) == 0
         self.why = capsys.readouterr().out
         assert not [w for w in THEIRS if w in self.why.replace("letters", "")], self.why
+        # Every finding these rows bring out of the control has its own code: one it reworded would lose it.
+        assert "another_finding" not in self.why, self.why
 
     def finding(self, code: str) -> tuple[str, dict[str, str]]:
         """(what the check's outcome rests on, the facts of the finding)."""
@@ -262,10 +263,27 @@ def test_a_page_labelled_as_another_person_is_a_failure_whatever_was_read(tmp_pa
 # -- the command -----------------------------------------------------------------------------------------------
 
 
-def test_every_sentence_it_knows_is_one_the_control_says() -> None:
-    sources = [*(CONTROL / "control" / "items").glob("code_*.py"), *(CONTROL / "packs").glob("*/control_pack.py")]
-    said = "\n".join(p.read_text() for p in sources)
-    assert [part for part, _ in why.SAID if part not in said] == []
+def _two_of_one_name(home: Path) -> None:
+    data = next((home / "checked").glob("*/a.docx")).read_bytes()
+    rows.finished(home, ("a.docx", data, {}), ("a.docx", data, {}))
+
+
+def _nothing_changed(home: Path) -> None:
+    _revision(home)
+    rows.put(home / "case-files" / "files" / "f2 a.docx", next((home / "checked").glob("*/a.docx")).read_bytes())
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [(_two_of_one_name, "two_files_of_one_name"), (_nothing_changed, "nothing_changed")],
+)
+def test_what_the_control_says_of_a_row_is_told_by_its_code(
+    tmp_path: Path, capsys: Any, change: Callable[[Path], None], code: str
+) -> None:
+    assert Told(tmp_path, capsys, change).finding(code)[0] == "nothing_lacking"
+
+
+def test_a_finding_it_does_not_know_is_told_without_its_words() -> None:
     assert why.said_code("The gate of Casey Morgan is open.") == "another_finding"
 
 
