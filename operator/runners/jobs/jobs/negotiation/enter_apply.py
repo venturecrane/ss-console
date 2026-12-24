@@ -12,10 +12,12 @@ finished by the same confirm, which runs this again over the SAME saved plan (ne
   its email: the confirmed plan, not a re-plan, drives them. The delivered record goes through the lane's
   own report (``negotiation_lane.report``): the broker answers a repeat with the same notice ids, and
   each notice's wake is written once, so the firm gets one email per notice.
-* ONE NOTICE PER OFFER (2026-12-23). Each notice that names an offer is sent only when no OTHER job's
-  record of the matter (``announced.json``) holds it, and this job's offers are recorded with the matter's
-  state, BEFORE the notices go: a confirm cut short after that write sends the same notices again from the
-  same plan (the broker answers with the same ids), and no later job can send them a second time. A row the
+* ONE NOTICE PER OFFER (2026-12-23). Under each matter's lock (``told.locked``), held from the check to
+  the mark: a notice that names an offer is sent only when no OTHER job's record of the matter holds it;
+  this job's offers are kept ``pending`` with their notices BEFORE the notices go, and marked told only once
+  the broker took the delivery. A confirm cut short sends the same notices again from the same plan (the
+  broker answers with the same ids); a delivery the gate turned to failed leaves them pending, and the next
+  confirm sends them (``told.stale``), so no offer is kept as told that the firm was never sent. A row the
   tab did not take (it could not be updated, or did not read back) is still told to the firm, once, in the
   lane's "not entered" words, and recorded: its file stays new and the next run enters it with no second
   email, up to ``scan.MAX_ATTEMPTS`` runs, then it is held for SMD (``held.json``, which pages SMD).
@@ -31,7 +33,8 @@ from smokeball_connector.layout_sections import norm
 from .. import arrivals, run_record, smd_stop, workspace_take
 from ..workspace_write import Transient
 from . import notice as notice_mod, offer_check, scan as scan_mod, seat_view, state as state_mod, summary as summary_mod
-from . import plan_by_workspace
+from . import plan_by_workspace, told as told_mod
+from .enter_outcomes import RECORD_UNREADABLE
 
 #: The daemon state key: {group key: {"entries": [{status, row, reason?}], "summary_stale": bool}}.
 WRITES = "negotiation_writes"
@@ -128,7 +131,9 @@ def _refresh_summary(layout: Any, mid: str, pidx: int, res: dict[str, Any]) -> b
     return isinstance(got, dict) and got.get("status") in ("written", "nothing_to_write")
 
 
-def _state(state: Any, mp: dict[str, Any], offers: list[dict[str, Any]], read: list[str], job_id: str) -> None:
+def _state(
+    state: Any, mp: dict[str, Any], offers: list[dict[str, Any]], read: list[str], job_id: str, delivered: Any
+) -> None:
     """The matter's state set to the plan's values (a repeat sets the same), its record of the offers the
     firm is told of, then its cursor."""
     mid = mp["matter"]["id"]
@@ -151,7 +156,8 @@ def _state(state: Any, mp: dict[str, Any], offers: list[dict[str, Any]], read: l
         got[mid] = sorted({*got.get(mid, []), *mp["not_read"]})
         state_mod.dump(state / state_mod.NOT_READ, got)
     offer_check.remember(state, mp["held"])
-    state_mod.record_announced(state, mid, offers, read, job_id)
+    if mp.get("announce") is not None:
+        told_mod.record(state, mid, offers, read, job_id, delivered=delivered)
     arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)
 
 
@@ -176,7 +182,9 @@ def _text(n: dict[str, Any], done: dict[str, Any]) -> tuple[str, str]:
     return status, notice_mod.compose(n["matter"], n["doc"], rec, n["plaintiff"])
 
 
-def _settled(mp: dict[str, Any], done: dict[str, Any], before: dict[str, Any], job_id: str) -> dict[str, Any]:
+def _settled(
+    mp: dict[str, Any], done: dict[str, Any], before: dict[str, Any], job_id: str, delivered: Any
+) -> dict[str, Any]:
     """The matter's plan as the writes left it: each file a row of which the tab did not take kept new for the
     next run (its notices not sent), or after the last try held for SMD; the notices to send (none for an offer
     another job's record already holds); the offers to record; and the documents decided to the end."""
@@ -205,24 +213,57 @@ def _settled(mp: dict[str, Any], done: dict[str, Any], before: dict[str, Any], j
                 )  # fmt: skip
                 mp["counts"]["offers_held_final"] = int(mp["counts"].get("offers_held_final") or 0) + 1
     others = [k for k in before["offers"] if k.get("job") != job_id]
-    send, offers = [], list((mp.get("announce") or {}).get("seed") or [])
+    send, offers = _stale(before, job_id, delivered)
+    offers += list((mp.get("announce") or {}).get("seed") or [])
     for n in mp["notices"]:
         got = _outcome(n, done)
         if got is not None and got["status"] == "already_present":
             continue  # on the tab already
         offer = n.get("offer")
-        if offer and any(state_mod.same_offer(offer, k) for k in others):
+        if offer and any(told_mod.same_offer(offer, k) for k in others):
             continue
         status, text = _text(n, done)
-        send.append({"matter_id": n["matter"]["id"], "matter_number": n["matter"]["number"], "status": status,
-                     "text": text})  # fmt: skip
+        out = {"matter_id": n["matter"]["id"], "matter_number": n["matter"]["number"], "status": status, "text": text}
+        send.append(out)
         if offer:
-            offers.append(offer)
+            offers.append({**offer, "notice": out})
     if again:
         mp["cursor"] = [r for r in mp["cursor"] if r["id"] not in again]
     files = (mp.get("announce") or {}).get("files") or {}
     read = [sha for sha in (mp.get("announce") or {}).get("read") or [] if files.get(sha) not in again]
     return {"plan": mp, "send": send, "offers": offers, "read": read, "again": again}
+
+
+def _stale(before: dict[str, Any], job_id: str, delivered: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The notices another job kept pending and never delivered (``told.stale``), sent by this job, and their
+    offers kept again under it."""
+    send, offers = [], []
+    for o in told_mod.stale(before, job_id, delivered):
+        send.append(dict(o["notice"]))
+        offers.append({k: v for k, v in o.items() if k not in ("job", "pending", "on")})
+    return send, offers
+
+
+def _delivered(lane: Any) -> Any:
+    """Whether a job's delivery was taken: its daemon state says ``delivered``."""
+
+    def got(job: str) -> bool:
+        try:
+            return str(lane._daemon_state(str(job)).get("state") or "") == "delivered"
+        except (OSError, ValueError):
+            return False
+
+    return got
+
+
+def _unmoved(mp: dict[str, Any]) -> dict[str, Any]:
+    """A planned matter whose record could not be read at the confirm: nothing sent or kept, SMD paged."""
+    m = mp["matter"]
+    held = [{"matter_id": m["id"], "matter_number": m["number"], "file_id": "", "file": "", "by": "",
+             "kind": "record", "amount": None, "date": None, "reason": RECORD_UNREADABLE, "channel": "triage",
+             "held_by": "code", "retry": False}]  # fmt: skip
+    return {"plan": {"counts": {"offers_held_final": 1, "matters_waiting": 1}}, "send": [], "again": set(),
+            "held": held}  # fmt: skip
 
 
 def _counts(plan: dict[str, Any], done: dict[str, Any], settled: list[dict[str, Any]]) -> dict[str, int]:
@@ -246,7 +287,6 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     done = dict(lane._daemon_state(job_id).get(WRITES) or {})
-    settled = []
     for mp in plan["matters"]:
         for g in mp["groups"]:
             if g["key"] in done:
@@ -258,20 +298,43 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
                     f"a matter's Negotiation Details could not be written now ({type(exc).__name__})"
                 ) from exc
             lane._write_state(job_id, **{WRITES: done})
-        st = _settled(mp, done, state_mod.announced(state, mp["matter"]["id"]), job_id)
-        _state(state, st["plan"], st["offers"], st["read"], job_id)
-        settled.append(st)
-    state_mod.drop_legacy(state)
-    counts = _counts(plan, done, settled)
-    verdict = {
-        "verdict": "delivered",
-        "stage": "report",
-        "cents": int(plan["cents"]),
-        **counts,
-        "notices": [n for st in settled for n in st["send"]],
-        "proof": offer_check.proof(counts, {}),
-    }
-    report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
+    delivered = _delivered(lane)
+    planned = [mp["matter"]["id"] for mp in plan["matters"]]
+    waiting = [mid for mid in told_mod.pending_matters(state) if mid not in planned]
+    with told_mod.locked(state, planned + waiting):
+        settled = []
+        for mp in plan["matters"]:
+            mid = mp["matter"]["id"]
+            try:
+                before = told_mod.announced(state, mid)
+            except told_mod.Unreadable:
+                # Unreadable since the plan: nothing on the matter moves, and SMD is paged.
+                offer_check.remember(state, mp["held"] or _unmoved(mp)["held"])
+                settled.append(_unmoved(mp))
+                continue
+            st = _settled(mp, done, before, job_id, delivered)
+            _state(state, st["plan"], st["offers"], st["read"], job_id, delivered)
+            settled.append(st)
+        for mid in waiting:
+            send, offers = _stale(told_mod.announced(state, mid), job_id, delivered)
+            if send:
+                told_mod.record(state, mid, offers, [], job_id, delivered=delivered)
+                settled.append({"plan": {"counts": {}}, "send": send, "again": set()})
+        state_mod.drop_legacy(state)
+        counts = _counts(plan, done, settled)
+        verdict = {
+            "verdict": "delivered",
+            "stage": "report",
+            "cents": int(plan["cents"]),
+            **counts,
+            "notices": [n for st in settled for n in st["send"]],
+            "proof": offer_check.proof(counts, {}),
+        }
+        got = report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
+        if got == "delivered":
+            for mid in planned + waiting:
+                if told_mod.readable(state, mid):
+                    told_mod.mark_told(state, mid, job_id)
     queued = lane.queue / f"{job_id}.json"
     if queued.is_file():
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")

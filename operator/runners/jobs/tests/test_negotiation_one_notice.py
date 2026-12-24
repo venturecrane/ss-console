@@ -17,7 +17,7 @@ from negotiation_ws_kit import M1, Seat, carrier_email, eml, read, three
 from test_negotiation_workspace import _letter
 
 from jobs import arrivals, negotiation_lane
-from jobs.negotiation import state as state_mod
+from jobs.negotiation import state as state_mod, told as told_mod, view as view_mod
 from jobs.workspace_write import DONE, PARTWAY
 
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
@@ -238,7 +238,7 @@ def test_a_confirm_cut_short_after_the_record_sends_its_email_and_no_later_job_s
     dry = seat.dry(job, rec, capsys)
     code, _ = seat.enter(job, rec, capsys, dry=dry)
     assert code == PARTWAY and seat.notices(job) == []
-    assert state_mod.announced(seat.state, M1)["offers"]  # written before the send
+    assert told_mod.announced(seat.state, M1)["offers"]  # written before the send
     code, out = seat.enter(job, rec, capsys, dry=dry)
     assert code == DONE, out
     seat.sb.add_file("f2", "Re Offer 10-05", _reply_quoting(6, OFFER), "2026-10-06T18:00:00Z")
@@ -265,7 +265,7 @@ def test_the_first_run_keeps_silent_an_old_documents_offer_the_seed_holds(tmp_pa
     _old_file_comes_back(seat, "f1", "Offer 10-20", said, 20)
     j1, _ = _run(seat, capsys, {"f1": three(read(0, said, "offer", 20000))})
     assert _emails(seat, [j1]) == []
-    got = state_mod.announced(seat.state, M1)
+    got = told_mod.announced(seat.state, M1)
     assert got["seeded"] and sorted(o["cents"] for o in got["offers"]) == [2_000_000, 9_000_000]
 
 
@@ -277,12 +277,18 @@ def test_the_first_run_announces_a_new_offer_added_to_an_old_document_once(tmp_p
     j1, _ = _run(seat, capsys, {"f1": three(read(0, said, "offer", 31000))})
     texts = _emails(seat, [j1])
     assert len(texts) == 1 and "$31,000" in texts[0]
-    assert any(o["cents"] == 3_100_000 for o in state_mod.announced(seat.state, M1)["offers"])
+    assert any(o["cents"] == 3_100_000 for o in told_mod.announced(seat.state, M1)["offers"])
 
 
-def test_the_first_run_seeds_the_offers_a_retrying_document_already_told(tmp_path, monkeypatch, capsys):
-    """A document waiting for a retry when the record began: its kept notice key names an offer of 15,000.
-    A second document with that offer on the first run: silent."""
+@pytest.mark.parametrize(("today", "emails"), [("2026-10-07", 0), ("2026-12-20", 1)])
+def test_the_first_run_seeds_a_retrying_documents_told_offer_only_within_the_window(
+    tmp_path, monkeypatch, capsys, today, emails
+):
+    """A document waiting for a retry when the record began: its kept notice key names an offer of 15,000, with no
+    date. Kept on the first run's day, it matches the same offer in a second document only within the window of
+    that day: two days after, silent; months after, nothing proves it is the same offer, and the firm is told."""
+    monkeypatch.setattr(view_mod, "today", lambda: today)
+    monkeypatch.setattr(told_mod, "today", lambda: today)
     seat = _seat(tmp_path, monkeypatch)
     state_mod.dump(
         seat.state / state_mod.RETRYING,
@@ -290,7 +296,7 @@ def test_the_first_run_seeds_the_offers_a_retrying_document_already_told(tmp_pat
     )
     seat.sb.add_file("f2", "Re Offer 10-05", _reply_quoting(6, OFFER), "2026-10-06T18:00:00Z")
     j1, _ = _run(seat, capsys, {"f2": three(read(1, OFFER, "offer", 15000))})
-    assert _emails(seat, [j1]) == []
+    assert len(_emails(seat, [j1])) == emails
 
 
 # ---- the offer key ---------------------------------------------------------------------------------------
@@ -300,14 +306,26 @@ def test_the_first_run_seeds_the_offers_a_retrying_document_already_told(tmp_pat
     ("a", "b", "same"),
     [
         (("offer", 15000, "2026-10-05"), ("counter_offer", "$15,000.00", "2026-10-06"), True),
-        (("offer", "15k", "2026-10-05"), ("offer", 15000.0, None), True),
+        (("offer", "15k", "2026-10-05"), ("offer", 15000.0, None, 0, "2026-10-09"), True),
         (("offer", 15000, "2026-10-05"), ("offer", 15000, "2026-10-28"), False),
         (("offer", 15000, "2026-10-05"), ("offer", 15500, "2026-10-05"), False),
         (("offer", 15000, "2026-10-05"), ("998_offer_to_us", 15000, "2026-10-05"), False),
-        (("acceptance", None, "2026-10-05"), ("acceptance", None, None), True),
+        # No date of either kind: nothing proves it is the same offer.
+        (("offer", 15000, "2026-10-05"), ("offer", 15000, None), False),
+        # An undated kept key matches only within the window of the day it was kept.
+        (("offer", 15000, None, 0, "2026-03-01"), ("offer", 15000, "2026-10-05"), False),
+        # Another plaintiff's offer of the same amount is another offer; a joint offer is its own key.
+        (("offer", 15000, "2026-10-05", 0), ("offer", 15000, "2026-10-05", 1), False),
+        (("offer", 15000, "2026-10-05", "all"), ("offer", 15000, "2026-10-05", 0), False),
+        (("offer", 15000, "2026-10-05", "all"), ("offer", 15000, "2026-10-06", "all"), True),
+        # No figure: the same stated words are one offer; other words, none, or a figure are not.
+        (("tender", "Policy limits.", "2026-10-05"), ("offer", "policy limits", "2026-10-06"), True),
+        (("tender", "policy limits", "2026-10-05"), ("offer", "the remaining coverage", "2026-10-05"), False),
+        (("acceptance", None, "2026-10-05"), ("acceptance", None, "2026-10-05"), False),
+        (("tender", "$100,000", "2026-10-05"), ("tender", "policy limits", "2026-10-05"), False),
     ],
 )
-def test_one_offer_is_one_key_whatever_the_document_writes(a, b, same):
-    ka, kb = (state_mod.offer_key("theirs", *x) for x in (a, b))
-    assert state_mod.same_offer(ka, kb) is same
-    assert state_mod.same_offer(ka, state_mod.offer_key("ours", *a)) is False
+def test_one_offer_is_one_key_only_when_proven(a, b, same):
+    ka, kb = (told_mod.offer_key("theirs", *x) for x in (a, b))
+    assert told_mod.same_offer(ka, kb) is same
+    assert told_mod.same_offer(ka, told_mod.offer_key("ours", *a)) is False
