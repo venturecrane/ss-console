@@ -57,6 +57,19 @@ class Parts:
     comments: frozenset[str] = frozenset()
     packages: frozenset[str] = frozenset()
     comments_of: dict[str, str] = field(default_factory=dict)
+    #: The embedded OLE objects: by content type, or by their bytes (a compound file, whatever it is called).
+    objects: frozenset[str] = frozenset()
+
+
+#: An embedded OLE object, as the package names its content type.
+OBJECT = "oleObject"
+_COMPOUND = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # records_contract.ole MAGIC (this module imports nothing of ours)
+
+
+def owner_of(rels: str) -> str:
+    """The part a relationships part belongs to: ``a/_rels/b.xml.rels`` -> ``a/b.xml``; "" for the package's own."""
+    head, tail = posixpath.split(rels)
+    return posixpath.join(posixpath.dirname(head), tail[: -len(".rels")]) if tail != ".rels" else ""
 
 
 def rels_of(name: str) -> str:
@@ -116,18 +129,21 @@ def read(parts: dict[str, bytes]) -> Parts:
     """The package's parts by what they hold (module doc)."""
     named, by_ext = _types(parts)
     found: dict[str, set[str]] = {"story": set(), "settings": set(), "comments": set(), "package": set()}
+    objects: set[str] = set()
     for name in parts:
         if name.endswith(".rels") or name == TYPES:
             continue
         ct = named.get(name) or by_ext.get(posixpath.splitext(name)[1].lstrip(".").lower(), "")
         if what := kind(name, ct):
             found[what].add(name)
+        if ct.lower().endswith("." + OBJECT.lower()) or parts[name][:8] == _COMPOUND:
+            objects.add(name)
     comments_of = {
         s: t for s in found["story"] for rel, t in relationships(parts, s) if rel.endswith("/comments") and t in parts
     }
     return Parts(
         frozenset(found["story"]), frozenset(found["settings"]), frozenset(found["comments"]),
-        frozenset(found["package"]), comments_of,
+        frozenset(found["package"]), comments_of, frozenset(objects),
     )  # fmt: skip
 
 
@@ -138,7 +154,9 @@ __all__ = [
     "STORY",
     "TYPES",
     "Parts",
+    "OBJECT",
     "kind",
+    "owner_of",
     "read",
     "rels_of",
     "relationships",

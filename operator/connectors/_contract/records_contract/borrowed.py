@@ -62,7 +62,7 @@ import posixpath
 import re
 import zipfile
 
-from records_contract import safe_xml, word_elements, word_parts
+from records_contract import ole, safe_xml, word_elements, word_parts
 
 #: A field shows hidden data the filing removes, or another matter's case-system id: the lead types them plainly.
 FIELD = "field_reads_removed_data"
@@ -134,11 +134,13 @@ def _strings(el: safe_xml.Element) -> list[str]:
 
 
 def _links_shown(parts: dict[str, bytes], m: word_parts.Parts) -> set[str]:
-    """Every link the document shows: each hyperlink relationship's target of a story part, each bookmark."""
+    """Every link the document shows: the target of each hyperlink relationship a story part names, each bookmark."""
     out: set[str] = set()
     for name in m.story:
         for link in _REL.finditer(parts.get(word_parts.rels_of(name), b"")):
-            if b"/hyperlink" in link.group(0) and (t := re.search(rb'\sTarget="([^"]*)"', link.group(0))):
+            rid = re.search(rb'\sId="([^"]*)"', link.group(0))
+            named = rid is not None and _shown(rid.group(1), parts.get(name, b""))
+            if named and b"/hyperlink" in link.group(0) and (t := re.search(rb'\sTarget="([^"]*)"', link.group(0))):
                 out.add(html.unescape(t.group(1).decode("utf-8", "replace")))
         if xml := parts.get(name):
             p = word_elements.w_prefix(xml)
@@ -249,6 +251,64 @@ def _drop_rels(rels: str, xml: bytes, gone: set[str], used: bytes | None = None)
     return _REL.sub(keep, xml)
 
 
+def _externals(xml: bytes) -> list[tuple[bytes, bytes, str]]:
+    """(the relationship, its id, its type) of each relationship of ``xml`` that leaves the package."""
+    out = []
+    for m in _REL.finditer(xml):
+        rel = m.group(0)
+        if re.search(rb'\sTargetMode="External"', rel):
+            rid, kind = re.search(rb'\sId="([^"]*)"', rel), re.search(rb'\sType="([^"]*)"', rel)
+            out.append((rel, rid.group(1) if rid else b"", kind.group(1).decode("utf-8", "replace") if kind else ""))
+    return out
+
+
+def _shown(rid: bytes, owner: bytes) -> bool:
+    """Whether the part a relationship belongs to names it by its id."""
+    return bool(rid) and b'"' + rid + b'"' in owner
+
+
+def _drop_links(xml: bytes, owner: bytes) -> bytes:
+    """A relationships part without each link out of the package that its part never names: an unshown target is
+    hidden data like any other (a template's or another matter's path), and goes from a file not this matter's own."""
+    for rel, rid, _kind in _externals(xml):
+        if not _shown(rid, owner):
+            xml = xml.replace(rel, b"", 1)
+    return xml
+
+
+def _link_left(parts: dict[str, bytes]) -> list[str]:
+    """What a file not this matter's own still links to that it should not: a link out of the package its part never
+    names, or one it uses for something other than a hyperlink the reader sees whose target carries a case-system id
+    (a linked picture or object named for another matter). A hyperlink the document shows is the document's."""
+    out = []
+    for rels, xml in sorted(parts.items()):
+        if not rels.endswith(".rels"):
+            continue
+        owner = parts.get(word_parts.owner_of(rels), b"")
+        for rel, rid, kind in _externals(xml):
+            if not _shown(rid, owner):
+                out.append(f"an external link the document does not show ({rels})")
+            elif not kind.endswith("/hyperlink") and CASE_ID.search(html.unescape(rel.decode("utf-8", "replace"))):
+                out.append(f"an external link naming a case-system id ({rels})")
+    return out
+
+
+def _objects_left(parts: dict[str, bytes], m: word_parts.Parts, own_file: bool, since: str) -> list[str]:
+    """What the embedded OLE objects carry that the filing cannot reset (records_contract.ole): a Word file inside
+    one is read by the same rule, a Word 97 file inside one of a file not this matter's own cannot be reset, and an
+    object that cannot be read safely is never filed unread."""
+    out = []
+    for name in sorted(m.objects):
+        found = ole.read(parts[name])
+        if found is None:
+            out.append(f"{name}: an embedded object that could not be read")
+            continue
+        for stream, package in found.packages:
+            out += [f"{name}/{stream}: {what}" for what in left(package, own_file, since)]
+        out += [f"{name}: a Word 97 file inside, which cannot be reset" for _w in found.word97 if not own_file]
+    return out
+
+
 def _drop_types(xml: bytes, gone: set[str]) -> bytes:
     def keep(m: re.Match[bytes]) -> bytes:
         name = re.search(rb'\sPartName="/?([^"]*)"', m.group(0))
@@ -322,6 +382,8 @@ def reset(data: bytes, own: bool = False, since: str = "") -> bytes:
     for s in m.settings:  # a settings part's template link goes with the setting that named it
         if (rels := word_parts.rels_of(s)) in fixed:
             fixed[rels] = _drop_rels(rels, fixed[rels], gone, used=fixed.get(s, b""))
+    for rels in [n for n in fixed if n.endswith(".rels")] if not own else []:  # links out its parts never name
+        fixed[rels] = _drop_links(fixed[rels], fixed.get(word_parts.owner_of(rels), b""))
     if not gone and all(fixed[n] == parts[n] for n in parts):
         return data
     buf = io.BytesIO()
@@ -411,8 +473,10 @@ def left(data: bytes, own_file: bool = False, since: str = "") -> list[str]:
     out: list[str] = ["thumbnail"] if any(n.startswith(THUMBNAIL) for n in parts) else []
     for name in sorted(m.packages):  # a Word file inside this one is read as a file
         out += [f"{name}: {what}" for what in left(parts[name], own_file, since)]
+    out += _objects_left(parts, m, own_file, since)
     if own_file:
         return out
+    out += _link_left(parts)
     try:
         if any(n == CUSTOM or n.startswith(CUSTOM_XML) for n in parts):
             out.append("custom properties or custom XML data")
