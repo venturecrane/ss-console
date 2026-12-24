@@ -337,8 +337,12 @@ def test_hyperlinks_the_document_does_not_show_are_emptied_and_shown_ones_kept()
     )
     other = _docx(shows="x", app_extra=hl.format(url="https://example.test/other-file"))
     assert b"other-file" not in _parts(borrowed.reset(other))["docProps/app.xml"]
-    kept = _edit(_docx(shows="x", app_extra=hl.format(url="https://example.test/shown")),
-                 {"word/_rels/document.xml.rels": shown.encode()})  # fmt: skip
+    kept = _docx(shows="x", app_extra=hl.format(url="https://example.test/shown"))
+    body = _parts(kept)["word/document.xml"].replace(
+        b"</w:body>",
+        f'<w:p><w:hyperlink {R} r:id="rId7"><w:r><w:t>see</w:t></w:r></w:hyperlink></w:p></w:body>'.encode(),
+    )  # the document names the link, so it shows it
+    kept = _edit(kept, {"word/_rels/document.xml.rels": shown.encode(), "word/document.xml": body})
     assert b"https://example.test/shown" in _parts(borrowed.reset(kept))["docProps/app.xml"]
 
 

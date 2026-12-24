@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import borrowed, file_marks
+from records_contract import word_parts as package_parts
 
 from packs.law_ca.documents import rendered, word_parts
 
@@ -173,9 +174,28 @@ def mark_findings(
     return out
 
 
+def stories(data: bytes) -> list[str] | None:
+    """A Word file's words in every part a reader sees, one string per paragraph: the body as :func:`paragraphs`
+    reads it, then each header, footer, footnotes and endnotes part (their text boxes inside them) the package
+    names by content type (records_contract.word_parts ``read``, the one story reader). None: not a Word file."""
+    body = paragraphs(data)
+    if body is None:
+        return None
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            parts = {n: z.read(n) for n in z.namelist()}
+    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError):
+        return body
+    out = list(body)
+    for name in sorted(package_parts.read(parts).story - {"word/document.xml"}):
+        xml = parts[name].decode("utf-8", "replace")
+        out += [html.unescape("".join(_RUN_TEXT.findall(chunk))) for chunk in xml.split("</w:p>")]
+    return out
+
+
 def ids_in(data: bytes) -> list[str]:
-    """Every internal id in a Word file's visible text, in order; none for a file that is not readable."""
-    return [m.group(0) for text in paragraphs(data) or [] for m in INTERNAL_ID.finditer(text)]
+    """Every internal id in a Word file's visible text (:func:`stories`), in order; none for an unreadable file."""
+    return [m.group(0) for text in stories(data) or [] for m in INTERNAL_ID.finditer(text)]
 
 
 def id_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:

@@ -45,7 +45,9 @@ def test_a_draft_whose_field_shows_the_source_documents_data_is_revised_once_the
     drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data" and ctx.effects == []
+    assert (
+        isinstance(checked, job.NeedHelp) and "field_reads_removed_data" in checked.tried and ctx.effects == []
+    )  # the id is also page text in the header
     assert "word/header1.xml (ClientName)" in ctx.brief_of["holdfix"]
 
 
@@ -118,7 +120,7 @@ def test_unseen_a_base_holding_the_name_only_in_its_properties_never_excuses_the
 def test_unseen_another_matters_id_shown_is_held_whatever_the_base_shows(tmp_path: Path) -> None:
     shows = f"Pat Example {OTHER}"
     checked = _held_with_base(tmp_path, _draft(shows), _draft(shows))
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data"
+    assert isinstance(checked, job.NeedHelp) and "field_reads_removed_data" in checked.tried  # and the page's id
 
 
 def test_unseen_a_tracked_change_the_source_carried_is_removed_and_said_never_silently(tmp_path: Path) -> None:
