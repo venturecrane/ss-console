@@ -566,6 +566,17 @@ class MsGraphClient:
         poller falls back to when a delta item omits the body)."""
         return self.request("GET", self._mail_url(f"messages/{message_id}"))
 
+    def read_quiet(self, suffix: str, params: dict[str, Any]) -> Any:
+        """A GET under the mailbox that is NOT a channel-health observation.
+
+        For optional reads the mail path can go on without (an inbound email's
+        automatic-mail signals, ``shared.msgraph_automatic``): their timeout or
+        429 is the caller's own reason code, never a connector-health failure,
+        so a throttled extra read can never page as a broken mail channel.
+        Raises :class:`MsGraphApiError` / :class:`MsGraphAuthError` as
+        :meth:`request` does."""
+        return self._request_inner("GET", self._mail_url(suffix), params=params)
+
     def poll_delta(self, delta_link: str | None = None) -> tuple[list[Any], str | None, bool]:
         """Drain the inbox delta query, following ``@odata.nextLink`` pages, and
         return ``(raw_messages, delta_link, cursor_reset)``.
