@@ -4,6 +4,9 @@
 answer or raises: :class:`NotYet` (come back next tick; ``failed`` when a reader could not be had) or :class:`Stop`
 (no further asking will help). An answer accepted once is kept by its ``ask_id`` and never paid for again, so the
 caller may run from the top every tick.
+
+A page that can never be drawn is no lost reader: the reader ends such an ask with the status :data:`NOT_SHOWN`, and
+each of its items is then answered :data:`NOT_SHOWN`, kept like any other answer. Nobody was asked about it.
 """
 
 from __future__ import annotations
@@ -26,6 +29,12 @@ GRACE_S = 120.0
 
 #: What a :class:`Stop` says; the checklist's ``reading`` rows judge these.
 MALFORMED, UNFINISHED = "malformed", "unfinished"
+
+#: The status of an ask with a page that cannot be drawn, now or later, its ``answers`` one {"label"} for each such
+#: piece of material; and what each item of it is then answered, which no reader ever says.
+NOT_SHOWN = "not_shown"
+#: The form whose items are answered one by one.
+ITEMS = "items/1"
 
 ANSWERS = ("met", "broken", "does_not_apply")
 _ANSWER_KEYS = {"property", "item", "answer", "file", "place", "quote", "why"}
@@ -83,6 +92,15 @@ def put_again(ask: Ask, model_key: str, items: Iterable[Item]) -> Ask:
     return replace(ask, ask_id=hashlib.sha256(said.encode()).hexdigest(), items=chosen, model_key=model_key)
 
 
+def _never_shown(ask: Ask, got: Answered) -> list[dict[str, Any]]:
+    named = ", ".join(str(a["label"]) for a in got.answers if a.get("label"))
+    why = f"This page cannot be drawn: {named}." if named else "A page this is read against cannot be drawn."
+    return [
+        {"property": i.property, "item": i.item, "answer": NOT_SHOWN, "file": "", "place": "", "quote": "", "why": why}
+        for i in ask.items
+    ]
+
+
 @dataclass(frozen=True)
 class Asking:
     reasoner: Reasoner
@@ -131,8 +149,9 @@ class Asking:
             self.state.ended(ask.ask_id, self.typical(ask))  # what it cost is not known
             return "no_answer"
         self.state.ended(ask.ask_id, got.spent_usd)
-        if got.status == "answered" and valid(ask, got):
-            self.state.keep_answer(ask.ask_id, got.answers)
+        shown = not (got.status == NOT_SHOWN and ask.form == ITEMS)
+        if not shown or (got.status == "answered" and valid(ask, got)):
+            self.state.keep_answer(ask.ask_id, got.answers if shown else _never_shown(ask, got))
             self.state.done(self.step)  # something new was answered: the wait starts afresh
             return ""
         if got.status not in ("answered", "malformed"):
@@ -145,6 +164,7 @@ class Asking:
 __all__ = [
     "ANSWERS",
     "MALFORMED",
+    "NOT_SHOWN",
     "UNFINISHED",
     "Asking",
     "NotYet",
