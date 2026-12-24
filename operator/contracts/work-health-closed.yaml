@@ -355,3 +355,81 @@ closed:
     closed_by: SMD maintenance session
     reason: >-
       The revised set this hand-over was about was filed as new versions and the reply went minutes after the hand-over was written.
+  - seat: ashton-price
+    job: 01M9XYDDPXGYGKF0G8R1PB04K2
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The revision asked for was made, filed in the matter and sent within minutes, by hand.
+  - seat: ashton-price
+    job: 01M9Y4ZZ21QADRSKRF67A6Z8SS
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The documents asked for were filed and the reply went the same evening.
+  - seat: ashton-price
+    job: 01MA0B04CFCZFE2Z0SN6ZRFXXK
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The chronology asked for was filed and the reply went the same evening; its other half is 01MA0KS2G1JMBMKCYZAJJ21W83.
+  - seat: ashton-price
+    job: 01MA0B84YGAX65NGB2RWATSKK7
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The correction asked for was made and saved over the earlier version, and the reply went within the hour.
+  - seat: ashton-price
+    job: 01MA0FEN3CBP40FXK7W10WM4ZV
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The change asked for was made and the reply went within minutes; the hand-over was written after it was done.
+  - seat: ashton-price
+    job: 01MA0KS2G1JMBMKCYZAJJ21W83
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The draft asked for was filed and the reply went within the hour.
+  - seat: ashton-price
+    job: 01MA0MPN3PRT4TAC5G41WFCG8W
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      The document asked for was saved in the matter and the reply went minutes after the looking-into reply.
+  - seat: ashton-price
+    job: 01MA0ETHDZ23X54EWFNEWG7J87
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      One of several messages in one exchange that sent example documents; the exchange was answered the same afternoon.
+  - seat: ashton-price
+    job: 01MA0D9HCD7SGPQNW961W53GBG
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      One of several messages in one exchange that sent example documents; the exchange was answered the same afternoon.
+  - seat: ashton-price
+    job: 01MA0DDSSHEPDA877W550MGQRT
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      One of several messages in one exchange that sent example documents; the exchange was answered the same afternoon.
+  - seat: ashton-price
+    job: 01MA0DFXH5SEPEKNDS68KDF1TJ
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      One of several messages in one exchange that sent example documents; the exchange was answered the same afternoon.
+  - seat: ashton-price
+    job: 01MA0ETHJZXVSYB4468T786XT0
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      One of several messages in one exchange that sent example documents; the exchange was answered the same afternoon.
+  - seat: ashton-price
+    job: 01M9YC3NPNPD46KBC3EGE6APJF
+    closed: '2026-12-23'
+    closed_by: SMD maintenance session
+    reason: >-
+      A second hand-over of a request already answered by hand that afternoon; the hold note left with it says so.
