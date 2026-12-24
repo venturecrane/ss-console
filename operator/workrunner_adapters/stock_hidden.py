@@ -132,7 +132,8 @@ def lines(got: dict[str, Any]) -> list[str]:
         f"changes={int(f.get('changes') or 0)} comments={int(f.get('comments') or 0)}"
         for f in files
     ]
-    props = got.get("props") if isinstance(got.get("props"), dict) else {}
+    raw = got.get("props")
+    props: dict[str, Any] = raw if isinstance(raw, dict) else {}
     out += [f"STOCKHIDDENPROPS {_safe(k, _FIELD)} {int(n)}" for k, n in sorted(props.items())]
     out.append(
         f"STOCKHIDDENPROPS_IN_BODY {int(got.get('in_body') or 0)} NOT_IN_BODY {int(got.get('not_in_body') or 0)}"
