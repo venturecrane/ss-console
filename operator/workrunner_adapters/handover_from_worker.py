@@ -38,6 +38,7 @@ import json
 import shutil
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -61,14 +62,18 @@ MATTER_UNREAD = "matter_unread"
 UNREAD = (VERIFY_UNREAD, "reply_not_read")
 
 
-def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
+def stage_result(
+    seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca",
+    check: Callable[..., result_check.Checked] | None = None,
+) -> str:  # fmt: skip
     """Check the result (result_check), then hold each checked file through a staged seat and ``stage`` it: the
     record and manifest the finish reads. A result staged again (the worker sent back) replaces the last one,
     until the finish has begun. A result that fails the check holds nothing and ends ``check_failed``.
 
     All of it under the row's stage lock (``<home>/.stage.lock``, handover_finish ``STAGE_LOCK``), which the finish
     takes too, with the finish re-tested once the lock is held: a stage and a finish never interleave. Any error
-    leaves check.json failed (``check_crashed``) and nothing staged."""
+    leaves check.json failed (``check_crashed``) and nothing staged. ``check``: what stands in result_check ``run``'s
+    place (operator/eight/finish.py); none given, it is that check."""
     home.mkdir(parents=True, exist_ok=True)
     with open(home / STAGE_LOCK, "a+") as lock:
         try:
@@ -77,7 +82,7 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
             return "stage_busy"
         done = False
         try:
-            end = _stage_locked(seat, home, owed_id, result, pack)
+            end = _stage_locked(seat, home, owed_id, result, pack, check)
             done = True
             return end
         finally:
@@ -87,7 +92,10 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str) -> str:
+def _stage_locked(
+    seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str,
+    check: Callable[..., result_check.Checked] | None = None,
+) -> str:  # fmt: skip
     finish = home / handover_staged.FINISH_HOME
     cut = cut_short(home)
     if finish.exists() and not nothing_reached(finish) and (cut is None or finish_from.cut_mark(finish) is None):
@@ -100,7 +108,7 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
-    checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
+    checked = (check or result_check.run)(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
     if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):
         write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's
     if not checked.ok:
