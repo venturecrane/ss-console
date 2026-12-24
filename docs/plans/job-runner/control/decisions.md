@@ -59,3 +59,7 @@ Builders follow this page where it differs from a design page.
 13. One token per pass (taker = workspace machine id plus the pass nonce). Blobs are pruned only at close.
 14. Each limit that restates an old one is pinned to it by a test until the old one is retired. The SSN pattern moves into `control/`. The tick period lives in `limits.py`. The count that retires the old route is a list of request ids in the seat's proofs file.
 15. A seam test runs the real broker verbs on a scratch store with a fake Practice and a kill at every step.
+
+## Corrections, as built (deciding half)
+
+Accepted from the builder: a proposal carries `whose` (own, firm, another), default own, and the Lead's brief must say so; SMD's own addresses are passed separately so SMD's words never count as the firm's administrator; a rule from a matter's saved email stays in that matter unless its sender was confirmed from the file; a withdrawal must come from a message sent after the rule was stated; "not verified" counts as an answer. Owed by the User Profile: the active entries with their created times, read apart from `served()`, and `served()` taking a matter. Owed by the Checklist's profile-line read: a way to answer that two lines cannot both be met.
