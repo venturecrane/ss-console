@@ -252,6 +252,8 @@ def _take_old(row: Row, kind: str | None, sent: Any) -> None:
     home = row.home
     files = _finished(row, sent) if isinstance(sent, dict) else _never_delivered(row)
     matter = str((read(home / "staged" / "staged.json", {}) or {}).get("matter_id") or words(home / "matter").strip())
+    if not matter and row.filed_shas:  # the finish files on a matter only (handover_finish ``_begin``): there was one
+        matter, row.sources["matter"] = "matter", "by_its_filing_alone"
     row.result |= {"files": files, "form": lead._form(files, {}), "message": row.reply, "matter_id": matter}
     row.row = {"request_id": home.name, "matter_id": matter}
     row.build = _old_build(row, kind)
@@ -264,14 +266,18 @@ def _finished(row: Row, sent: Mapping[str, Any]) -> list[dict[str, Any]]:
     named = {str(f.get("sha256")): f for f in sent.get("files") or [] if isinstance(f, dict)}
     if set(named) - set(row.filed_shas):
         row.gaps.append("reply_names_a_file_filed_before")
-    pulled = {p.name.partition(" ")[0]: p for p in _pulled(home)}
+    if not row.reply.strip():  # its lead wrote none, and the seat sent a sentence of its own, kept nowhere here
+        row.gaps.append("reply_text")
     folders = {f["folder_id"]: f["folder"] for f in row.listing if f["folder"]}
+    _not_yet_there(row, filed, named)
+    pulled = {p.name.partition(" ")[0]: p for p in _pulled(home)}
     out = []
     for f in filed:
-        path, name = _checked(home, f), str(f.get("name") or "")
+        path = _checked(home, f)
+        name = str(f.get("name") or Path(path).name)
         suffix = Path(path).suffix
         name = name if name.casefold().endswith(suffix.casefold()) else name + suffix  # the case system drops it
-        one: dict[str, Any] = {"path": path, "name": name or Path(path).name}
+        one: dict[str, Any] = {"path": path, "name": name}
         if revises := str(named.get(str(f["sha256"]), {}).get("revises") or ""):
             one["revises"] = revises
             if revises in pulled:
@@ -281,6 +287,14 @@ def _finished(row: Row, sent: Mapping[str, Any]) -> list[dict[str, Any]]:
             one["folder"] = {"path": where} if where else {"id": str(f["folder_id"])}
         out.append(one)
     return out
+
+
+def _not_yet_there(row: Row, filed: list[dict[str, Any]], named: Mapping[str, Any]) -> None:
+    """The matter as it was before this filing: a listing read again after it holds the new files themselves, and each
+    would be found to be its own earlier copy."""
+    new = {str(f.get("file_id") or "") for f in filed if not (named.get(str(f["sha256"])) or {}).get("revises")}
+    before = [f for f in row.listing if f["id"] not in new]
+    row.sources["its_own_files_listed"], row.listing = len(row.listing) - len(before), before
 
 
 def _pulled(home: Path) -> list[Path]:
@@ -332,14 +346,14 @@ def _old_build(row: Row, kind: str | None) -> dict[str, Any]:
     for f in row.result["files"]:
         made = exhibits.get(sha(row.home / f["path"])) if f["path"] else None
         if made:
-            about = {"sha256": sha(made), "mark": made.parent.name, "pages": _pages(made)}
+            about = {"sha256": sha(made), "mark": made.parent.name, "pages": page_count(made)}
             files.append({"name": f["name"], "exhibit": True, **about})
         else:
             files.append({"name": f["name"], "exhibit": False, **shelf})
     return {"files": files}
 
 
-def _pages(pdf: Path) -> int:
+def page_count(pdf: Path) -> int:
     """How many pages it has; 0 when that cannot be read."""
     try:
         import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -456,6 +470,7 @@ __all__ = [
     "copy",
     "delivered",
     "iso",
+    "page_count",
     "read",
     "result_files",
     "route",

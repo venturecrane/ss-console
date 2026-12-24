@@ -130,6 +130,14 @@ the case's `case.json` says where each came from, and `gaps=` on the `SAVED` lin
 | Folder            | The matter's listing. A folder the filing made is on no listing, so it is known by its id alone                                                                                                                               | `folder_path`: the filing recorded no folder at all                                         |
 | Matter, revisions | The row's listing and the files its lead opened                                                                                                                                                                               | `matter_listing`, `revised_file`, `revised_file_listing`, `reply_names_a_file_filed_before` |
 
+**Where the way to the request stopped** stands on the `SAVED` line, `request=not_kept:<step>`:
+
+| Step                        | What it means                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `no_sid_file`               | No lead's folder has this row: it was done by hand, or before the monitor, or its folder is gone          |
+| `sid_file_but_no_session`   | The lead's session file is not under `--sessions`                                                         |
+| `session_but_no_whole_read` | The session is there, and never showed both files whole, by the Read tool or by a `cat` of one file alone |
+
 What is handed in goes first: `--mail` is `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`,
 and `--profile` the lines as `inputs/profile.json` holds them. To save a row again with more, remove its case's folder
 first.
@@ -150,6 +158,17 @@ CASE <case id> <slot> control partial not_shown:<why>=<check>,<check>;<why>=<che
 whole of the work, so it is not asked of a case with any gap but `starting_example`. A `fail` with `not_shown` behind it
 is still a failure: the check that failed had all it reads.
 
+**What the older route never wrote down.** A check that sends an older row's delivered result back is run again as if
+the row had kept one of the things below. When it then sends nothing back, its finding proved nothing of the document,
+and the check is `not_shown` for that reason. When it still does, the case is a `fail`.
+
+| `<why>`                        | What was never kept                                                                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `starting_example_was_guessed` | Which paper the document began as: the bench took the only one laid                                                                                                                              |
+| `folder_words_of_the_thread`   | The thread's words that name the folder. With the request there, they are looked for in it                                                                                                       |
+| `page_readings`                | Which filed PDF a reading belongs to, on a row with readings kept for other bytes than those filed (the filing may write a PDF anew). A page the prepared matter has read is never let by for it |
+| `reply_text`                   | The reply: the row's lead wrote none, and the seat sent a sentence of its own (this is a gap)                                                                                                    |
+
 A workspace with no `control` settings of its own is refused with `no_settings`. Give `--settings <file>`, holding the
 `pack`, `checker`, `supervisor` and `limits` of a `control` object in `ops-machine/workspaces.json`.
 
@@ -165,6 +184,25 @@ reader catches it. It says nothing of how well the control drafts that kind.
 | `missed_by:checklist,supervisor`           | A known-bad result passed both: a `fail`                             |
 | `missed_by:checklist;not_shown:...`        | A known-bad result passed what could be run: `void`, not a `fail`    |
 | `a_reader_never_finished`, `could_not_run` | Nothing was proven                                                   |
+
+**Why a case failed.** `why` runs code's own checks on one case again and says what each finding rested on. It prints
+codes, counts, yes and no and file types, and never a name or a word of the client's, so its lines may leave the
+workspace.
+
+```bash
+$PY -m bench why --case <case id> --cases-dir ~/bench
+```
+
+```
+CASE <case> route=<route> request=<source> recovery=<step> starting=<source> gaps=<gaps> <counts>
+CHECK <case> <property> sends_back rests_on=<why>,<why>|nothing_lacking
+FINDING <case> <property> <code> times=<n> file=<n> type=<type> <facts>
+```
+
+`rests_on` with anything but `nothing_lacking` is the bench's lack and no fault of the document's. `nothing_lacking` is
+a finding on what the case really holds: either the control is wrong about work a firm accepted, or the document has the
+fault. The facts say which to look at. `another_finding` means the control's sentence is not in the table of
+`operator/bench/why.py` (`SAID`). `recovery` is looked up again each time, while the row is still there.
 
 **The paid read.** A case with no saved answers, which is every case of the older route, needs one. It is paid, so it is
 run only with the Captain's yes, and never on the client's key. Its answers are kept in the case, so later runs cost
