@@ -266,14 +266,14 @@ export function criticFindingsOk(planText, critics) {
  * No banned-word list: the shape is checked, the wording is the author's.
  */
 const CAPTAIN_HEADING = 'For the Captain'
-const CAPTAIN_LABELS = ['They will be able to:', 'Why now:', 'Steps:', 'Not covered:', 'Your call:']
+const CAPTAIN_LABELS = ['They will be able to:', 'Why now:', 'Never:', 'Steps:', 'Not covered:', 'Your call:']
 const REQUESTS_LABEL = 'Requests covered:'
 const CAPTAIN_WORD_LIMIT = 150
 // A path: two or more slashes, or a leading /, ~/ or ./ ("yes/no" is prose).
 const PATH_RE = /(^|[\s(])(~?\.?\/[\w.-]|[\w.-]+\/[\w.-]+\/[\w.-])/
 const EXT_RE = /\w\.(ts|tsx|js|mjs|cjs|py|ya?ml|json|md|sh|astro|toml|sql)\b/i
 const CAPTAIN_TEACH =
-  'The plan must open with "## For the Captain": at most 150 words not counting the lines under "Requests covered:", plain words with no backticks, file paths or code, and the lines "They will be able to:", "Why now:", "Steps:", "Not covered:" and "Your call:" (.claude/skills/auto-build/SKILL.md, Step 4).'
+  'The plan must open with "## For the Captain": at most 150 words not counting the lines under "Requests covered:", plain words with no backticks, file paths or code, and the lines "They will be able to:", "Why now:", "Never:", "Steps:", "Not covered:" and "Your call:" (.claude/skills/auto-build/SKILL.md, Step 4).'
 
 /** A line with list and emphasis marks removed, so "- **Why now:**" reads "Why now:". */
 function plainLine(line) {
