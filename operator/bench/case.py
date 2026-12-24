@@ -30,7 +30,8 @@ saved and ``read`` until then; bench/replay.py runs it as either. Beside the fie
 
     <case>/home/          the row home as the control lays one, ``result.json`` with paths from ``home/``
     <case>/answers.json   {"answers": [record, ...], "not_shown": [{"ask_id", "step", "answers"}]}
-    case.json             "row", "route", "delivered_at", "saved_at", "known_bad": code or null, "settings", "gaps"
+    case.json             "row", "route", "delivered_at", "saved_at", "known_bad": code or null, "settings", "gaps",
+                          "shelf_kinds": the Library folders its lead asked for
 
 Its ``expect`` is null, or for a known-bad result the list a read case has. Its key is what was really filed and
 sent, of the origin "operator_delivered", which no other case may have: it is a record and not a mark of quality.

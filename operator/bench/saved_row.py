@@ -1,10 +1,18 @@
 """A finished request's row home on a client's ops workspace, read as the control lays one, for bench/save.py.
 
-TWO ROUTES. ``control``: ``homes/<request id>/`` with its ``passes/<request id>.json`` (control/workspace/home.py),
-taken as it stands. ``old``: ``~/workrunner/<row>/`` (workrunner_adapters), whose result, filings and Library folder
-are put into the control's own words here. Delivery removes the old route's request and rules (seat_home
-``keep_as_delivered``), so both have to be handed in again; what is still not there is a GAP, by its code, and is
-never filled with an empty one: a check that found no rule to break would pass.
+THREE KINDS OF ROW. ``control``: ``homes/<request id>/`` with its ``passes/<request id>.json``
+(control/workspace/home.py), taken as it stands. ``old``: ``~/workrunner/<row>/`` (workrunner_adapters), put into the
+control's own words here. ``job``: a row of the older job frame (its ``delivered.json`` names a job), which is no
+request for a document: it is listed, and never saved.
+
+WHAT AN OLD ROW HOLDS ONCE DELIVERED. No ``result.json`` and no ``staged/``, so neither is looked for: what was filed is
+``finish/finish-filed.json`` (one entry a file), its bytes are the one file in ``checked/<its sha256>/``, and the reply
+is ``message`` of ``finish/record-sent.json``, whose ``files`` say which one replaced a file. One never delivered, saved
+only as a known-bad, still has its ``result.json``, and ``staged/`` when it got so far.
+
+Delivery removes the old route's request, thread and rules (seat_home ``keep_as_delivered``), so they have to be handed
+in again; what is still not there is a GAP, by its code, and is never filled with an empty one: a check that found no
+rule to break would pass.
 
 Nothing here prints, and every refusal is a code. No link is followed.
 """
@@ -22,13 +30,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from bench.case import epoch
 from control.workspace import lead
+from workrunner_adapters.finish_from import FINISH_FILED
 from workrunner_adapters.handover_finish import MESSAGE_JSON, SENT
 from workrunner_adapters.handover_staged import FINISH_HOME
+from workrunner_adapters.result_check import CHECKED
 from workrunner_adapters.seat_errors import shown_name
 
-CONTROL, OLD = "control", "old"
+CONTROL, OLD, JOB = "control", "old", "job"
 #: What of a row home the checks read (control/items, control/supervisor_inputs.py). Nothing else is taken.
 FOLDERS = ("inputs", "thread", "case-files", "library", "prepared", "pages")
 FILES = ("requester", "matter", "exhibits.json")
@@ -38,7 +47,6 @@ THREAD = Path("inputs") / "request" / "thread.txt"
 AFTER = Path("thread") / "after-claim.json"
 PROFILE = Path("inputs") / "profile.json"
 BETWEEN = "\n\n---\n\n"
-_HEAD = re.compile(r"From: (?P<sender>.*)\nReceived: (?P<at>.*)\nSubject: (?P<subject>.*)\n\n")
 
 
 class NotSavable(ValueError):
@@ -59,6 +67,7 @@ class Row:
     listing: list[dict[str, Any]] = field(default_factory=list)
     filed_shas: list[str] | None = None  # as the filing recorded them; None: no record
     starting: str = ""
+    shelf_kinds: list[str] = field(default_factory=list)  # what its lead asked the Library for
     gaps: list[str] = field(default_factory=list)
 
 
@@ -100,6 +109,8 @@ def route(home: Path) -> str:
         return ""
     if home.parent.name == "homes":
         return CONTROL if (home / "row.json").is_file() or _pass(home) else ""
+    if "job" in (read(home / "delivered.json", {}) or {}):
+        return JOB
     marks = ("result.json", "requester", "delivered.json", MARK)
     return OLD if any((home / m).is_file() for m in marks) else ""
 
@@ -122,10 +133,42 @@ def rows(root: Path) -> Iterator[Path]:
             yield home
 
 
+def shelf_kinds(home: Path) -> list[str]:
+    """The Library folders laid out for the row, each named by the kind its lead asked for."""
+    root = home / "library"
+    return [d.name for d in sorted(root.iterdir()) if d.is_dir() and not d.is_symlink()] if root.is_dir() else []
+
+
 def result_files(home: Path) -> list[Path]:
     """The finished files, for a count."""
-    entries = (read(home / "result.json", {}) or {}).get("files")
+    at = route(home)
+    if at == OLD and (filed := _filed(home)):
+        return [Path(_checked(home, f) or str(f.get("name") or "")) for f in filed]
+    if at == JOB:
+        entries: Any = list((read(home / "filed.json", {}) or {}).values())
+    else:
+        entries = (read(home / "result.json", {}) or {}).get("files")
     return [Path(str(e.get("name") or e.get("path") or "")) for e in entries or [] if isinstance(e, dict)]
+
+
+# -- what the old route's finish left --------------------------------------------------------------------------
+
+
+def _filed(home: Path) -> list[dict[str, Any]]:
+    """Each file the finish filed, in the order it filed them."""
+    held = read(home / FINISH_HOME / FINISH_FILED, {})
+    entries = held.values() if isinstance(held, dict) else []
+    return [e for e in entries if isinstance(e, dict) and e.get("sha256") and not e.get("in_flight")]
+
+
+def _checked(home: Path, filed: Mapping[str, Any]) -> str:
+    """The filed bytes, from ``home``: the one file in the folder named by their sha256. "" when it is not there."""
+    named = str(filed.get("sha256") or "")
+    folder = home / CHECKED / named
+    if not re.fullmatch(r"[0-9a-f]{64}", named) or folder.is_symlink() or not folder.is_dir():
+        return ""
+    there = [p for p in folder.iterdir() if p.is_file() and not p.is_symlink()]
+    return _inside(home, there[0].relative_to(home)) if len(there) == 1 else ""
 
 
 # -- one row, in the control's words ---------------------------------------------------------------------------
@@ -176,18 +219,25 @@ def take(home: Path, kind: str | None, starting: str = "") -> Row:
     at = route(home)
     if not at:
         raise NotSavable("not_a_row_home")
-    raw = read(home / "result.json")
+    if at == JOB:
+        raise NotSavable("a_job_row_is_not_a_document_request")
+    sent = read(home / FINISH_HOME / SENT) if at == OLD else None
+    raw = {} if sent else read(home / "result.json")
     if not isinstance(raw, dict):
         raise NotSavable("no_result")
     row = Row(home, at, delivered(home), result=_from_home(raw, home), listing=_listing(home), starting=starting)
     if not isinstance(row.result.get("files") or [], list):
         raise NotSavable("no_result")
-    (_take_control if at == CONTROL else _take_old)(row, kind)
+    row.shelf_kinds = shelf_kinds(home)
+    if at == CONTROL:
+        _take_control(row)
+    else:
+        _take_old(row, kind, sent)
     _gaps(row)
     return row
 
 
-def _take_control(row: Row, _kind: str | None) -> None:
+def _take_control(row: Row) -> None:
     home, made = row.home, _pass(row.home).get("manifest")
     row.build = _from_home(read(home / "build.json", {}), home)
     row.row, row.reply = dict(read(home / "row.json", {})), str(row.result.get("message") or "")
@@ -197,22 +247,53 @@ def _take_control(row: Row, _kind: str | None) -> None:
         row.filed_shas = [str(i.get("sha256")) for i in made.get("items") or []]
 
 
-def _take_old(row: Row, kind: str | None) -> None:
-    home, filed = row.home, _filings(row.home)
-    sent = read(home / FINISH_HOME / SENT, {}) or {}
-    said = [d.get("message") for d in (sent, read(home / MESSAGE_JSON, {}) or {}, row.result)]
-    row.reply = next((str(s) for s in said if s), "")
-    entries = row.result.get("files") or []
-    if filed and len(filed) != len(entries):
-        raise NotSavable("result_and_filings_differ")
-    files = [_old_file(row, e, filed[n] if filed else {}) for n, e in enumerate(entries)]
-    matter = str(read(home / "staged" / "staged.json", {}).get("matter_id") or words(home / "matter").strip())
+def _take_old(row: Row, kind: str | None, sent: Any) -> None:
+    home = row.home
+    files = _finished(row, sent) if isinstance(sent, dict) else _never_delivered(row)
+    matter = str((read(home / "staged" / "staged.json", {}) or {}).get("matter_id") or words(home / "matter").strip())
     row.result |= {"files": files, "form": lead._form(files, {}), "message": row.reply, "matter_id": matter}
     row.row = {"request_id": home.name, "matter_id": matter}
     row.build = _old_build(row, kind)
-    done = read(home / FINISH_HOME / "finish-filed.json", {}) or {}
-    if done or sent:
-        row.filed_shas = [str(r.get("sha256")) for r in done.values() if isinstance(r, dict) and not r.get("in_flight")]
+
+
+def _finished(row: Row, sent: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The files as they were filed, by the finish's own two records."""
+    home, filed = row.home, _filed(row.home)
+    row.reply, row.filed_shas = str(sent.get("message") or ""), [str(f["sha256"]) for f in filed]
+    named = {str(f.get("sha256")): f for f in sent.get("files") or [] if isinstance(f, dict)}
+    if set(named) - set(row.filed_shas):
+        row.gaps.append("reply_names_a_file_filed_before")
+    pulled = {p.name.partition(" ")[0]: p for p in _pulled(home)}
+    folders = {f["folder_id"]: f["folder"] for f in row.listing if f["folder"]}
+    out = []
+    for f in filed:
+        path, name = _checked(home, f), str(f.get("name") or "")
+        suffix = Path(path).suffix
+        name = name if name.casefold().endswith(suffix.casefold()) else name + suffix  # the case system drops it
+        one: dict[str, Any] = {"path": path, "name": name or Path(path).name}
+        if revises := str(named.get(str(f["sha256"]), {}).get("revises") or ""):
+            one["revises"] = revises
+            if revises in pulled:
+                one["base_sha256"] = sha(pulled[revises])
+        elif f.get("folder_id"):
+            where = folders.get(str(f["folder_id"]))  # its path where it is known: a reader is shown it
+            one["folder"] = {"path": where} if where else {"id": str(f["folder_id"])}
+        out.append(one)
+    return out
+
+
+def _pulled(home: Path) -> list[Path]:
+    """The matter's files its lead opened, each ``<file id> <name>``."""
+    return [p for p in sorted((home / "case-files" / "files").glob("* *")) if p.is_file() and not p.is_symlink()]
+
+
+def _never_delivered(row: Row) -> list[dict[str, Any]]:
+    """The files a lead said were its result, as they were held for the finish when it got so far."""
+    filed, entries = _filings(row.home), row.result.get("files") or []
+    row.reply = str((read(row.home / MESSAGE_JSON, {}) or {}).get("message") or row.result.get("message") or "")
+    if filed and len(filed) != len(entries):
+        raise NotSavable("result_and_filings_differ")
+    return [_old_file(row, e, filed[n] if filed else {}) for n, e in enumerate(entries)]
 
 
 def _filings(home: Path) -> list[dict[str, Any]]:
@@ -244,22 +325,32 @@ def _old_file(row: Row, entry: Mapping[str, Any], filing: Mapping[str, Any]) -> 
 def _old_build(row: Row, kind: str | None) -> dict[str, Any]:
     """The build record the old route did not keep: which files are exhibits, by the tool's own record, and the shelf
     the others are held against. What a new document began as is said by hand, unless the shelf holds one paper only."""
-    held = _from_home(read(row.home / "exhibits.json", {}) or {}, row.home)
-    exhibits = {str(e.get("sha256")): e for e in held.get("files") or [] if isinstance(e, dict)}
+    exhibits = {sha(p): p for p in sorted((row.home / "exhibits").glob("*/*.pdf")) if not p.is_symlink()}
     shelf = _shelf(row, kind)
     files = []
     for f in row.result["files"]:
         made = exhibits.get(sha(row.home / f["path"])) if f["path"] else None
         if made:
-            files.append({"name": f["name"], "exhibit": True, **{k: made.get(k) for k in ("sha256", "mark", "pages")}})
+            about = {"sha256": sha(made), "mark": made.parent.name, "pages": _pages(made)}
+            files.append({"name": f["name"], "exhibit": True, **about})
         else:
             files.append({"name": f["name"], "exhibit": False, **shelf})
-    return {"files": files} | ({"cover": held["cover"]} if held.get("cover") else {})
+    return {"files": files}
+
+
+def _pages(pdf: Path) -> int:
+    """How many pages it has; 0 when that cannot be read."""
+    try:
+        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
+
+        with pymupdf.open(str(pdf)) as doc:
+            return len(doc)
+    except Exception:  # noqa: BLE001 - the PDF library raises many types
+        return 0
 
 
 def _shelf(row: Row, kind: str | None) -> dict[str, Any]:
-    root = row.home / "library"
-    kinds = [d.name for d in sorted(root.iterdir()) if d.is_dir() and not d.is_symlink()] if root.is_dir() else []
+    root, kinds = row.home / "library", row.shelf_kinds
     own = kind if kind in kinds else kinds[0] if len(kinds) == 1 else ""
     if kinds and not own:
         row.gaps.append("library_shelf")
@@ -300,89 +391,9 @@ def _gaps(row: Row) -> None:
     listed = {f["id"] for f in row.listing}
     if any(f.get("revises") and f["revises"] not in listed for f in files):
         row.gaps.append("revised_file_listing")
-    copies = {p.name.partition(" ")[0] for p in (home / "case-files" / "files").glob("* *") if not p.is_symlink()}
+    copies = {p.name.partition(" ")[0] for p in _pulled(home)}
     if any(f.get("revises") and f["revises"] not in copies for f in files):
         row.gaps.append("revised_file")
-
-
-# -- the thread and the matter, as a case has them -------------------------------------------------------------
-
-
-def messages(home: Path) -> list[dict[str, Any]]:
-    """The thread's messages, the request first, each once. A text that opens with no head is part of the one before."""
-    found: list[dict[str, Any]] = []
-    for path in (REQUEST, THREAD):
-        text = words(home / path).strip()
-        for part in text.split(BETWEEN) if text else []:
-            head = _HEAD.match(f"{part}\n\n")
-            if head is None and found:
-                found[-1]["text"] += BETWEEN + part
-            elif head is None:
-                found.append({"sender": words(home / "requester").strip(), "received_at": "", "text": part})
-            else:
-                rest = part[head.end() :].strip()
-                found.append(
-                    {"sender": head["sender"], "received_at": head["at"], "subject": head["subject"], "text": rest}
-                )
-    later = (read(home / AFTER, {}) or {}).get("messages") or []
-    found += [{k: str(m.get(k) or "") for k in ("sender", "received_at", "text")} for m in later if isinstance(m, dict)]
-    return list({(m["sender"], m["received_at"], m["text"].strip()): m for m in found}.values())
-
-
-def mail(home: Path, conversation: str, claimed_at: str) -> dict[str, Any]:
-    """``mail.json``. A message whose time was not kept is put at the claim: it had arrived by then."""
-    out = []
-    for n, m in enumerate(messages(home), 1):
-        try:
-            epoch(m["received_at"])
-        except ValueError:
-            m["received_at"] = claimed_at
-        sender = m["sender"] or "unknown"
-        out.append({**m, "id": f"message-{n}", "sender": sender, "conversation_id": conversation})
-    nobody = {"id": "message-0", "sender": "unknown", "received_at": claimed_at, "text": ""}
-    return {"mailbox": "operator", "request": out[0] if out else nobody, "thread": out[1:]}
-
-
-def heads(said: Mapping[str, Any]) -> tuple[str, str]:
-    """(request.txt, thread.txt) of a ``mail.json`` handed in, as every route writes them."""
-
-    def one(m: Mapping[str, Any]) -> str:
-        head = f"From: {m['sender']}\nReceived: {m['received_at']}\nSubject: {m.get('subject') or ''}"
-        return f"{head}\n\n{str(m['text']).strip()}"
-
-    return one(said["request"]) + "\n", BETWEEN.join(one(m) for m in said.get("thread") or []) + "\n"
-
-
-def matter(row: Row, into: Path) -> dict[str, Any]:
-    """``matter.json``: the matter as it was listed to the request, a folder whose id was not listed under one of the
-    case's own."""
-    own = {f["folder"].strip("/"): f["folder_id"] for f in row.listing if f["folder"] and f["folder_id"]}
-    ids: dict[str, str] = {}
-    folders = []
-
-    def folder(said: str | None) -> str:
-        path = (said or "").strip("/")
-        if path and path not in ids:
-            up, _, name = path.rpartition("/")
-            parent = folder(up)
-            ids[path] = own.get(path) or f"folder-{len(ids) + 1}"
-            folders.append({"id": ids[path], "name": name, "parent_id": parent})
-        return ids.get(path, "")
-
-    shas = {str(f["revises"]): str(f.get("base_sha256") or "") for f in row.result["files"] if f.get("revises")}
-    held = {p.name.partition(" ")[0]: p for p in sorted((into / "case-files" / "files").glob("* *")) if p.is_file()}
-    files = []
-    for f in row.listing:
-        one = {"id": f["id"], "name": f["name"], "folder_id": folder(f["folder"]), "size": f["size"]}
-        one |= {k: f[k] for k in ("created", "updated") if f[k]}
-        base, copy = shas.get(f["id"]), held.get(f["id"])
-        if copy is not None and base in (None, "", sha(copy)):
-            one["path"] = str(copy.relative_to(into.parent))
-        elif base:
-            one["sha256"] = base
-        files.append(one)
-    number = str(row.result.get("matter_id") or row.row.get("matter_id") or "matter")
-    return {"matters": [{"id": number, "number": "", "title": "", "folders": folders, "files": files}]}
 
 
 # -- the copy --------------------------------------------------------------------------------------------------
@@ -418,27 +429,30 @@ def copy(files: Iterable[Path], home: Path, into: Path) -> None:
     for path in files:
         target = into / path.relative_to(home)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, target)
+        shutil.copy2(path, target)  # with its time: the Library papers' signer is the last one its lead asked for
 
 
 __all__ = [
     "AFTER",
+    "BETWEEN",
+    "FINISH_FILED",
+    "FINISH_HOME",
     "PROFILE",
     "REQUEST",
+    "SENT",
     "THREAD",
     "NotSavable",
     "Row",
     "copy",
     "delivered",
-    "heads",
     "iso",
-    "mail",
-    "matter",
     "read",
     "result_files",
     "route",
     "rows",
     "sha",
+    "shelf_kinds",
     "take",
     "taken",
+    "words",
 ]

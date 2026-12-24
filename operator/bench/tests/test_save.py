@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -65,8 +66,14 @@ def test_an_old_row_is_put_in_the_controls_words(tmp_path: Path, out: Path) -> N
     raw, folder = _case(out), out / rows.ROW.lower()
     assert (raw["class"], raw["route"], raw["gaps"]) == ("read", "old", [])
     result = json.loads((folder / "home" / "result.json").read_text())
-    kept = {"path": "staged/filed/0-a.docx", "name": "a.docx", "folder": {"path": "Sent/letters"}}
+    data = next((home / "checked").glob("*/a.docx"))
+    kept = {"path": str(data.relative_to(home)), "name": "a.docx", "folder": {"path": "Sent/letters"}}
     assert (result["files"], result["form"], result["matter_id"]) == ([kept], "new_document", "m1")
+    assert result["message"] == (folder / "key" / "reply.txt").read_text() == rows.REPLY
+    assert raw["key"]["filing_recorded"] and [f["sha256"] for f in raw["key"]["files"]] == [data.parent.name]
+    for name in ("finish-filed.json", "record-sent.json"):
+        assert (folder / "key" / name).read_bytes() == (home / "finish" / name).read_bytes()
+    assert raw["shelf_kinds"] == ["letters"]
     build = json.loads((folder / "home" / "build.json").read_text())
     assert build["files"][0]["examples"] == ["library/letters/examples/one.docx"]
     matter = json.loads((folder / "matter.json").read_text())["matters"][0]
@@ -90,7 +97,7 @@ def test_what_a_document_began_as_is_said_by_hand_when_the_shelf_does_not_settle
     assert _save(home, out, *_handed(out, home)) == 0
     assert _case(out)["gaps"] == ["starting_example"]
     again = out.parent / "again"
-    assert _save(home, again, *_handed(again, home), "--starting", "staged/filed/0-a.docx") == 1
+    assert _save(home, again, *_handed(again, home), "--starting", "matter") == 1
     assert _save(home, again, *_handed(again, home), "--starting", str(shelf / "two.docx")) == 0
     build = json.loads((again / rows.ROW.lower() / "home" / "build.json").read_text())
     assert (_case(again)["gaps"], build["files"][0]["starting"]) == ([], "library/letters/examples/two.docx")
@@ -98,9 +105,8 @@ def test_what_a_document_began_as_is_said_by_hand_when_the_shelf_does_not_settle
 
 def test_a_revision_is_saved_against_the_file_it_replaced(tmp_path: Path, out: Path) -> None:
     home = rows.old_row(tmp_path)
-    manifest = json.loads((home / "staged" / "dry-manifest.json").read_text())
-    manifest["filings"][0] |= {"file_id": "f1", "base_sha256": rows.joined.sha(b"before")}
-    rows.lay(home / "staged" / "dry-manifest.json", manifest)
+    data = next((home / "checked").glob("*/a.docx")).read_bytes()
+    rows.finished(home, ("a.docx", data, {"revises": "f1"}))
     assert _save(home, out, *_handed(out, home)) == 0 and _case(out)["gaps"] == ["revised_file"]
     rows.lay(home / "case-files" / "files" / "f1 log.pdf", "before")
     again = out.parent / "again"
@@ -126,11 +132,19 @@ def _undelivered(home: Path) -> None:
 
 
 def _other_bytes(home: Path) -> None:
-    (home / "staged" / "filed" / "0-a.docx").write_bytes(b"other")
+    next((home / "checked").glob("*/a.docx")).write_bytes(b"other")
+
+
+def _no_bytes(home: Path) -> None:
+    next((home / "checked").glob("*/a.docx")).unlink()
 
 
 def _no_result(home: Path) -> None:
-    (home / "result.json").unlink()
+    (home / "finish" / "record-sent.json").unlink()
+
+
+def _a_jobs(home: Path) -> None:
+    rows.lay(home / "delivered.json", {"job": "job-1", "at": rows.AT})
 
 
 @pytest.mark.parametrize(
@@ -138,7 +152,9 @@ def _no_result(home: Path) -> None:
     [
         (_undelivered, "not_delivered"),
         (_other_bytes, "result_is_not_what_was_filed"),
+        (_no_bytes, "result_file_missing"),
         (_no_result, "no_result"),
+        (_a_jobs, "a_job_row_is_not_a_document_request"),
     ],
 )
 def test_a_row_that_cannot_be_a_case_is_refused(tmp_path: Path, out: Path, capsys: Any, change: Any, code: str) -> None:
@@ -150,13 +166,67 @@ def test_a_row_that_cannot_be_a_case_is_refused(tmp_path: Path, out: Path, capsy
 
 
 def test_an_undelivered_row_is_saved_only_as_a_known_bad(tmp_path: Path, out: Path, capsys: Any) -> None:
-    home = rows.old_row(tmp_path)
-    _undelivered(home)
+    home = rows.undelivered_row(tmp_path)
     assert _save(home, out, "--known-bad", "wrong_day") == 1
     assert "slot_is_not_for_a_known_bad" in capsys.readouterr().out
     assert _save(home, out, "--known-bad", "wrong_day", slot=BAD) == 0
     raw = _case(out)
     assert (raw["known_bad"], raw["key"], raw["delivered_at"]) == ("wrong_day", None, None)
+
+
+def test_the_list_counts_what_was_filed_by_each_kind_of_row(tmp_path: Path, out: Path, capsys: Any) -> None:
+    home = rows.old_row(tmp_path)
+    data = next((home / "checked").glob("*/a.docx")).read_bytes()
+    rows.finished(home, ("a.docx", data, {}), ("Exhibit 1.pdf", b"%PDF-1", {}), ("Exhibit 2.pdf", b"%PDF-2", {}))
+    (home / "library" / "memos" / "examples").mkdir(parents=True)
+    (home / "library" / "Bell v. Yard").mkdir()
+    job = rows.job_row(tmp_path)
+    assert save.main(["list", str(home.parent), "--out", str(out)]) == 0
+    said = capsys.readouterr().out
+    hidden = save.kinds(["Bell v. Yard"])
+    assert hidden.startswith("sha-") and "Bell" not in said
+    assert f"ROW {home.name} old delivered 2030-03-17 files=3 types=docx:1,pdf:2 kinds={hidden},letters,memos " in said
+    assert f"ROW {job.name} job delivered 2030-03-17 files=1 types=pdf:1 kinds=none case=no slot=-\nROWS 2\n" in said
+
+
+def test_an_exhibit_is_known_by_its_bytes_and_named_by_its_folder(tmp_path: Path, out: Path) -> None:
+    home = rows.old_row(tmp_path)
+    data = next((home / "checked").glob("*/a.docx")).read_bytes()
+    rows.put(home / "exhibits" / "B" / "Exhibit B.pdf", b"%PDF-1")
+    rows.finished(home, ("a.docx", data, {}), ("Exhibit B.pdf", b"%PDF-1", {}))
+    assert _save(home, out, *_handed(out, home)) == 0
+    made = json.loads((out / rows.ROW.lower() / "home" / "build.json").read_text())["files"]
+    assert [(f["exhibit"], f.get("mark")) for f in made] == [(False, None), (True, "B")]
+
+
+def test_whose_papers_were_laid_last_is_still_so_in_the_case(tmp_path: Path, out: Path) -> None:
+    home = rows.old_row(tmp_path)
+    first = rows.lay(home / "library" / "a-later-shelf" / "examples" / "choice.json", {})
+    last = home / "library" / "letters" / "examples" / "choice.json"
+    os.utime(first, (2_000, 2_000))
+    os.utime(last, (1_000, 1_000))
+    assert _save(home, out) == 0
+    into = out / rows.ROW.lower() / "home"
+    assert (into / first.relative_to(home)).stat().st_mtime > (into / last.relative_to(home)).stat().st_mtime
+
+
+def test_a_file_the_reply_names_and_this_finish_did_not_file_is_a_gap(tmp_path: Path, out: Path) -> None:
+    home = rows.old_row(tmp_path)
+    sent = home / "finish" / "record-sent.json"
+    said = json.loads(sent.read_text())
+    rows.lay(sent, said | {"files": [*said["files"], {"file_id": "x9", "name": "old.docx", "sha256": "0" * 64}]})
+    assert _save(home, out, *_handed(out, home)) == 0
+    assert _case(out)["gaps"] == ["reply_names_a_file_filed_before"]
+
+
+def test_a_folder_the_matters_list_does_not_have_is_a_gap(tmp_path: Path, out: Path) -> None:
+    home = rows.old_row(tmp_path)
+    filed = home / "finish" / "finish-filed.json"
+    said = json.loads(filed.read_text())
+    said["0"]["folder_id"] = "made-by-the-filing"
+    rows.lay(filed, said)
+    assert _save(home, out, *_handed(out, home)) == 0
+    assert _case(out)["gaps"] == ["folder_path"]
 
 
 @pytest.mark.parametrize("more", [["--slot", "no-such"], ["--slot", CONTROL]])
@@ -190,7 +260,7 @@ def test_a_row_is_paired_by_a_person_and_saved_under_it_once(tmp_path: Path, out
     assert save.main(["classify", rows.ROW, GOOD, "--out", str(out)]) == 0
     capsys.readouterr()
     assert save.main(["list", str(home.parent), "--out", str(out)]) == 0
-    line = f"ROW {rows.ROW} old delivered 2030-03-17 files=1 types=docx:1 case="
+    line = f"ROW {rows.ROW} old delivered 2030-03-17 files=1 types=docx:1 kinds=letters case="
     assert capsys.readouterr().out == f"{line}no slot={GOOD}\nROWS 1\n"
     assert _save(home, out, slot=None) == 0 and _case(out)["slot"] == GOOD
     assert _save(home, out, slot=None) == 1  # there is one already
@@ -207,7 +277,9 @@ def _planted(home: Path) -> None:
 
     def mark(value: Any) -> Any:
         if isinstance(value, dict):
-            return {k: mark(v) if k not in ("path", "sha256", "kept") else v for k, v in value.items()} | {MARK: MARK}
+            return {k: mark(v) if k not in ("path", "sha256", "kept") else v for k, v in value.items()} | {
+                MARK: {MARK: MARK}
+            }
         if isinstance(value, list):
             return [mark(v) for v in value]
         return f"{value} {MARK}" if isinstance(value, str) else value
@@ -217,9 +289,10 @@ def _planted(home: Path) -> None:
         path.write_text(json.dumps(mark(json.loads(data))) if path.suffix == ".json" else f"{data}\n{MARK}\n")
     for name in ("requester", "matter"):
         rows.lay(home / name, MARK)
-    result = json.loads((home / "result.json").read_text())
-    result["files"][0]["name"] = f"{MARK} v. somebody.{MARK}"
-    rows.lay(home / "result.json", result)
+    filed = json.loads((home / "finish" / "finish-filed.json").read_text())
+    filed["0"]["name"] = f"{MARK} v. somebody.{MARK}"
+    rows.lay(home / "finish" / "finish-filed.json", filed)
+    (home / "library" / f"{MARK} v. somebody").mkdir()
     rows.lay(home / "library" / "letters" / "examples" / f"{MARK}.txt", MARK)
     rows.lay(home.parent / f"{MARK}-matter-7" / "result.json", {"files": [{"name": f"{MARK}.{MARK}"}]})
 
@@ -230,7 +303,7 @@ def test_no_word_of_a_client_is_printed(tmp_path: Path, out: Path, capfd: Any, m
     home = rows.old_row(tmp_path)
     handed = _handed(out, home)
     _planted(home)
-    assert MARK in (home / "result.json").read_text()
+    assert MARK in (home / "finish" / "record-sent.json").read_text()
     save.main(["list", str(home.parent), "--out", str(out)])
     save.main(["classify", f"{MARK}-matter-7", GOOD, "--out", str(out)])
     assert _save(home, out, *handed) == 0
@@ -239,7 +312,7 @@ def test_no_word_of_a_client_is_printed(tmp_path: Path, out: Path, capfd: Any, m
     assert _save(home, out, "--mail", str(rows.lay(tmp_path / f"{MARK}.json", f"{{{MARK}"))) == 1
     with pytest.raises(SystemExit):
         save.main(["save", str(home), f"--{MARK}"])
-    for name in ("result.json", "delivered.json", "staged/dry-manifest.json"):
+    for name in ("finish/finish-filed.json", "finish/record-sent.json", "delivered.json"):
         rows.lay(home / name, f"[{{{MARK}")
         _save(home, tmp_path / "again")
         save.main(["list", str(home.parent), "--out", str(out)])

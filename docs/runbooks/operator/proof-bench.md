@@ -110,18 +110,25 @@ PY=runners/jobs/.venv/bin/python
    $PY -m bench run --class control --cases-dir ~/bench --case <case id>
    ```
 
+**What a row is read from.** An older route's delivered row has no `result.json`: its files are the entries of
+`finish/finish-filed.json`, their bytes the one file in `checked/<sha256>/`, its reply `message` in
+`finish/record-sent.json`. Those two records are kept with the case under `key/`. `kinds=` in the list is the Library
+folders the row's lead asked for: a help in choosing the slot, never the choice. A row listed as `job` is the older job
+frame's and is refused (`a_job_row_is_not_a_document_request`).
+
 **What the older route's rows lack.** Delivery deletes a row's request and the rules it was served, and that route never
 recorded which paper a document began as. The `SAVED` line names what is missing in `gaps=`, and the case is
 `void case_lacks:<gaps>` until it is saved again with it. Remove the case's folder first.
 
-| Gap                             | What fills it                                                                                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `request_text`                  | `--mail`: `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`             |
-| `profile_lines`                 | `--profile`: the lines as `inputs/profile.json` holds them. Give `[]` only when none were served   |
-| `starting_example`              | `--starting`: the paper on the row's own shelf. Not needed when the shelf holds one                |
-| `matter_listing`, `folder_path` | Nothing by hand: the row did not keep where the matter's files are                                 |
-| `revised_file`, `library_shelf` | Nothing by hand: the replaced file was not kept, or several kinds were laid and none is the slot's |
-| `revised_file_listing`          | Nothing by hand: the replaced file is not in the row's listing                                     |
+| Gap                               | What fills it                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `request_text`                    | `--mail`: `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`              |
+| `profile_lines`                   | `--profile`: the lines as `inputs/profile.json` holds them. Give `[]` only when none were served    |
+| `starting_example`                | `--starting`: the paper on the row's own shelf. Not needed when the shelf holds one                 |
+| `matter_listing`, `folder_path`   | Nothing by hand: the row did not keep where the matter's files are, or the filing made a new folder |
+| `reply_names_a_file_filed_before` | Nothing by hand: the reply names a file that an earlier finish filed                                |
+| `revised_file`, `library_shelf`   | Nothing by hand: the replaced file was not kept, or several kinds were laid and none is the slot's  |
+| `revised_file_listing`            | Nothing by hand: the replaced file is not in the row's listing                                      |
 
 A workspace with no `control` settings of its own is refused with `no_settings`. Give `--settings <file>`, holding the
 `pack`, `checker`, `supervisor` and `limits` of a `control` object in `ops-machine/workspaces.json`.

@@ -87,26 +87,84 @@ def control_row(root: Path, *paras: str, read: Callable[..., Any] = joined.nothi
     return home
 
 
-def old_row(root: Path) -> Path:
-    """The same request as the older route leaves it once delivered: no request, no lines, its filings kept."""
+def _old(root: Path) -> tuple[Path, bytes]:
+    """The same request on the older route: what both a delivered row and an undelivered one hold."""
     done = control_row(root / "made")
     home = root / "workrunner" / ROW
     for name in ("library", "prepared"):
         shutil.copytree(done / name, home / name)
     lay(home / "case-files" / "listing.json", [{"id": "f1", "folderId": "d1", **LISTING, "folder": "Sent/letters"}])
-    data = (done / "work" / "a.docx").read_bytes()
-    for path in (home / "files" / "a.docx", home / "staged" / "filed" / "0-a.docx"):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    file = {"path": str(home / "files" / "a.docx"), "name": "a.docx", "folder_name": "letters"}
+    lay(home / "matter", "m1\n")
+    lay(home / "requester", "bell@yard.example\n")
+    return home, (done / "work" / "a.docx").read_bytes()
+
+
+def put(path: Path, data: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def finished(home: Path, *files: tuple[str, bytes, dict[str, Any]], message: str = REPLY) -> None:
+    """The finish's two records and the checked bytes, in the layout a delivered row was read to have on 2026-12-23:
+    no ``result.json``, no ``staged/``, one folder a file named by its sha256. The third of each: ``revises``."""
+    filed, named = {}, []
+    for n, (name, data, more) in enumerate(files):
+        put(home / "checked" / joined.sha(data) / name, data)
+        one = {"file_id": f"x{n}", "name": name, "bytes": len(data), "sha256": joined.sha(data)}
+        filed[str(n)] = {"folder_id": "d1", **one, "dry_file_id": f"staged-{n}"}
+        named.append({**one, "revises": None, **more})
+    sent = dict(answer=[], files=named, form="document", message=message, owed_id=ROW)
+    lay(home / "finish" / "finish-filed.json", filed)
+    lay(home / "finish" / "record-sent.json", sent)
+    lay(home / "delivered.json", {"owed_id": ROW, "at": AT, "from": str(home / "staged")})
+    lay(home / ".DELIVERED", "2030-03-17\n")
+
+
+def old_row(root: Path) -> Path:
+    """Delivered, with everything else such a row holds beside what a case is made of."""
+    home, data = _old(root)
+    finished(home, ("a.docx", data, {}))
+    sha = joined.sha(data)
+    lay(home / "check.json", {"ok": True, "repeat": False, "sha256": [sha], "findings": [], "notes": [], "skipped": []})
+    for name in ("checked.json", "check-seen.json", "voice_laid.json"):
+        lay(home / name, {})
+    for name in ("clients.json", "firm.json", "scope.json"):
+        lay(home / "case-files" / name, {})
+    lay(home / f"{ROW}.task", "")
+    shelf = home / "library" / "letters"
+    lay(home / "library" / "asked.json", [["letters", "letters"]])
+    lay(home / "library" / "attorney-marks.json", [])
+    lay(shelf / "examples" / "choice.json", {"attorney": {"name": "Pat Bell"}, "examples": [], "base": []})
+    lay(shelf / "examples" / "voice.json", {})
+    lay(shelf / "rules.txt", "")
+    lay(home / "exhibits.txt", "")
+    lay(home / "pages" / "log" / "1.txt", "=== log.pdf | page 1 ===\nThe log.")
+    lay(home / "pages" / "log" / "1.laid", "0" * 64)
+    lay(home / "pages" / f"filed-{sha[:16]}" / "1.txt", "=== a.docx | page 1 ===\nThe letter.")
+    return home
+
+
+def undelivered_row(root: Path) -> Path:
+    """Held for its finish and never delivered, so with its ``result.json`` and ``staged/``."""
+    home, data = _old(root)
+    held = put(home / "checked" / joined.sha(data) / "a.docx", data)
+    put(home / "staged" / "filed" / "0-a.docx", data)
+    file = {"path": str(held), "name": "a.docx", "folder_name": "letters"}
     lay(home / "result.json", {"form": "document", "files": [file], "message": REPLY})
     lay(home / "staged" / "staged.json", {"matter_id": "m1"})
-    lay(
-        home / "staged" / "dry-manifest.json",
-        {"filings": [{"name": "a.docx", "kept": "0-a.docx", "folder_name": "letters"}]},
-    )
-    lay(home / "finish" / "finish-filed.json", {"0": {"file_id": "x1", "sha256": joined.sha(data)}})
-    lay(home / "finish" / "record-sent.json", {"message": REPLY})
-    lay(home / "delivered.json", {"owed_id": ROW, "at": AT})
-    lay(home / ".DELIVERED", "2030-03-17\n")
+    held_filing = {"name": "a.docx", "kept": "0-a.docx", "folder_name": "letters"}
+    lay(home / "staged" / "dry-manifest.json", {"filings": [held_filing]})
+    return home
+
+
+def job_row(root: Path) -> Path:
+    """A delivered row of the older job frame: no request for a document."""
+    home = root / "workrunner" / "01J8ZQ4M7T9V2XKCB5D3GHN6PX"
+    cut = put(home / "cuts" / "b.pdf", b"cut")
+    one = {"folder_id": "d1", "file_id": "x1", "name": "b.pdf", "bytes": 3, "sha256": joined.sha(b"cut")}
+    lay(home / "filed.json", {"c1": {**one, "document": str(cut), "role": "record", "echo": ""}})
+    lay(home / "pull.json", {})
+    put(home / "state" / "state.db", b"")
+    lay(home / "delivered.json", {"job": "job-1", "at": AT})
     return home
