@@ -29,7 +29,7 @@ from typing import Any
 from .. import arrivals, hand_delivery
 from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
-from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod
+from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod, told as told_mod
 from .job import NegotiationJobError, _seed
 
 
@@ -161,8 +161,30 @@ def job_view(
     v = View({m.id: m for m in got.matters}, tabs, got.planned, left=got.left, skipped=got.skipped)
     if ck is not None and ck.root is not None and not ck.write:
         refresh_tabs(v, seat, env, {mid for mid, _ in v.planned})
-        return _fill(v, seat, scratch, firm)
-    return _fill(v, seat, scratch, firm, ck, pace)
+        return unchanged(_fill(v, seat, scratch, firm), state)
+    return unchanged(_fill(v, seat, scratch, firm, ck, pace), state)
+
+
+def unchanged(v: View, state: Path) -> View:
+    """A planned document whose bytes the matter's record says were already decided to the end
+    (``told`` ``read``) is not planned: no model reads it again, and the cursor moves past it
+    (``scan.Matter.unchanged``). A re-saved file whose bytes did not change, or a second copy of the same
+    bytes, costs nothing and can email nothing (2026-12-23)."""
+    keep = []
+    for mid, fid in v.planned:
+        try:
+            done = told_mod.announced(state, mid)["read"]
+        except told_mod.Unreadable:
+            v.docs.pop(fid, None)  # the matter waits for SMD (``enter_outcomes._waits``): no model reads it now
+            continue
+        sha = v.docs.get(fid, {}).get("sha256")
+        if sha and sha in done:
+            v.matters[mid].unchanged.add(fid)
+            v.docs.pop(fid, None)
+            continue
+        keep.append((mid, fid))
+    v.planned = keep
+    return v
 
 
 def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> None:
@@ -324,4 +346,5 @@ __all__ = [
     "statuses_of",
     "to_json",
     "today",
+    "unchanged",
 ]

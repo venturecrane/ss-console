@@ -6,26 +6,27 @@
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     the rows a document's last try still held, for SMD
                           (``offer_check.remember``)
-    <state>/handled.json  {matter id: {file id: [offers already handled]}}
     <state>/retrying.json {matter id: {number, title, files: {file id: [notice keys sent]}}}
                           the firm's workspace route: documents kept new for a retry, and the
                           notices each already sent, so a matter that leaves Open is still
                           planned and a retry never emails the firm twice
     <state>/not-read.json {matter id: [file ids]} new files the workspace's run did not read
                           (their names are not offer-related and it did not add them)
-    <state>/read-kept.json {matter id: {file id: {sha, events}}} a document's read, kept while
-                          the document stays new for a retry: an unchanged document is not
-                          read again (``kept_read``); the entry goes when its cursor moves on
+    <state>/announced/<matter>.json  every offer the firm was told of (or that was on the
+                          matter when this record began), by the OFFER, and the bytes of every
+                          document decided to the end (``told``), with its lock file
 
-HANDLED OFFERS (2026-12-04). A document one of whose rows the pre-write check
-held stays NEW and is read again next run, up to three times. Every other offer
-in it was already entered or already announced on the first read, so without a
-record of them each retry planned them again and emailed the firm "New offer on
-matter ..." once per run (an offer not entered: three identical emails), and an
-offer first entered with its date only was entered a second time when a re-read
-confirmed its amount. ``handled.json`` records, per document, each offer the
-run entered or announced (its kind, side, amount, date); a retry plans only the
-events that are not in it. The entry goes when the document's cursor moves on.
+ONE NOTICE PER OFFER (2026-12-23). The firm was emailed twice about one offer on one
+matter, four hours apart, after the offer had been declined: "was this offer already
+announced?" was kept per document (a notice key holds the file id and the message
+index, kept only while the document waits for a retry), so the same offer in a
+second document (the firm's reply quoting it), a re-saved document or a re-read that
+moved the message index was a new notice. ``announced/<matter>.json`` keeps it per
+matter, by the offer itself (``told.offer_key``): no file id, message index or stamp.
+
+Older seats may still hold ``handled.json`` and ``read-kept.json`` (the seat's closed
+route wrote them; nothing has since #4659). Nothing reads them: the next delivered run
+removes them (``drop_legacy``) and the matter purge covers them until then.
 
 Client data: matter ids, file ids and offer amounts. This directory is a
 runtime layer of the seat's volume, removed with the seat ("gone means gone");
@@ -37,23 +38,26 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import rows as rows_mod
 
 LANE = "negotiation"
 STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
 ATTEMPTS = "attempts.json"
 QUIET = "seed-quiet.json"
 HELD = "held.json"
-HANDLED = "handled.json"
 RETRYING = "retrying.json"
 NOT_READ = "not-read.json"
-READ_KEPT = "read-kept.json"
+ANNOUNCED = "announced"
+#: Files the closed route wrote, read by nothing now: removed at the next delivered run (``drop_legacy``).
+LEGACY = ("handled.json", "read-kept.json")
 #: The prefix of a document's held-retry counter in ``attempts.json``.
 HELD_KEY = "held:"
+#: The prefix of a document's entry-retry counter in ``attempts.json``: a row the tab did not take.
+WRITE_KEY = "write:"
 
 
 def state_dir(override: str | Path | None = None) -> Path:
@@ -80,99 +84,27 @@ def dump(path: Path, obj: Any) -> None:
     tmp.replace(path)
 
 
-# ---- handled offers -----------------------------------------------------------------
+def record_path(state: Path, matter_id: str) -> Path:
+    """A matter's record of what the firm was told (``told``): one file per matter."""
+    return state / ANNOUNCED / f"{re.sub(r'[^A-Za-z0-9_-]', '_', matter_id)}.json"
 
 
-def handled_entry(rec: dict[str, Any], ours: bool) -> dict[str, Any]:
-    """What is kept of one offer the run entered or announced."""
-    e = rec.get("event") or {}
-    amt = rows_mod.amount_text(e.get("amount"))
-    return {
-        "kind": str(e.get("kind") or ""),
-        "ours": bool(ours),
-        "amount": amt,
-        "amount_confirmed": e.get("amount_confirmed") is True,
-        "date": rows_mod.real_date(e.get("date")),
-        "plaintiff_index": e.get("plaintiff_index") if isinstance(e.get("plaintiff_index"), int) else None,
-        "status": str(rec.get("status") or ""),
-    }
-
-
-def same_offer(e: dict[str, Any], ours: bool, seen: dict[str, Any]) -> bool:
-    """Whether event ``e``, re-read from the SAME document, is the offer
-    ``seen`` records. Same kind and side (and plaintiff, when both name one);
-    then the same amount, or, when either read did not confirm the amount
-    (an offer entered date-only), the same date. A re-read that moves only the
-    date of a confirmed amount is the same offer read again, never a new one."""
-    if str(e.get("kind") or "") != seen.get("kind") or bool(ours) != bool(seen.get("ours")):
-        return False
-    pidx = e.get("plaintiff_index") if isinstance(e.get("plaintiff_index"), int) else None
-    if pidx is not None and seen.get("plaintiff_index") is not None and pidx != seen["plaintiff_index"]:
-        return False
-    amt = rows_mod.amount_text(e.get("amount"))
-    confirmed = e.get("amount_confirmed") is True
-    if amt and amt == seen.get("amount"):
-        return True
-    date = rows_mod.real_date(e.get("date"))
-    both_confirmed = confirmed and seen.get("amount_confirmed") and amt and seen.get("amount")
-    return bool(date and date == seen.get("date") and not both_confirmed)
-
-
-def unhandled(events: list[dict[str, Any]], seen: list[dict[str, Any]], tokens: set[str]) -> list[dict[str, Any]]:
-    """The events a document's retry still has to plan: every event that is
-    not an offer this document already had entered or announced. Events that
-    never make a row (acceptances, rejections) stay: they still mark an offer
-    accepted."""
-    if not seen:
-        return list(events)
-    out = []
-    for e in events:
-        ours = rows_mod.is_ours(e, tokens)
-        if str(e.get("kind")) not in rows_mod.SKIP_KINDS and any(same_offer(e, ours, s) for s in seen):
-            continue
-        out.append(e)
-    return out
-
-
-# ---- a held document's read, kept ------------------------------------------------
-def text_sha(text: str) -> str:
-    import hashlib
-
-    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
-
-
-def kept_read(state: Path, mid: str, fid: str, text: str) -> list[dict[str, Any]] | None:
-    """The events an earlier run read from this document, while its text is
-    unchanged (2026-12-11: a held document was read again on every retry, up to
-    three paid reads of the same letter); None when it must be read."""
-    got = ((load(state / READ_KEPT, {}).get(mid) or {}).get(fid)) or {}
-    events = got.get("events")
-    return [dict(e) for e in events] if got.get("sha") == text_sha(text) and isinstance(events, list) else None
-
-
-def keep_reads(state: Path, mid: str, reads: dict[str, dict[str, Any]], retrying: set[str]) -> None:
-    """Keep this run's reads of the documents that stay new; drop every other."""
-    got = load(state / READ_KEPT, {})
-    got = got if isinstance(got, dict) else {}
-    mine = {fid: r for fid, r in {**(got.get(mid) or {}), **reads}.items() if fid in retrying}
-    if mine:
-        got[mid] = mine
-    else:
-        got.pop(mid, None)
-    if got or (state / READ_KEPT).is_file():
-        dump(state / READ_KEPT, got)
+def drop_legacy(state: Path) -> None:
+    """Remove the closed route's files, read by nothing (``LEGACY``)."""
+    for name in LEGACY:
+        (state / name).unlink(missing_ok=True)
 
 
 # ---- one matter out ---------------------------------------------------------------
 
 
 def _matter_files(state: Path, matter_id: str) -> set[str]:
-    """The file ids the lane's state ties to the matter: its cursor and its handled offers."""
+    """The file ids the lane's state ties to the matter: its cursor, its legacy handled offers and its retries."""
     try:
         cur = arrivals.cursor(LANE, matter_id, data=state) or {}
     except arrivals.ArrivalsError:
         cur = {}
-    handled = load(state / HANDLED, {})
+    handled = load(state / LEGACY[0], {})
     own = handled.get(matter_id) if isinstance(handled, dict) else None
     retry = load(state / RETRYING, {})
     kept = (retry.get(matter_id) or {}).get("files") if isinstance(retry, dict) else None
@@ -181,20 +113,26 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
     """Remove one matter from the lane's state ("gone means gone"): its cursor,
-    its quiet-seed list, its handled offers, its documents' attempt counters
+    its quiet-seed list, its announced offers (and the legacy files' entries), its documents' attempt counters
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""
     fids = _matter_files(state, matter_id)
     out = {
-        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "attempts": 0, "held": 0
+        "cursor": 0, "quiet": 0, "announced": 0, "retrying": 0, "not_read": 0, "legacy": 0, "attempts": 0, "held": 0
     }  # fmt: skip
     cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
         out["cursor"] = 1
         if not dry_run:
             cur.unlink()
-    for name, key in ((QUIET, "quiet"), (HANDLED, "handled"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
-                      (READ_KEPT, "read_kept")):  # fmt: skip
+    rec = record_path(state, matter_id)
+    if rec.exists():
+        out["announced"] = 1
+        if not dry_run:
+            rec.unlink()
+            rec.with_name(f".{rec.name}.lock").unlink(missing_ok=True)
+    for name, key in ((QUIET, "quiet"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
+                      (LEGACY[0], "legacy"), (LEGACY[1], "legacy")):  # fmt: skip
         got = load(state / name, {})
         if isinstance(got, dict) and matter_id in got:
             out[key] = 1
@@ -202,7 +140,11 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
                 dump(state / name, {k: v for k, v in got.items() if k != matter_id})
     attempts = load(state / ATTEMPTS, {})
     if isinstance(attempts, dict):
-        drop = {k for k in attempts if k in fids or (k.startswith(HELD_KEY) and k[len(HELD_KEY) :] in fids)}
+        drop = {
+            k
+            for k in attempts
+            if k in fids or any(k.startswith(p) and k[len(p) :] in fids for p in (HELD_KEY, WRITE_KEY))
+        }
         out["attempts"] = len(drop)
         if drop and not dry_run:
             dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
@@ -242,18 +184,16 @@ if __name__ == "__main__":
 
 
 __all__ = [
-    "HANDLED",
+    "ANNOUNCED",
+    "LEGACY",
     "NOT_READ",
     "QUIET",
-    "READ_KEPT",
     "RETRYING",
     "STATE_ENV",
-    "handled_entry",
-    "keep_reads",
-    "kept_read",
+    "WRITE_KEY",
+    "drop_legacy",
     "main",
     "purge_matter",
-    "same_offer",
+    "record_path",
     "state_dir",
-    "unhandled",
 ]
