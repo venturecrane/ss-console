@@ -85,6 +85,7 @@ const EXPECTED_VERBS = [
   'config_write_append',
   // The request control (control_verbs.py): the poller lists an email, the rest is the root control loop's.
   'control_answered',
+  'control_file',
   'control_listed',
   'control_mail',
   'control_reply',

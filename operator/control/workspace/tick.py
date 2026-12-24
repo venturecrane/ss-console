@@ -176,7 +176,9 @@ class Tick:
         State(p.home).reopen()
         lead = {**(p.get("lead") or self.fresh()), "silent": 0, "lost": 0, "runs": 0}
         codes = [c for c in now.get("refused_before") or [] if c in ld.REFUSED]
-        words = [ld.refused({"error": c}) for c in codes]
+        words = [ld.refused({"error": c}) for c in dict.fromkeys(codes)]
+        if ld.ELSEWHERE in codes:
+            hm.lay_sent(self.s, p, now["emails"])
         self.told(p, *(words or [ld.GO_ON]), lead=lead, held=None, **now)
 
     # -- the folder --
@@ -370,8 +372,9 @@ class Tick:
             self.hold(p, NO_ACTS)
             return False
         if not p.get("acted"):
-            for one in acts:
-                self.s.act(p, one)
+            if code := self.s.act(p, acts):
+                self.hold(p, code)
+                return False
             p.save(acted=True)
         row = hm.read_json(p.home / "row.json") or {}
         got = flow.after_act(p.home, self.s.ports, listed=self.s.parts_for(row).listed, row=row)
@@ -400,6 +403,8 @@ class Tick:
         elif code == "not_those_bytes":
             self.hold(p, NOT_READY)
         elif code in ld.REFUSED:
+            if code == ld.ELSEWHERE:
+                hm.lay_sent(self.s, p, p["emails"])
             self.told(p, ld.refused(got), manifest=None)
             self.beat(p)  # it may have been refused for good
         else:
@@ -440,6 +445,7 @@ class Tick:
         if over:
             Memory(self.s.memory).close(p.home.name)
             shutil.rmtree(hm.side(p), ignore_errors=True)  # a paid reading under way ends itself: it is not in hand
+            hm.over(p, self.s.ports.clock.now())
         if over or got.get("error") in GONE or self.s.ports.clock.now() - p["accepted"] >= limits.SETTLE_S:
             p.save(step=IDLE)
 

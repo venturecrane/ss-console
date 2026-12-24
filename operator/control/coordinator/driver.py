@@ -114,7 +114,7 @@ class Driver:
         if r["origin"] == limits.CORRECTION and code in limits.STOPS_A_CORRECTION:
             corrections.stop(self._conn, r, code, now)
             return True
-        if r["state"] == RETURNED and code in limits.SEND_BACK:
+        if code in {RETURNED: limits.SEND_BACK, FILED: limits.REPLY_BACK}[r["state"]]:
             before = len(machine.receipts(self._conn, r["id"], "send_back:"))
             if before >= limits.SEND_BACKS_MAX:
                 return False

@@ -10,7 +10,7 @@ import pytest
 
 from control import live
 from control.coordinator import read
-from control.live import driver_loop, switch
+from control.live import driver_loop, switch, waiting
 from control.ports import PortFailed
 from control.tests.live_world import GRAPH_ID, IMID, LiveWorld, author, go
 from control.tests.world import MATTER, Killed, said
@@ -278,3 +278,21 @@ def test_a_send_that_did_not_say_is_sent_once(w: LiveWorld, landed: bool) -> Non
     w.box.post_status = None
     w.rounds(60, 60.0)
     assert len(w.box.sent) == 1 and w.why() == "delivered"
+
+
+def test_what_the_loop_raises_is_told_to_the_triage_in_ids_and_codes_alone(w: LiveWorld) -> None:
+    w.turn_on()
+    w.poll()
+    w.rounds()
+    said_now = waiting.told(w.now())
+    assert said_now is not None and said_now["requests"] == [] and said_now["age_s"] < 60
+    w.rounds(300, 15.0)  # nobody takes it
+    said_now = waiting.told(w.now())
+    assert said_now is not None
+    (one,) = said_now["requests"]
+    assert (one["id"], one["state"], one["codes"]) == (w.request().id, "offered", ["OFFER_TAKE_S"])
+    assert set(one) == {"id", "state", "codes", "since"}
+    w.with_control(lambda c: c.take(one["id"], 1, "worker-1"))
+    w.rounds(1)
+    said_now = waiting.told(w.now())
+    assert said_now is not None and said_now["requests"] == []  # it moved on

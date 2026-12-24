@@ -174,6 +174,12 @@ class Practice:
     def read_back(self, file_id: str) -> ReadBack:
         return ReadBack(**self._line.ask({"do": "read_back", "matter": self._matter(file_id), "file_id": file_id}))
 
+    def move_file(self, matter: str, file_id: str, folder_id: str) -> None:
+        self._line.ask({"do": "move_file", "matter": matter, "file_id": file_id, "folder_id": folder_id})
+
+    def fetch(self, matter: str, file_id: str, path: Path) -> None:
+        self._line.ask({"do": "fetch", "matter": matter, "file_id": file_id, "path": str(path)})
+
     def _matter(self, file_id: str) -> str:
         if file_id not in self._on:
             for matter in dict.fromkeys(m for m in self._matters(file_id) if m):

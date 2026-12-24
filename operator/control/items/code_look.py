@@ -94,6 +94,8 @@ def _layout(ctx: Ctx, p: code.Piece, said: Mapping[str, Any] | None) -> Found:
     start = _start(ctx, p, said)
     if start is None and (p.paper.examples or p.revises):
         why = "It is not recorded which paper this began as. Start it from the one laid for it."
+        if p.revises:
+            why = "The copy on the matter that this replaces was not fetched here. Fetch it, and make the change in it."
         return Found("broken", p.name, file=p.name, why=why)
     if start is None:
         return Found("not_verified", p.name, EMPTY_SHELF, p.name)

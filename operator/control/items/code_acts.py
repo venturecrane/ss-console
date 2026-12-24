@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from control.checklist import Property
-from control.checklist_run import Ctx, Fault, Found
+from control.checklist_run import Ctx, Found
 from control.items import code_inputs as code
 from control.ports import FileRow, Folder
 
@@ -30,7 +30,7 @@ class _Matter:
         self.folders: dict[str, Folder] = {f.folder_id: f for f in ctx.ports.practice.folders(code.matter_id(ctx))}
 
     def named(self, act: Act) -> list[Folder]:
-        want, up = str(act.get("to") or "").casefold(), str(act.get("parent_id") or "")
+        want, up = str(act.get("to") or "").strip().casefold(), str(act.get("parent_id") or "")
         return [f for f in self.folders.values() if f.parent_id == up and f.name.casefold() == want]
 
 
@@ -122,25 +122,11 @@ def _is_made(m: _Matter, act: Act) -> str:
     return "" if found == 1 else f"The folder is there {found} times."
 
 
-def _is_sent(m: _Matter, act: Act) -> str:
-    """The mailbox gives an attachment's name and size, never its bytes."""
-    request = str(m.ctx.row.get("request_id") or "")
-    if not request:
-        raise Fault("no_request_id")
-    sent = m.ctx.ports.mail.sent_lookup(request)
-    held = m.files.get(str(act["file_id"]))
-    if sent is None or held is None:
-        return "No reply with the file was sent."
-    letter = next((x for x in m.ctx.ports.mail.incoming() if x.message_id == sent), None)
-    carried = {(a.name, a.size) for a in letter.attachments} if letter else set()
-    return "" if (held.name, held.size) in carried else "The reply sent does not carry the file."
-
-
 _AFTER: dict[str, Callable[[_Matter, Act], str]] = {
     "move_file": _is_at,
     "rename_file": _is_named,
     "make_folder": _is_made,
-    "send_file": _is_sent,
+    "send_file": _file_there,  # it goes with the reply, whose door on the seat reads the letter back before it is sent
 }
 
 

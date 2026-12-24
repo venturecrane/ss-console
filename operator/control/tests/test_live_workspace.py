@@ -150,6 +150,7 @@ def test_the_mail_the_files_and_the_profile_are_asked_of_the_seat(
     (m,) = got.ports.mail.incoming("c-1")
     assert m.attachments[0].name == "a.pdf" and got.is_forward(m)
     assert got.ports.practice.files("mx")[0].file_id == "f" and got.ports.practice.read_back("f").sha256 == "s"
+    assert ("look", {"what": "read_back", "file_id": "f", "matter": "mx"}) in seat.asked
     now = datetime(2031, 1, 5, tzinfo=timezone.utc)
     assert got.profile.served("pat", None)[0].stated_on == now
     source = Source("email", "m-1", "Grey.", "pat", now, "R-1")

@@ -108,6 +108,10 @@ NOT_COUNTED = frozenset({"new_mail", "mail_being_sorted", "bytes_missing", "answ
 #: What stops a filing that trying again cannot mend: the workspace looks again, this many times for one request.
 SEND_BACK = frozenset({"bytes_missing", "base_changed", "revised_file_gone", "folder_ambiguous", "folder_not_found"})
 SEND_BACKS_MAX = 1
+#: Less than this left of a request's money starts no more work on it; then the firm may be asked what it cannot do without.
+LEAST_USD = 0.25
+#: The same of a reply: the files it was to carry may not go, or are not the ones that were looked at.
+REPLY_BACK = frozenset({"files_refused", "act_file_gone", "act_file_changed"})
 #: What stops a correction for good: the firm has changed, or removed, the file it corrects. It is never overwritten.
 STOPS_A_CORRECTION = frozenset({"base_changed", "revised_file_gone"})
 

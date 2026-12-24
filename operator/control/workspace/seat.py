@@ -46,6 +46,14 @@ class Seat:
     def matter(self, request_id: str, token: str, matter_id: str) -> Answer:
         return self._ask("matter", request_id=request_id, token=token, matter_id=matter_id, speaks=list(SPEAKS))
 
+    def ready(self, commit: str) -> Answer:
+        """Tell the seat this workspace is ready at ``commit``, and hear whether the seat is."""
+        return self._ask("ready", commit=commit)
+
+    def act(self, request_id: str, token: str, act: dict[str, Any]) -> Answer:
+        """One act on the matter's own files (coordinator/matter_acts.py)."""
+        return self._ask("act", request_id=request_id, token=token, act=act, speaks=list(SPEAKS))
+
     def blob(self, request_id: str, token: str, sha: str, path: Path) -> Answer:
         return self._ask("blob", path, request_id=request_id, token=token, sha=sha)
 
@@ -82,7 +90,7 @@ def real(app: str, repo: Path, log: Callable[[str], None]) -> Call:
     from workrunner_adapters.seat_calls import RealSeat
 
     seat = RealSeat(app, repo, log)
-    command = ["env", seat.broker_env(), seat.layout["JOBS_PYTHON"]]
+    command = ["env", seat.broker_env(), f"PYTHONPATH={seat.layout['CONTROL_ROOT']}", seat.layout["JOBS_PYTHON"]]
     return over_ssh(seat._root, seat._payload, command)
 
 

@@ -35,7 +35,7 @@ READER = {"model": "a-model", "usd_per_read": 0.03}
 
 
 def author(at: Path, ceiling: str | None) -> None:
-    said = {} if ceiling is None else {switch.KEY: ceiling, switch.READER_KEY: READER}
+    said = {} if ceiling is None else {switch.KEY: ceiling, switch.READER_KEY: READER, switch.REQUEST_KEY: 5.0}
     (at / switch.AUTHORED).write_text(json.dumps({"lanes": {}, **said}))
 
 
@@ -64,6 +64,8 @@ class Woken:
 
 
 class LiveWorld:
+    mailbox: type[FakeMailbox] = FakeMailbox
+
     def __init__(self, home: Path, monkeypatch: pytest.MonkeyPatch, email: str = "Please draft it.") -> None:
         self.home, self.jobs, self.skew = home / "control", home / "jobs", 0.0
         self.jobs.mkdir()
@@ -71,7 +73,7 @@ class LiveWorld:
         monkeypatch.setenv(switch.DIR_ENV, str(self.jobs))
         monkeypatch.setattr(control_verbs, "_now", self.now)
         monkeypatch.setattr(seat.SystemClock, "now", lambda _self: self.now())
-        self.box = FakeMailbox(
+        self.box = self.mailbox(
             subject="A request", body={"contentType": "text", "content": email}, attachments=[],
             internetMessageHeaders=[], toRecipients=[],
         )  # fmt: skip

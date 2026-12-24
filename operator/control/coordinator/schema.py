@@ -130,6 +130,15 @@ _TABLES = (
         state TEXT NOT NULL CHECK (state IN ('claimed', 'begun', 'done')),
         PRIMARY KEY (request_id, item_sha256, name, asked_for)
     )""",
+    # An act on the matter's own files. key: the pass and the act itself, so asked again it is the same one.
+    """CREATE TABLE request_acts (
+        request_id TEXT NOT NULL REFERENCES requests (id),
+        key TEXT NOT NULL,
+        do TEXT NOT NULL CHECK (do IN ('move_file', 'make_folder')),
+        target_id TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('begun', 'done')),
+        PRIMARY KEY (request_id, key)
+    )""",
     """CREATE TABLE request_replies (
         request_id TEXT PRIMARY KEY REFERENCES requests (id),
         to_graph_id TEXT NOT NULL,

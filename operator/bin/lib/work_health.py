@@ -644,7 +644,8 @@ def request_items(
     for ts, row in stamped(rows):
         action = row.get("action_type")
         md = meta(row)
-        if action == "INBOUND_RECEIVED" and md.get("trust_class") == "internal":
+        if action == "INBOUND_RECEIVED" and md.get("trust_class") == "internal" and md.get("surface") != "control":
+            # One the request control answers for writes no REPLY_SENT: its record says what waits (work_health_control).
             vid = md.get("vendor_message_id")
             if isinstance(vid, str) and vid and vid not in first_seen:
                 first_seen[vid] = ts

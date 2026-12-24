@@ -19,6 +19,7 @@ BROKER_ROOT = "/opt/workspace-broker"
 BROKER_SOCKET = "/run/smd-workspace-broker/broker.sock"
 CASEWORK_LEDGER = "/opt/data/audit/casework-ledger.jsonl"
 CONNECTORS_ROOT = "/opt/connectors"
+CONTROL_ROOT = "/opt/smd-control"
 CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
 DATA = "/opt/data"
 DEMAND_INPUTS = "/var/lib/smd-config/demand"
@@ -79,6 +80,7 @@ PATHS: dict[str, str] = {
     "broker_socket": BROKER_SOCKET,
     "casework_ledger": CASEWORK_LEDGER,
     "connectors_root": CONNECTORS_ROOT,
+    "control_root": CONTROL_ROOT,
     "customer_yaml": CUSTOMER_YAML,
     "data": DATA,
     "demand_inputs": DEMAND_INPUTS,

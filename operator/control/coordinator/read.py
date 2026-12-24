@@ -133,6 +133,25 @@ def requests(store: Path) -> list[RequestView]:
         return [_request(conn, r) for r in conn.execute("SELECT * FROM requests ORDER BY n").fetchall()]
 
 
+def raised(store: Path) -> list[dict[str, Any]]:
+    """The live requests SMD is to look at: those with a limit raised on them, or held by the workspace, in the state
+    they are in now, and those that ended with a flag. ``codes`` says why, and ``since`` when it was first said."""
+    out = []
+    with _open(store) as conn:
+        for r in conn.execute("SELECT * FROM requests WHERE control = ? ORDER BY n", (attach.LIVE,)).fetchall():
+            every = machine.receipts(conn, r["id"], "")
+            moved = max((i for i, e in enumerate(every) if e.from_state != e.to_state), default=0)
+            found = [e for e in every[moved:] if e.facts.get("flag")]
+            if r["state"] == CLOSED:
+                found = [e for e in found if e.key == "close"]
+            if not found:
+                continue
+            codes = [str(e.facts.get("limit") or e.facts.get("code") or e.facts.get("why")) for e in found]
+            since = min(e.at for e in found)
+            out.append({"id": r["id"], "state": r["state"], "codes": list(dict.fromkeys(codes)), "since": since})
+    return out
+
+
 def history(store: Path, request_id: str) -> list[str]:
     """The states it has been in, in order."""
     with _open(store) as conn:

@@ -23,7 +23,7 @@ from typing import IO, Any
 from control import live
 
 SENTINEL = "@@SEAT@@"
-VERBS = ("offers", "take", "sync", "matter", "blob", "result", "correct")
+VERBS = ("offers", "take", "sync", "matter", "act", "blob", "result", "correct")
 READY, LOOK = "ready", "look"
 AGAIN_ENV = "SMD_CONTROL_SEAT_PYTHON"
 
@@ -41,7 +41,8 @@ def answer(verb: str, stdin: IO[bytes]) -> dict[str, Any]:
     if verb == READY:
         from control.live.ready_seat import ready
 
-        return ready()
+        said = json.loads(stdin.readline() or b"{}")
+        return ready(commit=str(said.get("commit") or "") if isinstance(said, dict) else "")
     if verb not in (*VERBS, LOOK):
         return {"ok": False, "error": "unknown_verb"}
     args = json.loads(stdin.readline() or b"{}")
@@ -82,9 +83,9 @@ def _in_the_seats_python() -> None:
         here = False
     if here or os.environ.get(AGAIN_ENV):
         return
-    from jobs.seat_layout import HERMES_PYTHON
+    from jobs.seat_layout import CONTROL_ROOT, HERMES_PYTHON
 
-    env = {**os.environ, AGAIN_ENV: "1", "PYTHONPATH": live.IMPORTS}
+    env = {**os.environ, AGAIN_ENV: "1", "PYTHONPATH": CONTROL_ROOT}
     os.execve(HERMES_PYTHON, [HERMES_PYTHON, "-m", "control.live.seat_cmd", *sys.argv[1:]], env)
 
 

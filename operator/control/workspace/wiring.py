@@ -77,8 +77,9 @@ class Setup:
     memory: Path
     eyes: Callable[[str], si.Eyes]  # by the pack's name: live, ``supervisor_inputs.live_eyes``
     is_forward: Callable[[Message], bool]
-    #: Does one act of a result's. It may be asked for the same act again, and then does nothing. None: no act is done.
-    act: Callable[[hm.Pass, Mapping[str, Any]], None] | None = None
+    #: Does a result's acts on the matter's own files and answers "", or the code of one that cannot be done (acts.py).
+    #: It may be asked for the same ones again, and then does nothing. None: no act is done.
+    act: Callable[[hm.Pass, Sequence[Mapping[str, Any]]], str] | None = None
     #: The older route's work on this workspace, while there is any to look out for. None: nothing is waited for.
     older: Older | None = None
     #: The parts of the flow, handed in by a rehearsal; None: the control's own.

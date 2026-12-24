@@ -53,7 +53,7 @@ class Both:
             "PATH": os.environ["PATH"], "HOME": str(self.tmp), "OPS_FINISHER_NOW": str(now),
             "OPS_FINISHER_FREE_MB": "99999", "OPS_FINISHER_BOOT_ID": "boot-a", "OPS_FINISHER_LAUNCH": "true",
         }  # fmt: skip
-        done = subprocess.run([str(CLAIM), *args], env=env, capture_output=True, text=True, check=True)  # noqa: S603
+        done = subprocess.run([str(CLAIM), *args], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - our own script, fixed arguments
         return done.stdout.split()
 
     def start(self, row: str, *keys: str) -> list[str]:

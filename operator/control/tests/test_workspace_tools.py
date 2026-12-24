@@ -101,7 +101,7 @@ def test_a_verb_runs_only_while_the_request_is_the_leads(desk: Desk, capsys: pyt
 def _text_layer(monkeypatch: pytest.MonkeyPatch) -> None:
     """The jobs venv's own reader of a page's text, where this venv has none."""
     try:
-        import pypdf  # noqa: F401  # pyright: ignore[reportMissingImports]
+        import pypdf  # noqa: F401 - only whether it is there  # pyright: ignore[reportMissingImports]
     except ImportError:
 
         class Reader:

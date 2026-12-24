@@ -7,6 +7,8 @@ more is spent, and the seat is told each tick that the request is still in hand.
 
 from __future__ import annotations
 
+from control.coordinator.limits import LEAST_USD
+
 MIN, HOUR = 60.0, 3600.0
 
 #: Requests with a Lead or a check under way at once. One that is held counts for nothing.
@@ -26,7 +28,7 @@ LEAD_RUNS = 16
 #: Runs in a row that ended with no answer in form.
 SILENT_RUNS = 3
 #: Less than this left of the request's money starts no run.
-LEAD_LEAST_USD = 0.25
+LEAD_LEAST_USD = LEAST_USD
 #: Times in a row a run was found gone with no ending.
 LOST_RUNS = 3
 #: The whole check of one attempt, by the clock; its own steps end far sooner (control/flow.py).

@@ -24,8 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,10 +35,10 @@ from control.corrections import Line
 from control.pack import Pack, load
 from control.ports import Limit
 from control.supervisor_word import word
+from workrunner_adapters import page_heads
 from workrunner_adapters.check_questions import Material
 
 REPLY = "the reply"
-_HEAD = re.compile(r"^=== (?P<file>.+) \| page (?P<page>\d+) ===[ \t]*$", re.M)
 _PICTURES = frozenset({".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".heic"})
 #: Fewer letters and digits than this on a page is no text: the page is a picture.
 _LEAST = 3
@@ -262,13 +261,6 @@ def picture(name: str, path: Path, page: int) -> Material | None:
     return Material("picture", at, f"{path}#page={page}", sha=hashlib.sha256(said.encode()).hexdigest())
 
 
-def _split(text: str) -> Iterable[tuple[str, int, str]]:
-    heads = list(_HEAD.finditer(text))
-    for i, h in enumerate(heads):
-        end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
-        yield h["file"], int(h["page"]), text[h.end() : end].strip("\n")
-
-
 def matter(ctx: Ctx) -> Matter:
     home, pages, names = ctx.row_home, {}, {}
     walled: set[str] = set()
@@ -283,16 +275,16 @@ def matter(ctx: Ctx) -> Matter:
         path = home / "prepared" / str(e.get("text") or "")
         if e.get("text") and path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
-            pages |= {(name, n): said for own, n, said in _split(text) if own == name and words_on(said)}
+            pages |= {(name, p.page): p.text for p in page_heads.pages(text) if p.file == name and words_on(p.text)}
     for path in sorted((home / "pages").glob("*/*.txt")):
         text, file_id = path.read_text(encoding="utf-8", errors="replace"), path.parent.name
-        if not (head := _HEAD.match(text)) or {file_id, head["file"]} & walled:
+        read = next(iter(page_heads.pages(text)), None)
+        if read is None or read.mark or {file_id, read.file} & walled:  # one the Lead read itself is shown as a picture
             continue
-        name = names.setdefault(file_id, names.get(head["file"], head["file"]))
+        name = names.setdefault(file_id, names.get(read.file, read.file))
         names.setdefault(name, name)
-        said = text[head.end() :].strip("\n")
-        if words_on(said):
-            pages.setdefault((name, int(head["page"])), said)
+        if words_on(read.text):
+            pages.setdefault((name, read.page), read.text)
     fetched = {}
     for path in sorted((home / "case-files" / "files").glob("* *")):
         file_id, _, own = path.name.partition(" ")

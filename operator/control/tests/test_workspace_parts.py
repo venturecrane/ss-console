@@ -26,6 +26,7 @@ from control.reasoners import asks
 from control.tests.test_supervisor import docx
 from control.tests.workspace_world import KIND, Workspace, lay, ready
 from control.workspace import correct, home, lead, runs, seat, wiring
+from workrunner_adapters import seat_calls
 
 OPERATOR = Path(__file__).resolve().parents[2]
 
@@ -226,6 +227,23 @@ def test_the_transport_carries_arguments_and_bytes_and_tells_silence(tmp_path: P
     for said in (b"", b'{"ok": true}'):
         call = seat.over_ssh(lambda a, _i, s=said: subprocess.CompletedProcess(a, 0, s, b""), json.loads, [])
         assert seat.Seat(call).offers() == {"ok": False, "error": seat.NOT_REACHED}
+
+
+def test_every_call_puts_the_controls_own_folder_on_the_seats_import_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without it the seat answers "No module named control" to every call."""
+    seen: list[list[str]] = []
+
+    class Seat(seat_calls.RealSeat):
+        def _root(self, argv: list[str], *_a: Any, **_k: Any) -> Any:
+            seen.append(argv)
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(seat_calls, "RealSeat", Seat)
+    assert seat.Seat(seat.real("hermes-a-seat", OPERATOR.parent, print)).offers()["error"] == seat.NOT_REACHED
+    layout = seat_calls.layout(OPERATOR.parent)
+    assert f"PYTHONPATH={layout['CONTROL_ROOT']}" in seen[0][: seen[0].index(layout["JOBS_PYTHON"])]
 
 
 def test_ops_correct_sends_the_text_as_it_is(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

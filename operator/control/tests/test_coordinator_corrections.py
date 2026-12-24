@@ -308,11 +308,18 @@ def test_the_corrections_words_are_kept_in_one_place(w: World, done: str) -> Non
 
 def test_a_question_to_the_firm_closes_as_that_and_its_answer_follows(w: World) -> None:
     r = w.email("m-1")
-    assert w.give(w.take(r), None, reply_text="Which visit is meant?", asks_firm=True)["ok"]
+    assert w.give(w.take(r), None, reply_text="Which visit is meant?", asks_firm=True, spent_usd=0.9)["ok"]
     w.control.advance()
     assert w.why(r) == "asked_firm" and len(w.mail.sent) == 1
     answer = w.email("m-2", "The June one.")
     assert next(v.follows for v in read.requests(w.store) if v.id == answer) == r
+
+
+@pytest.mark.parametrize("spent", [{}, {"spent_usd": 0.2}, {"spent_usd": "0.9"}, {"spent_usd": True}])
+def test_the_firm_is_asked_nothing_while_the_requests_money_is_not_spent(w: World, spent: dict[str, Any]) -> None:
+    taken = w.take(w.email("m-1"))
+    asked = w.give(taken, None, reply_text="Which visit is meant?", asks_firm=True, **spent)
+    assert asked["error"] == "asked_too_soon" and not w.mail.sent
 
 
 def test_a_question_to_the_firm_files_nothing(w: World) -> None:

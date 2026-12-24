@@ -77,3 +77,35 @@ def test_a_delivered_row_past_retention_goes_with_its_laid_out_matter(tmp_path: 
     assert done.returncode == 0, done.stdout + done.stderr
     assert sorted(p.name for p in (wr / ".matter").iterdir()) == ["01HINVENTEDROWBBBBBBBBBBBB"]
     assert not (wr / "01HINVENTEDROWAAAAAAAAAAAA").exists()
+
+
+def test_a_request_of_the_controls_goes_whole_with_the_leads_own_session(tmp_path: Path) -> None:
+    """Its folder, its laid-out matter, its pass with every run's words, and the lead's session the pass names; the
+    next request's are left."""
+    import json
+
+    import pytest
+
+    if subprocess.run(["date", "-d", "2020-01-01", "+%s"], capture_output=True, check=False).returncode:
+        pytest.skip("retention reads dates with GNU date -d, as the workspace has it")
+    home = tmp_path / "home"
+    ctl, sessions = home / "workrunner" / "control", home / ".claude" / "projects" / "-w"
+    ids = {"01HINVENTEDREQAAAAAAAAAAAA": "aaaa1111-0000", "01HINVENTEDREQBBBBBBBBBBBB": "bbbb2222-0000"}
+    for one, sid in ids.items():
+        for d in (f"homes/{one}", f"homes/.matter/{one}", f"passes/runs/{one}/lead-1"):
+            (ctl / d).mkdir(parents=True)
+            (ctl / d / "text.txt").write_text("invented words\n")
+        (ctl / "passes" / f"{one}.json").write_text(json.dumps({"step": "idle", "lead": {"session": sid}}))
+        (ctl / "passes" / f"{one}.lock").write_text("")
+        (sessions / sid / "subagents").mkdir(parents=True)
+        (sessions / f"{sid}.jsonl").write_text("{}\n")
+    gone, kept = ids
+    (ctl / "homes" / gone / ".DELIVERED").write_text("2020-01-01\n")
+    done = _sweep(tmp_path, OPS_SWEEP_FREE_MB="9000")
+    assert done.returncode == 0, done.stdout + done.stderr
+    left = {p.relative_to(home).as_posix() for p in ctl.rglob("*")} | {
+        p.relative_to(home).as_posix() for p in sessions.rglob("*")
+    }
+    assert not [p for p in left if gone in p or ids[gone] in p]
+    assert f"workrunner/control/passes/{kept}.json" in left and f".claude/projects/-w/{ids[kept]}.jsonl" in left
+    assert f"workrunner/control/homes/{kept}/text.txt" in left

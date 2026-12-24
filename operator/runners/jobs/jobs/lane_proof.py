@@ -406,6 +406,7 @@ def closed_note(closed: dict[str, str]) -> str:
 #: Whether the seat's mail goes through the request control (``operator/control/live/switch.py``, its one reader):
 #: the most it may be. ``on`` also takes root's own go on the seat (``jobs lane-proof control on``).
 CONTROL_KEY, CONTROL_READER_KEY, CONTROL_EVENT = "request_control", "request_control_reader", "control"
+CONTROL_REQUEST_KEY = "request_control_usd"
 CONTROL_VALUES = ("off", "shadow", "on")
 
 
@@ -423,6 +424,9 @@ def _control_problems(doc: dict[str, Any]) -> list[str]:
     good = isinstance(model, str) and model.strip() and isinstance(usd, int | float) and usd is not True and usd > 0
     if not good and (ceiling != "off" or reader is not None):
         return [f"{CONTROL_READER_KEY} needs a model and a positive usd_per_read"]
+    most = doc.get(CONTROL_REQUEST_KEY)
+    if not (isinstance(most, int | float) and most is not True and most > 0) and (ceiling != "off" or most is not None):
+        return [f"{CONTROL_REQUEST_KEY} must be a positive amount"]
     return []
 
 
@@ -438,7 +442,8 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY, CONTROL_KEY, CONTROL_READER_KEY)
+    control = (CONTROL_KEY, CONTROL_READER_KEY, CONTROL_REQUEST_KEY)
+    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY, *control)
     problems = [f"unknown top-level key {k!r}" for k in doc if k not in known] + _control_problems(doc)
     if doc.get("schema") != 1:
         problems.append("schema must be 1")

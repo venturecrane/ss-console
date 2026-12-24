@@ -44,6 +44,8 @@ TAKE, LAY, LEAD, CHECK, DELIVER, HELD, SETTLE, IDLE = (
     "idle",
 )
 #: The steps something is being done or spent in.
+#: What went out from here since the work was taken, in the request's own folder.
+SENT = "sent-since.json"
 AT_WORK = (TAKE, LAY, LEAD, CHECK, DELIVER)
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
@@ -224,12 +226,25 @@ def catch_up(setup: Setup, p: Pass) -> int:
     return len(new)
 
 
+def lay_sent(setup: Setup, p: Pass, emails: Sequence[Mapping[str, Any]]) -> None:
+    """What went out from here in the request's conversations, a reply sent while it was worked on among it."""
+    keep = ("message_id", "recipients", "received_at", "subject", "text")
+    ours = [{k: getattr(m, k) for k in keep} for m in _mail(setup, emails) if m.ours]
+    write_json(p.home / SENT, {"messages": ours})
+
+
 # -- the matter, the shelf and the lines -----------------------------------------------------------------------
 
 
 def side(p: Pass) -> Path:
     """Where the paid reading keeps the matter it laid out (workrunner_adapters/prepare_reads.py ``matter_side``)."""
     return p.home.parent / ".matter" / p.request_id
+
+
+def over(p: Pass, now: float) -> None:
+    """The mark the daily sweep reads (ops-machine/bin/ops-sweep): it deletes the request's folder, and what is kept
+    of it beside, 30 days after this date."""
+    write_whole(p.home / ".DELIVERED", datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d\n"))
 
 
 def drop_matter(p: Pass) -> None:
@@ -282,6 +297,8 @@ def lay_shelf(setup: Setup, p: Pass, kinds: Sequence[str], signer: str) -> None:
     them fits: then none is laid."""
     if not kinds:
         return p.save(kinds=[])
+    from workrunner_adapters import attorney_marks  # here: it brings a pack with it
+
     said, home = (p.home / "inputs" / "request" / "request.txt").read_text(encoding="utf-8"), p.home
     thread = (home / "inputs" / "request" / "thread.txt").read_text(encoding="utf-8")
     practice = setup.ports.practice
@@ -298,6 +315,7 @@ def lay_shelf(setup: Setup, p: Pass, kinds: Sequence[str], signer: str) -> None:
             raise NotLaid(str(who.get("error") or "attorney_not_read"))
         if whose.get("hold"):
             raise NotSettled(str(whose["hold"]))
+        attorney_marks.keep(home, who)  # the check tells the signer's details from another attorney's by it
         for kind in kinds:
             shelf = home / "library" / kind
             shutil.rmtree(shelf, ignore_errors=True)  # another signer's papers never stay among these

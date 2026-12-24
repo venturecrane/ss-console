@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import IO, Any
 
@@ -86,13 +86,13 @@ class Worker:
         if not meta.get("sizeBytes"):
             return {"sha256": hashlib.sha256(b"").hexdigest(), "bytes": 0, "folder_id": folder_id}
         got, size = hashlib.sha256(), 0
-        info = self._client.request("GET", f"/matters/{matter}/documents/files/{file_id}/download")
-        with self._client._http.stream("GET", info["downloadUrl"]) as answer:
-            if answer.status_code != 200:
-                raise Failed(f"download_{answer.status_code}")
-            for chunk in answer.iter_bytes(CHUNK):
-                got.update(chunk)
-                size += len(chunk)
+
+        def count(chunk: bytes) -> None:
+            nonlocal size
+            got.update(chunk)
+            size += len(chunk)
+
+        self._stream(matter, file_id, count)
         return {"sha256": got.hexdigest(), "bytes": size, "folder_id": folder_id}
 
     def holds(self, matter: str, file_id: str) -> bool:
@@ -104,7 +104,24 @@ class Worker:
             raise Failed("no_such_file")
         return meta
 
+    def fetch(self, matter: str, file_id: str, path: str) -> None:
+        with Path(path).open("wb") as to:
+            self._stream(matter, file_id, to.write)
+
+    def _stream(self, matter: str, file_id: str, to: Callable[[bytes], Any]) -> None:
+        info = self._client.request("GET", f"/matters/{matter}/documents/files/{file_id}/download")
+        with self._client._http.stream("GET", info["downloadUrl"]) as answer:
+            if answer.status_code != 200:
+                raise Failed(f"download_{answer.status_code}")
+            for chunk in answer.iter_bytes(CHUNK):
+                to(chunk)
+
     # -- the writes --
+
+    def move_file(self, matter: str, file_id: str, folder_id: str) -> None:
+        """The system takes a folder that is not there, so the caller proves it is; the name goes back unchanged."""
+        name = _file(self._meta(matter, file_id))["name"]
+        self._client.move_file(matter, file_id, folder_id, file_name=name)
 
     def make_folder(self, matter: str, name: str, parent_id: str) -> str:
         made = self._client.create_folder(matter, name, parent_id or None)
@@ -167,7 +184,7 @@ class Worker:
                 self._tell({"ok": False, "code": _code(exc)})
 
 
-CALLS = ("folders", "files", "read_back", "holds", "make_folder", "add_file", "add_version")
+CALLS = ("folders", "files", "read_back", "holds", "make_folder", "add_file", "add_version", "move_file", "fetch")
 
 
 def _code(exc: Exception) -> str:

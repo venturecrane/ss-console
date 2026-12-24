@@ -9,8 +9,8 @@ import pytest
 from control import acts, code_items
 from control import checklist_run as cr
 from control.pack import PackRule, load
-from control.ports import Attachment, Folder
-from control.tests.test_items_code_result import ROW, Desk, mail, sha
+from control.ports import Folder
+from control.tests.test_items_code_result import ROW, Desk, sha
 from control.tests.test_items_code_result import desk as desk
 
 
@@ -56,17 +56,12 @@ def test_a_new_name_and_a_new_folder(desk: Desk) -> None:
     assert len(desk.wrong(acts.read_back)) == 1
 
 
-def test_a_file_sent(desk: Desk) -> None:
+def test_a_file_to_send_is_there_as_it_was_looked_at(desk: Desk) -> None:
     desk.office.put("f1", "Boat log.pdf", b"log")
     desk.result["acts"] = [{"do": "send_file", "file_id": "f1", "sha256": sha(b"log")}]
-    assert desk.ok(acts.target_is_one)
+    assert desk.ok(acts.target_is_one) and desk.ok(acts.read_back)
+    desk.office.put("f1", "Boat log.pdf", b"another log")
     assert desk.wrong(acts.read_back)
-    desk.office.reply = "s1"
-    desk.office.inbox = [mail("2030-01-02T12:00:00Z", True, "s1")]
-    assert desk.wrong(acts.read_back)
-    carried = (Attachment("a1", "Boat log.pdf", "application/pdf", 3),)
-    desk.office.inbox = [mail("2030-01-02T12:00:00Z", True, "s1", attachments=carried)]
-    assert desk.ok(acts.read_back)
 
 
 # -- a pack's rules --------------------------------------------------------------------------------------------

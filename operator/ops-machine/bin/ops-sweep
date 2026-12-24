@@ -41,7 +41,18 @@ while IFS= read -r -d '' marker; do
     if (cd "$dir" && find . -type f ! -name .DELIVERED -print0 | xargs -0 -r sha256sum) > "$ledger"; then
       rm -rf -- "$dir" && removed=$((removed + 1)) && echo "removed $rel (delivered $d; ledger $(wc -l < "$ledger") files)"
       # A workspace row's laid-out matter lives beside its home (prepare_reads matter_side); it goes with it.
-      case "$rel" in workrunner/*/*) ;; workrunner/*) rm -rf -- "$HOME/workrunner/.matter/${rel#workrunner/}" ;; esac
+      # So do the control's parts of a request (control/workspace/home.py): its laid-out matter, its pass with every
+      # run's words, and the lead's own session, whose id only the pass holds.
+      case "$rel" in
+        workrunner/control/homes/*/*) ;;
+        workrunner/control/homes/*)
+          one=${rel#workrunner/control/homes/}; ctl="$HOME/workrunner/control"
+          sid=$(jq -r '.lead.session // empty' "$ctl/passes/$one.json" 2>/dev/null)
+          case "$sid" in ''|*[!0-9a-f-]*) ;; *) rm -rf -- "$HOME"/.claude/projects/*/"$sid" "$HOME"/.claude/projects/*/"$sid".jsonl ;; esac
+          rm -rf -- "$ctl/homes/.matter/$one" "$ctl/passes/runs/$one" "$ctl/passes/$one".* ;;
+        workrunner/*/*) ;;
+        workrunner/*) rm -rf -- "$HOME/workrunner/.matter/${rel#workrunner/}" ;;
+      esac
     else
       echo "FAIL ledger for $rel; kept"; fail=1
     fi

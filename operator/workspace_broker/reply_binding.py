@@ -86,7 +86,7 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any
 
-from . import bound_replies, delivery_proof, msgraph_lookup, reply_text, seat_layout, stop_note
+from . import bound_replies, control_operator, delivery_proof, msgraph_lookup, reply_text, seat_layout, stop_note
 from .broker_context import BrokerContext
 from .demand_ledger import DemandLedger
 from .drafting_ledger import DraftingLedger
@@ -336,11 +336,12 @@ def _inbound_turn_did_not_reply(db_path: str, graph_message_id: str, since: str)
                 "('INBOUND_RECEIVED','REPLY_SENT')",
                 (since,),
             ).fetchall()
+            answered = control_operator.replied(conn, graph_message_id)
         finally:
             conn.close()
     except sqlite3.Error:
         return "the audit log could not be read, so whether that email was answered is unknown"
-    received = answered = False
+    received = False
     for action_type, metadata in rows:
         try:
             meta = json.loads(metadata or "{}")

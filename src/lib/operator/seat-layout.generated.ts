@@ -13,6 +13,7 @@ export const SEAT_LAYOUT = {
   broker_socket: '/run/smd-workspace-broker/broker.sock',
   casework_ledger: '/opt/data/audit/casework-ledger.jsonl',
   connectors_root: '/opt/connectors',
+  control_root: '/opt/smd-control',
   customer_yaml: '/var/lib/smd-config/customer.yaml',
   data: '/opt/data',
   demand_inputs: '/var/lib/smd-config/demand',

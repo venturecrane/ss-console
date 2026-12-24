@@ -24,7 +24,10 @@ from typing import TYPE_CHECKING, Any
 
 from control.coordinator.doors import ANSWERED, NOTHING_ASKED
 from control.coordinator.limits import CORRECTION as OF_SMD
+from control.coordinator.matter_acts import SEND
+from control.coordinator.result import ASKED_TOO_SOON
 from control.items.reasoning_inputs import paras
+from control.ports import FILES_REFUSED
 from control.workspace import home as hm
 from control.workspace.runs import OPERATOR
 from workrunner_adapters.seat_home import write_whole
@@ -39,13 +42,18 @@ LAY, READY, ALREADY = "lay", "ready", "already_answered"
 #: What its answer may say of the work beside what code writes itself, passed on as it is.
 PASSED_ON = ("asks_firm", "acts", "kept", "claims", "bills", "corrections", "withdraws")
 
+#: To an answer that asks the business something while there is still money to go on with.
+TOO_SOON = "`asks_firm`: the work can still go on. Do all that can be done without that answer, and say `false`."
+#: Another reply went to the same person while the work was under way.
+ELSEWHERE = "answered_elsewhere"
 #: What the seat may refuse that the Lead can settle, and how it is told. Any other refusal is not about the work.
 REFUSED = {
     "email_not_addressed": "An email of this request has no verdict, or work was given for emails that ask nothing.",
     "empty_reply": "The reply is empty.",
     "reply_has_ssn": "The reply has a social security number in it.",
     "malformed_result": "The result is not in the form the business's system takes.",
-    "answered_elsewhere": "A reply to this same person has gone out since, perhaps to this same ask. Read it.",
+    ELSEWHERE: "A reply to this same person has gone out since, perhaps to this same ask. Read it in "
+    f"`{hm.SENT}`: if it answers this whole ask, say so with its id; if not, answer again.",
     "folder_ambiguous": "More than one folder goes by that path. Name the folder by its id.",
     "folder_not_found": "There is no such folder.",
     "revised_file_gone": "The file this is a new version of is no longer there.",
@@ -53,6 +61,12 @@ REFUSED = {
     "not_a_delivered_file": "A correction makes new versions of the delivered files only.",
     "not_the_delivered_version": "The new version was not made from the file as it was delivered.",
     "base_changed": "The file this is a new version of has changed. Start from the copy that is there now.",
+    ASKED_TOO_SOON: TOO_SOON,
+    "act_no_matter": "Files of the matter are to go with the reply, and no matter was named.",
+    "act_file_gone": "A file that was to go with the reply is not on the matter.",
+    "act_file_changed": "A file that was to go with the reply has changed since you looked at it.",
+    FILES_REFUSED: "The files cannot go with the reply: it carries PDFs only, three at most and 25 MB together, to the "
+    "people here who may have them. Send none: say in the reply where on the matter they are.",
 }
 
 _FORMS = f"""\
@@ -83,7 +97,8 @@ Write `{ANSWER}` in the request's folder, then end. It is one JSON object, in on
      it: its own words. `started_from` is the example or form you began with. `"copy_asked"`, the thread's own words,
      when a copy was asked for.
    - `acts`, for work on the matter's files themselves: `{{"do": "move_file" | "rename_file", "file_id", "sha256",
-     "to"}}`, `{{"do": "make_folder", "parent_id", "to"}}` or `{{"do": "send_file", "file_id", "sha256"}}`.
+     "to"}}`, `{{"do": "make_folder", "parent_id", "to"}}` or `{{"do": "send_file", "file_id", "sha256"}}`, which goes
+     with the reply. `to` is a folder's id, or the new name; the sha256 is of the copy you looked at.
    - `kept`: a finding you were given that is mistaken: `{{"finding": "<its id>", "because": {{"file", "place",
      "quote"}}}}`, the quote word for word from where you say.
    - `corrections`: what a person here said about how they want documents: `{{"quote", "applies": "this_document" |
@@ -205,8 +220,6 @@ def no_such(what: str, code: str) -> str:
     return f"Nothing was laid out: {what} could not be found as you named it ({code})."
 
 
-#: To an answer that asks the business something while there is still money to go on with.
-TOO_SOON = "`asks_firm`: the work can still go on. Do all that can be done without that answer, and say `false`."
 NO_ANSWER = f"You ended without a readable `{ANSWER}`. Carry on, and write it when you are done."
 GO_ON = "The request is yours again. Carry on from where the work stands, and answer as before."
 CUT_OFF = "You were cut off. Carry on from where the work stands."
@@ -264,6 +277,8 @@ def _ready_faults(setup: Setup, p: hm.Pass, raw: dict[str, Any]) -> Iterable[str
     yield from _verdict_faults(p, raw)
     if not isinstance(raw.get("reply") or "", str):
         yield "`reply` is a text."
+    if silent(p) and raw.get("acts"):
+        yield "A correction makes new versions of the delivered files, and does nothing else."
     if raw.get("asks_firm") is True and (silent(p) or raw.get("files") or raw.get("acts")):
         yield "With `asks_firm` there is the question in `reply` and nothing else, and a correction asks nobody."
     if silent(p) and not raw.get("files") and not shown(p, raw):
@@ -404,8 +419,12 @@ def manifest(p: hm.Pass, answer: Mapping[str, Any]) -> dict[str, Any]:
         where = {k: f[k] for k in ("revises", "base_sha256")} if f.get("revises") else {"folder": folder}
         items.append({"name": f["name"], "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), **where})
     reply = "" if silent(p) else str(answer.get("reply") or "")
-    asks = {"asks_firm": True} if answer.get("asks_firm") is True and reply and not items else {}
-    return head | {"verdicts": dict(answer["emails"]), "reply_text": reply, "items": items, **asks}
+    more: dict[str, Any] = {}
+    if answer.get("asks_firm") is True and reply and not items:
+        more = {"asks_firm": True, "spent_usd": p["lead"]["usd"]}
+    elif sends := [a for a in answer.get("acts") or [] if a.get("do") == SEND]:
+        more = {"sends": [{k: str(a.get(k) or "") for k in ("file_id", "sha256")} for a in sends]}
+    return head | {"verdicts": dict(answer["emails"]), "reply_text": reply, "items": items, **more}
 
 
 __all__ = [
