@@ -316,6 +316,91 @@ def test_library_again_for_another_signer_makes_the_bound_start_stale_then_binds
     assert got["started"] == D.MATCHED and "lee park" in got["starting"]
 
 
+class _Unread(_Seat):
+    """The seat's library answer did not come back readable."""
+
+    def _root(self, argv: list[str], stdin: bytes = b"") -> Any:
+        return type("Done", (), {"stdout": b'@@SEAT@@{"ok": false, "error": "timeout"}', "returncode": 0})()
+
+
+def test_a_library_that_could_not_be_read_says_no_start_and_reads_no_earlier_choice(
+    tmp_path: Path, capsys: Any
+) -> None:
+    """The call's last word is that it could not read the library: no start line before it, and the choice an
+    earlier call left in the folder is not taken as this call's. FALSIFIER: record before reading the ending."""
+    _run(tmp_path, _Seat(ANN, [_e(word("firm"), RFA, None)]), capsys)
+    home = _home(tmp_path)
+    assert D.read(home)["laid"][0]["starts"][0]["starting"]
+    end, lines, *_ = _run(tmp_path, _Unread(ANN, [_e(word("firm"), RFA, None)]), capsys)
+    assert end.startswith("library_")
+    assert not [x for x in lines if x.startswith(("START FROM", "NOTHING LAID TO START FROM"))]
+    (laid,) = D.read(home)["laid"]
+    assert (laid["starts"], laid["signer_why"]) == ([], "unread")
+
+
+def _reads(monkeypatch: Any) -> list[str]:
+    """Every part a Word file's reader takes out of its zip, by name."""
+    seen: list[str] = []
+    real = zipfile.ZipFile.read
+
+    def read(self: zipfile.ZipFile, name: Any, pwd: Any = None) -> bytes:
+        seen.append(name if isinstance(name, str) else name.filename)
+        return real(self, name, pwd)
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    return seen
+
+
+def test_a_part_over_the_cap_is_never_read_and_only_look_parts_are(monkeypatch: Any) -> None:
+    """FALSIFIER: read a part before its size is held to the cap, or read every part, and the oversized one is read."""
+    from packs.law_ca.documents import word_parts
+
+    from workrunner_adapters import look_only
+
+    buf = io.BytesIO(word("firm"))
+    with zipfile.ZipFile(buf, "a") as z:
+        z.writestr("word/media/huge.bin", b"x" * 4096)
+        z.writestr("word/header9.xml", f'<w:hdr xmlns:w="{W}">' + "<w:p/>" * 400 + "</w:hdr>")
+    big = buf.getvalue()
+    monkeypatch.setattr(word_parts, "MAX_PART_BYTES", 2048)
+    seen = _reads(monkeypatch)
+    got = D.look(big)
+    assert got.items and "word/media/huge.bin" not in seen and "word/header9.xml" not in seen
+    assert all(n.startswith((*D.LOOK_PARTS, "word/document.xml")) for n in seen)
+    seen.clear()
+    look_only._File(big)  # pyright: ignore[reportPrivateUsage]
+    assert "word/media/huge.bin" not in seen and "word/header9.xml" not in seen
+
+
+def test_past_the_read_budget_a_draft_not_yet_matched_is_unreadable_a_fact(tmp_path: Path, monkeypatch: Any) -> None:
+    """The bind's reads are bounded: past the budget the draft is ``unreadable``, written down, nothing raised."""
+    home = _home(tmp_path)
+    (home / "case-files" / "files").mkdir(parents=True)
+    (home / "case-files" / "files" / "f2 Letter.docx").write_bytes(word("firm"))
+    result = {"files": [{"path": str(_draft(home, drafted("firm")))}]}
+    D.bind(home, result)
+    assert _files(home)[0]["started"] == D.MATCHED
+    monkeypatch.setattr(D, "READ_BUDGET", len(drafted("firm")) // 2)
+    D.bind(home, result)
+    assert _files(home)[0]["started"] == D.UNREADABLE
+
+
+def test_the_matters_own_files_are_opened_only_when_the_library_matched_nothing(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    home = _home(tmp_path)
+    for where, data in (("library/rfa/examples/e.docx", word("firm")), ("case-files/files/f2 Old.docx", word("lee"))):
+        (home / where).parent.mkdir(parents=True, exist_ok=True)
+        (home / where).write_bytes(data)
+    opened: list[str] = []
+    real = D.look
+    monkeypatch.setattr(D, "look", lambda src, budget=None: (opened.append(Path(str(src)).name), real(src, budget))[1])
+    for draft, matter_read in ((drafted("firm"), False), (drafted("lee"), True)):
+        opened.clear()
+        D.bind(home, {"files": [{"path": str(_draft(home, draft))}]})
+        assert _files(home)[0]["started"] == D.MATCHED and ("f2 Old.docx" in opened) is matter_read
+
+
 def test_two_writers_at_once_lose_nothing(tmp_path: Path, capsys: Any) -> None:
     """Inside one writer's change the record's lock is held (a second cannot take it), and two writers that run
     together both land: a library call's slots and a bind's files."""
@@ -430,6 +515,33 @@ def test_the_check_is_byte_for_byte_the_same_with_and_without_the_record(tmp_pat
         monkeypatch.undo()
     assert got[0] == got[1] == got[2]
     assert (tmp_path / "bound" / ROW / D.BUILD).is_file() and not (tmp_path / "skipped" / ROW / D.BUILD).exists()
+
+
+def test_a_row_holding_a_stale_entry_binds_and_its_check_goes_on_as_if_there_were_no_record(tmp_path: Path) -> None:
+    """``stale``, like ``not_matched`` and ``unreadable``, is a fact the control is not shown as a hold: a row whose
+    record holds one binds again, raises nothing, and its check ends exactly as a row with no record does."""
+    from workrunner_adapters import result_check
+
+    got, firm, lee, draft = [], word("firm"), word("lee"), drafted("firm")
+    for case in ("stale", "none"):
+        home = tmp_path / case / ROW
+        live = home / "case-files" / "files"
+        live.mkdir(parents=True)
+        (live / "f1 Letter.docx").write_bytes(firm)
+        new = _draft(home, draft)
+        said = home / "result.json"
+        said.write_text(json.dumps({"form": "revision", "files": [{"path": str(new), "file_id": "f1"}]}))
+        if case == "stale":
+            D.bind(home, {"files": [{"path": str(new)}]})
+            assert _files(home)[0]["started"] == D.MATCHED
+            (live / "f1 Letter.docx").write_bytes(lee)  # the start changed under it
+            D.note_laid(home, "x", [])
+            assert _files(home)[0]["started"] == D.STALE
+            (live / "f1 Letter.docx").write_bytes(firm)  # the check compares with the same live file
+        ended = row_tools.check(home, {"id": ROW, "matter_id": "m-1", "envelope": {"lane": "drafting"}}, said)
+        got.append((ended, (home / result_check.CHECK_JSON).read_bytes().replace(str(tmp_path / case).encode(), b"")))
+    assert got[0] == got[1]
+    assert _files(tmp_path / "stale" / ROW)[0]["started"] == D.REVISION  # bound anew, nothing held
 
 
 def test_the_record_is_in_the_form_the_job_runners_control_reads(tmp_path: Path, capsys: Any) -> None:

@@ -24,6 +24,7 @@ from typing import Any
 # word_parts.part, which refuses a DOCTYPE or an entity and caps each part's size.
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
+from packs.law_ca.documents import word_parts
 from packs.law_ca.documents.word_parts import parse, part
 
 LOOK_ONLY, NOTHING = "body_words_unchanged", "conform_nothing_restyled"
@@ -44,10 +45,11 @@ COMMENTS = "word/comments"
 PICTURES, MARKS, OTHER = "pictures", "tracked changes or comments", "other parts"
 PAGES = "which headers or footers the pages use"
 BODY = "things in the body that are neither words nor formatting"
-#: Not part of a paper's look (2026-12-23): a field's lock and its "update me" flag, which the library's re-clean
-#: (and Word) set on a field without changing what the page shows ...
+#: What the library's re-clean changes in a file (2026-12-23): a field's lock and its "update me" flag ...
 UNLOOKED = ("fldLock", "dirty")
-#: ... and the settings the re-clean removes: the document's variables, its attached template, its mail merge.
+#: ... and the settings it removes: the document's variables, its attached template, its mail merge. Left out only
+#: where a caller asks (``reclean=True``: document_start, telling which file a draft began from). The revision check
+#: keeps them, because a field's lock or a mail merge can change what a reader sees once the fields update.
 RESET = ("docVars", "attachedTemplate", "mailMerge")
 
 
@@ -59,6 +61,10 @@ class _File:
         self.parts: dict[str, Any] = {}
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for name in z.namelist():
+                info = z.getinfo(name)
+                if info.file_size > word_parts.MAX_PART_BYTES:  # never read: told apart by its size and checksum
+                    self.parts[name] = ("too large", info.file_size, info.CRC)
+                    continue
                 root = parse(part(z, name)) if name.endswith((".xml", ".rels")) else None
                 if root is None:
                     self.parts[name] = z.read(name)
@@ -92,14 +98,15 @@ def _name(el: ElementTree.Element) -> str:
     return el.tag.removeprefix(_W)
 
 
-def _xml(root: ElementTree.Element, drop: tuple[str, ...] = ()) -> str:
-    """An element's XML in one form however it was written, without its revision ids, its fields' lock and dirty
-    flags (``UNLOOKED``), the settings the library's re-clean removes (``RESET``) and the elements in ``drop``."""
+def _xml(root: ElementTree.Element, drop: tuple[str, ...] = (), *, reclean: bool = False) -> str:
+    """An element's XML in one form however it was written, without its revision ids and the elements in ``drop``;
+    with ``reclean``, also without what the library's re-clean changes (``UNLOOKED`` flags, ``RESET`` settings)."""
+    flags, gone = (UNLOOKED, RESET) if reclean else ((), ())
     root = copy.deepcopy(root)
     for el in list(root.iter()):
-        for key in [k for k in el.attrib if "rsid" in k or k.rpartition("}")[2] in UNLOOKED]:
+        for key in [k for k in el.attrib if "rsid" in k or k.rpartition("}")[2] in flags]:
             del el.attrib[key]
-        for child in [c for c in el if _name(c) in ("rsids", *RESET, *drop)]:
+        for child in [c for c in el if _name(c) in ("rsids", *gone, *drop)]:
             el.remove(child)
     return ElementTree.canonicalize(ElementTree.tostring(root, encoding="unicode"))
 

@@ -86,11 +86,11 @@ def _saved_again() -> bytes:
     return _file(dict(reversed(parts.items())), day=9)
 
 
-def _run(tmp_path: Path, new: bytes) -> dict[str, Any]:
+def _run(tmp_path: Path, new: bytes, was: bytes | None = None) -> dict[str, Any]:
     home = tmp_path / "workrunner" / "owed-1"
     live = home / "case-files" / "files"
     live.mkdir(parents=True, exist_ok=True)
-    (live / "f1 Letter.docx").write_bytes(LIVE)
+    (live / "f1 Letter.docx").write_bytes(LIVE if was is None else was)
     made = tmp_path / "new.docx"
     made.write_bytes(new)
     row = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "drafting"}}
@@ -177,16 +177,56 @@ def _reset(parts: dict[str, str]) -> dict[str, str]:
             "word/settings.xml": settings[: cut[0]] + settings[cut[1]:]}  # fmt: skip
 
 
-def test_a_file_and_its_re_cleaned_twin_are_the_same_look() -> None:
-    """FALSIFIER: keep a field's lock or the settings the re-clean removes in the comparison and the twin differs."""
+def _parts_read(data: bytes, *, reclean: bool) -> dict[str, str]:
+    f = look_only._File(data)  # pyright: ignore[reportPrivateUsage]
+    return {n: look_only._xml(r, reclean=reclean) for n, r in f.roots.items()}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_file_and_its_re_cleaned_twin_read_the_same_only_when_the_reader_is_asked_to() -> None:
+    """FALSIFIER: keep a field's lock or the settings the re-clean removes under ``reclean`` and the twin differs."""
     was, now = _file(RESETTABLE), _file(_reset(RESETTABLE))
-    assert was != now and look_only.line(now, was) == ""
+    assert was != now and _parts_read(now, reclean=True) == _parts_read(was, reclean=True)
+    assert _parts_read(now, reclean=False) != _parts_read(was, reclean=False)
+
+
+def test_the_revision_check_still_sees_a_field_lock_and_the_re_cleaned_settings() -> None:
+    """The revision check reads with the default: its verdict on a twin is the one it gave before the parameter."""
+    for changed in ({**RESETTABLE, "word/settings.xml": _reset(RESETTABLE)["word/settings.xml"]},
+                    {**RESETTABLE, HEAD: _reset(RESETTABLE)[HEAD]}):  # fmt: skip
+        assert look_only.line(_file(changed), _file(RESETTABLE)) != ""
+    assert look_only.line(_file(RESETTABLE), _file(RESETTABLE)) == ""
 
 
 def test_a_re_cleaned_twin_that_also_differs_in_a_real_look_part_still_differs() -> None:
     restyled = {**_reset(RESETTABLE), "word/styles.xml": PARTS["word/styles.xml"].replace(
         "<w:docDefaults/>", "<w:docDefaults><w:rPrDefault/></w:docDefaults>")}  # fmt: skip
+    assert _parts_read(_file(restyled), reclean=True) != _parts_read(_file(RESETTABLE), reclean=True)
     assert look_only.line(_file(restyled), _file(RESETTABLE)) == (
-        "The body's words are the same as the live file. Only the look changed. Confirm that is what was asked, or put "
-        "it back."
+        "The body's words are the same as the live file. These differ from it too: header or footer content; other "
+        "parts (word/settings.xml). Confirm that is what was asked, or put it back."
     )
+
+
+def _settings_without(parts: dict[str, str], tag: str) -> dict[str, str]:
+    settings = parts["word/settings.xml"]
+    start = settings.index(f"<w:{tag}")
+    end = settings.index(f"</w:{tag}>", start) + len(f"</w:{tag}>") if f"</w:{tag}>" in settings else (
+        settings.index("/>", start) + 2)  # fmt: skip
+    return {**parts, "word/settings.xml": settings[:start] + settings[end:]}
+
+
+@pytest.mark.parametrize("revised", [
+    _settings_without(RESETTABLE, "mailMerge"),
+    _settings_without(RESETTABLE, "attachedTemplate"),
+    {**RESETTABLE, HEAD: RESETTABLE[HEAD].replace("<w:fldSimple ", '<w:fldSimple w:dirty="true" ')},
+], ids=["mail merge removed", "template unlinked", "field set to update"])  # fmt: skip
+def test_a_revision_that_only_drops_a_mail_merge_a_template_or_sets_a_field_to_update_goes_as_on_main(
+    tmp_path: Path, revised: dict[str, str]
+) -> None:
+    """Pinned to main's verdict (2026-12-23): told once that only the look changed, then passed, never refused as
+    nothing restyled. FALSIFIER: make the default reader leave these marks out and the lead is refused every time."""
+    was = _file(RESETTABLE)
+    first = {f["code"] for f in _run(tmp_path, _file(revised), was)["findings"]}
+    again = {f["code"] for f in _run(tmp_path, _file(revised), was)["findings"]}
+    assert look_only.LOOK_ONLY in first and look_only.NOTHING not in first
+    assert not again & {look_only.LOOK_ONLY, look_only.NOTHING}
