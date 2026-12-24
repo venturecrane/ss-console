@@ -340,6 +340,7 @@ const CAPTAIN_PAGE = [
   'Requests covered:',
   '- the summary letter: yes',
   '- the cover sheet: no',
+  'Never: two replies to one ask; a draft saved in the wrong place.',
   'Steps: three changes; the first drafts one letter from a saved request.',
   'Not covered: the cover sheet, about a tenth of the job.',
   'Your call: none.',
@@ -592,6 +593,7 @@ describe('premise-gate: a critiqued plan opens with the Captain page', () => {
   for (const label of [
     'They will be able to:',
     'Why now:',
+    'Never:',
     'Steps:',
     'Not covered:',
     'Your call:',
