@@ -49,6 +49,8 @@ class Matter:
     quiet: set[str] = field(default_factory=set)
     named: list[dict[str, Any]] = field(default_factory=list)
     unnamed: list[dict[str, Any]] = field(default_factory=list)
+    #: Planned files whose bytes were already decided to the end (``view.unchanged``): not read, moved past.
+    unchanged: set[str] = field(default_factory=set)
 
     @property
     def id(self) -> str:

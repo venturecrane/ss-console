@@ -437,7 +437,7 @@ check CR3  FIXED at-least 1 "$(c '_stalled_last' operator/bin/lib/fleet/tick.py)
 check CR4  FIXED exact 0 "$(c 'urllib.request.urlopen(' operator/hermes-smd-overlay/shared/model_call.py)" "#4380 the model call never follows a redirect with the key"
 check CR4b FIXED exact 0 "$(cat operator/workspace_broker/{agentmail_ops,msgraph_ops,msgraph_reply_files,msgraph_upload}.py | c 'or urllib.request.urlopen')" "#4380 broker bearer calls fall back to the same-origin opener"
 check CR4c FIXED at-least 1 "$(grep -rc 'urllib.request.urlopen' operator/workspace_broker operator/hermes-smd-overlay/shared 2>/dev/null | awk -F: '{s+=$2} END{print s+0}')" "instrument is live (other urlopen sites found)"
-check CR5  FIXED at-least 1 "$(c 'HANDLED = "handled.json"' $J/negotiation/state.py)" "#4382 a retried letter never re-announces offers already handled"
+check CR5  FIXED at-least 1 "$(c 'ANNOUNCED = "announced.json"' $J/negotiation/state.py)" "#4382 a retried letter never re-announces offers already handled (since 2026-12-23 kept per matter by the offer, announced.json)"
 check CR6  FIXED at-least 1 "$(c 'CREATE TABLE IF NOT EXISTS removals' operator/workspace_broker/sender_enrollment.py)" "#4379 a removed sender cannot re-enroll with an old code"
 check CR7  FIXED at-least 1 "$(c 'class RequestBehindTheDoor' operator/runners/jobs/tests/conftest.py)" "#4385 no drafting stage reads the request before the door closes (suite-wide guard)"
 check CR7b FIXED at-least 2 "$(c -E '"(rule_store_unusable|filing_send_unknown)"' $J/drafting/outcome.py)" "#4385 rule-store and unknown-send stops carry their own reason codes"
