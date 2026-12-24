@@ -41,6 +41,24 @@ Scheduled work (negotiation watch, litigation list, colleagues' record requests)
 
 **How the build is held.** One request must pass through every new component end to end, crudely, before any goes deep. Each component's finish line is Proof Bench cases passing. Two rehearsal rounds per piece; a third needs the lead session's decision to cut scope or restart smaller. No builder builds tools or measurements. No new sentence in the lead's brief as a fix. A test fails the build when a decision gains a second home.
 
+**State of the side build (2026-12-23, 8:10 PM MST; branch `feat/job-runner-control`, nothing merged, nothing on any seat or workspace).** Built means code and its own tests exist on the branch; none has run on a real request.
+
+| Component                                                                                                   | State                                                                        |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Intake (`operator/control/intake/`)                                                                         | Built                                                                        |
+| Hand-off Coordinator (`control/coordinator/`, `control/entry.py`)                                           | Built: records, doors, clock, corrections, hold reports, seat checks         |
+| Checklist (`control/checklist.toml`, `control/items/`, `control/flow.py`, `control/staging.py`)             | Built: code rows and reasoning rows joined; pack rules empty                 |
+| Supervisor (`control/supervisor*.py`)                                                                       | Built, joined into the flow                                                  |
+| Corrections (`control/corrections/`, `coordinator/corrections.py`)                                          | Built: deciding half and silent re-file; no User Profile store on a seat yet |
+| Readers (`control/reasoners/`)                                                                              | Built: one bounded call per ask, never run paid                              |
+| Pack interface (`control/pack.py`, `packs/law_ca/control_pack.py`)                                          | Built: the control imports no pack by name                                   |
+| Ops workspace side (`control/workspace/`, `control/live/workspace.py`, `ops-control`)                       | Built; no workspace has a `control` object, so inert                         |
+| Operator's machine side (`control/live/`, `workspace_broker/control_verbs.py`, `shared/request_control.py`) | Built; switch off for every seat                                             |
+| Acts on a matter's own files (move, rename, send)                                                           | Not built: such a request holds                                              |
+| Kinds List, Document Starter, User Profile                                                                  | With the Document Library session                                            |
+| Proof Bench (`operator/bench/`)                                                                             | 15 of 15 hand-off cases at $0; 0 of 44 document cases filled                 |
+| Whole path joined in one test                                                                               | In progress                                                                  |
+
 ## How a request runs today (read from main 2026-12-21)
 
 1. The seat reads the firm's mailbox every 45 seconds and hands each new email to its routing turn (`msgraph_poller.py`, `matter-inbox-router`). A plain question is answered in that turn.
