@@ -724,20 +724,10 @@ _SMD_ROSTER_HOLD_REASON = "sender_not_on_roster"
 
 
 def _is_smd_address(value: object) -> bool:
-    """True iff ``value`` is one address on SMD's own mail domains
-    (``customer_config.OPS_REPLY_DOMAINS``), normalized the way
-    ``CustomerConfig.ops_reply_from`` normalizes it. Read to decide, never sent."""
-    if not isinstance(value, str):
-        return False
-    norm = value.strip().lower()
-    if norm.count("@") != 1:
-        return False
-    local, _, domain = norm.partition("@")
-    if not local:
-        return False
-    from shared.customer_config import OPS_REPLY_DOMAINS
+    """True iff ``value`` is one of SMD's own addresses: ``shared.smd_addresses``, its one home."""
+    from shared.smd_addresses import is_smd_address
 
-    return domain in OPS_REPLY_DOMAINS
+    return is_smd_address(value)
 
 
 #: The ``tool`` a reply event carries when its row names none. The relay's rows

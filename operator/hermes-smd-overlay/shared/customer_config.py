@@ -41,7 +41,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from shared import seat_config, seat_layout
+from shared import seat_config, seat_layout, smd_addresses
 
 try:
     import yaml
@@ -60,12 +60,9 @@ DEFAULT_VOLUME_PATH = seat_layout.VOLUME_CUSTOMER_YAML
 #: ``scope.ops_reply_from`` is that a seat cannot be talked into widening who
 #: answers for SMD, and a config that could name an arbitrary domain would turn
 #: "SMD answers operations requests" into "whoever the config says does".
-#: ``smdurgan.com`` is on it because ``team@smd.services`` is an alias of that
-#: mailbox and a reply sent from the bare mailbox carries the bare address.
-#: Mirrors ``OPS_REPLY_DOMAINS`` in ss-console
-#: ``src/lib/operator/customer-yaml/sections-scope.ts``; the two must move
-#: together or an authored value would pass the console and be dropped here.
-OPS_REPLY_DOMAINS: frozenset[str] = frozenset({"smd.services", "smdurgan.com"})
+#: Its one home is ``shared.smd_addresses`` (with the console mirror's note),
+#: read by the broker too.
+OPS_REPLY_DOMAINS: frozenset[str] = smd_addresses.OPS_REPLY_DOMAINS
 
 
 def _clean_str_list(value: Any) -> list[str]:

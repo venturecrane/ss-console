@@ -168,8 +168,13 @@ def send_reply(
     attachments: list[dict[str, str]] | None = None,
     for_job: dict[str, str] | None = None,
     asker_only: bool = False,
+    dispatch_ref: str = "",
 ) -> str:
     """Reply in-thread to an inbound Graph message.
+
+    ``dispatch_ref`` (2026-12-23): the caller's nonce for this one send, stamped on the broker's own dispatch
+    row, so a reply whose answer was lost can be looked up afterwards (:func:`reply_dispatched`). Absent, the
+    request is exactly what it was before.
 
     ``asker_only`` (review item 3, 2026-12-09) asks the broker to copy nobody:
     a records reply goes to the person who asked alone. It only narrows who
@@ -216,9 +221,9 @@ def send_reply(
     # broker refuses a reply that names none.
     # The row's ``attachment_sha256`` (ADR 0102): the hashes the broker refused
     # to send without matching, so the row names exactly the bytes that went.
-    extra = (
-        {"attachment_sha256": ",".join(a["sha256"] for a in attachments)} if attachments else None
-    )
+    extra = {"attachment_sha256": ",".join(a["sha256"] for a in attachments)} if attachments else {}
+    if dispatch_ref:
+        extra["dispatch_ref"] = dispatch_ref
     return _vendor_id(
         _call(
             "msgraph_reply",
@@ -226,10 +231,22 @@ def send_reply(
             session_id=session_id,
             matter_ref=matter_ref,
             anchor=anchor,
-            audit_extra=extra,
+            audit_extra=extra or None,
             for_job=for_job,
         )
     )
+
+
+def reply_dispatched(dispatch_ref: str) -> str | None:
+    """The sent id of the reply the broker dispatched under ``dispatch_ref`` (``""`` when it went with no id
+    resolved), or None when its own ledger holds no such dispatch. Raises as :func:`_call`'s transport does, so a
+    caller never reads "could not ask" as "not sent"."""
+    answer = request(
+        {"action": "reply_dispatched", "dispatch_ref": dispatch_ref}, timeout=SEND_TIMEOUT_SECONDS
+    )
+    if answer.get("dispatched") is not True:
+        return None
+    return str(answer.get("sent_id") or "")
 
 
 def bind_reply(binding: dict[str, str]) -> dict[str, Any]:
@@ -508,6 +525,7 @@ __all__ = [
     "send_as_decide_link",
     "send_as_match_reply",
     "send_as_propose",
+    "reply_dispatched",
     "send_message",
     "send_reply",
     "transmit_available",

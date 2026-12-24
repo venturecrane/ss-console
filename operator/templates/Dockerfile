@@ -543,6 +543,11 @@ COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/work
 # The same for the one list of document kinds the root's wording store holds (shared.wording_rules_store, stdlib
 # only): the broker refuses a kind the root would reject before it writes or shows anything for it.
 COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-broker/shared/wording_rules_store.py
+# And the closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker
+# writes that reply's owed row before it sends it, and refuses the send when it cannot (workspace_broker/promise_owed.py).
+COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
+# With the one rule for who that reply leaves waiting (shared.smd_addresses, stdlib only), the rule the seat reads too.
+COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/shared/smd_addresses.py
 RUN touch /opt/workspace-broker/operator_connector_sdk/__init__.py /opt/workspace-broker/operator_connector_sdk/library/__init__.py \
  /opt/workspace-broker/shared/__init__.py
 # The records contract goes into the broker's venv too (a path install, --no-deps: stdlib only, by rule), so the
@@ -564,7 +569,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, operator_connector_sdk.library.roster" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, operator_connector_sdk.library.roster" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker

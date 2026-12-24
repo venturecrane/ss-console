@@ -453,12 +453,15 @@ def agentmail(
             "agentmail transmit is not configured on this broker "
             "(needs SMD_AGENTMAIL_CREDENTIAL_PATH and an audit ledger)"
         )
+    # Imported here, as hand_reply is below: the module reads the overlay's classifier (promise_owed.py).
+    from . import promise_owed
+
     return dispatch_transmit(
         broker,
         action,
         request,
         send=broker.agentmail.send,
-        reply=broker.agentmail.reply,
+        reply=promise_owed.guarded(broker, action, request, broker.agentmail.reply),
         refused=AgentMailRefused,
         transport=AgentMailTransportError,
         attempted_for_send=collect_recipients,
@@ -492,8 +495,13 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         # a second time. Refused (and so audited) before anything is fetched.
         if db_path and bound_replies.claimed_for_graph_id(str(db_path), str(payload.get("message_id") or "")):
             raise MsGraphRefused("that email has already had its bound reply; this reply would answer it twice")
-        return ops.reply(payload)
+        return promised(payload)
 
+    # Imported here, as hand_reply is above: the module reads the overlay's classifier (promise_owed.py).
+    from . import promise_owed
+
+    # The owed row is written last before the vendor call, after the bound-reply check, so a refused reply owes nothing.
+    promised = promise_owed.guarded(broker, action, request, ops.reply)
     return dispatch_transmit(
         broker,
         action,
