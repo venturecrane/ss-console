@@ -156,3 +156,37 @@ def test_a_revision_of_the_bodys_paragraphs_goes_the_way_it_went(tmp_path: Path,
     assert look_only.line(_with((DOC, *change)), LIVE) is None
     codes = {f["code"] for f in _run(tmp_path, _with((DOC, *change)))["findings"]}
     assert not codes & {look_only.LOOK_ONLY, look_only.NOTHING}
+
+
+# -- a field's lock and the settings the library's re-clean removes are not the paper's look (2026-12-23) -----------
+
+FIELD = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>'
+RESETTABLE = {**PARTS,
+              HEAD: PARTS[HEAD].replace("</w:hdr>", f"<w:p>{FIELD}</w:p></w:hdr>"),
+              "word/settings.xml": PARTS["word/settings.xml"].replace(
+                  "</w:settings>", '<w:attachedTemplate r:id="rT"/><w:mailMerge><w:mainDocumentType w:val="formLetters"/>'
+                  '</w:mailMerge><w:docVars><w:docVar w:name="Invented" w:val="x"/></w:docVars></w:settings>')}  # fmt: skip
+
+
+def _reset(parts: dict[str, str]) -> dict[str, str]:
+    """A file as the library's re-clean leaves it, built here by hand: each field in a header locked and marked to
+    update, the document variables, attached template and mail merge gone from its settings."""
+    settings = parts["word/settings.xml"]
+    cut = settings.index("<w:attachedTemplate"), settings.index("</w:settings>")
+    return {**parts, HEAD: parts[HEAD].replace("<w:fldSimple ", '<w:fldSimple w:fldLock="1" w:dirty="true" '),
+            "word/settings.xml": settings[: cut[0]] + settings[cut[1]:]}  # fmt: skip
+
+
+def test_a_file_and_its_re_cleaned_twin_are_the_same_look() -> None:
+    """FALSIFIER: keep a field's lock or the settings the re-clean removes in the comparison and the twin differs."""
+    was, now = _file(RESETTABLE), _file(_reset(RESETTABLE))
+    assert was != now and look_only.line(now, was) == ""
+
+
+def test_a_re_cleaned_twin_that_also_differs_in_a_real_look_part_still_differs() -> None:
+    restyled = {**_reset(RESETTABLE), "word/styles.xml": PARTS["word/styles.xml"].replace(
+        "<w:docDefaults/>", "<w:docDefaults><w:rPrDefault/></w:docDefaults>")}  # fmt: skip
+    assert look_only.line(_file(restyled), _file(RESETTABLE)) == (
+        "The body's words are the same as the live file. Only the look changed. Confirm that is what was asked, or put "
+        "it back."
+    )

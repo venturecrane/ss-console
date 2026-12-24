@@ -44,6 +44,11 @@ COMMENTS = "word/comments"
 PICTURES, MARKS, OTHER = "pictures", "tracked changes or comments", "other parts"
 PAGES = "which headers or footers the pages use"
 BODY = "things in the body that are neither words nor formatting"
+#: Not part of a paper's look (2026-12-23): a field's lock and its "update me" flag, which the library's re-clean
+#: (and Word) set on a field without changing what the page shows ...
+UNLOOKED = ("fldLock", "dirty")
+#: ... and the settings the re-clean removes: the document's variables, its attached template, its mail merge.
+RESET = ("docVars", "attachedTemplate", "mailMerge")
 
 
 class _File:
@@ -88,12 +93,13 @@ def _name(el: ElementTree.Element) -> str:
 
 
 def _xml(root: ElementTree.Element, drop: tuple[str, ...] = ()) -> str:
-    """An element's XML in one form however it was written, without its revision ids and the elements in ``drop``."""
+    """An element's XML in one form however it was written, without its revision ids, its fields' lock and dirty
+    flags (``UNLOOKED``), the settings the library's re-clean removes (``RESET``) and the elements in ``drop``."""
     root = copy.deepcopy(root)
     for el in list(root.iter()):
-        for key in [k for k in el.attrib if "rsid" in k]:
+        for key in [k for k in el.attrib if "rsid" in k or k.rpartition("}")[2] in UNLOOKED]:
             del el.attrib[key]
-        for child in [c for c in el if _name(c) in ("rsids", *drop)]:
+        for child in [c for c in el if _name(c) in ("rsids", *RESET, *drop)]:
             el.remove(child)
     return ElementTree.canonicalize(ElementTree.tostring(root, encoding="unicode"))
 
@@ -184,4 +190,4 @@ def findings(
     return found, notes
 
 
-__all__ = ["LOOK_ONLY", "NOTHING", "findings", "line"]
+__all__ = ["LOOK_ONLY", "NOTHING", "RESET", "UNLOOKED", "findings", "line"]

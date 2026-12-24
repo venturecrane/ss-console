@@ -41,7 +41,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import finish_from, handover_finish, handover_staged, matter_copies, result_check
+from workrunner_adapters import (
+    document_start,
+    finish_from,
+    handover_finish,
+    handover_staged,
+    matter_copies,
+    result_check,
+)
 from workrunner_adapters.handover_finish import STAGE_LOCK  # the finish's own name for the lock, one home
 from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
@@ -100,6 +107,7 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
+    document_start.bind(home, result)  # what each file began from, by code; a fact, never a refusal
     checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
     if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):
         write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's

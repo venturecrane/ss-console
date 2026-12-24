@@ -96,6 +96,12 @@ def _titles() -> dict[str, str]:
     return dict(re.findall(r"^  - key: ([a-z_]+)\n    library_title: (.+)$", text, re.M))
 
 
+def registry_keys() -> frozenset[str]:
+    """Every kind the registry lists (``contracts/document-kinds.yaml``), by key: what makes a kind listed. An unlisted
+    kind is as much a kind as a listed one; this only says which it is."""
+    return frozenset(_titles())
+
+
 def existing(keeper: Path) -> dict[str, str]:
     """Every kind there is, by its :func:`form`: each registry slot, each registry kind and title (a kind with
     variants maps to its bare key, which is not a slot), and each kind the firm's papers named."""
@@ -684,6 +690,7 @@ __all__ = [
     "kind_problem",
     "kinds_said",
     "record_kind",
+    "registry_keys",
     "resolve",
     "form",
     "kinds",

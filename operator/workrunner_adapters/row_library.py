@@ -9,7 +9,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import attorney_marks, firm_rules, handed, library_who, tool_says
+from workrunner_adapters import attorney_marks, document_start, firm_rules, handed, library_who, tool_says
 from workrunner_adapters.sitting_end import unreached
 from workrunner_adapters.library_lead import OTHERS, retire, said
 from workrunner_adapters.seat_calls import SeatCall
@@ -124,6 +124,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         got = laid_out["library"]
         laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
         gone = retire(home, row, folder, unread=unread)  # what it answered is the row's now: the claim's others go
+        document_start.note_laid(home, " ".join(rest), [(kind, folder)], whose, unread=unread)  # every ending
         if stop := _not_read(folder, laid_out, laid):
             return stop
         if gone:
