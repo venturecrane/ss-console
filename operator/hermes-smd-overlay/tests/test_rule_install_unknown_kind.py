@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -250,3 +251,35 @@ def test_the_seat_process_prints_the_coded_line(
     result, _dir = _install(tmp_path, "s", [ONLY_UNKNOWN])
     seat._say_kinds(result)
     assert capsys.readouterr().out == "spec_applier_unknown_kind_rules count=1\n"
+
+
+# ---- byte identity: a document of known kinds installs exactly as before ------------------
+GOLDEN = Path(__file__).parent / "fixtures" / "known_kinds_install_golden"
+
+
+def test_a_known_kinds_only_document_installs_byte_identical_to_the_code_before(
+    tmp_path, monkeypatch
+) -> None:
+    """The golden was captured from main's code at 9855a8aa1, before this change, from this same document
+    (``fixtures/known_kinds_install_source.json``: memo, mediation brief, discovery response, unscoped and layout rules)
+    (``installed_at`` is the clock and is the one value set aside). FALSIFIER: any change to how a known-kind rule
+    is rendered, stored, compiled or listed changes a byte of one of these files."""
+    seat = tmp_path / "customer.yaml"
+    seat.write_text("logic_in_code:\n  wording_rules: enforce\n  layout_rules: enforce\n", "utf-8")
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(seat))
+    blob = (GOLDEN.parent / "known_kinds_install_source.json").read_bytes()
+
+    class S3:
+        def get_object(self, **_k: Any) -> dict[str, Any]:
+            return {"Body": io.BytesIO(blob)}
+
+    out = tmp_path / "specs"
+    result = apply(s3_client=S3(), bucket="b", slug="s", spec_dir=out)
+    assert result.metadata["unknown_kind_rules"] == 0
+    want = sorted(p.relative_to(GOLDEN) for p in GOLDEN.rglob("*") if p.is_file())
+    assert sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file()) == want
+    for rel in want:
+        got = (out / rel).read_bytes()
+        if rel.name == "manifest.json":
+            got = re.sub(rb'"installed_at": "[^"]*"', b'"installed_at": "INSTALLED_AT"', got)
+        assert got == (GOLDEN / rel).read_bytes(), rel

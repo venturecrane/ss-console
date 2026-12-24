@@ -1,0 +1,40 @@
+{
+  "customer": "s",
+  "installed_at": "INSTALLED_AT",
+  "layout_reach": true,
+  "layout_schema": 2,
+  "layouts": {
+    "classes/work_product/layout.json": {
+      "bytes": 503,
+      "compiled": 1,
+      "sha256": "0b03e6845063c7b7ad87a4e63eaefe01703085b0a59185f04986e04d3ef930e6"
+    }
+  },
+  "schema_version": 1,
+  "source_digest": "01ec65fef6eb0ced6a86aecf13c0a5c4f2211fe815e707d3b59d1ebaa1cc4f33",
+  "specs": {
+    "classes/work_product/format.md": {
+      "assertions": {},
+      "bytes": 357,
+      "class": "work_product",
+      "property": "format",
+      "provenance": {},
+      "sha256": "d796cdadeaf5f49f0654b7ec3ee7f6c421b5f8f8904cb4f7ea74d178fc266928"
+    },
+    "classes/work_product/voice.md": {
+      "assertions": {},
+      "bytes": 540,
+      "class": "work_product",
+      "property": "voice",
+      "provenance": {},
+      "sha256": "b375975d612d7f8921fcf5505ea4593565a15a554572c69b415080df07d3e390"
+    }
+  },
+  "wording_schema": 1,
+  "wordings": {
+    "classes/work_product/wording.json": {
+      "bytes": 1193,
+      "sha256": "a18aea334eb2bbe5b8773d0662ac52e7540bb60dde8aa8cabd4e3497ea2adc77"
+    }
+  }
+}

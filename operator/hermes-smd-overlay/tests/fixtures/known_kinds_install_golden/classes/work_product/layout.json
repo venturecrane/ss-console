@@ -1,0 +1,24 @@
+{
+  "rules": [
+    {
+      "compiled": [
+        {
+          "base_owned": [],
+          "carried": false,
+          "layout": {
+            "front_court_gap_lines": 2
+          },
+          "relative": {},
+          "text": "Two blank lines before the court name."
+        }
+      ],
+      "doc_classes": [
+        "memo"
+      ],
+      "prose": [],
+      "rule_id": "0000000f",
+      "text_sha256": "e619250685cf422f182effac82abd15a6b8de213162ac1404401bfa5c223c262"
+    }
+  ],
+  "schema_version": 2
+}

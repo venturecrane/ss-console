@@ -62,7 +62,9 @@
    release reads, or that could not be asked, is refused, so no release (a
    rollback above all) reaches a seat where every rule the firm states would
    stop reaching its documents. One the current release refuses too is
-   reported, not blocking: the seat already refuses it today.
+   reported, not blocking: the seat already refuses it today. A reader that
+   could not be asked raises a ToolingError: the seat stalls as tooling_error
+   and the next tick asks again, never a halt.
 """
 
 from __future__ import annotations
@@ -82,6 +84,7 @@ from .fly import Fly
 from .lane_validate import LaneValidator
 from .r2 import R2, image_key
 from .rules_validate import RulesValidator
+from .runner import ToolingError
 
 # lane -> what in vaults/<slug>/ shows the seat authors it: the one file of a
 # file lane, the prefix of a dir lane (operator/contracts/job-lanes.yaml).
@@ -361,4 +364,8 @@ class PreflightChecker:
             rules = self.rules_validator.verdict(seat, sha, current_sha)
             problems += rules.problems
             notes = [*notes, *rules.notes]
+            if rules.unasked and not problems:
+                # Ours and usually passing: stalled for the next tick (rollout's ToolingError path), never a halt.
+                raise ToolingError("preflight: " + "; ".join(rules.unasked))
+            notes += rules.unasked
         return Preflight(not problems, problems, notes)
