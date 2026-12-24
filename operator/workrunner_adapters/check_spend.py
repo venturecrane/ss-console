@@ -39,8 +39,8 @@ def first_costs(run: Any, units: list[Unit]) -> list[float]:
 def projected(run: Any, units: list[Unit]) -> list[float]:
     """Each unit's most, for the reservation: nothing when cached; else its first round asked twice, its further
     rounds with as many asked pages as a section may add (each a picture, the dearer), each asked twice, and its
-    confirming reads (``CONFIRMS_EACH`` single-page picture reads by the other model). Each call is still held
-    against the purse on its own (check_agent ``Run.guarded``)."""
+    confirming reads where the question confirms (``CONFIRMS_EACH`` single-page picture reads by the other model).
+    Each call is still held against the purse on its own (check_agent ``Run.guarded``)."""
     from packs.law_ca.documents import models as model_table
     from workrunner_adapters import facts_question as fq
 
@@ -55,7 +55,7 @@ def projected(run: Any, units: list[Unit]) -> list[float]:
             extra = [Material("picture", f"asked {i}", "x", layer="x" * ASKED_PAGE) for i in range(fq.EXTRA_PAGES)]
             wider = Unit(u.key, u.text, [*u.material, *extra], u.context)
             cost += 2 * (run.q.rounds - 1) * check_call.project(wider, run.q, run.model, run.prefix)
-            cost += CONFIRMS_EACH * confirm
+            cost += CONFIRMS_EACH * confirm if run.q.confirm is not None else 0.0  # a question that never confirms
         out.append(cost)
     return out
 
