@@ -45,7 +45,9 @@ def test_a_draft_whose_field_shows_the_source_documents_data_is_revised_once_the
     drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data" and ctx.effects == []
+    assert (
+        isinstance(checked, job.NeedHelp) and "field_reads_removed_data" in checked.tried and ctx.effects == []
+    )  # the id is also page text in the header
     assert "word/header1.xml (ClientName)" in ctx.brief_of["holdfix"]
 
 

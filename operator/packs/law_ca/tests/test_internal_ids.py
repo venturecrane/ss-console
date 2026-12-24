@@ -75,3 +75,61 @@ def test_a_document_still_carrying_an_id_after_its_revisions_is_held_and_nothing
     checked = _through(RESPONSES, ctx, "discovery_responses")
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == "internal_id_in_text"
     assert ctx.effects == []
+
+
+# -- every part a reader sees, not only the body (follow-up to #4869) ----------------------------------------------
+
+MAIN = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+
+
+def _with_part(data: bytes, name: str, kind: str, xml: str) -> bytes:
+    """``data`` with one more part the package names by its content type, as Word does."""
+    import io
+    import zipfile
+
+    src = zipfile.ZipFile(io.BytesIO(data))
+    parts = {n: src.read(n) for n in src.namelist()}
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
+        b"</Types>", f'<Override PartName="/{name}" ContentType="{MAIN}.{kind}+xml"/></Types>'.encode()
+    )
+    parts[name] = xml.encode()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+    return buf.getvalue()
+
+
+def _footer(data: bytes, words: str) -> bytes:
+    return _with_part(data, "word/footer1.xml", "footer", f"<w:ftr {rs.NS}>{rs.para(rs.run(words))}</w:ftr>")
+
+
+def _footed(line: str, footer: str) -> dict[str, object]:
+    got = _doc(line)
+    return {**got, "R.docx": _footer(got["R.docx"], footer)}
+
+
+def test_an_id_typed_in_a_footer_is_sent_back_and_held_on_the_drafting_route(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(_footed("1. Mesa Clinic records.pdf", f"Matter {GUID}"), CLEAN), tmp=tmp_path)
+    checked = _through(RESPONSES, ctx, "discovery_responses")
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "internal_id_in_text" and ctx.effects == []
+
+
+def test_a_normal_footer_files(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(_footed("1. Mesa Clinic records.pdf", "Page 1 of 3, Example Firm LLP"), CLEAN), tmp=tmp_path)
+    checked = _through(RESPONSES, ctx, "discovery_responses")
+    assert isinstance(checked, job.Done) and [p["name"] for p in ctx.effects] == ["R.docx"]
+
+
+def test_unseen_an_id_in_a_text_box_of_a_header_at_a_path_no_list_names_and_in_endnotes_is_found() -> None:
+    """Parts the change was not built from: a header Word stored at ``word/parts/top.xml`` (known only by its
+    content type) whose id sits in a text box, and an endnotes part; a deleted run's id is not shown, so not found."""
+    box = f'<w:p><w:r><w:pict><v:textbox xmlns:v="urn:v"><w:txbxContent>{rs.para(rs.run(HEX24))}</w:txbxContent></v:textbox></w:pict></w:r></w:p>'
+    data = _with_part(
+        rs.docx(rs.para(rs.run("Body."))), "word/parts/top.xml", "header", f"<w:hdr {rs.NS}>{box}</w:hdr>"
+    )
+    note = f'<w:endnotes {rs.NS}><w:endnote w:id="1">{rs.para(rs.run(ULID))}</w:endnote></w:endnotes>'
+    data = _with_part(data, "word/endnotes.xml", "endnotes", note)
+    struck = f'<w:ftr {rs.NS}><w:p><w:del w:id="1" w:author="x"><w:r><w:delText>{GUID}</w:delText></w:r></w:del></w:p></w:ftr>'
+    data = _with_part(data, "word/footer2.xml", "footer", struck)
+    assert code_checks.ids_in(data) == [ULID, HEX24]
