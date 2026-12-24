@@ -256,14 +256,41 @@ def _delivered(lane: Any) -> Any:
     return got
 
 
-def _unmoved(mp: dict[str, Any]) -> dict[str, Any]:
-    """A planned matter whose record could not be read at the confirm: nothing sent or kept, SMD paged."""
+def _write_rows(lane: Any, job_id: str, layout: Any, seat: Any, mp: dict[str, Any], done: dict[str, Any]) -> None:
+    """The matter's rows, each file's group once (a repeated confirm skips a group already written)."""
+    for g in mp["groups"]:
+        if g["key"] in done:
+            continue
+        try:
+            done[g["key"]] = write_group(layout, seat, mp["matter"]["id"], g)
+        except Exception as exc:
+            raise Transient(f"a matter's Negotiation Details could not be written now ({type(exc).__name__})") from exc
+        lane._write_state(job_id, **{WRITES: done})
+
+
+def _record_hold(state: Any, mid: str, number: str, why: str) -> bool:
+    """The hold for SMD on a matter whose record cannot be read, kept in ``held.json`` with the sha256 of the
+    record's bytes. True (page SMD) only when this version of the bytes was not held before."""
+    sha = told_mod.digest(state, mid)
+    have = state_mod.load(state / state_mod.HELD, [])
+    have = have if isinstance(have, list) else []
+    mine = [h for h in have if isinstance(h, dict) and h.get("matter_id") == mid and h.get("kind") == "record"]
+    if any(h.get("record_sha") == sha for h in mine):
+        return False
+    keep = [h for h in have if not any(h is m for m in mine)]
+    keep.append({"matter_id": mid, "matter_number": number, "file_id": "", "file": "", "by": "", "kind": "record",
+                 "amount": None, "date": None, "reason": f"{RECORD_UNREADABLE} ({why})", "record_sha": sha,
+                 "channel": "triage", "held_by": "code", "retry": False})  # fmt: skip
+    state_mod.dump(state / state_mod.HELD, keep)
+    return True
+
+
+def _unmoved(state: Any, mp: dict[str, Any], why: str) -> dict[str, Any]:
+    """A matter whose record cannot be read: nothing written, sent, kept or moved; SMD paged once per version of
+    the record's bytes."""
     m = mp["matter"]
-    held = [{"matter_id": m["id"], "matter_number": m["number"], "file_id": "", "file": "", "by": "",
-             "kind": "record", "amount": None, "date": None, "reason": RECORD_UNREADABLE, "channel": "triage",
-             "held_by": "code", "retry": False}]  # fmt: skip
-    return {"plan": {"counts": {"offers_held_final": 1, "matters_waiting": 1}}, "send": [], "again": set(),
-            "held": held}  # fmt: skip
+    paged = _record_hold(state, m["id"], str(m.get("number") or ""), why)
+    return {"plan": {"counts": {"offers_held_final": int(paged), "matters_waiting": 1}}, "send": [], "again": set()}
 
 
 def _counts(plan: dict[str, Any], done: dict[str, Any], settled: list[dict[str, Any]]) -> dict[str, int]:
@@ -287,39 +314,39 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     done = dict(lane._daemon_state(job_id).get(WRITES) or {})
-    for mp in plan["matters"]:
-        for g in mp["groups"]:
-            if g["key"] in done:
-                continue
-            try:
-                done[g["key"]] = write_group(layout, seat, mp["matter"]["id"], g)
-            except Exception as exc:
-                raise Transient(
-                    f"a matter's Negotiation Details could not be written now ({type(exc).__name__})"
-                ) from exc
-            lane._write_state(job_id, **{WRITES: done})
     delivered = _delivered(lane)
-    planned = [mp["matter"]["id"] for mp in plan["matters"]]
-    waiting = [mid for mid in told_mod.pending_matters(state) if mid not in planned]
-    with told_mod.locked(state, planned + waiting):
-        settled = []
+    mids = [mp["matter"]["id"] for mp in plan["matters"]]
+    waiting = [mid for mid in told_mod.pending_matters(state) if mid not in mids]
+    with told_mod.locked(state, mids + waiting) as held:
+        settled, planned = [], []
         for mp in plan["matters"]:
             mid = mp["matter"]["id"]
+            if mid not in held:
+                if any(g["key"] in done for g in mp["groups"]):
+                    # This job wrote rows here already: leaving it would lose their notices. Run again later.
+                    raise Transient("a matter's record is held by another confirm; this one is run again")
+                continue  # another confirm holds it: nothing written, recorded or sent; the next run tries it
             try:
                 before = told_mod.announced(state, mid)
-            except told_mod.Unreadable:
-                # Unreadable since the plan: nothing on the matter moves, and SMD is paged.
-                offer_check.remember(state, mp["held"] or _unmoved(mp)["held"])
-                settled.append(_unmoved(mp))
+            except told_mod.Unreadable as exc:
+                settled.append(_unmoved(state, mp, str(exc)))
                 continue
+            _write_rows(lane, job_id, layout, seat, mp, done)
             st = _settled(mp, done, before, job_id, delivered)
             _state(state, st["plan"], st["offers"], st["read"], job_id, delivered)
             settled.append(st)
-        for mid in waiting:
-            send, offers = _stale(told_mod.announced(state, mid), job_id, delivered)
+            planned.append(mid)
+        for mid in (m for m in waiting if m in held):
+            try:
+                rec = told_mod.announced(state, mid)
+            except told_mod.Unreadable as exc:
+                settled.append(_unmoved(state, {"matter": {"id": mid, "number": ""}}, str(exc)))
+                continue
+            send, offers = _stale(rec, job_id, delivered)
             if send:
                 told_mod.record(state, mid, offers, [], job_id, delivered=delivered)
                 settled.append({"plan": {"counts": {}}, "send": send, "again": set()})
+                planned.append(mid)
         state_mod.drop_legacy(state)
         counts = _counts(plan, done, settled)
         verdict = {
@@ -332,9 +359,8 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         }
         got = report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
         if got == "delivered":
-            for mid in planned + waiting:
-                if told_mod.readable(state, mid):
-                    told_mod.mark_told(state, mid, job_id)
+            for mid in planned:
+                told_mod.mark_told(state, mid, job_id)
     queued = lane.queue / f"{job_id}.json"
     if queued.is_file():
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
