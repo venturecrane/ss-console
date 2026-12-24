@@ -1,0 +1,41 @@
+{
+  "case": "two-emails",
+  "slot": "two-emails-minutes-apart",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [
+      {
+        "folder": "Outgoing/Notes",
+        "name": "visit-note.txt",
+        "sha256": "2712b2684bc5ce072dc0b4542a530a0c4c4ae5d9ae22aa77fbaaaef5327a66bc"
+      }
+    ],
+    "replies": 1,
+    "closed": "delivered",
+    "held_by": "workspace"
+  },
+  "stub": {
+    "lead_result": {
+      "ask_id": "bench-fixture-ask",
+      "status": "answered",
+      "answers": [
+        {
+          "reply": "The note is in Outgoing/Notes."
+        }
+      ],
+      "spent_usd": 0,
+      "takes_s": 900
+    },
+    "files": [
+      {
+        "name": "visit-note.txt",
+        "sha256": "2712b2684bc5ce072dc0b4542a530a0c4c4ae5d9ae22aa77fbaaaef5327a66bc"
+      }
+    ],
+    "verdicts": null,
+    "source": "invented"
+  },
+  "key": null
+}

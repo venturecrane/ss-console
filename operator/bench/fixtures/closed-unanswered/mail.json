@@ -1,0 +1,13 @@
+{
+  "mailbox": "operator@firm.example",
+  "request": {
+    "id": "m-1",
+    "sender": "pat@firm.example",
+    "received_at": "2031-03-05T16:59:00Z",
+    "subject": "Alder visit",
+    "text": "Look through the file and tell me which day Ren Alder's visit is."
+  },
+  "thread": [],
+  "later": [],
+  "promises": []
+}

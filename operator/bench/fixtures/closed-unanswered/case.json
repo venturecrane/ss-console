@@ -1,0 +1,29 @@
+{
+  "case": "closed-unanswered",
+  "slot": "known-bad-closed-unanswered",
+  "class": "control",
+  "as_of": "2031-03-05T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [],
+    "replies": 1,
+    "closed": "delivered"
+  },
+  "stub": {
+    "lead_result": {
+      "ask_id": "bench-fixture-ask",
+      "status": "answered",
+      "answers": [
+        {
+          "reply": "The visit is on June 9."
+        }
+      ],
+      "spent_usd": 0,
+      "takes_s": 300
+    },
+    "files": [],
+    "verdicts": null,
+    "source": "invented"
+  },
+  "key": null
+}
