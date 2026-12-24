@@ -233,7 +233,7 @@ def test_a_structure_refusal_left_in_place_twice_ends_as_a_note_and_the_request_
             return {"findings": [], "asks": []}
         return [_item("OURS")]
 
-    model = Model(rule)
+    model = Model(rule, catches=True)
     for k, heads in enumerate(([*HEADS, "OURS"], ["OURS", *HEADS], [*HEADS[:2], "OURS", *HEADS[2:]])):
         found, notes, _s = run(home, [file_of(paper(heads))], model, row=OWN)
         said = [n["code"] for n in notes]
@@ -251,7 +251,7 @@ def _ran(tmp_path: Path, world: Any, spoil: Any) -> tuple[Model, list[dict[str, 
     _slot(home, "harbor_brief", paper(HEADS), [paper(HEADS), paper(HEADS)])
     (home / "library" / "asked.json").write_text(json.dumps([["harbor_brief", ""]]))
     spoil(home)
-    model = Model(lambda unit, _r: [] if "#structure" in unit.key else {"findings": [], "asks": []})
+    model = Model(lambda unit, _r: [] if "#structure" in unit.key else {"findings": [], "asks": []}, catches=True)
     found, notes, _s = run(home, [file_of(paper([*HEADS, "The keeper rang the bell at noon."]))], model, row=OWN)
     return model, found, notes
 

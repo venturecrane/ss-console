@@ -478,7 +478,8 @@ personas:
       # (self_initiation.document_library.templates below) filled from the
       # matter's record and filed on it, and facility rows on the Medicals tab
       # with no money field, both under the internal_write entitlement above.
-      # Nothing is mailed or faxed and no task is completed. The drafting lane
+      # Nothing is mailed or faxed, and a task is completed only when the
+      # sender's own email says that item went out. The drafting lane
       # is untouched. No routine-grid row: naming a routine there is a
       # commitment to the firm, which is the Captain's to author.
       - name: file-work-requests
