@@ -117,8 +117,9 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
 
 def filing_checks(home: Path, row: dict[str, Any], checks: Any) -> Any:
     """The shared check's parts with what the row knows of a paper's source: the firm's accepted library bases of
-    its own slot (paper_slot.py; the hidden data they carry is the firm's) and when the row started (a tracked
-    change or comment dated at or after it is the lead's own)."""
+    its own slot (paper_slot.py ``bases``: library_lead.lay_out writes there only the ledger's entries accepted as
+    bases, seat_scripts.py, never a kept example; what their fields show is the firm's, records_contract/borrowed.py)
+    and when the row started (a tracked change or comment dated at or after it is the lead's own)."""
     from dataclasses import replace
 
     from workrunner_adapters import paper_slot

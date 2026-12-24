@@ -14,9 +14,11 @@ version of a file of this matter (``revises``), or the file's own hidden data na
 Either is this matter's own document, and keeps its own properties, variables, template, tracked changes and
 comments (a revision the firm asked for as a redline among them). Matching the firm's accepted library base never
 makes a file own (a base can itself still carry another matter's ids, variables or struck text): it clears only the
-refusal of a field showing words a base's own standard (core or app) property holds (``bases``, read from the library's accepted
-record, never a list of names: a firm base whose footer shows the firm's name through a property files, the
-field locked to the words it shows), and never for a value holding a case-system id.
+refusal of a field showing removed data, and only when the same field (its kind and the name it reads) of a base
+shows the same words (``bases``: the files accepted into the firm's Document Library as bases, read from the
+library's accepted record, never a kept example of another matter). The base's SHOWN words are compared, never its
+hidden data, so a base the reset cleaned and a raw one excuse alike: a firm's footer showing its name through a
+property files, the field locked to the words it shows.
 
 MARKUP MADE IN THIS JOB is kept by the one rule code can decide: a tracked change or comment dated at or after the
 row's start (``since``, Word's own ``w:date`` stamp) was made in this job; one dated before, or with no date, came
@@ -37,11 +39,15 @@ drops an example's tracked changes, set none), so every one such a file holds ca
   formatting dropped, so no struck text and no author survives. A field whose result Word reads from the data
   this empties (``word_elements.READING_FIELDS``) is locked, so it keeps the words it shows. Every other part, and every
   style and format part, is copied byte for byte; a file with nothing to reset comes back byte for byte.
-* :func:`findings`: what refuses, two kinds. ``field_reads_removed_data`` (the lead's to fix): a file not this
-  matter's own shows, in a field or a bound content control, words that the hidden data being removed holds:
-  words of the document it was built from, which no scrub can rewrite. ``hidden_data_left`` (SMD's, never the
-  lead's): after the reset a part still holds what it should have removed, read by parsing each part
-  (namespace prefixes as written never matter). No unknown id is ever taken for another matter's.
+* :func:`findings`: what refuses, two kinds. ``field_reads_removed_data`` (the lead's to fix): a field or a bound
+  content control shows another matter's case-system id (:data:`CASE_ID`, this matter's own excepted), in any file;
+  or, in a file not this matter's own, shows words that the hidden data being removed holds (words of the document
+  it was built from, which no scrub can rewrite) where no accepted base's same field shows the same words. A
+  starting paper that is another matter's finished document is never in ``bases``, so it never excuses
+  (review of #4869, 2026-12-24: a footer showing another matter's client name through a custom property).
+  ``hidden_data_left`` (SMD's, never the lead's): after the reset a part still holds what it should have removed,
+  read by parsing each part (namespace prefixes as written never matter). No unknown id is ever taken for another
+  matter's.
 
 Stdlib only, as the whole package is; parts are read with ``safe_xml`` and changed as bytes, so every part
 this does not change is copied byte for byte. Element names are matched by local name with any prefix.
@@ -58,7 +64,7 @@ import zipfile
 
 from records_contract import safe_xml, word_elements, word_parts
 
-#: A file not this matter's own shows words of the hidden data the filing removes: the lead types them plainly.
+#: A field shows hidden data the filing removes, or another matter's case-system id: the lead types them plainly.
 FIELD = "field_reads_removed_data"
 #: The reset left what it should have removed: a defect of ours, sent to SMD, never the lead's to fix.
 LEFT = "hidden_data_left"
@@ -353,18 +359,25 @@ def _pairs(parts: dict[str, bytes], m: word_parts.Parts | None = None) -> set[tu
     return out
 
 
-def _hidden(parts: dict[str, bytes]) -> list[str]:
-    return sorted({v for _p, _k, v in _pairs(parts)})
+def _hidden(parts: dict[str, bytes]) -> set[str]:
+    return {_fold(v) for _p, _k, v in _pairs(parts)}
+
+
+def _shown(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
+    """Each reading field and bound control of a package's story parts: (kind, the name it reads, its words)."""
+    out = set()
+    for name in word_parts.read(parts).story:
+        if xml := parts.get(name):
+            for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
+                out.add((f.kind, f.reads.casefold(), _fold(f.shows)))
+    return out
 
 
 @functools.lru_cache(maxsize=4)
-def _firm_shown(bases: tuple[bytes, ...]) -> frozenset[str]:
-    """The words the firm's accepted library bases carry in a standard document property (core or app), which a
-    field of theirs may show: a footer showing the firm's name (``Company``). Never a custom property (the case
-    system's, which names a client), a value holding a case-system id, a document variable or custom XML data: what
-    names a matter or a person in it is another matter's, whatever base holds it."""
-    found = (_pairs(read[1]) for b in bases if (read := _parts(b)) is not None)
-    return frozenset(_fold(v) for pairs in found for p, _k, v in pairs if p in (CORE, APP) and not CASE_ID.search(v))
+def _base_shown(bases: tuple[bytes, ...]) -> frozenset[tuple[str, str, str]]:
+    """What the fields of the firm's accepted library bases show, as a reader sees them: the words survive the
+    reset (it locks every such field), so a cleaned base and a raw base give the same answer."""
+    return frozenset(x for b in bases if (read := _parts(b)) is not None for x in _shown(read[1]))
 
 
 def own(data: bytes, matter: str, revises: bool = False) -> bool:
@@ -428,6 +441,11 @@ def left(data: bytes, own_file: bool = False, since: str = "") -> list[str]:
     return out
 
 
+def other_ids(text: str, matter: str) -> set[str]:
+    """The case-system ids in ``text`` that are not this matter's own."""
+    return {i.casefold() for i in CASE_ID.findall(text)} - {matter.casefold()}
+
+
 def _fold(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().casefold()
 
@@ -435,20 +453,21 @@ def _fold(text: str) -> str:
 def findings(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, ...] = (), since: str = ""
              ) -> list[dict[str, object]]:  # fmt: skip
     """What refuses the Word file (module doc): ``{"code", "what"}`` each, ``"fixable": False`` on what the lead
-    cannot fix. ``data``: the file as made, our own marks scrubbed. A value the firm's accepted base (``bases``)
-    holds in the same place is the firm's, never borrowed. [] for bytes that are not a Word package."""
+    cannot fix. ``data``: the file as made, our own marks scrubbed; ``bases``: the firm's accepted library bases of
+    the paper's slot. [] for bytes that are not a Word package."""
     read = _parts(data)
     if read is None:
         return []
     mine = own(data, matter, revises)
     out: list[dict[str, object]] = []
-    if not mine:
-        values, firm = {_fold(v) for v in _hidden(read[1])}, _firm_shown(tuple(bases))
-        for name in sorted(word_parts.read(read[1]).story):
-            if xml := read[1][name]:
-                for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
-                    if _fold(f.shows) and _fold(f.shows) in values and _fold(f.shows) not in firm:
-                        out.append({"code": FIELD, "what": f"{name} ({f.reads})"})
+    removed_words = set() if mine else _hidden(read[1])
+    firm = _base_shown(tuple(bases)) if removed_words else frozenset()
+    for name in sorted(word_parts.read(read[1]).story):
+        if xml := read[1][name]:
+            for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
+                shows = (f.kind, f.reads.casefold(), _fold(f.shows))
+                if other_ids(f.shows, matter) or (shows[2] and shows[2] in removed_words and shows not in firm):
+                    out.append({"code": FIELD, "what": f"{name} ({f.reads})"})
     gone = left(reset(data, own=mine, since=since), own_file=mine, since=since)
     if gone:
         out.append({"code": LEFT, "what": ", ".join(gone), "fixable": False})
@@ -469,5 +488,5 @@ def notes(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, .
 
 __all__ = [
     "CASE_ID", "CODES", "FIELD", "KEPT_APP", "KEPT_CORE", "LEFT", "LINK_SETTINGS", "NOTE", "findings",
-    "left", "notes", "own", "removed", "reset",
+    "left", "notes", "other_ids", "own", "removed", "reset",
 ]  # fmt: skip

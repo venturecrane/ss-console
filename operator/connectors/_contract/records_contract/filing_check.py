@@ -84,7 +84,7 @@ class Checks:
     examples: Sequence[bytes] = field(default_factory=tuple)
     #: The filing scrub, run before every part (None: the bytes are filed as they are).
     ready: Ready | None = None
-    #: The firm's accepted library bases a document may be started from: the hidden data they carry is the firm's.
+    #: The firm's accepted library bases a document may be started from: what their fields show is the firm's.
     bases: tuple[bytes, ...] = ()
     #: When the row started (ISO, UTC): a tracked change or comment dated at or after it is the job's own.
     since: str = ""
