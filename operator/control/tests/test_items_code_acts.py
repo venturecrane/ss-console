@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import sys
-from types import ModuleType
 from typing import Any
 
 import pytest
 
 from control import acts, code_items
 from control import checklist_run as cr
-from control.items.code_pack import PackRule
+from control.pack import PackRule, load
 from control.ports import Attachment, Folder
 from control.tests.test_items_code_result import ROW, Desk, mail, sha
 from control.tests.test_items_code_result import desk as desk
@@ -74,36 +72,14 @@ def test_a_file_sent(desk: Desk) -> None:
 # -- a pack's rules --------------------------------------------------------------------------------------------
 
 
-def yard(monkeypatch: pytest.MonkeyPatch) -> None:
-    pack = ModuleType("packs.boatyard")
-    vars(pack)["__path__"] = []
-    monkeypatch.setitem(sys.modules, "packs.boatyard", pack)
-
-
-def test_a_pack_with_no_rules_written_is_never_met(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
-    yard(monkeypatch)
-    desk.row["pack"] = "boatyard"
-    for call in (code_items.pack_rules, code_items.pack_rules_past_fixing):
-        assert [(f.status, f.code) for f in desk.says(call)] == [(cr.NOT_VERIFIED, cr.NOT_BUILT)]
-    desk.row["pack"] = ""
-    with pytest.raises(cr.Fault):
-        code_items.pack_rules(desk.ctx(), ROW)
-    desk.row["pack"] = "no_such_pack"
-    with pytest.raises(ModuleNotFoundError):
-        code_items.pack_rules(desk.ctx(), ROW)
-
-
 def test_a_packs_rules_are_run_and_told_apart(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(_ctx: cr.Ctx) -> list[cr.Found]:
         return [cr.Found("broken", "hull")]
 
-    pack = ModuleType("packs.boatyard.control_rules")
-    vars(pack)["rules"] = lambda _ctx: [PackRule("dry", True, broken), PackRule("late", False, broken)]
-    yard(monkeypatch)
-    monkeypatch.setitem(sys.modules, "packs.boatyard.control_rules", pack)
-    desk.row["pack"] = "boatyard"
+    pack = load(desk.row["pack"])
+    monkeypatch.setattr(pack, "rules", lambda _ctx: [PackRule("dry", True, broken), PackRule("late", False, broken)])
     assert desk.wrong(code_items.pack_rules) == ["dry:hull"]
     assert desk.wrong(code_items.pack_rules_past_fixing) == ["late:hull"]
-    vars(pack)["rules"] = lambda _ctx: [PackRule("dry", True, lambda _c: [])]
+    monkeypatch.setattr(pack, "rules", lambda _ctx: [PackRule("dry", True, lambda _c: [])])
     with pytest.raises(cr.Fault):
         code_items.pack_rules(desk.ctx(), ROW)

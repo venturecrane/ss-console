@@ -57,11 +57,11 @@ def _item(row_id: str, number: int, entry_id: str, said: str) -> Item:
     return Item(row_id, entry_id, f"{LINES}\nline {number}: {' '.join(said.split())}")
 
 
-def _near(papers: Sequence[given.Paper], lines: Sequence[Line]) -> list[given.Para]:
+def _near(pack: str, papers: Sequence[given.Paper], lines: Sequence[Line]) -> list[given.Para]:
     """What of the papers these lines are read against, in order."""
     paras = [p for paper in papers for p in paper.paras]
-    index = Index({p.label: f"{p.place} {p.text}" for p in paras})
-    keep = {p.label for p in glance(papers, [ln.text for ln in lines], NEAREST)}
+    index = Index(pack, {p.label: f"{p.place} {p.text}" for p in paras})
+    keep = {p.label for p in glance(pack, papers, [ln.text for ln in lines], NEAREST)}
     if any(len(index.find(ln.text, NEAREST)) < NEAREST for ln in lines):
         keep |= {p.label for p in paras[:: max(1, len(paras) // SPREAD)]}
     return [p for p in paras if p.label in keep]
@@ -76,7 +76,7 @@ def _asks(ctx: Ctx, row: Property) -> list[Ask | Found]:
         return [*out, *(Found("not_verified", ln.entry_id, form.NO_UNITS) for ln in lines)]
     for i in range(0, len(lines), AT_ONCE):
         some = lines[i : i + AT_ONCE]
-        work = [form.text(p.label, p.text) for p in [*_near(papers, some), *said]]
+        work = [form.text(p.label, p.text) for p in [*_near(given.reader(ctx).pack, papers, some), *said]]
         items = [_item(row.id, ln.number, ln.entry_id, ln.text) for ln in some]
         out.append(form.put(given.reader(ctx), items, _LINES, [form.text(LINES, _listed(lines)), *work]))
     return out

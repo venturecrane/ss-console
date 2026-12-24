@@ -59,8 +59,13 @@ def _form_faults(ctx: Ctx) -> Iterator[tuple[str, str]]:
         yield "acts", "The result says it is acts and lists none."
     if not code.matter_id(ctx) and form in PAPERS | {"acts"}:
         yield "matter", "The result has no matter."
-    if not ctx.reply.strip():
+    if code.corrects(ctx):  # of SMD's own finding: nobody asked, so nobody is written to
+        if ctx.reply.strip():
+            yield "message", "Nobody is written to about a correction, so the result has no reply."
+    elif not ctx.reply.strip():
         yield "message", "The result has no reply."
+    if ctx.result.get("asks_firm") and not code.asks_firm(ctx):
+        yield "asks_firm", "A question to the firm goes alone: a reply, with no file and no act."
 
 
 def _file_faults(ctx: Ctx) -> Iterator[tuple[str, str]]:
@@ -188,7 +193,7 @@ def _sha(path: Path) -> str:
 def _changed(p: code.Piece, before: Path, findings: Sequence[Mapping[str, Any]]) -> list[Found]:
     if p.filed.sha256 == _sha(before):
         return []
-    was = given.paras(p.name, before.read_bytes())
+    was = given.read_paras(p.pack, p.name, before.read_bytes())
     if not was or not p.paper.paras:
         return [] if findings else [Found("broken", p.name, file=p.name, why="This file changed and nothing asked it.")]
     moved = _moved(was, p.paper.paras, findings)
@@ -221,7 +226,7 @@ def not_already_held(ctx: Ctx, row: Property) -> list[Found]:
         same = next((f.name for f in alike if ctx.ports.practice.read_back(f.file_id).sha256 == p.filed.sha256), "")
         said = [code.flat(x.text) for x in p.paper.paras]
         for i, path in fetched.items() if said and not same else ():
-            if [code.flat(x.text) for x in given.paras(path.name, path.read_bytes())] == said:
+            if [code.flat(x.text) for x in given.read_paras(p.pack, path.name, path.read_bytes())] == said:
                 same = live[i].name
         if same:
             why = f"The matter already holds this, as {same}. File what the thread asks for, not a copy."
@@ -310,7 +315,10 @@ _COUNTED += ["seventeen", "eighteen", "nineteen", "twenty"]
 
 
 def reply_names_files(ctx: Ctx, row: Property) -> list[Found]:
-    """Each drafted document by its name, its type aside; the exhibits by their number, or each by its own name."""
+    """Each drafted document by its name, its type aside; the exhibits by their number, or each by its own name. A
+    correction has no reply to name them in."""
+    if code.corrects(ctx):
+        return [Found("met")]
     said = f" {code.flat(ctx.reply)} "
     made = code.pieces(ctx)
     named = {p.name for p in made if f" {_stem(p.name)} " in said}

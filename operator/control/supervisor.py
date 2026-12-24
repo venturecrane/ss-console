@@ -236,11 +236,18 @@ class Supervisor:
 
     @staticmethod
     def _properties(folder: si.Folder, done: cr.Checked) -> list[str]:
-        """The Checklist's own words for each property it asked about, for tagging a finding; and those that passed."""
-        says = {p.id: p.says for p in cl.load().properties} | {n.property: n.says for n in done.not_verified}
+        """The Checklist's own words for each property it asked about, for tagging a finding, with what its row could
+        not settle and in which file: a look or a cover code could not judge is for this read. Returns those that
+        passed."""
+        says = {n.property: n.says for n in done.not_verified} | {p.id: p.says for p in cl.load().properties}
+        left: dict[str, dict[str, None]] = {}
+        for n in done.not_verified:
+            if n.file or n.why:
+                left.setdefault(n.property, {})[": ".join(x for x in (n.file, n.why) if x)] = None
+        more = {i: f" ({'; '.join(every)})" for i, every in left.items()}
         short = {o.property for o in done.outcomes if o.outcome != cr.PASS}
         asked = list(dict.fromkeys(o.property for o in done.outcomes))
-        paper = [(i, f"{'not verified' if i in short else 'passed'}: {says.get(i, i)}") for i in asked]
+        paper = [(i, f"{'not verified' if i in short else 'passed'}: {says.get(i, i)}{more.get(i, '')}") for i in asked]
         folder.paper("properties.txt", si.TOLD, "properties", paper, "what was checked before you, by its id")
         return [i for i in asked if i not in short]
 
@@ -365,17 +372,6 @@ def _cause(laid: _Laid, f: Mapping[str, Any]) -> str:
     if f["property"] == OPEN:
         return MISSING_PROPERTY
     return PROPERTY_DEFECT if f["property"] in laid.head["passed"] else ""
-
-
-# -- the part as the flow looks it up by name, until a workspace hands it one of its own --
-
-
-def ask(ctx: cr.Ctx, done: cr.Checked, earlier: list[list[dict[str, Any]]]) -> Ask:
-    raise cr.Fault("supervisor_not_set_up")
-
-
-def findings(ctx: cr.Ctx, got: Answered, earlier: list[list[dict[str, Any]]]) -> list[dict[str, Any]] | None:
-    raise cr.Fault("supervisor_not_set_up")
 
 
 __all__ = ["FORM", "KINDS", "MISSING_PROPERTY", "PROPERTY_DEFECT", "STEP", "Supervisor", "in_form", "stands"]

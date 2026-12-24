@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -33,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from control import pricing
-from control.asking import AT_ONCE, HOW, Valid, in_form
+from control.asking import AT_ONCE, HOW, NOT_SHOWN, Valid, in_form
 from control.intake import read as intake
 from control.ports import Answered, Ask
 from control.reasoners import refuse_in_rehearsal
@@ -68,9 +69,17 @@ class NoAnswer(Exception):
         self.billed = billed
 
 
+class NotShown(Exception):
+    """Pages that cannot be drawn, by their materials' labels: nobody is asked about what they cannot see."""
+
+    def __init__(self, labels: list[str]) -> None:
+        super().__init__(NOT_SHOWN)
+        self.labels = labels
+
+
 #: One Messages request, and the seconds it may take, to the API's answer; :class:`NoAnswer` when there is none.
 Send = Callable[[dict[str, Any], float], dict[str, Any]]
-#: ``<path>#page=<n>`` to the page's picture, a PNG in base64; None when there is none to be had.
+#: ``<path>#page=<n>`` to the page's picture, a PNG in base64; None when that page cannot be drawn, now or later.
 Render = Callable[[str], str | None]
 
 
@@ -118,12 +127,20 @@ def keyed(key: str, post: model_call.Post | None = None) -> Send:
     return send
 
 
-def drawn(token: str) -> str | None:
-    """The live :data:`Render`."""
+def renderer() -> Any:
+    """What draws pages (verify_pictures ``Renderer``). Raises ImportError where what it draws with is not installed:
+    it would itself say that no page can be drawn, and a broken install is a fault, never a page nobody can see."""
+    for name in ("pymupdf", "jobs.stages.page_images", "jobs.stages.vision"):
+        importlib.import_module(name)
     from workrunner_adapters.verify_pictures import Renderer
 
+    return Renderer()
+
+
+def drawn(token: str) -> str | None:
+    """The live :data:`Render`."""
     path, _, page = token.rpartition(_PAGE)
-    docs = Renderer()
+    docs = renderer()
     try:
         return docs.render(Path(path), int(page))
     finally:
@@ -137,15 +154,17 @@ def _block(text: str) -> dict[str, Any]:
     return {"type": "text", "text": text}
 
 
-def request(ask: Ask, model: str, room: int, render: Render, effort: str = EFFORT) -> dict[str, Any] | None:
-    """The Messages request, or None when a page cannot be shown: nobody is asked about what they cannot see."""
+def request(ask: Ask, model: str, room: int, render: Render, effort: str = EFFORT) -> dict[str, Any]:
+    """The Messages request; :class:`NotShown` when a page of it cannot be drawn."""
     system: list[dict[str, Any]] = []
     content: list[dict[str, Any]] = []
+    unseen: list[str] = []
     for m in ask.material if isinstance(ask.material, list) else []:
         if m.kind == "picture":
             png = render(m.text)
             if png is None:
-                return None
+                unseen.append(m.label)
+                continue
             content.append(_block(f"MATERIAL {m.label} (a picture):"))
             content.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}})
             if m.layer:
@@ -154,6 +173,8 @@ def request(ask: Ask, model: str, room: int, render: Render, effort: str = EFFOR
             system.append(_block(m.text))
         else:
             content.append(_block(f"MATERIAL {m.label}:\n<<<\n{m.text}\n>>>"))
+    if unseen:
+        raise NotShown(unseen)
     content += [_block(f"ITEM\nproperty: {i.property}\nitem: {i.item}\n{i.text}") for i in ask.items]
     said: dict[str, Any] = {"model": model, "max_tokens": room, "messages": [{"role": "user", "content": content}]}
     return said | {"output_config": {"effort": effort}} | ({"system": system} if system else {})
@@ -214,7 +235,7 @@ def _end(run: Path, status: str, usd: float, text: str = "") -> None:
 
 
 def _answered(ask_id: str, said: Mapping[str, Any]) -> Answered:
-    answers = objects(said["text"]) if said["status"] == "answered" else []
+    answers = objects(said["text"]) if said["status"] in ("answered", NOT_SHOWN) else []
     return Answered(ask_id, said["status"], answers, said["spent_usd"])
 
 
@@ -243,6 +264,8 @@ class Asks:
             raise ValueError("this reader reads no folder")
         if any(m.kind not in ("text", "picture") for m in ask.material):
             raise ValueError("material that is neither text nor a picture")
+        if self._render is drawn and any(m.kind == "picture" for m in ask.material):
+            renderer().close()  # here and not in the pool, where what is raised is heard by nobody
         usual = pricing.typical(ask, self._prices)
         model = self._models[ask.model_key]
         folder = self._home / hashlib.sha256(f"{ask.ask_id}\0{ask.model_key}".encode()).hexdigest()
@@ -305,9 +328,12 @@ class Asks:
         price, items = self._prices[ask.model_key], len(ask.items)
         spare = (ask.limit.usd - usual) / price.tokens_out if price.tokens_out else ROOM
         room = min(ROOM + ROOM_EACH * items, int(spare) + pricing.THINKS + pricing.ANSWER * items)
-        params = request(ask, model, room, self._render, self._effort)
+        try:
+            params = request(ask, model, room, self._render, self._effort)
+        except NotShown as none:
+            return NOT_SHOWN, 0.0, json.dumps([{"label": at} for at in none.labels])
         left = until - self._now()
-        if params is None or left <= 0:
+        if left <= 0:
             return "unreached", 0.0, ""
         try:
             answer = self._send(params, left)
@@ -324,12 +350,14 @@ __all__ = [
     "KEPT",
     "Asks",
     "NoAnswer",
+    "NotShown",
     "Render",
     "Send",
     "cost",
     "drawn",
     "keyed",
     "objects",
+    "renderer",
     "request",
     "walled",
 ]

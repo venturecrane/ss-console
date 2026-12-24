@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from control import checklist_run as cr
 from control.items import reasoning_request as rr
+from control.items.reasoning_form import HOW
 from control.tests.parts import prop
 from control.tests.test_items_reasoning_inputs import Desk, desk, texts, word
 
@@ -54,6 +55,26 @@ def test_a_reply_is_asked_about_and_an_empty_one_has_nothing_to_ask(desk: Desk) 
     assert texts(desk.asks(ASKS)[0])["the reply"] == "The letter is filed."
     desk.result["message"] = " "
     assert [f.status for f in desk.says(ASKS) if isinstance(f, cr.Found)] == ["met"]
+
+
+def test_a_reply_may_ask_only_as_the_one_question_the_work_ends_with(desk: Desk) -> None:
+    desk.result |= {"form": "answer", "message": "Which boat is it?"}
+    (usual,) = desk.asks(ASKS)
+    assert "the request | request.txt" not in texts(usual) and desk.asks(DONE)
+    desk.result["asks_firm"] = True
+    (only,) = desk.asks(ASKS)
+    assert texts(only)[HOW] != texts(usual)[HOW] and "the request | request.txt" in texts(only)
+    assert not desk.asks(DONE)
+    desk.draft("a.docx", word("Dear caretaker."))  # with work beside it, it is a reply like any other
+    (again,) = desk.asks(ASKS)
+    assert texts(again)[HOW] == texts(usual)[HOW] and desk.asks(DONE)
+
+
+def test_a_correction_has_no_reply_to_say_anything_in(desk: Desk) -> None:
+    desk.result["message"] = ""
+    desk.checker["origin"] = "correction"
+    not_verified = (cr.NotVerified("seal", "", "The age of the seal is as stated", "y"),)
+    assert desk.asks(STATES, replace(desk.ctx(), not_verified=not_verified)) == desk.asks(ASKS) == []
 
 
 def test_each_property_not_verified_is_one_item_with_the_files_it_is_of(desk: Desk) -> None:

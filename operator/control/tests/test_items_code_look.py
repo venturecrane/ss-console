@@ -92,16 +92,16 @@ def test_a_row_on_no_page(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("lxml")
     desk.file("List.docx", docx("What came with the boat:", raw=table(*ROWS)))
     shown = "What came with the boat:\nOar blue\nMainsail white\nAnchor black"
-    monkeypatch.setattr(code_look, "rendered", lambda _data: [shown])
+    monkeypatch.setattr(code_look, "rendered", lambda _by, _data: [shown])
     assert desk.ok(code_items.table_rows)
-    monkeypatch.setattr(code_look, "rendered", lambda _data: [shown.replace("Mainsail white", "")])
+    monkeypatch.setattr(code_look, "rendered", lambda _by, _data: [shown.replace("Mainsail white", "")])
     assert [(f.status, f.place) for f in desk.says(code_items.table_rows)] == [("broken", "table 1")]
-    monkeypatch.setattr(code_look, "rendered", lambda _data: ["???"])
+    monkeypatch.setattr(code_look, "rendered", lambda _by, _data: ["???"])
     assert [f.code for f in desk.says(code_items.table_rows)] == ["code_cannot_settle"]
 
 
 def test_pages_that_could_not_be_printed_are_never_met(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(code_look, "rendered", lambda _data: None)
+    monkeypatch.setattr(code_look, "rendered", lambda _by, _data: None)
     desk.file("Letter.docx", docx("No table here."))
     assert desk.ok(code_items.table_rows)
     desk.file("List.docx", docx("What came:", raw=table(*ROWS)))

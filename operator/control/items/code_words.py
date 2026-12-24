@@ -29,22 +29,11 @@ def _claim(said: Any) -> str:
 # -- quotes ----------------------------------------------------------------------------------------------------
 
 
-def _no_fetch(_url: str) -> str:
-    raise Fault("no_fetch_here")
-
-
-def _law_page(ctx: Ctx, url: str) -> str:
-    """A page of the law as it was kept for this request. Nothing is fetched here."""
-    from workrunner_adapters.result_law import Law
-
-    return Law(ctx.row_home, _no_fetch).text(url) or ""
-
-
 class _Pages:
     """A page's words by the name or id its file goes by: what was read of it, and the file's own text."""
 
     def __init__(self, ctx: Ctx) -> None:
-        self.matter = given.matter(ctx)
+        self.matter, self.pack = given.matter(ctx), given.pack(ctx)
         self.own = {p.name: p.filed.path for p in code.pieces(ctx)}
         self._layers: dict[Path, list[str]] = {}
 
@@ -54,7 +43,7 @@ class _Pages:
         path = self.matter.fetched.get(name) or self.own.get(name)
         if path is not None and path not in self._layers:
             data = path.read_bytes()
-            self._layers[path] = (code.page_texts(data) or []) if data[:5] == b"%PDF-" else []
+            self._layers[path] = (self.pack.page_texts(data) or []) if data[:5] == b"%PDF-" else []
         layer = self._layers[path] if path is not None else []
         return [t for t in (read, layer[page - 1] if 1 <= page <= len(layer) else "") if given.words_on(t)]
 
@@ -63,7 +52,7 @@ def _quote_wrong(ctx: Ctx, pages: _Pages, c: Any) -> str:
     if not isinstance(c, dict) or not isinstance(c.get("quote"), str) or not flat(c["quote"]):
         return "A claim gives the words it rests on (quote), and its file and page, or its url."
     if "url" in c and "file" not in c:
-        text = _law_page(ctx, str(c["url"]))
+        text = pages.pack.reference(ctx.row_home, str(c["url"]))
         if not text:
             return "No page of an official source is kept for this url, so the quote cannot be looked up."
         return "" if on_page([text], 1, c["quote"]) else "These words are not on the page at this url."
@@ -147,53 +136,36 @@ def totals(ctx: Ctx, row: Property) -> list[Found]:
 # -- other people ----------------------------------------------------------------------------------------------
 
 
-def _pages_of(p: code.Piece, saved: Any) -> list[str]:
+def _pages_of(p: code.Piece, read: Sequence[str]) -> list[str]:
     """Each page's words; of a PDF, a page with no text of its own by the reading kept for these very bytes."""
     data = p.data()
     if data[:5] != b"%PDF-":
         return ["\n".join(text for _, text in code.words_of(p))]
-    read, layer = saved.of_bytes(data), code.page_texts(data) or [""]
+    layer = p.pack.page_texts(data) or [""]
     return [t if given.words_on(t) or n >= len(read) else read[n] for n, t in enumerate(layer)]
 
 
-def _whose_pages(ctx: Ctx, p: code.Piece, pages: list[str], saved: Any) -> Iterator[tuple[int, str]]:
-    from workrunner_adapters import exhibit_check as ec
-
-    by_record, wrong = ec.of_record(dict(p.entry), p.name, ctx.reply)
-    if wrong:
-        yield 0, "patient_of_record gives that person's full name and why, and the reply names them in full."
-    people = [*ec.clients(ctx.row_home), *([by_record] if by_record else [])]
-    if not people and any(ec.printed(t, None)["patients"] for t in pages):
+def _whose_pages(ctx: Ctx, p: code.Piece, pages: Sequence[str], read: Sequence[str]) -> Iterator[tuple[int, str]]:
+    others = p.pack.others_pages(ctx.row_home, p.entry, p.name, ctx.reply, pages, read)
+    if others is None:
         raise Fault("client_names_unread")
     for n, text in enumerate(pages, 1):
         if not given.words_on(text):
             yield n, "Nobody has read this page, so whose it is is not known. Read it and keep the reading."
-    # The pages kept as read are what clears a page of the client's own with another date on it.
-    read = saved.of_bytes(p.data()) if p.data()[:5] == b"%PDF-" else []
-    named, born, after = ec._theirs(pages, read, people)
-    for n in sorted(named):
-        yield n, "This page is labelled as another person's. Take it out."
-    for n in sorted(born):
-        yield n, "This page bears a birth date that is not the client's. Take it out, or keep a reading of whose it is."
-    for n in after:
-        yield (
-            n,
-            "This page follows another person's page and names nobody. Take it out, or keep a reading of whose it is.",
-        )
+    yield from others
 
 
 def other_persons_page(ctx: Ctx, row: Property) -> list[Found]:
     """Every file, exhibits first of all, page by page."""
-    from workrunner_adapters.result_cites import Saved
-
-    made = code.pieces(ctx)
-    saved, out = Saved(ctx.row_home, None) if made else None, []
+    made, out = code.pieces(ctx), []
+    kept = given.pack(ctx).readings(ctx.row_home) if made else None
     for p in made:
-        pages = _pages_of(p, saved)
+        read = kept(p.data()) if kept and p.data()[:5] == b"%PDF-" else []
+        pages = _pages_of(p, read)
         if not p.paper.exhibit and not any(map(given.words_on, pages)):
             out.append(code.unread(row, p.name))
             continue
-        for n, why in _whose_pages(ctx, p, pages, saved):
+        for n, why in _whose_pages(ctx, p, pages, read):
             out.append(Found("broken", f"{p.name}#page {n}", file=p.name, place=f"page {n}" if n else "", why=why))
     return code.all_of(out)
 
@@ -217,13 +189,13 @@ def _this_matters(ctx: Ctx) -> str:
     return "\n".join([*said, *(m.text for m in given.typed(ctx)), *given.matter(ctx).pages.values()])
 
 
-def _left_numbers(p: code.Piece, own: set[str], firms: set[str]) -> Iterator[Found]:
+def _left_numbers(p: code.Piece, own: set[str], firms: frozenset[str]) -> Iterator[Found]:
     """A number the paper has from the firm's example that this matter nowhere has. One in two examples is the
     firm's own."""
     shelf = {hashlib.sha256(e.read_bytes()).hexdigest(): e for e in p.paper.examples}
     seen: Counter[str] = Counter()
     for path in shelf.values():
-        seen.update(_numbers("\n".join(x.text for x in given.paras(path.name, path.read_bytes()))))
+        seen.update(_numbers("\n".join(x.text for x in given.read_paras(p.pack, path.name, path.read_bytes()))))
     theirs = {n for n, times in seen.items() if times == 1} - own - firms
     for para in p.paper.paras:
         if left := sorted(_numbers(para.text) & theirs):
@@ -231,49 +203,22 @@ def _left_numbers(p: code.Piece, own: set[str], firms: set[str]) -> Iterator[Fou
             yield Found("broken", f"{p.name}#{para.place}", file=p.name, place=para.place, quote=left[0], why=why)
 
 
-def _marks(ctx: Ctx, p: code.Piece, firm: Any, owned: Any) -> Iterator[Found]:
-    """Another attorney's number, address, phone or initials. A colleague's name alone may be meant (a copy line)."""
-    from workrunner_adapters import attorney_marks as am
-
-    places = am.places(p.data())
-    said = dict(places)
-    for other in firm.others:
-        what, at = am._of(firm, other, places, owned)
-        if set(what) - {"name"}:
-            theirs = ", ".join(w for w in what if w != "name")
-            why = f"This has another attorney's {theirs}. The signer's own go here."
-            if not firm.who:
-                why = f"This has an attorney's {theirs}, and who signs is not settled. Settle it, and give theirs."
-            yield Found("broken", f"{p.name}#{other['name']}", file=p.name, quote=said[at[0]], why=why)
-    for what, at in am._nobodys(firm, places, owned):
-        why = f"This {what} came with the example and is not known to be the signer's."
-        yield Found("broken", f"{p.name}#{what}", file=p.name, quote=said[at[0]], why=why)
-
-
-def _laid(home: Path) -> Iterator[Path]:
-    for path in sorted((home / "library").rglob("*.docx")):
-        yield path
-
-
 def other_details(ctx: Ctx, row: Property) -> list[Found]:
-    from workrunner_adapters import attorney_marks as am
-
     made = code.drafted(ctx)
     if not made:
         return [Found("met")]
-    roster = am._json(ctx.row_home / "library" / am.PEOPLE)
-    if not isinstance(roster, list):
-        raise Fault("attorneys_unread")
-    firm = am.Firm(roster, am.signer(ctx.row_home))
-    owned = am._owned(firm, ((path, am.places(path.read_bytes())) for path in _laid(ctx.row_home)))
+    signers = given.pack(ctx).signers(ctx.row_home)
+    if signers is None:
+        raise Fault("signers_unread")
     own = _numbers(_this_matters(ctx))
-    firms = {re.sub(r"[^0-9a-z]", "", str(m[1]).casefold()) for a in roster for m in [*a["marks"], *a["firm"]]}
     out: list[Found] = []
     for p in made:
         if not code.words_of(p):
             out.append(code.unread(row, p.name))
         elif p.paper.paras:
-            out += [*_marks(ctx, p, firm, owned), *_left_numbers(p, own, firms)]
+            theirs = signers.wrong(p.data())
+            out += [Found("broken", f"{p.name}#{at}", file=p.name, quote=said, why=why) for at, said, why in theirs]
+            out += _left_numbers(p, own, signers.numbers)
     return code.all_of(out)
 
 
@@ -371,7 +316,8 @@ def _walled_words(ctx: Ctx, entry: dict[str, Any]) -> str:
         data = path.read_bytes()
         if path.suffix.lower() == ".eml":
             return _email_words(data)
-        texts = code.page_texts(data) if data[:5] == b"%PDF-" else [p.text for p in given.paras(name, data)]
+        by = given.pack(ctx)
+        texts = by.page_texts(data) if data[:5] == b"%PDF-" else [p.text for p in given.read_paras(by, name, data)]
         return "\n".join(texts or [])
     return ""
 

@@ -63,6 +63,7 @@ class Desk:
         self.home, self.office = home, Office()
         self.row: dict[str, Any] = {
             "matter_id": "m1", "conversation_id": "c1", "claimed_at": "2030-01-02T10:00:00Z", "request_id": "r1",
+            "pack": "law_ca",
         }  # fmt: skip
         self.result: dict[str, Any] = {"form": "new_document", "message": "Boat letter is filed.", "files": []}
         self.built: dict[str, Any] = {"files": []}
@@ -161,6 +162,23 @@ def test_an_answer_names_no_files_and_papers_name_some(desk: Desk) -> None:
     assert desk.ok(code_items.result_form)
     desk.result["form"] = "acts"
     assert desk.wrong(code_items.result_form) == ["acts"]
+
+
+def test_only_a_correction_has_no_reply(desk: Desk) -> None:
+    desk.file("Boat letter.docx", docx("The boat is grey."))
+    desk.row["origin"] = "correction"
+    assert desk.wrong(code_items.result_form) == ["message"]
+    desk.result["message"] = ""
+    assert desk.ok(code_items.result_form) and desk.ok(code_items.reply_names_files)
+    desk.row["origin"] = "request"
+    assert desk.wrong(code_items.result_form) == ["message"]
+
+
+def test_a_question_to_the_firm_goes_alone(desk: Desk) -> None:
+    desk.result |= {"form": "answer", "message": "Which boat is it?", "asks_firm": True}
+    assert desk.ok(code_items.result_form)
+    desk.file("Boat letter.docx", docx("The boat is grey."))
+    assert "asks_firm" in desk.wrong(code_items.result_form)
 
 
 # -- a revision ------------------------------------------------------------------------------------------------

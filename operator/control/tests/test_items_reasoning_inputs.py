@@ -17,7 +17,9 @@ from control import checklist as cl
 from control import checklist_run as cr
 from control.asking import Asking, NotYet, in_form
 from control.items import reasoning_inputs as given
+from control.items import reasoning_search as search
 from control.items.reasoning_search import Index
+from control.pack import load
 from control.ports import Answered, Ask, Ports
 from control.pricing import Price, typical
 from control.reasoners.scripted import Saved, Scripted
@@ -114,7 +116,7 @@ class Desk:
         self.files: list[dict[str, Any]] = []
         self.built: list[dict[str, Any]] = []
         self.result: dict[str, Any] = {"form": "new_document", "message": "The letter is filed."}
-        self.checker: dict[str, Any] = {"checker": CHECKER}
+        self.checker: dict[str, Any] = {"checker": CHECKER, "pack": "law_ca"}
         self.put("inputs/request/request.txt", "Please draft the letter to the caretaker.")
 
     def put(self, at: str, said: str | bytes) -> Path:
@@ -201,11 +203,15 @@ def texts(ask: Ask) -> dict[str, str]:
 
 
 def test_a_paper_is_read_whole_with_a_table_row_said_once_with_its_headings() -> None:
-    got = given.paras("a.docx", word("One line.", "", table=[["Day", "Sum"], ["Monday", "$4.00"], ["Friday", "$9.00"]]))
+    got = given.read_paras(
+        load("law_ca"),
+        "a.docx",
+        word("One line.", "", table=[["Day", "Sum"], ["Monday", "$4.00"], ["Friday", "$9.00"]]),
+    )
     assert got[0].text == "One line."
     assert sum("$9.00" in p.text for p in got) == 1
     assert len({p.label for p in got}) == len(got)
-    assert given.paras("a.docx", b"no Word file") == ()
+    assert given.read_paras(load("law_ca"), "a.docx", b"no Word file") == ()
 
 
 def test_a_walled_file_is_never_read_nor_a_page_of_it_fetched_later(desk: Desk) -> None:
@@ -258,7 +264,7 @@ def test_what_should_be_there_and_is_not_is_a_fault_never_an_empty_list(desk: De
 
 @pytest.mark.parametrize("checker", [None, {}, {**CHECKER, "read_usd": 0}, {**CHECKER, "model_key": ""}])
 def test_no_reader_named_for_the_request_is_a_fault(desk: Desk, checker: Any) -> None:
-    desk.checker = {"checker": checker}
+    desk.checker |= {"checker": checker}
     with pytest.raises(cr.Fault):
         given.reader(desk.ctx())
 
@@ -270,9 +276,35 @@ def test_the_search_finds_the_page_that_gives_another_value() -> None:
     pages = {n: f"Notes of meeting {n} on the weather." for n in range(12)}
     pages[5] = "The ferry ticket cost $41.00."
     pages[8] = "Lunch cost $14.00."
-    found = Index(pages).find("The ferry ticket cost $14.00.", 2)
+    found = Index("law_ca", pages).find("The ferry ticket cost $14.00.", 2)
     assert {5, 8} <= set(found)
 
 
+def test_no_page_is_read_twice_by_another_process_or_past_what_is_held(tmp_path: Path, monkeypatch: Any) -> None:
+    keep, pages = tmp_path / "control" / "search.db", {n: f"Meeting {n} cost ${n}.00." for n in range(40)}
+    read: list[str] = []
+    pack = load("law_ca")
+    real = pack.values
+    monkeypatch.setattr(pack, "values", lambda text: read.append(text) or real(text))
+    monkeypatch.setattr(search, "HELD_BYTES", 4_000)
+    monkeypatch.setattr(search, "_held", search._Held())  # as in a process that has just begun
+    want = Index("law_ca", pages, keep).find("It cost $7.00.", 3)
+    assert 7 in want and 0 < search._held.size <= 4_000 and set(pages.values()) < set(read)
+    monkeypatch.setattr(search, "_held", search._Held())
+    read.clear()
+    assert Index("law_ca", pages, keep).find("It cost $7.00.", 3) == want
+    assert read == ["It cost $7.00."]
+    Index("law_ca", {**pages, 3: "Meeting 3 cost $9.00."}, keep)
+    assert read[1:] == ["Meeting 3 cost $9.00."]
+    for damaged in (b"no such file at all" * 500, b""):
+        keep.write_bytes(damaged)
+        monkeypatch.setattr(search, "_held", search._Held())
+        assert Index("law_ca", pages, keep).find("It cost $7.00.", 3) == want
+    read.clear()
+    monkeypatch.setattr(search, "_held", search._Held())
+    Index("law_ca", pages, keep)
+    assert read == []
+
+
 def test_a_word_on_every_text_leads_nowhere() -> None:
-    assert Index({n: "the harbor office" for n in range(12)}).find("the harbor office", 3) == []
+    assert Index("law_ca", {n: "the harbor office" for n in range(12)}).find("the harbor office", 3) == []

@@ -208,15 +208,17 @@ class Ask:
     model_key: str
 
 
-#: What an ``Answered`` may say of itself. Anything but the first is the control's to retry or hold.
-STATUSES = ("answered", "unreached", "over_limit", "malformed")
+#: What an ``Answered`` may say of itself. Anything but the first is the control's to retry or hold; the last is never
+#: retried: a page it was to be shown cannot be drawn, now or later, nobody was asked, and ``answers`` is one
+#: {"label": <the material's>} for each such page (control/asking.py ``NOT_SHOWN``).
+STATUSES = ("answered", "unreached", "over_limit", "malformed", "not_shown")
 
 
 @dataclass(frozen=True)
 class Answered:
     ask_id: str
     status: str  # one of STATUSES
-    answers: list[dict[str, Any]]  # exactly the form asked for; empty unless status == "answered"
+    answers: list[dict[str, Any]]  # the form asked for, or the labels of "not_shown"; else empty
     spent_usd: float
 
 
