@@ -49,11 +49,17 @@ SWITCH = logic_in_code.WORDING_RULES
 MAX_ATTORNEY_CHARS = 120
 
 
-def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
+def reach_fields(
+    item: dict[str, Any], where: str, stored: bool = False
+) -> tuple[dict[str, Any], list[str]]:
     """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct kinds from
-    :data:`shared.wording_rules_store.KINDS`; ``attorney`` is a non-empty name;
+    :data:`shared.wording_rules_store.KINDS`. ``stored``: the item is one already
+    in the vault (the applier), which a newer release may have written; there a
+    well-formed kind this release does not know (``KIND_SLUG``) is kept, and the
+    rule's kinds exactly as stored, and it applies to no document this release
+    makes (:func:`unknown_kinds`). A new rule (the intake) must name known kinds; ``attorney`` is a non-empty name;
     ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
     or a reader with no kinds is refused: which documents, whose and for whom is
     one reach, and part of it is not a rule a job could select on. ``set_types``
@@ -69,14 +75,20 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
             not isinstance(kinds, list)
             or not kinds
             or len(set(kinds)) != len(kinds)
-            or any(k not in wording_rules_store.KINDS for k in kinds)
+            or not all(_kind_ok(k, stored) for k in kinds)
         ):
             errors.append(
                 f"{where}.doc_kinds: must be a non-empty list of distinct kinds from "
                 f"{list(wording_rules_store.KINDS)}"
             )
         else:
-            out["doc_kinds"] = [k for k in wording_rules_store.KINDS if k in kinds]
+            # A stored rule naming a kind this release does not know keeps its kinds
+            # exactly as stored, so a later release reads back what it wrote.
+            out["doc_kinds"] = (
+                list(kinds)
+                if unknown_kinds(kinds)
+                else [k for k in wording_rules_store.KINDS if k in kinds]
+            )
     attorney = item.get("attorney")
     if attorney is not None:
         if (
@@ -109,6 +121,26 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     if refers_to:
         out["refers_to"] = refers_to
     return out, errors
+
+
+def _kind_ok(kind: Any, stored: bool) -> bool:
+    """A kind this release knows; or, in a stored rule, a well-formed one it does not."""
+    if kind in wording_rules_store.KINDS:
+        return True
+    return stored and isinstance(kind, str) and bool(wording_rules_store.KIND_SLUG.match(kind))
+
+
+def unknown_kinds(kinds: Any) -> list[str]:
+    """The kinds in ``kinds`` this release does not know, in their own order."""
+    given = kinds if isinstance(kinds, (list, tuple)) else ()
+    return [k for k in given if k not in wording_rules_store.KINDS]
+
+
+def for_no_known_kind(adjustment: Any) -> bool:
+    """True iff ``adjustment`` records kinds and this release knows none of them: it
+    is kept as stored and applies to no document this release makes."""
+    kinds = adjustment.get("doc_kinds") if isinstance(adjustment, dict) else None
+    return isinstance(kinds, list) and bool(kinds) and len(unknown_kinds(kinds)) == len(kinds)
 
 
 def _refers_to(item: dict[str, Any], where: str) -> tuple[str, str]:
@@ -452,7 +484,9 @@ __all__ = [
     "fold_text",
     "lane_reads",
     "lane_truth",
+    "for_no_known_kind",
     "reach_fields",
+    "unknown_kinds",
     "reach_required",
     "render",
     "stated_on",
