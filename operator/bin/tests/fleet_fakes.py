@@ -208,7 +208,7 @@ class FakeR2:
         self.deletes: list[str] = []
         self.fail_reads = False
 
-    def get_bytes(self, key: str) -> bytes | None:
+    def get_bytes(self, key: str, strict: bool = False) -> bytes | None:
         if self.fail_reads:
             raise ToolingError("R2 down")
         return self.objects.get(key)
