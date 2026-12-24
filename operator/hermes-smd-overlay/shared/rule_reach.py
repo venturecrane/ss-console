@@ -226,7 +226,7 @@ def narrowed(subject: dict[str, Any], own_text: str, requester_name: str | None)
 
 def reach_sentence(kinds: Any, attorney: Any, reader: Any = None) -> str:
     """The read-back's statement of reach, rendered by code: exactly what is recorded."""
-    kinds = [k for k in wording_rules_store.KINDS if k in (kinds or ())]
+    kinds = wording_rules_store.in_order(kinds)
     if not kinds:
         return ""
     whose = f"in {attorney}'s name" if attorney else "for any attorney"

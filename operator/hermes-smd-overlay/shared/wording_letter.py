@@ -91,7 +91,7 @@ def letter(
 
 def _singular_list(kinds: list[str]) -> str:
     """``mediation brief or memo``: what "the next ..." takes."""
-    words = [wording_rules_store.KIND_WORDS[k][0] for k in wording_rules_store.KINDS if k in kinds]
+    words = [wording_rules_store.kind_words(k)[0] for k in wording_rules_store.in_order(kinds)]
     if len(words) <= 1:
         return "".join(words)
     return ", ".join(words[:-1]) + " or " + words[-1]
