@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from bench import replay
+from bench import saved_mail as sm
 from bench import saved_row as sr
 from bench.case import ANSWERS, CASE_ID, CODE, DELIVERED, HOME, CaseRefused, epoch, load_case
 from bench.slots import SET, Slot, load
@@ -44,6 +45,8 @@ PAIRS = "pairs.json"
 #: A row's code as the seat makes one: a ULID, or a run of hex. Any other folder name may be somebody's word for the
 #: work, and is told by its hash.
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}|(?=.*\d)[0-9a-f][0-9a-f-]{7,39}")
+#: A kind as the Library's folders are named. Any other name is told by its hash too.
+KIND = re.compile(r"[a-z0-9][a-z0-9_-]{0,59}")
 _TYPE = re.compile(r"\.[a-z0-9]{1,5}")
 READERS, CATCHES = ["code", "checker", "supervisor"], ["send_back", "hold"]
 
@@ -57,6 +60,10 @@ def row_code(name: str) -> str:
 
 def case_id(name: str) -> str:
     return row_code(name).lower()
+
+
+def kinds(names: Sequence[str]) -> str:
+    return ",".join(n if KIND.fullmatch(n) else row_code(f"/{n}") for n in names) or "none"
 
 
 def types(files: Sequence[Path]) -> str:
@@ -87,8 +94,8 @@ def list_rows(root: Path, out: Path) -> list[str]:
         state = f"delivered {at[:10]}" if at else "open -"
         case = "yes" if code in there else "no"
         lines.append(
-            f"ROW {code} {sr.route(home)} {state} files={len(files)} types={types(files)} case={case} "
-            f"slot={pairs.get(code, '-')}"
+            f"ROW {code} {sr.route(home)} {state} files={len(files)} types={types(files)} "
+            f"kinds={kinds(sr.shelf_kinds(home))} case={case} slot={pairs.get(code, '-')}"
         )
     return [*lines, f"ROWS {len(lines)}"]
 
@@ -220,7 +227,7 @@ class _Save:
         claimed = str(row.row.get("claimed_at") or "") or self._latest(into, row)
         threads = row.row.get("conversation_ids") or []
         conversation = str(threads[0]) if threads else f"conversation-{self.id}"
-        mail = sr.mail(into, conversation, claimed)
+        mail = sm.mail(into, conversation, claimed)
         times = [epoch(m["received_at"]) for m in (mail["request"], *mail["thread"])]
         as_of = max([*times, epoch(claimed), epoch(row.delivered_at) if row.delivered_at else 0.0])
         lines = {"claimed_at": claimed, "conversation_ids": threads or [conversation]}
@@ -228,7 +235,7 @@ class _Save:
         _json(into / "result.json", row.result)
         _json(into / "build.json", row.build)
         _json(folder / "mail.json", mail)
-        _json(folder / "matter.json", sr.matter(row, into))
+        _json(folder / "matter.json", sm.matter(row, into))
         answers = replay.kept_answers(row.home) if (row.home / "control").is_dir() else {}
         _json(folder / ANSWERS, answers)
         _json(folder / "case.json", {
@@ -237,6 +244,7 @@ class _Save:
             "stub": {"lead_result": None, "verdicts": None, "source": f"row {row_code(row.home.name)}", "files": stub},
             "row": row.home.name, "route": row.route, "delivered_at": row.delivered_at, "saved_at": sr.iso(time.time()),
             "known_bad": self.bad, "settings": settings, "gaps": sorted(set(row.gaps)),
+            "shelf_kinds": row.shelf_kinds,
         })  # fmt: skip
         return sum(map(len, answers.values()))
 
@@ -244,7 +252,7 @@ class _Save:
         """What delivery removed from the row, as a person read it again from where it is kept."""
         if self.mail is not None:
             try:
-                texts = sr.heads(self.mail)
+                texts = sm.heads(self.mail)
             except (KeyError, TypeError, AttributeError):
                 raise sr.NotSavable("mail_unreadable") from None
             for rel, text in zip((sr.REQUEST, sr.THREAD), texts, strict=True):
@@ -259,7 +267,7 @@ class _Save:
     def _latest(into: Path, row: sr.Row) -> str:
         """An old row keeps no time of its claim: the newest message its lead had read stands for it."""
         found = []
-        for m in sr.messages(into):
+        for m in sm.messages(into):
             try:
                 found.append(epoch(m["received_at"]))
             except ValueError:
@@ -272,6 +280,9 @@ class _Save:
         files = [_put(into / f["path"], folder / "key" / f["name"]) for f in finished]
         (folder / "key").mkdir(exist_ok=True)
         (folder / "key" / "reply.txt").write_text(row.reply, encoding="utf-8")
+        for name in (sr.FINISH_FILED, sr.SENT):  # the finish's own two records, as they stand
+            if (row.home / sr.FINISH_HOME / name).is_file():
+                _put(row.home / sr.FINISH_HOME / name, folder / "key" / name)
         recorded = row.filed_shas is not None
         return {"origin": DELIVERED, "filing_recorded": recorded, "reply": "key/reply.txt",
                 "files": [{"path": f"key/{f['name']}", "sha256": f["sha256"]} for f in files]}  # fmt: skip
@@ -283,7 +294,7 @@ class _Save:
         return [
             f"SAVED {self.id} row={row_code(row.home.name)} slot={self.slot.slot} route={row.route} delivered={at} "
             f"files={files} bytes={size} finished={len(kept)} filed={filed} answers={answers} "
-            f"gaps={','.join(sorted(set(row.gaps))) or 'none'}",
+            f"kinds={kinds(row.shelf_kinds)} gaps={','.join(sorted(set(row.gaps))) or 'none'}",
             *(f"SHA {self.id} {s}" for s in kept),
         ]
 

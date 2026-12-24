@@ -48,6 +48,7 @@ from bin.lib import console_d1, msgraph_channel, seam_pull, transient_http
 from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_boot as boot
+from bin.lib import work_health_control as control_wh
 from bin.lib import work_health_keeper as keeper_wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_owed as owed_wh
@@ -336,6 +337,7 @@ def _operator_items(
     owed_jobs = owed_wh.owed_jobs_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed)
+    items += control_wh.control_items(slug, open_owed, now, closed)
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).
     listed_jobs = frozenset(it.job for it in items if it.job)
