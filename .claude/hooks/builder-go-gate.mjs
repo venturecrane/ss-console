@@ -20,11 +20,11 @@
  * "Tier: fix" are the lead's own word. The point is that the word is said.
  *
  * Fail-open on every error it catches. Escape hatch: SS_SKIP_BUILDER_GATE=1.
- * Env: SS_BOARD_DIR (marker dir), SS_SKIP_BUILDER_GATE.
+ * Env: SS_SKIP_BUILDER_GATE; the marker lives under the session board's folder.
  */
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { boardDir } from './lib/situational-memory.mjs'
 
 const CLIENT_CODE_RE = /(^|[\s`'"(/])(operator|src)\//
 const TIER_RE = /^\s*Tier:\s*(fix|capability|read-only)\b/im
@@ -44,7 +44,7 @@ export function verdict({ model, prompt }, approved) {
 }
 
 function markerPath(sessionId) {
-  const dir = join(process.env.SS_BOARD_DIR || join(homedir(), '.claude', 'ss-board'), 'build-go')
+  const dir = join(boardDir(), 'build-go')
   return { dir, file: join(dir, String(sessionId || 'unknown').replace(/[^\w-]/g, '_')) }
 }
 
