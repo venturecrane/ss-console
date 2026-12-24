@@ -35,3 +35,9 @@ Builders follow this page where it differs from a design page.
 - `filed -> closed` with why `corrected` is added for correction records.
 - A corrected file the firm has changed since is never overwritten.
 - Captain's calls, not yet asked: whether a correction ever sends a message; the count that retires the old route.
+
+## Later the same evening
+
+- Supervisor: supervisor-critique.md is accepted whole and replaces items 6 and 11 above where they differ. Findings carry `mark` W or B; code accepts a W only with a quote it can verify; `accept` is derived by code (no verified W remains); the read continues while the W set shrinks, holding when the same W survives two fixes or at four send-backs. Code diffs between reads and sends back any change outside the faulted paragraphs. The Supervisor is given the matter's papers as text, its saved emails, rendered pages and a resolved-style dump of both the finished files and the examples. Its spend and wall limits are priced on the Proof Bench before any number is set.
+- Intake: intake-addendum.md is accepted. Form is `intake/2` with `joins` and `relation`. The Coordinator keeps a conversation id on each email so a joined conversation resolves to its record, carries a `related` fact, and the reply door answers in the thread of the requester's latest email.
+- Proof Bench: row homes carry no document kind, so the save tool classifies each kept row on the workspace by reading its own task text there; nothing leaves the workspace but the kind key and the row code. Oldest kept rows are swept about 01-08, so the first save runs before then.
