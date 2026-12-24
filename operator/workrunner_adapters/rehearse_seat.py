@@ -428,6 +428,26 @@ class ReplaySeat:
         self._filed({**got, "matter_id": matter_id, "kept": kept, "kind": "version"})
         return {"ok": True, **got}
 
+    def rh_matter_folders(self, matter_id: str) -> dict[str, Any]:
+        """The live matter's folders (a read), with those this rehearsal made (``rh_make_folder``) beside them."""
+        got = self.live("matter_folders", {"matter_id": matter_id})
+        made = [f for f in self.state().get("folders_made") or [] if f.get("matter_id") == matter_id]
+        return (
+            {**got, "folders": [*got["folders"], *made]}
+            if got.get("ok") and isinstance(got.get("folders"), list)
+            else got
+        )
+
+    def rh_make_folder(self, matter_id: str, name: str, parent_id: str = "") -> dict[str, Any]:
+        """Recorded, never made on the live matter."""
+        now = self.rh_matter_folders(matter_id)
+        above = [f.get("path") for f in now.get("folders") or [] if str(f.get("id")) == parent_id]
+        fid, st = str(uuid.uuid4()), self.state()
+        made = {"id": fid, "name": name, "parentId": parent_id or None, "path": f"{above[0] if above else ''}/{name}"}
+        st["folders_made"] = [*(st.get("folders_made") or []), {**made, "matter_id": matter_id}]
+        self.save(st)
+        return {"ok": True, "folder_id": fid}
+
     def _filed(self, receipt: dict[str, Any]) -> None:
         st = self.state()
         st["filings"] = [f for f in st["filings"] if f["file_id"] != receipt["file_id"]] + [receipt]

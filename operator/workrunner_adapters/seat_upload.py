@@ -45,6 +45,8 @@ NEVER_READ = "upload_never_read"
 #: The begun file no longer where its begin left it (moved or deleted by the firm): its record dropped and one fresh
 #: begin made (``FRESH`` in the new record); gone again, the finish ends it.
 GONE, FRESH = "begun_file_gone", "fresh_begin"
+#: In a begin's record: when its file's own record first could not be read (``_unread``).
+UNREAD_AT = "unread_at"
 #: Each read or write of the PUT may wait this long; the whole upload has no wall of its own.
 PUT_TIMEOUT_S = 120.0
 _LIMIT_NAME = "_MAX_DOWNLOAD_BYTES"
@@ -257,8 +259,11 @@ class UploadOps:
             _write(mark, {**held, "write": None})
             return {"ok": False, "error": NEVER_READ, "folder_id": held.get("folder_id")}
         meta = self._connector(META_SCRIPT, matter_id, file_id)
+        if not meta.get("ok") and self._listed(matter_id, file_id) is not False:
+            return self._unread(held, mark)  # a read that failed, never "gone": a fresh begin could leave two
         if not meta.get("ok") or meta.get("deleted") or meta.get("folder_id") != held.get("folder_id"):
-            return {"ok": False, "error": GONE}
+            return {"ok": False, "error": GONE}  # read: deleted, moved, or listed nowhere on the matter
+        _write(mark, held := {k: v for k, v in held.items() if k != UNREAD_AT})
         if (again := self._remote_sha(matter_id, file_id)) is not None:  # read again just before sending
             self._end(held.get("write"), None if again == sha else "begun_file_changed")
             _write(mark, {**held, "write": None})
@@ -277,6 +282,24 @@ class UploadOps:
         held = {**held, "write": got.get("write")}
         _write(mark, held)
         return self._send(matter_id, url, path, sha, held, mark, name)
+
+    def _listed(self, matter_id: str, file_id: str) -> bool | None:
+        """Whether the matter's listing holds the file (not deleted); None when the listing cannot be read."""
+        try:
+            rows = self._ssh_seat().list_files(matter_id)
+        except Exception:  # noqa: BLE001 - any failure of the listing is "unread", never "gone"
+            return None
+        return any(str(r.get("id")) == file_id and not r.get("deleted") for r in rows)
+
+    def _unread(self, held: dict[str, Any], mark: Path | None) -> dict[str, Any]:
+        """The begun file's own record could not be read: ``upload_pending`` from the first such read for
+        ``SENDS`` x ``RESEND_AFTER_S``, then ``upload_never_read`` (the finish ends it)."""
+        first = float(held.get(UNREAD_AT) or _now())
+        _write(mark, {**held, UNREAD_AT: first})
+        if _now() - first < SENDS * RESEND_AFTER_S:
+            return {"ok": False, "error": UPLOAD_PENDING, "folder_id": held.get("folder_id")}
+        self._end(held.get("write"), NEVER_READ)
+        return {"ok": False, "error": NEVER_READ, "folder_id": held.get("folder_id")}
 
     def _current(self, matter_id: str, file_id: str) -> str | None:
         """The file's bytes' sha256 by id, read with the read-back's own tries and pause; None if none read."""

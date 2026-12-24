@@ -109,6 +109,7 @@ from workrunner_adapters.seat_pull import PullOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_take import TAKE_VERBS, unanswered
+from workrunner_adapters.matter_folders import FolderOps
 from workrunner_adapters.seat_upload import UploadOps
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
@@ -258,6 +259,7 @@ class RealSeat(
     MatterRecordOps,
     PullOps,
     UploadOps,
+    FolderOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 

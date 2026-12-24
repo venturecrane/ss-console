@@ -193,10 +193,14 @@ def nothing_reached(finish: Path) -> bool:
     holds only a filing record with no entry left in it (``finish_from.file_all`` drops each one the seat refused
     unsent). A newer result from the lead is then staged in its place: one filing refused before sending must
     never pin the old work (2026-12-18, a revision redone for two later emails was held to the staging before
-    them). Anything else there, or a record that cannot be read, is a finish that may have begun."""
+    them). The folder lookup's own records (matter_folders ``CHOSEN``, ``UNREAD_AT``) file nothing. Anything else
+    there, or a record that cannot be read, is a finish that may have begun."""
     from workrunner_adapters.finish_from import FINISH_FILED
+    from workrunner_adapters.matter_folders import CHOSEN, UNREAD_AT
 
     for p in finish.iterdir():
+        if p.name in (CHOSEN, UNREAD_AT):
+            continue
         if p.name != FINISH_FILED:
             return False
         try:

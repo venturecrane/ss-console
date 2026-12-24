@@ -38,7 +38,9 @@ class Seat:
             return {"ok": True, "reply": "sent"}
         if op == "handover_answered":
             return self.answered(args)
-        return {"ok": True}
+        if op == "matter_folders":  # each folder named is made (matter_folders.py)
+            return {"ok": True, "folders": [], "files": []}
+        return {"ok": True, "folder_id": "fo-1"}
 
     def answered(self, args: dict[str, Any]) -> dict[str, Any]:
         """No reply went out in the row's thread after its claim."""
