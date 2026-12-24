@@ -26,9 +26,10 @@ const SOURCES = [
   `${SKILLS}/matter-inbox-router/references/algorithm.md`,
   `${SKILLS}/operator-self-initiation/SKILL.md`,
 ]
-/** The router's own instruction for a skill file that will not load. */
+/** The router's own instruction for a skill file that will not load, in any of the forms the page
+ * gives it: a file it cannot read, a file that does not load, or the older "say so plainly". */
 const COULD_NOT_LOAD =
-  /(cannot|will not|could not) read (the|that|this) skill file|if that file will not read|say so plainly/i
+  /(cannot|will not|could not) read (the|that|this) skill file|(the|that|this) skill file (does not|will not) load|if that file will not read|say so plainly/i
 
 function enabledSkills(): Set<string> {
   const doc = parse(readFileSync(SEAT, 'utf8')) as {
@@ -67,6 +68,15 @@ describe('skills the router and self-initiation read, on the firm seat', () => {
   it('finds read targets at all', () => {
     // A check that cannot fail measured nothing.
     expect(readTargets().length).toBeGreaterThan(5)
+  })
+
+  it('recognises the could-not-load instruction where the pages give it', () => {
+    // Most read targets carry the instruction; a recogniser that stops knowing the
+    // pages' wording finds it in few, and the check below would then fail on a
+    // skill that is merely unenabled although its instruction is present.
+    const targets = readTargets()
+    const known = targets.filter(({ unit }) => COULD_NOT_LOAD.test(unit))
+    expect(known.length).toBeGreaterThan(targets.length / 2)
   })
 
   it('are each enabled, or named beside the could-not-load instruction', () => {
