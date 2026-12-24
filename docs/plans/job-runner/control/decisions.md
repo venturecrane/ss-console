@@ -63,3 +63,11 @@ Builders follow this page where it differs from a design page.
 ## Corrections, as built (deciding half)
 
 Accepted from the builder: a proposal carries `whose` (own, firm, another), default own, and the Lead's brief must say so; SMD's own addresses are passed separately so SMD's words never count as the firm's administrator; a rule from a matter's saved email stays in that matter unless its sender was confirmed from the file; a withdrawal must come from a message sent after the rule was stated; "not verified" counts as an answer. Owed by the User Profile: the active entries with their created times, read apart from `served()`, and `served()` taking a matter. Owed by the Checklist's profile-line read: a way to answer that two lines cannot both be met.
+
+## Hand-off Coordinator, as built (thin thread)
+
+- A stuck request is re-offered only by a new email, a correction, or when its cause was the workspace not taking it. It is never re-offered on a timer after work failed, because each offer is a paid pass.
+- Mail that stays on the older path (outsiders, SMD's own people, answers to the Operator) is closed `released` on the record: accepted.
+- A plain question arriving in a conversation with open work gets its own record and Operator turn (decision 12 stands; the built behaviour is to be changed).
+- Close reasons gain `corrected` and `asked_firm`.
+- Code must parse on Python 3.11.
