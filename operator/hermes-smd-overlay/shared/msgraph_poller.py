@@ -51,7 +51,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from shared import forward_signature, msgraph_client, msgraph_held, release_hold
+from shared import forward_signature, msgraph_automatic, msgraph_client, msgraph_held, release_hold
 from shared.customer_config import CustomerConfig, CustomerConfigError
 
 logger = logging.getLogger("hermes-smd-msgraph-poller")
@@ -708,7 +708,8 @@ class MsGraphPoller:
             state.clear_failure(message_id)
             return False
         with self._forwarding.one(retry=failing):
-            self._forward(dto, message_id)
+            # A machine's answer to this mailbox's own mail is marked for the router to drop.
+            self._forward(msgraph_automatic.mark(self._client, dto), message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
         if isinstance(received_at, str):

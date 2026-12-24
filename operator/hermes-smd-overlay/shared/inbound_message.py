@@ -30,6 +30,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.utils import parseaddr
 
+from shared import automatic_mail
+
 # Closed provider vocabulary — grows by adapter, in lock-step with the seam
 # normalizer registry below and ss-console's ACCEPTED_SEND_PROVIDERS.
 PROVIDER_AGENTMAIL = "agentmail"
@@ -53,6 +55,11 @@ class InboundMessage:
     ``auto_submitted`` the RFC 3834 ``Auto-Submitted`` verdict. Both feed only the
     deterministic digest-reply parser; neither enters :meth:`to_dict` (the
     directive the model reads already carries ``body_text``).
+
+    ``automatic``, ``reply_to``, ``answers_own_mail``, ``has_attachments`` and
+    ``headers_unread`` are read only by the webhook router's one drop
+    (``shared.automatic_mail``): a machine's answer to the seat's own mail. They
+    change nothing else, so mail the rule does not drop flows exactly as before.
     """
 
     provider: str
@@ -68,6 +75,17 @@ class InboundMessage:
     provider_refs: dict
     reply_text: str = field(default="", repr=False)
     auto_submitted: bool = False
+    #: Rule 1 of ``shared.automatic_mail``: a machine sent it.
+    automatic: bool = False
+    #: The ``In-Reply-To`` ids (AgentMail; the router looks them up in the seat's
+    #: sent-reply record). Microsoft 365 resolves them on the seat's poller and
+    #: sets ``answers_own_mail`` instead (``shared.msgraph_automatic``).
+    reply_to: tuple[str, ...] = field(default=(), repr=False)
+    answers_own_mail: bool = False
+    has_attachments: bool = False
+    #: Microsoft 365 only: the headers could not be read, and the email is in a
+    #: conversation this mailbox sent into. Counted on the audit row.
+    headers_unread: bool = False
     #: AgentMail's per-message sender verdicts (``message.authentication_results``:
     #: spf/dkim/dmarc + their domains), exactly as the payload carried them, or
     #: ``None`` when the payload carried no such key. Read only by
@@ -187,6 +205,16 @@ def _first_present(msg: dict, *keys: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _agentmail_reply_to(msg: dict) -> tuple[str, ...]:
+    """The ids this email says it answers: its ``In-Reply-To`` header, and
+    AgentMail's own ``in_reply_to`` field when the header set lacks it."""
+    ids = automatic_mail.reply_to(msg.get("headers"))
+    ids += [
+        i for i in automatic_mail.reply_to({"In-Reply-To": msg.get("in_reply_to")}) if i not in ids
+    ]
+    return tuple(ids)
+
+
 def _agentmail_message_block(payload: dict) -> dict | None:
     """Resolve the AgentMail ``message`` block from the (gate-stamped) payload.
 
@@ -250,6 +278,9 @@ def _normalize_agentmail(payload: dict) -> InboundMessage | None:
         # and a quoted numbered list must never read as the reader's answer.
         reply_text=_str_or_empty(msg.get("extracted_text")),
         auto_submitted=_auto_submitted(msg.get("headers")),
+        automatic=automatic_mail.is_automatic(msg.get("headers")),
+        reply_to=_agentmail_reply_to(msg),
+        has_attachments=bool(msg.get("attachments")),
         authentication_results=_authentication_results(msg),
     )
 
@@ -317,6 +348,10 @@ def _normalize_msgraph(payload: dict) -> InboundMessage | None:
         provider_refs=provider_refs,
         reply_text=_str_or_empty(block.get("reply_text")),
         auto_submitted=block.get("auto_submitted") is True,
+        automatic=block.get("automatic") is True,
+        answers_own_mail=block.get("answers_own_mail") is True,
+        has_attachments=block.get("has_attachments") is True,
+        headers_unread=block.get("headers_unread") is True,
     )
 
 
