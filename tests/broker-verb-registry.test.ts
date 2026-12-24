@@ -261,6 +261,9 @@ const EXPECTED_VERBS = [
   // Letter 416 #10, the weekly records chase: the records orders the Operator
   // placed (committed acts), read-only, no facility or client. Agent uid and root.
   'records_orders_placed',
+  // Gateway only: whether the Operator's reply stamped with one dispatch nonce went (dispatch_read.py),
+  // for a reply whose broker answer was lost.
+  'reply_dispatched',
   // Root only: SMD ends a stated rule with no letter (rules-by-hand stopgap).
   'rule_close_by_smd',
   // Root only: SMD records a firm rule the client asked for in writing, checked

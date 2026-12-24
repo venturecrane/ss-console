@@ -212,12 +212,15 @@ def test_an_unchanged_section_with_unchanged_material_is_not_read_again(tmp_path
 
 def test_a_malformed_answer_is_asked_once_more_then_counts_as_partial(tmp_path: Path, world: Confirm) -> None:
     home = home_of(tmp_path, {BILLS: [BILL_PAGE]})
-    model = Model(lambda unit, r: "not json at all")
+    model = Model(lambda unit, r: "not json at all", catches=True)
     found, notes, skipped = run(home, [file_of(doc(FIRST))], model, {"bills": [bill("$1,840.00", BILLS, 1)]})
     assert found == [] and {"code": "checker_partial", "at": [0, 1]} in notes and skipped == ["verify"]
     assert sum(1 for _m, k, *_r in model.calls if not k.endswith(":plant")) == 2
     answers: list[str] = ["nonsense", json.dumps({"findings": []})]
-    once = Model(lambda unit, r: answers.pop(0) if answers and not unit.key.endswith(":plant") else {"findings": []})
+    once = Model(
+        lambda unit, r: answers.pop(0) if answers and not unit.key.endswith(":plant") else {"findings": []},
+        catches=True,
+    )
     got = run(home_of(tmp_path / "b", {BILLS: [BILL_PAGE]}), [file_of(doc(FIRST))], once,
               {"bills": [bill("$1,840.00", BILLS, 1)]})  # fmt: skip
     assert got[0] == [] and codes(got[1]) == []
@@ -289,7 +292,7 @@ def test_variation_a_revision_with_three_changed_paragraphs_is_one_call(tmp_path
     home = home_of(tmp_path, {"r.pdf": ["Seen May 2, 2025. Paid $310.00. Seen June 9, 2025. Paid $95.00. Ref 7781."]})
     base = doc("Seen on May 2, 2025.", "Paid $310.00.", "Seen on June 9, 2025.", "Reference 7781.", "Closing.")
     now = doc("Seen on May 3, 2025.", "Paid $95.00.", "Seen on June 9, 2025, again.", "Reference 7781.", "Closing.")
-    model = Model()
+    model = Model(catches=True)
     run(home, [file_of(now, base=base)], model)
     (real,) = [c for c in model.calls if not c[1].endswith(":plant")]
     assert set(numbered(real[2]).values()) == {"Seen on May 3, 2025.", "Paid $95.00.", "Seen on June 9, 2025, again."}
@@ -404,17 +407,17 @@ def test_first_calls_take_the_whole_limit_drain_first_and_plants_come_last(tmp_p
     _f, notes, _s = run(home_of(tmp_path, {BILLS: [BILL_PAGE, "Other page."]}), letter, model, good)
     keys = [k for _m, k, _t, _l, _p in model.calls]
     assert not [n for n in notes if n["code"] == "checker_partial"]  # every section's first call is made
-    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant"))]
+    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant", ":again"))]
     later = [n for n, k in enumerate(keys) if k.endswith((":r2", ":r3"))]
     assert len(firsts) == 2 and (not later or min(later) > max(firsts))  # first calls drain before a second round
     assert not [k for k in keys if k.endswith(":plant")]  # what is left is under the hold: no planted copy
     assert check_agent.round2_reserve(0.021, 0.02) == pytest.approx(0.001)  # what the first calls leave
-    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.06)  # room for second rounds too
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.1)  # second rounds fit past the plant held back
     model = Model(rule)
     run(home_of(tmp_path / "b", {BILLS: [BILL_PAGE, "Other page."]}), letter, model, good)
     keys = [k for _m, k, _t, _l, _p in model.calls]
-    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant"))]
-    later = [n for n, k in enumerate(keys) if k.endswith((":r2", ":r3"))]
+    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant", ":again"))]
+    later = [n for n, k in enumerate(keys) if k.endswith((":r2", ":r3")) and ":plant" not in k and ":again" not in k]
     plants = [n for n, k in enumerate(keys) if k.endswith(":plant")]
     assert len(firsts) == 2 and later and min(later) > max(firsts)  # no second round while a first call waits
     assert not plants or min(plants) > max(later)  # plants only after the second rounds

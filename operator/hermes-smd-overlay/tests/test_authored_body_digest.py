@@ -99,7 +99,15 @@ class _FakeGraphBroker:
         self.reply_calls: list[tuple[str, str, str]] = []
 
     def send_reply(
-        self, message_id, comment, *, html="", session_id="", matter_ref=None, anchor=None
+        self,
+        message_id,
+        comment,
+        *,
+        html="",
+        session_id="",
+        matter_ref=None,
+        anchor=None,
+        dispatch_ref="",
     ):
         self.reply_calls.append((message_id, comment, html))
         return ""

@@ -482,7 +482,7 @@ def _checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, lines: lis
     as_lead(home)
     result.write_text(json.dumps({"form": "new_document", "files": [{"path": str(doc)}]}))
 
-    def run(_h, _r, _s, owed="", looks=None):
+    def run(_h, _r, _s, owed="", looks=None, seat=None):
         looks.append(Look("Letter.docx", b"invented", example))
         return result_check.Checked(ok=True, findings=[], notes=notes, lines=lines)
 

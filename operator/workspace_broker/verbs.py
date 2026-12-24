@@ -47,6 +47,7 @@ from typing import Any, Callable
 
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, job_verbs, send_as_acts, transmit_verbs, workspace_verbs
+from . import dispatch_read
 from . import (
     demand_verbs,
     drafting_verbs,
@@ -374,6 +375,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("agentmail_reply", _only(GATEWAY), transmit_verbs.agentmail),
     Verb("msgraph_send", _only(GATEWAY), transmit_verbs.msgraph),
     Verb("msgraph_reply", _only(GATEWAY), transmit_verbs.msgraph),
+    # Whether the reply stamped with one dispatch nonce went (dispatch_read.py): a reply whose answer was lost.
+    Verb("reply_dispatched", _only(GATEWAY), dispatch_read.verb),
     # A file for a reply, in chunks, into the broker's own spool (ADR 0102,
     # attachment_intake.py). The gateway (a turn's files reply) or root (the
     # records lane's report, which spools its cuts before writing the review

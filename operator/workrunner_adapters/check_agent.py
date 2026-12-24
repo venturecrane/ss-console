@@ -20,8 +20,12 @@ unsupported sentences (facts) is spent only when the whole check returns (check_
 rewritten or removed on every way a check returns.
 
 PLANTED ERRORS (facts_plants.py): copies of up to six of the sections read, two swapped dates or amounts each, read
-after the real ones; caught, planted, false flags and sentences to ``worker-runs/check-rate.jsonl`` and the note
-``checker_catch_rate``. Never a finding, never on disk beyond which numbers were caught.
+after the real ones and given as many rounds; caught, planted, false flags and sentences to
+``worker-runs/check-rate.jsonl`` and the note ``checker_catch_rate``. Never a finding, never on disk beyond which
+numbers were caught. Real reads are never cut for a plant: a copy with no room left is unread, said in the note
+(``unread``), never a refusal or a hold. A section whose plant was missed is read once more with another seed; missed again, the check is
+``facts_not_verified`` when no real refusal stands; a refusal is said alone, and the check after the lead's fix holds
+(check_tally ``proven``, decided on cached answers too).
 
 THE CACHE (``<home>/checked.json``): each unit's final findings by sha256 of (question version, brief, model, shared
 prefix, unit text, material). An unchanged section with unchanged material is not read again; a revision reads only
@@ -60,7 +64,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import check_bound, check_call, check_tally, facts_plants, prepare_reads
+from workrunner_adapters import check_bound, check_call, check_tally, prepare_reads
 from workrunner_adapters import check_exits, facts_sections, lead_says, still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
@@ -99,6 +103,8 @@ class Run:
     hits: set[str] = field(default_factory=set)
     #: The units a call of which had no room this run.
     starved: set[str] = field(default_factory=set)
+    #: Whether a section's planted errors were missed on two copies (check_tally ``proven``).
+    missed: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
     #: The ledgers' priced spend already set against a call of this run (``_release``): growth one call claimed is
     #: never taken again by a call that ran beside it.
@@ -195,7 +201,8 @@ class Run:
         """(the unit's final findings, the unit as last read), from the cache where it is there; None when an answer
         was malformed twice or its first call had no room (a later round with no room leaves the earlier answer, not
         cached). Each further round's answer replaces the earlier one for every sentence it covers (asked about or
-        found). A planted copy is read once, and only the numbers it flagged are kept."""
+        found). A planted copy gets the same rounds, and only the numbers it flagged are kept; one whose later round
+        had no room is unread (None, its key starved), never a miss."""
         return self.rest(unit, self.first(unit))
 
     def first(self, unit: Unit) -> Any:
@@ -222,13 +229,16 @@ class Run:
         if first is None:
             return None
         findings, last, asks = first.findings, unit, first.asks
-        for r in range(1, 1 if planted else self.q.rounds):
+        for r in range(1, self.q.rounds):
             more = self.q.fulfil(self.ctx, last, asks) if asks else None
             if not more:
                 break
             note = "\n\nTHIS IS YOUR LAST ROUND: make no asks." if r + 1 == self.q.rounds else ""
             last = Unit(f"{unit.key}:r{r + 1}", unit.text + note, [*last.material, *more], unit.context)
             got2 = self.answer(last)
+            if got2 is None and last.key in self.starved and planted:  # a plant not read whole is unread
+                self.starved.add(unit.key)
+                return None
             if got2 is None and last.key in self.starved:  # no room for another round: round one's answer stands
                 return _dedupe(findings), last
             if got2 is None:
@@ -275,15 +285,7 @@ def _unread(q: Question, units: list[Unit]) -> list[dict[str, Any]]:
     return [q.unread(u) for u in units] if q.unread is not None else []
 
 
-def _plants(run: Run, units: list[Unit]) -> list[Unit]:
-    """Planted copies of the units read, in order, up to facts_plants ``SECTIONS``."""
-    out: list[Unit] = []
-    seed = hashlib.sha256("".join(u.digest() for u in units).encode()).hexdigest()
-    for u in units:
-        if len(out) >= facts_plants.SECTIONS or run.q.plants is None:
-            break
-        out += run.q.plants(run.ctx, u, seed) or []
-    return out
+_plants = check_tally.plants
 
 
 def ask_question(run: Run, units: list[Unit], ceiling: float | None
@@ -291,7 +293,8 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
     """(refusals after confirming, notes, whether every unit was read) of one question. The units are read in the
     document's order while their first calls fit the whole limit; one call goes first so the shared prefix is written
     to the cache once; every first call is made before any second round; the confirming reads come next, and the
-    planted copies spend only what is left after them."""
+    planted copies spend only what is left after them, then a second copy of each section whose plant was missed
+    (check_tally ``again``; missed twice sets ``run.missed``). No room is held back from the real reads for them."""
     take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling)
     real = units[:take]
     fresh = [u for u in real if run.cache.get(key(run.q, run.model, run.prefix, u)) is None][:1]
@@ -319,10 +322,14 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         backed = run.pool.each(check_one, refusals)
         refusals = [(u, r) for (u, _x), (r, _n) in zip(refusals, backed, strict=True) if r is not None]
         notes += [n for _r, n in backed if n is not None]
-    plants = _plants(run, [u for u in real if answered.get(u.key) is not None])  # after the confirms: what is left
+    seeds = [u for u in real if answered.get(u.key) is not None]
+    plants = _plants(run, seeds)  # after the confirms: what is left
     answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
-    if run.q.plants is not None and (rated := check_tally.rate(run, real, plants, answered)):
+    second = check_tally.again(run, seeds, plants, answered)
+    answered |= dict(zip([u.key for u in second], run.pool.each(run.one, second), strict=True))
+    if run.q.plants is not None and (rated := check_tally.rate(run, real, [*plants, *second], answered)):
         notes.append(rated)
+    run.missed = not check_tally.proven(real, second, answered)
     read = sum(1 for u in real if answered.get(u.key) is not None)
     if read < len(units):
         notes += [
@@ -448,7 +455,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     runs, aside, ended = _readable(ctx, runs, per_file, total)
     if ended is not None:
         return ended
-    want = sum(sum(projected(r, [*u, *_plants(r, u)])) for r, u in runs)
+    want = sum(sum(projected(r, [*u, *(p := _plants(r, u)), *(p if r.q.proof else [])])) for r, u in runs)
     findings, notes, whole, once = [], [], True, {}
     ending = hashlib.sha256(json.dumps(ctx.result, sort_keys=True, default=str).encode()).hexdigest()
     held = purse = None
@@ -484,12 +491,19 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     finally:
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
-    verify_wait.clear(home)
+    if any(r.missed for r, _u in runs) and not findings:  # with refusals, the lead fixes those; the next check holds
+        late = verify_wait.over(home, False)
+        findings += [] if late else _not_verified(ctx)
+        notes += [{"code": UNREACHED}] if late else []
+    elif not findings:
+        verify_wait.clear(home)
     ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes + per_file + aside) + facts_sections.unasked(
         ctx
     )  # a sentence no line asks: said, never silent
-    skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
+    skipped = (
+        ["verify"] if any(n["code"] in (PARTIAL, UNREACHED) or n.get("dropped") for n in notes) else []
+    )  # fewer than all
     found, said = [_clean(f) for f in findings], [_clean(n) for n in notes]
     check_bound.commit(home, once)  # last: a check cut short or crashed before here spends no file's round
     return found, said, skipped

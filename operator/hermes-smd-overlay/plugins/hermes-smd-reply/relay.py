@@ -535,6 +535,16 @@ HeldWordingRefused = FixedWordingRefused
 FIXED_WORDING_CODES = frozenset({"FixedWordingRefused", "HeldWordingRefused"})
 
 
+class PromiseUnrecorded(RelaySendError):
+    """The broker refused a reply that says the Operator will follow up, because the follow-up's owed row could
+    not be written (``workspace_broker/promise_owed.py``, 2026-12-23). Nothing was sent: the turn is told to end
+    with no reply, and the email is left for the no-reply hand-over."""
+
+
+#: The broker's error code for that refusal (the exception's class name).
+PROMISE_UNRECORDED_CODE = "PromiseUnrecorded"
+
+
 class RelayOutcomeUnknown(RelaySendError):
     """The reply reached the broker, or may have, and its answer was lost, so it
     may already be in the person's inbox. A caller must treat it as carried for
@@ -558,6 +568,8 @@ def reply_failure(exc: Exception, what: str) -> RelaySendError:
     if isinstance(exc, BrokerError):
         if getattr(exc, "code", "") in FIXED_WORDING_CODES:
             return FixedWordingRefused(str(exc))
+        if getattr(exc, "code", "") == PROMISE_UNRECORDED_CODE:
+            return PromiseUnrecorded(str(exc))
         if send_outcome_unknown(exc):
             return RelayOutcomeUnknown(f"{what}: outcome unknown, it may have been sent: {exc}")
         return RelaySendError(f"broker refused the {what}: {exc}")
@@ -684,6 +696,7 @@ __all__ = [
     "AGENTMAIL_API_BASE",
     "DecidedOnce",
     "GateResult",
+    "PromiseUnrecorded",
     "RateLimiter",
     "RelayOutcomeUnknown",
     "RelaySendError",

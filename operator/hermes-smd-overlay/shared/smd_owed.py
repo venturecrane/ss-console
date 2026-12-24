@@ -98,10 +98,10 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
     if not isinstance(code, str) or not code or not ref:
         return False
     try:
-        from shared.heartbeat import _is_smd_address
+        from shared.smd_addresses import owed_to
 
-        if _is_smd_address(metadata.get("recipient")):
-            return False  # SMD writing in to the seat is not a firm person waiting
+        if not owed_to(metadata.get("recipient")):
+            return False  # SMD writing in to the seat is not a firm person waiting (the broker reads the same rule)
         answer = (send or _request)(
             {
                 "action": VERB,
