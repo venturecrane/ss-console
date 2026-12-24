@@ -119,11 +119,11 @@ Doubt work that passed its checks. The request is met, and only that. One fact r
 in every document: a fact the person gave is written into each place that asks for it, not left only in a note
 beside it, and a doubtful reading is marked in every place it is used. Open the weakest facts at the source; a fresh
 reader checks every fact, with errors planted in a copy to prove it catches them.
-Have a helper that wrote none of it go through `rules.txt` one rule at a time, and `voice.txt` one point at a time,
-against the finished documents:
-met (where), broken (the document's own words and place), or does not apply (why). It answers for every rule, and
-checks numbers and index references against the paper being answered. Fix each break the rule itself settles, and
-have what changed checked again. One that only the attorney can settle goes in the attorney notes and the reply.
+Have a helper that wrote none of it go through `rules.txt` and each preference named one rule at a time,
+`voice.txt` one point at a time and `signer-said.txt` one message at a time, against the finished documents:
+met (where), broken (its words and place), or does not apply (why). It answers for each, and
+checks numbers and index references against the paper answered. Fix each break the rule settles, and
+have it checked again. One that only the attorney can settle goes in the attorney notes and the reply.
 Leave the honorific open when the record gives none.
 Never call a document signed unless it is: one waiting for a signature is ready to sign.
 
@@ -182,9 +182,9 @@ LAST line of your final message, exactly one of:
     OUTCOME: ALREADY ANSWERED <row> <message id>
     OUTCOME: NOTHING ASKED <row>
 
-When the signer's revision request states how they want every document of this kind written (not a fix to this one),
-add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library kind>", "about": "wording"}]`,
-at most three; `"about"` is `"layout"` when the sentence is about how the page is laid out, not its words.
+When the signer, in any message of theirs in this thread, states how they want every document of a kind written,
+this one follows it too; add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library
+kind>", "about": "wording"}]`, at most five (`"layout"` for page layout).
 Never quote a forwarded or pasted message, or anyone but the signer.
 
 ## Before you end, a note

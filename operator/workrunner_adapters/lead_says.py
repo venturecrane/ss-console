@@ -22,6 +22,7 @@ from typing import Any
 
 from workrunner_adapters.lead_says_rows import AGAIN as _AGAIN
 from workrunner_adapters.lead_says_rows import NEVER_DRAFTED, ROW_BY_VERB, ROW_SAYS, TRANSPORT
+from workrunner_adapters import signer_said as _signer
 from workrunner_adapters.seat_errors import transport_codes
 
 #: The production words for a finding's code with none: never a crash for want of words.
@@ -179,8 +180,8 @@ SAYS: dict[str, str] = {
     "letterhead or a cc.",
     # -- the signer's preferences --------------------------------------------------------------------------------
     "preference_dropped": "This preference was not kept ({what}). Where the quote, kind or count is the reason, "
-    "correct the entry (their sentence word for word, a kind `library` laid out, three at most) and check again; "
-    "otherwise drop it. This document still follows it, and the reply says nothing of it. The revision is not "
+    "correct the entry (their sentence word for word, a library kind, five at most) and check again; "
+    "otherwise drop it. This document still follows it, and the reply says nothing of it. The request is not "
     "refused.",
     # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
@@ -192,6 +193,7 @@ SAYS: dict[str, str] = {
     "mailbox_unread": "The request's thread could not be read now, so nothing was closed and nobody was written to: "
     + _AGAIN
     + ".",
+    **_signer.SAYS,  # the signer's own emails: its words beside the code that gives them
     **ROW_SAYS,
 }
 
@@ -282,6 +284,7 @@ BY_VERB: dict[tuple[str, str], str] = {
     ("matter", "not_the_workspaces"): "The row changed, or is no longer the workspace's, while its case was being "
     f"set, so nothing was set: run row_tools `matter` again once. If it is refused again, change nothing to get past "
     f"it: {_AGAIN}.",
+    **_signer.BY_VERB,
     ("quiet", "refused"): "The seat refused to close it as ALREADY ANSWERED and gave no reason, so nothing was closed "
     "and nobody was written to. Read the thread again with row_tools `thread`: end ALREADY ANSWERED again only with "
     "the id of our own reply in this thread sent after the request; else do the work and end READY TO FILE.",

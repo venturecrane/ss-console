@@ -8,7 +8,7 @@ lead's result.
 CHECK FIRST (result_check.py): before anything is held, code's checks run on the result and write
 ``<home>/check.json``. A result that fails holds nothing, leaves no ``staged/``, prints
 ``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path. One whose
-every finding is ``facts_not_verified`` (the independent read could not be had) ends ``verify_unavailable`` instead:
+every finding is ``facts_not_verified`` or ``signer_emails_being_read`` (code still reading) ends ``verify_unavailable``:
 nothing held, the lead not sent back, the monitor tries again next tick.
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
@@ -47,8 +47,9 @@ CHECK_FAILED = "check_failed"
 #: not sent back, since nothing in the document is wrong; bin/ops-monitor tries again on its next tick.
 VERIFY_UNREAD = "facts_not_verified"
 VERIFY_UNAVAILABLE = "verify_unavailable"
-#: The refusals that say only that a read could not be had: the facts, or the reply (reply_question ``NOT_READ``).
-UNREAD = (VERIFY_UNREAD, "reply_not_read")
+#: The refusals that say only that a read could not be had: the facts, or the reply (reply_question ``NOT_READ``), or
+#: that the signer's saved emails are still read (signer_said ``READING``, a run that ends within its wall).
+UNREAD = (VERIFY_UNREAD, "reply_not_read", "signer_emails_being_read")
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:

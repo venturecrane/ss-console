@@ -110,4 +110,19 @@ def write(home: Path, result: dict[str, Any], firm: dict[str, Any] | None, rules
     return lines + [f"BUILT, NOT IN THIS RESULT: {p}" for p in absent]
 
 
-__all__ = ["LETTERS_FOR", "OTHER_PAPERS", "OUT", "letters", "places", "rules_said", "write"]
+def for_check(seat: Any, home: Path, row: dict[str, Any], said: dict[str, Any]) -> list[str]:
+    """``exhibits.txt`` laid out for the lead by ``row_tools check``, never part of the check's own answer: the firm's
+    exhibit scope and rules read from the seat first. A read that fails is said, and the check's own answer stands."""
+    from workrunner_adapters import exhibit_tool, row_library
+    from workrunner_adapters.row_tools import CASE_FILES
+    from workrunner_adapters.seat_errors import error_code
+
+    try:
+        exhibit_tool.scope(seat, home)
+        firm = xc.load(home / CASE_FILES / exhibit_tool.FIRM)
+        return write(home, said, firm, row_library.exhibit_rules(seat, home, row))
+    except Exception as exc:  # noqa: BLE001 - a read that fails is said; the check's own answer stands
+        return [f"EXHIBITS NAMED could not be laid out ({error_code(exc)}): run check again"]
+
+
+__all__ = ["LETTERS_FOR", "for_check", "OTHER_PAPERS", "OUT", "letters", "places", "rules_said", "write"]
