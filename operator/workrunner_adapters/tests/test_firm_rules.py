@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import chron_layout, demand_sitting, firm_rules, handover_job
+from workrunner_adapters import chron_layout, demand_sitting, firm_rules, handover_job, working_notes
 from workrunner_adapters.seat_calls import RealSeat
 
 WORDING = {
@@ -407,7 +407,7 @@ def test_an_attorney_that_could_not_be_read_leaves_the_firms_own_rules_and_says_
     ("asked", "kind", "rule"), [("discovery_responses", "discovery_response", "w1"), ("legal_memo", "memo", "w2")]
 )
 def test_a_row_or_lead_that_names_the_packs_kind_gets_the_rules_recorded_under_the_class(
-    asked: str, kind: str, rule: str, tmp_path: Path
+    asked: str, kind: str, rule: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FALSIFIER (rev-4): rules are recorded by class (``discovery_response``) and a row carries the pack's kind
     (``discovery_responses``); read as written, a stated rule reached no row and rules.txt said none were recorded."""
@@ -418,6 +418,7 @@ def test_a_row_or_lead_that_names_the_packs_kind_gets_the_rules_recorded_under_t
     seat = RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
     files = {"wording.json": json.dumps(WORDING).encode(), "layout.json": json.dumps(LAYOUT).encode()}
     seat._read_file = lambda path: files.get(Path(path).name)  # type: ignore[method-assign]
+    monkeypatch.setattr(working_notes, "ask", lambda _root, *_a: {})  # SMD's notes: test_working_notes.py
     for every in (False, True):
         dest = tmp_path / f"rules-{every}.txt"
         assert seat("rules", {"kind": asked, "dest": str(dest), "every": every})["ok"]

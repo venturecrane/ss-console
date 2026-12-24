@@ -17,6 +17,11 @@ Rules:
 - Sort each finding: WRONG (a reader at the client would be misled, or would
   have to fix it) or COULD BE BETTER (a matter of taste or polish).
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
+- smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
+  the client's. It is never proof for a finding. If the work followed a note
+  against the request, rules.txt or the Library paper, that is WRONG. If a note
+  disagrees with any of those, say so in one line beginning NOTE DISAGREES,
+  above the VERDICT line.
 - One round. When the work comes back, check only that each WRONG was fixed.
   Do not look for new things.
 - If nothing is wrong, say so in one line.

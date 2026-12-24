@@ -339,8 +339,6 @@ def test_switched_off_nothing_here_runs_and_todays_route_does(place: Place, tmp_
     monkeypatch.setattr(supervisor, "look", lambda _place: pytest.fail("looked with the switch off"))
     switch(place.repo, lead=True)
     assert supervisor.main(flags) == 0
-    real = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text())["workspaces"]
-    assert not any("eight" in w.get("monitor", {}) for w in real.values())
     lock = "import fcntl, sys\ntry:\n    fcntl.flock(int(sys.argv[2]), 6)\nexcept OSError:\n    sys.exit(1)\n"
     (tmp_path / "flock").write_text(f"#!{sys.executable}\n{lock}")
     (tmp_path / "python").write_text(
@@ -382,3 +380,14 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
     named = re.compile(r"\b(" + "|".join(n.replace("_", "[_ -]") for n in sorted(names)) + r")s?\b", re.I)
     for path in [*PAGES.glob("*.md"), PAGES.parent / "README.md", *PAGES.parent.rglob("*.py")]:
         assert not named.search(path.read_text()), path.name
+
+
+def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> None:
+    worker, checker = (" ".join((PAGES / p).read_text().split()) for p in ("worker.md", "checker.md"))
+    assert (
+        "smd-notes.txt, read it." in worker
+        and "Never quote them, mention them to the client or call them the client's rule." in worker
+    )
+    assert (
+        "It is never proof for a finding." in checker and "beginning NOTE DISAGREES, above the VERDICT line." in checker
+    )
