@@ -323,6 +323,10 @@ def test_the_first_run_seeds_a_retrying_documents_told_offer_only_within_the_win
         (("tender", "policy limits", "2026-10-05"), ("offer", "the remaining coverage", "2026-10-05"), False),
         (("acceptance", None, "2026-10-05"), ("acceptance", None, "2026-10-05"), False),
         (("tender", "$100,000", "2026-10-05"), ("tender", "policy limits", "2026-10-05"), False),
+        # An undated tab row: the same offer only as another undated one, never by the run's day.
+        (("offer", 15000, None), ("offer", 15000, None, 0, "2026-10-05"), True),
+        (("offer", 15000, None), ("offer", 15000, None), True),
+        (("offer", 15000, None), ("offer", 15000, "2026-10-05", 0, "2026-10-05"), False),
     ],
 )
 def test_one_offer_is_one_key_only_when_proven(a, b, same):

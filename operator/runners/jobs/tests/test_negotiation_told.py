@@ -6,14 +6,16 @@ only (``negotiation_ws_kit``)."""
 
 from __future__ import annotations
 
+import fcntl
 import sqlite3
 import threading
 import time
 
+import pytest
 from negotiation_ws_kit import M1, Seat, carrier_email, read, three
 
 from jobs import arrivals
-from jobs.negotiation import enter_apply, state as state_mod, told as told_mod
+from jobs.negotiation import enter_apply, state as state_mod, told as told_mod, view as view_mod
 from jobs.negotiation import enter_by_workspace as ebw
 from jobs.proof import gate as gate_mod
 from jobs.workspace_write import DONE
@@ -166,10 +168,84 @@ def test_an_unreadable_record_is_never_written_over_the_matter_waits_and_smd_is_
     j1 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
     assert _emails(seat, [j1]) == [] and p.read_bytes() == b'{"seeded": true, "offers": ['
     assert "f1" not in arrivals.cursor("negotiation", M1, data=seat.state)
-    assert "review_held" in [a["code"] for a in seat.client.alerts]
+
+    def pages() -> int:
+        return [a["code"] for a in seat.client.alerts].count("review_held")
+
+    assert pages() == 1
+    j2 = _run(seat, capsys, {})  # the same bytes: SMD is not paged again
+    assert pages() == 1 and _emails(seat, [j2]) == []
+    p.write_bytes(b'{"seeded": true, "offers": [{')  # the record changed, still unreadable: paged again
+    j3 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert pages() == 2 and _emails(seat, [j3]) == []
     p.unlink()  # mended by SMD
+    j4 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert len(_emails(seat, [j1, j2, j3, j4])) == 1
+
+
+def test_a_record_of_the_wrong_shape_waits_its_matter_and_every_other_matter_goes_on(tmp_path, monkeypatch, capsys):
+    """Another matter's record parses but is not a record (an amount that is not a number), and it keeps a
+    pending notice, so the confirm visits it: that matter waits and pages SMD; this matter's offer still goes."""
+    seat = _seat(tmp_path, monkeypatch)
+    other = "22222222-2222-4222-8222-222222222222"
+    bad = state_mod.record_path(seat.state, other)
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    body = '{"matter_id": "%s", "seeded": true, "read": {}, "offers": [{"pending": true, "cents": "lots"}]}' % other
+    bad.write_text(body)
+    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    j1 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert len(_emails(seat, [j1])) == 1 and bad.read_text() == body
+    assert "review_held" in [a["code"] for a in seat.client.alerts]
+
+
+# ---- a confirm that does not let go ------------------------------------------------------------------------------
+
+
+def test_a_matter_another_confirm_still_holds_is_left_whole_for_the_next_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(told_mod, "LOCK_WAIT_SECONDS", 0.2)
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    p = state_mod.record_path(seat.state, M1)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p.with_name(f".{p.name}.lock"), "a+") as fh:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # a hung confirm
+        j1 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    assert _emails(seat, [j1]) == [] and seat.sb.writes == [] and not p.exists()
+    assert "f1" not in arrivals.cursor("negotiation", M1, data=seat.state)
     j2 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
-    assert len(_emails(seat, [j1, j2])) == 1
+    assert len(_emails(seat, [j1, j2])) == 1 and len(seat.sb.writes) == 1
+
+
+# ---- an undated row on the firm's tab -------------------------------------------------------------------------
+
+
+def _undated_row(tmp_path, monkeypatch, day: str) -> Seat:
+    """The firm keeps the tab; one of its rows holds an offer of 15,000 with no date. ``day``: the run's day."""
+    monkeypatch.setattr(view_mod, "today", lambda: day)
+    monkeypatch.setattr(told_mod, "today", lambda: day)
+    rows = [{"row": 0, "demand_amount": "90000", "demand_date": "2026-09-01"}, {"row": 1, "offer_amount": "15000"}]
+    seat = _seat(tmp_path, monkeypatch, rows=rows)
+    seat.sb.tabs[M1][0]["details"] = "Staff summary"
+    return seat
+
+
+@pytest.mark.parametrize("day", ["2026-10-06", "2026-11-20"])
+def test_an_undated_tab_row_does_not_silence_a_dated_offer_whatever_the_run_day(tmp_path, monkeypatch, capsys, day):
+    seat = _undated_row(tmp_path, monkeypatch, day)
+    seat.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    j1 = _run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert len(_emails(seat, [j1])) == 1
+
+
+@pytest.mark.parametrize("day", ["2026-10-06", "2026-11-20"])
+def test_an_undated_tab_row_is_the_same_offer_as_an_undated_letter_whatever_the_run_day(
+    tmp_path, monkeypatch, capsys, day
+):
+    seat = _undated_row(tmp_path, monkeypatch, day)
+    seat.sb.add_file("f1", "Offer", _undated(OFFER), "2026-10-05T17:00:00Z")
+    jobs = [_run(seat, capsys, {"f1": three(read(0, OFFER, "offer", 15000))}) for _ in range(3)]
+    assert _emails(seat, jobs) == []
 
 
 # ---- the keep ------------------------------------------------------------------------------------------------------

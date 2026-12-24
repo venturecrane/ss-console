@@ -354,7 +354,7 @@ def matter_plan(
     except told_mod.Unreadable as exc:
         return _waits(ctx, m, str(exc))
     multi = len(tabs) > 1
-    pm = _Matter(ctx, m, multi, on_tab=told_mod.tab_offers(tabs, ctx.today), rec=rec)
+    pm = _Matter(ctx, m, multi, on_tab=told_mod.tab_offers(tabs), rec=rec)
     if pm.seeding:
         pm.seed += pm.on_tab + _told_before(ctx.notified.get(m.id) or {}, None if multi else 0, ctx.today)
     pm.counts["matters_seeded"] += int(m.seed)
@@ -386,17 +386,15 @@ RECORD_UNREADABLE = "the record of what the firm was told on this matter could n
 
 def _waits(ctx: Context, m: scan_mod.Matter, why: str) -> dict[str, Any]:
     """A matter whose record cannot be read (``told.Unreadable``): its state left as it stands (the cursor at its
-    prior stamps, so every new file is planned again), no notice, no record write, and a hold that pages SMD."""
+    prior stamps, so every new file is planned again), no notice and no record write. The confirm keeps the hold
+    that pages SMD, once per version of the record's bytes (``enter_apply._record_hold``)."""
     matter = {"id": m.id, "number": str(m.row.get("number") or ""), "title": str(m.row.get("title") or "")}
     base = m.prior if m.prior is not None else {}
-    held = {"matter_id": m.id, "matter_number": matter["number"], "file_id": "", "file": "", "by": "",
-            "kind": "record", "amount": None, "date": None, "reason": f"{RECORD_UNREADABLE} ({why})",
-            "channel": "triage", "held_by": "code", "retry": False}  # fmt: skip
     return {
-        "matter": matter, "groups": [], "notices": [], "held": [held], "attempts": {},
+        "matter": matter, "groups": [], "notices": [], "held": [], "attempts": {}, "record_unreadable": why,
         "cursor": [{"id": fid, "modified": stamp} for fid, stamp in sorted(base.items())],
         "quiet": sorted(m.quiet) or None, "retrying": ctx.notified.get(m.id) or None, "not_read": [],
-        "announce": None, "write_attempts": {}, "counts": {"offers_held_final": 1, "matters_waiting": 1},
+        "announce": None, "write_attempts": {}, "counts": {"matters_waiting": 1},
         "outcomes": [],
     }  # fmt: skip
 

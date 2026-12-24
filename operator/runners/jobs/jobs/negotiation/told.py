@@ -30,8 +30,10 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import re
+import time
 from collections.abc import Iterator
 from datetime import date, timedelta, timezone
 from datetime import datetime as _dt
@@ -124,14 +126,18 @@ def same_offer(a: dict[str, Any], b: dict[str, Any]) -> bool:
         return False
     if a.get("cents") is None and (not a.get("basis") or a.get("basis") != b.get("basis")):
         return False
+    if not (a.get("date") or a.get("at")) or not (b.get("date") or b.get("at")):
+        # An undated tab row proves nothing about a dated offer: it is the same offer only as another offer
+        # no paper dates, whatever day the run is.
+        return not a.get("date") and not b.get("date")
     da, db = _when(a), _when(b)
     return da is not None and db is not None and abs((da - db).days) <= SAME_OFFER_DAYS
 
 
-def tab_offers(tabs: list[dict[str, Any]], on: str) -> list[dict[str, Any]]:
+def tab_offers(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Every offer the matter's Negotiation Details hold, each under its own tab's plaintiff (a row with the
     joint note under ``"all"``): each row's other-side figure (an acceptance or a 998 when its note says so) and
-    its demand. ``on``: the date an undated row is taken as."""
+    its demand. A row with no date is kept undated: it matches only an offer no paper dates."""
     out = []
     for t in tabs or []:
         rows = t.get("rows") or []
@@ -144,10 +150,10 @@ def tab_offers(tabs: list[dict[str, Any]], on: str) -> list[dict[str, Any]]:
             who = JOINT if raw.startswith("Joint, all plaintiffs.") else pidx
             if r.get("offer_amount") or r.get("offer_date"):
                 kind = "acceptance" if "acceptance" in note else "998" if "998" in note else "offer"
-                out.append(offer_key("theirs", kind, r.get("offer_amount"), r.get("offer_date"), who, on))
+                out.append(offer_key("theirs", kind, r.get("offer_amount"), r.get("offer_date"), who))
             if r.get("demand_amount"):
                 kind = "998" if "998" in note else "demand"
-                out.append(offer_key("ours", kind, r.get("demand_amount"), r.get("demand_date"), who, on))
+                out.append(offer_key("ours", kind, r.get("demand_amount"), r.get("demand_date"), who))
     return out
 
 
@@ -168,10 +174,42 @@ def announced(state: Path, matter_id: str) -> dict[str, Any]:
         got = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Unreadable(f"{p.name}: {type(exc).__name__}") from exc
-    if not isinstance(got, dict) or not isinstance(got.get("offers"), list) or not isinstance(got.get("read"), dict):
+    if not _shaped(got):
         raise Unreadable(f"{p.name}: not a record")
-    offers = [o for o in got["offers"] if isinstance(o, dict)]
+    offers = list(got["offers"])
     return {"seeded": got.get("seeded") is True, "offers": offers, "read": sorted(got["read"]), "_read": got["read"]}
+
+
+def _shaped(got: Any) -> bool:
+    """A record as ``_write`` writes it, every field the right type: anything else is read as unreadable."""
+    if not isinstance(got, dict) or not isinstance(got.get("offers"), list) or not isinstance(got.get("read"), dict):
+        return False
+    if not isinstance(got.get("seeded", False), bool) or not all(isinstance(v, str) for v in got["read"].values()):
+        return False
+    text = (type(None), str)
+    for o in got["offers"]:
+        if (
+            not isinstance(o, dict)
+            or not isinstance(o.get("cents"), (type(None), int))
+            or isinstance(o.get("cents"), bool)
+        ):
+            return False
+        if not all(isinstance(o.get(f), text) for f in ("side", "cls", "basis", "date", "at", "on", "job")):
+            return False
+        if not isinstance(o.get("plaintiff"), (type(None), int, str)) or not isinstance(
+            o.get("notice"), (type(None), dict)
+        ):
+            return False
+    return True
+
+
+def digest(state: Path, matter_id: str) -> str:
+    """The sha256 of the matter's record file as it stands ("" when there is none): an unreadable record pages
+    SMD once per version of its bytes."""
+    try:
+        return hashlib.sha256(path(state, matter_id).read_bytes()).hexdigest()
+    except OSError:
+        return ""
 
 
 def readable(state: Path, matter_id: str) -> bool:
@@ -182,17 +220,38 @@ def readable(state: Path, matter_id: str) -> bool:
     return True
 
 
+#: How long a confirm waits for a matter's lock before it leaves that matter for the next run (seconds).
+LOCK_WAIT_SECONDS = 120.0
+
+
 @contextlib.contextmanager
-def locked(state: Path, matter_ids: list[str]) -> Iterator[None]:
-    """Each matter's record held by this confirm alone, from its check to its mark (taken in id order)."""
+def locked(state: Path, matter_ids: list[str], wait: float | None = None) -> Iterator[set[str]]:
+    """Each matter's record held by this confirm alone, from its check to its mark (taken in id order). Yields
+    the matters it holds: one another confirm still holds after ``wait`` seconds is left out, and this confirm
+    writes, records and sends nothing on it; the next run tries it again."""
+    limit = LOCK_WAIT_SECONDS if wait is None else wait
+    got: set[str] = set()
     with contextlib.ExitStack() as stack:
         for mid in sorted(set(matter_ids)):
             p = path(state, mid)
             p.parent.mkdir(parents=True, exist_ok=True)
             fh = stack.enter_context(open(p.with_name(f".{p.name}.lock"), "a+", encoding="utf-8"))
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            stack.callback(fcntl.flock, fh.fileno(), fcntl.LOCK_UN)
-        yield
+            if _take(fh.fileno(), limit):
+                stack.callback(fcntl.flock, fh.fileno(), fcntl.LOCK_UN)
+                got.add(mid)
+        yield got
+
+
+def _take(fd: int, limit: float) -> bool:
+    end = time.monotonic() + limit
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
 
 
 def _write(state: Path, matter_id: str, rec: dict[str, Any], on: str) -> None:
@@ -236,7 +295,7 @@ def record(
         if notice is None and any(same_offer(key, k) for k in keep):
             continue
         old = next((k for k in mine if same_offer(key, k)), None)
-        kept = {**key, "at": key.get("at") or on, "on": (old or {}).get("on") or on, "job": job}
+        kept = {**key, "at": key.get("at"), "on": (old or {}).get("on") or on, "job": job}
         if notice is not None and (old is None or old.get("pending")):
             kept.update(pending=True, notice=notice)
         keep.append(kept)
@@ -293,6 +352,8 @@ __all__ = [
     "basis_of",
     "cents_of",
     "cls_of",
+    "LOCK_WAIT_SECONDS",
+    "digest",
     "locked",
     "mark_told",
     "offer_key",
