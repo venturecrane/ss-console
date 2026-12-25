@@ -245,21 +245,25 @@ class RealSeat:
 
     def _large(self, writer: WorkspaceSeat, name: str, held: Answer, data: bytes, sha256: str) -> Answer:
         """A large file: begun on the seat, its bytes put from here straight to the store, and ended on the seat. It is one
-        send like any other: once it is begun, whatever breaks says it may have gone, and nothing is put twice. The
-        address put to is a credential: it is held here and nowhere else, not in an error either."""
+        send like any other: once begun, whatever breaks says it may have gone. Only a put that stored nothing, refused or
+        never connected, is made again, to the same address of the same file: one that timed out may have landed. The
+        address is a credential: it is held here and nowhere else, not in an error either."""
         begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
         if not begun.get("ok"):
             return begun
-        broke = None
-        try:
-            if not begun["url"].startswith("https://"):
-                raise httpx.InvalidURL("")
-            said = httpx.put(
-                begun["url"], content=data, headers={"Content-Type": ""}, timeout=PUT_S
-            )  # signed with none
-            broke = f"put_http_{said.status_code}" if said.status_code >= 300 else None
-        except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
-            broke = f"put_{type(exc).__name__}"
+        for n in range(TRIES):
+            time.sleep(PAUSE_S if n else 0)
+            try:
+                if not begun["url"].startswith("https://"):
+                    raise httpx.InvalidURL("")
+                said = httpx.put(begun["url"], content=data, headers={"Content-Type": ""}, timeout=PUT_S)  # signed so
+                broke = f"put_http_{said.status_code}" if said.status_code >= 300 else None
+            except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
+                broke = f"put_{type(exc).__name__}"
+                if not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
+                    break
+            if not broke:
+                break
         with suppress(*CAUGHT):  # the seat's own note of the send: one it did not take changes nothing about the file
             writer.connector(PROGRAMS["end_upload"], json.dumps(begun["write"]), json.dumps(broke))
         if broke:

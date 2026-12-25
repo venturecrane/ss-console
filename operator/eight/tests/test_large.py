@@ -12,7 +12,7 @@ import httpx
 import pytest
 from jobs.workspace_seat import WorkspaceSeat
 
-from eight import save
+from eight import save, supervisor
 from eight.plumbing import seat as real
 from eight.tests.plumbing import test_seat
 from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat, Killed, sha
@@ -33,7 +33,8 @@ class Store:
     def __init__(self, seat: FakeSeat, connector: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         self.seat, self.steps, self.breaks = seat, list[str](), dict[str, BaseException]()
         self.ended: list[Any] = []
-        self.status, self.address, self._to = 200, ADDRESS, ""
+        self.address, self._to = ADDRESS, ""
+        self.refusals = list[int | BaseException]()  # what the next puts meet in place of being stored
         self.real = real.RealSeat("hermes-example", test_seat.REPO, log=lambda _line: None)
         connector.begin_add_file, connector.begin_add_file_version = self._new, self._version
         connector.end_upload = self._end
@@ -76,11 +77,14 @@ class Store:
     def _put(self, url: str, *, content: bytes, headers: dict[str, str], timeout: float) -> Any:
         self._step("put-")
         assert url == self.address and timeout and headers == {"Content-Type": ""}
-        if self.status == 200:
-            f = self.seat.matters[MATTER]["files"][self._to]
-            f |= {"data": content, "version": f["version"] + 1}
+        if self.refusals:
+            if isinstance(no := self.refusals.pop(0), BaseException):
+                raise no
+            return httpx.Response(no)
+        f = self.seat.matters[MATTER]["files"][self._to]
+        f |= {"data": content, "version": f["version"] + 1}
         self._step("put+")
-        return httpx.Response(self.status)
+        return httpx.Response(200)
 
     def _end(self, write: dict[str, str], *, error: str | None) -> dict[str, Any]:
         self._step("end-")
@@ -148,13 +152,75 @@ def test_a_put_that_failed_says_so_without_the_address(at: Home, store: Store, t
     (tmp_path / "large").write_bytes(LARGE)
     args = {"matter_id": MATTER, "folder_id": FOLDER, "folder_name": "", "name": "L.pdf",
             "path": str(tmp_path / "large")}  # fmt: skip
-    store.status = 403
+    store.refusals = [403] * 3
     assert store.call("send_file", **args) == {"ok": False, "error": "seat_unreachable:put_http_403"}
     store.address = ADDRESS.replace("https", "http")
     assert store.call("send_file", **args) == {"ok": False, "error": "seat_unreachable:put_invalidurl"}
-    store.address, store.breaks["put-"] = ADDRESS, httpx.ConnectError(ADDRESS)
+    store.address, store.refusals = ADDRESS, [httpx.ConnectError(ADDRESS) for _ in range(3)]
     assert store.call("send_file", **args) == {"ok": False, "error": "seat_unreachable:put_connecterror"}
     assert [e for _i, e in store.ended] == ["put_http_403", "put_InvalidURL", "put_ConnectError"]
+    assert store.steps.count("put") == 6  # and none to an address that is not a safe one
+
+
+def hands_back_a_large_one(own: Stand, client: Any, monkeypatch: pytest.MonkeyPatch) -> Store:
+    own.door = store = Store(own.seat, client, monkeypatch)
+
+    def makes() -> None:
+        own.work()
+        (own.rec.work / "Large.pdf").write_bytes(LARGE)
+        own.back("new_document", "It is there.", {"path": str(own.rec.work / "Large.pdf"), "folder_name": "Work"})
+
+    own.does["worker"] = makes
+    return store
+
+
+REFUSED = [[503], [httpx.ConnectError(ADDRESS), httpx.ConnectError(ADDRESS)], [httpx.ConnectTimeout(ADDRESS), 403]]
+
+
+@pytest.mark.parametrize("refusals", REFUSED, ids=["refused", "no_connection", "one_of_each"])
+def test_a_put_that_stored_nothing_is_made_again_into_the_same_file(
+    own: Stand, client: Any, monkeypatch: pytest.MonkeyPatch, refusals: list[Any]
+) -> None:
+    store = hands_back_a_large_one(own, client, monkeypatch)
+    store.refusals = [*refusals]
+    assert own.go() == "filed" and own.replies() == ["It is there."]
+    assert store.steps == ["begin", *["put"] * (len(refusals) + 1), "end"]
+    (f,) = own.seat.files()
+    assert f["sha256"] == sha(LARGE) and store.ended == [(f["id"], None)]
+
+
+def test_one_refused_three_times_is_smds_and_was_begun_once(
+    own: Stand, client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = hands_back_a_large_one(own, client, monkeypatch)
+    store.refusals = [500] * 3
+    monkeypatch.setattr(supervisor, "start", lambda _place, _row: None)
+    monkeypatch.setattr(supervisor, "orders", lambda _place, _lines: {})  # its agent says nothing: the rule alone
+    for _ in range(2):  # stopped, started again once by the Supervisor, and stopped again
+        assert own.go() == f"stopped:{save.NOT_SHOWN}" and supervisor.look(own.place)
+    assert own.rec.state["ended"] == "person:supervisor" and own.told() and not own.replies()
+    assert store.steps == ["begin", "put", "put", "put", "end"] and len(store.ended) == 1
+
+
+@pytest.mark.parametrize("lost", [httpx.ReadTimeout, httpx.WriteTimeout, httpx.ReadError])
+@pytest.mark.parametrize("before", [0, 1])
+def test_a_put_that_may_have_landed_is_never_made_again(
+    at: Home, store: Store, lost: type[httpx.TransportError], before: int
+) -> None:
+    at.new("Large.pdf", LARGE)
+    store.refusals = [*[503] * before, lost(ADDRESS)]
+    assert [code(at.go), code(at.go)] == [save.NOT_SHOWN] * 2
+    assert store.steps == ["begin", *["put"] * (before + 1), "end"]
+
+
+def test_a_large_version_refused_once_is_one_new_version_of_that_file(at: Home, store: Store) -> None:
+    at.seat = store.seat
+    fid = at.version(data=LARGE, name="B.pdf")
+    at.seat, store.refusals = store, [502]  # type: ignore[assignment]
+    (saved,) = at.go()
+    assert saved["file_id"] == fid and store.steps == ["begin", "put", "put", "end"]
+    (f,) = store.seat.files()
+    assert (f["id"], f["version"], f["sha256"]) == (fid, 2, sha(LARGE))
 
 
 def test_a_large_version_is_sent_once_and_only_over_what_the_work_was_made_from(at: Home, store: Store) -> None:
