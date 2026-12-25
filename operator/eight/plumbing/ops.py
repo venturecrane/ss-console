@@ -3,7 +3,7 @@
 
 The one thing added is a look at the answer's shape. An ``ok`` with a key missing, or of another type, is no answer:
 it comes back as ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off". So a caller of
-a read never works from a guess, and the caller of the one write looks whether it was set.
+a read never works from a guess, and the caller of a write looks whether it happened.
 """
 
 from __future__ import annotations
@@ -21,9 +21,19 @@ SHAPES: dict[str, dict[str, type]] = {
     "answer_thread": {"requester": str, "messages": list},
     "answer_file": {"name": str, "sha256": str, "bytes": int},
     "handover_matter": {"matter_id": str},
+    "handover_answered": {"answered": bool},
+    "handover_stage": {"staged": bool},
+    "handover_deliver": {"delivered": bool, "already": bool, "reply": str},
+    "handover_end": {"ended": bool},
+    "handover_prefer": {"accepted": bool},
     "cases": {"more": bool, "matters": list},
     "matter_listing": {"files": list},
     "pull_files": {"sha256": dict, "created": dict, "failed": dict},
+    "matter_folders": {"folders": list, "files": list},
+    "read_sha": {"version": str, "folder_id": str, "name": str, "sha256": str},
+    "make_folder": {"folder_id": str},
+    "send_file": {"folder_id": str},
+    "send_version": {},
     "page_readings": {"pages": dict},
     "library": {"files": list, "kinds": list, "attorneys": list},
     "firm_files": {"files": dict},
@@ -39,7 +49,8 @@ def _ask(seat: Seat, op: str, **args: Any) -> Answer:
     if not got["ok"]:
         said = isinstance(got.get("error"), str) and got["error"]
         return got if said else {**got, "error": "no_payload", "malformed": ["error"]}
-    wrong = [k for k, kind in SHAPES[op].items() if type(got.get(k)) is not kind]
+    shape = {"claimed_at": str} if args.get("reclaim") else SHAPES[op]
+    wrong = [k for k, kind in shape.items() if type(got.get(k)) is not kind]
     return {"ok": False, "error": "no_payload", "malformed": wrong} if wrong else got
 
 
@@ -63,6 +74,26 @@ def handover_matter(seat: Seat, *, owed_id: str, number: str, id: str) -> Answer
     return _ask(seat, "handover_matter", owed_id=owed_id, number=number, id=id)
 
 
+def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Answer:
+    return _ask(seat, "handover_answered", owed_id=owed_id, **({"reclaim": True} if reclaim else {}))
+
+
+def handover_stage(seat: Seat, *, owed_id: str) -> Answer:
+    return _ask(seat, "handover_stage", owed_id=owed_id)
+
+
+def handover_deliver(seat: Seat, *, record: Answer) -> Answer:
+    return _ask(seat, "handover_deliver", record=record)
+
+
+def handover_end(seat: Seat, *, owed_id: str, code: str) -> Answer:
+    return _ask(seat, "handover_end", owed_id=owed_id, code=code)
+
+
+def handover_prefer(seat: Seat, *, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording") -> Answer:
+    return _ask(seat, "handover_prefer", owed_id=owed_id, quote=quote, kind=kind, signer=signer, about=about)
+
+
 def cases(seat: Seat, *, words: str) -> Answer:
     return _ask(seat, "cases", words=words)
 
@@ -75,6 +106,26 @@ def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, 
     return _ask(
         seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **({"partial": True} if partial else {})
     )
+
+
+def matter_folders(seat: Seat, *, matter_id: str) -> Answer:
+    return _ask(seat, "matter_folders", matter_id=matter_id)
+
+
+def read_sha(seat: Seat, *, matter_id: str, file_id: str) -> Answer:
+    return _ask(seat, "read_sha", matter_id=matter_id, file_id=file_id)
+
+
+def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -> Answer:
+    return _ask(seat, "make_folder", matter_id=matter_id, name=name, parent_id=parent_id)
+
+
+def send_file(seat: Seat, **args: str) -> Answer:
+    return _ask(seat, "send_file", **args)
+
+
+def send_version(seat: Seat, **args: str) -> Answer:
+    return _ask(seat, "send_version", **args)
 
 
 def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:

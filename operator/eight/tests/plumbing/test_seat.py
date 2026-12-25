@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from jobs.workspace_seat import ACTOR
 
 from eight.plumbing import CUT_OFF, NOTHING_SENT, OPS, UNREACHABLE
 from eight.plumbing import reads, scripts
@@ -26,6 +28,11 @@ from eight.tests.plumbing.fake_seat import ROW
 REPO = Path(__file__).resolve().parents[4]
 APP, M, F = "hermes-example", "matter-1", "file-1"
 Run = Callable[..., subprocess.CompletedProcess[bytes]]
+
+
+def named(env: dict[str, str]) -> list[str]:
+    """The settings of a call that name the workspace as who writes."""
+    return [k for k, v in env.items() if v == ACTOR]
 
 
 def done(out: Any = b"", code: int = 0, err: bytes = b"") -> subprocess.CompletedProcess[bytes]:
@@ -50,6 +57,8 @@ class Wire:
         say = self.says.pop(0) if len(self.says) > 1 else self.says[0]
         if isinstance(say, BaseException):
             raise say
+        if kw.get("text"):
+            return subprocess.CompletedProcess(say.args, say.returncode, say.stdout.decode(), say.stderr.decode())
         return say
 
     def lines(self) -> list[str]:
@@ -89,6 +98,9 @@ BROKER: dict[str, dict[str, Any]] = {
     "handover_mail": {"owed_id": ROW},
     "handover_matter": {"owed_id": ROW, "number": "INV-0001", "id": M},
     "answer_thread": {"request_ref": "<a@example.test>", "since": "2026-01-05T10:00:00Z"},
+    "handover_answered": {"owed_id": ROW},
+    "handover_stage": {"owed_id": ROW},
+    "handover_end": {"owed_id": ROW, "code": "needs_firm_input"},
 }
 
 
@@ -102,12 +114,55 @@ def test_the_brokers_calls_are_todays_to_the_letter(op: str, wire: Wire, seat: r
     assert all("smd-workspace-call:workspace:" in argv[-1] for argv, _i, _e in wire.calls)
 
 
+def test_the_claim_is_moved_and_a_record_given_as_today(wire: Wire, seat: real.RealSeat) -> None:
+    """But for the name a record has in the seat's /tmp, which only this side reads."""
+    record = {"owed_id": ROW, "form": "answer", "message": "Four."}
+    said = {"owed_id": ROW, "quote": "Say it so.", "kind": "a_kind", "signer": "Avery Quill"}
+    old = today().RealSeat(APP, REPO, log=lambda _line: None)
+    for op, args in (("handover_answered", {"owed_id": ROW, "reclaim": True}), ("handover_deliver", {"record": record}),
+                     ("handover_prefer", {**said, "about": "wording"})):  # fmt: skip
+        both = []
+        for ask in (old, lambda op, args: seat.call(op, **args)):
+            wire.calls = []
+            assert ask(op, args) == {"ok": True}
+            both.append(
+                [(re.sub(r"workrunner-handover-[\w-]+|timeout.*? sh ", "it", a[-1]), i) for a, i, _e in wire.calls]
+            )
+        if op == "handover_prefer":  # today's gives it less time
+            both = [[i for _a, i in one] for one in both]
+        assert both[0] == both[1], op
+
+
+@pytest.mark.parametrize("op", ["make_folder", "send_file", "send_version"])
+def test_a_write_to_the_clients_system_names_its_writer_and_its_file_goes_first(
+    op: str, wire: Wire, seat: real.RealSeat, tmp_path: Path
+) -> None:
+    (tmp_path / "w").write_bytes(b"the work")
+    args = {n: "x" for n in OPS[op].args.replace("?", "").split()} | (
+        {} if op == "make_folder" else {"path": str(tmp_path / "w")}
+    )
+    seat.call(op, **args)
+    (asked,) = [(a, e) for a, _i, e in wire.calls if a[0] != "fly"]
+    assert len(named(asked[1])) == 1 and asked[0][2] == real.CONNECTOR and "the work" not in str(asked[0])
+    if op == "make_folder":
+        assert len(wire.calls) == 1
+        return
+    put, _asked, gone = wire.calls
+    assert put[1] == b"the work" and "chown hermes /tmp/smd-workrunner-" in put[0][-1] and " rm -f " in gone[0][-1]
+    wire.calls = []
+    wire.says = [done(code=1, err=real.CRASHED)]  # it broke there: it may have gone, so nothing says it did not
+    assert seat.call(op, **args)["error"].startswith("seat_error") and len(wire.calls) == 3
+    wire.calls = []
+    if op == "send_file":
+        assert seat.call(op, **args | {"folder_id": ""})["error"] == "no_folder" and not wire.calls
+
+
 def test_the_connectors_call_is_todays_to_the_letter(wire: Wire, seat: real.RealSeat) -> None:
     old, asked = today().RealSeat(APP, REPO, log=lambda _line: None), {"words": "Vale  v. Ash"}
     old("cases", asked)
     seat.call("cases", **asked)
     theirs, ours = wire.calls
-    assert ours[:2] == theirs[:2] and "SMD_ACTOR" not in ours[2]  # it only reads, so it names no writer
+    assert ours[:2] == theirs[:2] and not named(ours[2])  # it only reads, so it names no writer
     assert ours[2]["SMD_SEAT_CALL"].startswith("smd-workspace-call:workspace:") and ours[2]["SMD_SEAT_TIMEOUT"]
 
 
@@ -189,6 +244,7 @@ def test_a_broker_not_up_is_the_seat_out_of_reach(wire: Wire, seat: real.RealSea
         ("handover_row", {"owed_id": "../x"}, "bad_id"),
         ("handover_matter", {**SET, "owed_id": ""}, "bad_id"),
         ("answer_thread", {"request_ref": "r", "since": ""}, "bad_ref"),
+        ("handover_deliver", {"record": {"form": "answer"}}, "bad_id"),
         ("cases", {"words": "  "}, "bad_words"),
         ("cases", {"words": "x" * 121}, "bad_words"),
         ("page_readings", {"sha256": "x", "pages": [1]}, "bad_query"),
@@ -276,13 +332,16 @@ SAME = {
     "page_readings": "seat_order.PAGES_SCRIPT",
     "library": "seat_scripts.LIBRARY_SCRIPT",
     "working_notes": "working_notes.SEAT",
+    "file_meta": "seat_scripts.META_SCRIPT",
+    "make_folder": "matter_folders.MAKE_SCRIPT",
+    "send_file": "seat_scripts.FILE_SCRIPT",
 }
 
 
 @pytest.mark.parametrize("name", SAME)
 def test_a_program_is_todays_to_the_byte(name: str) -> None:
     module, constant = SAME[name].split(".")
-    assert set(scripts.PROGRAMS) == set(SAME)
+    assert set(scripts.PROGRAMS) == {*SAME, "send_version"}
     assert scripts.PROGRAMS[name] == getattr(today(module), constant)
 
 
@@ -294,3 +353,22 @@ def test_what_the_connectors_programs_say(client: Client, seat: real.RealSeat, m
     assert seat.call("responsible_attorney", matter_id="none") == {"ok": True, "name": ""}
     (row,) = told("files_meta", M, F)["files"]
     assert (row["id"], row["file"]["name"], row["file"]["isDeleted"]) == (F, "A", False)
+
+
+def test_a_version_the_connector_refused_unsent_is_said_and_any_other_failure_is_no_answer(
+    client: Client, tmp_path: Path
+) -> None:
+    fails: list[Exception] = [RuntimeError("the file moved; nothing sent"), RuntimeError("the upload broke"), OSError()]
+    said = []
+    for exc in [None, *fails]:
+
+        def add(*args: Any, _exc: Exception | None = exc, **expected: Any) -> None:
+            assert args == (M, F, b"work") and set(expected.values()) == {"v1", "d", "A.docx"}
+            if _exc:
+                raise _exc
+
+        client.add_file_version = add  # type: ignore[attr-defined]
+        (tmp_path / "work").write_bytes(b"work")
+        said.append(told("send_version", M, F, "v1", "d", "A.docx", str(tmp_path / "work")))
+        assert not (tmp_path / "work").exists()
+    assert said == [{"ok": True}, {"ok": False, "error": "version_refused"}, None, None]

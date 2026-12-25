@@ -17,7 +17,7 @@ from eight.tests.plumbing import fake_seat
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {
-    **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND},
+    **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND, "accept": COMMAND},
     **{"share_of_limit": SHARE, "work_waits": YES_NO},
     **{"limit_usd": USD, "limit_for": WHICH, "limit_not_for": WHICH},
 }
@@ -181,7 +181,8 @@ def test_a_half_written_entry_is_found(key: str) -> None:
         ("status", ["{pyhton}"]),
         ("name", "Two words"),
         ("limit_fro", {"envelope.lane": [min(LANES)]}),
-        ("accept", ["{python}", "-c", "1"]),  # nothing here judges the work: the finish does
+        ("accept", "one line"),
+        ("accept", ["{python}", "-m", "workrunner_adapters.no_such_bar", "{home_root}/{row}"]),
     ],
 )
 def test_a_wrong_entry_is_found(key: str, value: Any) -> None:

@@ -1,5 +1,4 @@
 """The contract of the plumbing: every call the eight components make to a client's seat, and the shapes they share.
-All of them read, but ``handover_matter``. Saving and replying are today's code (workrunner_adapters), not here.
 
 Call shapes only, no logic. The code behind them is in this folder's other modules (README.md names each); the
 recording fake every test uses is ``eight/tests/plumbing/fake_seat.py``.
@@ -9,6 +8,7 @@ THE ONE DOOR. Everything goes through ``Seat.call(op, **args)``. It answers a di
 
 READ    may be asked again (3 tries; a restarting seat is waited out about 5 minutes).
 ONCE    asked once, never again by itself. For a write, a lost answer is NOT "nothing happened": look first.
+        ``save.py`` and ``reply.py`` alone ask for the ones that save, reply or end a request.
 
 THE REQUEST (op, arguments [optional], what a good answer holds)
   handover_row [READ]       owed_id -> row, supports. The first read is the claim, made once.
@@ -23,6 +23,15 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   answer_file [READ]        graph_message_id attachment_id dest -> name sha256 bytes. The file is written whole to dest
   handover_matter [ONCE]    owed_id number id -> set matter_id. The seat checks number against id; the same pair again
       is harmless. Refuses: staged, matter_mismatch, matter_not_found, no_matter_read, operator_matter
+  handover_answered [ONCE]  owed_id [reclaim] -> answered: a reply went out in the thread since the claim. With
+      reclaim, claimed_at instead: the claim is moved to now
+  handover_stage [ONCE]     owed_id -> staged. The matter is fixed from here and the deadline is longer; harmless again
+  handover_deliver [ONCE]   record -> delivered already reply. THE ONE REPLY, once a row on the seat's side: the same
+      record again is safe. record: owed_id form files (file_id name bytes sha256 [revises]) answer message, and what
+      ``ready_made.accept`` gave. reply: sent, already_sent; failed, unknown (ask again); refused, not_owed (never).
+      A file that is not on the matter at its sha256 ENDS the row
+  handover_end [ONCE]       owed_id code -> ended. The row goes to SMD
+  handover_prefer [ONCE]    owed_id quote kind signer [about] -> accepted. After the reply only
 
 THE CLIENT'S SYSTEM, READ
   cases [READ]              words (1-120 characters) -> more, matters (number id title caption status)
@@ -30,7 +39,16 @@ THE CLIENT'S SYSTEM, READ
       name is WITHOUT the extension; a few rows carry it in both (jobs.filing.full_name). folder: whole path. A file
       just saved can be missing for minutes.
   pull_files [READ]         matter_id files{id: name} dest [partial] -> sha256{id}, created{id}, failed{id: why}
+  matter_folders [READ]     matter_id -> folders (id name parentId path), files (folderId created)
+  read_sha [READ]           matter_id file_id -> version folder_id name sha256, the hash last, of the bytes as served
+      now: a new version can show the old ones for minutes. Refuses: not_readable (gone, or empty)
   page_readings [READ]      sha256 pages (400 at most) -> pages{"n": text or null}. Refuses: no_reader
+
+THE CLIENT'S SYSTEM, WRITTEN. Asked twice, each is there twice: a receipt goes before every one (save.py).
+  make_folder [ONCE]        matter_id name [parent_id] -> folder_id
+  send_file [ONCE]          matter_id folder_id folder_name name path -> folder_id. The new file's id is NOT answered
+  send_version [ONCE]       matter_id file_id version folder_id name path -> (ok). Refuses version_refused, nothing
+      sent, when the file is no longer at that version, folder and name
 
 THE FIRM'S LIBRARY AND RULES, READ RAW. NEW SHAPES: today's ops of this part also choose and lay out; that is
 library.py's work, alone in asking for these.
@@ -75,9 +93,19 @@ OPS: dict[str, Op] = {
     "answer_thread": Op("request_ref since", READ),
     "answer_file": Op("graph_message_id attachment_id dest", READ),
     "handover_matter": Op("owed_id number id", ONCE),
+    "handover_answered": Op("owed_id reclaim?", ONCE),
+    "handover_stage": Op("owed_id", ONCE),
+    "handover_deliver": Op("record", ONCE),
+    "handover_end": Op("owed_id code", ONCE),
+    "handover_prefer": Op("owed_id quote kind signer about?", ONCE),
     "cases": Op("words", READ),
     "matter_listing": Op("matter_id", READ),
     "pull_files": Op("matter_id files dest partial?", READ),
+    "matter_folders": Op("matter_id", READ),
+    "read_sha": Op("matter_id file_id", READ),
+    "make_folder": Op("matter_id name parent_id?", ONCE),
+    "send_file": Op("matter_id folder_id folder_name name path", ONCE),
+    "send_version": Op("matter_id file_id version folder_id name path", ONCE),
     "page_readings": Op("sha256 pages", READ),
     "library": Op("kind dest", READ),
     "firm_files": Op("names", READ),

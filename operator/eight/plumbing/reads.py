@@ -1,4 +1,4 @@
-"""The reads that are more than one command: files in pieces, a matter's listing, files by their ids.
+"""The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
 
 Each is ``name(seat, **args)``, named as its call in ``__init__.py``, and ``RealSeat.call`` finds it by that name. "It is
 not there" and "it could not be looked at" are always two answers here: the second is an error, never a nothing.
@@ -17,8 +17,10 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import httpx
 from jobs import seat_layout
 from jobs.matter import pull
+from jobs.proof.readback import remote_sha
 from jobs.seat import normalize_file
 
 if TYPE_CHECKING:
@@ -147,6 +149,36 @@ def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
     keep = ("id", "name", "ext", "size", "folderId", "modified", "created")
     return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),
                                    "folder": paths.get(str(r.get("folderId")), "")} for r in rows]}  # fmt: skip
+
+
+def matter_folders(seat: RealSeat, matter_id: str) -> Answer:
+    ssh = seat.ssh()
+    folders = [{k: f.get(k) for k in ("id", "name", "parentId", "path")} for f in ssh.folder_tree(matter_id)]
+    rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
+    return {"ok": True, "folders": folders, "files": [{k: f.get(k) for k in ("folderId", "created")} for f in rows]}
+
+
+def read_sha(seat: RealSeat, matter_id: str, file_id: str) -> Answer:
+    """Its bytes as they are now. ``not_readable``: gone, or it holds none. A look that failed is never that: a file
+    that is gone breaks the program as a failed read does, so what it broke on is asked for."""
+    meta, sha = seat.connector("file_meta", matter_id, file_id), None
+    if meta.get("error") == "no_payload":
+        why = seat.connector("files_meta", matter_id, file_id)
+        if why["ok"] and why["files"][0].get("status") in GONE:
+            return {"ok": False, "error": "not_readable"}
+    if not meta["ok"]:
+        return meta
+    with tempfile.TemporaryDirectory(prefix="readback-") as work:
+        try:
+            sha = None if meta["deleted"] else remote_sha(seat.ssh(), matter_id, file_id, Path(work))
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in (403, 404):
+                raise ConnectionError from None
+        except httpx.HTTPError:
+            raise ConnectionError from None  # its words hold the address, which is a credential
+    if sha is None:
+        return {"ok": False, "error": "not_readable"}
+    return {"ok": True, "sha256": sha, **{k: meta[k] for k in ("version", "folder_id", "name")}}
 
 
 def pull_files(seat: RealSeat, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:

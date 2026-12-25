@@ -1,8 +1,9 @@
 """A fake seat: an invented firm in memory, behind the plumbing's one door (``Seat.call``), that records every call.
 
 It keeps the guarantees the real seat keeps: one reply and one close a row; a delivery only of files that are there at
-their sha256; no matter set once staged. Beside the contract's calls it takes the ones in ``TODAYS``: today's finish
-asks them through its own door, and test_standalone.py runs that finish over this same seat.
+their sha256; no matter set once staged; a version only on the file as it was read. And, on purpose, NOT the one it does
+not: a file or a folder asked for twice is there twice. ``late_versions``, ``late_files`` and ``late_folders`` are the
+client's system being slow to show what it took: how many looks still miss it.
 
 Break it with :meth:`FakeSeat.fail`; run a function through a kill at every call with :func:`killed_everywhere`.
 """
@@ -20,16 +21,8 @@ from typing import Any
 
 from workspace_broker.handover import COULD_NOT
 
-from eight.plumbing import ONCE, OPS, Op
+from eight.plumbing import OPS
 
-#: What today's finish asks of the seat, and no module of the plumbing may.
-TODAYS = {
-    "handover_answered": Op("owed_id reclaim?", ONCE),
-    "handover_stage": Op("owed_id", ONCE),
-    "handover_deliver": Op("record", ONCE),
-    "handover_end": Op("owed_id code", ONCE),
-}
-CALLS = OPS | TODAYS
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
 
@@ -121,6 +114,9 @@ class FakeSeat:
         self.reply_outcomes: list[str] = []
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
+        self.preferences: list[dict[str, Any]] = []
+        self.late_versions = self.late_files = self.late_folders = 0
+        self._unlisted: dict[str, int] = {}  # a new file's or folder's id -> the listings it is still missing from
         self.quiet_refusal = ""  # the code a quiet ending is refused with
         self._made = 0
         self._call: Call | None = None
@@ -154,7 +150,7 @@ class FakeSeat:
     def add_file(self, name: str, data: bytes | None, matter_id: str = MATTER, folder: str = FOLDER) -> str:
         """A file on the matter; its id. ``data`` None: begun, and no bytes there yet."""
         fid = self._id("file")
-        kept = {"id": fid, "name": name, "folder": folder, "data": data, "version": 1}
+        kept = {"id": fid, "name": name, "folder": folder, "data": data, "version": 1, "old": None, "late": 0}
         self.matters[matter_id]["files"][fid] = kept
         return fid
 
@@ -197,9 +193,9 @@ class FakeSeat:
 
     @staticmethod
     def _known(op: str, args: dict[str, Any]) -> None:
-        if op not in CALLS:
+        if op not in OPS:
             raise NotInTheContract(f"no seat call is named {op!r}")
-        takes = CALLS[op].args.split()
+        takes = OPS[op].args.split()
         extra = set(args) - {a.rstrip("?") for a in takes}
         missing = {a for a in takes if not a.endswith("?")} - set(args)
         if extra or missing:
@@ -216,7 +212,7 @@ class FakeSeat:
         return no(fault.error)
 
     def _halfway(self) -> bool:
-        """Whether this call stops between its two halves (a row closed, not replied to)."""
+        """Whether this call stops between its two halves (a row closed, not replied to; a file named, with no bytes)."""
         return self._fault is not None and self._fault.when == HALF
 
     def fail(self, when: str = BEFORE, error: str | None = None, op: str = "", at: int = -1, times: int = 1) -> Fault:
@@ -239,15 +235,17 @@ class FakeSeat:
         that took effect, each with what it did."""
         out = []
         for c in self.calls:
-            if CALLS[c.op].read or (c.op == "handover_answered" and not c.args.get("reclaim")):
+            if OPS[c.op].read or (c.op == "handover_answered" and not c.args.get("reclaim")):
                 continue
             if c.landed or not landed:
                 out.append({"op": c.op, "landed": c.landed, **c.args, **(c.effect if landed else {})})
         return out
 
     def repeated(self) -> list[str]:
-        """The rows replied to twice, whatever the caller was answered."""
+        """What took effect twice and must not: a file, a folder or a version at the same bytes, a row replied to. Told
+        by what happened, whatever the caller was answered."""
         did = [str(r["owed_id"]) for r in self.replies]
+        did += [str(c.effect["once"]) for c in self.calls if "once" in c.effect]
         return sorted({d for d in did if did.count(d) > 1})
 
     # -- the request ---------------------------------------------------------------------------------------------
@@ -345,18 +343,45 @@ class FakeSeat:
         f = self.matters[matter_id]["folders"][folder]
         return (self._path(matter_id, f["parent"]) if f["parent"] else "") + "/" + f["name"]
 
+    def _seen(self, what: str) -> bool:
+        """Whether this listing shows it: one just made can be missing from the next few."""
+        late = self._unlisted.get(what, 0)
+        self._unlisted[what] = max(late - 1, 0)
+        return not late
+
+    def _op_matter_folders(self, matter_id: str) -> dict[str, Any]:
+        held = self.matters[matter_id]
+        folders = [{"id": i, "name": f["name"], "parentId": f["parent"] or None, "path": self._path(matter_id, i)}
+                   for i, f in held["folders"].items() if self._seen(i)]  # fmt: skip
+        files = [{"folderId": f["folder"], "created": CLAIMED} for f in held["files"].values()]
+        return {"ok": True, "folders": folders, "files": files}
+
     def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
         dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]
+        held = [f for f in held if self._seen(f["id"])]
         named = [(f, Path(f["name"])) for f in held]
         return {"ok": True, "files": [{"id": f["id"], "name": n.stem, "ext": n.suffix, "size": len(f["data"]),
                                        "folderId": f["folder"], "folder": self._path(matter_id, f["folder"]).strip("/"),
                                        **dated} for f, n in named]}  # fmt: skip
 
     def _shown(self, matter_id: str, file_id: str) -> bytes | None:
-        """The bytes a read of the file gives now."""
-        return (self.matters[matter_id]["files"].get(file_id) or {}).get("data")
+        """The bytes a read of the file gives now: the old ones while a new version is late to appear."""
+        f = self.matters[matter_id]["files"].get(file_id) or {"data": None, "late": 0}
+        if f["late"] > 0:
+            f["late"] -= 1
+            return f["old"]
+        return f["data"]
+
+    def _op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
+        if (data := self._shown(matter_id, file_id)) is None:
+            return no("not_readable")
+        return {"ok": True, "sha256": sha(data), **self._where(matter_id, file_id)}
+
+    def _where(self, matter_id: str, file_id: str) -> dict[str, str]:
+        f = self.matters[matter_id]["files"][file_id]
+        return {"version": f"v{f['version']}", "folder_id": f["folder"], "name": f["name"]}
 
     def _op_pull_files(self, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> dict[str, Any]:
         if len({n.casefold() for n in files.values()}) != len(files):
@@ -414,6 +439,34 @@ class FakeSeat:
         if len(text.encode()) > NOTE_BYTES:
             return [f"over {NOTE_BYTES} bytes", ""]
         return [sha(text.encode()), text] if name in self.notes else ["none", ""]
+
+    # -- the client's system, written ----------------------------------------------------------------------------
+
+    def _op_make_folder(self, matter_id: str, name: str, parent_id: str = "") -> dict[str, Any]:
+        fid = self._id("folder")
+        self.matters[matter_id]["folders"][fid] = {"name": name, "parent": parent_id}
+        self._unlisted[fid] = self.late_folders
+        self._did(once=f"folder {matter_id} {parent_id} {name}", folder_id=fid)
+        return {"ok": True, "folder_id": fid}
+
+    def _op_send_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
+        if folder_id not in self.matters[matter_id]["folders"]:
+            return no("no_folder")
+        data = Path(path).read_bytes()
+        fid = self.add_file(name, None if self._halfway() else data, matter_id, folder_id)
+        self._unlisted[fid] = self.late_files
+        self._did(once=f"file {matter_id} {folder_id} {name} {sha(data)}", file_id=fid, sha256=sha(data))
+        return {"ok": True, "folder_id": folder_id}
+
+    def _op_send_version(
+        self, matter_id: str, file_id: str, version: str, folder_id: str, name: str, path: str
+    ) -> dict[str, Any]:
+        if self._where(matter_id, file_id) != {"version": version, "folder_id": folder_id, "name": name}:
+            return no("version_refused")
+        f, data = self.matters[matter_id]["files"][file_id], Path(path).read_bytes()
+        f |= {"old": f["data"], "data": data, "version": f["version"] + 1, "late": self.late_versions}
+        self._did(once=f"version {file_id} {sha(data)}", file_id=file_id, sha256=sha(data))
+        return {"ok": True}
 
     # -- the ending ----------------------------------------------------------------------------------------------
 
@@ -513,6 +566,13 @@ class FakeSeat:
             row["taker"], row["refusal_code"] = "smd", code
             self._did(ended=code)
         return {"ok": True, "ended": ended}
+
+    def _op_handover_prefer(
+        self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"
+    ) -> dict[str, Any]:
+        self.preferences.append({"quote": quote, "kind": kind, "signer": signer, "about": about})
+        self._did(kept=quote)
+        return {"ok": True, "accepted": True}
 
 
 def killed_everywhere(
