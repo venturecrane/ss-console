@@ -335,13 +335,14 @@ SAME = {
     "file_meta": "seat_scripts.META_SCRIPT",
     "make_folder": "matter_folders.MAKE_SCRIPT",
     "send_file": "seat_scripts.FILE_SCRIPT",
+    "end_upload": "seat_scripts.END_SCRIPT",
 }
 
 
 @pytest.mark.parametrize("name", SAME)
 def test_a_program_is_todays_to_the_byte(name: str) -> None:
     module, constant = SAME[name].split(".")
-    assert set(scripts.PROGRAMS) == {*SAME, "send_version"}
+    assert set(scripts.PROGRAMS) == {*SAME, "send_version", "begin_send_file", "begin_send_version"}
     assert scripts.PROGRAMS[name] == getattr(today(module), constant)
 
 

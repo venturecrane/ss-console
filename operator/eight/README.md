@@ -11,8 +11,9 @@ conversation, with any document already saved in the client's system.
 
 Reads the client's email. Answers simple questions itself. Anything that needs
 work on the client's files it hands over, whole and unchanged. When the work
-comes back it saves each document once in the client's system, sends one reply
-in the same conversation, and never sends a second.
+comes back it saves each document once in the client's system, a later draft as
+a new version of the file it came from, sends one reply in the same
+conversation, and never sends a second.
 
 ## 2. Hand-off Coordinator
 

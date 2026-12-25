@@ -115,7 +115,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
     there = "cases responsible_attorney files_meta page_readings library working_notes"
-    there += " file_meta make_folder send_file send_version"
+    there += " file_meta make_folder send_file send_version begin_send_file begin_send_version end_upload"
     assert set(scripts.PROGRAMS) == set(there.split())
     asked = set()
     for node in ast.walk(ast.parse(inspect.getsource(reads))):

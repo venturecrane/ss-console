@@ -1,7 +1,7 @@
 """The programs ``seat.py`` and ``reads.py`` run on the client's seat: their texts, and no logic of this side's.
 
 Every one is today's text to the byte (the name after it is where from; test_seat.py holds them equal) but
-``send_version``, which says why. The last three write; ``working_notes`` can too, and is only ever told "read".
+``send_version`` and the two that begin a large file, which say why. From ``make_folder`` on they write; ``working_notes`` can too, and is only ever told "read".
 """
 
 PROGRAMS = {
@@ -212,4 +212,31 @@ except RuntimeError as exc:
     raise SystemExit
 print("@@SEAT@@" + json.dumps({"ok": True}))
 """,
+    # The two halves of a large file (seat.py ``_large``). A begin that broke may have left an empty file: no answer
+    "begin_send_file": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, folder, _name, name, sha = sys.argv[1:6]
+p = build_client_from_env().begin_add_file(mid, name, sha, folder_id=folder)
+print("@@SEAT@@" + json.dumps({"ok": True, "url": p.url, "write": p.write}))
+""",
+    # a version's begin only compares and asks for an address: when it breaks, nothing was sent
+    "begin_send_version": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid, version, folder, name, sha = sys.argv[1:7]
+c = build_client_from_env()
+try:
+    p = c.begin_add_file_version(mid, fid, sha, expected_version=version, expected_folder=folder, expected_name=name)
+except Exception:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "version_refused"}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True, "url": p.url, "write": p.write}))
+""",
+    "end_upload": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+got = build_client_from_env().end_upload(json.loads(sys.argv[1]), error=json.loads(sys.argv[2]))
+print("@@SEAT@@" + json.dumps(got))
+""",  # seat_scripts.END_SCRIPT
 }

@@ -28,8 +28,6 @@ from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Seat, ops
 
 Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
-#: The connector sends nothing larger in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
-MOST_BYTES = 25 * 1024 * 1024
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
 FETCH_AGAIN = (

@@ -266,12 +266,6 @@ def test_a_reply_the_seat_refuses_is_smds(own: Stand) -> None:
 # -- what is smd's, or the worker's to fix -----------------------------------------------------------------------------
 
 
-def test_a_file_over_the_connectors_limit_is_smds(own: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
-    own.makes()
-    monkeypatch.setattr(save, "MOST_BYTES", 10)
-    assert own.smds() == "file_too_large" and not own.sent()
-
-
 def fixes(own: Stand, handed: dict[str, Any]) -> str:
     """What the Worker was told of this hand-back, before it made a good one that was saved."""
     own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(json.dumps(handed))
@@ -417,7 +411,6 @@ def test_the_codes_asked_again_and_the_ones_that_end_it() -> None:
     ends = [
         "ok",
         "delivered",
-        "file_too_large",
         "record_unreadable",
         "client_changed_the_file",
         "the_reply_was_refused",

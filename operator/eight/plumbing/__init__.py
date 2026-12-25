@@ -46,6 +46,7 @@ THE CLIENT'S SYSTEM, READ
 THE CLIENT'S SYSTEM, WRITTEN. Asked twice, each is there twice: a receipt goes before every one (save.py).
   make_folder [ONCE]        matter_id name [parent_id] -> folder_id
   send_file [ONCE]          matter_id folder_id folder_name name path -> folder_id. The new file's id is NOT answered
+      A file over the connector's own limit goes in three steps inside the one call (seat.py), a version too
   send_version [ONCE]       matter_id file_id version folder_id name path -> (ok). Refuses version_refused, nothing
       sent, when the file is no longer at that version, folder and name
 

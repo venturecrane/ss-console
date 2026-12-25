@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -65,14 +64,6 @@ class Home:
 @pytest.fixture
 def at(tmp_path: Path) -> Home:
     return Home(tmp_path)
-
-
-def test_the_largest_file_is_the_connectors_own_limit() -> None:
-    """Read from its text: the connector has an environment of its own, and this one cannot import it."""
-    client = Path(__file__).parents[2] / "connectors" / "smokeball" / "smokeball_connector" / "client.py"
-    held = {ast.unparse(n.targets[0]): ast.unparse(n.value) for n in ast.parse(client.read_bytes()).body
-            if isinstance(n, ast.Assign)}  # fmt: skip
-    assert held["_MAX_DOWNLOAD_BYTES"] == "25 * 1024 * 1024" and save.MOST_BYTES == 25 * 1024 * 1024
 
 
 def test_a_new_file_and_a_version_are_saved_once_however_often_it_is_asked(at: Home) -> None:

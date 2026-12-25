@@ -17,7 +17,7 @@ from typing import Any
 from jobs.attorneys import roster
 from records_contract import first_copy
 
-from eight import reply, save, strip
+from eight import drafts, reply, save, strip
 from eight.plumbing import AFTER_CLAIM, CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
 from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
 from eight.record import Record
@@ -234,10 +234,11 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
+        if not fid and (of := drafts.revises(self.rec.home, name)):
+            wrong.append(f"{name} is a later draft of {of[1]}, which is on the matter: `fetch` {of[0]}, put this work in "
+                         "that copy, and hand it back with that file_id, as a revision.")  # fmt: skip
         data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
-        if len(data) > save.MOST_BYTES:
-            raise Stop("file_too_large")
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
