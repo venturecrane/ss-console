@@ -192,11 +192,24 @@ def test_a_busy_answer_is_asked_again_and_a_refusal_is_for_good(tmp_path, where,
     assert seat.acts() == ["handover_row"]
 
 
-def test_a_fourth_paper_is_refused_before_any_is_fetched(tmp_path) -> None:
+def test_papers_past_the_count_are_refused_unfetched_with_every_other_reason_in_one_answer(tmp_path) -> None:
+    """FALSIFIER: answer with the count alone and the paper that can never go is learned of after the one fix."""
     seat = Seat()
-    four = [seat.paper(n, f"P{n}", pdf(1)) for n in range(1, 5)]
-    assert _codes(seat.run(tmp_path, "attach", four)) == [(fid(4), "too_many")]
-    assert seat.box.downloads == []
+    five = [seat.paper(1, "Bill list", b"PK", ext=".xlsx"), *(seat.paper(n, f"P{n}", pdf(1)) for n in range(2, 6))]
+    assert _codes(seat.run(tmp_path, "attach", five)) == [
+        (fid(4), "too_many"),
+        (fid(5), "too_many"),
+        (fid(1), "cannot_go"),
+    ]
+    assert not {fid(4), fid(5)} & set(seat.box.downloads)
+    assert seat.run(tmp_path, "attach", five[1:3])["ok"] is True  # what the answer left goes
+
+
+def test_papers_too_large_together_are_named_beside_the_one_that_cannot_go(tmp_path) -> None:
+    seat, half = Seat(), _heavy(13)
+    asks = [seat.paper(1, "Bill list", b"PK", ext=".xlsx"), seat.paper(2, "A", half), seat.paper(3, "B", half)]
+    assert _codes(seat.run(tmp_path, "attach", asks)) == [(fid(1), "cannot_go"), (fid(3), "too_many")]
+    assert seat.run(tmp_path, "attach", asks[1:2])["ok"] is True
 
 
 def test_page_ranges_count_as_papers(tmp_path) -> None:

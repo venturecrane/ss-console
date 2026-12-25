@@ -376,7 +376,7 @@ def deliver(
     owed_id = _owed_id(owed_id)
     proven = _files(files)
     papers = handover_settle.papers(attach)
-    text = handover_settle.reply_text(form, proven, answer, message, papers)
+    text = handover_settle.reply_text(form, proven, answer, message, bool(papers))
     debits = False
     conn = _connect(db_path)
     try:
@@ -413,7 +413,7 @@ def deliver(
         conn.execute(
             "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
             "VALUES (?,?,?,?,?,?)",
-            (owed_id, now, form, json.dumps(proven, sort_keys=True), text, json.dumps(papers, sort_keys=True)),
+            (owed_id, now, form, json.dumps(proven, sort_keys=True), *handover_settle.kept_reply(text, papers)),
         )
         why = handover_settle.closed_why(form)
         conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, why, owed_id))
@@ -545,8 +545,7 @@ class HandoverLedger:
             "requester": "",
             "matter_number": row["matter_number"],
             "form": row["form"],
-            "text": row["text"] or "",
-            "attach": json.loads(row["attach_json"] or "[]"),  # the papers its reply carries (reply_binding)
+            **handover_settle.read_reply(row["text"], row["attach_json"]),  # its text and papers (reply_binding)
             "reply_sent_at": row["reply_sent_at"],
             # A reply this mailbox sent in the thread after the delivery refuses the bound one
             # (thread_answered.after_finish): a person already answered. A request handed over because

@@ -9,12 +9,13 @@ from typing import Any
 
 import pytest
 
-from eight import save
+from eight import reply, save
 from eight.plumbing import files, thread
-from eight.tests.plumbing.fake_seat import BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
+from eight.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
 from eight.tests.stand import Stand
 from eight.tests.stand import stand as own
 from jobs import handover_attach
+from jobs.records import send_files
 
 __all__ = ["own"]  # the fixture
 WORDS = "Here is what you asked for."
@@ -113,6 +114,30 @@ def test_every_paper_over_what_one_reply_carries_is_named(own: Stand) -> None:
     ]  # fmt: skip
 
 
+def test_too_many_and_one_of_a_type_that_never_goes_are_told_at_once(own: Stand) -> None:
+    """The Worker is sent back once a request: a reason kept for later would be the request's end."""
+    names = ["Costs.xlsx", "A.pdf", "B.pdf", "C.pdf", "D.pdf"]
+    fids = [own.seat.add_file(n, f"%PDF- {n}".encode()) for n in names]
+    sends(own, *fids)
+    sends(own, *fids[1:4], step="fix refused")
+    assert own.go() == "filed" and [f for f, _p in carried(own)] == fids[1:4]
+    lines = [x for x in told(own).splitlines() if x.startswith("WRONG")]
+    assert any("Costs.xlsx cannot be attached: it is not a PDF" in x for x in lines), lines
+    assert any("D.pdf cannot be attached: one reply carries at most" in x for x in lines), lines
+
+
+def test_the_worker_is_told_the_limits_the_seat_holds_it_to(own: Stand) -> None:
+    from records_contract import batches, limits, picks
+
+    own.makes()
+    own.go()
+    said = own.given("worker")
+    assert set(picks.SENDABLE) == set(send_files.SENDABLE) and "types can go: msg, pdf." in said
+    assert f"at most {batches.MAX_FILES_PER_REPLY} papers" in said
+    assert f"{batches.MAX_BYTES_PER_REPLY // 1048576} MB in all" in said
+    assert f"at most {limits.MAX_EXTRACT_PAGES} pages cut" in said
+
+
 def test_a_seat_that_takes_no_papers_is_never_asked_and_the_worker_is_told(own: Stand) -> None:
     fid = own.seat.add_file("Letter.pdf", PAPER)
     own.seat.supports.remove("attach")
@@ -182,6 +207,36 @@ def test_a_paper_changed_between_the_look_and_the_send_is_never_sent(own: Stand)
         own.go()
     own.seat.matters[MATTER]["files"][fid].update(data=b"%PDF- edited", version=2)
     assert own.smds() == "save_refused_attach_refused" and not own.seat.deliveries
+
+
+@pytest.mark.parametrize("code", [handover_attach.LATER, handover_attach.NOT_SPOOLED, "timeout_expired"])
+def test_a_seat_put_back_to_older_code_is_never_given_the_kept_reply(own: Stand, code: str) -> None:
+    """FALSIFIER: the older seat drops ``attach`` unsaid and answers "delivered"."""
+    sends(own, own.seat.add_file("Letter.pdf", PAPER))
+    own.seat.fail(BEFORE, code, "handover_deliver")
+    held = own.seat.call
+
+    def rolled_back(op: str, **args: Any) -> dict[str, Any]:
+        got = held(op, **args)
+        if op == "handover_deliver":
+            own.seat.supports.remove("attach")
+        return got
+
+    own.patch.setattr(own.seat, "call", rolled_back)
+    assert own.smds() == "the_seat_takes_no_papers" and "fix refused" not in own.steps()
+    assert asked(own, "handover_deliver") == 1 and not own.seat.deliveries
+
+
+def test_the_kept_reply_waits_for_a_seat_that_cannot_be_read_and_ends_when_it_was_delivered(own: Stand) -> None:
+    fid = own.seat.add_file("Letter.pdf", PAPER)
+    sends(own, fid)
+    own.seat.fail(AFTER, "timeout_expired", "handover_deliver")  # it went, and nobody heard
+    assert own.go() == "filed" and carried(own) == [(fid, "")] and asked(own, "handover_deliver") == 2
+    record = json.loads((own.row_home / save.SENT).read_text())
+    own.seat.fail(BEFORE, "seat_unreachable", "handover_row")
+    with pytest.raises(save.Stop) as stopped:
+        reply.deliver(own.row_home, own.seat, record)
+    assert stopped.value.code == "seat_error_seat_unreachable" and asked(own, "handover_deliver") == 2
 
 
 def test_stopped_at_any_call_the_papers_go_once_with_the_words(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

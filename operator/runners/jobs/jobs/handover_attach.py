@@ -166,6 +166,26 @@ def _open_row(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "matter": matter}
 
 
+def _looked(client: Any, matter: str, asked: list[dict[str, str]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Every paper fetched, checked and cut: the attachments of those that can go, and a refusal for each that cannot.
+    ``Transient`` when one could not be read now."""
+    from .workspace_write import Transient
+
+    parts: list[dict[str, Any]] = []
+    refused: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="handover-attach-") as tmp:
+        for n, f in enumerate(asked):
+            try:
+                parts += _cuts(client, matter, f, Path(tmp) / str(n))
+            except Transient:
+                raise
+            except _No as no:
+                refused.append(_row({"file_id": f["id"]}, no.code, str(no)))
+            except Exception:  # noqa: BLE001 - a file its reader breaks on breaks it every time: never asked again
+                refused.append(_row({"file_id": f["id"]}, "cannot_go", "it could not be made ready to send"))
+    return [{**p, "size": len(p["blob"])} for p in parts], refused
+
+
 def prepare(
     request: Request,
     args: dict[str, Any],
@@ -175,8 +195,6 @@ def prepare(
     """``{"ok": True, "files": [{file_id, name, pages, size}]}``, each with its ``handle`` and ``sha256`` when ``put``
     spooled it; or ``{"ok": False, "error"}``: ``attach_refused`` with ``refused`` ``[{file_id, code, say}]``, a code
     that means ask again later (:data:`LATER`; :data:`NOT_SPOOLED`, with ``files`` as far as they were spooled), or the row's own (``already_delivered``)."""
-    from .workspace_write import Transient
-
     row = _open_row(request, args)
     if not row["ok"]:
         return row
@@ -184,29 +202,15 @@ def prepare(
         asked = _asked(args.get("attach"))
     except _No as no:
         return _refused([_row({}, no.code, str(no))])
-    # Too many papers is known before any is fetched, but for their sizes.
+    # The Worker gets one fix, so one answer names every refusal: the papers past the count, set aside unfetched; each
+    # other paper that cannot go, for its own reason; and those left that are too large together.
     over = _over([{"file_id": f["id"], "size": 0} for f in asked for _ in f["pages"].split(",")])
-    if over:
-        return _refused(over)
-    refused: list[dict[str, str]] = []
-    parts: list[dict[str, Any]] = []
+    aside = {o["file_id"] for o in over}
     try:
-        client = client_of()
-    except Exception:  # noqa: BLE001 - the connector could not be reached: never "it cannot go"
+        parts, refused = _looked(client_of(), row["matter"], [f for f in asked if f["id"] not in aside])
+    except Exception:  # noqa: BLE001 - the client's system could not be read now: never "it cannot go"
         return {"ok": False, "error": LATER}
-    with tempfile.TemporaryDirectory(prefix="handover-attach-") as tmp:
-        for n, f in enumerate(asked):
-            try:
-                parts += _cuts(client, row["matter"], f, Path(tmp) / str(n))
-            except _No as no:
-                refused.append(_row({"file_id": f["id"]}, no.code, str(no)))
-            except Transient:
-                return {"ok": False, "error": LATER}
-            except Exception:  # noqa: BLE001 - a file its reader breaks on breaks it every time: never asked again
-                refused.append(_row({"file_id": f["id"]}, "cannot_go", "it could not be made ready to send"))
-    for p in parts:
-        p["size"] = len(p["blob"])
-    refused = refused or _over(parts)
+    refused = [*over, *refused, *_over(parts)]
     if refused:
         return _refused(refused)
     files = _named(parts)

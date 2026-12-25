@@ -18,10 +18,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-
+from unittest import mock
 
 from eight.plumbing import OPS
-from jobs import handover_attach as papers
+from jobs import handover_attach
+from jobs.records import send_files
 from workspace_broker import handover_settle
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
@@ -518,32 +519,27 @@ class FakeSeat:
         return ""
 
     def _op_handover_attach(self, owed_id: str, attach: list[dict[str, Any]]) -> dict[str, Any]:
-        """The seat's own reading of the set, its limit on how many and its words; what each file is, is this firm's."""
-        row = self._open(owed_id)
-        if isinstance(row, str):
-            return no(row)
-        if "attach" not in self.supports:
-            return papers._refused([papers._row({}, "asker_may_not_receive", "they may not be sent papers by email")])
-        try:
-            asked = papers._asked(attach)
-        except papers._No as why:
-            return papers._refused([papers._row({}, why.code, str(why))])
-        parts = [{"file_id": f["id"], "size": 0, "pages": p} for f in asked for p in f["pages"].split(",")]
-        if over := papers._over(parts):
-            return papers._refused(over)
-        refused = [papers._row({"file_id": f["id"]}, *why) for f in asked if (why := self._stays(row["matter_id"], f))]
-        return papers._refused(refused) if refused else {"ok": True, "files": [{**p, "name": "x.pdf"} for p in parts]}
+        """The seat's own program over this firm: only what one file is, is answered here."""
+        with mock.patch.object(handover_attach, "_cuts", self._cuts):
+            return handover_attach.prepare(
+                lambda ask: self._op_handover_row(ask["owed_id"]), {"owed_id": owed_id, "attach": attach}, None, dict
+            )
 
-    def _stays(self, matter: str, f: dict[str, str]) -> tuple[str, str] | None:
-        """Why this paper cannot go: the code and the words."""
-        data = self._shown(matter, f["id"]) if matter else None
-        if not papers._PAGES.fullmatch(f["pages"]):
-            return "bad_pages", "its pages are written like 3-11"
-        if data is None:
-            return "not_on_matter", "it is not on this matter now"
-        if sha(data) != f["sha256"]:
-            return "changed", "it changed since it was fetched; fetch it again"
-        return ("cannot_go", self.cannot_go[f["id"]]) if f["id"] in self.cannot_go else None
+    def _cuts(self, _client: Any, matter: str, f: dict[str, str], _out: Path) -> list[dict[str, Any]]:
+        """One paper as the seat cuts it, or why it cannot go."""
+        data, name = self._shown(matter, f["id"]), self.matters[matter]["files"].get(f["id"], {}).get("name", "")
+        for code, say, bad in (
+            ("bad_pages", "its pages are written like 3-11", not handover_attach._PAGES.fullmatch(f["pages"])),
+            ("not_on_matter", "it is not on this matter now", data is None),
+            ("cannot_go", "it is not a PDF or a saved email", Path(name).suffix.lstrip(".") not in send_files.SENDABLE),
+            ("changed", "it changed since it was fetched; fetch it again", sha(data or b"") != f["sha256"]),
+            ("cannot_go", self.cannot_go.get(f["id"], ""), f["id"] in self.cannot_go),
+        ):
+            if bad:
+                raise handover_attach._No(code, say)
+        spans = [p.replace("end", "99").split("-") for p in f["pages"].split(",") if p]
+        paper = {"file_id": f["id"], "base": name, "blob": data}
+        return [{**paper, "span": (int(s[0]), int(s[-1]))} for s in spans] or [{**paper, "span": None}]
 
     def _op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
         owed = str(record.get("owed_id") or "")

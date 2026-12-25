@@ -13,7 +13,7 @@ review of PR #4664, 2026-12-15: the row had opened before those checks). The wor
 takes the row from there: the work runner claims it and leaves one task for the workspace's monitor agent
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
-(:func:`attach`); otherwise it opens its own row.
+(:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
@@ -259,7 +259,9 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
     (a claimed row's work has begun from what it read, and an email added since would never be read), only for
     the same lane, matter and document class, and only in the same email thread (``threads``: the row's
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
-    before (no such row, no thread to compare, or the mailbox could not say).
+    before (no such row, no thread to compare, or the mailbox could not say). A lane whose reply goes to the person
+    who asked alone (``REPLY_TO_ASKER_ONLY_LANES``) adds no other email: the papers one person asked for would go to
+    another, and the one who asked would get nothing.
 
     One email lives in exactly one row (2026-12-15): an email already on ANY open request row, of any lane or
     class, claimed or not, is already handed, so its second submit (a letter beside its memo) opens no second row
@@ -281,7 +283,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
         return False
     if any(_holds(r, got.ref) for r in rows):  # this email is on a row already: that row's agent reads all of it
         return True
-    if not matter or threads is None:
+    if lane in job_lanes.REPLY_TO_ASKER_ONLY_LANES or not matter or threads is None:
         return False
     mine: frozenset[str] | None = None
     for r in rows:

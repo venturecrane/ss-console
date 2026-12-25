@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_broker import bound_replies, handover, msgraph_upload, smd_owed
+from workspace_broker import bound_replies, handover, handover_return, msgraph_upload, smd_owed
 from workspace_broker import attachment_intake as ai
 from workspace_broker.reply_binding import BindingRefused
 from workspace_broker.tests.test_msgraph_reply_files import PDF, _put_whole, _Upload
@@ -324,3 +324,39 @@ def test_an_older_seats_delivery_table_gains_the_papers_column(tmp_path, spool) 
     conn.close()
     assert _deliver(broker, owed, _papers(spool, PDF))["delivered"] is True
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.went) == 1
+
+
+#: The delivery's reply as the code before papers read it (its ``HandoverLedger.read``): these columns and no others.
+OLD_READ = (
+    "SELECT form, text, files_json, delivered_at, reply_sent_at, reply_key FROM handover_deliveries WHERE owed_id = ?"
+)
+
+
+def test_a_seat_gone_back_to_code_without_papers_has_no_words_to_send(tmp_path, spool, monkeypatch) -> None:
+    """FALSIFIER: keep the reply in ``text`` and the older code sends it, papers named, with none attached."""
+    box = DraftBox()
+    broker, owed = _seat(tmp_path, box)
+    assert _deliver(broker, owed, _papers(spool, PDF))["delivered"] is True
+    conn = sqlite3.connect(str(broker.audit_db_path))
+    conn.row_factory = sqlite3.Row
+    old = dict(conn.execute(OLD_READ, (owed,)).fetchone())
+    conn.close()
+    assert old["text"] == ""
+    now = handover_return.HandoverLedger.read
+    with monkeypatch.context() as back:
+        back.setattr(
+            handover_return.HandoverLedger,
+            "read",
+            lambda self, oid: {k: v for k, v in {**now(self, oid), **old}.items() if k != "attach"},
+        )
+        assert _reply(broker, owed)["outcome"] == "refused"
+    assert box.went == [] and box.replies() == [] and not _claimed(broker, owed)
+    assert _reply(broker, owed)["outcome"] == "sent" and len(box.went) == 1  # the seat brought forward again
+
+
+def test_a_reply_of_words_alone_is_kept_where_the_older_code_reads_it(tmp_path, spool) -> None:
+    broker, owed = _seat(tmp_path, DraftBox())
+    assert _deliver(broker, owed, None)["delivered"] is True
+    conn = sqlite3.connect(str(broker.audit_db_path))
+    assert conn.execute("SELECT text, attach_json FROM handover_deliveries").fetchall() == [(WORDS, "[]")]
+    conn.close()

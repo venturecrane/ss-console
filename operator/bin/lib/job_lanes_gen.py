@@ -50,7 +50,7 @@ _WORD = re.compile(r"\A[a-z]+\Z")
 _LABEL = re.compile(r"\A[a-z][a-z ]*[a-z]\Z")
 _PREFIX = re.compile(r"\A[A-Z][A-Z0-9_]*\Z")
 _MODULE = re.compile(r"\Ajobs(\.[a-z_][a-z0-9_]*)+\Z")
-_FLAGS = ("queued", "scheduled", "request_card", "broker_firm_copy", "silent_stops")
+_FLAGS = ("queued", "scheduled", "request_card", "broker_firm_copy", "silent_stops", "reply_to_asker_only")
 _FIELDS = {
     "skill",
     "queued",
@@ -68,6 +68,7 @@ _FIELDS = {
     "waits_for",
     "revise_max_units",
     "silent_stops",
+    "reply_to_asker_only",
 }
 _QUEUE_DIRS = ("queue_dir", "jobs_dir", "child_pid")
 _TS_KEY = re.compile(r"\A[A-Za-z_$][A-Za-z0-9_$]*\Z")
@@ -92,6 +93,7 @@ class Lane:
     waits_for: tuple[str, ...] = ()
     revise_max_units: int | None = None
     silent_stops: bool = False
+    reply_to_asker_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -171,6 +173,7 @@ def _lane(name: object, spec: object) -> Lane:
         waits_for=tuple(waits_for),
         revise_max_units=revise_max_units,
         silent_stops=spec.get("silent_stops") is True,
+        reply_to_asker_only=spec.get("reply_to_asker_only") is True,
     )
 
 
@@ -261,6 +264,11 @@ def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
             "SILENT_STOP_JOB_KINDS",
             "Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).",
             tuple(f"{lane.name}_job" for lane in lanes if lane.silent_stops),
+        ),
+        (
+            "REPLY_TO_ASKER_ONLY_LANES",
+            "The lanes whose reply goes to the person who asked alone: each email of one is its own request.",
+            tuple(lane.name for lane in lanes if lane.reply_to_asker_only),
         ),
         (
             "SCHEDULED_JOB_KINDS",

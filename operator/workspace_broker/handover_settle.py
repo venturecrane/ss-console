@@ -28,7 +28,7 @@ through the seat, each in one place here:
 * the papers (``attach``): papers of the matter's file that the one reply carries, made ready and spooled by root's
   ``jobs.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
   (``msgraph_reply_files``) and the person who asked, as the mailbox names them, to ``matter_file_delivery``; the
-  reply's last line naming them is code's (:func:`reply_text`). :func:`supports` leaves ``attach`` out of a row's
+  reply's last line naming them is code's (:func:`read_reply`). :func:`supports` leaves ``attach`` out of a row's
   answer when that person may not be sent papers;
 
 * ``direct_upload``: this seat's connector files in two halves (``begin_add_file`` / ``begin_add_file_version``,
@@ -66,16 +66,26 @@ WORKSPACE = "workspace"
 VERBS: tuple[str, ...] = ("handover_matter",)
 
 
-def reply_text(
-    form: str, proven: list[dict[str, Any]], answer: Any, message: Any, attach: list[dict[str, Any]] | None = None
-) -> str:
-    """The reply's whole text before the sign-off, or "" for a quiet ending. Raises ``Refused``. The line naming the
-    papers it carries is written here, from the row's own ``attach``: never claimed when none goes."""
-    said = _said(form, proven, answer, message, bool(attach))
-    return f"{said}\n\nAttached: {', '.join(a['name'] for a in attach)}" if attach else said
+def kept_reply(words: str, attach: list[dict[str, str]]) -> tuple[str, str]:
+    """A delivery's reply as its row keeps it: (``text``, ``attach_json``). One that carries papers keeps its words with
+    them and leaves ``text`` empty: a seat gone back to code that knows no papers then has no wording to send
+    (``job_notes`` answers ``refused``), never a reply without the papers it speaks of."""
+    return ("", json.dumps({"words": words, "papers": attach}, sort_keys=True)) if attach else (words, "[]")
 
 
-def _said(form: str, proven: list[dict[str, Any]], answer: Any, message: Any, carries: bool) -> str:
+def read_reply(text: Any, attach_json: Any) -> dict[str, Any]:
+    """:func:`kept_reply` read back: the reply's whole ``text`` before the sign-off, and its papers (``attach``). The
+    line naming the papers is written here, from the papers themselves: never claimed when none goes."""
+    kept = json.loads(attach_json or "[]")
+    if not kept:
+        return {"text": text or "", "attach": []}
+    names = ", ".join(p["name"] for p in kept["papers"])
+    return {"text": f"{kept['words']}\n\nAttached: {names}", "attach": kept["papers"]}
+
+
+def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: Any, carries: bool = False) -> str:
+    """The reply's words before the sign-off, or "" for a quiet ending. Raises ``Refused``. ``carries``: whether it
+    carries papers, which :func:`read_reply` names."""
     from .handover_return import Refused
 
     if form in QUIETS:
