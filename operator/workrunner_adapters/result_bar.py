@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Sequence
@@ -248,4 +249,33 @@ def check(
     return out, [], bases, False
 
 
-__all__ = ["CODES", "ENTRY_REMOVED", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "runs", "short"]
+def main(argv: list[str] | None = None) -> int:
+    """The bar as a program, for a save that is not result_check's (eight/plumbing/ready_made.py ``accept``): the row's
+    home as its argument, ``{row, result, files}`` on its stdin. Exit 0: passed, the chronology's debit printed as JSON.
+    1: the lead fixes what is printed; 3: it is SMD's. A crash prints nothing, which is no judgment."""
+    from workrunner_adapters.handover_job import chronology_record
+    from workrunner_adapters.result_check import File
+
+    (where,), asked = argv if argv is not None else sys.argv[1:], json.load(sys.stdin)
+    home, row = Path(where), asked["row"]
+    files = [
+        File(f["path"], Path(f["path"]).read_bytes(), f["name"], file_id=f["file_id"],
+             base=Path(f["base"]).read_bytes() if f["base"] else None)
+        for f in asked["files"]
+    ]  # fmt: skip
+    found, _notes, _bases, _skipped = check(home, row, asked["result"], files)
+    debit = {} if found else chronology_record(home, row, filed=bool(files))
+    if isinstance(debit, str):
+        found = [{"code": debit, "say": "the pages read of the matter could not be told.", "fixable": False}]
+    for f in found:
+        print(f"WRONG: not saved, {f['code']} {f.get('file', '')}: {f['say']}")
+    if found:
+        return 1 if all(f["fixable"] for f in found) else 3
+    print(json.dumps(debit))
+    return 0
+
+
+__all__ = ["CODES", "ENTRY_REMOVED", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "main", "runs", "short"]
+
+if __name__ == "__main__":
+    raise SystemExit(main())

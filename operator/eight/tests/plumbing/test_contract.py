@@ -16,7 +16,7 @@ from eight.plumbing import OPS, ops, reads, scripts
 from eight.plumbing import seat as real
 from eight.tests.plumbing import fake_seat
 from eight.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIMED, HALF, MATTER, ROSTER, ROW, SIGNER
-from eight.tests.plumbing.fake_seat import TODAYS, FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
+from eight.tests.plumbing.fake_seat import FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
 
 #: What library.py alone asks for: today's door has no call of the same shape.
 RAW_READS = {"library", "firm_files", "responsible_attorney", "working_notes"}
@@ -68,16 +68,38 @@ def test_every_entry_point_is_in_the_table_as_it_is_in_the_code() -> None:
         assert named == set(OPS[op].args.replace("?", "").split()), op
 
 
-def test_the_one_call_that_changes_anything_sets_the_matter() -> None:
-    """FALSIFIER: add a call that saves, replies, ends or makes a folder, to any of the five places one would go. Saving
-    and replying have one home, today's finish, which holds what keeps either from happening twice."""
-    assert [op for op, o in OPS.items() if not o.read] == ["handover_matter"]
+#: Each call that changes anything -> the modules that may ask it. Saving and replying have one home each, which holds
+#: what keeps either from happening twice.
+WRITES = {
+    **dict.fromkeys(("make_folder", "send_file", "send_version"), {"save"}),
+    **dict.fromkeys(("handover_deliver", "handover_end"), {"reply"}),
+    **dict.fromkeys(("handover_stage", "handover_answered", "handover_prefer"), {"finish_new"}),
+    "handover_matter": {"files"},
+}
+
+
+def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
+    """FALSIFIER: ask for a send or a delivery from a second module."""
+    assert {op for op, o in OPS.items() if not o.read} == set(WRITES)
+    asks: dict[str, set[str]] = {op: set() for op in WRITES}
+    for path in Path(ops.__file__).parents[1].rglob("*.py"):
+        if "tests" in path.parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in WRITES and ast.unparse(node.value) == "ops":
+                asks[node.attr].add(path.stem)
+    assert asks == WRITES
+
+
+def test_every_call_has_one_way_to_the_seat() -> None:
     own = {n for n, f in vars(ops).items() if inspect.isfunction(f) and not n.startswith("_")}
     assert own == set(OPS) == set(ops.SHAPES)
     told = {
         n
         for n, f in vars(reads).items()
-        if inspect.isfunction(f) and list(inspect.signature(f).parameters)[:1] == ["seat"]
+        if inspect.isfunction(f)
+        and f.__module__ == reads.__name__
+        and list(inspect.signature(f).parameters)[:1] == ["seat"]
     }
     assert {n for n in told if not n.startswith("_")} | set(real.WAYS) == set(OPS)
     assert {op: (way, verb) for op, (way, verb, _takes) in real.WAYS.items()} == {
@@ -85,9 +107,16 @@ def test_the_one_call_that_changes_anything_sets_the_matter() -> None:
         "handover_mail": ("broker", "mail"),
         "answer_thread": ("broker", "answers"),
         "handover_matter": ("record", "matter"),
+        "handover_answered": ("broker", "answered"),
+        "handover_stage": ("broker", "stage"),
+        "handover_end": ("broker", "end"),
+        "handover_deliver": ("record", "deliver"),
+        "handover_prefer": ("record", "prefer"),
         "cases": ("connector", "cases"),
+        **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
     there = "cases responsible_attorney files_meta page_readings library working_notes"
+    there += " file_meta make_folder send_file send_version"
     assert set(scripts.PROGRAMS) == set(there.split())
     asked = set()
     for node in ast.walk(ast.parse(inspect.getsource(reads))):
@@ -104,12 +133,12 @@ def test_the_one_call_that_changes_anything_sets_the_matter() -> None:
         ("program", "'working_notes'"),
         ("connector", "'responsible_attorney'"),
         ("connector", "'files_meta'"),
+        ("connector", "'file_meta'"),
     }
 
 
-def test_the_fake_takes_what_the_contract_says_and_what_todays_finish_asks() -> None:
-    takes = {op: o.args for op, o in {**OPS, **TODAYS}.items()}
-    assert not set(OPS) & set(TODAYS)
+def test_the_fake_takes_what_the_contract_says() -> None:
+    takes = {op: o.args for op, o in OPS.items()}
     assert {n.removeprefix("_op_") for n in dir(FakeSeat) if n.startswith("_op_")} == set(takes)
     assert {op: _args(getattr(FakeSeat, f"_op_{op}")) for op in takes} == takes
 
@@ -117,9 +146,9 @@ def test_the_fake_takes_what_the_contract_says_and_what_todays_finish_asks() -> 
 def test_todays_door_takes_what_the_contract_says() -> None:
     """Until today's code is gone: its names, its arguments, and nothing it writes with called a read."""
     today = _today("workrunner_adapters.seat_calls")
-    held = {op: o for op, o in {**OPS, **TODAYS}.items() if op not in RAW_READS}
+    held = {op: o for op, o in OPS.items() if op not in RAW_READS | {"send_file", "send_version"}}
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
-    assert {op for op, o in held.items() if o.read} <= today.READS
+    assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}
     assert not {op for op, o in held.items() if not o.read} & today.READS
 
 

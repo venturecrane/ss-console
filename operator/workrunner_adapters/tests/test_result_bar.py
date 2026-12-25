@@ -4,6 +4,7 @@ measured output, corrected. Every value is invented: the clients, providers, dat
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -330,3 +331,59 @@ def test_a_measured_kinds_file_the_matter_already_holds_leaves_no_bar_finding(tm
 
     got = eight_finish.ready_to_save(home, row("drafting"), result, pack="law_ca", owed=home.name, seat=seat)
     assert got.ok is also and len(got.files) == int(also) and bool(bar_findings(home)) is not also
+
+
+# -- the bar as a program, asked by a save that is not result_check's ----------------------------------------------------
+
+
+def program(home: Path, r: dict[str, Any], result: dict[str, Any], monkeypatch, capsys, base: str = "") -> Any:
+    """(its exit, the lines it printed)."""
+    files = [{"path": f["path"], "name": f["name"], "file_id": "f-1" if base else "", "base": base}
+             for f in result["files"]]  # fmt: skip
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"row": r, "result": result, "files": files})))
+    capsys.readouterr()
+    return result_bar.main([str(home)]), capsys.readouterr().out.splitlines()
+
+
+def test_the_program_passes_a_measured_run_with_its_debit_and_other_work_with_none(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
+    recipe(home, 1, "", chronology(MEASURED))
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    result = staged(tmp_path, chronology(MEASURED))
+    assert program(home, row(), result, monkeypatch, capsys) == (0, [json.dumps({"chronology": debit})])
+    answer = {"form": "answer", "files": [], "message": "Yes."}
+    assert program(home, row(), answer, monkeypatch, capsys) == (0, ["{}"])
+    assert program(home, row("drafting"), answer, monkeypatch, capsys) == (0, ["{}"])
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: "chronology_unread")
+    code, (line,) = program(home, row(), result, monkeypatch, capsys)
+    assert code == 3 and "chronology_unread" in line
+
+
+@pytest.mark.parametrize(("ending", "code"), [("failed:deadline", 1), ("failed:step_in:help_work_failed", 3)])
+def test_the_program_says_who_puts_an_unmeasured_one_right(tmp_path, monkeypatch, capsys, ending, code) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, ending)
+    got, (line,) = program(home, row(), staged(tmp_path, chronology(MEASURED)), monkeypatch, capsys)
+    assert got == code and line.startswith("WRONG: not saved, chronology_not_measured Medical Chronology 0.docx: ")
+
+
+def test_the_program_reads_the_clients_copy_of_a_small_correction(tmp_path, monkeypatch, capsys) -> None:
+    home, base = home_of(tmp_path), tmp_path / "theirs.docx"
+    base.write_bytes(chronology(MEASURED))
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: {})
+    result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
+    assert program(home, row(), result, monkeypatch, capsys, str(base))[0] == 0
+    assert program(home, row(), result, monkeypatch, capsys)[0] == 1
+
+
+def test_a_program_that_breaks_prints_no_judgment(tmp_path, monkeypatch, capsys) -> None:
+    result = {
+        "form": "new_document",
+        "message": "",
+        "files": [{"path": str(tmp_path / "gone.docx"), "name": "gone.docx"}],
+    }
+    with pytest.raises(FileNotFoundError):
+        program(home_of(tmp_path), row(), result, monkeypatch, capsys)
+    assert capsys.readouterr().out == ""
