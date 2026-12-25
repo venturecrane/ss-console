@@ -85,7 +85,7 @@ class Stand:
         shutil.copy(REPO / layout, self.repo / layout)
         spaces = self.repo / "operator" / "ops-machine" / "workspaces.json"
         spaces.parent.mkdir(parents=True)
-        monitor = {"lead": True, "model": "model-x", "eight": "standalone"}
+        monitor = {"model": "model-x", "eight": "standalone"}
         spaces.write_text(json.dumps({"workspaces": {"x": {"seat_app": APP, "monitor": monitor}}}))
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.setenv("OPS_WORKSPACE_SLUG", "x")

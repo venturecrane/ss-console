@@ -293,7 +293,7 @@ def test_a_request_the_code_before_began_is_smds_told_once_and_closed(stand: Sta
     else:
         (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
     if not on:
-        stand.switch(lead=True)
+        stand.switch()
     assert stand.go() == "person:begun_by_the_code_before" and "begun by the code before" in stand.told()
     assert "may already be saved or answered" in stand.told() and "nothing was done" not in stand.told()
     assert stand.go() == "person:begun_by_the_code_before" and stand.told() and stand.place.open_rows() == []
@@ -457,7 +457,7 @@ def test_only_the_one_word_switches_them_on_and_those_taken_here_are_still_their
     new = ROW[:-1] + "N"
     (stand.home / "inbox" / f"task-monitor-20260105T110000-{new}.md").write_text("New.\n")
     assert stand.place.switch() and stand.place.open_rows() == [ROW, new]
-    stand.switch(lead=True, **({} if value is None else {"eight": value}))
+    stand.switch(**({} if value is None else {"eight": value}))
     assert not stand.place.switch() and stand.place.open_rows() == [ROW]
 
 
@@ -487,7 +487,7 @@ def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: 
         """Whether the Supervisor ran, and the tick's exit."""
         (tmp / "ran").unlink(missing_ok=True)
         (tmp / "fails").write_text(str(fails))
-        stand.switch(lead=True, model="model-x", **more)
+        stand.switch(model="model-x", **more)
         done = subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=False, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
         ran = (tmp / "ran").read_text().split() if (tmp / "ran").exists() else []
         assert ran in ([], ["eight.supervisor"])  # nothing else is ever run

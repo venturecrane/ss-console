@@ -120,7 +120,7 @@ def test_any_word_but_standalone_is_off_and_said(tmp_path: Path, value: object) 
     """FALSIFIER: take ``true`` for on, read another firm's switch as this one's, or end quietly while a request waits
     (2026-12-16)."""
     env = _env(tmp_path)
-    mine = {"lead": True, "model": "model-x"} | ({} if value is None else {"eight": value})
+    mine = {"model": "model-x"} | ({} if value is None else {"eight": value})
     ws = {
         "y": {"seat_app": "hermes-y", "monitor": {"eight": "standalone", "model": "model-x"}},
         "x": {"seat_app": "hermes-x", "monitor": mine},

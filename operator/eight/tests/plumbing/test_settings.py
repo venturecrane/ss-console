@@ -105,20 +105,37 @@ def test_every_firms_settings_are_whole_and_right() -> None:
 
 def silent(monitor: dict[str, Any]) -> list[str]:
     """What bin/ops-monitor would end on without a word, before the eight components are asked."""
-    out = [] if monitor.get("lead") is True else ["lead"]
-    out += [] if isinstance(monitor.get("model"), str) and monitor["model"].strip() else ["model"]
+    out = [] if isinstance(monitor.get("model"), str) and monitor["model"].strip() else ["model"]
     return out + ([] if monitor.get("eight") == take.STANDALONE else ["eight"])
 
 
 def test_the_firms_requests_reach_the_eight_components() -> None:
-    """FALSIFIER: take ``lead``, ``model`` or ``eight`` from the firm's ``monitor``: every request then waits unseen."""
+    """FALSIFIER: take ``model`` or ``eight`` from the firm's ``monitor``: every request then waits unseen."""
     spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
-    theirs = {
-        n: w.get("monitor") or {} for n, w in spaces.items() if "eight" in w or (w.get("monitor") or {}).get("lead")
-    }
+    theirs = {n: w.get("monitor") or {} for n, w in spaces.items() if "eight" in w or "eight" in w.get("monitor", {})}
     assert theirs and {n: bad for n, m in theirs.items() if (bad := silent(m))} == {}
-    whole = {"lead": True, "model": "m", "eight": take.STANDALONE}
+    whole = {"model": "m", "eight": take.STANDALONE}
     assert silent(whole) == [] and all(silent({**whole, k: True if k == "eight" else ""}) == [k] for k in whole)
+
+
+def unread(monitor: dict[str, Any]) -> list[str]:
+    """The keys no program asks for: ``conf <key>`` in bin/ops-monitor, or a ``.get`` of the ``monitor`` block."""
+    tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-monitor").read_text(encoding="utf-8")
+    asked = set(re.findall(r"\$\(conf (\w+)\)", tick))
+    for at in ("eight", "workrunner_adapters"):
+        for path in (cost.OPERATOR / at).rglob("*.py"):
+            if "tests" not in path.parts:
+                asked |= set(re.findall(r'monitor\b.*\.get\("(\w+)"\)', path.read_text(encoding="utf-8")))
+    return sorted(set(monitor) - asked)
+
+
+def test_no_monitor_setting_is_one_nothing_reads() -> None:
+    """``lead`` stayed in the settings after its last reader went. FALSIFIER: put it, or any other unread key, back."""
+    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    monitors = {n: w.get("monitor") or {} for n, w in spaces.items()}
+    assert any(monitors.values()) and {n: bad for n, m in monitors.items() if (bad := unread(m))} == {}
+    assert [n for n, m in monitors.items() if "lead" in m] == []
+    assert unread({"lead": True, "model": "m", "never_built": 1}) == ["lead", "never_built"]
 
 
 BAR = "workrunner_adapters.result_bar"
