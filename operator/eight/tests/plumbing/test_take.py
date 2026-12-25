@@ -1,4 +1,4 @@
-"""A request made into a record, once and on one route."""
+"""A request made into a record, once."""
 
 from __future__ import annotations
 
@@ -43,16 +43,14 @@ def test_two_requests_of_one_conversation_are_one_and_another_is_not(home: Path)
     assert take.conversation(home.with_name("never-taken")) == "never-taken"
 
 
-def test_the_conversation_is_the_old_codes_own_word(home: Path) -> None:
-    """While both routes run, a request on one waits for a request of its conversation on the other."""
-    from workrunner_adapters.handover_job import conversation_key
-
+def test_one_the_seat_names_no_conversation_for_waits_for_no_other(home: Path) -> None:
     seat = FakeSeat()
-    take.take(seat, home, {})
-    assert take.conversation(home) == conversation_key(seat.rows[ROW])
-    seat.rows[ROW]["conversation_id"] = ""
-    take.take(seat, home, {})
-    assert take.conversation(home) == conversation_key(seat.rows[ROW])
+    second = home.with_name(OTHER)
+    seat.add_row(second.name)
+    for row in (ROW, OTHER):
+        seat.rows[row]["conversation_id"] = ""
+        take.take(seat, home.with_name(row), {})
+    assert take.conversation(home) != take.conversation(second)
 
 
 def test_taken_again_it_learns_its_conversation_and_keeps_its_limit(home: Path) -> None:
@@ -67,7 +65,7 @@ def test_taken_again_it_learns_its_conversation_and_keeps_its_limit(home: Path) 
 
 
 @pytest.mark.parametrize("left", ["finish", "staged", cost.RUNS])
-def test_a_request_begun_on_the_other_route_is_never_taken(home: Path, left: str) -> None:
+def test_a_request_the_code_before_began_is_never_taken(home: Path, left: str) -> None:
     (home / left).mkdir(parents=True)
     seat = FakeSeat()
     assert take.take(seat, home, {}) == take.OTHER_ROUTE

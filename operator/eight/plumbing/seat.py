@@ -23,11 +23,11 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
+import httpx
 from jobs import case_turn, seat_bound, seat_layout
 from jobs.seat import SeatError, SshSeat
 from jobs.seat_env import SOCKET_ENV
 from jobs.workspace_seat import WorkspaceSeat
-from workrunner_adapters.row_tools import seat_token
 
 from eight.plumbing import OPS, reads
 from eight.plumbing.reads import SeatUnreachable
@@ -36,11 +36,15 @@ from eight.plumbing.scripts import PROGRAMS
 Answer = dict[str, Any]
 MARK, WAIT_S = "@@SEAT@@", 900
 TRIES, PAUSE_S = 3, 10.0
+PUT_S = 120.0  # each read or write of a large file's put may wait this long
 #: A read that reached nothing waits a restarting seat out: these pauses, no try begun past RESTART_S after the first.
 RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
 ROW_ID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
+SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
+#: More than this never goes in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
+MOST_BYTES = 25 * 1024 * 1024
 CRASHED = b"Traceback (most recent call last)"
 
 #: op -> its way in, the broker's verb or the program in ``scripts.py``, and the arguments it takes, in order. An op not
@@ -52,7 +56,6 @@ WAYS: dict[str, tuple[str, str, str]] = {
     "handover_matter": ("record", "matter", "owed_id number id"),
     "handover_answered": ("broker", "answered", "owed_id reclaim"),
     "handover_stage": ("broker", "stage", "owed_id"),
-    "handover_end": ("broker", "end", "owed_id code"),
     "handover_deliver": ("record", "deliver", "record"),
     "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
     "cases": ("connector", "cases", "words"),
@@ -87,6 +90,17 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
     if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
     return got
+
+
+def seat_token(secrets: Path) -> None:
+    """The seat token from the workspace's tool secrets, when this process was given none."""
+    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
+        return
+    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
+    got = subprocess.run(["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10,  # noqa: S603 - bash reads the secrets file as the shells do
+                         env={}, check=False)  # fmt: skip
+    if got.stdout:
+        os.environ[SEAT_TOKEN] = got.stdout
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:
@@ -220,11 +234,41 @@ class RealSeat:
         if "path" not in held:
             return writer.connector(PROGRAMS[name], *held.values())
         data = Path(held["path"]).read_bytes()
-        path = f"/tmp/smd-workrunner-{hashlib.sha256(data).hexdigest()[:16]}"
+        sha256 = hashlib.sha256(data).hexdigest()
+        if len(data) > MOST_BYTES:
+            return self._large(writer, name, held, data, sha256)
+        path = f"/tmp/smd-workrunner-{sha256[:16]}"
         with self._placed(path, data, "hermes") as placed:
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
             return writer.connector(PROGRAMS[name], *(held | {"path": path}).values())
+
+    def _large(self, writer: WorkspaceSeat, name: str, held: Answer, data: bytes, sha256: str) -> Answer:
+        """A large file: begun on the seat, its bytes put from here straight to the store, and ended on the seat. It is one
+        send like any other: once begun, whatever breaks says it may have gone. Only a put that stored nothing, refused or
+        never connected, is made again, to the same address of the same file: one that timed out may have landed. The
+        address is a credential: it is held here and nowhere else, not in an error either."""
+        begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
+        if not begun.get("ok"):
+            return begun
+        for n in range(TRIES):
+            time.sleep(PAUSE_S if n else 0)
+            try:
+                if not begun["url"].startswith("https://"):
+                    raise httpx.InvalidURL("")
+                said = httpx.put(begun["url"], content=data, headers={"Content-Type": ""}, timeout=PUT_S)  # signed so
+                broke = f"put_http_{said.status_code}" if said.status_code >= 300 else None
+            except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
+                broke = f"put_{type(exc).__name__}"
+                if not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
+                    break
+            if not broke:
+                break
+        with suppress(*CAUGHT):  # the seat's own note of the send: one it did not take changes nothing about the file
+            writer.connector(PROGRAMS["end_upload"], json.dumps(begun["write"]), json.dumps(broke))
+        if broke:
+            raise SeatUnreachable(broke)
+        return {"ok": True, "folder_id": held["folder_id"]}
 
     def ssh(self) -> SshSeat:
         seat = SshSeat(self.slug, probe=str(self.probe))

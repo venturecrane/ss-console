@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 EIGHT = Path(__file__).resolve().parents[2]
-#: Never raised. The total holds the save and reply of their own beside the ones they replace, until those are deleted.
+#: Never raised.
 MODULE_LINES, ALL_LINES = 300, 4000
 
 

@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 from jobs import case_turn
-from workrunner_adapters.row_tools import SEAT_TOKEN
 
 from eight.plumbing import OPS, ops
 from eight.plumbing import reads
 from eight.plumbing import seat as real
+from eight.plumbing.seat import SEAT_TOKEN
 from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire

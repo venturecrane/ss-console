@@ -30,5 +30,3 @@ def test_the_endings_that_send_nothing() -> None:
         seat = FakeSeat()
         reply.quiet(seat, ROW, answered_by)
         assert seat.deliveries[ROW]["form"] == form and not seat.replies
-    seat = FakeSeat()
-    assert [reply.end(seat, ROW, "needs_firm_input") for _ in range(2)] == [True, False] and not seat.replies

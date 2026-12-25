@@ -30,7 +30,6 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
       record again is safe. record: owed_id form files (file_id name bytes sha256 [revises]) answer message, and what
       ``ready_made.accept`` gave. reply: sent, already_sent; failed, unknown (ask again); refused, not_owed (never).
       A file that is not on the matter at its sha256 ENDS the row
-  handover_end [ONCE]       owed_id code -> ended. The row goes to SMD
   handover_prefer [ONCE]    owed_id quote kind signer [about] -> accepted. After the reply only
 
 THE CLIENT'S SYSTEM, READ
@@ -47,6 +46,7 @@ THE CLIENT'S SYSTEM, READ
 THE CLIENT'S SYSTEM, WRITTEN. Asked twice, each is there twice: a receipt goes before every one (save.py).
   make_folder [ONCE]        matter_id name [parent_id] -> folder_id
   send_file [ONCE]          matter_id folder_id folder_name name path -> folder_id. The new file's id is NOT answered
+      A file over the connector's own limit goes in three steps inside the one call (seat.py), a version too
   send_version [ONCE]       matter_id file_id version folder_id name path -> (ok). Refuses version_refused, nothing
       sent, when the file is no longer at that version, folder and name
 
@@ -96,7 +96,6 @@ OPS: dict[str, Op] = {
     "handover_answered": Op("owed_id reclaim?", ONCE),
     "handover_stage": Op("owed_id", ONCE),
     "handover_deliver": Op("record", ONCE),
-    "handover_end": Op("owed_id code", ONCE),
     "handover_prefer": Op("owed_id quote kind signer about?", ONCE),
     "cases": Op("words", READ),
     "matter_listing": Op("matter_id", READ),
@@ -127,6 +126,8 @@ CUT_OFF = frozenset({"timeout_expired", "timeout_error", "no_payload", "os_error
 #: The seat answered, and it is not the time: ask again later, nothing is wrong and nothing is ended.
 LATER = frozenset({"seat_turn_open", "matter_unread", "mailbox_unread", "no_mailbox", "no_matter_read"})
 
+SEAT_APP = "EIGHT_SEAT_APP"  # the variable that names an agent's seat to its tool, set by agents.py alone
+
 # WHERE THINGS LIE under a row's home, ``~/workrunner/<row>/``. Agents read there and never write there.
 REQUEST_DIR = "inputs/request"  # the request email's own files
 THREAD_FILES = "thread/files"  # every other message's files
@@ -137,7 +138,7 @@ PAGES = "pages"  # <file id>/<n>.txt, a file's pages as text
 LIBRARY = "library"  # <slot>/base, <slot>/examples, <slot>/others
 RULES = "rules.txt"
 STAGED = "staged"  # the finished work and its result, held for a check
-#: Where today's finish keeps its receipts: a request that has them here before it was taken was begun elsewhere.
+#: Where the code before this kept its receipts: a request that has them is never worked on (take.py ``begun_before``).
 OLD_RECEIPTS = "finish"
 
 

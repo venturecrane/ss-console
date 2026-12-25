@@ -1,199 +1,273 @@
-"""The finished work saved once and replied to once, by today's finish (handover_from_worker ``stage_result``, then
-finish_from ``finish``), which is safe to ask again after a kill. ``ready_to_save`` stands in result_check's place: it
-strips hidden data, leaves out a file the matter holds, and keeps two stops, a full SSN and result_bar's accuracy.
+"""What the Coordinator asks of the seat, the money and the firm's ready-made runs (:class:`Route`), and the finish: the
+work readied, saved once (save.py), replied to once (reply.py).
 
-:class:`Route` is the rest of what the Coordinator asks of the seat, the money and the firm's own programs where
-``monitor.eight`` is ``true``. standalone.py answers the same from ``plumbing``, and saves and replies here."""
+One try goes in this order: what the client or we wrote since the Lead read is looked for, once; the documents are
+stripped and accepted; the request is staged; then saved, read back and replied to. From the first receipt on, nothing
+goes back: an email that comes then is the next request's."""
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
-import sys
-from collections.abc import Callable
+import shutil
+import time
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from records_contract import file_marks, first_copy
+from jobs.attorneys import roster
+from records_contract import first_copy
 
-from workrunner_adapters import finish_from, handover_finish, handover_from_worker, handover_job, handover_staged
-from workrunner_adapters import lead_spend, prepare_reads, row_recipe, side_run
-from workrunner_adapters import (
-    matter_copies,
-    result_bar,
-    result_check,
-    result_preferences,
-    revision_base,
-    row_tools,
-    still_ours,
-)
-from workrunner_adapters.dry_sitting import FINISH
-from workrunner_adapters.seat_calls import RealSeat, SeatCall
-
+from eight import drafts, reply, save, strip
+from eight.plumbing import AFTER_CLAIM, CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
+from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
 from eight.record import Record
+from eight.save import Stop, asked
 
-#: The client wrote after the thread was last read, and nothing is saved yet.
-NEW_EMAIL = "new_email_from_the_client"
-DONE = ("delivered", "already_delivered")
-#: The seat out of reach, a filing still on its way, or the reply not out yet: asked again, nothing is done twice.
-NOT_YET = ("seat_unreachable", "seat_error", "seat_draining", "connection_", "broken_pipe_error", "timeout_expired",
-           "timeout_error", "finish_held_by_person", "finish_stage_running", "stage_busy", "finish_seat_older",
-           "finish_upload_pending", "finish_folders_pending", "matter_unread", "mailbox_unread", "no_mailbox",
-           "seat_turn_open", "row_unread", "answered_unread")  # fmt: skip
-#: The seat's word that the client changed a file after it was fetched, nothing saved.
-CHANGED = ("revise_delivered_changed", "file_delivered_file_changed")
-FETCH_AGAIN = (
-    "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
-    "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
-)
+#: The two the Coordinator sends the Lead back for: nothing is saved yet.
+NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"
+HELD = "finish_held_by_person"
+SAID, FOR_SMD = "saves/refused.txt", "saves/refused-for-smd.txt"  # why the last try saved nothing: the Worker's, SMD's
+FORMS = ("new_document", "revision", "answer")
 
 
 def not_yet(code: str) -> bool:
-    return code.startswith("reply_") or any(c in code for c in NOT_YET)
+    """A code the Coordinator asks again on: the seat out of reach, a send not seen yet, the reply not out yet, or a
+    person holding the request. Nothing is done twice for it."""
+    return code.startswith(("seat_error_", "reply_")) or code == HELD or _later(code)
 
 
-def ready_to_save(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str, owed: str,
-                  seat: SeatCall) -> result_check.Checked:  # fmt: skip
-    """result_check ``run``'s place in the staging: the files named, stripped and held, and check.json written."""
-    prep = result_check.prepared(home)
-    raw, found = result_check.resolve(home, row, result, prep, owed)
-    revision_base.start_over(home, result, result_check._live(home, row, prep), found)
-    if raw and not row.get("matter_id"):
-        found.append({"code": "no_case_set_it_first_with_row_tools_matter"})
-    files = []
-    for f in raw:
-        data = file_marks.scrub(f.data) if file_marks.is_office(f.name) else f.data
-        if file_marks.is_office(f.name) and file_marks.left_after_scrub(data):
-            found.append({"code": file_marks.CODE, "file": f.name})
-        files.append(result_check.File(f.src, data, f.name, f.folder, f.file_id, f.base_sha256, f.base))
-    texts = result_check.exhibit_check.Texts()
-    hits = [f for f in files if result_check._SSN.search(result_check._plain(f, texts))]  # as today: only Word refused
-    found += [{"code": "ssn_in_file", "file": f.name} for f in hits if result_check.word(f.name)]
-    found += result_check.message_findings(str(result.get("message") or ""), [])  # its Social Security numbers alone
-    barred, unbarred, _bases, _skipped = result_bar.check(home, row, result, files)  # one filed already counts too
-    files, copied, notes, carried = matter_copies.keep(raw, files, matter_copies.on_seat(seat, row, home))
-    held = {c["file"] for c in copied if c["code"] == matter_copies.COPY}  # on the matter once already: not again
-    if held and len(held) < len(files):
-        files = [f for f in files if f.name not in held]
-        copied, barred = ([c for c in found_on if c.get("file") not in held] for found_on in (copied, barred))
-    notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not result_check.word(f.name)]
-    notes += result_preferences.checked(home, result)  # kept for after the delivery; never refuses
-    done = result_check._written(home, found + copied + barred, notes + unbarred, files, [])
-    done.carried = carried
-    return done
-
-
-def read_now(rec: Record, seat: SeatCall) -> str:
-    """The conversation laid out as it is now; ``ok`` once no email is newer. Its words are kept out of the log."""
-    row = still_ours.read(seat, rec.row)
-    if isinstance(row, str):
-        return row
-    with contextlib.redirect_stdout(io.StringIO()):
-        row_tools.thread(seat, rec.home, row)
-    new = row_tools.new_mail(seat, row, row_tools.read_since(rec.home, row), rec.home)
-    return "ok" if new == 0 else "mailbox_unread"
-
-
-def replied_since(rec: Record) -> bool:
-    """Today's finish found a reply sent since the claim: its mark, since asked again after a kill it says so no more."""
-    mark = rec.home / handover_finish.REQUEUED
-    return mark.exists() and mark.read_text(encoding="utf-8").strip() == handover_finish.LAID
-
-
-def finish(rec: Record, seat: SeatCall, held: Callable[[], bool]) -> str:
-    """One try; the ending's code."""
-    try:
-        result = json.loads((rec.work / "result.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return "result_unreadable"
-    end = handover_from_worker.stage_result(seat, rec.home, rec.row, result, check=ready_to_save)
-    if end not in (handover_staged.ENDING, "finish_begun"):
-        return end
-    if not (rec.home / handover_staged.FINISH_HOME).exists():
-        row = still_ours.read(seat, rec.row)
-        if isinstance(row, str):
-            return row
-        new = row_tools.new_mail(seat, row, row_tools.read_since(rec.home, row), rec.home)
-        if new:
-            return f"seat_error_{new}" if isinstance(new, str) else NEW_EMAIL
-    out = rec.home / handover_staged.OUT
-    end = finish_from.finish(rec.row, out=out, home_root=rec.home.parent, seat=seat, held=held)
-    return "delivered" if end.startswith("delivered") else end
+def _later(code: str) -> bool:
+    return code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
 
 
 class Route:
     TOOLS = """
-You run from the checkout {repo}. The request is laid out in {home}/inputs/ (the conversation in inputs/request/).
-Your reach into the client's file, the conversation, the Document Library and the User Profile is row_tools; its verbs
-are explained at the top of {repo}/operator/workrunner_adapters/row_tools.py:
-  cd {repo}/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.row_tools <verb> {row}
-Start with `thread {row}`, the whole conversation as it is now. `library {row}` names the Library's kinds, and
-`library {row} <kind> --for "<person>"` lays one out: the person's own papers where they have them, else the firm-wide
-ones, in base/ and examples/; other people's in others/, the last resort; the User Profile beside them in rules.txt and
-examples/voice.txt. `prepare {row}` reads the whole file, and `recipe` makes some kinds of document whole: the top of
-row_tools.py names them. Both run on in the background. The work goes in {work}/.
-Nobody resumes you. Where a tool's line says to end, to be resumed, to give an OUTCOME or READY TO FILE, or to run
-`check`, do not: wait and ask the tool again, or hand back."""
+You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
+Your reach into the client's file, the conversation, the Document Library and the User Profile is one command, eight.tool:
+  cd {repo}/operator && runners/jobs/.venv/bin/python -m eight.tool <verb> {row}
+Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
+of {repo}/operator/eight/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
+the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
+names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
+name. When the request names the person who signs, give that name to `library` with `--for`, and say in the plan whose
+papers the work takes. The work goes in {work}/.
+Nobody resumes you. When a tool says to wait, wait and ask it again, or hand back."""
 
-    def __init__(self, rec: Record, seat: Any) -> None:
-        self.rec, self.call = rec, seat
+    def __init__(self, rec: Record, door: Seat) -> None:
+        self.rec, self.seat = rec, door
+        self.settings = cost.settings(rec.place.repo, rec.place.seat_app)
 
     @staticmethod
     def open_seat(rec: Record) -> Any:
-        said = lambda line: print(line, file=sys.stderr)  # noqa: E731 - one word for the log, as the seat takes it
-        return RealSeat(rec.place.seat_app, rec.place.repo, log=said, scratch=rec.home / "readback")
+        return seat.open_seat(rec.place.seat_app, rec.place.repo, rec.home)
 
     @staticmethod
     def agent_settings(repo: Path) -> Path:
-        return repo / "operator" / "ops-machine" / "finisher" / "lead-settings.json"
+        return repo / "operator" / "eight" / "settings.json"
 
-    def held(self) -> bool:
-        return still_ours.held_by_person(self.rec.place.home, self.rec.row)
+    def _row(self) -> Row:
+        row = thread.still_ours(self.seat, self.rec.home)
+        if isinstance(row, Row):
+            if row.raw.get("seat_turn_open") is True:
+                raise Stop("seat_turn_open")
+            return row
+        if row == "held_by_person":
+            raise Stop(HELD)
+        if _later(row):
+            raise Stop(f"seat_error_{row}")
+        raise Stop(f"handover_row_{'not_the_workspaces' if row == 'not_here' else row}")
 
     def ours(self) -> str:
-        """``ok`` while the row is open, the workspace's, and the Operator's own turn on the email is over."""
-        row = still_ours.read(self.call, self.rec.row)
-        if isinstance(row, str):
-            return row
-        if self.held():
-            return "finish_held_by_person"
-        return "seat_turn_open" if handover_job.seat_turn(row, self.rec.home) == "open" else "ok"
+        try:
+            self._row()
+        except Stop as why:
+            return why.code
+        return "ok"
 
     def lay(self, step: str) -> str:
-        """The conversation laid out before a Lead's ``step``: the claim did it for the first."""
-        return read_now(self.rec, self.call) if self.rec.state.get("again") else "ok"
+        """Before every Lead's step, and never again for one whose run was started: an email laid out since would pass
+        for one it had read."""
+        if (self.rec.state.get("run") or {}).get("step") == step:
+            return "ok"
+        try:
+            row = self._row()
+        except Stop as why:
+            return why.code
+        return "ok" if thread.lay(self.seat, self.rec.home, row, lambda _line: None) else "mailbox_unread"
 
     def busy(self) -> bool:
-        """Whether a run was left going that the work needs."""
-        return (side_run.holder(self.rec.home) or ("",))[0] == row_recipe.KIND
-
-    def finish(self) -> str:
-        return finish(self.rec, self.call, self.held)
-
-    def sent_back(self, code: str) -> str:
-        """What the save refused, in words for the Worker; "" when it is SMD's. A document the client has changed since
-        is made again, from the copy it has now."""
-        back = handover_from_worker.sent_back(self.rec.home, code)
-        if code in CHANGED and self._nothing_saved():
-            for f in json.loads((self.rec.home / handover_staged.OUT / FINISH).read_text(encoding="utf-8"))["filings"]:
-                if f["kind"] == "version":
-                    first_copy.start_over(self.rec.home, f["file_id"])
-        elif f"not saved, {revision_base.NOT_LIVE}" not in back:
-            return back
-        return "\n".join([*(line for line in back.splitlines() if revision_base.NOT_LIVE not in line), FETCH_AGAIN])
-
-    def _nothing_saved(self) -> bool:
-        done = self.rec.home / handover_staged.FINISH_HOME
-        cut = (self.rec.home / handover_from_worker.RESTAGE).exists()
-        return not cut and (not done.exists() or handover_from_worker.nothing_reached(done))
+        return ready_made.awaited(self.rec.home, self.settings)
 
     def reserve(self, least: float) -> tuple[Path, float] | None:
-        """Half of what is left, set aside: what today's lead spent on the request before the switch counts too."""
-        left = prepare_reads.conversation_left(self.rec.home)
-        return None if left < least else (prepare_reads.reserve(self.rec.home, "eight", left / 2), left / 2)
+        return cost.reserve(self.rec.home, "eight", 0.5, least=least)
 
     def settle(self, out: Path, session: str, begun: str) -> None:
-        cost = lead_spend.spent(lead_spend.projects_dir(), session, begun)
-        if cost is not None:  # else it stays counted at all it was given
-            prepare_reads.settle(out, cost)
+        cost.settle_agent(out, session)
+
+    # -- the endings that send nothing ---------------------------------------------------------------------------------
+
+    def quiet(self, answered_by: str = "") -> str:
+        """``ok`` once the request is closed with no reply: it asks for nothing, or ``answered_by`` answered it."""
+        try:
+            if save.began(self.rec.home):
+                raise Stop("filed_needs_reply")
+            reply.quiet(self.seat, self.rec.row, answered_by)
+        except Stop as why:
+            return why.code
+        return "ok"
+
+    # -- the finish ----------------------------------------------------------------------------------------------------
+
+    def finish(self) -> str:
+        """One try; the ending's code. Safe to ask again after any stop, a kill too."""
+        home = self.rec.home
+        try:
+            record = save.load(home / save.SENT) or self._saved()
+            if thread.held_by_person(home):  # taken since, or before a later try at the reply alone
+                raise Stop(HELD)
+            reply.deliver(home, self.seat, record)
+        except Stop as why:
+            thread.whole(home / SAID, why.say)
+            thread.whole(home / FOR_SMD, why.smd or why.say)
+            return why.code
+        self._delivered()
+        return "delivered"
+
+    def sent_back(self, by: str = SAID) -> str:
+        """What the last try told the Worker to fix; "" when it is SMD's. ``by`` FOR_SMD: whatever it said."""
+        said = self.rec.home / by
+        return said.read_text(encoding="utf-8") if said.is_file() else ""
+
+    def nothing_made(self) -> bool:
+        """The Worker's own word that it could not make the document: a hand-back with no files that is no answer."""
+        try:
+            result = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(result, dict) and result.get("form") != "answer" and not result.get("files")
+
+    def _saved(self) -> dict[str, Any]:
+        """The reply's record, every file it names saved and read back."""
+        home, owed = self.rec.home, self.rec.row
+        row = self._row()
+        if save.began(home):
+            plan = save.load(home / save.PLAN)
+        else:
+            self._nothing_new(row)
+            plan = self._readied(row)
+            asked(ops.handover_stage(self.seat, owed_id=owed))  # from here the seat lets nobody set another matter
+            if self._row().matter_id != plan["matter_id"]:
+                raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
+            save.keep(home / save.PLAN, plan)
+        done = save.save_all(home, self.seat, plan)
+        return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": done, "answer": [],
+                "message": plan["message"]}  # fmt: skip
+
+    def _nothing_new(self, row: Row) -> None:
+        """No email, and no reply of ours, that the Lead has not read. A reply it has read is no bar to this one: the
+        seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now. One the
+        Lead was never shown, Sent Items unread as its step began, goes back to it."""
+        try:
+            read = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise Stop("mailbox_unread") from None
+        got = asked(ops.answer_thread(self.seat, request_ref=row.request_ref, since=read["read_to"]))
+        if any(m.get("queued") is not True for m in got["messages"]):
+            raise Stop(NEW_EMAIL)
+        if got.get("sent") is None:
+            raise Stop("mailbox_unread")
+        known = {_id(m) for m in read.get("sent") or []}
+        if any(_id(m) not in known for m in got["sent"]):
+            raise Stop(ANSWERED)
+        if asked(ops.handover_answered(self.seat, owed_id=row.owed_id))["answered"]:
+            if not known:
+                raise Stop(ANSWERED)
+            asked(ops.handover_answered(self.seat, owed_id=row.owed_id, reclaim=True))
+
+    def _readied(self, row: Row) -> dict[str, Any]:
+        """The plan of what is saved and said, its documents stripped, accepted and set aside; else what is wrong."""
+        try:
+            result = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8"))
+            form, message, given = result["form"], str(result.get("message") or "").strip(), result.get("files") or []
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            raise Stop("result_unreadable") from None
+        wrong = [] if message else ["the reply is empty."]
+        wrong += [f"the reply {strip.SAY['ssn']}"] if strip.has_ssn(message) else []
+        if form not in FORMS or bool(given) == (form == "answer"):
+            wrong.append(f"the form is one of {', '.join(FORMS)}: an answer has no files, and the others have some.")
+        if given and not row.matter_id:
+            wrong.append("no matter is set: find it with `cases`, then set it with `matter`.")
+        held = self.rec.home / STAGED / "filed"
+        shutil.rmtree(held, ignore_errors=True)
+        out = [self._file(n, f, held, wrong) for n, f in enumerate(given)]
+        if wrong:
+            raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
+        shown = [{k: f[k] for k in ("path", "name", "file_id", "base")} for f in out]
+        try:
+            accepted = ready_made.accept(self.rec.home, row.raw, result, shown, self.settings)
+        except ready_made.Refused as no:
+            if not no.lines:
+                raise Stop(f"seat_error_{no.name}_gave_no_judgment") from None  # a code the Coordinator asks again on
+            said = "\n".join(no.lines)
+            raise Stop(f"not_accepted_by_{no.name}", said if no.fix else "", smd=said) from None
+        return {"form": form, "message": message, "matter_id": row.matter_id, "files": out, "accepted": accepted}
+
+    def _file(self, n: int, f: dict[str, Any], held: Path, wrong: list[str]) -> dict[str, Any]:
+        """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
+        own folders: one named from another request's would put that client's words on this matter."""
+        path, fid = Path(str(f.get("path") or "")).resolve(), str(f.get("file_id") or "")
+        roots = (self.rec.work.resolve(), self.rec.home.resolve())
+        if not path.is_file() or not any(path.is_relative_to(r) for r in roots):
+            wrong.append(f"there is no document at {f.get('path')}.")
+            return {}
+        name = thread.fitted(str(f.get("name") or path.name).replace("/", "-"))
+        base, first = files.fetched(self.rec.home, fid), ""
+        if fid:
+            first = first_copy.sha(self.rec.home, fid)
+            if not base or not first:
+                wrong.append(f"{path.name} is a new version of {fid}: `fetch` that file and make your changes in it.")
+                return {}
+            name = base.name.partition(" ")[2]
+            if Path(name).suffix.lower() not in ("", path.suffix.lower()):
+                wrong.append(f"{path.name} is not the kind of file {name} is, so it cannot be its new version.")
+        elif Path(name).suffix.lower() != path.suffix.lower():
+            name += path.suffix
+        if not fid and not any(save._key(f.get("folder_name"))):
+            wrong.append(f"{name} names no folder: give its folder_name.")
+        if not fid and (of := drafts.revises(self.rec.home, name)):
+            wrong.append(f"{name} is a later draft of {of[1]}, which is on the matter: `fetch` {of[0]}, put this work in "
+                         "that copy, and hand it back with that file_id, as a revision.")  # fmt: skip
+        data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
+        wrong += [f"{name} {strip.SAY[c]}" for c in codes]
+        kept = held / f"{n + 1} {name}"
+        save.keep(kept, data)
+        at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
+        return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
+
+    def _delivered(self) -> None:
+        """Marked as delivered, for the daily sweep and the Coordinator; then what the client's emails taught us."""
+        home = self.rec.home
+        shutil.rmtree(home / "inputs", ignore_errors=True)
+        thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
+        thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
+        try:
+            self._preferences()
+        except Exception as exc:  # noqa: BLE001 - the request is done: nothing learned from it may undo that
+            print(f"preferences not kept: {type(exc).__name__}")
+
+    def _preferences(self) -> None:
+        """The signer's own lasting sentences, given to the seat, which checks that each is theirs. Five at most."""
+        listed = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8")).get("preferences") or []
+        if not listed:
+            return
+        asker = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))["requester"]
+        text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
+        who = roster.parse(text or "").by_email(parseaddr(asker)[1])
+        for p in listed[:5] if who else []:
+            said = {"quote": " ".join(p["quote"].split()), "kind": p["kind"], "about": p.get("about") or "wording"}
+            if 20 <= len(said["quote"]) <= 300:
+                ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said)
+
+
+def _id(m: dict[str, Any]) -> str:
+    return str(m.get("graph_message_id") or m.get("internet_message_id") or "")

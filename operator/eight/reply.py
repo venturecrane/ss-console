@@ -30,8 +30,3 @@ def quiet(seat: Seat, owed_id: str, answered_by: str = "") -> None:
     """The row closed with no reply: its email asks for nothing, or ``answered_by``, a sent message of ours, answered it."""
     record = {"owed_id": owed_id, "form": "already_answered" if answered_by else "nothing_asked"}
     asked(ops.handover_deliver(seat, record=record | ({"answered_by": answered_by} if answered_by else {})))
-
-
-def end(seat: Seat, owed_id: str, code: str) -> bool:
-    """The request given to SMD; whether the seat did it now."""
-    return asked(ops.handover_end(seat, owed_id=owed_id, code=code))["ended"] is True

@@ -28,8 +28,6 @@ from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Seat, ops
 
 Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
-#: The connector sends nothing larger in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
-MOST_BYTES = 25 * 1024 * 1024
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
 FETCH_AGAIN = (
@@ -40,11 +38,12 @@ _LOOKS = str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u00a0", "''\"
 
 
 class Stop(Exception):
-    """Not saved, or not yet: the code, and what the Worker is told to fix ("": it is not the Worker's)."""
+    """Not saved, or not yet: the code, what the Worker is told to fix ("": it is not the Worker's), and what SMD is told
+    where that is something else."""
 
-    def __init__(self, code: str, say: str = "") -> None:
+    def __init__(self, code: str, say: str = "", smd: str = "") -> None:
         super().__init__(code)
-        self.code, self.say = code, say
+        self.code, self.say, self.smd = code, say, smd
 
 
 def asked(got: Answer) -> Answer:
@@ -80,7 +79,7 @@ def load(path: Path) -> Answer:
         raise Stop("record_unreadable") from exc
 
 
-def _receipt(home: Path, key: str) -> Path:
+def receipt(home: Path, key: str) -> Path:
     return home / SAVES / f"receipt-{key}.json"
 
 
@@ -113,7 +112,7 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
     out = []
     for n, f in enumerate(files):
         send = _new_version if f["file_id"] else _new_file
-        fid = send(home, seat, matter, f, _receipt(home, f"file-{n}"))
+        fid = send(home, seat, matter, f, receipt(home, f"file-{n}"))
         said = {"file_id": fid, **{k: f[k] for k in ("name", "bytes", "sha256")}}
         out.append(said | ({"revises": fid} if f["file_id"] else {}))
     return out
@@ -237,7 +236,7 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
 def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:
     """The new folder's id; "" while it is not known."""
     told = hashlib.sha256("/".join((matter, parent, *_key(name))).encode()).hexdigest()[:16]
-    at = _receipt(home, f"folder-{told}")
+    at = receipt(home, f"folder-{told}")
     if not (held := load(at)):
         keep(at, held := {"name": name, "folder_id": ""})
         got = ops.make_folder(seat, matter_id=matter, name=name, parent_id=parent)

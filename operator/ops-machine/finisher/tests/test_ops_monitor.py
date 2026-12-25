@@ -1622,7 +1622,7 @@ def test_runs_cut_off_by_their_budget_are_never_counted_unchanged(tmp_path: Path
 
 
 def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:
-    """On the standalone route (operator/eight/settings.json). FALSIFIER: drop the deny of eight.standalone, or of the
+    """By operator/eight/settings.json. FALSIFIER: drop the deny of eight.save, or of the
     adapters, and an agent can save and reply by itself beside the one finish."""
     from fnmatch import fnmatchcase
 
@@ -1638,12 +1638,15 @@ def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only(
     for verb in ("thread", "library", "ready"):
         assert not any(fnmatchcase(f"{py} -m eight.tool {verb} {ROW}", d) for d in deny)
     for words in (
-        *(f"-m eight.{m} {ROW}" for m in ("standalone", "coordinator", "supervisor", "finish", "plumbing.take")),
+        *(
+            f"-m eight.{m} {ROW}"
+            for m in ("coordinator", "supervisor", "finish", "save", "reply", "record", "plumbing.take")
+        ),
         f"-m workrunner_adapters.row_tools thread {ROW}",
-        "-c 'from eight import standalone'",
+        "-c 'from eight import finish'",
         "-c 'from eight.plumbing import seat'",
         "-m jobs.seat",
-        "eight/standalone.py",
+        "eight/save.py",
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words
     assert any(fnmatchcase("fly ssh console -a hermes-x", d) for d in deny)

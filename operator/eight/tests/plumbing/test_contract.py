@@ -72,8 +72,8 @@ def test_every_entry_point_is_in_the_table_as_it_is_in_the_code() -> None:
 #: what keeps either from happening twice.
 WRITES = {
     **dict.fromkeys(("make_folder", "send_file", "send_version"), {"save"}),
-    **dict.fromkeys(("handover_deliver", "handover_end"), {"reply"}),
-    **dict.fromkeys(("handover_stage", "handover_answered", "handover_prefer"), {"finish_new"}),
+    "handover_deliver": {"reply"},
+    **dict.fromkeys(("handover_stage", "handover_answered", "handover_prefer"), {"finish"}),
     "handover_matter": {"files"},
 }
 
@@ -109,14 +109,13 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "handover_matter": ("record", "matter"),
         "handover_answered": ("broker", "answered"),
         "handover_stage": ("broker", "stage"),
-        "handover_end": ("broker", "end"),
         "handover_deliver": ("record", "deliver"),
         "handover_prefer": ("record", "prefer"),
         "cases": ("connector", "cases"),
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
     there = "cases responsible_attorney files_meta page_readings library working_notes"
-    there += " file_meta make_folder send_file send_version"
+    there += " file_meta make_folder send_file send_version begin_send_file begin_send_version end_upload"
     assert set(scripts.PROGRAMS) == set(there.split())
     asked = set()
     for node in ast.walk(ast.parse(inspect.getsource(reads))):
@@ -311,13 +310,6 @@ def test_the_matter_is_set_only_before_the_row_is_staged(seat: FakeSeat) -> None
     assert seat.call("handover_matter", **ask)["set"]
     assert [seat.call("handover_stage", owed_id=row)["staged"] for _ in range(2)] == [True, False]
     assert seat.call("handover_matter", **ask)["error"] == "staged"
-
-
-def test_an_ended_row_is_smds_not_closed(seat: FakeSeat) -> None:
-    ask = {"owed_id": ROW, "code": "needs_firm_input"}
-    assert [seat.call("handover_end", **ask)["ended"] for _ in range(2)] == [True, False]
-    assert seat.call("handover_row", owed_id=ROW)["error"] == "not_the_workspaces"
-    assert seat.call("handover_end", owed_id=ROW, code="deadline")["error"] == "not_a_could_not_code"
 
 
 # -- the reads ---------------------------------------------------------------------------------------------------------

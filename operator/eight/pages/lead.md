@@ -22,7 +22,7 @@ Do this:
    person's.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
-8. If row_tools offers a ready-made run (`recipe`) for a new document of this
+8. If the tool offers a ready-made run (`recipe`) for a new document of this
    kind, say so in the plan and give the command.
 
 Write the plan as plain numbered lines. If the Library says the firm standard is
