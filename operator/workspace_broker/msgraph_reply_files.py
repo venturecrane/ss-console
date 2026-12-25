@@ -242,9 +242,11 @@ def send(
         raise
     try:
         ops._request(ops._mail_path("messages", draft_id, "send"), "POST", None)
-    except transport_error as exc:
+    except Exception as exc:
+        # A refusal before the POST left (the once-only claim already spent) or Graph's own 4xx: nothing went, so
+        # the draft goes. Any other transport failure may have sent it.
         status = getattr(exc, "status", None)
-        if isinstance(status, int) and 400 <= status < 500:
+        if not isinstance(exc, transport_error) or (isinstance(status, int) and 400 <= status < 500):
             _discard(ops, draft_id)
         raise
     return stamped

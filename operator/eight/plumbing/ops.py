@@ -23,6 +23,7 @@ SHAPES: dict[str, dict[str, type]] = {
     "handover_matter": {"matter_id": str},
     "handover_answered": {"answered": bool},
     "handover_stage": {"staged": bool},
+    "handover_attach": {"files": list},
     "handover_deliver": {"delivered": bool, "already": bool, "reply": str},
     "handover_prefer": {"accepted": bool},
     "cases": {"more": bool, "matters": list},
@@ -79,6 +80,10 @@ def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Ans
 
 def handover_stage(seat: Seat, *, owed_id: str) -> Answer:
     return _ask(seat, "handover_stage", owed_id=owed_id)
+
+
+def handover_attach(seat: Seat, *, owed_id: str, attach: list[Answer]) -> Answer:
+    return _ask(seat, "handover_attach", owed_id=owed_id, attach=attach)
 
 
 def handover_deliver(seat: Seat, *, record: Answer) -> Answer:

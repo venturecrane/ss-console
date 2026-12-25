@@ -15,6 +15,12 @@ comes back it saves each document once in the client's system, a later draft as
 a new version of the file it came from, sends one reply in the same
 conversation, and never sends a second.
 
+The reply can carry papers that are already in the matter's file. The Worker
+names each one, with its pages, and the Operator says before the reply is kept
+whether each can go (`attach.py`). One that cannot goes back to the Worker once,
+with the reason. The Operator checks them again as it sends, and never sends the
+words without the papers.
+
 ## 2. Hand-off Coordinator
 
 One record per request. Takes the request from the Operator, starts the Lead,

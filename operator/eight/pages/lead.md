@@ -13,7 +13,9 @@ Do this:
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
 4. Name the kind of document. Use the Library's entry if one fits. If none
-   fits, say so and describe the document in plain words.
+   fits, say so and describe the document in plain words. If the person only
+   wants papers that are already in the file, there is no document to make: say
+   which papers, and that the reply is to carry them.
 5. Choose the papers to start from, in this order: the person's own paper of
    this kind if they have one; otherwise the firm-wide paper; otherwise the
    closest paper of another person, and say that you did. A paper the Library

@@ -206,6 +206,35 @@ def test_an_email_that_already_has_a_job_replies_nothing(records, duplicate) -> 
     assert _submit(mod) == {"accepted": False, "reason": duplicate, "say": "none"}
 
 
+#: The broker's answer to a request it passed to the firm's workspace (workspace_broker/job_intake.py).
+HANDED = {
+    "accepted": False,
+    "code": "handed_to_workspace",
+    "handed_to_workspace": True,
+    "smd_told": False,
+}
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_a_request_handed_to_the_workspace_says_nothing_to_the_asker(
+    records, monkeypatch, whole
+) -> None:
+    """FALSIFIER: drop ``handed`` from the submit and the turn relays "the request was not queued"."""
+    from shared import whole_email
+
+    mod, client = records
+    client.answer = {**HANDED, **({"whole_email": True} if whole else {})}
+    held: list = []
+    monkeypatch.setattr(whole_email, "note_handed", lambda origin: held.append(origin) or True)
+    _ask()
+    out = _submit(mod, {"matter_number": "900201"})
+    assert (out["accepted"], out["reason"], out["say"]) == (False, "handed_to_workspace", "none")
+    assert "queued" not in json.dumps(out)
+    # The whole email is held for the workspace only where the seat's option says so, and it is this email.
+    assert [o.message_id for o in held] == ([GRAPH_ID] if whole else [])
+    assert (out["instruction"] == whole_email.INSTRUCTION) is whole
+
+
 def test_a_refusal_is_relayed_as_its_reason(records) -> None:
     mod, client = records
     client.answer = {"accepted": False, "reason": "the requester is not firm staff"}
@@ -455,3 +484,15 @@ def test_the_records_submit_says_how_this_seat_sends_records(records, block, rev
     assert (mod.REVIEWED in description) is reviewed
     assert (mod.CHECKED in description) is not reviewed
     assert mod.for_seat({}, doc) == {}  # a seat without the records lane gets nothing added
+
+
+def test_a_seat_that_hands_requests_over_says_so_and_still_looks_nothing_up(
+    records, monkeypatch
+) -> None:
+    """FALSIFIER: leave the queued job's words in, or add demand's note, which has the turn resolve the matter."""
+    mod, _client = records
+    monkeypatch.setattr(mod.lane_proofs, "hands_over_requests", lambda: True)
+    description = mod.for_seat(mod.TOOLS, {})["records_job_submit"][0]
+    assert mod.TO_WORKSPACE in description and mod.QUEUED not in description
+    assert mod.REVIEWED not in description and mod.CHECKED not in description
+    assert "look nothing up" in description and "resolve the one matter" not in description

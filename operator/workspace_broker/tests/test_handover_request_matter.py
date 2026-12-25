@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handover, handover_return, job_intake
+from workspace_broker import handover, handover_return, handover_settle, job_intake, job_lanes
 
 MATTER = "0d0d0d0d-2222-4333-8444-555555555555"
 OTHER = "0e0e0e0e-2222-4333-8444-555555555555"
@@ -113,6 +113,55 @@ def test_a_second_email_on_the_same_work_joins_the_open_row(db) -> None:
     _ask(db, "<req-D2@firm.example>")  # the same email again changes nothing
     (row,) = _rows(db)
     assert len(json.loads(row["envelope_json"])[job_intake.ALSO]) == 1
+
+
+def _supports(db: str, owed_id: str) -> list[str]:
+    return handover_settle.row_answer(None, handover_return.read_row(db, owed_id))["supports"]
+
+
+def test_a_row_with_a_second_email_offers_no_papers_and_one_without_does(db) -> None:
+    """The reply goes to the first asker alone, and the second email may be another person's. FALSIFIER: ignore the
+    row's added emails and the paper the second person asked for goes to the first."""
+    _ask(db, "<req-R1@firm.example>")
+    _ask(db, "<req-R2@firm.example>")
+    _ask(db, "<req-R3@firm.example>", klass="mediation_brief")
+    merged, alone = (_supports(db, _owed(db, ref)) for ref in ("<req-R1@firm.example>", "<req-R3@firm.example>"))
+    assert "attach" in alone and merged == [s for s in alone if s != "attach"]
+
+
+def _ask_papers(db: str, ref: str, who: str, words: str) -> dict:
+    """A gateway's records submit, in the records tool's own spelling, whose lane passed every check."""
+    envelope = {"internet_message_id": ref, "requester": who, "request_text": words, "matter_id": MATTER}
+
+    def lane(_b, _act, _req, _pid, _uid):
+        job_intake.at_create(None, None)
+        return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
+
+    broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
+    return job_intake.straight_to_workspace(lane)(broker, "records_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+
+
+def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -> None:
+    """The reply goes to the person who asked alone. FALSIFIER: merge as drafting does and the first asker is sent
+    the second's paper, and the second nothing."""
+    a, b = "<req-P1@firm.example>", "<req-P2@firm.example>"
+    assert _ask_papers(db, a, "first@firm.example", "The police report, please.")["handed_to_workspace"] is True
+    assert _ask_papers(db, b, "second@firm.example", "And the intake sheet for me.")["handed_to_workspace"] is True
+    assert _ask_papers(db, b, "second@firm.example", "And the intake sheet for me.")["handed_to_workspace"] is True
+    rows = _rows(db)
+    assert [r["request_ref"] for r in rows] == [a, b]  # and the same email a second time opened no third
+    kept = [json.loads(r["envelope_json"]) for r in rows]
+    assert [k["request_text"] for k in kept] == ["The police report, please.", "And the intake sheet for me."]
+    assert not any(job_intake.ALSO in k for k in kept)
+    assert all("attach" in _supports(db, r["id"]) for r in rows)
+
+
+def test_each_email_is_its_own_request_by_the_lanes_declared_property_not_its_name(db, monkeypatch) -> None:
+    assert "drafting" not in job_lanes.REPLY_TO_ASKER_ONLY_LANES and "records" in job_lanes.REPLY_TO_ASKER_ONLY_LANES
+    monkeypatch.setattr(job_lanes, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
+    _ask(db, "<req-Q1@firm.example>")
+    _ask(db, "<req-Q2@firm.example>")
+    assert len(_rows(db)) == 2
 
 
 def test_a_different_class_or_matter_or_a_closed_row_opens_its_own(db) -> None:

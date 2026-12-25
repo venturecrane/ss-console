@@ -26,8 +26,10 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   handover_answered [ONCE]  owed_id [reclaim] -> answered: a reply went out in the thread since the claim. With
       reclaim, claimed_at instead: the claim is moved to now
   handover_stage [ONCE]     owed_id -> staged. The matter is fixed from here and the deadline is longer; harmless again
+  handover_attach [READ]    owed_id attach -> files (file_id name pages size). Whether the reply can carry these papers of
+      the matter's file (file_id pages sha256), nothing sent. Refuses: attach_refused, refused (file_id code say)
   handover_deliver [ONCE]   record -> delivered already reply. THE ONE REPLY, once a row on the seat's side: the same
-      record again is safe. record: owed_id form files (file_id name bytes sha256 [revises]) answer message, and what
+      record again is safe. record: owed_id form files (file_id name bytes sha256 [revises]) answer message [attach], and what
       ``ready_made.accept`` gave. reply: sent, already_sent; failed, unknown (ask again); refused, not_owed (never).
       A file that is not on the matter at its sha256 ENDS the row
   handover_prefer [ONCE]    owed_id quote kind signer [about] -> accepted. After the reply only
@@ -95,6 +97,7 @@ OPS: dict[str, Op] = {
     "handover_matter": Op("owed_id number id", ONCE),
     "handover_answered": Op("owed_id reclaim?", ONCE),
     "handover_stage": Op("owed_id", ONCE),
+    "handover_attach": Op("owed_id attach", READ),
     "handover_deliver": Op("record", ONCE),
     "handover_prefer": Op("owed_id quote kind signer about?", ONCE),
     "cases": Op("words", READ),
@@ -144,7 +147,7 @@ OLD_RECEIPTS = "finish"
 
 @dataclass(frozen=True)
 class Row:
-    """One request, as ``handover_row`` answers it; ``raw`` is the whole row."""
+    """One request, as ``handover_row`` answers it; ``raw`` is the whole row, ``supports`` what the seat does for it."""
 
     owed_id: str
     request_ref: str
@@ -153,3 +156,4 @@ class Row:
     matter_id: str = ""
     matter_number: str = ""
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    supports: tuple[str, ...] = ()

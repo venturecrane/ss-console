@@ -538,7 +538,7 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 ### A firm's job request, done by the workspace's roles
 
-With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand or chronology request (records stay on the seat) runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-monitor`, outside any claim.
+With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-monitor`, outside any claim.
 
 `bin/ops-monitor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/eight/supervisor.py`), which starts one Coordinator per open request. The design is `operator/eight/README.md`; how the roles reach the seat is `operator/eight/plumbing/README.md`.
 
@@ -730,6 +730,13 @@ Retire it by its ledger id with the intake's retire step, dry run first, as root
 The keeper's cache on the workspace volume (`~/workrunner/library-keeper/` and `-dry/`) holds the firm's file names and ids. `... -m workrunner_adapters.stock_keeper purge ~/workrunner --matter <id>` removes a matter from both; `probe --matter <id>` exits nonzero while anything still names it. On decommission, `rm -rf ~/workrunner/library-keeper ~/workrunner/library-keeper-dry`.
 
 ## The work runner's records requests
+
+A colleague's emailed request for papers from a matter's file is handed to the workspace's roles at intake on a
+seat with `request` in its `handover_reasons` (the paragraph on `request` above): no records job is written, the
+asker gets no "we have your request" message, and the first thing they get is the one reply with the papers
+attached. This section is the older route. A records job still takes it when the broker does not hand the request
+over: the switch is off, the email has no internet message id, SMD already owes that email by hand, or the
+hand-over row could not be written. The asker is then sent the broker's acknowledgement first, as before.
 
 One more kind, `matter_documents`, is a colleague's request for documents from one matter's file, the law
 pack's kind run on the firm's workspace (`operator/workrunner_adapters/records_sitting.py`). No workspace

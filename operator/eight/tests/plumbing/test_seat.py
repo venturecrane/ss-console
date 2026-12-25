@@ -132,6 +132,14 @@ def test_the_claim_is_moved_and_a_record_given_as_today(wire: Wire, seat: real.R
         assert both[0] == both[1], op
 
 
+def test_the_papers_are_looked_at_by_their_own_verb_from_a_file_placed_first(wire: Wire, seat: real.RealSeat) -> None:
+    asked = {"owed_id": ROW, "attach": [{"file_id": "f-1", "pages": "3-11", "sha256": "0" * 64}]}
+    assert seat.call("handover_attach", **asked) == {"ok": True}
+    put, look, gone = wire.calls
+    path = f"/tmp/workrunner-handover-attach-{ROW}.json"
+    assert json.loads(put[1]) == asked and f"jobs.handover_seat attach {path}" in look[0][-1] and path in gone[0][-1]
+
+
 @pytest.mark.parametrize("op", ["make_folder", "send_file", "send_version"])
 def test_a_write_to_the_clients_system_names_its_writer_and_its_file_goes_first(
     op: str, wire: Wire, seat: real.RealSeat, tmp_path: Path

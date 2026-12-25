@@ -86,7 +86,7 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any
 
-from . import bound_replies, delivery_proof, msgraph_lookup, reply_text, seat_layout, stop_note
+from . import bound_replies, delivery_proof, handover_settle, msgraph_lookup, reply_text, seat_layout, stop_note
 from .broker_context import BrokerContext
 from .demand_ledger import DemandLedger
 from .drafting_ledger import DraftingLedger
@@ -591,10 +591,12 @@ def _bound_body(v: Verified, payload: dict[str, Any], bound_ops: MsGraphOps) -> 
     verified email, or (a scheduled litigation job, a negotiation notice or a new-message SMD
     note) one new message whose
     recipient and subject are the broker's; a caller's to/cc/bcc/subject and
-    attachments are never read."""
+    attachments are never read. A handed request's reply carries the papers its
+    own row holds (``handover_settle.papers``), to the person who asked alone."""
     html = {"html": payload["html"]} if isinstance(payload.get("html"), str) and payload["html"].strip() else {}
     comment = str(payload.get("comment") or "")
     if v.mode != MODE_NEW_MESSAGE:
+        html |= handover_settle.reply_files(v.kind, v.row)
         return {"message_id": v.graph_message_id, "comment": comment, **html}, bound_ops.reply
     if not (comment.strip() or html):
         raise BindingRefused("refusing to send an empty message")
@@ -616,9 +618,9 @@ def reply_verb(
     session_id = str(request.get("session_id") or "").strip()
     bound_ops, state = _claiming_ops(broker, ops, v, session_id)
     body, transmit = _bound_body(v, payload, bound_ops)
-    extra = request.get("audit_extra")
-    audit_extra = dict(extra) if isinstance(extra, dict) else {}
-    audit_extra["reply_binding"] = v.key
+    extra, papers = request.get("audit_extra"), body.get("attachments") or []
+    given = extra if isinstance(extra, dict) else {}
+    audit_extra = {**given, "reply_binding": v.key, **handover_settle.hashes(papers)}
     try:
         result = dispatch_transmit(
             broker,
@@ -653,24 +655,31 @@ def reply_verb(
         # taken means the POST was attempted, and the reply may have gone.
         if state["claimed"]:
             _settle_failed_post(broker, ops, v, raw, exc, str(state["claimed_at"]))
+        if papers and handover_settle.papers_refused(exc, state["claimed"]):
+            # Refused for good: SMD is told at once, never asked again. The reason is on the send's own audit row, not
+            # here: ``job_notes`` reads these words, and the reason could hold a paper's own name.
+            raise BindingRefused("the papers did not go") from exc
         raise
     _settle_sent(broker, db_path, v, result)
+    handover_settle.discard(papers)
     return result
 
 
 def _claiming_ops(broker: BrokerContext, ops: MsGraphOps, v: Verified, session_id: str) -> tuple[MsGraphOps, dict]:
-    """A per-call copy of ``ops`` whose FIRST POST takes ``v``'s once-only
-    claim and marks the job's ledger, and nothing earlier: every GET and every
-    refusal before it leaves the one reply unspent. ``state`` says whether the
-    claim was taken, and when."""
+    """A per-call copy of ``ops`` whose FIRST SENDING POST takes ``v``'s once-only
+    claim and marks the job's ledger, and nothing earlier: every GET, every
+    refusal and every POST made on the read credential (which builds a draft and
+    can send nothing) before it leaves the one reply unspent. ``state`` says
+    whether the claim was taken, and when."""
     db_path = str(broker.audit_db_path)
     state: dict[str, Any] = {"claimed": False, "claimed_at": ""}
     original = ops._request
 
     def claiming_request(path: str, method: str, body: Any, **kw: Any) -> dict[str, Any]:
-        # The claim rides the FIRST POST and nothing earlier: every GET and
-        # every refusal before it leaves the one reply unspent.
-        if method == "POST" and not state["claimed"]:
+        # The claim rides the first POST not made on the read credential: a
+        # reply with papers builds and re-reads its draft first, and a draft
+        # that does not read back right leaves the one reply unspent.
+        if method == "POST" and kw.get("role") != "read" and not state["claimed"]:
             if not bound_replies.claim(db_path, v.key, v.graph_message_id, v.internet_message_id, session_id):
                 raise BindingRefused("that reply was already sent")
             try:

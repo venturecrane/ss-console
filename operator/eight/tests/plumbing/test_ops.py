@@ -93,6 +93,7 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
         "handover_stage": {"owed_id": ROW},
         "handover_prefer": {"owed_id": ROW, "quote": "q", "kind": "k", "signer": "s"},
+        "handover_attach": {"owed_id": ROW, "attach": [{"file_id": fid, "pages": "", "sha256": sha(b"other")}]},
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},

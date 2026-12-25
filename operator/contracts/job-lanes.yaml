@@ -67,6 +67,10 @@
 #                    2026-11-06). The broker refuses the reply
 #                    (workspace_broker/stop_note.py SILENT_KINDS) and the runner
 #                    watches for none (jobs/proof/watch.py arm_reply_watch).
+#   reply_to_asker_only  the lane's reply goes to the person who asked alone, so
+#                    a different email of the thread is never added to an open
+#                    request of the lane: it gets its own row and its own reply
+#                    (workspace_broker/job_intake.py attach)
 #   waits_for        queued lanes whose running child keeps this lane's next job
 #                    from starting (the runner's BUSY_PIDS, from their child_pid);
 #                    work-health does not call a job queued behind one stuck
@@ -157,6 +161,7 @@ lanes:
     jobs_dir: records-jobs
     child_pid: records-child.pid
     request_card: true
+    reply_to_asker_only: true
     audit_prefix: RECORDS
     firm_inputs: dir
     firm_module: jobs.records.firm

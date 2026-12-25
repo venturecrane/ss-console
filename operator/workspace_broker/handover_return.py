@@ -54,8 +54,9 @@ from .broker_context import BrokerContext
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS handover_deliveries ("
     "owed_id TEXT PRIMARY KEY, delivered_at TEXT NOT NULL, form TEXT NOT NULL, files_json TEXT NOT NULL, "
-    "text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT)"
+    "text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, attach_json TEXT NOT NULL DEFAULT '[]')"
 )
+ADD_ATTACH = "ALTER TABLE handover_deliveries ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]'"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -81,6 +82,12 @@ class Refused(ValueError):
 def _connect(db_path: str) -> sqlite3.Connection:
     conn = smd_owed._connect(db_path)
     conn.execute(CREATE_SQL)
+    if "attach_json" not in {r["name"] for r in conn.execute("PRAGMA table_info(handover_deliveries)")}:
+        try:
+            conn.execute(ADD_ATTACH)
+        except sqlite3.OperationalError as exc:  # another of the broker's threads added it since
+            if "duplicate column" not in str(exc):
+                raise
     return conn
 
 
@@ -346,11 +353,15 @@ def deliver(
     message: Any = None,
     ops: Any = None,
     answered_by: Any = None,
+    attach: Any = None,
 ) -> dict[str, Any]:
     """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
     ``message``: the workspace's own reply text (``handover_settle.reply_text``); the quiet ending
     (``handover_settle.QUIET``) names the reply that answered (``answered_by``), checked in ``ops``'s mailbox, as the
     facts of the other one (``nothing_asked``) are.
+
+    ``attach``: the papers of the matter's file the one reply carries (``handover_settle.papers``), held to what the
+    send will hold them to before anything is written, so a refused set never goes out as words alone.
 
     A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
     debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
@@ -364,7 +375,8 @@ def deliver(
     unanswered."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
-    text = handover_settle.reply_text(form, proven, answer, message)
+    papers = handover_settle.papers(attach)
+    text = handover_settle.reply_text(form, proven, answer, message, bool(papers))
     debits = False
     conn = _connect(db_path)
     try:
@@ -372,6 +384,7 @@ def deliver(
         handover_settle.quiet_ok(conn, lane, form, ops, answered_by)
     finally:
         conn.close()
+    handover_settle.vet(ops, lane, papers)
     seat_note.hold_reply(lane, form)  # refused while the seat's own turn on the email runs
     chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
     if chronology_lane and form not in ("answer", *handover_settle.QUIETS):
@@ -398,8 +411,9 @@ def deliver(
             raise Refused("not_the_workspaces", "the row went back to SMD")
         now = _iso_utc()
         conn.execute(
-            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
-            (owed_id, now, form, json.dumps(proven, sort_keys=True), text),
+            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
+            "VALUES (?,?,?,?,?,?)",
+            (owed_id, now, form, json.dumps(proven, sort_keys=True), *handover_settle.kept_reply(text, papers)),
         )
         why = handover_settle.closed_why(form)
         conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, why, owed_id))
@@ -510,7 +524,7 @@ class HandoverLedger:
         try:
             row = conn.execute(
                 "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
-                "d.form, d.text, d.files_json, "
+                "d.form, d.text, d.files_json, d.attach_json, "
                 "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
                 (owed_id,),
@@ -531,7 +545,7 @@ class HandoverLedger:
             "requester": "",
             "matter_number": row["matter_number"],
             "form": row["form"],
-            "text": row["text"] or "",
+            **handover_settle.read_reply(row["text"], row["attach_json"]),  # its text and papers (reply_binding)
             "reply_sent_at": row["reply_sent_at"],
             # A reply this mailbox sent in the thread after the delivery refuses the bound one
             # (thread_answered.after_finish): a person already answered. A request handed over because
@@ -598,7 +612,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: {"ok": True, "row": read_row(db, owed), "supports": list(handover_settle.SUPPORTS)})
+        return _answer(lambda: handover_settle.row_answer(broker.msgraph, read_row(db, owed)))
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
@@ -607,19 +621,24 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
         ops = broker.msgraph
         return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
     if action == "handover_deliver":
-        return _answer(
-            lambda: deliver(
-                db,
-                _append(broker),
-                str(request.get("owed_id") or ""),
-                str(request.get("form") or ""),
-                request.get("files"),
-                request.get("answer"),
-                request.get("chronology"),
-                request.get("message"),
-                broker.msgraph,
-                request.get("answered_by"),
-            )
+        attach = request.get("attach")
+        return handover_settle.or_discard(
+            attach,
+            lambda: _answer(
+                lambda: deliver(
+                    db,
+                    _append(broker),
+                    str(request.get("owed_id") or ""),
+                    str(request.get("form") or ""),
+                    request.get("files"),
+                    request.get("answer"),
+                    request.get("chronology"),
+                    request.get("message"),
+                    broker.msgraph,
+                    request.get("answered_by"),
+                    attach,
+                )
+            ),
         )
     if action == "handover_end":
         code = str(request.get("code") or "")

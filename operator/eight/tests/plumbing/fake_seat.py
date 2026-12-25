@@ -18,9 +18,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-
+from unittest import mock
 
 from eight.plumbing import OPS
+from jobs import handover_attach
+from jobs.records import send_files
+from workspace_broker import handover_settle
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -82,7 +85,7 @@ def no(code: str) -> dict[str, Any]:
 
 
 #: What the seat passes on of a delivery record, with the one lane's block.
-RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by")
+RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach")
 
 
 def _block_name() -> str:
@@ -114,6 +117,8 @@ class FakeSeat:
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
         self.preferences: list[dict[str, Any]] = []
+        self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
+        self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
         self.late_versions = self.late_files = self.late_folders = 0
         self._unlisted: dict[str, int] = {}  # a new file's or folder's id -> the listings it is still missing from
         self.quiet_refusal = ""  # the code a quiet ending is refused with
@@ -263,9 +268,8 @@ class FakeSeat:
         if isinstance(row, str):
             return no(row)
         row["claimed_at"] = row["claimed_at"] or CLAIMED
-        supports = ["message", "handover_matter", "already_answered", "sent", "direct_upload", "nothing_asked"]
         shown = {k: v for k, v in row.items() if k not in ("closed", "taker", "staged_at")}
-        return {"ok": True, "row": json.loads(json.dumps(shown)), "supports": supports}
+        return {"ok": True, "row": json.loads(json.dumps(shown)), "supports": [*self.supports]}
 
     def _op_handover_mail(self, owed_id: str) -> dict[str, Any]:
         row = self._open(owed_id)
@@ -514,14 +518,42 @@ class FakeSeat:
             return exc.code
         return ""
 
+    def _op_handover_attach(self, owed_id: str, attach: list[dict[str, Any]]) -> dict[str, Any]:
+        """The seat's own program over this firm: only what one file is, is answered here."""
+        with mock.patch.object(handover_attach, "_cuts", self._cuts):
+            return handover_attach.prepare(
+                lambda ask: self._op_handover_row(ask["owed_id"]), {"owed_id": owed_id, "attach": attach}, None, dict
+            )
+
+    def _cuts(self, _client: Any, matter: str, f: dict[str, str], _out: Path) -> list[dict[str, Any]]:
+        """One paper as the seat cuts it, or why it cannot go."""
+        data, name = self._shown(matter, f["id"]), self.matters[matter]["files"].get(f["id"], {}).get("name", "")
+        for code, say, bad in (
+            ("bad_pages", "its pages are written like 3-11", not handover_attach._PAGES.fullmatch(f["pages"])),
+            ("not_on_matter", "it is not on this matter now", data is None),
+            ("cannot_go", "it is not a PDF or a saved email", Path(name).suffix.lstrip(".") not in send_files.SENDABLE),
+            ("changed", "it changed since it was fetched; fetch it again", sha(data or b"") != f["sha256"]),
+            ("cannot_go", self.cannot_go.get(f["id"], ""), f["id"] in self.cannot_go),
+        ):
+            if bad:
+                raise handover_attach._No(code, say)
+        spans = [p.replace("end", "99").split("-") for p in f["pages"].split(",") if p]
+        paper = {"file_id": f["id"], "base": name, "blob": data}
+        return [{**paper, "span": (int(s[0]), int(s[-1]))} for s in spans] or [{**paper, "span": None}]
+
     def _op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
         owed = str(record.get("owed_id") or "")
         row = self.rows.get(owed)
         if row is None:
             return no("row_no_such_row" if record.get("files") else "no_such_row")
         named = [f for f in record.get("files") or [] if isinstance(f, dict)]
-        why = self._unproven(row, named) or self._unfit(row, record)
-        if why:
+        if why := self._unproven(row, named):
+            return no(why)
+        if record.get("attach") and not row["closed"]:
+            looked = self._op_handover_attach(owed, record["attach"])
+            if not looked["ok"]:
+                return looked
+        if why := self._unfit(row, record):
             return no(why)
         already = row["closed"]
         if not already:
@@ -551,6 +583,7 @@ class FakeSeat:
             return said
         first = self.deliveries[owed]  # the first words recorded are the ones sent
         self.replies.append({"owed_id": owed, "form": first["form"], "message": first.get("message")})
+        self.replies[-1] |= {"attach": first["attach"]} if first.get("attach") else {}
         self._did(replied=owed)
         return "sent"
 
