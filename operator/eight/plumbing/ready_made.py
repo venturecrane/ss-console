@@ -11,7 +11,8 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
                     passed, its last line, if any, a JSON object the reply's record takes as it is. 1: the Worker is to
                     fix what it printed. 3: it is SMD's, for what it printed. Anything else, and an exit 1 or 3 with
                     nothing printed, is no judgment: it is asked again later, and never passes
-  share_of_limit    the part of what is left of the request's cost limit that one run is given
+  share_of_limit    the part of what is left of the request's cost limit that one run is given,
+                    and never more than cost.py ``beside``
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
 
@@ -39,6 +40,8 @@ from eight.plumbing.thread import whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
+#: The other paid run a lead's side runs share their half with (prepare_reads.py ``BESIDE``): its check's own read.
+CHECKED = "verify"
 #: The program, and its exit written down after it: nothing of ours stays behind to wait for it.
 RUN = '"$@"; echo $? > "$0"'
 
@@ -116,7 +119,8 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
             last = _said(home, entry, mine[-1], settings)
             if len(mine) >= TRIES:
                 return False, f"{name} did not finish in {TRIES} tries: do without it. {last}"
-        if (money := cost.reserve(home, name, float(entry["share_of_limit"]))) is None:
+        most = cost.beside(home, [*declared(settings), CHECKED])
+        if (money := cost.reserve(home, name, float(entry["share_of_limit"]), most=most)) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
         run = home / FOLDER / money.result.stem
         whole(run.with_suffix(".run"), json.dumps({"name": name, "words": words, "at": time.time()}))

@@ -81,7 +81,7 @@ def load(path: Path) -> Answer:
         raise Stop("record_unreadable") from exc
 
 
-def _receipt(home: Path, key: str) -> Path:
+def receipt(home: Path, key: str) -> Path:
     return home / SAVES / f"receipt-{key}.json"
 
 
@@ -114,7 +114,7 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
     out = []
     for n, f in enumerate(files):
         send = _new_version if f["file_id"] else _new_file
-        fid = send(home, seat, matter, f, _receipt(home, f"file-{n}"))
+        fid = send(home, seat, matter, f, receipt(home, f"file-{n}"))
         said = {"file_id": fid, **{k: f[k] for k in ("name", "bytes", "sha256")}}
         out.append(said | ({"revises": fid} if f["file_id"] else {}))
     return out
@@ -238,7 +238,7 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
 def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:
     """The new folder's id; "" while it is not known."""
     told = hashlib.sha256("/".join((matter, parent, *_key(name))).encode()).hexdigest()[:16]
-    at = _receipt(home, f"folder-{told}")
+    at = receipt(home, f"folder-{told}")
     if not (held := load(at)):
         keep(at, held := {"name": name, "folder_id": ""})
         got = ops.make_folder(seat, matter_id=matter, name=name, parent_id=parent)

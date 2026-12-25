@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from eight import save
 from eight.plumbing import ready_made, take
 from eight.plumbing.thread import whole
 
@@ -99,7 +100,7 @@ class Record:
     def tell_smd(self, code: str, line: str) -> None:
         """A task for SMD (bin/ops-monitor ``to_smd``), and a page of the code alone: the line may hold client words."""
         held = self.home / "staged" / "filed"
-        names = "; ".join(sorted(p.name for p in held.iterdir())) if held.is_dir() else ""
+        names = "; ".join(sorted(p.name + self._sent(p) for p in held.iterdir())) if held.is_dir() else ""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         whole(
             self.place.home / "inbox" / f"pending-{stamp}-{self.row}-person.md",
@@ -107,6 +108,13 @@ class Record:
             f"Staged documents: {names or 'none'}\n",
         )
         page(f"monitor {self.row} {code}")
+
+    def _sent(self, staged: Path) -> str:
+        """The mark of a staged document (``<n> <name>``) whose save has a receipt. A receipt is there before its send,
+        so it says to look, and never that the document is surely there."""
+        n = staged.name.partition(" ")[0]
+        sent = n.isdigit() and save.receipt(self.home, f"file-{int(n) - 1}").exists()
+        return " (already saved or sent: look on the matter before saving it again)" if sent else ""
 
     def close(self, how: str) -> None:
         """The request's task closed with its outcome, as bin/ops-monitor ``close`` does."""

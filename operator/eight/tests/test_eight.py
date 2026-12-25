@@ -18,7 +18,7 @@ import yaml
 
 from workrunner_adapters.tests import test_result_bar as bar
 
-from eight import coordinator, finish, record, supervisor
+from eight import coordinator, finish, record, save, supervisor
 from eight.agents import PAGES
 from eight.plumbing import ready_made, take
 from eight.plumbing import seat as plumbing_seat
@@ -292,6 +292,7 @@ def test_a_request_the_code_before_began_is_smds_told_once_and_closed(stand: Sta
     if not on:
         stand.switch(lead=True)
     assert stand.go() == "person:begun_by_the_code_before" and "begun by the code before" in stand.told()
+    assert "may already be saved or answered" in stand.told() and "nothing was done" not in stand.told()
     assert stand.go() == "person:begun_by_the_code_before" and stand.told() and stand.place.open_rows() == []
     assert stand.ran == [] and not stand.seat.calls[1:] and stand.seat.rows[ROW]["taker"] == "workspace"
 
@@ -303,6 +304,16 @@ def test_a_request_given_to_smd_can_still_be_answered_through_the_operator(stand
     record = {"owed_id": ROW, "form": "answer", "files": [], "answer": [], "message": "By hand."}
     got = stand.seat.call("handover_deliver", record=record)
     assert got["ok"] and got["reply"] == "sent" and stand.replies() == ["By hand."]
+
+
+def test_smd_is_told_which_staged_documents_have_been_sent(stand: Stand) -> None:
+    """FALSIFIER: list the names alone, and whoever finishes by hand saves the first one a second time."""
+    for name in ("1 First.docx", "2 Second.docx", "Third.docx"):
+        save.keep(stand.row_home / "staged" / "filed" / name, b"x")
+    save.keep(stand.row_home / "saves" / "receipt-file-0.json", {"file_id": ""})  # sent, and no answer yet
+    stand.rec.tell_smd("invented", "Invented.")
+    mark = " (already saved or sent: look on the matter before saving it again)"
+    assert f"Staged documents: 1 First.docx{mark}; 2 Second.docx; Third.docx\n" in stand.told()
 
 
 # -- the money ---------------------------------------------------------------------------------------------------------

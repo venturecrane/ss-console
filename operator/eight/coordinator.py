@@ -168,7 +168,9 @@ class Coordinator:
                 how = "filed"
             elif take.begun_before(rec.home):
                 raise ForSmd(
-                    "begun_by_the_code_before", "It was begun by the code before this one: nothing was done on it."
+                    "begun_by_the_code_before",
+                    "It was begun by the code before this one, so it may already be saved or answered: look at the matter "
+                    "and the thread before doing anything on it.",
                 )
             else:
                 how = self.work()

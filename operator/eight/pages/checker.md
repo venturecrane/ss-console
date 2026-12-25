@@ -27,7 +27,7 @@ Rules:
 - Read the reply's words as closely as the work, and see that the matter it
   goes on and the folder named for it are the right ones.
 - A Word file that is a later draft of a file already on the matter is saved
-  as a new version of that file, not as a new file. Anything else is WRONG.
+  as a new version of that file; one saved as a new file is WRONG.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG.
 - For question 4: go through rules.txt one rule at a time.

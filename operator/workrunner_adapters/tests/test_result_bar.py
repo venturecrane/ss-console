@@ -101,7 +101,8 @@ def test_a_freehand_chronology_after_the_recipe_can_no_longer_resume_is_not_meas
     recipe(home, 2, "failed:step_in:help_work_failed")
     check(home, row(), staged(tmp_path, chronology(entries(30, first=40))))
     (got,) = bar_findings(home)
-    assert got["code"] == "chronology_not_measured" and got["fixable"] is False and "recipe" in got["say"]
+    assert got["code"] == "chronology_not_measured" and got["fixable"] is False and "the measured run" in got["say"]
+    assert not any(w in got["say"] for w in ("row_tools", "recipe", "READY TO FILE"))  # every route's agent reads it
 
 
 @pytest.mark.parametrize("ends", [
