@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import signal
 import time
@@ -64,7 +63,7 @@ def until(done: Callable[[], bool]) -> None:
 
 def ask(home: Path, settings: dict[str, Any], *words: str) -> tuple[bool, str]:
     said: list[str] = []
-    return ready_made.ready(home, list(words), settings, said.append, lambda _: math.inf), "\n".join(said)
+    return ready_made.ready(home, list(words), settings, said.append), "\n".join(said)
 
 
 def started(home: Path) -> list[Any]:

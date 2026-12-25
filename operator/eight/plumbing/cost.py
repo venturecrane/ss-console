@@ -103,16 +103,16 @@ class Reserved(NamedTuple):
     usd: float
 
 
-def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float = math.inf) -> Reserved | None:
-    """``share`` of what is left, at most ``most``, set aside before a run starts. None, when that is nothing or less than
-    ``least`` is left: start nothing. A share, so that a run which starts another leaves it a part."""
+def reserve(home: Path, kind: str, share: float, least: float = 0.0) -> Reserved | None:
+    """``share`` of what is left, set aside before a run starts. None, when that is nothing or less than ``least`` is
+    left: start nothing. A share, so that a run which starts another leaves it a part."""
     if not re.fullmatch(r"[a-z][a-z0-9_]*", kind) or not 0 < share <= 1:
         raise ValueError("a paid run needs a plain name and a share of at most the whole")
     runs = home / RUNS
     runs.mkdir(parents=True, exist_ok=True)
     with (runs / ".lock").open("a") as lock:  # two starters at once would each be given a share of the same money
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if (given := min((rest := left(home)) * share, most)) <= 0 or rest < least:
+        if (given := (rest := left(home)) * share) <= 0 or rest < least:
             return None
         taken = (re.fullmatch(rf"{kind}-(\d+)\.(?:given|json)", p.name) for p in runs.iterdir())
         n = max((int(m.group(1)) for m in taken if m), default=0) + 1

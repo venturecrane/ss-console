@@ -40,11 +40,12 @@ _LOOKS = str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u00a0", "''\"
 
 
 class Stop(Exception):
-    """Not saved, or not yet: the code, and what the Worker is told to fix ("": it is not the Worker's)."""
+    """Not saved, or not yet: the code, what the Worker is told to fix ("": it is not the Worker's), and what SMD is told
+    where that is something else."""
 
-    def __init__(self, code: str, say: str = "") -> None:
+    def __init__(self, code: str, say: str = "", smd: str = "") -> None:
         super().__init__(code)
-        self.code, self.say = code, say
+        self.code, self.say, self.smd = code, say, smd
 
 
 def asked(got: Answer) -> Answer:

@@ -27,7 +27,6 @@ from jobs import case_turn, seat_bound, seat_layout
 from jobs.seat import SeatError, SshSeat
 from jobs.seat_env import SOCKET_ENV
 from jobs.workspace_seat import WorkspaceSeat
-from workrunner_adapters.row_tools import seat_token
 
 from eight.plumbing import OPS, reads
 from eight.plumbing.reads import SeatUnreachable
@@ -41,6 +40,7 @@ RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
 ROW_ID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
+SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
 CRASHED = b"Traceback (most recent call last)"
 
 #: op -> its way in, the broker's verb or the program in ``scripts.py``, and the arguments it takes, in order. An op not
@@ -52,7 +52,6 @@ WAYS: dict[str, tuple[str, str, str]] = {
     "handover_matter": ("record", "matter", "owed_id number id"),
     "handover_answered": ("broker", "answered", "owed_id reclaim"),
     "handover_stage": ("broker", "stage", "owed_id"),
-    "handover_end": ("broker", "end", "owed_id code"),
     "handover_deliver": ("record", "deliver", "record"),
     "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
     "cases": ("connector", "cases", "words"),
@@ -87,6 +86,17 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
     if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
     return got
+
+
+def seat_token(secrets: Path) -> None:
+    """The seat token from the workspace's tool secrets, when this process was given none."""
+    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
+        return
+    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
+    got = subprocess.run(["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10,  # noqa: S603 - bash reads the secrets file as the shells do
+                         env={}, check=False)  # fmt: skip
+    if got.stdout:
+        os.environ[SEAT_TOKEN] = got.stdout
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:

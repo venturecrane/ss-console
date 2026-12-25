@@ -16,8 +16,9 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from eight.plumbing import SEAT_APP
+from eight.plumbing.seat import SEAT_TOKEN
 from eight.record import Place, Record
-from eight.tool import SEAT_APP
 
 if TYPE_CHECKING:
     from eight.finish import Route
@@ -38,7 +39,7 @@ class Stopped(Exception):
 def launch(place: Place, settings: Path, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
            seconds: float | None = None) -> None:  # fmt: skip
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
-    env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", "FLY_API_TOKEN")}
+    env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", SEAT_TOKEN)}
     env.update({"OPS_LEAD": "1", SEAT_APP: place.seat_app})  # eight.tool reads the second
     cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip

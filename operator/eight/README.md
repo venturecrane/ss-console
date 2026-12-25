@@ -72,34 +72,33 @@ has gone, given to the seat, which keeps it only if it is their own sentence.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
-## The two routes
+## Where the code is
 
-A workspace's `monitor.eight` (ops-machine/workspaces.json) says how a new
-request is taken. Absent is off.
+`coordinator.py` is component 2 and `supervisor.py` component 6. `finish.py` is
+how they reach the client's file, the money and the ready-made runs, and it
+readies the work: `strip.py` takes hidden data out, `save.py` saves once and
+`reply.py` replies once or closes a request that needs no reply. What they ask
+of the client's system goes through `plumbing/`. The agents' one tool is
+`tool.py`, and `settings.json` denies them any other way to the seat.
+`record.py` keeps the record, and as a command lists where every request stands.
 
-- `true`: the agents' one tool is `row_tools`, and everything code does is
-  today's (`finish.py`, over `workrunner_adapters/`).
-- `standalone`: the conversation, the client's file, the Document Library, the
-  User Profile, the cost limit and the ready-made runs are reached through clean
-  code of their own (`standalone.py`, over `plumbing/`). The agents' one tool is
-  `tool.py`, and `settings.json` denies them any other way to the seat. Saving,
-  replying and every other ending are `finish.py`'s, the same as on `true`.
+A workspace's `monitor.eight` (ops-machine/workspaces.json) says `standalone`
+where new requests are taken; any other word, or none, is off. A request taken
+here ends here, even when the switch is turned off meanwhile.
 
-The firm's workspace says `standalone`; the way back is `true`. A request ends on the route it was taken on,
-even when the switch is moved or turned off meanwhile: `plumbing/take.py` writes
-it down.
+A request the code before this began is SMD's: its receipts cannot be read here,
+so nothing is done on it, SMD is told once, and it is closed.
 
-A save and reply of the components' own is written (`finish_new.py`, over
-`save.py`, `reply.py` and `strip.py`), and no request is sent to it yet: only
-its tests and `tests/compare_saved.py` reach it.
+A request given to SMD is never ended on the seat: it stays open there, so that
+SMD can still save and answer it through the Operator.
 
 Two things are accepted as they are:
 
 - A Worker or a Checker that reads the conversation again moves the mark of what
-  has been read, on both routes. An email that came just before counts as read,
-  though the Lead has not seen it. The Worker's page tells it what to do then.
-- On `standalone`, a lasting preference stated by someone who is not the signer
-  is recorded under the name of the person who made the request.
+  has been read. An email that came just before counts as read, though the Lead
+  has not seen it. The Worker's page tells it what to do then.
+- A lasting preference stated by someone who is not the signer is recorded under
+  the name of the person who made the request.
 
 ## What makes it this client's
 

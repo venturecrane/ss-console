@@ -126,7 +126,7 @@ def test_ready_made_runs_are_given_this_firms_own_settings_and_the_words(
 ) -> None:
     given: list[object] = []
 
-    def ready(home: Path, rest: list[str], settings: dict[str, object], say: Callable[[str], None], _: object) -> bool:
+    def ready(home: Path, rest: list[str], settings: dict[str, object], say: Callable[[str], None]) -> bool:
         given.extend([home, rest, settings])
         say("started")
         return False
@@ -206,6 +206,8 @@ def denied(command: str) -> bool:
         f"{CALL} -c 'from eight import finish'",
         f"{CALL} -c 'import eight.finish'",
         f"{CALL} -m eight.coordinator {ROW}",
+        *(f"{CALL} -m eight.{m} {ROW}" for m in ("supervisor", "finish", "save", "reply", "record")),
+        *(f"{CALL} operator/eight/{m}.py" for m in ("coordinator", "supervisor", "finish", "save", "reply", "record")),
         f"{CALL} -c 'from jobs.seat import x'",
         f"{CALL} eight/plumbing/take.py",
         "fly ssh console -a app",

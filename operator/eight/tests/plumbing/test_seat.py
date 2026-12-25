@@ -100,7 +100,6 @@ BROKER: dict[str, dict[str, Any]] = {
     "answer_thread": {"request_ref": "<a@example.test>", "since": "2026-01-05T10:00:00Z"},
     "handover_answered": {"owed_id": ROW},
     "handover_stage": {"owed_id": ROW},
-    "handover_end": {"owed_id": ROW, "code": "needs_firm_input"},
 }
 
 
