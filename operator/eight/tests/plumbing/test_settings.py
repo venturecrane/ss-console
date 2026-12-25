@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from workrunner_adapters import handover_job, seat_job
+from workrunner_adapters.result_bar import CHRONOLOGY_KIND
 
 from eight.plumbing import cost, take
 from eight.tests.plumbing import fake_seat
@@ -98,8 +99,48 @@ def test_every_firms_settings_are_whole_and_right() -> None:
     path = cost.OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     assert {name: found for name, w in spaces.items() if (found := wrong(w.get("eight", {})))} == {}
-    switches = {name: (w.get("monitor") or {}).get("eight", False) for name, w in spaces.items()}
-    assert [n for n, v in switches.items() if v not in (True, False, take.STANDALONE)] == []
+    monitors = {name: w.get("monitor") or {} for name, w in spaces.items()}
+    assert [n for n, m in monitors.items() if m.get("eight", take.STANDALONE) != take.STANDALONE] == []
+
+
+def silent(monitor: dict[str, Any]) -> list[str]:
+    """What bin/ops-monitor would end on without a word, before the eight components are asked."""
+    out = [] if monitor.get("lead") is True else ["lead"]
+    out += [] if isinstance(monitor.get("model"), str) and monitor["model"].strip() else ["model"]
+    return out + ([] if monitor.get("eight") == take.STANDALONE else ["eight"])
+
+
+def test_the_firms_requests_reach_the_eight_components() -> None:
+    """FALSIFIER: take ``lead``, ``model`` or ``eight`` from the firm's ``monitor``: every request then waits unseen."""
+    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    theirs = {
+        n: w.get("monitor") or {} for n, w in spaces.items() if "eight" in w or (w.get("monitor") or {}).get("lead")
+    }
+    assert theirs and {n: bad for n, m in theirs.items() if (bad := silent(m))} == {}
+    whole = {"lead": True, "model": "m", "eight": take.STANDALONE}
+    assert silent(whole) == [] and all(silent({**whole, k: True if k == "eight" else ""}) == [k] for k in whole)
+
+
+BAR = "workrunner_adapters.result_bar"
+
+
+def unmeasured(eight: dict[str, Any]) -> list[str]:
+    """Each run that makes the kind of document held to a measured accuracy, and does not ask the bar at the save."""
+    asked = ["{python}", "-m", BAR, "{home_root}/{row}"]
+    makes = [
+        e for e in eight.get("ready_made", []) if CHRONOLOGY_KIND in e.get("limit_for", {}).get("document_class", [])
+    ]
+    return [e["name"] for e in makes if e.get("accept") != asked]
+
+
+def test_a_measured_run_is_asked_to_judge_the_save() -> None:
+    """FALSIFIER: take ``accept`` from the entry, and work nobody measured is saved with no word said."""
+    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    on = {n: w["eight"] for n, w in spaces.items() if (w.get("monitor") or {}).get("eight") == take.STANDALONE}
+    assert on and {n: bad for n, w in on.items() if (bad := unmeasured(w))} == {}
+    for eight in on.values():
+        bare = {"ready_made": [{k: v for k, v in e.items() if k != "accept"} for e in eight["ready_made"]]}
+        assert len(unmeasured(bare)) == 1
 
 
 PACK = cost.OPERATOR / "packs" / "law_ca"

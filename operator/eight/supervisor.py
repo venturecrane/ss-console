@@ -15,11 +15,10 @@ import time
 import traceback
 import uuid
 
-from workrunner_adapters import handover_job, still_ours
-
 from eight import agents
-from eight.coordinator import place_from, route_of
-from eight.plumbing import take
+from eight.coordinator import place_from
+from eight.finish import Route
+from eight.plumbing import take, thread
 from eight.record import Place, Record
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
@@ -58,8 +57,9 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
     message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
-        settings = route_of("" if place.switch() is True else take.STANDALONE).agent_settings(place.repo)
-        agents.launch(place, settings, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
+        agents.launch(
+            place, Route.agent_settings(place.repo), message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S
+        )
         said = agents.words(agents.answer(out))
     except (agents.Stopped, agents.CostLimit):
         return {}
@@ -70,8 +70,7 @@ def begin(rec: Record, rows: list[str]) -> None:
     """A new request started, once no other of its conversation is open before it: the second reads the first's reply."""
 
     def talk(row: str) -> str:
-        path = rec.home.parent / row / handover_job.CONVERSATION
-        return path.read_text(encoding="utf-8").strip() if path.is_file() else row
+        return take.conversation(rec.home.parent / row)
 
     same = [row for row in rows if talk(row) == talk(rec.row)]
     if same[0] == rec.row and not any("at" in Record(rec.place, row).state for row in same):
@@ -99,7 +98,7 @@ def look(place: Place) -> bool:
     well, rows = True, place.open_rows()
     for row in rows:
         try:
-            if still_ours.held_by_person(place.home, row):
+            if thread.held_by_person(place.home / "workrunner" / row):
                 continue
             rec = Record(place, row)
             if "at" in rec.state:

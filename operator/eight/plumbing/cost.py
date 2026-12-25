@@ -13,6 +13,8 @@ import json
 import math
 import os
 import re
+from collections.abc import Iterable
+from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -101,6 +103,31 @@ def left(home: Path) -> float:
 class Reserved(NamedTuple):
     result: Path  # where :func:`settle` writes
     usd: float
+
+
+def beside(home: Path, kinds: Iterable[str]) -> float:
+    """The most a run of ``kinds`` may be given where a lead (bin/ops-monitor ``launch``) has run for the request's
+    conversation: half of what that lead's newest run was given (``runs/<n>.given``), less what runs of these kinds on
+    its requests (``homes``) took since it began (``runs/<n>.since``). No bound where none ran; 0 when it does not read."""
+    try:
+        at = home / "conversation"
+        key = re.sub(r"[^a-z0-9:]", "", at.read_text(encoding="utf-8")) if at.exists() else ""
+        lead = home.parent.parent / "state" / "monitor" / f"lead-{key or home.name}"
+        newest = max((int(p.stem) for p in (lead / "runs").glob("*.given") if p.stem.isdigit()), default=None)
+        if newest is None:
+            return math.inf
+        given = float((lead / "runs" / f"{newest}.given").read_text(encoding="utf-8"))
+        since = datetime.fromisoformat((lead / "runs" / f"{newest}.since").read_text(encoding="utf-8").strip())
+        listed = (lead / "homes").read_text(encoding="utf-8").split() if (lead / "homes").exists() else []
+        taken = 0.0
+        for run in {p for h in listed or [home] for k in kinds for p in (Path(h) / RUNS).glob(f"{k}-*.given")}:
+            if run.stat().st_mtime >= since.timestamp():
+                usd = _settled(run.with_suffix(".json"))
+                taken += _given(run) if usd is None else usd
+    except (OSError, ValueError):
+        return 0.0
+    most = given / 2 - taken
+    return most if 0 < most < math.inf else 0.0
 
 
 def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float = math.inf) -> Reserved | None:

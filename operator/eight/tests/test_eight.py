@@ -1,10 +1,11 @@
-"""The Hand-off Coordinator and the Supervisor's look, with stub agents and a stub seat: one save and one reply,
-whatever stops them. Every value is invented."""
+"""The Coordinator, the Supervisor's look and the list of requests, with stand-ins for the agents over one fake seat: one
+save and one reply, whatever stops them. Every value is invented."""
 
 from __future__ import annotations
 
-import hashlib
+import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
@@ -15,375 +16,573 @@ from typing import Any
 import pytest
 import yaml
 
-from workrunner_adapters import handover_staged, result_check, side_run
+from workrunner_adapters.tests import test_result_bar as bar
 
-from eight import agents, supervisor
+from eight import coordinator, finish, record, save, supervisor
 from eight.agents import PAGES
-from eight.coordinator import Coordinator
-from eight.record import Place, Record
+from eight.plumbing import ready_made, take
+from eight.plumbing import seat as plumbing_seat
+from eight.record import Record
+from eight.tests.plumbing.fake_seat import AFTER, HALF, ROW, Killed
+from eight.tests.stand import APP, LATER, Stand, Wire, stand
 
+__all__ = ["stand"]  # the fixture
 OPERATOR = Path(__file__).resolve().parents[2]
-ROW = "01HMMMMMMMMMMMMMMMMMMMMMMM"
 STEPS = ["lead", "worker", "checker", "fix", "confirm"]
-
-#: The claude shim's stand-in: the nth run says the nth line of ``script`` and writes the hand-back with it.
-AGENT = """#!{py}
-import json, pathlib, sys
-t = pathlib.Path({t!r})
-n = len((t / "asked").read_text().splitlines()) if (t / "asked").exists() else 0
-with (t / "asked").open("a") as f:
-    f.write(json.dumps(sys.argv[1:]) + "\\n")
-said, cost = json.loads((t / "script").read_text())[n]
-if "worker.md" in sys.argv[2]:
-    work = t / "home/work/x/handover-{row}"
-    (work / "Paper.txt").write_text(f"draft {{n}}")
-    (work / "result.json").write_text(json.dumps({{"form": "new_document", "message": "Paper.txt is saved.",
-        "files": [{{"path": str(work / "Paper.txt"), "name": "Paper.txt", "folder_name": "Invented"}}]}}))
-print(json.dumps({{"total_cost_usd": cost, "result": said, "is_error": said == "", "subtype": "success"}}))
-"""
-GOOD = [["1. Write it.\nLEAD: PLAN", 1], ["Written.", 2], ["WRONG: the date.\nVERDICT: WRONG", 1],
-        ["Changed the date.", 1], ["Fixed.\nVERDICT: RIGHT", 1]]  # fmt: skip
+WRONG = "WRONG: the date.\nVERDICT: WRONG"
+LATEST = "2026-01-05T12:30:00.000Z"
+SSN = "219-09-9999"  # an invented number of the shape
 
 
-class Killed(BaseException):
-    """The process gone at once: nothing catches it."""
+def fixed_once(stand: Stand) -> None:
+    """The Checker finds one thing wrong, and the Worker's fix puts it right."""
+    stand.makes(words="The first draft.")
+    stand.does["checker"] = lambda: WRONG
+    stand.makes("fix", words="The mended draft.")
 
 
-class Seat:
-    def __init__(self) -> None:
-        self.saved: list[bytes] = []
-        self.replies: list[str] = []
-        self.closed = False
-        self.kill_after = ""
-        self.replied: list[str] = []  # each reply found in the thread, until the claim moves past it
-        self.mail: list[str] = []  # when each later client email came
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        got = self.answer(op, args)
-        if op == self.kill_after:
-            self.kill_after = ""
-            raise Killed
-        return got
-
-    def answer(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "handover_row":
-            row = {"id": ROW, "matter_id": "m-1", "request_ref": "<r@firm.example>", "envelope": {}, "reason": "request",
-                   "claimed_at": "2031-03-04T10:00:00Z"}  # fmt: skip
-            return {"ok": False, "error": "already_delivered"} if self.closed else {
-                "ok": True, "row": row, "supports": ["message", "nothing_asked"]}  # fmt: skip
-        if op == "file":
-            data, begun = Path(args["path"]).read_bytes(), Path(args["begun"])
-            if not begun.exists():  # as the real call: begun first, and one begun is found by its id, never sent again
-                begun.parent.mkdir(parents=True, exist_ok=True)
-                begun.write_text("{}")
-                self.saved.append(data)
-            sha = hashlib.sha256(data).hexdigest()
-            return {"ok": True, "folder_id": "fo-1", "file_id": "fi-1", "name": args["name"], "bytes": len(data),
-                    "sha256": sha}  # fmt: skip
-        if op == "read_sha":
-            return {"ok": True, "sha256": hashlib.sha256(self.saved[-1]).hexdigest(), "folder_id": "fo-1"}
-        if op == "matter_listing":
-            files = [{"id": "fi-1", "name": "Paper.txt", "size": len(d), "folderId": "fo-1"} for d in self.saved]
-            return {"ok": True, "files": files}
-        if op == "matter_folders":
-            return {"ok": True, "folders": [], "files": []}
-        if op == "make_folder":
-            return {"ok": True, "folder_id": "fo-1"}
-        if op == "handover_answered":
-            if args.get("reclaim"):
-                self.replied = []
-            return {"ok": True, "answered": bool(self.replied)}
-        if op == "answer_thread":
-            return {"ok": True, "messages": [{"graph_message_id": t, "received_at": t, "sender": "a@firm.example"}
-                                             for t in self.mail if t > args["since"]]}  # fmt: skip
-        if op == "handover_mail":
-            return {"ok": True, "request": {"text": "Please write it."}, "thread": []}
-        if op == "handover_deliver":
-            if self.closed:
-                return {"ok": True, "already": True, "reply": "already_sent"}
-            if args["record"]["form"] in result_check.FORMS - {"answer"} and not args["record"]["files"]:
-                return {"ok": False, "error": "nothing_filed"}  # handover_settle ``reply_text``
-            self.closed = True
-            self.replies += [args["record"]["message"]] if args["record"].get("message") else []
-            return {"ok": True, "delivered": True, "reply": "sent"}
-        return {"ok": True}
-
-
-@pytest.fixture
-def place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Place:
-    home, repo = tmp_path / "home", tmp_path / "repo"
-    for d in ("inbox", "outbox", "logs", f"workrunner/{ROW}"):
-        (home / d).mkdir(parents=True)
-    (home / "inbox" / f"task-monitor-20310304T100000-{ROW}.md").write_text("A request.\n")
-    (home / "workrunner" / ROW / "cap_usd").write_text("50.00\n")
-    (repo / "operator" / "ops-machine").mkdir(parents=True)
-    for name, text in (("claude", AGENT.format(py=sys.executable, t=str(tmp_path), row=ROW)),
-                       ("ops-job", '#!/bin/sh\necho "ops-job: $*"\nexec "$@"\n'),
-                       ("curl", f'#!/bin/sh\necho "$@" >> {tmp_path}/pages\n')):  # fmt: skip
-        (tmp_path / name).write_text(text)
-        (tmp_path / name).chmod(0o755)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    monkeypatch.setattr(agents, "OPS_JOB", str(tmp_path / "ops-job"))
-    monkeypatch.setattr(agents, "CLAUDE", str(tmp_path / "claude"))
-    monkeypatch.setenv("OPS_JOB", str(tmp_path / "ops-job"))
-    monkeypatch.setenv("OPS_CLAUDE_SHIM", str(tmp_path / "claude"))
-    monkeypatch.setenv("OPS_WORKSPACE_SLUG", "x")
-    monkeypatch.setenv("OPS_HC_URL", "https://hc.invalid/x")
-    monkeypatch.setenv(handover_staged.INBOX_ENV, str(home / "inbox"))
-    switch(repo, eight=True)
-    script(tmp_path, GOOD)
-    return Place(repo, "hermes-x", "model-x", home)
-
-
-def switch(repo: Path, **monitor: bool | str) -> None:
-    spaces = {"workspaces": {"x": {"seat_app": "hermes-x", "monitor": monitor}}}
-    (repo / "operator" / "ops-machine" / "workspaces.json").write_text(json.dumps(spaces))
-
-
-def script(t: Path, runs: list[list[Any]]) -> None:
-    (t / "script").write_text(json.dumps(runs))
-
-
-def asked(t: Path) -> list[list[str]]:
-    return [json.loads(x) for x in (t / "asked").read_text().splitlines()] if (t / "asked").exists() else []
-
-
-def go(place: Place, seat: Seat) -> str:
-    rec = Record(place, ROW)
-    assert rec.take()
-    try:
-        return Coordinator(rec, seat, sleep=lambda _s: None).run()
-    finally:
-        rec.drop()
-
-
-def closed(place: Place) -> str:
-    (out,) = (place.home / "outbox").iterdir()
-    assert place.open_rows() == []
-    return out.read_text()
-
-
-def test_a_request_is_planned_fixed_once_saved_once_answered_once(place: Place, tmp_path: Path, monkeypatch) -> None:
-    seat, going = (
-        Seat(),
-        [("recipe", "")] * 2 + [None],
-    )  # a ready-made run left going is waited for before the next step
-    monkeypatch.setattr(side_run, "holder", lambda _home: going.pop(0) if going else None)
-    assert go(place, seat) == "filed" and not going
-    assert seat.saved == [b"draft 3"] and seat.replies == ["Paper.txt is saved."]
-    pages = [re.search(r"pages/(\w+)\.md", a[1]) for a in asked(tmp_path)]
-    assert [m and m.group(1) for m in pages] == ["lead", "worker", "checker", "worker", "checker"]
-    assert "WRONG: the date." in asked(tmp_path)[3][1] and "WRONG: the date." in asked(tmp_path)[4][1]
-    assert f"MONITOR {ROW} filed" in closed(place) and not (tmp_path / "pages").exists()
-
-
-@pytest.mark.parametrize("step", STEPS)
-def test_killed_after_any_step_it_goes_on_from_there(place: Place, tmp_path: Path, step: str, monkeypatch) -> None:
-    seat, save = Seat(), Record.save
+def dies_once(monkeypatch: pytest.MonkeyPatch, stand: Stand, when: Any) -> None:
+    """The process gone at once, right after the first record for which ``when(what is written)`` is true."""
+    save = Record.save
 
     def dies(self: Record, **now: Any) -> None:
         save(self, **now)
-        if step in now.get("said", {}):
+        if when(now):
             raise Killed
 
     with monkeypatch.context() as m, pytest.raises(Killed):
         m.setattr(Record, "save", dies)
-        go(place, seat)
-    assert go(place, seat) == "filed"
-    assert len(seat.saved) == len(seat.replies) == 1 and len(asked(tmp_path)) == 5
+        stand.go()
 
 
-@pytest.mark.parametrize("op", ["file", "handover_deliver"])
-def test_killed_as_it_saves_or_replies_it_does_neither_twice(place: Place, tmp_path: Path, op: str) -> None:
-    seat = Seat()
-    seat.kill_after = op
-    with pytest.raises(Killed):
-        go(place, seat)
-    assert go(place, seat) == "filed"
-    assert len(seat.saved) == len(seat.replies) == 1 and len(asked(tmp_path)) == 5
+# -- one request, from the Lead to the reply ---------------------------------------------------------------------------
 
 
-MAIL = ["2031-03-04T11:00:00Z", "2031-03-04T12:00:00Z"]
+def test_a_request_is_planned_fixed_once_saved_once_answered_once(stand: Stand) -> None:
+    fixed_once(stand)
+    assert stand.go() == "filed" and stand.steps() == STEPS
+    pages = [re.search(r"pages/(\w+)\.md", m) for _s, m in stand.ran]
+    assert [m and m.group(1) for m in pages] == ["lead", "worker", "checker", "worker", "checker"]
+    assert "WRONG: the date." in stand.given("fix") and "WRONG: the date." in stand.given("confirm")
+    assert stand.sent().count("send_file") == 1 and stand.replies() == ["It is there."]
+    (out,) = (stand.home / "outbox").iterdir()
+    assert f"MONITOR {ROW} filed" in out.read_text() and stand.place.open_rows() == []
+    assert not list((stand.home / "inbox").glob("pending-*"))
+
+
+def test_an_answer_with_no_document_goes_out_once_through_the_real_door(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wire = Wire(stand.seat)
+    monkeypatch.setattr(subprocess, "run", wire.run)
+    stand.door = finish.Route.open_seat(stand.rec)
+    assert type(stand.door) is plumbing_seat.RealSeat
+    laid = stand.row_home / "inputs" / "request"
+    stand.does["lead"] = lambda: laid.stat() and None  # laid out by code before the Lead starts
+    stand.does["worker"] = lambda: stand.back("answer", "The answer is four.")
+    assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker"]
+    assert wire.verbs.count("deliver") == 1 and stand.replies() == ["The answer is four."] and not wire.placed
+
+
+def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand: Stand) -> None:
+    fixed_once(stand)
+    assert stand.go() == "filed"
+    given = {step: " ".join(m.split()) for step, m in stand.ran}
+    assert len(given) == 5 and all("Nobody resumes you." in g and "-m eight.tool <verb>" in g for g in given.values())
+    assert not any("row_tools" in g for g in given.values())
+    for step in ("worker", "fix"):
+        assert "Work you could not make is new_document with no files, never answer." in given[step]
+        assert '"preferences": [{"quote": ' in given[step]
+
+
+# -- stopped, and started again ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_killed_after_any_step_it_goes_on_from_there(stand: Stand, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    fixed_once(stand)
+    dies_once(monkeypatch, stand, lambda now: step in now.get("said", {}))
+    assert stand.go() == "filed" and stand.steps() == STEPS
+    assert stand.sent().count("send_file") == len(stand.replies()) == 1
+
+
+def test_a_stopped_step_is_started_again_once_then_smds(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
+    monkeypatch.setattr(finish.Route, "open_seat", staticmethod(lambda _rec: stand.seat))
+    stand.shim(("", 1), (f"RESTART {ROW}", 0.1), ("", 1), (f"SMD {ROW} It stopped twice at the plan.", 0.1))
+    assert supervisor.look(stand.place)  # new: its Coordinator is started, and no agent is asked
+    assert started == [ROW] and stand.asked() == []
+    assert stand.go() == "stopped:agent_failed" and supervisor.look(stand.place)
+    assert started == [ROW, ROW] and "stopped (agent_failed)" in stand.asked()[1][1]
+    assert stand.go() == "stopped:agent_failed" and supervisor.look(stand.place)
+    assert len(started) == 2 and "It stopped twice at the plan." in stand.told()
+    assert stand.rec.state["ended"] == "person:supervisor" and stand.place.open_rows() == []
+    assert stand.seat.rows[ROW]["taker"] == "workspace"  # still open on the seat, for SMD to finish
+
+
+# -- the client writes again, or a reply goes out ----------------------------------------------------------------------
+
+
+def writes_meanwhile(stand: Stand, step: str = "worker") -> None:
+    """The client writes while the first work is made."""
+    makes = stand.does.get(step)
+
+    def works() -> None:
+        if makes:
+            makes()
+        if len(stand.seat.mail["conv-1"]) == 1:
+            stand.mail("And use the new date.")
+
+    stand.does[step] = works
 
 
 @pytest.mark.parametrize("killed", [False, True])
 @pytest.mark.parametrize("changes", [False, True])
 def test_a_new_email_before_saving_is_read_once_by_the_lead(
-    place: Place, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: bool, killed: bool
+    stand: Stand, monkeypatch: pytest.MonkeyPatch, changes: bool, killed: bool
 ) -> None:
-    seat, save = Seat(), Record.save
-    seat.mail = MAIL[:1]
-    redo = [["1. Use the new date.\nLEAD: PLAN", 1], ["Done.", 1], ["Good.\nVERDICT: RIGHT", 1]]
-    script(tmp_path, [*GOOD, *(redo if changes else [["A thanks.\nLEAD: NO CHANGE", 1]])])
-
-    def dies(self: Record, **now: Any) -> None:
-        save(self, **now)
-        if "again" in now or "lead again" in now.get("said", {}):
-            raise Killed
-
+    stand.makes(message="The first.")
+    writes_meanwhile(stand)
+    stand.does["lead again"] = lambda: "2. Use the new date.\nLEAD: PLAN" if changes else "A thanks.\nLEAD: NO CHANGE"
+    stand.makes("worker again", message="The second.")
     if killed:  # once as the second look is due, once after it
-        for _ in range(2):
-            with monkeypatch.context() as m, pytest.raises(Killed):
-                m.setattr(Record, "save", dies)
-                go(place, seat)
-    assert go(place, seat) == "filed"
-    assert seat.saved == [b"draft 6" if changes else b"draft 3"] and len(seat.replies) == 1
-    assert len(asked(tmp_path)) == (8 if changes else 6) and "1. Write it." in asked(tmp_path)[5][1]
+        dies_once(monkeypatch, stand, lambda now: "again" in now)
+        dies_once(monkeypatch, stand, lambda now: "lead again" in now.get("said", {}))
+    assert stand.go() == "filed" and "1. Do it." in stand.given("lead again")
+    assert stand.steps() == ["lead", "worker", "checker", "lead again"] + ["worker again", "checker again"] * changes
+    assert stand.replies() == ["The second." if changes else "The first."] and stand.sent().count("send_file") == 1
 
 
-def test_a_second_new_email_before_saving_is_smds(place: Place, tmp_path: Path, monkeypatch) -> None:
-    seat, step = Seat(), Coordinator.step
-    seat.mail = MAIL[:1]
-    script(tmp_path, [*GOOD, ["A thanks.\nLEAD: NO CHANGE", 1]])
-
-    def writes_again(self: Coordinator, name: str, *rest: Any) -> str:
-        said = step(self, name, *rest)
-        seat.mail = MAIL if name == "lead again" else seat.mail
-        return said
-
-    monkeypatch.setattr(Coordinator, "step", writes_again)
-    assert go(place, seat) == "person:new_email_from_the_client"
-    assert not seat.saved and not seat.replies and len(asked(tmp_path)) == 6
+def test_a_second_new_email_before_saving_is_smds(stand: Stand) -> None:
+    stand.makes()
+    writes_meanwhile(stand)
+    stand.does["lead again"] = lambda: stand.mail("And one more thing.", LATEST) or "A thanks.\nLEAD: NO CHANGE"
+    assert stand.smds() == finish.NEW_EMAIL and not stand.seat.files()
 
 
-@pytest.mark.parametrize("ending", ["ALREADY ANSWERED sent-1", "NO CHANGE"])
-def test_a_reply_that_went_out_meanwhile_is_read_by_the_lead(place: Place, tmp_path: Path, ending: str) -> None:
-    seat = Seat()
-    seat.replied = ["sent-1"]
-    script(tmp_path, [*GOOD, [f"Read it.\nLEAD: {ending}", 1]])
+@pytest.mark.parametrize("changes", [False, True])
+def test_a_refusal_after_a_new_email_is_fixed_by_the_plan_that_stands(stand: Stand, changes: bool) -> None:
+    """The Lead's NO CHANGE is no plan: the Worker is given the one it wrote before."""
+    bad = f"It is there. The number is {SSN}."
+    stand.makes(message="It is there." if changes else bad)
+    writes_meanwhile(stand)
+    stand.does["lead again"] = lambda: "2. Use the new date.\nLEAD: PLAN" if changes else "LEAD: NO CHANGE"
+    stand.makes("worker again", message=bad)
+    stand.makes("fix refused")
+    assert stand.go() == "filed" and stand.replies() == ["It is there."]
+    fix = stand.given("fix refused")
+    assert ("2. Use the new date." in fix, "1. Do it." in fix, "NO CHANGE" in fix) == (changes, not changes, False)
+
+
+# -- the endings that send nothing -------------------------------------------------------------------------------------
+
+
+OURS = "ours-1"
+
+
+@pytest.mark.parametrize("said", ["NOTHING ASKED", f"ALREADY ANSWERED {OURS}"])
+@pytest.mark.parametrize("cut", ["", AFTER, HALF, "written"])
+def test_nothing_to_do_closes_it_once_with_no_reply_whenever_it_is_cut(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch, said: str, cut: str
+) -> None:
+    answered = said != "NOTHING ASKED"
+    stand.does["lead"] = lambda: f"Read it.\nLEAD: {said}"
+    want = "closed:already_answered" if answered else "closed:nothing_asked"
+    if cut == "written":
+        dies_once(monkeypatch, stand, lambda now: "ended" in now)
+    elif cut:
+        stand.seat.fail(cut, op="handover_deliver")
+        with pytest.raises(Killed):
+            stand.go()
+    assert stand.go() == want and stand.steps() == ["lead"]
+    given = stand.seat.deliveries[ROW]
+    assert given["form"] == want.removeprefix("closed:") and given.get("answered_by", "") == (OURS if answered else "")
+    assert not stand.seat.replies and not stand.sent() and not list((stand.home / "inbox").glob("pending-*"))
+
+
+def test_already_answered_by_no_named_message_is_smds(stand: Stand) -> None:
+    """FALSIFIER: pass the empty id on, and the request closes as one that asked for nothing."""
+    stand.does["lead"] = lambda: "LEAD: ALREADY ANSWERED"
+    assert stand.smds() == "answered_by_missing" and ROW not in stand.seat.deliveries
+
+
+def test_an_ending_the_seat_refuses_is_smds(stand: Stand) -> None:
+    stand.does["lead"] = lambda: "LEAD: NOTHING ASKED"
+    stand.seat.quiet_refusal = "still_owed"
+    assert stand.smds() == "save_refused_still_owed"
+
+
+def test_one_that_is_no_longer_ours_as_it_closes_is_left_alone(stand: Stand) -> None:
+    """It went back to SMD between the Lead's words and the closing. FALSIFIER: name the code as the row's own look
+    does, and SMD is told of a request it has already."""
+
+    def leads() -> str:
+        stand.seat.rows[ROW]["taker"] = "smd"
+        return "LEAD: NOTHING ASKED"
+
+    stand.does["lead"] = leads
+    assert stand.go() == "closed:elsewhere" and stand.place.open_rows() == []
+    assert not stand.seat.replies and not list((stand.home / "inbox").glob("pending-*"))
+
+
+@pytest.mark.parametrize("now", [{"taker": "smd"}, {"closed": True}])
+def test_one_closed_another_way_is_left_alone_at_the_next_step(stand: Stand, now: dict[str, Any]) -> None:
+    stand.does["lead"] = lambda: stand.seat.rows[ROW].update(now)
+    assert stand.go() == "closed:elsewhere" and stand.steps() == ["lead"]
+    assert not stand.seat.replies and not list((stand.home / "inbox").glob("pending-*"))
+
+
+@pytest.mark.parametrize("ending", [f"ALREADY ANSWERED {OURS}", "NO CHANGE"])
+def test_a_reply_that_went_out_meanwhile_is_read_by_the_lead(stand: Stand, ending: str) -> None:
+    stand.makes()
+    works = stand.does["worker"]
+    assert stand.seat.sent is not None
+    ours = stand.seat.message(OURS, "A word by hand.", LATER, ours=True)
+    stand.does["worker"] = lambda: works() or stand.seat.sent.append(ours)  # type: ignore[union-attr]
+    stand.does["lead again"] = lambda: f"Read it.\nLEAD: {ending}"
     answered = ending != "NO CHANGE"
-    assert go(place, seat) == ("closed:already_answered" if answered else "filed")
-    assert len(seat.saved) == len(seat.replies) == (0 if answered else 1) and len(asked(tmp_path)) == 6
+    assert stand.go() == ("closed:already_answered" if answered else "filed")
+    assert len(stand.seat.replies) == stand.sent().count("send_file") == int(not answered)
 
 
-def test_one_request_of_a_conversation_runs_at_a_time(place: Place, monkeypatch) -> None:
+# -- SMD's -------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("at", ["worker", "fix"])
+def test_a_document_the_worker_could_not_make_is_smds_at_once(stand: Stand, at: str) -> None:
+    """No Checker is asked about it, and nothing of it reaches the client."""
+    fixed_once(stand)
+    stand.does[at] = lambda: stand.back("new_document", "I could not make it.")
+    assert stand.smds() == "not_made" and "could not make the document" in stand.told()
+    assert stand.steps()[-1] == at and not stand.seat.files()
+
+
+def test_what_the_checker_still_finds_wrong_after_one_fix_is_smds(stand: Stand) -> None:
+    fixed_once(stand)
+    stand.does["confirm"] = lambda: WRONG
+    assert stand.smds() == "still_wrong" and stand.steps() == STEPS and not stand.seat.files()
+
+
+@pytest.mark.parametrize("mended", [True, False])
+@pytest.mark.parametrize("place", ["file", "reply"])
+def test_a_social_security_number_goes_back_once_then_is_smds(stand: Stand, place: str, mended: bool) -> None:
+    bad = {"words" if place == "file" else "message": f"The number is {SSN}."}
+    stand.makes(**bad)
+    stand.makes("fix refused", **({} if mended else bad))
+    code = f"{'Work.docx' if place == 'file' else 'the reply'} holds a full Social Security number"
+    if mended:
+        assert stand.go() == "filed" and stand.sent().count("send_file") == len(stand.replies()) == 1
+    else:
+        assert stand.smds() and not stand.seat.files()
+        assert "The save refused:" in stand.told() and code in stand.told() and SSN not in stand.told()
+    assert stand.steps() == ["lead", "worker", "checker", "fix refused", "confirm refused"]
+    assert code in stand.given("fix refused") and SSN not in stand.given("fix refused").split("This was sent back")[1]
+
+
+@pytest.mark.parametrize("begun", ["receipts", "no route"])
+@pytest.mark.parametrize("on", [True, False])
+def test_a_request_the_code_before_began_is_smds_told_once_and_closed(stand: Stand, begun: str, on: bool) -> None:
+    """It may have been saved or answered already in a way that cannot be read here, so nothing is done on it, and it
+    stays open on the seat for whoever finishes it. FALSIFIER: take the rule out of ``run``, and it is made again."""
+    if begun == "receipts":
+        (stand.row_home / "finish").mkdir()
+    else:
+        (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
+    if not on:
+        stand.switch(lead=True)
+    assert stand.go() == "person:begun_by_the_code_before" and "begun by the code before" in stand.told()
+    assert "may already be saved or answered" in stand.told() and "nothing was done" not in stand.told()
+    assert stand.go() == "person:begun_by_the_code_before" and stand.told() and stand.place.open_rows() == []
+    assert stand.ran == [] and not stand.seat.calls[1:] and stand.seat.rows[ROW]["taker"] == "workspace"
+
+
+def test_a_request_given_to_smd_can_still_be_answered_through_the_operator(stand: Stand) -> None:
+    """FALSIFIER: end the request on the seat as SMD is told, and the seat refuses the reply a person has ready."""
+    stand.does["lead"] = lambda: "LEAD: CANNOT TELL THE MATTER"
+    assert stand.smds() == "matter_not_found"
+    record = {"owed_id": ROW, "form": "answer", "files": [], "answer": [], "message": "By hand."}
+    got = stand.seat.call("handover_deliver", record=record)
+    assert got["ok"] and got["reply"] == "sent" and stand.replies() == ["By hand."]
+
+
+def test_smd_is_told_which_staged_documents_have_been_sent(stand: Stand) -> None:
+    """FALSIFIER: list the names alone, and whoever finishes by hand saves the first one a second time."""
+    for name in ("1 First.docx", "2 Second.docx", "Third.docx"):
+        save.keep(stand.row_home / "staged" / "filed" / name, b"x")
+    save.keep(stand.row_home / "saves" / "receipt-file-0.json", {"file_id": ""})  # sent, and no answer yet
+    stand.rec.tell_smd("invented", "Invented.")
+    mark = " (already saved or sent: look on the matter before saving it again)"
+    assert f"Staged documents: 1 First.docx{mark}; 2 Second.docx; Third.docx\n" in stand.told()
+
+
+# -- the money ---------------------------------------------------------------------------------------------------------
+
+
+def test_at_the_cost_limit_it_stops_and_tells_smd(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    pages: list[str] = []
+    monkeypatch.setattr(record, "page", pages.append)
+    stand.shim(("1. Do it.\nLEAD: PLAN", 1), ("Written.", 48.8), ("Good.\nVERDICT: RIGHT", 1))
+    works = Record.save
+
+    def writes(self: Record, **now: Any) -> None:
+        works(self, **now)
+        if now.get("step") == "worker":
+            stand.back("answer", "Four.")
+
+    monkeypatch.setattr(Record, "save", writes)
+    assert stand.go() == "person:cost_limit" and len(stand.asked()) == 2
+    assert not stand.seat.replies and "cost limit" in stand.told() and pages == [f"monitor {ROW} cost_limit"]
+    assert stand.seat.rows[ROW]["taker"] == "workspace"
+
+
+# -- a ready-made run --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("waits", [True, False])
+def test_the_next_agent_waits_only_for_a_run_the_work_needs(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch, waits: bool
+) -> None:
+    stand.settings["ready_made"] = [{"name": "sorter", "describe": "x", "start": ["x"], "work_waits": waits}]
+    going, slept = [True, True, False], list[float]()
+    monkeypatch.setattr(ready_made, "running", lambda _home: going.pop(0) if going else False)
+    monkeypatch.setattr(ready_made, "_begun", lambda _home: [{"name": "sorter"}])
+    stand.does["worker"] = lambda: stand.back("answer", "Four.")
+    rec = stand.rec
+    assert rec.take()
+    assert coordinator.Coordinator(rec, stand.seat, sleep=slept.append).run() == "filed" and len(slept) == 2 * waits
+    rec.drop()
+
+
+#: The run's stand-in: told it was given its money, as the firm's own program asks it, it leaves what a finished one does.
+PROGRAM = """import json, os, shutil, sys
+from pathlib import Path
+from workrunner_adapters import side_run
+home = Path(sys.argv[1]) / sys.argv[2]
+assert side_run.given(home, "recipe")
+shutil.copytree(sys.argv[3], home / "recipe")
+run = os.environ["OPS_SIDE_RUN"].split()[1]
+(home / "worker-runs" / (run + ".json")).write_text(json.dumps({"total_cost_usd": 1.0}))
+print("done")
+"""
+
+
+@pytest.mark.parametrize("ran", [True, False])
+def test_measured_work_is_saved_by_the_firms_own_settings_and_work_with_no_run_behind_it_is_not(
+    stand: Stand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ran: bool
+) -> None:
+    """The entry is the one in workspaces.json, ``accept`` and all; only what it starts is a stand-in. FALSIFIER: take
+    ``accept`` from that entry, and the work nobody measured is saved."""
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text())["workspaces"].values()
+    (entry,) = [e for w in spaces for e in w.get("eight", {}).get("ready_made", []) if "accept" in e]
+    made = tmp_path / "made"
+    covered = {"covered": {"covered": ["f-1"], "uncovered": []}, "read": [{"file_id": "f-1", "pages": [1]}]}
+    bar.recipe(made, 1, "", bar.chronology(bar.MEASURED), record=covered)
+    path = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}  # what the workspace has installed
+    monkeypatch.setattr(ready_made, "_env", lambda _settings: path)
+    start = ["{python}", "-c", PROGRAM, "{home_root}", "{row}", str(made / "recipe")]
+    stand.settings["ready_made"] = [{**entry, "start": start}]
+    stand.seat.rows[ROW]["document_class"] = "medical_chronology"
+
+    def works() -> None:
+        said = list[str]()
+        if ran:
+            assert ready_made.ready(stand.row_home, [entry["name"], "start"], stand.settings, said.append), said
+            stop = time.monotonic() + 60
+            while ready_made.running(stand.row_home) and time.monotonic() < stop:
+                time.sleep(0.05)
+        path = stand.rec.work / "Work.docx"
+        path.write_bytes(bar.chronology(bar.MEASURED))
+        stand.back("new_document", "It is there.", {"path": str(path), "folder_name": "Work"})
+
+    stand.does |= {"worker": works, "fix refused": works}
+    if ran:
+        assert stand.go() == "filed" and stand.sent().count("send_file") == 1 and stand.steps()[-1] == "checker"
+    else:
+        assert stand.smds() and not stand.seat.files() and "chronology_not_measured" in stand.given("fix refused")
+
+
+# -- the Supervisor's look ---------------------------------------------------------------------------------------------
+
+
+def test_one_request_of_a_conversation_runs_at_a_time(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
     started: list[str] = []
     monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
     monkeypatch.setattr(supervisor, "running", lambda _rec: True)
     monkeypatch.setattr(supervisor, "orders", lambda _place, _lines: {})
     second = ROW[:-1] + "N"
-    (place.home / "inbox" / f"task-monitor-20310304T110000-{second}.md").write_text("More.\n")
-    for row in (ROW, second):
-        (place.home / "workrunner" / row).mkdir(exist_ok=True)
-        (place.home / "workrunner" / row / "conversation").write_text("c1\n")
-    assert supervisor.look(place) and supervisor.look(place)
+    stand.seat.add_row(second)
+    assert take.take(stand.seat, stand.row_home.with_name(second), stand.settings) == take.TAKEN
+    (stand.home / "inbox" / f"task-monitor-20260105T110000-{second}.md").write_text("More.\n")
+    assert supervisor.look(stand.place) and supervisor.look(stand.place)
     assert started == [ROW]
-    Record(place, ROW).close("filed")
-    assert supervisor.look(place) and started == [ROW, second]
+    stand.rec.close("filed")
+    assert supervisor.look(stand.place) and started == [ROW, second]
 
 
-def test_a_look_that_hangs_is_killed_and_gives_no_orders(place: Place, tmp_path: Path, monkeypatch) -> None:
-    (tmp_path / "claude").write_text(f"#!/bin/sh\nsleep 3\ntouch {tmp_path}/lived\n")
+def test_a_request_a_person_holds_is_not_looked_at(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
+    monkeypatch.setattr(supervisor.thread, "held_by_person", lambda home: home == stand.row_home)
+    assert supervisor.look(stand.place) and started == []
+
+
+def test_a_look_that_hangs_is_killed_and_gives_no_orders(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    stand.shim()
+    (stand.root / "claude").write_text(f"#!/bin/sh\nsleep 3\ntouch {stand.root}/lived\n")
     monkeypatch.setattr(supervisor, "LOOK_S", 0.5)
-    (place.home / "state" / "monitor" / "eight").mkdir(parents=True)
     began = time.time()
-    assert supervisor.orders(place, ["x"]) == {} and time.time() - began < 2.5
+    assert supervisor.orders(stand.place, ["x"]) == {} and time.time() - began < 2.5
     time.sleep(3)
-    assert not (tmp_path / "lived").exists()
+    assert not (stand.root / "lived").exists()
 
 
-def test_one_bad_request_holds_up_no_other(place: Place, monkeypatch) -> None:
+def test_one_bad_request_holds_up_no_other(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
     started: list[str] = []
     monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
     bad = ROW[:-1] + "A"
-    (place.home / "inbox" / f"task-monitor-20310304T090000-{bad}.md").write_text("Bad.\n")
-    (place.home / "state" / "monitor" / "eight" / bad).mkdir(parents=True)
-    (place.home / "state" / "monitor" / "eight" / bad / "state.json").write_text("{")
-    assert supervisor.look(place) is False and started == [ROW]
+    (stand.home / "inbox" / f"task-monitor-20260105T090000-{bad}.md").write_text("Bad.\n")
+    (stand.home / "state" / "monitor" / "eight" / bad).mkdir(parents=True)
+    (stand.home / "state" / "monitor" / "eight" / bad / "state.json").write_text("{")
+    assert supervisor.look(stand.place) is False and started == [ROW]
 
 
-def test_what_todays_lead_spent_counts_against_the_limit(place: Place, tmp_path: Path) -> None:
-    lead = place.home / "state" / "monitor" / f"lead-{ROW}"
-    (lead / "runs").mkdir(parents=True)
-    for name, text in (("cap", "50"), ("homes", ""), ("runs/1.given", "49.80")):
-        (lead / name).write_text(text)
-    assert go(place, Seat()) == "person:cost_limit" and asked(tmp_path) == []
+@pytest.mark.parametrize("value", [None, True, False, "true", "Standalone"])
+def test_only_the_one_word_switches_them_on_and_those_taken_here_are_still_theirs(stand: Stand, value: object) -> None:
+    """FALSIFIER: take any true value for on. FALSIFIER: leave a request taken here to the lead before them, which cannot
+    read its receipts."""
+    new = ROW[:-1] + "N"
+    (stand.home / "inbox" / f"task-monitor-20260105T110000-{new}.md").write_text("New.\n")
+    assert stand.place.switch() and stand.place.open_rows() == [ROW, new]
+    stand.switch(lead=True, **({} if value is None else {"eight": value}))
+    assert not stand.place.switch() and stand.place.open_rows() == [ROW]
 
 
-def test_at_the_cost_limit_it_stops_and_tells_smd(place: Place, tmp_path: Path) -> None:
-    seat = Seat()
-    script(tmp_path, [GOOD[0], ["Written.", 48.8], *GOOD[2:]])
-    assert go(place, seat) == "person:cost_limit"
-    assert len(asked(tmp_path)) == 2 and not seat.saved and not seat.replies
-    (task,) = (place.home / "inbox").glob(f"pending-*-{ROW}-person.md")
-    assert "cost limit" in task.read_text() and "person:cost_limit" in closed(place)
-    assert f"monitor {ROW} cost_limit" in (tmp_path / "pages").read_text()
-
-
-def test_a_stopped_step_is_started_again_once_then_smds(place: Place, tmp_path: Path, monkeypatch) -> None:
-    started: list[str] = []
-    monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
-    supervisor.look(place)  # new: its Coordinator is started, and no agent is asked
-    assert started == [ROW] and asked(tmp_path) == []
-    script(tmp_path, [["", 1], [f"RESTART {ROW}", 0.1], ["", 1], [f"SMD {ROW} It stopped twice at the plan.", 0.1]])
-    assert go(place, Seat()) == "stopped:agent_failed"
-    supervisor.look(place)
-    assert started == [ROW, ROW] and "stopped (agent_failed)" in asked(tmp_path)[1][1]
-    assert go(place, Seat()) == "stopped:agent_failed"
-    supervisor.look(place)
-    assert len(started) == 2 and "person:supervisor" in closed(place)
-
-
-def test_switched_off_nothing_here_runs_and_todays_route_does(place: Place, tmp_path: Path, monkeypatch) -> None:
-    flags = ["--seat-app", "hermes-x", "--repo", str(place.repo), "--model", "model-x"]
-    monkeypatch.setattr(supervisor, "look", lambda _place: pytest.fail("looked with the switch off"))
-    switch(place.repo, lead=True)
-    assert supervisor.main(flags) == 0
+def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    """bin/ops-monitor itself: on, the Supervisor and no lead; off, for a request not taken here, the other way about."""
+    tmp = stand.root
+    (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
     lock = "import fcntl, sys\ntry:\n    fcntl.flock(int(sys.argv[2]), 6)\nexcept OSError:\n    sys.exit(1)\n"
-    (tmp_path / "flock").write_text(f"#!{sys.executable}\n{lock}")
-    (tmp_path / "python").write_text(
-        f'#!/bin/sh\necho "$2" >> {tmp_path}/ran\n[ "$3" != held ] || exit 3\n'
-        f'[ "$2" != eight.supervisor ] || exit $(cat {tmp_path}/fails)\n'
-    )
-    (tmp_path / "flock").chmod(0o755), (tmp_path / "python").chmod(0o755)
-    (tmp_path / "lib.sh").write_text("checkout_to_main() { :; }\n")
-    for name, value in (("OPS_REPO", str(place.repo)), ("OPS_SEAT_APP", "hermes-x"), ("OPS_PY", f"{tmp_path}/python"),
-                        ("OPS_CHECKOUT_LIB", f"{tmp_path}/lib.sh"), ("OPS_MONITOR_WAIT", "1")):  # fmt: skip
+    stand.shim(*[("Looked.", 0.1)] * 20)
+    for name, text in (
+        ("flock", f"#!{sys.executable}\n{lock}"),
+        ("curl", f'#!/bin/sh\necho "$@" >> {tmp}/pages\n'),
+        ("python", f'#!/bin/sh\necho "$2" >> {tmp}/ran\n[ "$3" != held ] || exit 3\n'
+                   f'[ "$2" != eight.supervisor ] || exit $(cat {tmp}/fails)\n'),
+    ):  # fmt: skip
+        (tmp / name).write_text(text)
+        (tmp / name).chmod(0o755)
+    (tmp / "lib.sh").write_text("checkout_to_main() { :; }\n")
+    for name, value in (("OPS_REPO", str(stand.repo)), ("OPS_PY", f"{tmp}/python"),
+                        ("OPS_CHECKOUT_LIB", f"{tmp}/lib.sh"), ("OPS_MONITOR_WAIT", "1"), ("PATH", f"{tmp}:/usr/bin:/bin"),
+                        ("OPS_JOB", f"{tmp}/ops-job"), ("OPS_CLAUDE_SHIM", f"{tmp}/claude"),
+                        ("OPS_HC_URL", "https://hc.invalid/x")):  # fmt: skip
         monkeypatch.setenv(name, value)
+    (stand.home / ".ops-secrets").write_text(f"export OPS_SEAT_APP={APP}\n")  # where the workspace has it
 
-    def tick(fails: int = 0, **more: bool) -> tuple[bool, bool]:
-        """Whether the Supervisor ran, and whether today's lead did."""
+    def tick(fails: int = 0, **more: str) -> tuple[bool, bool]:
+        """Whether the Supervisor ran, and whether a lead did."""
         for old in ("ran", "asked"):
-            (tmp_path / old).unlink(missing_ok=True)
-        (tmp_path / "fails").write_text(str(fails))
-        switch(place.repo, lead=True, model="model-x", **more)
+            (tmp / old).unlink(missing_ok=True)
+        (tmp / "fails").write_text(str(fails))
+        stand.switch(lead=True, model="model-x", **more)
         subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=True, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
-        ran = (tmp_path / "ran").read_text() if (tmp_path / "ran").exists() else ""
-        return "eight.supervisor" in ran, any("lead-brief.md" in a[1] for a in asked(tmp_path))
+        ran = (tmp / "ran").read_text() if (tmp / "ran").exists() else ""
+        return "eight.supervisor" in ran, any("lead-brief.md" in a[1] for a in stand.asked())
 
-    rec = Record(place, ROW)
-    assert rec.take()  # switched off while it runs: today's lead does not start on it
+    rec = stand.rec
+    assert rec.take()  # switched off while it runs: no lead starts on it
     assert tick() == (False, False)
     rec.drop()
-    assert tick(eight=True) == (True, False) and not (tmp_path / "pages").exists()
+    assert tick(eight="standalone") == (True, False) and not (tmp / "pages").exists()
     for fails, pages in ((1, 1), (1, 1), (0, 1), (1, 2)):  # a failed look is paged once, until one works
-        assert tick(fails, eight=True) == (True, False)
-        assert (tmp_path / "pages").read_text().count("monitor_supervisor_failed") == pages
+        assert tick(fails, eight="standalone") == (True, False)
+        assert (tmp / "pages").read_text().count("monitor_supervisor_failed") == pages
     assert tick() == (False, True)
+
+
+# -- the list of requests ----------------------------------------------------------------------------------------------
+
+
+def lines(stand: Stand) -> dict[str, list[str]]:
+    said = [x.split() for x in record.listed(stand.place)]
+    assert said[-1] == ["EIGHTLISTED"] and all(len(x) == 6 and x[0] == "EIGHT" for x in said[:-1])
+    return {x[1]: x[2:] for x in said[:-1]}
+
+
+def test_the_list_says_where_every_request_stands_and_nothing_of_the_client(stand: Stand) -> None:
+    """FALSIFIER: end on the first record that cannot be read, and the requests after it are never said."""
+    bad = ROW[:-1] + "0"
+    at = stand.home / "state" / "monitor" / "eight"
+    (at / bad).mkdir()
+    (at / bad / "state.json").write_text("{")
+    step, _since, how, run = lines(stand)[ROW]
+    assert (step, how, run) == ("-", "open", "-") and lines(stand)[bad][0] == "unreadable"
+    stand.makes()
+    writes_meanwhile(stand)
+    seen: list[list[str]] = []
+
+    def leads() -> None:
+        rec = stand.rec
+        rec.state["at"] = time.time() - 7300
+        (rec.dir / "state.json").write_text(json.dumps(rec.state))
+        (stand.row_home / ready_made.LOCK).parent.mkdir(parents=True, exist_ok=True)
+        with (stand.row_home / ready_made.LOCK).open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            seen.append(lines(stand)[ROW])
+        seen.append(lines(stand)[ROW])
+
+    stand.does["lead again"] = leads
+    assert stand.go() == "filed"
+    assert [(s, how, run) for s, _n, how, run in seen] == [("lead-again", "open", "run"), ("lead-again", "open", "-")]
+    assert all(7300 <= int(n) < 7400 for _s, n, _h, _r in seen)
+    assert lines(stand)[ROW][0] == "finish" and lines(stand)[ROW][2:] == ["filed", "-"]
+
+
+def test_the_list_as_a_command(stand: Stand, capsys: pytest.CaptureFixture[str]) -> None:
+    stand.does["lead"] = lambda: "LEAD: CANNOT TELL THE MATTER"
+    stand.go()
+    capsys.readouterr()
+    assert record.main(["--seat-app", APP, "--repo", str(stand.repo)]) == 0
+    first, last = capsys.readouterr().out.splitlines()
+    assert re.fullmatch(rf"EIGHT {ROW} lead \d+ person:matter_not_found -", first) and last == "EIGHTLISTED"
+
+
+# -- the pages ---------------------------------------------------------------------------------------------------------
 
 
 def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
     """The names are the registry's own; one the finish itself uses as a form of result is a word, not a kind."""
     kinds = yaml.safe_load((OPERATOR / "contracts" / "document-kinds.yaml").read_text())["kinds"]
-    names = {k["key"] for k in kinds} - set(result_check.FORMS)
+    names = {k["key"] for k in kinds} - set(finish.FORMS)
     assert len(names) > 10
     named = re.compile(r"\b(" + "|".join(n.replace("_", "[_ -]") for n in sorted(names)) + r")s?\b", re.I)
-    for path in [*PAGES.glob("*.md"), PAGES.parent / "README.md", *PAGES.parent.rglob("*.py")]:
+    code = [p for p in PAGES.parent.rglob("*.py") if PAGES.parent / "tests" not in p.parents]
+    for path in [*PAGES.glob("*.md"), *PAGES.parent.rglob("README.md"), *code]:
         assert not named.search(path.read_text()), path.name
 
 
+def page(name: str) -> str:
+    return " ".join((PAGES / name).read_text().split())
+
+
 def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> None:
-    worker, checker = (" ".join((PAGES / p).read_text().split()) for p in ("worker.md", "checker.md"))
+    worker, checker = page("worker.md"), page("checker.md")
     assert "smd-notes.txt, read it." in worker and "It is never proof for a finding." in checker
     assert "Never quote them, mention them to the client or call them the client's rule." in worker
     assert "beginning NOTE DISAGREES, above the VERDICT line." in checker
 
 
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
-    lead, checker = (" ".join((PAGES / p).read_text().split()) for p in ("lead.md", "checker.md"))
     assert (
         "from another person's paper, name that person in the plan, and say that the caption, signature block and "
-        "personal details are the signer's." in lead
+        "personal details are the signer's." in page("lead.md")
     )
+    checker = page("checker.md")
     assert "name, bar number or contact details left in the work from the paper it started from is WRONG." in checker
+
+
+def test_the_checker_holds_a_later_draft_to_being_a_new_version_and_reads_where_it_goes() -> None:
+    checker = page("checker.md")
+    assert "a later draft of a file already on the matter is saved as a new version of that file" in checker
+    assert "Read the reply's words" in checker and "the folder named for it" in checker

@@ -100,7 +100,7 @@ describe('touch map: single paths', () => {
     ['operator/workrunner_adapters/chron_layout.py', 'client-lane'],
     ['operator/eight/plumbing/take.py', 'client-lane'],
     ['operator/eight/pages/worker.md', 'client-lane'],
-    ['operator/eight/tests/test_standalone.py', 'none'],
+    ['operator/eight/tests/test_finish.py', 'none'],
     ['operator/ops-machine/finisher/candidates.py', 'client-lane'],
     // The workspace programs that run a client's job, by the component they
     // belong to; ops-finisher-claim, workrunner-agent and finisher-walls are

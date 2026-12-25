@@ -4,9 +4,8 @@
 
 Lead, Worker, Checker; Worker and Checker once more when something was WRONG, and once when the save refused; the finish.
 Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
-anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's. The
-route the request was taken on (finish.py ``Route``, standalone.py) says how the file, the money and the firm's programs
-are reached; saving, replying and every other ending are the same on both.
+anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
+finish.py ``Route`` is how the client's file, the money and the firm's programs are reached, and saves and replies.
 """
 
 from __future__ import annotations
@@ -17,15 +16,12 @@ import traceback
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
 
-from workrunner_adapters import handover_finish, handover_from_worker, lead_seat, still_ours
-from workrunner_adapters.seat_errors import error_code
-
-from eight import agents
-from eight import finish as finishing
+from eight import agents, finish
 from eight.asks import AGAIN, CHECKER, LEAD, WORKER
-from eight.plumbing import take
+from eight.finish import Route
+from eight.plumbing import Seat, take
+from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
 TRIES, WAIT_S = 30, 60.0
@@ -37,15 +33,6 @@ class ForSmd(Exception):
 
 class Elsewhere(Exception):
     """The request was closed another way, or went back to SMD: nothing more is done on it."""
-
-
-def route_of(name: str) -> type[finishing.Route]:
-    """The route a request was taken on, by its record's word for it."""
-    if name != take.STANDALONE:
-        return finishing.Route
-    from eight import standalone  # loaded for its own requests alone
-
-    return standalone.Route
 
 
 def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str]) -> str:
@@ -64,9 +51,8 @@ def wrong(said: str) -> bool:
 
 
 class Coordinator:
-    def __init__(self, rec: Record, seat: Any, sleep: Callable[[float], None] = time.sleep) -> None:
-        self.rec, self.sleep, self.route = rec, sleep, route_of(rec.route)(rec, seat)
-        self.seat = self.route.call
+    def __init__(self, rec: Record, seat: Seat, sleep: Callable[[float], None] = time.sleep) -> None:
+        self.rec, self.sleep, self.route = rec, sleep, Route(rec, seat)
 
     def settled(self, ask: Callable[[], str]) -> str:
         """The answer once it is one: a seat that cannot be reached now is asked again, for half an hour."""
@@ -77,9 +63,9 @@ class Coordinator:
             except Exception as exc:  # noqa: BLE001 - a seat call that broke is its code, asked again or told to SMD
                 traceback.print_exc()
                 code = error_code(exc)
-            if code.startswith("handover_row_") and code.removeprefix("handover_row_") in still_ours.CLOSED:
+            if code.startswith("handover_row_") and code.removeprefix("handover_row_") in take.CLOSED:
                 raise Elsewhere
-            if not finishing.not_yet(code):
+            if not finish.not_yet(code):
                 return code
             if n < TRIES - 1:
                 self.sleep(WAIT_S)
@@ -97,7 +83,7 @@ class Coordinator:
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
             words = agents.run(self.rec, self.route, name, told)
             self.rec.save(said={**said, name: words})
-        if page == "worker.md" and handover_from_worker.nothing_made(self.rec.work):
+        if page == "worker.md" and self.route.nothing_made():
             raise ForSmd("not_made", "The Worker could not make the document. Its words are in the record.")
         return self.rec.state["said"][name]
 
@@ -108,9 +94,8 @@ class Coordinator:
             return self.nothing_to_do(ending.removeprefix("LEAD: "))
         if not self.rec.state.get("again"):
             self.make(plan)
-            if not finishing.replied_since(self.rec):
-                if (code := self.finish(plan)) not in (finishing.NEW_EMAIL, handover_finish.ANSWERED):
-                    return self.filed(code)
+            if (code := self.finish(plan)) not in (finish.NEW_EMAIL, finish.ANSWERED):
+                return self.filed(code)
             self.rec.save(again=True)  # before the thread is marked read: a kill never finishes the old work unread
         unread = "The client wrote again and the conversation could not be read."
         new = self.lead("lead again", AGAIN, unread, ("Your earlier plan", plan))
@@ -149,26 +134,27 @@ class Coordinator:
                 self.fix(plan, told, " refused")
             self.rec.save(step="finish", stopped="")
             code = self.settled(self.route.finish)
-            if told or not (back := self.route.sent_back(code)):
+            if told or not (back := self.route.sent_back()):
                 return code
             self.rec.save(refused=back)
 
     def filed(self, code: str) -> str:
-        if code in finishing.DONE:
+        if code == "delivered":
             return "filed"
         raise ForSmd(code, "The work is done, but saving it or replying did not finish.")
 
     def nothing_to_do(self, ending: str) -> str:
         if ending == "NOTHING ASKED":
-            code = self.settled(lambda: lead_seat.nothing_asked(self.seat, self.rec.row, self.rec.home))
-            how = "closed:nothing_asked"
+            code, how = self.settled(self.route.quiet), "closed:nothing_asked"
         elif ending.startswith("ALREADY ANSWERED"):
             sent = ending.removeprefix("ALREADY ANSWERED").strip()
-            code = self.settled(lambda: lead_seat.quiet(self.seat, self.rec.row, sent, self.rec.home))
+            code = self.settled(partial(self.route.quiet, sent)) if sent else "answered_by_missing"
             how = "closed:already_answered"
         else:
             raise ForSmd("matter_not_found", "The Lead could not tell which matter the request is about.")
-        if code not in ("ok", *still_ours.CLOSED):  # closed already: this run was killed just after closing it
+        if code == "save_refused_not_the_workspaces":  # it went back to SMD as we asked
+            raise Elsewhere
+        if code != "ok":  # asked again after a kill, the seat answers ok to a request it has closed
             raise ForSmd(code, "The Lead says there is nothing to do, and the Operator did not close the request.")
         return how
 
@@ -180,6 +166,12 @@ class Coordinator:
                 how = f"person:{rec.state['told']}"
             elif (rec.home / "delivered.json").exists():
                 how = "filed"
+            elif take.begun_before(rec.home):
+                raise ForSmd(
+                    "begun_by_the_code_before",
+                    "It was begun by the code before this one, so it may already be saved or answered: look at the matter "
+                    "and the thread before doing anything on it.",
+                )
             else:
                 how = self.work()
         except Elsewhere:
@@ -197,9 +189,10 @@ class Coordinator:
         return how
 
     def for_smd(self, code: str, line: str) -> str:
-        self.rec.tell_smd(code, line + handover_from_worker.refused(self.rec.home))
+        refused = self.route.sent_back(finish.FOR_SMD)
+        self.rec.tell_smd(code, f"{line}\nThe save refused:\n{refused}" if refused else line)
         self.rec.save(told=code)
-        return f"person:{code}"
+        return f"person:{code}"  # still ours on the seat, so SMD can finish it through the Operator
 
 
 def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, argparse.Namespace]:
@@ -223,8 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"EIGHT {a.row} running")
         return 0
     try:
-        seat = route_of(rec.route).open_seat(rec)
-        print(f"EIGHT {a.row} {Coordinator(rec, seat).run()}")
+        print(f"EIGHT {a.row} {Coordinator(rec, Route.open_seat(rec)).run()}")
     finally:
         rec.drop()
     return 0

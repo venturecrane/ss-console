@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workspace_broker.handover import COULD_NOT
 
 from eight.plumbing import OPS
 
@@ -554,18 +553,6 @@ class FakeSeat:
         self.replies.append({"owed_id": owed, "form": first["form"], "message": first.get("message")})
         self._did(replied=owed)
         return "sent"
-
-    def _op_handover_end(self, owed_id: str, code: str) -> dict[str, Any]:
-        row = self.rows.get(owed_id)
-        if code not in COULD_NOT - {"deadline"}:
-            return no("not_a_could_not_code")
-        if row is None:  # the seat does not say that there is no such row
-            return {"ok": True, "ended": False}
-        ended = not row["closed"] and row["taker"] == "workspace"
-        if ended:
-            row["taker"], row["refusal_code"] = "smd", code
-            self._did(ended=code)
-        return {"ok": True, "ended": ended}
 
     def _op_handover_prefer(
         self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"

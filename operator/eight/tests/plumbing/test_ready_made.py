@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import signal
 import time
@@ -64,7 +63,7 @@ def until(done: Callable[[], bool]) -> None:
 
 def ask(home: Path, settings: dict[str, Any], *words: str) -> tuple[bool, str]:
     said: list[str] = []
-    return ready_made.ready(home, list(words), settings, said.append, lambda _: math.inf), "\n".join(said)
+    return ready_made.ready(home, list(words), settings, said.append), "\n".join(said)
 
 
 def started(home: Path) -> list[Any]:
@@ -175,6 +174,34 @@ def test_nothing_starts_with_no_money_left(home: Path, tmp_path: Path) -> None:
     (home / cost.LIMIT).write_text("0")
     ok, said = ask(home, settings, "sorter", "start")
     assert not ok and "cost limit" in said and not started(home)
+
+
+def test_a_run_is_given_no_more_than_half_of_what_the_conversations_lead_last_had(home: Path, tmp_path: Path) -> None:
+    """The bound of today's side runs (prepare_reads.py ``side_ceiling``), figured beside it here. FALSIFIER: give the
+    run its share alone, and with 1,000 left it has 500."""
+    from workrunner_adapters import prepare_reads
+
+    (home / cost.LIMIT).write_text("1000")
+    (home / "conversation").write_text("conv:invented\n")
+    runs = tmp_path / "state" / "monitor" / "lead-conv:invented" / "runs"
+    runs.mkdir(parents=True)
+    (runs.parent / "homes").write_text(f"{home}\n")
+    for n, usd in (("9", "900.00"), ("10", "40.00")):  # the newest by its number, not by its name
+        (runs / f"{n}.given").write_text(usd + "\n")
+        (runs / f"{n}.since").write_text("2026-01-05T00:00:00Z\n")
+    settings, kinds = firm(tmp_path, entry()), ["sorter", "verify"]
+    assert cost.beside(home, kinds) == prepare_reads.side_ceiling(home) == 20
+    assert ask(home, settings, "sorter", "start")[0]
+    assert (home / cost.RUNS / "sorter-1.given").read_text() == "20.000000\n" and cost.left(home) == 980
+    assert cost.beside(home, kinds) == 0  # going: counted at all it was given
+    until(lambda: bool(started(home)))
+    finish(home)
+    (home / cost.RUNS / "verify-1.given").write_text("5")
+    assert cost.beside(home, kinds) == 13  # the 2 it cost, and the 5 of another
+    (runs / "10.since").write_text("2099-01-05T00:00:00Z\n")
+    assert cost.beside(home, kinds) == 20  # both before that lead's run began
+    (runs / "10.given").write_text("not an amount")
+    assert cost.beside(home, kinds) == 0 and not ask(home, settings, "sorter", "start", "Robin")[0]
 
 
 def test_its_own_status_command_is_asked_only_when_nothing_runs(home: Path, tmp_path: Path) -> None:

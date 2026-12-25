@@ -2,9 +2,10 @@
 
     python -m eight.plumbing.take <row> --seat-app A --repo R --home ~/workrunner
 
-It writes the request's matter, its cost limit, its conversation and, last, its ROUTE. A request is finished on the
-route it was taken on: each keeps its own receipts of what was saved, and one that cannot read the other's would save
-and reply again. The mail, the file and the Library are not laid out here: the Lead does that with its tool.
+It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
+One without it, or with the receipts of the code before this, may have been saved or replied to already in a way that
+cannot be read here, and is never worked on (:func:`begun_before`). The mail, the file and the Library are not laid out
+here: the Lead does that with its tool.
 
 Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
 bin/ops-monitor finds the request by.
@@ -33,13 +34,18 @@ def _record(home: Path) -> Path:
 
 
 def route(home: Path) -> str:
-    """The route the request was taken on: ``standalone``, or "" for any other or none."""
+    """``standalone`` for a request taken here, else ""."""
     path = _record(home) / ROUTE
     return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
 
 
+def begun_before(home: Path) -> bool:
+    """A request the code before this began: it is SMD's, told once and closed, whatever it holds."""
+    return not route(home) or (home / OLD_RECEIPTS).exists()
+
+
 def _begun_elsewhere(home: Path) -> bool:
-    """Whether another route has worked on it: something staged, saved or paid for, a record with no route, or a lead's
+    """Whether the code before this has worked on it: something staged, saved or paid for, a record with no route, or a lead's
     folder that names it. What the old claim only laid out for reading is no receipt."""
     if any((home / name).exists() for name in (OLD_RECEIPTS, STAGED, cost.RUNS)):
         return True
@@ -53,7 +59,7 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     could not name the first time is written once it can."""
     if (home / "delivered.json").exists():
         return DELIVERED
-    if route(home) != STANDALONE and _begun_elsewhere(home):
+    if not route(home) and _begun_elsewhere(home):
         return OTHER_ROUTE
     got = ops.handover_row(seat, owed_id=home.name)
     if not got["ok"]:
@@ -87,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
 
     home, repo = Path(a.home) / a.row, Path(a.repo)
     end = take(open_seat(a.seat_app, repo, home), home, cost.settings(repo, a.seat_app))
-    end = TAKEN if end == OTHER_ROUTE else end  # it has its task already, and is finished by whoever began it
+    end = TAKEN if end == OTHER_ROUTE else end  # it has its task already, by which the Coordinator tells SMD
     print(f"WORKRUNNER_END {a.row} {end}")
     return 0 if end in (TAKEN, DELIVERED) else 1
 

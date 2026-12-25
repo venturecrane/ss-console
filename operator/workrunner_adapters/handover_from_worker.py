@@ -86,7 +86,7 @@ def nothing_made(work: Path) -> bool:
 
 
 def sent_back(home: Path, end: str) -> str:
-    """What the check refused, for the Worker to fix (eight/coordinator.py ``finish``): one line a finding, its code
+    """What the check refused, for the Worker to fix: one line a finding, its code
     and its own words. "", so SMD's, when ``end`` is not :data:`CHECK_FAILED`, when any finding is not the Worker's to
     fix, when check.json does not read, or once a filing was cut short (:data:`RESTAGE`, matter_copies ``UNCHANGED``):
     some of it may be saved, so "not saved" may be untrue."""
@@ -110,7 +110,7 @@ def stage_result(
     All of it under the row's stage lock (``<home>/.stage.lock``, handover_finish ``STAGE_LOCK``), which the finish
     takes too, with the finish re-tested once the lock is held: a stage and a finish never interleave. Any error
     leaves check.json failed (``check_crashed``) and nothing staged. ``check``: what stands in result_check ``run``'s
-    place (operator/eight/finish.py); none given, it is that check."""
+    place; none given, it is that check."""
     home.mkdir(parents=True, exist_ok=True)
     with open(home / STAGE_LOCK, "a+") as lock:
         try:
