@@ -4,7 +4,7 @@
 
 Starts the Coordinator on a new request. Shows the Supervisor (pages/supervisor.md) every open one, when one has stopped
 or else hourly, and carries out its order: start the stopped step again, once, or tell SMD. No order means the same.
-A scheduled run is never shown to it: code starts a stopped one again, and after :data:`STARTS` starts tells SMD.
+A scheduled run is never shown to it: :func:`again` starts a stopped one, and after :data:`STARTS` starts tells SMD.
 """
 
 from __future__ import annotations
@@ -95,13 +95,13 @@ def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
 
 
 def again(rec: Record, name: str) -> None:
-    """A scheduled run that stopped: no model decides anything about it."""
     if (starts := rec.state["restarts"] + 1) < STARTS:
         rec.save(restarts=starts)
         return start(rec.place, rec.row)
     if not rec.state["told"]:
-        line = f"The scheduled {name} run {rec.row} did not finish after {STARTS} starts"
-        rec.tell_smd(UNFINISHED, f"{line} ({rec.state['stopped'] or 'killed'}). The next scheduled run will take over.")
+        line = f"The scheduled {name} run {rec.row} did not finish after {STARTS} starts ({rec.state['stopped'] or 'killed'}). "
+        line += "If it had begun its entries, the seat finishes them when the next scheduled run comes; "
+        rec.tell_smd(UNFINISHED, line + "otherwise the next scheduled run takes over.")
         rec.save(told=UNFINISHED)
     rec.close(f"person:{UNFINISHED}")
 

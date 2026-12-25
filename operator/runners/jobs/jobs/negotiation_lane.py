@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import job_lanes, spend, verdict as verdict_mod
+from . import job_lanes, quiesce, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .daemon import RUNNER_BIN, Daemon
 from .matter import store as page_store_mod
@@ -72,6 +72,10 @@ class NegotiationBroker:
         return self.client._request(
             {"action": "negotiation_job_record", "job_id": job_id, "state": state, "fields": fields}
         )
+
+    def submit(self) -> None:
+        """The slot of now queued, as its cron's pre_run asks; a refusal is the broker's to give."""
+        self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
 
     def month_cents(self, exclude_job_id: str) -> int:
         """This Pacific month's negotiation spend, the job itself left out
@@ -154,16 +158,17 @@ class NegotiationLane(DraftingLane):
         return out
 
     def claim_next(self) -> str | None:
-        self._close_given_way()
+        self._later_slot_came()
         return super().claim_next()
 
-    def _close_given_way(self) -> None:
-        """A run the workspace took whose row gave way to a later slot (the broker's act) leaves nothing here:
-        its queue copy set aside, what it had read removed, its job dir ended so the wipe takes it. Left for
+    def _later_slot_came(self) -> None:
+        """What a later slot's submit left the seat to do about a run the workspace took (the broker's reasons).
+        One that gave way leaves nothing here: its queue copy set aside, what it had read removed, its job dir
+        ended so the wipe takes it. One cut short while entering is finished (:meth:`_finish`). Either waits for
         the next tick while a confirm of it runs."""
-        from . import smd_stop, workspace_take
+        from . import job_lock, smd_stop, workspace_take
         from .negotiation import plan_budget
-        from .negotiation.enter_apply import GAVE_WAY
+        from .negotiation.enter_apply import FINISH, GAVE_WAY
 
         for path in self._queued():
             job_id = path.stem
@@ -171,14 +176,28 @@ class NegotiationLane(DraftingLane):
                 continue
             try:
                 row = self.broker.status(job_id) or {}
+                if row.get("reason") == FINISH and not quiesce.active(self):
+                    self._finish(job_id)
                 if not str(row.get("reason") or "").startswith(GAVE_WAY):
                     continue
                 with workspace_take.not_writing(self, job_id):
                     smd_stop.set_aside_queue_copy(self, job_id, "it gave way to a later slot")
                     plan_budget.forget(self, job_id)
                     self._write_state(job_id, state="failed", reason=GAVE_WAY, finished_at=self.clock())
-            except (BrokerError, workspace_take.Refused) as exc:
+            except (BrokerError, workspace_take.Refused, job_lock.Busy) as exc:
                 logger.info("negotiation run %s not closed yet: %s", job_id, exc)
+
+    def _finish(self, job_id: str) -> None:
+        """The run's entry finished from its saved plan by the confirm's own writes, then the slot refused for it
+        submitted again. Not finished, it stays as it was and the next slot asks again."""
+        from . import workspace_write
+        from .negotiation.enter_apply import ENTERING
+        from .negotiation.enter_by_workspace import WRITER
+
+        if workspace_write.finish(self, job_id, WRITER):
+            self.broker.submit()
+        elif (self.broker.status(job_id) or {}).get("state") == "running":
+            self.broker.record(job_id, "running", {"reason": ENTERING})
 
     def _report(self, job_id: str, code: int, out: str) -> str:
         v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)

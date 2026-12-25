@@ -244,8 +244,8 @@ _TODO = {
     ),
     "negotiation_run_stuck": (
         "A run that was ended needs only its cause found, on the firm's workspace. A run that began entering its "
-        "offers holds the watch: run its confirm again on the seat (jobs.negotiation.enter_by_workspace, the dry run "
-        "then --confirm), which finishes its saved entry and its emails once. Then close it in "
+        "offers is finished by the seat itself when a later run comes, its entry and its emails once: if it is still "
+        "running after one, find why the seat could not write to the firm's system. Then close it in "
         "work-health-closed.yaml (job: {owed})."
     ),
     "help_question": (

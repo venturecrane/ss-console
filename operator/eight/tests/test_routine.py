@@ -197,8 +197,10 @@ def test_three_stops_tell_smd_once_and_close(slot: Slot, capsys: pytest.CaptureF
         assert len(slot.began()) == n and supervisor.look(slot.stand.place)
     assert slot.started == [SLOT] * 3 and slot.stand.place.open_rows() == []
     (told,) = slot.told()
-    assert f"The scheduled {NAME} run {SLOT} did not finish after 3 starts" in told.read_text()
-    assert "The next scheduled run will take over." in told.read_text()
+    assert (
+        f"\nThe scheduled {NAME} run {SLOT} did not finish after 3 starts (routine_still_running). If it had begun its "
+        "entries, the seat finishes them when the next scheduled run comes; otherwise the next scheduled run takes over.\n"
+    ) in told.read_text()
     assert supervisor.look(slot.stand.place) and slot.told() == [told]
     assert slot.rec.state["ended"] == "person:routine_unfinished"
     slot.untouched()

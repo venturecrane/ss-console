@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 
 import pytest
 
 from negotiation_ws_kit import M1, Seat, carrier_email, read, three
 
-from jobs import arrivals
+from jobs import arrivals, job_lock, quiesce, workspace_write
 from jobs.broker_client import BrokerError
 from jobs.hand_delivery import Refused
 from jobs.negotiation import enter_apply, workspace_job as wj
@@ -66,7 +67,7 @@ class Watch(Seat):
         conn.row_factory = sqlite3.Row
         conn.execute(smd_owed.CREATE_SQL)
         try:
-            return [dict(r) for r in conn.execute("SELECT * FROM smd_owed ORDER BY created_at, id")]
+            return [dict(r) for r in conn.execute("SELECT * FROM smd_owed ORDER BY request_ref")]
         finally:
             conn.close()
 
@@ -101,7 +102,7 @@ def test_twice_in_a_row_is_one_item_for_each_ended_run(seat):
     seat.taken(7), seat.taken(8)
     seat.fire(9)
     refs = ["scheduled:2026-12-07T08", "scheduled:2026-12-08T08"]
-    assert [o["request_ref"] for o in seat.owed()] == refs == [p["request_ref"] for p in seat.pages()]
+    assert [o["request_ref"] for o in seat.owed()] == refs == sorted(p["request_ref"] for p in seat.pages())
 
 
 def test_an_item_that_could_not_be_written_is_written_at_the_next_slot(seat, monkeypatch):
@@ -211,6 +212,129 @@ def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finish
     assert seat.fire(10)["accepted"] is True and len(seat.owed()) == 1
 
 
-def test_the_seat_and_the_broker_name_the_two_reasons_alike():
+def cut_short(seat, capsys, monkeypatch) -> tuple[str, dict, dict, dict]:
+    """A run of two offers, the first row in, then the client system refusing every write until ``down["on"]``
+    is False. Answers the run, its record, its dry run and ``down``."""
+    seat.sb.add_file("f2", "Offer 10-06", carrier_email(OFFER.replace("15,000", "18,500")), "2026-10-06T17:00:00Z")
+    old = seat.taken(7)
+    documents = {
+        "f1": three(read(0, OFFER, "offer", 15000)),
+        "f2": three(read(0, OFFER.replace("15,000", "18,500"), "offer", 18500)),
+    }
+    rec = seat.record(old, seat.plan(old, capsys), documents)
+    dry = seat.dry(old, rec, capsys)
+    down, write = {"on": False}, seat.sb.add_negotiation_rows
+
+    def rows(*a, **k):
+        if down["on"]:
+            raise OSError("the client system refuses writes for now")
+        got = write(*a, **k)
+        down["on"] = True
+        return got
+
+    monkeypatch.setattr(seat.sb, "add_negotiation_rows", rows)
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+    assert len(seat.sb.writes) == 1 and seat.notices(old) == []
+
+    def once_up(*a, **k):
+        if down["on"]:
+            raise OSError("the client system refuses writes for now")
+        return write(*a, **k)
+
+    monkeypatch.setattr(seat.sb, "add_negotiation_rows", once_up)
+    return old, rec, dry, down
+
+
+def queued(seat) -> list[str]:
+    return [r["id"] for r in seat.ledger.recent(20) if r["state"] == "queued"]
+
+
+def test_the_next_slot_has_the_seat_finish_an_entering_run_and_then_runs(seat, capsys, monkeypatch):
+    old, rec, dry, down = cut_short(seat, capsys, monkeypatch)
+    down["on"] = False
+    assert seat.fire(8)["accepted"] is False
+    seat.lane._later_slot_came()
+    assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2
+    assert len(seat.notices(old)) == 2 and len(seat.wakes()) == 2  # one email an offer
+    (new,) = queued(seat)
+    assert seat.row(new)["request_ref"] == "scheduled:2026-12-08T08"
+    # The old workspace program's confirm, late: already delivered, nothing entered and nobody emailed again.
+    code, said = seat.enter(old, rec, capsys, dry=dry)
+    assert code == DONE and said["already"] is True
+    assert len(seat.sb.writes) == 2 and len(seat.notices(old)) == 2 and len(seat.wakes()) == 2
+    seat.take(new)
+    assert seat.plan(new, capsys)["documents"] == []  # its files were handled: nothing is read twice
+    assert len(seat.owed()) == len(seat.pages()) == 1
+
+
+def test_while_the_client_system_is_down_the_run_stays_and_the_following_slot_finishes_it(seat, capsys, monkeypatch):
+    old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
+    assert seat.fire(8)["accepted"] is False
+    tries, finish = [], workspace_write.finish
+    monkeypatch.setattr(workspace_write, "finish", lambda *a: tries.append(a[1]) or finish(*a))
+    for _ in range(3):  # one attempt a slot, not one a tick
+        seat.lane._later_slot_came()
+    assert tries == [old] and seat.row(old)["reason"] == enter_apply.ENTERING
+    assert len(seat.sb.writes) == 1 and seat.notices(old) == [] and queued(seat) == []
+    down["on"] = False
+    assert seat.fire(9)["accepted"] is False
+    seat.lane._later_slot_came()
+    assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2 and len(seat.notices(old)) == 2
+    assert [seat.row(j)["request_ref"] for j in queued(seat)] == ["scheduled:2026-12-09T08"]
+    assert len(seat.owed()) == len(seat.pages()) == 1
+
+
+def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release_waits(seat, capsys, monkeypatch):
+    old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
+    down["on"] = False
+    seat.fire(8)
+    held = threading.Event(), threading.Event()
+
+    def confirm():
+        with job_lock.held(seat.lane.job_dir(old)):
+            held[0].set()
+            held[1].wait(10)
+
+    other = threading.Thread(target=confirm)
+    other.start()
+    assert held[0].wait(10)
+    try:
+        seat.lane._later_slot_came()
+        assert len(seat.sb.writes) == 1 and seat.row(old)["reason"] == enter_apply.FINISH
+    finally:
+        held[1].set()
+        other.join()
+    with monkeypatch.context() as m:
+        m.setattr(quiesce, "active", lambda _lane: True)
+        seat.lane._later_slot_came()
+        assert len(seat.sb.writes) == 1
+    seat.lane._later_slot_came()
+    assert seat.row(old)["state"] == "delivered" and len(queued(seat)) == 1
+
+
+def test_a_run_smd_stopped_is_not_finished(seat, capsys, monkeypatch):
+    old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
+    down["on"] = False
+    seat.fire(8)
+    monkeypatch.setattr(workspace_write.smd_stop, "read", lambda _jd: {"by": "smd"})
+    seat.lane._later_slot_came()
+    assert len(seat.sb.writes) == 1 and seat.row(old)["reason"] == enter_apply.ENTERING
+
+
+def test_only_an_entering_run_is_marked_to_finish(seat):
+    old = seat.taken(7)
+    with pytest.raises(ValueError, match="no entry to finish"):
+        seat.ledger.record(old, "running", {"reason": negotiation_ledger.FINISH})
+
+
+def test_the_seat_and_the_broker_name_the_three_reasons_alike():
     assert enter_apply.GAVE_WAY == negotiation_ledger.GAVE_WAY
     assert enter_apply.ENTERING == negotiation_ledger.ENTERING
+    assert enter_apply.FINISH == negotiation_ledger.FINISH
+
+
+def test_the_lanes_tick_does_what_a_later_slot_left_it(seat, monkeypatch):
+    came = []
+    monkeypatch.setattr(seat.lane, "_later_slot_came", lambda: came.append(1))
+    seat.lane.tick()
+    assert came == [1]

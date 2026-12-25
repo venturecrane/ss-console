@@ -35,6 +35,8 @@ FIGURES = ("demand_amount", "demand_date", "offer_amount", "offer_date")
 #: keeps them in step): a run that gave way to a later slot, and one that began entering, which never does.
 GAVE_WAY = "gave_way"
 ENTERING = "workrunner: entering the offers"
+#: That run once a later slot was refused for it: the seat's lane finishes it (``negotiation_lane`` ``_finish``).
+FINISH = f"{ENTERING}; a later slot waits for it"
 #: The delivery's run block (``run_record``): the Operator's own, by code.
 EVENT = "workrunner_delivery"
 
@@ -231,4 +233,4 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
 
 
-__all__ = ["ENTERING", "EVENT", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "write_group"]
+__all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "write_group"]

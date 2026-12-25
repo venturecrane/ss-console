@@ -296,11 +296,23 @@ revoked for the work runner in `lane-proofs.yaml`.
   and its record then says `closed:routine_done`. A failed slot is not made again: the
   next one reads the same documents. If the program stops with the seat's row
   still open, the Supervisor has it started again; after three starts SMD is
-  told once (`routine_unfinished`) and the record is closed. A slot still
-  queued or still running when the next one comes gives way: the seat ends it
-  failed, queues the new one and tells SMD once (`negotiation_run_stuck`). One that has begun
-  entering its offers never gives way: SMD runs its confirm again on the seat,
-  as that line says, and the watch waits until then.
+  told once (`routine_unfinished`) and the record is closed.
+- **When the next slot comes first.** SMD gets one item of kind
+  `negotiation_run_stuck` per such run, paged once, and the firm is told
+  nothing. It says one of two things. A run still queued or running was ended
+  failed and the next one runs: only its cause is left to find, on the
+  workspace. A run that had begun entering its offers never gives way: the next
+  slot is refused, and within seconds the seat's own negotiation lane finishes
+  that run from its saved plan, its entries and its emails once, then submits
+  the slot again (`jobs/negotiation_lane.py` `_finish`). If the client's system
+  is still down, the run stays as it was, no later run starts, and the seat
+  tries once more at each later slot. A person is needed only when it is still
+  entering after the next slot: find why the seat cannot write to the client's
+  system. Close the item in `operator/contracts/work-health-closed.yaml`.
+- **When direct model calls are unavailable.** The watch's reads would then run
+  as walled agents, so the program first asks whether the walled agent's canary
+  has passed on this image. If not, it starts none and the slot ends failed,
+  `workrunner_canary_not_passed`; the next slot tries again.
 - **What the health check shows.** The seat lists a slot running past the
   lane's limit (`operator/contracts/work-health.yaml`), and the workspace lists
   a record that has not moved for two hours or was given to SMD. A slot both

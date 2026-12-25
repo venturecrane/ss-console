@@ -39,6 +39,7 @@ from workrunner.standins.level import FixedLevel
 from workrunner_adapters import direct_model, job_measures, sitting
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.worker_cli import WalledWorker
 
 #: The paid route (the live lane sittings a firm's request reaches through seat_job ``run_job`` and
 #: sitting_lanes ``run_lane``: negotiation, demand):
@@ -48,6 +49,8 @@ PAID_ROUTE = True
 
 #: The ending of a runner job that finished this sitting: the lane's ``deliver`` runs next.
 FINISHED = "finished"
+#: A stop: no direct model calls now, and the walled agent's canary has not passed on this image (``sit``).
+WALL_UNPROVEN = "workrunner_canary_not_passed"
 #: A lane's own driver: one sitting of one job, its ending (bin/ops-workrunner-run reads it).
 Driver = Callable[..., str]
 
@@ -212,6 +215,10 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
         port, s.route = direct_model.for_workspace(state, [])
         if port is not None:
             ports.model = port
+        elif isinstance(worker, WalledWorker) and not worker.proven():
+            # No direct calls here now, so its paid runs would be walled agents: never on a wall no canary passed
+            # (a Routine's program is started without the check a claimed job gets, bin/ops-workrunner-run).
+            return f"help_{WALL_UNPROVEN}"
     ports.doorway = s.doorway = lane.doorway(s)  # type: ignore[misc]
     ports.worker = worker
     ports.level = FixedLevel("handles")
@@ -248,4 +255,14 @@ def after(s: LaneSitting, end: str) -> str:
     return sitting.after(s, end)
 
 
-__all__ = ["FINISHED", "Driver", "LaneJob", "LaneSitting", "after", "run_lane_job", "sit", "slot_not_laid_out"]
+__all__ = [
+    "FINISHED",
+    "WALL_UNPROVEN",
+    "Driver",
+    "LaneJob",
+    "LaneSitting",
+    "after",
+    "run_lane_job",
+    "sit",
+    "slot_not_laid_out",
+]

@@ -29,6 +29,7 @@ Audit rows carry ids, counts and states, never a matter fact.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -57,6 +58,7 @@ from .negotiation_intake import (
 from .negotiation_ledger import (
     AUDIT_TYPE,
     COUNT_FIELDS,
+    FINISH,
     GAVE_WAY,
     SKILL_NAME,
     STATES,
@@ -272,14 +274,17 @@ class NegotiationVerbs:
 
     def _give_way(self, slot: str) -> None:
         """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
-        SMD is told once (``negotiation_owed``). One the ledger does not let give way (it began entering its
-        offers, or the seat's own route runs it) stays, and the slot is refused as ``already underway``."""
+        SMD is told once (``negotiation_owed``). One the ledger does not let give way stays, and the slot is
+        refused as ``already underway``: one the seat's own route runs, or one that began entering its offers,
+        which is marked for the seat's lane to finish and submit this slot again (``FINISH``)."""
         for job_id, state in self._db.open_before(slot):
             fields = {"reason": f"{GAVE_WAY}: {state} when the slot {slot} came"}
             try:
                 self._record({"job_id": job_id, "state": "failed", "fields": fields})
             except ValueError as exc:
                 logger.warning("%s", exc)
+                with contextlib.suppress(ValueError):  # no entry begun, or it ended just now
+                    self._db.record(job_id, "running", {"reason": FINISH})
         negotiation_owed.tell(self._db._db_path, self._audit_append, slot)
 
     def _seat_gates(self, peer_uid: int | None) -> dict[str, Any]:

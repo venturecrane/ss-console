@@ -61,6 +61,9 @@ GAVE_WAY = "gave_way"
 #: writes it before the first row). It never gives way: its own confirm finishes the rows AND their emails,
 #: and a later run would find the rows there and email nobody.
 ENTERING = "workrunner: entering the offers"
+#: The same run once a later slot was refused for it: the seat's own lane reads this, finishes the entry from
+#: the saved plan and submits the slot again (``jobs.negotiation_lane`` ``_finish``). One attempt a slot.
+FINISH = f"{ENTERING}; a later slot waits for it"
 SKILL_NAME = "negotiation-watch"
 KIND = "negotiation"
 COUNT_FIELDS = ("matters_total", "matters_seeded", "docs_read", "docs_failed")
@@ -299,8 +302,14 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
         reason = str(cur["reason"] or "")
         if cur["state"] == "failed" and reason.startswith(GAVE_WAY) and (state != "failed" or "reason" in fields):
             raise ValueError(f"negotiation job {job_id} gave way to a later slot; it never moves again")
+        if fields.get("reason") == FINISH and not (cur["state"] == "running" and reason.startswith(ENTERING)):
+            raise ValueError(
+                f"negotiation job {job_id} has no entry to finish: {cur['state']}, {reason or 'no reason'}"
+            )
         if state == "failed" and str(fields.get("reason") or "").startswith(GAVE_WAY):
-            taken = cur["state"] == "running" and reason.startswith(WORKRUNNER_PREFIX) and reason != ENTERING
+            taken = (
+                cur["state"] == "running" and reason.startswith(WORKRUNNER_PREFIX) and not reason.startswith(ENTERING)
+            )
             if cur["state"] != "queued" and not taken:
                 raise ValueError(f"negotiation job {job_id} does not give way: {cur['state']}, {reason or 'no reason'}")
 
@@ -527,6 +536,7 @@ __all__ = [
     "AUDIT_TYPE",
     "COUNT_FIELDS",
     "ENTERING",
+    "FINISH",
     "GAVE_WAY",
     "KIND",
     "RELEASE_EDGE",
