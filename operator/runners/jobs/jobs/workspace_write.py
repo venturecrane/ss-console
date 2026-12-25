@@ -192,8 +192,9 @@ def finish(lane: Any, job_id: str, w: Writer) -> bool:
         try:
             _not_stopped(lane, job_id)
             apply(lane, job_id, begun, w)
-        except (Transient, Refused, BrokerError, OSError, ValueError) as exc:
-            logger.warning("%s job %s: its begun write could not be finished now: %s", w.binding.noun, job_id, exc)
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the write stays begun and is asked for again
+            why = type(exc).__name__
+            logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, job_id, why)
             return False
     return True
 

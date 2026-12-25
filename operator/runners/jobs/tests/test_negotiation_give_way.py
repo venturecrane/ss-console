@@ -284,6 +284,112 @@ def test_while_the_client_system_is_down_the_run_stays_and_the_following_slot_fi
     assert len(seat.owed()) == len(seat.pages()) == 1
 
 
+class Killed(BaseException):
+    """The program ended there and then: no handler of its own runs."""
+
+
+def lose_the_delivered_answer(seat, monkeypatch) -> None:
+    """The next delivered record lands and its answer never arrives, once."""
+    real, lost = seat.lane.broker.record, []
+
+    def record(job, state, fields):
+        got = real(job, state, fields)
+        if state == "delivered" and not lost:
+            lost.append(job)
+            raise BrokerError("no answer from the broker in time")
+        return got
+
+    monkeypatch.setattr(seat.lane.broker, "record", record)
+
+
+def emails(seat, job: str) -> list[str]:
+    """The job's notices with a wake asked for, each once; the client system's rows are checked beside it."""
+    ids = [n["id"] for n in seat.notices(job)]
+    wakes = seat.wakes()
+    assert len(wakes) == len(set(wakes)) and set(wakes) <= set(ids)
+    return wakes
+
+
+def test_a_delivered_answer_lost_in_the_seats_finish_sends_every_email_once(seat, capsys, monkeypatch, caplog):
+    old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
+    down["on"] = False
+    seat.fire(8)
+    lose_the_delivered_answer(seat, monkeypatch)
+    seat.lane._later_slot_came()
+    assert seat.row(old)["state"] == "delivered" and len(seat.notices(old)) == 2 and emails(seat, old) == []
+
+    def away(_lane):
+        raise workspace_write.Transient("the client system is away")
+
+    monkeypatch.setattr(enter_apply.plan_by_workspace, "open_seat", away)  # what is left needs nothing from it
+    with caplog.at_level("INFO"):
+        seat.lane._later_slot_came()
+    assert len(emails(seat, old)) == 2 and len(seat.sb.writes) == 2
+    (new,) = queued(seat)
+    assert f"negotiation slot after {old}: accepted=True job={new}" in caplog.text
+    seat.lane._later_slot_came()  # a pass with nothing left writes none
+    assert len(emails(seat, old)) == 2 and queued(seat) == [new]
+
+
+@pytest.mark.parametrize("wakes_first", [0, 1, 2])
+def test_the_daemon_killed_after_the_delivered_record_sends_every_email_once(seat, capsys, monkeypatch, wakes_first):
+    """Killed before the first wake, between two, and after the last with its own state not written yet."""
+    old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
+    down["on"] = False
+    seat.fire(8)
+    write = seat.lane._write_state
+
+    def killed(job, **fields):
+        ends = job == old and fields.get("state") == "delivered"
+        if ends or (fields.get("notice") and len(seat.wakes()) == wakes_first):
+            raise Killed
+        return write(job, **fields)
+
+    with monkeypatch.context() as m:
+        m.setattr(seat.lane, "_write_state", killed)
+        with pytest.raises(Killed):
+            seat.lane._later_slot_came()
+    assert seat.row(old)["state"] == "delivered" and len(emails(seat, old)) == wakes_first
+    sent = emails(seat, old)
+    for nid in sent:  # the wakes written before the kill have gone out since: each email is sent
+        write(nid, wake={"pending": False, "attempts": 1})
+    seat.lane._later_slot_came()
+    assert set(emails(seat, old)) == {n["id"] for n in seat.notices(old)} - set(sent)  # the rest, and none again
+    assert len(seat.sb.writes) == 2 and len(queued(seat)) == 1
+
+
+@pytest.mark.parametrize("cut", ["answer lost", "killed at its own state"])
+def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_email(seat, capsys, monkeypatch, cut):
+    """No later slot came: the lane's next tick finishes the emails, and submits no slot nobody asked for."""
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(old, rec, capsys)
+    if cut == "answer lost":
+        lose_the_delivered_answer(seat, monkeypatch)
+        assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+        assert emails(seat, old) == []
+    else:
+        write = seat.lane._write_state
+
+        def killed(job, **fields):
+            got = write(job, **fields)
+            if job == old and fields.get("state") == "delivered":
+                raise Killed
+            return got
+
+        with monkeypatch.context() as m:
+            m.setattr(seat.lane, "_write_state", killed)
+            with pytest.raises(Killed):
+                seat.enter(old, rec, capsys, dry=dry)
+        assert len(emails(seat, old)) == 1  # the wakes come before the state that says it ended
+    monkeypatch.setattr(seat.client.verbs, "_now", lambda: datetime(2026, 12, 7, 20, tzinfo=timezone.utc))
+    seat.lane._later_slot_came()
+    seat.lane._later_slot_came()
+    assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1 and queued(seat) == []
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == DONE  # its confirm run again
+    assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1
+
+
 def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release_waits(seat, capsys, monkeypatch):
     old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
     down["on"] = False

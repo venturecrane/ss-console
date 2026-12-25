@@ -73,9 +73,9 @@ class NegotiationBroker:
             {"action": "negotiation_job_record", "job_id": job_id, "state": state, "fields": fields}
         )
 
-    def submit(self) -> None:
+    def submit(self) -> dict[str, Any]:
         """The slot of now queued, as its cron's pre_run asks; a refusal is the broker's to give."""
-        self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
+        return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
 
     def month_cents(self, exclude_job_id: str) -> int:
         """This Pacific month's negotiation spend, the job itself left out
@@ -164,20 +164,23 @@ class NegotiationLane(DraftingLane):
     def _later_slot_came(self) -> None:
         """What a later slot's submit left the seat to do about a run the workspace took (the broker's reasons).
         One that gave way leaves nothing here: its queue copy set aside, what it had read removed, its job dir
-        ended so the wipe takes it. One cut short while entering is finished (:meth:`_finish`). Either waits for
-        the next tick while a confirm of it runs."""
-        from . import job_lock, smd_stop, workspace_take
+        ended so the wipe takes it. One cut short while entering is finished (:meth:`_finish`), and so is any
+        run whose row is delivered and whose write is not finished here: its emails are not all asked for yet.
+        Each waits for the next tick while a confirm of it runs."""
+        from . import job_lock, smd_stop, workspace_take, workspace_write
         from .negotiation import plan_budget
         from .negotiation.enter_apply import FINISH, GAVE_WAY
 
         for path in self._queued():
             job_id = path.stem
-            if self._daemon_state(job_id).get("state") != workspace_take.STATE:
+            st = self._daemon_state(job_id)
+            if st.get("state") != workspace_take.STATE:
                 continue
             try:
                 row = self.broker.status(job_id) or {}
-                if row.get("reason") == FINISH and not quiesce.active(self):
-                    self._finish(job_id)
+                cut = row.get("reason") == FINISH or row.get("state") == "delivered"
+                if cut and workspace_write.busy(st) and not quiesce.active(self):
+                    self._finish(job_id, slot_waits=row.get("reason") == FINISH)
                 if not str(row.get("reason") or "").startswith(GAVE_WAY):
                     continue
                 with workspace_take.not_writing(self, job_id):
@@ -187,15 +190,20 @@ class NegotiationLane(DraftingLane):
             except (BrokerError, workspace_take.Refused, job_lock.Busy) as exc:
                 logger.info("negotiation run %s not closed yet: %s", job_id, exc)
 
-    def _finish(self, job_id: str) -> None:
+    def _finish(self, job_id: str, *, slot_waits: bool) -> None:
         """The run's entry finished from its saved plan by the confirm's own writes, then the slot refused for it
-        submitted again. Not finished, it stays as it was and the next slot asks again."""
+        submitted again. Not finished, it stays as it was and the next slot asks again; one whose delivery is
+        recorded already is tried again at the next tick, since only its emails are left."""
         from . import workspace_write
         from .negotiation.enter_apply import ENTERING
         from .negotiation.enter_by_workspace import WRITER
 
         if workspace_write.finish(self, job_id, WRITER):
-            self.broker.submit()
+            if slot_waits:
+                got = self.broker.submit()
+                logger.info(
+                    "negotiation slot after %s: accepted=%s job=%s", job_id, got.get("accepted"), got.get("job_id")
+                )
         elif (self.broker.status(job_id) or {}).get("state") == "running":
             self.broker.record(job_id, "running", {"reason": ENTERING})
 
@@ -234,7 +242,8 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
     ``delivered`` carries the counts and the notices (one completion wake per notice id the broker
     answers with: one email per notice); ``failed`` wakes once on the job's own id (SMD's shortfall
     alert; the firm is told nothing). Run again for the same delivery, the broker answers with the
-    same notice ids (a delivered row is recorded once) and each wake is written once."""
+    same notice ids (a delivered row is recorded once) and each wake is written once. The wakes are written
+    BEFORE the job's own state says it ended: a report cut short anywhere is seen as unfinished and run again."""
     state = "delivered" if v["verdict"] == "delivered" else "failed"
     cents = spend.recorded_cents(lane.job_dir(job_id), lane.LANE, int(v.get("cents") or 0))
     fields: dict[str, Any] = {"stage": v.get("stage"), "cents": cents}
@@ -256,14 +265,13 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
         if run is not None:
             raise  # the work runner's confirm is run again; the daemon keeps nothing for it
         logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
-    lane._write_state(job_id, state=state, finished_at=lane.clock(), reason=fields.get("reason"))
-    if state == "failed":
-        lane._write_state(
-            job_id,
-            wake={"pending": True, "attempts": 0, "task": wake_task(job_id, "failed", str(v.get("stage") or ""))},
-        )
     for nid in notice_ids:
         lane._notice_wake(nid)
+    ended: dict[str, Any] = {"state": state, "finished_at": lane.clock(), "reason": fields.get("reason")}
+    if state == "failed":
+        task = wake_task(job_id, "failed", str(v.get("stage") or ""))
+        ended["wake"] = {"pending": True, "attempts": 0, "task": task}
+    lane._write_state(job_id, **ended)
     return state
 
 

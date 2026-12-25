@@ -186,26 +186,25 @@ def _counts(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
-def _begin(lane: Any, job_id: str) -> None:
+def _begin(lane: Any, job_id: str) -> bool:
     """The run's row says it is entering before anything is written. The ledger decides which came first: a
-    run that gave way is refused here and enters nothing, and one marked here no longer gives way."""
+    run that gave way is refused here and enters nothing, and one marked here no longer gives way. A later
+    slot's mark (:data:`FINISH`) stays, so the delivered row still says a slot waits. False when the row is
+    already delivered: everything was written, and only what follows the record is left."""
     row = lane.broker.status(job_id) or {}
     if str(row.get("reason") or "").startswith(GAVE_WAY):
         raise Refused(f"job {job_id} gave way to a later slot; nothing was written")
-    if row.get("state") == "running":
+    if row.get("state") == "running" and row.get("reason") != FINISH:
         lane.broker.record(job_id, "running", {"reason": ENTERING})
+    return row.get("state") != "delivered"
 
 
-def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
-    """The rows, each matter's state and cursor, then the notices and the delivered record."""
-    from ..negotiation_lane import report
-
-    _begin(lane, job_id)
+def _rows(lane: Any, job_id: str, plan: dict[str, Any], done: dict[str, Any]) -> None:
+    """Every group's rows not in ``done`` yet, and each matter's state and cursor after its own."""
     env = workspace_take.envelope(lane, job_id)
     seat = plan_by_workspace.open_seat(lane)
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
-    done = dict(lane._daemon_state(job_id).get(WRITES) or {})
     for mp in plan["matters"]:
         for g in mp["groups"]:
             if g["key"] in done:
@@ -218,6 +217,16 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
                 ) from exc
             lane._write_state(job_id, **{WRITES: done})
         _state(state, mp)
+
+
+def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
+    """The rows, each matter's state and cursor, then the notices and the delivered record. Run again on a row
+    already delivered it goes straight to the record, whose repeat answers the same notices (``report``)."""
+    from ..negotiation_lane import report
+
+    done = dict(lane._daemon_state(job_id).get(WRITES) or {})
+    if _begin(lane, job_id):
+        _rows(lane, job_id, plan, done)
     counts = _counts(plan, done)
     verdict = {
         "verdict": "delivered",
