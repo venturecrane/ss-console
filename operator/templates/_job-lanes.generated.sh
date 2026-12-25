@@ -33,6 +33,8 @@ smd_lane_revise_max_units() { case "$1" in drafting) echo '30' ;; *) return 1 ;;
 SMD_LANE_REVISE_MAX_UNITS_KEYS='drafting'
 # Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
 SMD_SILENT_STOP_JOB_KINDS='drafting_job litigation_job'
+# The lanes whose reply goes to the person who asked alone: each email of one is its own request.
+SMD_REPLY_TO_ASKER_ONLY_LANES='records'
 # Job kinds whose wake may be a scheduled run's (no request email).
 SMD_SCHEDULED_JOB_KINDS='litigation_job negotiation_job note_job'
 # Lanes that write a request card row.

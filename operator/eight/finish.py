@@ -17,7 +17,7 @@ from typing import Any
 from jobs.attorneys import roster
 from records_contract import first_copy
 
-from eight import drafts, reply, save, strip
+from eight import attach, drafts, reply, save, strip
 from eight.plumbing import AFTER_CLAIM, CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
 from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
 from eight.record import Record
@@ -200,6 +200,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         held = self.rec.home / STAGED / "filed"
         shutil.rmtree(held, ignore_errors=True)
         out = [self._file(n, f, held, wrong) for n, f in enumerate(given)]
+        papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
         if wrong:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
         shown = [{k: f[k] for k in ("path", "name", "file_id", "base")} for f in out]
@@ -210,6 +211,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 raise Stop(f"seat_error_{no.name}_gave_no_judgment") from None  # a code the Coordinator asks again on
             said = "\n".join(no.lines)
             raise Stop(f"not_accepted_by_{no.name}", said if no.fix else "", smd=said) from None
+        accepted |= {"attach": papers} if papers else {}  # beside it in the reply's record
         return {"form": form, "message": message, "matter_id": row.matter_id, "files": out, "accepted": accepted}
 
     def _file(self, n: int, f: dict[str, Any], held: Path, wrong: list[str]) -> dict[str, Any]:

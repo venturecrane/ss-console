@@ -2,6 +2,7 @@
 
     python -m jobs.handover_seat row <owed id>
     python -m jobs.handover_seat mail <owed id>
+    python -m jobs.handover_seat attach <request.json>
     python -m jobs.handover_seat deliver <request.json>
     python -m jobs.handover_seat matter <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
@@ -20,7 +21,11 @@ layout). Each subcommand is one broker verb of
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
   (``handover_mail``); text, for the workspace's job home only;
-* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?}`` (a chronology's covered set
+* ``attach``: ``{"owed_id", "attach": [{"file_id", "pages"?, "sha256"}]}``, whether the one reply can carry these
+  papers of the matter's file (``handover_attach.prepare``): nothing is spooled or sent; what cannot go is answered as
+  one plain sentence each, for the workspace to act on before it keeps its reply;
+* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?, "attach"?}`` (``attach``: the same
+  papers, checked again and carried by the reply, or the row is left open and nothing is sent; a chronology's covered set
   and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
   the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
   that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on the row's
@@ -59,6 +64,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from . import handover_attach
 from .broker_client import BrokerClient, BrokerError
 from .daemon import CHILD_ENV_PASS, SOCKET_ENV
 
@@ -194,16 +200,33 @@ def _matter(
     return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
 
 
+#: What every delivery names to the broker (a ``chronology``: its debit, handover_return).
+DELIVERS = ("owed_id", "form", "files", "answer", "chronology")
+
+
 def _deliver(
-    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf] = matter_sha
+    request: Callable[[dict[str, Any]], dict[str, Any]],
+    args: dict[str, Any],
+    sha_of: Callable[[], ShaOf] = matter_sha,
+    client_of: Callable[[], Any] = handover_attach.seat_client,
 ) -> dict[str, Any]:
     why = unproven(request, args, sha_of)
     if why:
         return {"ok": False, "error": why}
-    keys = ("owed_id", "form", "files", "answer", "chronology")  # a chronology: its debit (handover_return)
+    papers: list[dict[str, Any]] = []
+    if args.get("attach"):
+        ready = handover_attach.prepare(request, args, handover_attach.spool(request), client_of)
+        if ready.get("error") == handover_attach.NOT_SPOOLED:
+            # The broker refuses a set with a paper it does not hold, and drops the others' copies in that same call.
+            request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, "attach": ready["files"]})
+            return {"ok": False, "error": ready["error"]}
+        # A row already delivered took its papers then: only its reply is asked for again.
+        if not ready["ok"] and ready["error"] != "already_delivered":
+            return ready
+        papers = ready.get("files") or []
     # ``message`` and ``answered_by`` only when the caller gave them, so an older caller's request is today's.
-    given = {k: args[k] for k in ("message", "answered_by") if k in args}
-    got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}, **given})
+    given = {k: args[k] for k in ("message", "answered_by") if k in args} | ({"attach": papers} if papers else {})
+    got = request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
     if args.get("form") in QUIETS:
@@ -217,6 +240,19 @@ def _deliver(
     }
 
 
+def _reply_ask(
+    verb: str,
+    request: Callable[[dict[str, Any]], dict[str, Any]],
+    args: dict[str, Any],
+    sha_of: Callable[[], ShaOf],
+    client_of: Callable[[], Any],
+) -> dict[str, Any]:
+    """The row's one reply: given (``deliver``), or only its papers looked at first (``attach``)."""
+    if verb == "attach":
+        return handover_attach.prepare(request, args, client_of=client_of)
+    return _deliver(request, args, sha_of, client_of)
+
+
 #: A ``since`` no message is received after: the thread read gives the request email's words and no message.
 NEVER = "9999-12-31T23:59:59Z"
 
@@ -226,6 +262,7 @@ def run(
     request: Callable[[dict[str, Any]], dict[str, Any]],
     sha_of: Callable[[], ShaOf] = matter_sha,
     matter_of: Callable[[], MatterOf] = matter_lookup,
+    client_of: Callable[[], Any] = handover_attach.seat_client,
 ) -> dict[str, Any]:
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
@@ -249,12 +286,12 @@ def run(
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter", "prefer"):
+    if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "prefer"):
         args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         if not isinstance(args, dict):
             return {"ok": False, "error": "not_an_object"}
-        if argv[0] == "deliver":
-            return _deliver(request, args, sha_of)
+        if argv[0] in ("deliver", "attach"):
+            return _reply_ask(argv[0], request, args, sha_of, client_of)
         if argv[0] == "matter":
             return _matter(request, args, matter_of)
         if argv[0] == "prefer":
@@ -269,14 +306,14 @@ def run(
 
 
 #: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
-#: so a slow mailbox needs longer than any other verb; both stay inside the workspace's own bound on one seat call
-#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+#: so a slow mailbox needs longer than any other verb, and so does a delivery, whose reply may carry papers; both stay
+#: inside the workspace's own bound on one seat call (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
 BROKER_TIMEOUT_S = 120.0
 FILE_TIMEOUT_S = 600.0
 
 
 def client_timeout(argv: list[str]) -> float:
-    return FILE_TIMEOUT_S if argv[:1] == ["answer-file"] else BROKER_TIMEOUT_S
+    return FILE_TIMEOUT_S if argv[:1] in (["answer-file"], ["deliver"]) else BROKER_TIMEOUT_S
 
 
 def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid) -> int:

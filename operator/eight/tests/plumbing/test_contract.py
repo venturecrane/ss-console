@@ -109,6 +109,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "handover_matter": ("record", "matter"),
         "handover_answered": ("broker", "answered"),
         "handover_stage": ("broker", "stage"),
+        "handover_attach": ("record", "attach"),
         "handover_deliver": ("record", "deliver"),
         "handover_prefer": ("record", "prefer"),
         "cases": ("connector", "cases"),
@@ -145,7 +146,7 @@ def test_the_fake_takes_what_the_contract_says() -> None:
 def test_todays_door_takes_what_the_contract_says() -> None:
     """Until today's code is gone: its names, its arguments, and nothing it writes with called a read."""
     today = _today("workrunner_adapters.seat_calls")
-    held = {op: o for op, o in OPS.items() if op not in RAW_READS | {"send_file", "send_version"}}
+    held = {op: o for op, o in OPS.items() if op not in RAW_READS | {"send_file", "send_version", "handover_attach"}}
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
     assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}
     assert not {op for op, o in held.items() if not o.read} & today.READS
@@ -260,10 +261,13 @@ def test_one_lanes_documents_need_their_own_block(seat: FakeSeat) -> None:
     assert seat.deliveries[ROW][name] == good and "unheard_of" not in seat.deliveries[ROW]
 
 
-def test_the_record_holds_what_the_seat_passes_on() -> None:
-    code = inspect.getsource(_today("jobs.handover_seat")._deliver)
-    passed = set(re.findall(r'"(\w+)"', "".join(re.findall(r"(?:keys = |for k in )\((.+?)\)", code))))
-    assert passed == {*fake_seat.RECORD, fake_seat._block_name()}
+def test_the_record_holds_what_the_seat_passes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    theirs, asked = _today("jobs.handover_seat"), []
+    monkeypatch.setattr(theirs.handover_attach, "prepare", lambda *_a, **_k: {"ok": True, "files": [{"file_id": "f"}]})
+    known = {*fake_seat.RECORD, fake_seat._block_name()}
+    given = {k: "x" for k in known} | {"files": [], "form": "answer", "unheard_of": 1}
+    theirs._deliver(lambda ask: asked.append(ask) or {"ok": False}, given, lambda: None)
+    assert set(asked[-1]) - {"action"} == known
 
 
 def test_a_refused_reply_never_goes_on_a_later_try(seat: FakeSeat) -> None:

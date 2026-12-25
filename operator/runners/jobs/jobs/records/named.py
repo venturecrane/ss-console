@@ -5,26 +5,10 @@ model."""
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from . import assemble, candidates, rank, search
 from .outcome import RecordsHold
-
-#: An active PDF key outside stream data (the broker's wall,
-#: workspace_broker/agentmail_attachments.py). A named file carrying one cannot
-#: go exactly as the matter holds it, so it holds for SMD.
-_ACTIVE = re.compile(
-    rb"/(?:JS|JavaScript|AA|Launch|EmbeddedFile|EmbeddedFiles|RichMedia|XFA|SubmitForm|ImportData|GoToR|GoToE)"
-    rb"(?=[\s()<>\[\]{}/%]|$)"
-)
-_STREAM = re.compile(rb"stream\r?\n.*?endstream", re.DOTALL)
-
-
-def as_stored(raw: bytes) -> bool:
-    """May a PDF go exactly as the matter holds it (its sha256 the matter
-    file's): a PDF, not encrypted, no active key outside stream data."""
-    return raw.startswith(b"%PDF-") and b"/Encrypt" not in raw and not _ACTIVE.search(_STREAM.sub(b"", raw))
 
 
 def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> str | None:
@@ -102,4 +86,4 @@ def keep_whole(run: Any, n: int, fid: str, mid: str, rec: dict[str, Any], meta: 
         search._keep(run, n, fid, mid, meta, assemble.whole(rec, meta), save=True)
 
 
-__all__ = ["as_stored", "keep_whole", "named_file"]
+__all__ = ["keep_whole", "named_file"]

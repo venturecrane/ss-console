@@ -45,7 +45,13 @@ Do this:
     "preferences" in the hand-back: their whole sentence, word for word, from
     their own message, never a forwarded or quoted one. Say nothing of it in
     the reply.
-15. Write the reply: what you made, where it is saved, what you assumed, and
+15. If the person asks to be sent papers that are already in the file, find them
+    with `list`, `fetch` each one, open it to see that it is the one asked for,
+    and name it under "attach" in the hand-back, with its pages if they asked
+    for some. Do not list the attached papers in the reply: that line is added
+    when it is sent. Say in the reply which papers they asked for could not be
+    attached, and where each one sits in the file.
+16. Write the reply: what you made, where it is saved, what you assumed, and
     what you could not find. Plain words. Ask nothing. Never mention our tools,
     a check, a ready-made run or being sent back.
 

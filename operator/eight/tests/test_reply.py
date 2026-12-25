@@ -23,6 +23,7 @@ def test_a_try_with_no_answer_is_asked_again_with_the_record_kept_first(tmp_path
     assert json.loads((tmp_path / save.SENT).read_text()) == RECORD
     reply.deliver(tmp_path, seat, {**RECORD, "message": "Other words."})
     assert [r["message"] for r in seat.replies] == ["Four."]
+    assert {c.op for c in seat.calls} == {"handover_deliver"}  # with no papers, nothing else is asked
 
 
 def test_the_endings_that_send_nothing() -> None:

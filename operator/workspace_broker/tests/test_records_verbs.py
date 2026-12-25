@@ -480,7 +480,11 @@ def test_the_records_rows_and_their_gates():
         assert gates[name] == frozenset({verbs.ROOT}), name
     from workspace_broker import records_verbs
 
-    assert set(records_verbs.VERBS) == {v.name for v in verbs.VERBS if v.handler is records_verbs.records_dispatch}
+    # The submit's handler wraps the lane's own: a firm's request goes to the workspace (job_intake).
+    lane = {
+        v.name for v in verbs.VERBS if getattr(v.handler, "__wrapped__", v.handler) is records_verbs.records_dispatch
+    }
+    assert set(records_verbs.VERBS) == lane
 
 
 def test_the_parity_assert_fires_when_a_row_is_missing(monkeypatch):
@@ -622,3 +626,43 @@ def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own_with_th
     assert audit_types(seat["db"])[1:] == ["RECORDS_JOB_LANE_HELD", "RECORDS_JOB_RUNNING", "RECORDS_JOB_PROGRESS"]
     meta = sqlite3.connect(seat["db"]).execute("SELECT metadata FROM audit_log ORDER BY rowid").fetchall()
     assert json.loads(meta[2][0])["run"]["event"] == "start"
+
+
+# ---- a firm's request goes to the workspace ---------------------------------------------------
+
+RFC = "<CArecords-1@mail.firm.example>"
+
+
+def test_a_firms_records_request_is_handed_to_the_workspace_and_no_job_is_made(seat, monkeypatch):
+    """FALSIFIER: leave records off ``straight_to_workspace`` and the seat queues its own job for it."""
+    from workspace_broker import handover
+
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    got = submit(seat["broker"], internet_message_id=RFC)
+    assert got["accepted"] is False and got["code"] == "handed_to_workspace" and got["handed_to_workspace"] is True
+    assert got["smd_told"] is False and rows(seat["db"]) == []
+    conn = sqlite3.connect(seat["db"])
+    ((envelope,),) = conn.execute("SELECT envelope_json FROM smd_owed").fetchall()
+    conn.close()
+    assert json.loads(envelope)["lane"] == "records" and "imaging" in envelope
+
+
+def test_handing_keeps_the_records_safeguards_and_root_still_queues(seat, monkeypatch):
+    """Who may be sent papers is the lane's own refusal while handing too; root's submit is never handed."""
+    from workspace_broker import handover
+
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    refused = submit(seat["broker"], requester="stranger@nowhere.example", internet_message_id=RFC)
+    assert refused["accepted"] is False and not refused.get("handed_to_workspace")
+    assert (
+        submit(seat["broker"], pid=1, uid=0, internet_message_id=RFC)["accepted"] is True and len(rows(seat["db"])) == 1
+    )
+
+
+def test_a_second_records_request_is_handed_while_a_job_of_the_first_is_open(seat, monkeypatch):
+    from workspace_broker import handover
+
+    assert submit(seat["broker"])["accepted"] is True
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    second = submit(seat["broker"], message_ref=REF + "2", internet_message_id=RFC)
+    assert second["handed_to_workspace"] is True and len(rows(seat["db"])) == 1
