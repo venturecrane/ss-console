@@ -30,9 +30,6 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     # revision kind, so that name never does.
     assert unbuilt(["demand_letter", "revise_demand_letter"]) == ["revise_demand_letter"]
     assert _lane_kinds()["demand-letter-drafter"] == "demand_letter"
-    # So does a records request now its driver exists (workrunner_adapters/records_sitting.py); no revision kind.
-    assert unbuilt(["matter_documents", "revise_matter_documents"]) == ["revise_matter_documents"]
-    assert _lane_kinds()["matter-records"] == "matter_documents"
     # So does the negotiation watch's slot (workrunner_adapters/negotiation_sitting.py); no revision kind.
     assert unbuilt(["negotiation_offers", "revise_negotiation_offers"]) == ["revise_negotiation_offers"]
     assert _lane_kinds()["negotiation-watch"] == "negotiation_offers"
@@ -59,6 +56,11 @@ CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
     ("ashton-price", "document-drafter.discovery_response_exhibits"): (
         "2026-12-14: the seat's drafting child that ran it is gone (#4576), and the workspace pack has no "
         "exhibit-build kind yet; held and flagged by the hourly triage beats a dead route."
+    ),
+    ("ashton-price", "matter-records"): (
+        "2026-12-25: the records job and its workspace kind are deleted; the request goes to the workspace's "
+        "roles, which claim no kind. The closing stays while a seat may still run an image that has the old "
+        "job, and comes out with this entry once none does."
     ),
 }
 

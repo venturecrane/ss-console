@@ -346,23 +346,6 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "MEDCHRON_COVERAGE_BACKFILLED",
         "MEDCHRON_UNITS_BACKFILLED",
         "MEDCHRON_COVERAGE_RECOMPUTED",
-        # The records lane (operator/workspace_broker/records_verbs.py): a job
-        # that sends a colleague the documents they asked for from one matter's
-        # file, one row per transition; its lane-gate note and the workspace's
-        # release are rows of their own. Ids, states, cents and reason codes.
-        "RECORDS_JOB_SUBMITTED",
-        "RECORDS_JOB_RUNNING",
-        "RECORDS_JOB_HELD",
-        "RECORDS_JOB_REVIEW",
-        "RECORDS_JOB_DELIVERED",
-        "RECORDS_JOB_FAILED",
-        "RECORDS_JOB_RESUME_REQUESTED",
-        # 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait
-        # (workspace_broker/records_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
-        # wait and of progress while the workspace runs it (records_verbs.NOTE_AUDIT_TYPES).
-        "RECORDS_JOB_RELEASED",
-        "RECORDS_JOB_LANE_HELD",
-        "RECORDS_JOB_PROGRESS",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
         # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose

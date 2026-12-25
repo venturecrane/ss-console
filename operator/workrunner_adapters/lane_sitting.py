@@ -41,7 +41,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
 #: The paid route (the live lane sittings a firm's request reaches through seat_job ``run_job`` and
-#: sitting_lanes ``run_lane``: negotiation, demand, records):
+#: sitting_lanes ``run_lane``: negotiation, demand):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
 #: (paid_guard.py, tests/test_paid_guard.py).
 PAID_ROUTE = True

@@ -39,8 +39,7 @@
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/negotiation-queue/<ULID1>.json",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -95,8 +94,7 @@
       "run/negotiation-jobs/<ULID1>/daemon.json",
       "run/negotiation-jobs/<ULID1>/envelope.json",
       "run/negotiation-queue/",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -197,7 +195,6 @@
       "run/negotiation-queue/",
       "run/negotiation-tick",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],
@@ -311,7 +308,6 @@
       "run/negotiation-queue/",
       "run/negotiation-tick",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],

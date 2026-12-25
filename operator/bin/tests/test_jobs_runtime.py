@@ -33,13 +33,13 @@ DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 # The build-time import smoke, from the replaced RUN line (Dockerfile:712 at 84f47cbc2), less the
 # case file lane's three modules (retired 2026-12-09), the old demand and records runs (2026-12-12), and the
 # note lane and its command (2026-12-12), and the seat's own upload stage, drafting run and negotiation run
-# (2026-12-14).
+# (2026-12-14), and the records job (2026-12-25), less the papers modules the workspace's reply uses.
 IMPORT_LIST = (
     "import jobs.daemon, jobs.demand_lane, "
     "jobs.drafting_lane, jobs.negotiation_lane, "
     "jobs.litigation_lane, jobs.litigation.run, "
-    "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, records_contract.facts, "
-    "jobs.records_lane, jobs.records.firm"
+    "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, "
+    "jobs.handover_seat, jobs.records.send_files, jobs.records.emails"
 )
 
 # uv: `venv X` makes X/bin/python (itself a recording stub); a --no-deps install
@@ -214,6 +214,6 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
         i for ln, i in at.items() if "gen-image-capabilities.py /app/image-capabilities.json" in ln
     )
     code = "\n".join(lines)
-    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "jobs.records.firm", "command -v antiword"):
+    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "jobs.records.emails", "command -v antiword"):
         assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use jobs-runtime.sh"
     assert os.access(SCRIPT, os.R_OK)

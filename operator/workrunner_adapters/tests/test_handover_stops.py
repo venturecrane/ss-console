@@ -76,7 +76,7 @@ def test_a_content_failure_of_the_kind_asks_the_seat_with_its_code_and_job(tmp_p
         ("help_runner_defect", "machinery"),
         ("help_kind_defect", "machinery"),
         ("help_check_failed", "machinery"),
-        ("kind_refused_inputs:matter_documents", "machinery"),
+        ("kind_refused_inputs:negotiation_offers", "machinery"),
         ("could_not_question_unanswered", "firm_question"),
         ("needs_firm:which_set", "firm_question"),
         ("needs_smd:workrunner_plan", "smd_wait"),

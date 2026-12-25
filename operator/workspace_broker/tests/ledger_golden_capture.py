@@ -11,7 +11,7 @@ from typing import Any
 
 from ledger_golden_kit import GOLDENS, LANES, Lane, Seat, module, normal
 
-#: Every lane with a ledger golden set: the eight record lanes and the note ledger.
+#: Every lane with a ledger golden set: the job lanes and the note ledger.
 ALL = (*LANES, "note")
 NOTE_TABLES = ("note_jobs",)
 #: The Pacific month edges (PDT ends 2026-11-01; PST ends 2026-12-01).
@@ -36,7 +36,6 @@ def open_today(name: str, db: Path, queue: Path) -> Any:
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.negotiation_ledger import NegotiationLedger
     from workspace_broker.note_ledger import NoteLedger
-    from workspace_broker.records_store import RecordsLedger
 
     classes: dict[str, Any] = {
         "medchron": MedchronLedger,
@@ -45,7 +44,6 @@ def open_today(name: str, db: Path, queue: Path) -> Any:
         "library_setup": SetupLedger,
         "litigation": LitigationLedger,
         "negotiation": NegotiationLedger,
-        "records": RecordsLedger,
     }
     if name == "note":
         return NoteLedger(str(db))
@@ -114,8 +112,6 @@ def fields(lane: Lane, target: str) -> dict[str, Any]:
 
 def request(lane: Lane, job_id: str, target: str) -> dict[str, Any]:
     f = fields(lane, target)
-    if lane.flat_record:
-        return {"action": lane.record, "job_id": job_id, "state": target, **f}
     return {"action": lane.record, "job_id": job_id, "state": target, "fields": f}
 
 
@@ -258,7 +254,6 @@ def _verb_names(name: str) -> list[str]:
         medchron_verbs,
         negotiation_verbs,
         note_verbs,
-        records_verbs,
     )
 
     table = {
@@ -268,7 +263,6 @@ def _verb_names(name: str) -> list[str]:
         "library_setup": library_setup_verbs.VERBS,
         "litigation": litigation_verbs.VERBS,
         "negotiation": negotiation_verbs.VERBS,
-        "records": records_verbs.VERBS,
         "note": note_verbs.VERBS,
     }
     return sorted(table[name])

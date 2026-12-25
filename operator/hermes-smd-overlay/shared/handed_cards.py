@@ -95,6 +95,12 @@ _ROWS_SQL = (
     " conversation_id, envelope_json, deadline_at FROM smd_owed WHERE reason != '' AND substr(created_at,1,19) >= ?"
     " ORDER BY created_at, id"
 )
+#: A request for a matter's papers the workspace did not take (the broker's kind, the same name).
+KIND_RECORDS = "records_not_handed"
+_WITH_SMD_SQL = (
+    "SELECT 1 FROM smd_owed WHERE kind = ? AND closed_at IS NULL"
+    " AND request_ref != '' AND request_ref IN (?, ?) LIMIT 1"
+)
 
 
 def _parse(value: object) -> datetime | None:
@@ -181,6 +187,21 @@ def holder_of(held: dict[str, dict], req: dict) -> dict | None:
     """The hand-over row that holds this indexed request, by its RFC id, or None."""
     ref = req.get("internet_message_id")
     return held.get(ref) if isinstance(ref, str) and ref else None
+
+
+def with_smd(conn: sqlite3.Connection, req: dict) -> bool:
+    """Whether SMD already owes this email's papers by hand (``workspace_broker/smd_owed.py``
+    ``KIND_RECORDS``, open): recording it paged SMD and the turn said nothing, so a NO REPLY card would
+    be a second page for one ask. Closed with no reply sent, the alarm may fire. A seat without the
+    table has none."""
+    refs = (str(req.get("internet_message_id") or ""), str(req.get("vendor_message_id") or ""))
+    try:
+        found = conn.execute(_WITH_SMD_SQL, (KIND_RECORDS, *refs)).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return False
+        raise
+    return found is not None
 
 
 def ending(row: dict) -> str | None:
@@ -350,4 +371,5 @@ __all__ = [
     "holder_of",
     "holders",
     "rows",
+    "with_smd",
 ]

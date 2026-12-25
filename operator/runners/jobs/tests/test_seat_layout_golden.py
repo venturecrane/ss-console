@@ -20,9 +20,6 @@ import jobs.drafting.firm_rules
 import jobs.firm_wording
 import jobs.litigation.firm
 import jobs.medchron.config
-import jobs.records.firm
-import jobs.records.thread
-import jobs.records_lane
 import jobs.rewake
 
 #: Imported by name (never from a string), one per golden module.
@@ -35,9 +32,6 @@ MODULES: dict[str, ModuleType] = {
         jobs.firm_wording,
         jobs.litigation.firm,
         jobs.medchron.config,
-        jobs.records.firm,
-        jobs.records.thread,
-        jobs.records_lane,
         jobs.rewake,
     )
 }
@@ -54,5 +48,5 @@ def test_a_module_default_is_the_literal_it_replaced(key: str) -> None:
 def test_the_golden_covers_every_migrated_default() -> None:
     # jobs/attorneys/roster.py keeps its literal: it is the connector SDK's
     # library/roster.py byte for byte (tests/test_attorney_roster.py).
-    assert len(GOLDEN) == 10
+    assert len(GOLDEN) == 7
     assert sorted(MODULES) == sorted({k.split(":")[0] for k in GOLDEN})

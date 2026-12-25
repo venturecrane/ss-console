@@ -41,7 +41,7 @@ from bin.lib.golden_broker import build_broker  # noqa: E402 - needs the tree ro
 from bin.lib.golden_diff import diffs, load_allowed, reviewed, unexplained  # noqa: E402 - needs the tree root on sys.path, set just above
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "ledgers"
-QUEUED = ("medchron", "demand", "drafting", "litigation", "negotiation", "records")
+QUEUED = ("medchron", "demand", "drafting", "litigation", "negotiation")
 GATEWAY_PID = 999_999_999
 START = datetime(2026, 10, 20, 17, 0, tzinfo=timezone.utc)
 MATTER = "0f0f0f0f-0000-4000-8000-000000000001"
@@ -73,7 +73,7 @@ def fix_clock(mp: Any, clock: Clock) -> None:
     # Every module that may read the clock is imported first, so none binds
     # the real ``_iso_utc`` / ``_ulid`` after the patch.
     import workspace_broker.server  # noqa: F401 - imported for its lane modules
-    from workspace_broker import library_setup_ledger, note_ledger, records_store  # noqa: F401 - imported so no module binds the real clock after the patch
+    from workspace_broker import library_setup_ledger, note_ledger  # noqa: F401 - imported so no module binds the real clock after the patch
 
     for name, mod in list(sys.modules.items()):
         if not name.startswith("workspace_broker") or mod is None:
@@ -100,7 +100,6 @@ class Lane:
     delivered: dict[str, Any]
     #: The month read the lane's host sends (``action``, extra payload).
     month: tuple[str, dict[str, Any]] | None
-    flat_record: bool = False
 
     @property
     def record(self) -> str:
@@ -190,19 +189,6 @@ def _sub_negotiation(b: Any, n: int) -> str:
     )
 
 
-def _sub_records(b: Any, n: int) -> str:
-    return b.records._db.submit(
-        {
-            "trigger": "request",
-            "requester": "pat.lane@example-firm.test",
-            "message_ref": f"AAMkAGraphMessageId000{n}",
-            "request_text": "the clinic visit",
-            "matter_id": "11111111-2222-3333-4444-555555555555",
-            "ack": "turn",
-        }
-    )
-
-
 FILE = {"name": "Out.xlsx", "role": "report", "size": 900, "sha256": "b" * 64}
 LANES: dict[str, Lane] = {
     "medchron": Lane("medchron", "medchron", "medchron_ledger", ("medchron_jobs", "medchron_page_credits"),
@@ -227,10 +213,6 @@ LANES: dict[str, Lane] = {
                         {"cents": 500, "docs_failed": 0, "docs_read": 2, "matters_seeded": 0, "matters_total": 9, "stage": "report",
                          "notices": [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}]},
                         ("negotiation_job_status", {})),
-    "records": Lane("records", "records", "records_ledger", ("records_jobs", "records_lines", "records_spend"), _sub_records,
-                    {"cents": 500, "stage": "verdict", "verdict": "delivered", "items": [{"files": 1, "n": 1, "outcome": "attached"}],
-                     "delivery": {"digest": "c" * 64, "review_id": "d" * 24}},
-                    ("records_job_status", {}), flat_record=True),
 }  # fmt: skip
 #: Every table a lane's ledger owns (the only names ``Seat.tables`` reads).
 OWNED = frozenset(t for lane in LANES.values() for t in lane.tables) | {"note_jobs"}
@@ -246,7 +228,6 @@ def module(lane: Lane) -> Any:
         medchron_ledger,
         negotiation_ledger,
         note_ledger,
-        records_ledger,
     )
 
     return {
@@ -256,7 +237,6 @@ def module(lane: Lane) -> Any:
         "library_setup_ledger": library_setup_ledger,
         "litigation_ledger": litigation_ledger,
         "negotiation_ledger": negotiation_ledger,
-        "records_ledger": records_ledger,
         "note_ledger": note_ledger,
     }[lane.ledger_module]
 

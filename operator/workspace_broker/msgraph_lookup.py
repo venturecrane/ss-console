@@ -244,9 +244,6 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
     }
 
 
-_FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
-
-
 #: What a thread's received messages are read with, for what they state.
 _THREAD_SELECT = "id,subject,body,from,sender,isDraft,parentFolderId,conversationId"
 
@@ -294,9 +291,7 @@ def received_in_conversation(ops: MsGraphOps, conversation_id: str) -> list[dict
     return out
 
 
-def _sent_in_conversation(
-    ops: MsGraphOps, conversation_id: str, since: str, *, attachments: bool = False
-) -> tuple[list[dict], bool]:
+def _sent_in_conversation(ops: MsGraphOps, conversation_id: str, since: str) -> tuple[list[dict], bool]:
     """This mailbox's Sent Items in one conversation at or after ``since``, and
     whether the read was complete.
 
@@ -309,7 +304,6 @@ def _sent_in_conversation(
     path = (
         ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
         + "?$select=id,sentDateTime,conversationId,hasAttachments&$top=50"
-        + ("&$expand=" + urllib.parse.quote("attachments($select=name,isInline)", safe="") if attachments else "")
         + "&$orderby="
         + urllib.parse.quote("sentDateTime desc", safe="")
         + "&$filter="
@@ -369,34 +363,6 @@ def ids_in_conversation(ops: MsGraphOps, conversation_id: str) -> frozenset[str]
     return frozenset(str(m.get("id") or "") for m in found if str(m.get("conversationId") or "") == conversation_id)
 
 
-def sent_file_names_in_conversation(
-    ops: MsGraphOps, conversation_id: str, since: str, *, skip: frozenset[str] = frozenset()
-) -> set[str]:
-    """The names (case-folded) of the FILE attachments on messages this mailbox
-    sent in this conversation at or after ``since``, leaving out the message ids
-    in ``skip``, read back from Sent Items.
-
-    The proof a records job's files reached the requester when SMD answered by
-    hand (``records_verbs`` close, 2026-12-02). Only a file attachment counts:
-    an inline one (a signature logo) does not, nor an item or a link attachment
-    (a share link is a delivery outside the thread). An unknown conversation or
-    time proves nothing, and a read that could not reach every page proves only
-    what it saw. A failure to read raises, like every read here."""
-    if not conversation_id or not since:
-        return set()
-    found, _complete = _sent_in_conversation(ops, conversation_id, since, attachments=True)
-    names: set[str] = set()
-    for m in found:
-        if str(m.get("id") or "") in skip:
-            continue
-        listed = m.get("attachments")
-        for a in listed if isinstance(listed, list) else []:
-            kind = str(a.get("@odata.type") or _FILE_ATTACHMENT) if isinstance(a, dict) else ""
-            if kind == _FILE_ATTACHMENT and a.get("isInline") is not True and str(a.get("name") or "").strip():
-                names.add(str(a["name"]).strip().casefold())
-    return names
-
-
 __all__ = [
     "find_received",
     "inbox_id",
@@ -404,6 +370,5 @@ __all__ = [
     "read_messages",
     "received_by_graph_id",
     "received_in_conversation",
-    "sent_file_names_in_conversation",
     "sent_in_conversation_since",
 ]

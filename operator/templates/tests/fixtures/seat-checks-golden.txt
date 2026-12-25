@@ -211,6 +211,5 @@ check |jobs-uid-reads-controls-cannot-write| |setpriv --reuid=jobs --regid=jobs 
 check |demand-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/demand/demand-firm.yaml)" = root:jobs:640 ]|
 check |drafting-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/drafting/drafting-firm.yaml)" = root:jobs:640 ]|
 check |litigation-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/litigation/litigation-firm.yaml)" = root:jobs:640 ]|
-check |records-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/records/records-firm.yaml)" = root:jobs:640 ]|
 check |marketing-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/marketing/marketing-firm.yaml)" = root:hermes:640 ]|
 check |marketing-registers-agent-reads-cannot-write| |setpriv --reuid=hermes --regid=hermes --init-groups sh -c "test -r /var/lib/smd-config/marketing/marketing-firm.yaml && ! test -w /var/lib/smd-config/marketing/marketing-firm.yaml && ! test -w /var/lib/smd-config/marketing"|

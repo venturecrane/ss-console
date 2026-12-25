@@ -801,8 +801,8 @@ class MsGraphOps:
         redirect = self._device_redirect(payload.get("to"), sender, policy)
         # ``asker_only`` (review item 3, 2026-12-09): a records reply goes to the person who asked and
         # nobody else, on the files path and the words-only path alike. It only ever narrows: the sender is
-        # still the one fetched here, and nobody is copied. A records job's release sets it
-        # (``records_reply``), whatever its caller asked.
+        # still the one fetched here, and nobody is copied. The workspace's reply that
+        # carries papers of a matter's file sets it (``handover_settle``).
         asker_only = payload.get("asker_only") is True
         cc = [] if redirect or asker_only else self._request_participants(source, sender, policy)
         conversation_id = str(source.get("conversationId") or "")

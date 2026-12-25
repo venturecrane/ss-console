@@ -40,8 +40,7 @@
       "run/litigation-queue/",
       "run/litigation-queue/<ULID1>.json",
       "run/negotiation-queue/",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -88,8 +87,7 @@
       "run/litigation-queue/<ULID1>.json",
       "run/litigation-queue/<ULID2>.json",
       "run/negotiation-queue/",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -290,7 +288,6 @@
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],
@@ -821,7 +818,6 @@
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [
@@ -1298,7 +1294,6 @@
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [

@@ -41,10 +41,6 @@ A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir'
 (demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
 filing copied into ``<out>/filed/``, and the recorder's ``--filed`` list kept as ``<out>/record.json``.
 
-A RECORDS REQUEST the seat still keeps is driven the same way (records_sitting.py): the seat's plan and the
-matter's files read, the kind run, and the staged record kept as ``<out>/record.json``. The seat writer's dry
-run (``send_by_workspace --dry-run`` writes nothing) is passed through as a read; its confirm is never sent.
-
 A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
 (litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
 the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
@@ -89,20 +85,19 @@ from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
-from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
-ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "records_envelope", "negotiation_envelope",
+ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "negotiation_envelope",
                           "litigation_envelope"})  # fmt: skip
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
 #: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
-DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan", "records_plan"})
+DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan"})
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -174,8 +169,6 @@ class DrySeat:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "negotiation_enter" and args.get("confirm") is None:
             return self._negotiation_dry_run(args)
-        if op == "records_send" and args.get("confirm") is None:
-            return self._records_dry_run(args)
         if op in READ_OPS:
             if op == "negotiation_plan" and self.negotiation_files is not None:
                 args = {**args, "files": self.negotiation_files}
@@ -255,7 +248,6 @@ class DrySeat:
         for prefix, argv_of in (
             ("negotiation_", negotiation_argv),
             ("demand_", demand_argv),
-            ("records_", records_argv),
             (LITIGATION_OPS, litigation_argv),
         ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
@@ -267,9 +259,6 @@ class DrySeat:
             return shlex.join(litigation_argv(self.layout, "allowance", job))
         if op == "litigation_deliver":
             return shlex.join(litigation_argv(self.layout, "deliver", job, str(self.out / LITIGATION_VERDICT)))
-        if op == "records_send":
-            record = str(self.out / "record.json")
-            return shlex.join(send_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
         if op == "negotiation_enter":
             record = str(self.out / "negotiation" / f"{job}.json")
             return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
@@ -363,19 +352,6 @@ class DrySeat:
         and answered as the report records it (jobs/litigation/workspace_job.py ``deliver``), never sent."""
         (self.out / LITIGATION_VERDICT).write_text(json.dumps(verdict, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "job_id": job, "state": str(verdict.get("verdict") or ""), "dry": True}
-
-    def _records_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
-        """The records writer's dry run, passed through (it writes nothing on the seat), its record kept."""
-        (self.out / "record.json").write_text(json.dumps(args["record"], indent=1, sort_keys=True), encoding="utf-8")
-        return self.inner("records_send", args)
-
-    def dry_records_send(
-        self, job: str, record: dict[str, Any], confirm: str | None, plan: str | None = None
-    ) -> dict[str, Any]:
-        """The records writer's confirm, never sent: answered as sent; the score is taken here."""
-        if self.on_record is not None:
-            self.on_record(record)
-        return {"ok": True}
 
     def _negotiation_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
         """The seat writer's dry run, passed through (it writes nothing on the seat): the staged record kept

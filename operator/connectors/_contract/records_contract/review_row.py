@@ -1,8 +1,7 @@
 """The SMD review row of a reply carrying matter files, and ROOT's decision on it (ADR 0102).
 
 Lifted from ``operator/hermes-smd-overlay/shared/matter_file_review.py`` so the
-gateway (which sends an approved row) and the records lane (which writes rows
-as root, with no turn) build and read the same bytes. The overlay keeps its CLI,
+gateway (which sends an approved row) and SMD's tools build and read the same bytes. The overlay keeps its CLI,
 ``rows()``, ``finish()`` and ``decide()``; it imports these primitives.
 
 THE INVARIANTS this module owns:

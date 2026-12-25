@@ -21,8 +21,6 @@ from jobs import textcache
 from jobs.litigation import manifest as litigation_manifest
 from jobs.litigation_lane import LitigationLane
 from jobs.negotiation_lane import NegotiationLane
-from jobs.records import parse as records_parse
-from jobs.records_lane import RecordsLane
 
 # (resolved value, the literal it replaced), captured before the migration.
 CONSTANTS = {
@@ -32,7 +30,6 @@ CONSTANTS = {
     "daemon.DEFAULT_RUN_DIR": (daemon.DEFAULT_RUN_DIR, "/run/smd-jobs"),
     "daemon.RUNNER_BIN": (daemon.RUNNER_BIN, "/opt/jobs/.venv/bin/jobs"),
     "lane_proof_cli.DEFAULT_RUN_DIR": (lane_proof_cli.DEFAULT_RUN_DIR, "/run/smd-jobs"),
-    "records.parse.DEFAULT_STATE_DIR": (records_parse.DEFAULT_STATE_DIR, "/opt/data/jobs/records-state"),
 }
 
 # (lane class, the queue_dir default it replaced).
@@ -41,7 +38,6 @@ QUEUES: dict[str, tuple[Any, str]] = {
     "DraftingLane": (DraftingLane, "/run/smd-jobs/drafting-queue"),
     "LitigationLane": (LitigationLane, "/run/smd-jobs/litigation-queue"),
     "NegotiationLane": (NegotiationLane, "/run/smd-jobs/negotiation-queue"),
-    "RecordsLane": (RecordsLane, "/run/smd-jobs/records-queue"),
 }
 
 

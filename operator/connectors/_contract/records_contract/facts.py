@@ -1,8 +1,8 @@
 """The facts block of a matter-records reply, rendered by code from the page finder (ADR 0102).
 
 Lifted from ``operator/hermes-smd-overlay/shared/matter_file_facts.py`` (the
-renderer, the token guard and the body helpers), so the overlay's in-turn reply
-and the records lane render the same words. What stays in the overlay is the
+renderer, the token guard and the body helpers), so its
+words have one home. What stays in the overlay is the
 per-session store of finder results (``record_from_result``) and ``build``,
 which now calls :func:`render`.
 

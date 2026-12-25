@@ -15,8 +15,8 @@ A refusal carries a fixed ``code`` and nothing else (no word of the refusal, the
 to the workspace), so the workspace ends the job with its reason. Every code is in ONE closed registry
 (records_contract/plan_refusals.py ``CODES``), which the workspace reads by too: the shared gate's
 (``bad_by``, ``no_lane``, ``no_job``, ``not_waiting`` (ended, or the seat's own route runs it),
-``no_envelope``), or the lane read's own, given where it is raised (``PlanRefused``: records
-``listing_incomplete``, ...). An error no read raises on purpose is ``error_broker``, ``error_os`` or
+``no_envelope``), or the lane read's own, given where it is raised (``PlanRefused``: negotiation
+``seed_unusable``, ...). An error no read raises on purpose is ``error_broker``, ``error_os`` or
 ``error_value``, and a bare ``Refused`` that reached here without a code is ``unlabelled``: our fault to label,
 never a lane's "no". WHY: every lane read's own refusal ended ``refused`` alike, so a replayed records request
 that ended ``plan_refused:refused`` could not be told a correct refusal from our fault (2026-12-14).
@@ -24,9 +24,7 @@ that ended ``plan_refused:refused`` could not be told a correct refusal from our
 
 from __future__ import annotations
 
-import argparse
 import json
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -89,13 +87,9 @@ class Reader:
     read: Callable[[Any, str, dict[str, Any]], dict[str, Any]]
 
 
-def gate(
-    lane: Any, job_id: str, r: Reader, by: str, dry: bool = False, envelope: dict[str, Any] | None = None
-) -> dict[str, Any]:
+def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
     """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
-    sitting, which never takes a job and writes nothing): any job of this lane's ledger, and ``envelope`` the one
-    the workspace rebuilt from that job's own ledger row when the seat keeps none (a delivered job's is wiped).
-    Refused otherwise."""
+    sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
     if by != workspace_write.WORKRUNNER:
         raise PlanRefused("bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
     try:
@@ -107,20 +101,18 @@ def gate(
             workspace_write.waiting_or_taken(lane, job_id, r.binding)
     except Refused as exc:
         raise PlanRefused("not_waiting", str(exc)) from None
-    env = envelope if dry and envelope else workspace_take.envelope(lane, job_id)
+    env = workspace_take.envelope(lane, job_id)
     if not env:
         raise PlanRefused("no_envelope", f"job {job_id} has no envelope on this seat")
     return env
 
 
-def run(
-    lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False, envelope: dict[str, Any] | None = None
-) -> int:
+def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int:
     """One read, one line. See the module's EXIT."""
     try:
         if lane is None:
             raise PlanRefused("no_lane", f"this seat runs no {r.binding.noun} lane")
-        env = gate(lane, job_id, r, by, dry, envelope)
+        env = gate(lane, job_id, r, by, dry)
         out = r.read(lane, job_id, env)
     except workspace_write.Transient as exc:
         # A read that stopped on its own budget says so (``resume`` and what it kept: negotiation plan_budget).
@@ -136,33 +128,6 @@ def run(
     return DONE
 
 
-def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog: str, description: str) -> int:
-    """A lane's command line: its daemon environment read, its lane built, one plan printed."""
-    ap = argparse.ArgumentParser(prog=prog, description=description)
-    ap.add_argument("job_id")
-    ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
-    ap.add_argument("--dry", action="store_true", help="a dry sitting's read: any job of the lane, never taken")
-    ap.add_argument(
-        "--envelope-stdin",
-        action="store_true",
-        help="with --dry: the envelope a replay rebuilt from the job's own ledger row, one JSON object on stdin "
-        "(never a file: the request's words touch no disk on the seat)",
-    )
-    a = ap.parse_args(argv)
-    envelope = None
-    if a.envelope_stdin:
-        if not a.dry:
-            ap.error("--envelope-stdin is a dry read's only")
-        try:
-            envelope = json.loads(sys.stdin.read())
-        except ValueError:
-            envelope = None
-        if not isinstance(envelope, dict):
-            ap.error("--envelope-stdin must be one JSON object")
-    workspace_take.daemon_env(r.binding)
-    return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry, envelope=envelope)
-
-
 __all__ = [
     "DONE",
     "REFUSED",
@@ -173,7 +138,6 @@ __all__ = [
     "Reader",
     "code_of",
     "gate",
-    "main",
     "refusal_line",
     "run",
 ]

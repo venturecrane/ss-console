@@ -21,8 +21,8 @@ const OK = { etag8: '1a2b3c4d', verdict: 'fetched', applied_at: '2026-11-04T12:0
 
 describe('parseFirmInputs', () => {
   it('stores a valid map canonically, keys sorted', () => {
-    expect(parseFirmInputs({ records: OK, demand: OK })).toBe(
-      JSON.stringify({ demand: OK, records: OK })
+    expect(parseFirmInputs({ litigation: OK, demand: OK })).toBe(
+      JSON.stringify({ demand: OK, litigation: OK })
     )
     expect(parseFirmInputs({})).toBe('{}')
   })
@@ -37,8 +37,8 @@ describe('parseFirmInputs', () => {
 
   it('keeps a rejected lane with the refused version, and a lane with no live copy', () => {
     const rejected = { ...OK, verdict: 'rejected', rejected_etag8: 'badbadba' }
-    expect(JSON.parse(parseFirmInputs({ records: rejected }) ?? 'null')).toEqual({
-      records: rejected,
+    expect(JSON.parse(parseFirmInputs({ litigation: rejected }) ?? 'null')).toEqual({
+      litigation: rejected,
     })
     const none = { etag8: null, verdict: 'rejected', applied_at: null, rejected_etag8: 'badbadba' }
     expect(JSON.parse(parseFirmInputs({ medchron: none }) ?? 'null')).toEqual({ medchron: none })
@@ -47,13 +47,15 @@ describe('parseFirmInputs', () => {
   it('stores NULL for anything malformed, never a partial map', () => {
     for (const v of [undefined, null, 'records', 3, [OK], true])
       expect(parseFirmInputs(v)).toBeNull()
-    expect(parseFirmInputs({ records: OK, negotiation: OK })).toBeNull()
-    expect(parseFirmInputs({ records: { ...OK, verdict: 'applied' } })).toBeNull()
-    expect(parseFirmInputs({ records: { ...OK, etag8: '1A2B3C4D' } })).toBeNull()
-    expect(parseFirmInputs({ records: { ...OK, etag8: '1a2b3c4' } })).toBeNull()
-    expect(parseFirmInputs({ records: { ...OK, applied_at: 'yesterday' } })).toBeNull()
-    expect(parseFirmInputs({ records: { ...OK, rejected_etag8: 'badbadba' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: OK, negotiation: OK })).toBeNull()
+    // A lane the seat no longer has (the records job, removed 2026-12-25).
+    expect(parseFirmInputs({ litigation: OK, records: OK })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, verdict: 'applied' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, etag8: '1A2B3C4D' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, etag8: '1a2b3c4' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, applied_at: 'yesterday' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, rejected_etag8: 'badbadba' } })).toBeNull()
     // The validator's words stay on the seat.
-    expect(parseFirmInputs({ records: { ...OK, detail: 'records-firm.yaml: x' } })).toBeNull()
+    expect(parseFirmInputs({ litigation: { ...OK, detail: 'litigation-firm.yaml: x' } })).toBeNull()
   })
 })

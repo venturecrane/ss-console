@@ -1,11 +1,11 @@
 """What each agent is told beside its page: how its words must end, and how the work is handed back. The Coordinator
 reads the last lines, so they are written here once, as code reads them."""
 
-from records_contract import batches, limits, picks
+from records_contract import batches, limits
 
 _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a page range counted as one, and \
 {batches.MAX_BYTES_PER_REPLY // 1048576} MB in all, with at most {limits.MAX_EXTRACT_PAGES} pages cut from one paper. \
-Only these types can go: {", ".join(sorted(picks.SENDABLE))}. Leave out the rest, and say in the reply where it sits.
+Only these types can go: {", ".join(sorted(limits.SENDABLE))}. Leave out the rest, and say in the reply where it sits.
 """
 
 LEAD = """

@@ -68,8 +68,6 @@ _SAME_CLOSE = timedelta(seconds=60)
 #: in review (overlay ``hermes-smd-reply`` ``_review_one``; ``shared/heartbeat.py``
 #: MATTER_FILES_REVIEW_REJECTED).
 REVIEW_REJECTED = "matter_files_review_rejected"
-#: A records lane review row's session: ``records:<job_id>``.
-_LANE_SESSION_PREFIX = "records:"
 
 
 class JobHold(NamedTuple):
@@ -103,8 +101,7 @@ def _held_wake_jobs(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tu
 
 def review_rejections(rows: list[dict]) -> list[JobHold]:
     """Each REPLY_HELD SMD's review rejection wrote, with the job its reply
-    answered: by the review id the hold that queued it carried, or a records
-    lane row's own session (``records:<job_id>``). A rejection whose job cannot
+    answered: by the review id the hold that queued it carried. A rejection whose job cannot
     be named is left out: it stays its own line."""
     by_review, _sessions = _held_wake_jobs(rows)
     out: list[JobHold] = []
@@ -112,10 +109,7 @@ def review_rejections(rows: list[dict]) -> list[JobHold]:
         md = meta(row)
         if row.get("action_type") != "REPLY_HELD" or reason_token(md.get("reason")) != REVIEW_REJECTED:
             continue
-        session = str(md.get("session_id") or "")
         job = by_review.get(str(md.get("review_id") or ""), "")
-        if not job and session.startswith(_LANE_SESSION_PREFIX):
-            job = session[len(_LANE_SESSION_PREFIX) :]
         if job:
             out.append(JobHold(str(row.get("id") or ""), ts, job))
     return out

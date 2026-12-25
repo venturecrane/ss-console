@@ -147,9 +147,6 @@ class Run:
         lane.child_uid = None
         lane.drain_seconds = 0.0
         lane.heartbeat_seconds = 3600.0
-        if self.lane_name == "records":
-            lane.chown = lambda *a: None
-            lane.gateway_ids = lambda: (os.getuid(), os.getgid())
         self.lane = lane
         return lane
 

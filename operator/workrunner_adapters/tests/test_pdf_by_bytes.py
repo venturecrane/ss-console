@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from workrunner_adapters import chron_records, handover_job, row_tools
-from workrunner_adapters.records_rehearsal import page_count
 from workrunner_adapters.tests.chron_fakes import TEXT, FakeTools, fake_pdf
 
 HEAD = b"%PDF-1.4\n"
@@ -56,7 +55,6 @@ def _fetched(home: Path, name: str, data: bytes) -> Path:
 
 def test_a_fetched_pdf_with_no_ending_is_counted_and_its_pages_saved(home, tmp_path) -> None:
     path = _fetched(home, "F1 Records from clinic", _pdf(["Invented visit one.", "Invented visit two."]))
-    assert page_count(path) == 2
     assert handover_job._page_count(home, "F1") == 2
     reading = tmp_path / "reading.txt"
     reading.write_text("Invented visit two, read by the lead.")
@@ -83,7 +81,7 @@ def test_by_hand_lays_out_the_text_of_a_pdf_with_no_ending(home) -> None:
 def test_the_bytes_decide_whatever_the_name_says(home, tmp_path, name, data, count) -> None:
     path = _fetched(home, name, data)
     assert chron_records.is_pdf(path) is (count is not None)
-    assert page_count(path) == count
+    assert not count or chron_records.pdf_pages(path) == count
     reading = tmp_path / "reading.txt"
     reading.write_text("Invented reading.")
     assert row_tools.save(home, name.partition(" ")[0], "1", reading) == ("saved 1" if count else "no_such_page")

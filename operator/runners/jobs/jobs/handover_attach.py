@@ -99,7 +99,7 @@ def _cuts(client: Any, matter: str, f: dict[str, str], out: Path) -> list[dict[s
             raise _No("cannot_go", "the firm's system refused to give it") from exc
         raise Transient("its record could not be read now") from exc
     try:
-        cuts = send_files.cuts_of(client, matter, f, {"name": (meta or {}).get("name") or ""}, None, out)
+        cuts = send_files.cuts_of(client, matter, f, str((meta or {}).get("name") or ""), out)
     except Changed as exc:
         raise _No("changed", "it changed since it was fetched; fetch it again and read it again") from exc
     except Refused as exc:

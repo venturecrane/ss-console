@@ -7,10 +7,12 @@ harmless. Each test names its falsifier.
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from bin.lib.fleet.lane_validate import LANE_VALIDATORS, LaneValidator
 from bin.lib.fleet.build import LANE_SCHEMA_MODULES
@@ -19,8 +21,31 @@ from bin.lib.fleet.runner import CommandRunner, Result
 from bin.tests.fleet_fakes import FakeFly, FakeR2, release
 
 REPO = Path(__file__).resolve().parents[3]
-GOOD = b"per_job_cap_usd: 5\nmonthly_budget_usd: 50\nusd_per_page: 0.01\n"
-BAD = b"per_job_cap_usd: -1\nmonthly_budget_usd: 50\nusd_per_page: 0.01\nsurprise: 1\n"
+
+
+def _statuses() -> list[str]:
+    path = REPO / "operator/runners/jobs/jobs/litigation/vocab.py"
+    spec = importlib.util.spec_from_file_location("litigation_vocab_under_test", path)
+    assert spec and spec.loader
+    vocab = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vocab)
+    return [*vocab.CASE_STATUSES, *vocab.DEFENDANT_STATUSES]
+
+
+_FIRM = {
+    "firm": {"slug": "example", "display_name": "Example & Example, LLP"},
+    "models": {"read": "m", "verify": "m", "audit": "m"},
+    "per_job_cap_usd": 5,
+    "monthly_budget_usd": 50,
+    "court_paper_patterns": ["complaint"],
+    "process_server_names": ["Example Legal Process"],
+    "settlement_terms": ["has settled"],
+    "form_hints": {"FORM-110": "case management statement"},
+    "email_recent_n": 2,
+    "case_statuses": _statuses(),
+}
+GOOD = yaml.safe_dump(_FIRM).encode()
+BAD = yaml.safe_dump({**_FIRM, "per_job_cap_usd": -1, "surprise": 1}).encode()
 
 
 def _head() -> str:
@@ -31,7 +56,7 @@ def _head() -> str:
 def _validator(marker: bytes | None) -> tuple[LaneValidator, FakeR2]:
     r2 = FakeR2()
     if marker is not None:
-        r2.objects["vaults/ap-staging/records/records-firm.yaml"] = marker
+        r2.objects["vaults/ap-staging/litigation/litigation-firm.yaml"] = marker
     return LaneValidator(CommandRunner(), REPO, r2), r2
 
 
@@ -45,29 +70,29 @@ def test_every_lane_the_gate_digests_has_a_validator_and_a_marker() -> None:
 
 
 def test_the_release_s_own_validator_judges_the_staged_marker() -> None:
-    """Runs for real: git archive of this commit's runner package, the records validator in a child
+    """Runs for real: git archive of this commit's runner package, the litigation validator in a child
     interpreter. FALSIFIER: return True without running the child and the bad marker passes."""
     sha = _head()
     good, _ = _validator(GOOD)
-    assert good.validates("ap-staging", "records", sha) is True
+    assert good.validates("ap-staging", "litigation", sha) is True
     bad, _ = _validator(BAD)
-    assert bad.validates("ap-staging", "records", sha) is False
+    assert bad.validates("ap-staging", "litigation", sha) is False
 
 
 def test_a_question_that_cannot_be_asked_is_none_never_a_pass() -> None:
     """FALSIFIER: treat any of these as True and a seat is passed by a broken instrument."""
     sha = _head()
     absent, _ = _validator(None)
-    assert absent.validates("ap-staging", "records", sha) is None  # no marker in the vault
+    assert absent.validates("ap-staging", "litigation", sha) is None  # no marker in the vault
     good, r2 = _validator(GOOD)
-    assert good.validates("ap-staging", "records", "0" * 40) is None  # a commit this clone never saw
-    assert good.validates("ap-staging", "records", None) is None
+    assert good.validates("ap-staging", "litigation", "0" * 40) is None  # a commit this clone never saw
+    assert good.validates("ap-staging", "litigation", None) is None
     assert good.validates("ap-staging", "nosuchlane", sha) is None
     assert good.validates("ap-staging", "demand", sha) is None  # this seat stages no demand marker
     r2.fail_reads = True
-    assert good.validates("ap-staging", "records", sha) is None  # the vault is unreachable
+    assert good.validates("ap-staging", "litigation", sha) is None  # the vault is unreachable
     broken = LaneValidator(CommandRunner(), REPO, _validator(GOOD)[1], python="/nonexistent/python")
-    assert broken.validates("ap-staging", "records", sha) is None  # the child could not start
+    assert broken.validates("ap-staging", "litigation", sha) is None  # the child could not start
 
 
 def test_the_validators_words_never_reach_the_caller() -> None:
@@ -85,8 +110,8 @@ def test_the_validators_words_never_reach_the_caller() -> None:
 
     spy = Spy()
     r2 = FakeR2()
-    r2.objects["vaults/ap-staging/records/records-firm.yaml"] = BAD
-    assert LaneValidator(spy, REPO, r2).validates("ap-staging", "records", _head()) is False
+    r2.objects["vaults/ap-staging/litigation/litigation-firm.yaml"] = BAD
+    assert LaneValidator(spy, REPO, r2).validates("ap-staging", "litigation", _head()) is False
     child = spy.results[-1]
     assert child.stdout.strip() == "problems=2" and "surprise" not in child.text and "per_job_cap_usd" not in child.text
 
@@ -102,32 +127,45 @@ def test_check_lanes_takes_the_validator_s_answer_only_where_the_digest_differs(
         return validated
 
     # The digest matches: nothing is asked.
-    assert check_lanes("s", {"records": "a"}, {"records": "a"}, ["records"], False, [], answer(False)) == ([], [])
+    assert check_lanes("s", {"litigation": "a"}, {"litigation": "a"}, ["litigation"], False, [], answer(False)) == (
+        [],
+        [],
+    )
     assert asked == []
     # It differs and the staged marker passes: a note, no problem, nobody declares anything.
-    problems, notes = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, [], answer(True))
+    problems, notes = check_lanes(
+        "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [], answer(True)
+    )
     assert problems == [] and "passes this release's own validator" in notes[0]
     # It differs and the validator finds problems: refused, in words the retry reads as a lane refusal.
-    problems, notes = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, [], answer(False))
+    problems, notes = check_lanes(
+        "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [], answer(False)
+    )
     assert (
         notes == []
         and "do not pass this release's validator; re-stage with operator/bin/reprovision.sh s" in problems[0]
     )
-    assert refused_lanes("preflight refused: " + problems[0]) == {"records"}
+    assert refused_lanes("preflight refused: " + problems[0]) == {"litigation"}
     # FALSIFIER: it could not be asked, and the refusal is the one the gate always gave.
-    problems, _ = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, [], answer(None))
+    problems, _ = check_lanes(
+        "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [], answer(None)
+    )
     assert "the lane's firm-input schema changed" in problems[0]
-    problems, _ = check_lanes("s", {"records": "new"}, None, ["records"], False, [], answer(None))
+    problems, _ = check_lanes("s", {"litigation": "new"}, None, ["litigation"], False, [], answer(None))
     assert "recorded no lane-input digests" in problems[0]
     # An image from before fleet build recorded digests is judged the same way.
-    problems, notes = check_lanes("s", {"records": "new"}, None, ["records"], False, [], answer(True))
+    problems, notes = check_lanes("s", {"litigation": "new"}, None, ["litigation"], False, [], answer(True))
     assert problems == [] and notes
     # A declaration is a person's call and is read first; --accept-lane-inputs never asks.
     asked.clear()
-    decl = [{"since": "1" * 40, "lanes": ["records"], "by": "x", "date": "d", "why": "w"}]
-    problems, notes = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, decl, answer(False))
+    decl = [{"since": "1" * 40, "lanes": ["litigation"], "by": "x", "date": "d", "why": "w"}]
+    problems, notes = check_lanes(
+        "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, decl, answer(False)
+    )
     assert problems == [] and "declared unchanged" in notes[0] and asked == []
-    problems, notes = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], True, [], answer(False))
+    problems, notes = check_lanes(
+        "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], True, [], answer(False)
+    )
     assert problems == [] and "accepted by --accept-lane-inputs" in notes[0] and asked == []
 
 
@@ -145,7 +183,7 @@ def test_a_halted_refusal_is_retried_once_the_staged_inputs_pass() -> None:
     FALSIFIER: require a declaration for every lane and this stays halted."""
     rel = {**release(), "ss_console_sha": "2" * 40}
     refused = (
-        "preflight refused: lane records: the seat's staged inputs do not pass this release's validator; "
+        "preflight refused: lane litigation: the seat's staged inputs do not pass this release's validator; "
         "re-stage with operator/bin/reprovision.sh s; lane demand: the lane's firm-input schema changed; "
         "re-stage with operator/bin/reprovision.sh s"
     )
@@ -153,9 +191,9 @@ def test_a_halted_refusal_is_retried_once_the_staged_inputs_pass() -> None:
     def checker(answers: dict[str, bool | None]) -> PreflightChecker:
         return PreflightChecker(FakeFly(), FakeR2(), None, _Stub(answers))  # type: ignore[arg-type]
 
-    assert checker({"records": True, "demand": True}).refusal_now_declared("s", rel, refused, "1" * 40) is True
-    assert checker({"records": True, "demand": False}).refusal_now_declared("s", rel, refused, "1" * 40) is False
-    assert checker({"records": True, "demand": None}).refusal_now_declared("s", rel, refused, "1" * 40) is False
+    assert checker({"litigation": True, "demand": True}).refusal_now_declared("s", rel, refused, "1" * 40) is True
+    assert checker({"litigation": True, "demand": False}).refusal_now_declared("s", rel, refused, "1" * 40) is False
+    assert checker({"litigation": True, "demand": None}).refusal_now_declared("s", rel, refused, "1" * 40) is False
     assert checker({}).refusal_now_declared("s", rel, "preflight refused: required env missing: X", "1" * 40) is False
 
 
@@ -187,8 +225,8 @@ def test_the_child_imports_from_every_root_the_seats_jobs_venv_installs() -> Non
 
     spy = Spy()
     r2 = FakeR2()
-    r2.objects["vaults/ap-staging/records/records-firm.yaml"] = GOOD
-    LaneValidator(spy, REPO, r2).validates("ap-staging", "records", _head())
+    r2.objects["vaults/ap-staging/litigation/litigation-firm.yaml"] = GOOD
+    LaneValidator(spy, REPO, r2).validates("ap-staging", "litigation", _head())
     child = next(a for a in spy.argvs if "-c" in a)
     path = child[child.index("-c") + 2]
     archive = next(a for a in spy.argvs if "archive" in a)

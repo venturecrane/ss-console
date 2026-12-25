@@ -228,9 +228,8 @@ _CAPTION = re.compile(r"\s(?:v|vs)\.\s")
 #: named, and the model writes it in ordinary case or the firm adds it here.
 #: Three-letter words are never checked, so MSC, FSC, RFP, MRI and CCP need no
 #: entry.
-#: The list itself lives in the records contract (ADR 0102 amendment 4), so the
-#: records lane's facts block keeps exactly the capitals this checklist allows;
-#: one source, no copy to drift. Add a word there.
+#: The list itself lives in the records contract, so a files reply's facts block
+#: keeps exactly the capitals this checklist allows; one source, no copy to drift. Add a word there.
 KNOWN_CAPS: frozenset[str] = _CONTRACT_KNOWN_CAPS
 
 _FRAGMENT_LEN = 40

@@ -10,7 +10,7 @@ the whole job was refused.
 
 :func:`whose` is the ONE place that decides, by code and before any read,
 whether a file is ours or a paper the other side served. The finder calls it
-(``served_page.classify``); the records lane, the reply and the route are meant
+(``served_page.classify``); the reply and the route are meant
 to call the same function, so a matter-file inventory with provenance grows
 from here rather than from a second copy of these rules.
 

@@ -17,11 +17,6 @@
 # the release's usual idle wait is left running and the seat is skipped as
 # waiting_idle, as before. Nothing is ever killed.
 #
-# Not listed, and why:
-#   * records: its checkpoints do not save paid work yet. A records job
-#     resumed re-asks the match call for every unsaved pair. It is added once
-#     the lane saves that work at the checkpoint (the seat must mark it too).
-#
 # medchron (the chronology) is listed because its safe points sit after saved
 # work (stage boundaries; vision batches re-attach; calls in flight finish and
 # are saved), and a real-process pause-and-resume test repeats no paid call.

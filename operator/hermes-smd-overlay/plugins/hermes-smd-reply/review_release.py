@@ -23,9 +23,7 @@ _PACKAGE = __name__.rpartition(".")[0]
 _plugin: ModuleType = sys.modules[_PACKAGE]
 
 
-def close(
-    row: dict[str, Any], word: str, origin: inbound.InboundOrigin, matter_ref: str | None
-) -> None:
+def close(row: dict[str, Any], word: str, origin: inbound.InboundOrigin) -> None:
     """A rejected or expired review row: closed, with its REPLY_HELD row."""
     _plugin._emit_reply_event(
         action_type="REPLY_HELD",
@@ -40,7 +38,6 @@ def close(
             **({"message_id": origin.message_id} if origin.message_id else {}),
         },
         session_id=str(row.get("session_id") or "") or None,
-        matter_ref=matter_ref,
     )
 
 
@@ -50,19 +47,17 @@ def finish(
     origin: inbound.InboundOrigin,
     *,
     session_id: str,
-    matter_ref: str | None,
 ) -> None:
     """After a release's first part: the rest of its files, then the row sent,
     or failed when a later part did not go."""
     failed = ""
     if len(prepared.batches) > 1:
         failed = _plugin._send_file_continuations(
-            prepared, origin, session_id=session_id, matter_ref=matter_ref, asker_only=True
+            prepared, origin, session_id=session_id, matter_ref=None, asker_only=True
         )
     if failed:
         # A later part did not go (told and paged above): the row ends failed, never sent,
-        # so the records lane's watch records the job failed rather than delivered with
-        # files missing (review item 9, 2026-12-09). It is never resent from this state.
+        # with files missing (review item 9, 2026-12-09). It is never resent from this state.
         matter_file_review.finish(row, matter_file_review.STATUS_FAILED, note=failed)
         return
     # Marked sent, and its working drafts (the held ones it superseded

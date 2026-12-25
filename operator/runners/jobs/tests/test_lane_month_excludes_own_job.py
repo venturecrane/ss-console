@@ -161,44 +161,7 @@ def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[
     return lane, verbs, submit
 
 
-def _records(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
-    from jobs.records_lane import RecordsBroker, RecordsLane
-    from workspace_broker.records_store import RecordsLedger
-    from workspace_broker.records_verbs import RecordsVerbs
-
-    inputs = tmp_path / "inputs"
-    inputs.mkdir()
-    (inputs / "records-firm.yaml").write_text("per_job_cap_usd: 5.0\nmonthly_budget_usd: 100.0\nusd_per_page: 0.01\n")
-    q = tmp_path / "run" / "records-queue"
-    ledger = RecordsLedger(str(tmp_path / "audit.db"), q)
-    verbs = RecordsVerbs(ledger, customer_yaml=str(tmp_path / "customer.yaml"), audit_append=lambda row: "id")
-    lane = RecordsLane(
-        **_common(tmp_path),
-        broker=RecordsBroker(RootClient("records_", verbs)),
-        queue_dir=q,
-        inputs_dir=str(inputs),
-        state_dir=str(tmp_path / "state"),
-        index_dir=str(tmp_path / "page-index"),
-        chown=lambda *a: None,
-        gateway_ids=lambda: (1000, 1001),
-    )
-
-    def submit(n: int) -> str:
-        return ledger.submit(
-            {
-                "trigger": "request",
-                "requester": "pat.lane@example-firm.test",
-                "message_ref": f"AAMkAGraphMessageId000{n}",
-                "request_text": "the clinic visit",
-                "matter_id": "11111111-2222-3333-4444-555555555555",
-                "ack": "turn",
-            }
-        )
-
-    return lane, verbs, submit
-
-
-LANES = {"litigation": _litigation, "negotiation": _negotiation, "records": _records}
+LANES = {"litigation": _litigation, "negotiation": _negotiation}
 
 
 def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int) -> str:

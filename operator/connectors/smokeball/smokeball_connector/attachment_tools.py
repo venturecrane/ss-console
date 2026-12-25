@@ -80,8 +80,8 @@ def register(server: Any) -> None:
     _register_post_journal_tools(server)
     # Find a matter's files by name (matter_files.py, ADR 0102), last. Finding
     # pages in a file and staging files for a reply are NOT tools (ADR 0102
-    # amendment 4): the records lane calls page_finder.locate and
-    # matter_files.prepare_local itself, with a cost cap no turn can hold.
+    # amendment 4): a turn can hold no cost cap, and the
+    # workspace's reply stages its papers in code (jobs.handover_attach).
     _register_matter_file_tools(server)
     # Confirm a matter already held by id before writing on it (matter_by_id.py).
     _register_matter_by_id_tools(server)

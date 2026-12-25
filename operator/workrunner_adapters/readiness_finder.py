@@ -80,7 +80,7 @@ def enabled_kind_of(runner_kind: str, inputs: dict[str, Any]) -> str | None:
         return f"revise_{klass}" if inputs.get("revise") else klass
     if runner_kind == seat_job.CHRONOLOGY:
         return f"revise_{runner_kind}" if inputs.get("update") else runner_kind
-    if runner_kind in (seat_job.DEMAND, seat_job.RECORDS, seat_job.NEGOTIATION):
+    if runner_kind in (seat_job.DEMAND, seat_job.NEGOTIATION):
         return runner_kind
     return None
 
@@ -111,12 +111,11 @@ def rows_of(db: Path) -> list[Row]:
 
 def lane_kinds() -> dict[str, str]:
     """A lane's kept envelope file (each lane module's own name for it) -> the switched-on kind of its jobs."""
-    from workrunner_adapters import demand_sitting, litigation_sitting, negotiation_sitting, records_sitting
+    from workrunner_adapters import demand_sitting, litigation_sitting, negotiation_sitting
 
     return {
         negotiation_sitting.ENVELOPE: seat_job.NEGOTIATION,
         demand_sitting.ENVELOPE: seat_job.DEMAND,
-        records_sitting.ENVELOPE: seat_job.RECORDS,
         litigation_sitting.ENVELOPE: seat_job.LITIGATION,
     }
 
@@ -315,7 +314,6 @@ def kept_specs(layout: dict[str, str]) -> list[tuple[str, str, str, Any]]:
     from workrunner_adapters.seat_demand import DEMAND
     from workrunner_adapters.seat_litigation import LITIGATION
     from workrunner_adapters.seat_negotiation import NEGOTIATION
-    from workrunner_adapters.seat_records import RECORDS
 
     def jobs_dir(template: str) -> str:
         return template.split("{job}")[0].format(**layout).rstrip("/")
@@ -323,7 +321,7 @@ def kept_specs(layout: dict[str, str]) -> list[tuple[str, str, str, Any]]:
     drafting = f"{layout['JOBS_RUN']}/drafting-jobs"
     out: list[tuple[str, str, str, Any]] = [("0", layout["DRAFTING_QUEUE"], drafting, _drafting_kind)]
     for n, (lane, kind) in enumerate(
-        ((CHRON, None), (DEMAND, seat_job.DEMAND), (RECORDS, seat_job.RECORDS),
+        ((CHRON, None), (DEMAND, seat_job.DEMAND),
          (NEGOTIATION, seat_job.NEGOTIATION), (LITIGATION, seat_job.LITIGATION)), 1,
     ):  # fmt: skip
         of = _chron_kind if kind is None else (lambda _e, k=kind: k)
@@ -369,7 +367,6 @@ def ledger_specs() -> list[tuple[str, str, str, str, Any]]:
     from workspace_broker.litigation_ledger import LitigationLedger
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.negotiation_ledger import NegotiationLedger
-    from workspace_broker.records_store import RecordsLedger
 
     def one(kind: str) -> Any:
         return lambda _e, k=kind: k
@@ -378,7 +375,6 @@ def ledger_specs() -> list[tuple[str, str, str, str, Any]]:
         (DraftingLedger.JOBS, DraftingLedger.ID, "document_class", AUDIT_TYPES["submitted"], _drafting_kind),
         (MedchronLedger.JOBS, MedchronLedger.ID, "", "", one(seat_job.CHRONOLOGY)),
         (DemandLedger.JOBS, DemandLedger.ID, "", "", one(seat_job.DEMAND)),
-        (RecordsLedger.JOBS, RecordsLedger.ID, "", "", one(seat_job.RECORDS)),
         (NegotiationLedger.JOBS, NegotiationLedger.ID, "", "", one(seat_job.NEGOTIATION)),
         (LitigationLedger.JOBS, LitigationLedger.ID, "", "", one(seat_job.LITIGATION)),
     ]

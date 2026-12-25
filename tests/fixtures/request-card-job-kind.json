@@ -69,29 +69,6 @@
     "who_name": null
   },
   {
-    "card_key": "7fd561cc91914d5b3f647382dccafa42febe61fd97d335e8e90d3a00a71916d8:job_done:delivered-1",
-    "kind": "job_done",
-    "received_at": "2026-11-30T10:00:00+00:00",
-    "who": "paralegal@firm.example",
-    "subject": "Invented subject",
-    "request_text": "Invented request words.",
-    "event_at": "2026-11-30T11:50:00+00:00",
-    "minutes": 110,
-    "reply_opening": null,
-    "matter": null,
-    "tools": [],
-    "replies": 0,
-    "refused": 0,
-    "failed": 0,
-    "job": {
-      "lane": "records",
-      "state": "delivered",
-      "reason": null,
-      "kind": null
-    },
-    "who_name": null
-  },
-  {
     "card_key": "e1fd184b6124373d03d0382b1b0fb2a9e390c56f7b1d3049e6517b7b7f0fa8d8:job_done:delivered-1",
     "kind": "job_done",
     "received_at": "2026-11-30T10:00:00+00:00",

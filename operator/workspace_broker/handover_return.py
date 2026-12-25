@@ -191,13 +191,12 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
         return ""  # unread: the row is answered, never filed to (the design's section 2)
 
 
-#: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (records keys its jobs on
-#: ``job_id``; a litigation list, a negotiation watch and a note name no matter).
+#: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (a litigation
+#: list, a negotiation watch and a note name no matter).
 MATTER_LOOKUP: dict[str, str] = {
     "drafting_jobs": "SELECT matter_id FROM drafting_jobs WHERE id = ?",
     "medchron_jobs": "SELECT matter_id FROM medchron_jobs WHERE id = ?",
     "demand_jobs": "SELECT matter_id FROM demand_jobs WHERE id = ?",
-    "records_jobs": "SELECT matter_id FROM records_jobs WHERE job_id = ?",
 }
 
 
@@ -432,7 +431,6 @@ JOB_LOOKUP: dict[str, str] = {
     "drafting_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_jobs WHERE id = ?",
     "medchron_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_jobs WHERE id = ?",
     "demand_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_jobs WHERE id = ?",
-    "records_jobs": "SELECT request_ref, '', delivery_json, 0 FROM records_jobs WHERE job_id = ?",
     "litigation_jobs": "SELECT request_ref, '', delivery_json, 0 FROM litigation_jobs WHERE id = ?",
     # SMD's always: a negotiation watch enters offers and emails the firm per offer, and a note sends SMD's own
     # words; neither keeps a record that tells nothing was sent, so neither is ever handed over (fails closed).

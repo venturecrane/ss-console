@@ -71,22 +71,6 @@ def _negotiation_env(seat: Seat) -> dict[str, str]:
     return {"JOBS_NEGOTIATION_STATE_DIR": str(seat.root / "state" / "negotiation")}
 
 
-def _records_env(seat: Seat) -> dict[str, str]:
-    inputs = seat.root / "inputs" / "records"
-    inputs.mkdir(parents=True, exist_ok=True)
-    (inputs / "records-firm.yaml").write_text(
-        "per_job_cap_usd: 5.0\nmonthly_budget_usd: 100.0\nusd_per_page: 0.01\n", encoding="utf-8"
-    )
-    return {
-        "JOBS_RECORDS_INPUTS_DIR": str(inputs),
-        "JOBS_RECORDS_STATE_DIR": str(seat.root / "state" / "records"),
-        "SMOKEBALL_PAGE_INDEX_DIR": str(seat.root / "page-index"),
-        "SMD_CUSTOMER_YAML": str(seat.root / "customer.yaml"),
-        "SMD_MATTER_FILE_REVIEW_DIR": str(seat.root / "matter-file-review"),
-        "SMD_MATTER_FILE_DECISIONS_DIR": str(seat.root / "matter-file-decisions"),
-    }
-
-
 def remove(path: str | Path) -> None:
     p = Path(path)
     if p.is_dir():
@@ -185,19 +169,6 @@ def _submit_negotiation(b: Any, seat: Seat) -> str:
     )
 
 
-def _submit_records(b: Any, seat: Seat) -> str:
-    return b.records._db.submit(
-        {
-            "trigger": "request",
-            "requester": "pat.lane@example-firm.test",
-            "message_ref": "AAMkAGraphMessageId0001",
-            "request_text": "the clinic visit",
-            "matter_id": "11111111-2222-3333-4444-555555555555",
-            "ack": "turn",
-        }
-    )
-
-
 def _medchron_mod() -> Any:
     from jobs.medchron import lane
 
@@ -228,12 +199,6 @@ def _negotiation_mod() -> Any:
     return negotiation_lane
 
 
-def _records_mod() -> Any:
-    from jobs import records_lane
-
-    return records_lane
-
-
 KITS: dict[str, LaneKit] = {
     "medchron": LaneKit("medchron", _medchron_env, _submit_medchron, ("MEDCHRON_FIRM_CONFIG",), None,
                         _medchron_mod, verbs="medchron"),
@@ -247,6 +212,4 @@ KITS: dict[str, LaneKit] = {
                           "demand-child.pid", _litigation_mod, "SMD_LITIGATION_QUEUE_DIR", "litigation"),
     "negotiation": LaneKit("negotiation", _negotiation_env, _submit_negotiation, (), "demand-child.pid",
                            _negotiation_mod, "SMD_NEGOTIATION_QUEUE_DIR", "negotiation"),
-    "records": LaneKit("records", _records_env, _submit_records, ("JOBS_RECORDS_INPUTS_DIR",), "demand-child.pid",
-                       _records_mod, "SMD_RECORDS_QUEUE_DIR", "records"),
 }  # fmt: skip

@@ -26,7 +26,7 @@ and not others: the demand pull took a file edited since the listing
 * ``target`` and ``resolve``: a listing row as a pull target, and a file id's
   bytes through its duplicate chain.
 
-The connector's own downloader (the records lane) is not here: it serves
+The connector's own downloader (``matter_files``) is not here: it serves
 pages to the agent's tools, not files to a job's disk.
 """
 

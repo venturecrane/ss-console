@@ -5,8 +5,7 @@ matter), finds which pages hold what a colleague asked for, and returns page
 ranges with the evidence each rests on. Only on a seat that authors
 ``matter_file_delivery``. It was the in-turn tool ``find_pages_in_file`` until
 ADR 0102 amendment 4 (2026-11-03): a turn cannot stop its own spend, so the
-tool is no longer registered on any seat and the records lane calls
-``page_finder.locate`` under a cost cap instead. The function stays importable.
+tool is no longer registered on any seat. The function stays importable.
 
 The CLI runs the same finder and the same send-side checks on a LOCAL copy, so
 an acceptance run in the ops workspace exercises exactly what the seat would
