@@ -6,7 +6,7 @@
         --out <dir> --state <dir> [--worker-cmd "<command>"]
 
 The runner, the law pack's kind and the agent program (worker_cli.py) run as on the firm's workspace; the
-firm's system is a folder. ``listing`` is --index or every file under --src (records_rehearsal.listing);
+firm's system is a folder. ``listing`` is --index or every file under --src (``listing``);
 ``file_text`` is a file's text (doc_pages.file_text: a PDF's layer, a page with none as the seat's page store
 holds it, --page-store a saved copy of that store read only, then the workspace store; a saved email's head and body; a .txt file as it
 is); ``matter_parties`` is --parties, the matter's party records as
@@ -46,7 +46,6 @@ from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner_adapters import doc_pages, order_pages
-from workrunner_adapters.records_rehearsal import listing
 from workrunner_adapters.worker_cli import CliWorker
 from workrunner_adapters.paid_guard import refuse_on_client_key
 
@@ -55,6 +54,24 @@ KIND = "work_order"
 #: party changed (planner design v2, F8: lines 2 to n may start from line 1's set).
 NEAR_IDENTICAL = 0.95
 MASK = "PARTYNAME"
+
+
+def listing(src: Path, index: Path | None) -> list[dict[str, Any]]:
+    """The matter's listing as the rehearsal serves it, each row with the path of its file under ``src``."""
+    rows: list[dict[str, Any]]
+    if index is None:
+        files = sorted(p for p in src.rglob("*") if p.is_file())
+        rows = [{"id": str(p.relative_to(src)), "name": p.name, "folder": str(p.parent.relative_to(src)).strip(".")}
+                for p in files]  # fmt: skip
+    else:
+        rows = [dict(r) for r in json.loads(index.read_text(encoding="utf-8"))]
+    for r in rows:
+        rel = str(r.get("path") or Path(str(r.get("folder") or "")) / str(r["name"]))
+        path = src / rel
+        r["path"] = str(path)
+        r.setdefault("type", path.suffix.lower().lstrip("."))
+        r.setdefault("size", path.stat().st_size if path.is_file() else 0)
+    return rows
 
 
 class OrderDoorway:

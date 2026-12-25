@@ -131,8 +131,3 @@ def test_every_held_wording_the_broker_requires_names_no_one_else() -> None:
     texts = [t for t in _table_strings(BROKER / "fixed_wording.py", "WORDING") if len(t) > 30]
     assert texts, "the table was not read"
     assert [t for t in texts if names_smd(t)] == []
-
-
-def test_the_records_lanes_held_line_names_no_one_else() -> None:
-    (line,) = _table_strings(JOBS / "records" / "assemble.py", "HELD_LINE")
-    assert not names_smd(line)

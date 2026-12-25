@@ -43,19 +43,17 @@ const LANE_FILES = {
   demand: code(readFileSync(resolve('operator/templates/entrypoint-demand.sh'), 'utf8')),
   drafting: code(readFileSync(resolve('operator/templates/entrypoint-drafting.sh'), 'utf8')),
   litigation: code(readFileSync(resolve('operator/templates/entrypoint-litigation.sh'), 'utf8')),
-  records: code(readSeatScript('operator/templates/entrypoint-records.sh')),
 } as const
-const LANES = ['demand', 'drafting', 'litigation', 'records'] as const
+const LANES = ['demand', 'drafting', 'litigation'] as const
 // The env each lane file exports its inputs dir under (the runner reads it).
 const INPUTS_ENV: Record<(typeof LANES)[number], string> = {
   demand: 'JOBS_DEMAND_INPUTS',
   drafting: 'JOBS_DRAFTING_INPUTS',
   litigation: 'JOBS_LITIGATION_INPUTS',
-  records: 'JOBS_RECORDS_INPUTS_DIR',
 }
 const PROVISION = code(readFileSync(resolve('operator/bin/provision-customer.sh'), 'utf8'))
 const STAGE_FILES = {
-  records: code(readFileSync(resolve('operator/bin/lib/stage-records-inputs.sh'), 'utf8')),
+  litigation: code(readFileSync(resolve('operator/bin/lib/stage-litigation-inputs.sh'), 'utf8')),
 } as const
 
 describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', () => {
@@ -85,7 +83,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
 
   it('is sourced before the lane files and shipped in the image', () => {
     expect(ENTRYPOINT).toMatch(
-      /for _lane in fetch-inputs demand drafting litigation records [a-z -]*; do (case .*; esac; )?\. "\/app\/entrypoint-\$\{_lane\}\.sh"; done/
+      /for _lane in fetch-inputs demand drafting litigation [a-z -]*; do (case .*; esac; )?\. "\/app\/entrypoint-\$\{_lane\}\.sh"; done/
     )
     // ADR 0100: a lane's boot tree and fetch run only on a seat that authors the lane.
     expect(ENTRYPOINT).toMatch(
@@ -114,20 +112,20 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     })
   }
 
-  it('the provisioner stages the records inputs right after the litigation inputs', () => {
-    // FALSIFIER: drop records from the stage loop (now: from the declaration's
+  it('the provisioner stages the litigation inputs right after the drafting inputs', () => {
+    // FALSIFIER: drop litigation from the stage loop (now: from the declaration's
     // directory lanes, which the loop walks in declared order), or let the block
     // upload unreviewed or unvalidated inputs, and this fails.
     expect(PROVISION).toMatch(
       /for _stage in \$\{SMD_FIRM_INPUT_DIR_LANES\} [a-z -]*; do source "\$\{BIN_DIR\}\/lib\/stage-\$\{_stage\}-inputs\.sh"; done/
     )
     const dirLanes = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
-    expect(dirLanes.slice(-2)).toEqual(['litigation', 'records'])
+    expect(dirLanes.slice(-2)).toEqual(['drafting', 'litigation'])
     for (const [lane, f] of Object.entries(STAGE_FILES)) {
       expect(f).toMatch(new RegExp(`/operator/customers/\\$\\{SLUG\\}/${lane}"`))
       expect(f).toMatch(
         new RegExp(
-          `git -C "\\$\\{_eng\\}" show "origin/main:operator/customers/\\$\\{SLUG\\}/${lane}/`
+          `_rel="operator/customers/\\$\\{SLUG\\}/${lane}/${lane}-firm\\.yaml"[\\s\\S]*show "origin/main:\\$\\{_rel\\}"`
         )
       )
       // Validation and the --delete sync are the one publisher's (2026-11-05,
@@ -147,7 +145,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
   })
 
   it('boot smoke asserts each authored lane has its inputs on the seat, gated on the engagements checkout', () => {
-    expect(CHECKS).toMatch(/for _lane in demand drafting litigation records; do/)
+    expect(CHECKS).toMatch(/for _lane in demand drafting litigation; do/)
     // The expectation source is the transport's lane_authored. Over ssh it is
     // the working tree OR engagements origin/main (a stale shared checkout must
     // not turn a lane "absent"); behavior is pinned in

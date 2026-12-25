@@ -63,7 +63,7 @@ TRANSPORT = ("seat_unreachable", "seat_error", "timeout_expired", "connection_er
 #: A pulled file that did not come down this time (seat_errors ``why_not_read``): a partial pull, never kept.
 PULL_TRANSIENT = ("not_downloaded", "changed_while_read", "no_space")
 #: The seat writer's own dry runs, passed through by the dry seat as reads (dry_sitting ``DrySeat``).
-DRY_RUNS = frozenset({"negotiation_enter", "records_send"})
+DRY_RUNS = frozenset({"negotiation_enter"})
 
 
 #: How old a snapshot may be before it is rebuilt when ``--snapshot-max-age-h`` is not given: a seat's library,

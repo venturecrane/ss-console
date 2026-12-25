@@ -52,10 +52,6 @@ IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "R
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
-#: A state that is neither in flight nor ended: the records lane's reply waiting
-#: on SMD's review (``RECORDS_JOB_REVIEW``). Not graded as stuck; the lane's own
-#: four-hour review alert reports a review left waiting.
-WAITING = frozenset({"REVIEW"})
 #: Every lane's audit rows, from the one declaration (job-lanes.yaml audit_prefix).
 _JOB_TYPE = re.compile(rf"^({'|'.join(sorted(LANE_PREFIXES))})_JOB_([A-Z_]+)$")
 _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
@@ -355,12 +351,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
                 key = (LANE_PREFIXES[match.group(1)], md["job_id"])
                 moved[key] = max(ts, moved.get(key, ts))
             continue
-        if (
-            state not in IN_FLIGHT
-            and state not in ENDED_BAD
-            and state not in WAITING
-            and state not in ("DELIVERED", "RESUME_REQUESTED")
-        ):
+        if state not in IN_FLIGHT and state not in ENDED_BAD and state not in ("DELIVERED", "RESUME_REQUESTED"):
             continue
         md = meta(row)
         job_id = md.get("job_id")
@@ -412,7 +403,7 @@ def _job_name(job: Job, cfg: Config) -> str:
     started = job.started_at
     if started is not None:
         when = f"started {hhmm(started)}"
-    elif job.last[1] in IN_FLIGHT or job.last[1] in WAITING:
+    elif job.last[1] in IN_FLIGHT:
         when = f"first seen {hhmm(job.submitted_at)}"
     else:
         when = f"ended {hhmm(job.last[0])}"
@@ -526,8 +517,6 @@ def job_items(
                     job=job.job_id,
                 )
             )
-            continue
-        if state in WAITING:
             continue
         if state in IN_FLIGHT:
             phase = IN_FLIGHT[state]

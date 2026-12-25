@@ -231,7 +231,6 @@ LEDGERS = {
     "drafting_jobs": ("drafting_ledger", "CREATE_SQL", "id"),
     "medchron_jobs": ("medchron_ledger", "CREATE_SQL", "id"),
     "demand_jobs": ("demand_ledger", "CREATE_SQL", "id"),
-    "records_jobs": ("records_ledger", "CREATE_SQL", "job_id"),
     "litigation_jobs": ("litigation_ledger", "CREATE_SQL", "id"),
     "negotiation_jobs": ("negotiation_ledger", "CREATE_JOBS_SQL", "id"),
     "note_jobs": ("note_ledger", "CREATE_SQL", "id"),
@@ -267,13 +266,12 @@ def _lane_job(path: str, table: str, job: str, ref: str, delivery: str | None = 
 
 @pytest.mark.parametrize(
     ("table", "matter"),
-    [("drafting_jobs", "M-ID-2"), ("medchron_jobs", "M-ID-2"), ("demand_jobs", "M-ID-2"), ("records_jobs", "M-ID-2"),
+    [("drafting_jobs", "M-ID-2"), ("medchron_jobs", "M-ID-2"), ("demand_jobs", "M-ID-2"),
      ("litigation_jobs", "")],
 )  # fmt: skip
 def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, switched, table, matter) -> None:
-    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it, by
-    that ledger's own key (records keys on ``job_id``), and the row's matter from the same job. FALSIFIER: look a
-    records job up by ``id`` and it is never found (the table has no such column)."""
+    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it,
+    and the row's matter from the same job. FALSIFIER: drop a lane from ``JOB_LOOKUP`` and its job is never found."""
     path, append, _ = db
     switched("job_stopped")
     job = "01JBBBBBBBBBBBBBBBBBBBBBBB"

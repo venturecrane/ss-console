@@ -118,7 +118,7 @@ def _asking_kinds() -> set[str]:
     """The runner kinds whose saved inputs hold the request's words a rebuilt envelope needs."""
     from workrunner_adapters import seat_job
 
-    return {*seat_job.KIND_OF.values(), seat_job.DEMAND, seat_job.RECORDS}
+    return {*seat_job.KIND_OF.values(), seat_job.DEMAND}
 
 
 def asked_of(inputs: dict[str, Any]) -> Asked:
@@ -274,7 +274,7 @@ def _relay_lane(kind: str) -> str | None:
 
     if kind in seat_job.KIND_OF.values():
         return "drafting"
-    return {seat_job.DEMAND: "demand", seat_job.RECORDS: "records"}.get(kind)
+    return {seat_job.DEMAND: "demand"}.get(kind)
 
 
 #: A runner state laid out by a rehearsal's folder route, relayed through the seat's: refused (``relay``).

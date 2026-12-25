@@ -118,8 +118,6 @@ KIND_OF = {
 CHRONOLOGY = "medical_chronology"
 #: Not a drafting class either: the demand lane's own job (demand_sitting.py), its kind the pack's of the same name.
 DEMAND = "demand_letter"
-#: Nor the records lane's (records_sitting.py): a colleague's request for documents from one matter's file.
-RECORDS = "matter_documents"
 #: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
 NEGOTIATION = "negotiation_offers"
 #: Nor the litigation lane's (litigation_sitting.py), which runs the jobs runner's own litigation job unchanged
@@ -155,10 +153,8 @@ def unbuilt(enabled: list[str]) -> list[str]:
             if litigation_sitting.LANE.driver is not None:
                 continue
         bare = name.removeprefix("revise_")
-        # A demand, a records request and a negotiation slot have no revision kind: only the bare name is built.
-        kind = (
-            CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, RECORDS, NEGOTIATION) else KIND_OF.get(bare)
-        )
+        # A demand and a negotiation slot have no revision kind: only the bare name is built.
+        kind = CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, NEGOTIATION) else KIND_OF.get(bare)
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out

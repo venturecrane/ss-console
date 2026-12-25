@@ -3,8 +3,7 @@
 THE RULE. The doorway reads only what the saved home already laid out, in the shape that kind's own
 rehearsal or sitting laid it out, and nothing else: a document kind's matter files (rehearse_job
 ``FolderDoorway``), a chronology's laid-out records and case files (case_folder ``CaseDoorway``), a demand's
-lay-out (demand_rehearsal ``DemandDoorway``), a records request's listing and the files it opened
-(records_rehearsal ``RecordsDoorway``). A seat home keeps them under ``inputs/``, a rehearsal beside its state;
+lay-out (demand_rehearsal ``DemandDoorway``). A seat home keeps them under ``inputs/``, a rehearsal beside its state;
 the firm's base, examples and rules are the seat's as it holds them now (``todays_library``), never the
 home's saved copy, for every kind with a library slot of its own. A home that lacks what its
 kind's first step needs ends ``missing_input:<what>``, one code per home: never guessed, never fetched.
@@ -16,7 +15,6 @@ counted by the old job's state.
 
 from __future__ import annotations
 
-import json
 import shutil
 import sqlite3
 from collections.abc import Callable
@@ -90,26 +88,9 @@ def _demand(root: Path, inputs: dict[str, Any], scratch: Path, state: Path, tool
     return DemandDoorway(matter=str(inputs["matter"]), folders=folders, filed=scratch / "filed", state_dir=state)
 
 
-def _records(root: Path, inputs: dict[str, Any], scratch: Path, state: Path, tools: Any) -> Any:
-    """The listing as it was served; each row's file the copy the old run opened, where it opened one."""
-    from workrunner_adapters.records_rehearsal import RecordsDoorway
-
-    opened: dict[str, Path] = {}
-    for path in sorted((root / "opened").rglob("*")) if (root / "opened").is_dir() else []:
-        if path.is_file():  # opened/<set>/<folder>/<name>, as the doorway laid each opened set
-            opened.setdefault(str(Path(*path.relative_to(root / "opened").parts[1:])), path)
-    rows = []
-    for row in json.loads((root / "listing.json").read_text(encoding="utf-8")):
-        rel = str(Path(str(row.get("folder") or "")) / str(row["name"]))
-        rows.append({**row, "path": str(opened.get(rel, scratch / "not-opened" / rel))})
-    scratch.mkdir(parents=True, exist_ok=True)
-    return RecordsDoorway(matter=str(inputs["matter"]), rows=rows, out=scratch)
-
-
 ENTRIES: dict[str, Entry] = {
     seat_job.CHRONOLOGY: Entry("records/manifest.json", "missing_input:records", _chronology),
     seat_job.DEMAND: Entry("layout", "missing_input:demand_layout", _demand),
-    seat_job.RECORDS: Entry("listing.json", "missing_input:listing", _records),
 }
 DOCUMENTS = Entry("matter", "missing_input:matter_files", _documents)
 

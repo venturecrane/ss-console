@@ -166,10 +166,10 @@ checkout holds.
    - a `runner_only` job through the runner itself, on its own saved answers, filing into scratch. Every
      kind follows one rule (`readiness_entries.py`): the doorway reads only what the saved home laid out,
      where a seat home (`inputs/`) or a rehearsal (beside its state) keeps it. That is a document kind's
-     matter files, a chronology's laid-out records (`records/manifest.json`) and library, a demand's
-     lay-out (`layout/`), or a records request's served listing (`listing.json`) and the files it opened.
+     matter files, a chronology's laid-out records (`records/manifest.json`) and library, or a demand's
+     lay-out (`layout/`).
      A delivered home keeps none of these (`seat_home.keep_as_delivered` removes `inputs/`): a cleaned
-     document, demand or records home is laid out again through its seat job (`relaid`, below). A home that
+     document or demand home is laid out again through its seat job (`relaid`, below). A home that
      kept no base is given the firm's library as it is today, read by the seat's own `library` read, as a
      real sitting lays it out (`library=today` in its row; `saved` when the home kept one). A home without
      what its kind's first step reads, and no seat job to lay it out again, ends `missing_input:<what>`; the
@@ -234,9 +234,9 @@ index, and the seat's lane files), laid into an in-memory ledger and read by the
 job it revises. Its refusal is the rebuild's (`revise_refused:<code>`), and a request the index holds no thread for
 is the route's own "could not tell". Each prior job is taken as it stood at the revision's submit (its last state audit row before it; a delivery the one that row recorded), so a job delivered only later is not delivered there. The lane files and the threads have no history: they are read as they stand now, and the row says so (`as_of`: `lanes_as_of: now`, `threads_as_of: now`). The
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
-document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
+document or demand run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
-ledger row when its envelope was wiped. A records or demand ledger row is rebuilt the same way, by its lane's own builder, its words read from the seat's request index by the row's request reference or message id. A chronology whose records were cleaned is laid out again by its own lay-out code (`relaid: through_seat_pull`): the matter's id from its own ledger row, the matter pulled into the replay's scratch on the workspace, the records laid out there; nothing new leaves the workspace, and an update stays `missing_input:records`. A chronology, litigation or negotiation ledger row is not rebuilt: its
+ledger row when its envelope was wiped. A demand ledger row is rebuilt the same way, by its lane's own builder, its words read from the seat's request index by the row's request reference or message id. A chronology whose records were cleaned is laid out again by its own lay-out code (`relaid: through_seat_pull`): the matter's id from its own ledger row, the matter pulled into the replay's scratch on the workspace, the records laid out there; nothing new leaves the workspace, and an update stays `missing_input:records`. A chronology, litigation or negotiation ledger row is not rebuilt: its
 ledger keeps neither the request's words nor what its first step reads (a chronology's clients), so it ends
 `envelope_not_rebuilt:<lane>`, counted, never guessed. The seat-side dry reads take effect once the seat runs
 a release that has them.

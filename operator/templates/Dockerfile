@@ -513,8 +513,8 @@ RUN chmod -R a+rX /opt/hermes \
 #
 # The records contract (operator/connectors/_contract, ADR 0102) goes in beside
 # it, the same way: a path install, --no-deps (it has none, by rule: its own
-# tests prove it imports with no site-packages). The overlay's records reply and
-# the records lane in the jobs bundle both import it, so neither keeps a copy.
+# tests prove it imports with no site-packages). The overlay's files reply and
+# the jobs bundle both import it, so neither keeps a copy.
 # Only this venv needs it: the overlay pack Hermes loads (below) is source the
 # gateway imports with THIS interpreter, so `import records_contract` resolves here.
 COPY operator/hermes-smd-overlay/ /app/overlay-src/
@@ -822,7 +822,7 @@ COPY operator/contracts/ /app/contracts/
 # Bootstrap entrypoint
 COPY operator/templates/bootstrap.sh /app/bootstrap.sh
 COPY operator/templates/entrypoint.sh /app/entrypoint.sh
-# The retrying vault fetch the demand, drafting, litigation and records lanes' firm
+# The retrying vault fetch the demand, drafting and litigation lanes' firm
 # inputs share (2026-10-14: a single silent failed fetch at boot left a lane
 # without inputs for a whole release). Sourced before the lane files.
 COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh
@@ -840,10 +840,6 @@ COPY operator/templates/entrypoint-drafting.sh /app/entrypoint-drafting.sh
 # The litigation status lane's twin (queue, job dirs, state dir, firm inputs
 # from vaults/<slug>/litigation/ and the broker's copy of its budget).
 COPY operator/templates/entrypoint-litigation.sh /app/entrypoint-litigation.sh
-# The matter-records lane's twin (ADR 0102 amendment 4): queue, job dirs, the
-# page index moved to the lane's own directory, firm inputs from
-# vaults/<slug>/records/ and the broker's copy of its budget.
-COPY operator/templates/entrypoint-records.sh /app/entrypoint-records.sh
 # The negotiation watch's twin (queue, job dirs, state dir; no firm inputs).
 COPY operator/templates/entrypoint-negotiation.sh /app/entrypoint-negotiation.sh
 # A marketing seat's advertising-gate registers (ADR 0098) from

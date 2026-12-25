@@ -61,7 +61,7 @@ MANY_FILED = (
     "which, the whole reply is exactly: " + LOOK_INTO
 )
 
-#: A delivery that recorded no file names (a records job sends the documents
+#: A delivery that recorded no file names (a records job, until 2026-12-25, sent the documents
 #: in its own message, which the lines above show).
 NO_FILE_NAMES = "the documents went out in the message listed above"
 

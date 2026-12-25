@@ -40,8 +40,7 @@
       "run/lane-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -199,7 +198,6 @@
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],
@@ -451,7 +449,6 @@
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],
@@ -537,7 +534,6 @@
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],

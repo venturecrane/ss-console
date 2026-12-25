@@ -96,13 +96,13 @@ def _rooted(answers: list[tuple[int, bytes, bytes]]) -> tuple[Any, list[list[str
     return root, ran
 
 
-@pytest.mark.parametrize("op", ["negotiation_end", "chron_release", "records_take"])
+@pytest.mark.parametrize("op", ["negotiation_end", "chron_release", "demand_take"])
 def test_a_take_write_that_never_reached_the_seat_is_sent_again_through_the_restart(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, op: str
 ) -> None:
     """The slot's own end write failed the same minute on 12-14 (``could_not_end``). The take's writes are
     "already so" when repeated, so one with no answer at all (the ssh connection failing) is sent again;
-    chron and records are lanes the fix was not built from."""
+    chron and demand are lanes the fix was not built from."""
     seat, _clock = _seat(monkeypatch, tmp_path)
     root, ran = _rooted([(1, b"", b"Error: machine is starting\n")] * 3)
     monkeypatch.setattr(seat, "_root", root)
@@ -182,7 +182,7 @@ def _scripted(clock: Clock, steps: list[tuple[float, BaseException | None]]) -> 
 
 
 @pytest.mark.parametrize(("op", "method"), [("negotiation_plan", "op_negotiation_plan"),
-                                            ("records_plan", "op_records_plan"),
+                                            ("demand_inputs", "op_demand_inputs"),
                                             ("pull_matter", "op_pull_matter")])  # fmt: skip
 def test_a_read_in_flight_when_the_seat_restarts_times_out_and_is_read_again_once_the_seat_is_back(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, op: str, method: str
@@ -190,7 +190,7 @@ def test_a_read_in_flight_when_the_seat_restarts_times_out_and_is_read_again_onc
     """2026-12-14, live: a plan read in flight when the seat restarted for a release timed out, the next try met
     the seat restarting, and a timeout then (the seat coming up) ended the call: the slot was lost. A timeout
     that follows a try that reached nothing joins the restart wait; the read answers once the seat is back.
-    The records plan and a drafting job's matter pull are the variations."""
+    A demand's inputs and a drafting job's matter pull are the variations."""
     seat, _clock = _seat(monkeypatch, tmp_path)
     script = _scripted(_clock, [(900, TIMEOUT), (5, UNREACHED), (40, TIMEOUT), (5, UNREACHED)])
     monkeypatch.setattr(seat, method, script)

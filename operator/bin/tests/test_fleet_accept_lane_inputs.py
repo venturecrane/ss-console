@@ -24,32 +24,32 @@ from bin.lib.fleet.r2 import image_key
 from bin.lib.fleet.runner import CommandRunner
 from bin.tests.fleet_fakes import DIGEST, OLD_DIGEST, FakeFly, FakeR2, release
 
-DECL = {"since": "1" * 40, "lanes": ["records"], "by": "scott", "date": "2026-11-04", "why": "names only"}
+DECL = {"since": "1" * 40, "lanes": ["litigation"], "by": "scott", "date": "2026-11-04", "why": "names only"}
 
 
 def test_accepted_lanes_and_covers() -> None:
     assert accepted_lanes(None) == set()
     assert accepted_lanes({"lanes": "*"}) == {"*"}
-    assert accepted_lanes({"lanes": ["records", "demand"]}) == {"records", "demand"}
+    assert accepted_lanes({"lanes": ["litigation", "demand"]}) == {"litigation", "demand"}
     assert accepted_lanes({"lanes": 3}) == set()
-    assert covers([DECL], "records") is DECL and covers([DECL], "demand") is None
-    assert covers([{**DECL, "lanes": "*"}], "demand") is not None and covers([], "records") is None
+    assert covers([DECL], "litigation") is DECL and covers([DECL], "demand") is None
+    assert covers([{**DECL, "lanes": "*"}], "demand") is not None and covers([], "litigation") is None
 
 
 def test_check_lanes_takes_a_declared_lane_as_a_note_and_the_rest_as_before() -> None:
-    problems, notes = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, [DECL])
+    problems, notes = check_lanes("s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [DECL])
     assert problems == [] and "declared unchanged since 11111111 by scott" in notes[0]
     problems, notes = check_lanes("s", {"demand": "new"}, {"demand": "old"}, ["demand"], False, [DECL])
     assert notes == [] and "schema changed" in problems[0]
     # FALSIFIER: no declaration, or a current image with no digests at all, refuses exactly as before.
-    problems, _ = check_lanes("s", {"records": "new"}, {"records": "old"}, ["records"], False, [])
+    problems, _ = check_lanes("s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [])
     assert "schema changed" in problems[0]
-    problems, _ = check_lanes("s", {"records": "new"}, None, ["records"], False, [DECL])
+    problems, _ = check_lanes("s", {"litigation": "new"}, None, ["litigation"], False, [DECL])
     assert problems == []  # the declaration covers "recorded no digests" too: the inputs still fit
 
 
 REFUSED = (
-    "preflight refused: lane records: the lane's firm-input schema changed; re-stage with "
+    "preflight refused: lane litigation: the lane's firm-input schema changed; re-stage with "
     "operator/bin/reprovision.sh ashton-price; lane drafting: the seat's current image recorded no "
     "lane-input digests; re-stage with operator/bin/reprovision.sh ashton-price"
 )
@@ -58,8 +58,8 @@ REFUSED = (
 def test_refused_lanes_reads_a_pure_lane_refusal_and_nothing_else() -> None:
     """FALSIFIER: a detail mixing an env problem with a lane refusal, or a rollback, returning lanes
     would let the tick retry a seat whose failure a declaration cannot answer."""
-    assert refused_lanes(REFUSED) == {"records", "drafting"}
-    assert refused_lanes(REFUSED + " | verify ledger vfy_01ABC") == {"records", "drafting"}
+    assert refused_lanes(REFUSED) == {"litigation", "drafting"}
+    assert refused_lanes(REFUSED + " | verify ledger vfy_01ABC") == {"litigation", "drafting"}
     assert (
         refused_lanes(
             "preflight refused: required env missing on the seat: X; " + REFUSED[len("preflight refused: ") :]
@@ -119,18 +119,18 @@ def test_the_checker_passes_a_declared_change_and_refuses_an_undeclared_one(
 ) -> None:
     repo, a, s, t = _repo(tmp_path, monkeypatch)
     r2 = FakeR2()
-    r2.put_json("vaults/ap-staging/records/records-firm.yaml", {})
+    r2.put_json("vaults/ap-staging/litigation/litigation-firm.yaml", {})
     r2.put_json("vaults/ap-staging/demand/demand-firm.yaml", {})
     r2.put_json(image_key(DIGEST, "required-env.json"), {"required": []})
-    r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"records": "new", "demand": "d-new"})
-    r2.put_json(image_key(OLD_DIGEST, "lane-inputs.json"), {"records": "old", "demand": "d-new"})
+    r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"litigation": "new", "demand": "d-new"})
+    r2.put_json(image_key(OLD_DIGEST, "lane-inputs.json"), {"litigation": "old", "demand": "d-new"})
     fly = FakeFly()
     fly.secrets["hermes-ap-staging"] = (set(), set())
     checker = PreflightChecker(fly, r2, LaneInputDeclarations(CommandRunner(), repo))  # type: ignore[arg-type]
     ok = checker.run("ap-staging", release(ss_console_sha=t), "", OLD_DIGEST, False, current_sha=a)
     assert ok.ok and any("declared unchanged since" in n for n in ok.notes)
     past = checker.run("ap-staging", release(ss_console_sha=t), "", OLD_DIGEST, False, current_sha=s)
-    assert not past.ok and "lane records" in past.problems[0]
+    assert not past.ok and "lane litigation" in past.problems[0]
     unknown = checker.run("ap-staging", release(ss_console_sha=t), "", OLD_DIGEST, False, current_sha=None)
     assert not unknown.ok
     bare = PreflightChecker(fly, r2)  # type: ignore[arg-type]
@@ -149,7 +149,7 @@ def test_the_repo_declaration_for_3739_covers_the_drafting_lane_only() -> None:
     entries = LaneInputDeclarations(CommandRunner(), repo).load()
     d = [e for e in entries if str(e["since"]).startswith("31d111a9")]
     assert len(d) == 1 and d[0]["lanes"] == ["drafting"] and d[0]["why"] and d[0]["by"]
-    assert covers(d, "drafting") is d[0] and covers(d, "records") is None
+    assert covers(d, "drafting") is d[0] and covers(d, "litigation") is None
     problems, notes = check_lanes("s", {"drafting": "new"}, {"drafting": "old"}, ["drafting"], False, d)
     assert problems == [] and "declared unchanged since 31d111a9" in notes[0]
 
@@ -163,13 +163,13 @@ def test_a_declaration_merged_after_the_refusal_makes_the_halted_row_retriable(
     repo, a, s, t = _repo(tmp_path, monkeypatch)
     checker = PreflightChecker(FakeFly(), FakeR2(), LaneInputDeclarations(CommandRunner(), repo))  # type: ignore[arg-type]
     rel = {**release(), "ss_console_sha": t}
-    refused = "preflight refused: lane records: the lane's firm-input schema changed; re-stage with operator/bin/reprovision.sh s"
+    refused = "preflight refused: lane litigation: the lane's firm-input schema changed; re-stage with operator/bin/reprovision.sh s"
     assert checker.refusal_now_declared("s", rel, refused, a) is True
     # a lane the declaration does not name stays a person's halt (the fixture's entry says '*'; narrow it)
     (repo / ACCEPTED_LANE_INPUTS_PATH).write_text(
-        f"- since: {s}\n  lanes: [records]\n  by: scott\n  date: '2026-11-05'\n  why: x\n"
+        f"- since: {s}\n  lanes: [litigation]\n  by: scott\n  date: '2026-11-05'\n  why: x\n"
     )
-    assert checker.refusal_now_declared("s", rel, refused.replace("lane records", "lane demand"), a) is False
+    assert checker.refusal_now_declared("s", rel, refused.replace("lane litigation", "lane demand"), a) is False
     assert checker.refusal_now_declared("s", rel, refused, a) is True
     # a seat already at or past the declaration, or a release from before it, gets no retry from it
     assert checker.refusal_now_declared("s", rel, refused, t) is False

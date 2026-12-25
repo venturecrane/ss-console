@@ -1033,7 +1033,6 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     demand: 'JOBS_DEMAND_INPUTS',
     drafting: 'JOBS_DRAFTING_INPUTS',
     litigation: 'JOBS_LITIGATION_INPUTS',
-    records: 'JOBS_RECORDS_INPUTS_DIR',
   }
 
   for (const [lane, env] of Object.entries(INPUTS_ENV)) {
@@ -1063,13 +1062,13 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     mkdirSync(shims)
     const shim = (name: string, body: string) =>
       writeFileSync(join(shims, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-    // head-object answers the ETag; cp lands records-firm.yaml with the budget word.
+    // head-object answers the ETag; cp lands litigation-firm.yaml with the budget word.
     shim(
       'aws',
       [
         'case "$1 $2" in',
         '  "s3api head-object") echo "\\"$(cat "$FAKE_DIR/etag")\\""; exit 0 ;;',
-        '  "s3 cp") for a in "$@"; do d="$a"; done; mkdir -p "$d"; printf \'budget: %s\\n\' "$(cat "$FAKE_DIR/budget")" > "$d/records-firm.yaml"; exit 0 ;;',
+        '  "s3 cp") for a in "$@"; do d="$a"; done; mkdir -p "$d"; printf \'budget: %s\\n\' "$(cat "$FAKE_DIR/budget")" > "$d/litigation-firm.yaml"; exit 0 ;;',
         '  "s3 ls") exit 0 ;;',
         'esac',
         'exit 2',
@@ -1081,10 +1080,10 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
       'install',
       'args=""; while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) args="$args $1"; shift ;; esac; done; exec /usr/bin/install $args'
     )
-    // The stub validator: `-m jobs.records.firm <dir>`, exit 1 on a "bad" budget.
+    // The stub validator: `-m jobs.litigation.firm <dir>`, exit 1 on a "bad" budget.
     shim(
       'validator',
-      'if grep -q bad "$3/records-firm.yaml"; then echo "records-firm.yaml: budget is not a number" >&2; exit 1; fi; echo OK; exit 0'
+      'if grep -q bad "$3/litigation-firm.yaml"; then echo "litigation-firm.yaml: budget is not a number" >&2; exit 1; fi; echo OK; exit 0'
     )
     mkdirSync(join(root, 'config'))
     return { root, shims }
@@ -1098,10 +1097,10 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
       'log() { echo "LOG $*"; }',
       'R2_BUCKET_CONFIG=b CUSTOMER_SLUG=pilot R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s _seed_endpoint=http://e',
       `. "${HELPER}"`,
-      `DIR="${w.root}/config/records"`,
-      '_lane_inputs_begin records "${DIR}"',
-      'if _fetch_lane_inputs records "${DIR}" records-firm.yaml; then',
-      '  _adopt_lane_inputs records "${DIR}" "${DIR}.r2.tmp" || true',
+      `DIR="${w.root}/config/litigation"`,
+      '_lane_inputs_begin litigation "${DIR}"',
+      'if _fetch_lane_inputs litigation "${DIR}" litigation-firm.yaml; then',
+      '  _adopt_lane_inputs litigation "${DIR}" "${DIR}.r2.tmp" || true',
       'fi',
     ].join('\n')
     // nosemgrep: javascript.lang.security.audit.dangerous-spawn-shell.dangerous-spawn-shell - a test running the repo's own shell helper on a temp dir it made; no outside input
@@ -1119,43 +1118,49 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     expect(r.status, r.stderr + r.stdout).toBe(0)
     return r.stdout
   }
-  const live = (w: { root: string }) => join(w.root, 'config/records')
+  const live = (w: { root: string }) => join(w.root, 'config/litigation')
   const word = (w: { root: string }) =>
-    readFileSync(join(w.root, 'run/smd-lanes/records.inputs'), 'utf8').trim()
+    readFileSync(join(w.root, 'run/smd-lanes/litigation.inputs'), 'utf8').trim()
   const versions = (w: { root: string }) =>
     readdirSync(join(w.root, 'config'))
-      .filter((n) => n.startsWith('records.v'))
+      .filter((n) => n.startsWith('litigation.v'))
       .sort()
 
   it('lands a versioned copy behind a symlink, and a refused copy never replaces it', () => {
     const w = world()
     let out = boot(w, '1a2b3c4d00ff', '100')
     expect(lstatSync(live(w)).isSymbolicLink()).toBe(true)
-    expect(readFileSync(join(live(w), 'records-firm.yaml'), 'utf8')).toBe('budget: 100\n')
-    expect(versions(w)).toEqual(['records.v1a2b3c4d'])
+    expect(readFileSync(join(live(w), 'litigation-firm.yaml'), 'utf8')).toBe('budget: 100\n')
+    expect(versions(w)).toEqual(['litigation.v1a2b3c4d'])
     expect(word(w)).toBe('fetched')
     expect(out).toContain('(version 1a2b3c4d)')
 
     out = boot(w, 'badbadba0000', 'bad')
-    expect(readFileSync(join(live(w), 'records-firm.yaml'), 'utf8')).toBe('budget: 100\n')
-    expect(versions(w)).toEqual(['records.v1a2b3c4d'])
+    expect(readFileSync(join(live(w), 'litigation-firm.yaml'), 'utf8')).toBe('budget: 100\n')
+    expect(versions(w)).toEqual(['litigation.v1a2b3c4d'])
     expect(word(w)).toBe('rejected')
-    expect(out).toMatch(/ERROR: the records firm inputs .*do not validate.*budget is not a number/)
+    expect(out).toMatch(
+      /ERROR: the litigation firm inputs .*do not validate.*budget is not a number/
+    )
     expect(existsSync(`${live(w)}.r2.tmp`)).toBe(false)
   })
 
   it('converts a pre-versioning copy and prunes to the newest three', () => {
     const w = world()
     mkdirSync(live(w))
-    writeFileSync(join(live(w), 'records-firm.yaml'), 'budget: 1\n')
+    writeFileSync(join(live(w), 'litigation-firm.yaml'), 'budget: 1\n')
     spawnSync('touch', ['-t', '202501010000', live(w)])
     for (const [i, etag] of ['aaaaaaaa', 'bbbbbbbb', 'cccccccc', 'dddddddd'].entries()) {
       boot(w, `${etag}00`, String(i + 2))
-      spawnSync('touch', ['-t', `20260101000${i}`, join(w.root, `config/records.v${etag}`)])
+      spawnSync('touch', ['-t', `20260101000${i}`, join(w.root, `config/litigation.v${etag}`)])
     }
     expect(lstatSync(live(w)).isSymbolicLink()).toBe(true)
-    expect(readFileSync(join(live(w), 'records-firm.yaml'), 'utf8')).toBe('budget: 5\n')
+    expect(readFileSync(join(live(w), 'litigation-firm.yaml'), 'utf8')).toBe('budget: 5\n')
     // The legacy copy (00000000) and the oldest new one are pruned.
-    expect(versions(w)).toEqual(['records.vbbbbbbbb', 'records.vcccccccc', 'records.vdddddddd'])
+    expect(versions(w)).toEqual([
+      'litigation.vbbbbbbbb',
+      'litigation.vcccccccc',
+      'litigation.vdddddddd',
+    ])
   })
 })

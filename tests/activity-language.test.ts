@@ -440,23 +440,14 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
   it('a release shows the firm nothing, never a second start', () => {
     expect(clientSummaryFor(entry('MEDCHRON_JOB_RELEASED'))).toBeNull()
   })
+})
 
-  it('no records row shows the firm a line it did not see before', async () => {
-    const mod = await import('../src/lib/portal/operator/activity-language')
-    // 2026-12-09: the firm's workspace route adds its release, its wait note and its progress, each
-    // kept off the firm's feed as the chronology's and the negotiation watch's are.
-    const workspace = ['RECORDS_JOB_RELEASED', 'RECORDS_JOB_LANE_HELD', 'RECORDS_JOB_PROGRESS']
-    const records = AUDIT_ACTION_TYPES.filter((a) => a.startsWith('RECORDS_JOB_'))
-    expect(records.length).toBe(10)
-    for (const a of records) {
-      expect(clientSummaryFor(entry(a)), a).toBeNull()
-      // Its recorded ground first (activity-language-producers.test.ts), then the fact.
-      expect(mod.SUPPRESSED_ACTION_REASONS[a]).toMatch(
-        workspace.includes(a)
-          ? /^(INTERNAL|INSTRUMENT)\. /
-          : /^(NEEDS COPY|INTERNAL|INSTRUMENT)\. not shown to the firm before; unchanged by this fix$/
-      )
-    }
+describe('the records job (removed 2026-12-25) leaves its old rows as quiet as they were', () => {
+  // Nothing writes them any more, and no line was ever shown to the firm for one.
+  it('declares no records row and shows the firm nothing for one on the ledger', () => {
+    expect(AUDIT_ACTION_TYPES.filter((a) => a.startsWith('RECORDS_JOB_'))).toEqual([])
+    for (const a of ['SUBMITTED', 'RUNNING', 'HELD', 'REVIEW', 'DELIVERED', 'FAILED'])
+      expect(clientSummaryFor(entry(`RECORDS_JOB_${a}`)), a).toBeNull()
   })
 })
 

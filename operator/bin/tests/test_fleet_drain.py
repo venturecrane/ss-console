@@ -407,8 +407,8 @@ def test_the_marker_writer_adds_the_drain_key_only_when_asked(tmp_path: Path) ->
 def test_the_probe_reports_paused_jobs_from_the_lane_heartbeat(tmp_path: Path) -> None:
     entry = {"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}
     (tmp_path / "drafting-heartbeat.json").write_text(json.dumps({"pid": 1, "paused_for_release": [entry]}))
-    (tmp_path / "records-heartbeat.json").write_text(json.dumps({"pid": 1}))  # a seat before the field
+    (tmp_path / "litigation-heartbeat.json").write_text(json.dumps({"pid": 1}))  # a seat before the field
     facts = busy.parse_probe(_remote("remote_busy_probe.py", tmp_path))
     beats = {lane["file"]: lane["paused_for_release"] for lane in facts["lanes"]}
-    assert beats == {"drafting-heartbeat.json": [entry], "records-heartbeat.json": []}
+    assert beats == {"drafting-heartbeat.json": [entry], "litigation-heartbeat.json": []}
     assert drain.paused_jobs(facts) == ([entry], [])

@@ -30,7 +30,7 @@ import { trackedFiles } from '../scripts/sprawl/sources'
 const ROOTS = ['/run/smd-jobs', '/opt/data/jobs', '/opt/jobs']
 const TOKEN = /(?<![\w.-])(\/run\/smd-jobs|\/opt\/data\/jobs|\/opt\/jobs)(?![\w-])/
 const DECLARATION = 'operator/contracts/seat-layout.yaml'
-const JOBS_IDS_PREFIX = /^(jobs_|records_|demand_|drafting_|litigation_|negotiation_)/
+const JOBS_IDS_PREFIX = /^(jobs_|demand_|drafting_|litigation_|negotiation_)/
 
 /** Why each file may still spell a jobs-family path in code, beyond the yaml's `restated:` list. */
 const ALLOWED: Record<string, string> = {
@@ -159,7 +159,7 @@ describe('the jobs path family is spelled only in the seat layout', () => {
     expect(TOKEN.test('x = "/opt/jobs"')).toBe(true)
     expect(TOKEN.test('"${_SMD_BT}/opt/jobs"')).toBe(true)
     expect(TOKEN.test('/run/smd-jobs/demand-queue')).toBe(true)
-    expect(TOKEN.test('/opt/data/jobs/records-state')).toBe(true)
+    expect(TOKEN.test('/opt/data/jobs/page-index')).toBe(true)
     expect(TOKEN.test('/opt/jobsx')).toBe(false)
     expect(TOKEN.test('/run/smd-jobs-old')).toBe(false)
     expect(TOKEN.test('/tmp/opt/jobs')).toBe(false)

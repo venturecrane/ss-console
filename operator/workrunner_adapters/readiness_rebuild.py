@@ -86,20 +86,6 @@ def _demand(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> d
         raise NotRebuilt("envelope_invalid") from None
 
 
-def _records(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
-    from workspace_broker.records_ledger import KIND, EnvelopeError, validate_envelope
-
-    req = {"trigger": str(rec.get("trigger") or ""), "requester": str(rec.get("requester") or ""),
-           "message_ref": str(rec.get("message_ref") or ""), "request_text": ask,
-           "matter_id": rec.get("matter_id") or None, "ack": str(rec.get("ack") or "turn")}  # fmt: skip
-    if extra.get("subject"):  # the email's subject, which names the matter as often as its words do
-        req["subject"] = str(extra["subject"])
-    try:
-        return {"kind": KIND, "job_id": job, **validate_envelope(req)}
-    except EnvelopeError:
-        raise NotRebuilt("envelope_invalid") from None
-
-
 def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
     """A litigation job's envelope from its ledger row, as the broker resolved it at submit (litigation_verbs
     ``_submit``): the trigger, the requester, the request's reference, the resolved scope, where it filed (the
@@ -141,11 +127,10 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
 
 def lanes() -> dict[str, Lane]:
     """The lanes a replay rebuilds, by name; their ops are the sittings' own (sitting_lanes ``LANE_JOBS``)."""
-    from workrunner_adapters import demand_ask, records_sitting
+    from workrunner_adapters import demand_ask
     from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.drafting_ledger import DraftingLedger
     from workspace_broker.litigation_ledger import LitigationLedger
-    from workspace_broker.records_store import RecordsLedger
 
     from workrunner_adapters.seat_kept import DRAFTING_COLS
 
@@ -178,14 +163,6 @@ def lanes() -> dict[str, Lane]:
                 "state",
             ),
             _litigation,
-        ),  # fmt: skip
-        "records": Lane(
-            "records",
-            records_sitting.LANE.envelope_op,
-            RecordsLedger.JOBS,
-            RecordsLedger.ID,
-            ("matter_id", "requester", "request_ref", "message_ref", "trigger", "ack", "state"),
-            _records,
         ),  # fmt: skip
     }
 
@@ -222,8 +199,6 @@ def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
     return block
 
 
-#: A records request's plan read (seat_records ``op_records_plan``).
-PLAN_OP = "records_plan"
 #: A litigation job's inputs read (seat_litigation ``op_litigation_inputs``).
 INPUTS_OP = "litigation_inputs"
 
@@ -261,10 +236,6 @@ class RebuiltEnvelope:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == INPUTS_OP and self.rebuilt == "from_record" and self.lane.name == "litigation" and self.env:
             # The seat reads a litigation job's inputs from its own envelope copy, wiped once a job is delivered.
-            return self.inner(op, {**args, "dry": True, "envelope": self.env})
-        if op == PLAN_OP and self.rebuilt == "from_record" and self.lane.name == "records" and self.env:
-            # The seat plans a request from its own copy of the envelope, which a delivered job no longer has
-            # (``plan_refused:no_envelope``): a dry plan read is handed the envelope rebuilt here instead.
             return self.inner(op, {**args, "dry": True, "envelope": self.env})
         if op == "pull_files" and self.base:
             from workrunner_adapters.readiness_asof import base_as_of_submit
@@ -353,7 +324,7 @@ class RebuiltEnvelope:
 
         WHY (2026-12-14): the index nulls a request's words 7 days after it came (request_index
         ``TEXT_RETENTION_DAYS``), and only the drafting ledger keeps a copy (``request_words``), so every past demand
-        and records row rebuilt with no words (``envelope_no_request_words``). The email itself is still in the
+        row rebuilt with no words (``envelope_no_request_words``). The email itself is still in the
         mailbox the job read it from. The words stay in the replay's memory on the workspace."""
         if ref not in self.indexed:
             got = self.inner("request_text", {"ref": ref})
@@ -362,18 +333,6 @@ class RebuiltEnvelope:
                 got = {**mail, "from": "mailbox"} if mail.get("ok") else got
             self.indexed[ref] = got
         return self.indexed[ref]
-
-    def _subject(self, rec: dict[str, Any]) -> str:
-        """The request email's subject from the seat's request index, by its reference; "" when it keeps none (or
-        one longer than an envelope may carry). It stays in the replay's memory on the workspace."""
-        from workspace_broker.records_ledger import MAX_SUBJECT
-
-        for ref in dict.fromkeys(str(rec.get(k) or "") for k in ("request_ref", "message_ref")):
-            got = self._index(ref) if ref else {}
-            subject = str(got.get("subject") or "") if got.get("ok") else ""
-            if subject and len(subject) <= MAX_SUBJECT:
-                return subject
-        return ""
 
     def _rebuild(self) -> dict[str, Any]:
         rec = record_of(self.inner, self.lane, self.query)
@@ -388,8 +347,6 @@ class RebuiltEnvelope:
         extra: dict[str, Any] = {"wants": self.wants}
         if self.lane.name == "litigation":
             extra["library"] = self._library_number()
-        if self.lane.name == "records":
-            extra["subject"] = self._subject(rec)
         prior = str(rec.get("revise_of") or "")
         if self.lane.name == "drafting" and (self.revise or prior):
             extra["revise"] = self._revise(rec, prior, ask)

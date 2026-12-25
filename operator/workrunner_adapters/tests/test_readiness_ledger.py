@@ -31,7 +31,7 @@ from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.tests.test_readiness_sweep import PLANTED, WorkspaceSeat, _where
 
 BRIEF = "01JBRIEFLEDGERONLYBRIEFLED"
-RECORDS = "01JRECORDSLEDGERONLYRECORD"
+DEMAND = "01JDEMANDLEDGERONLYDEMAND0"
 REVISION = "01JREVISIONREVISIONREVISIO"
 PRIOR = "01JPRIORPRIORPRIORPRIORPRI"
 WORDS = f"please draft the mediation brief for {PLANTED}"
@@ -39,13 +39,13 @@ WORDS = f"please draft the mediation brief for {PLANTED}"
 
 class LedgerSeat(WorkspaceSeat):
     """The fake seat whose ledgers hold a mediation brief its own route ran (failed, no home here, no queue file)
-    and a records request; its drafting record keeps the request's words, as the broker's does."""
+    and a demand; its drafting record keeps the request's words, as the broker's does."""
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "ledger_jobs":
             return {"ok": True, "jobs": [
                 {"tag": "drafting_jobs", "job": BRIEF, "state": "failed", "document_class": "mediation_brief", "revise": False},
-                {"tag": "records_jobs", "job": RECORDS, "state": "delivered", "document_class": "", "revise": False},
+                {"tag": "demand_jobs", "job": DEMAND, "state": "delivered", "document_class": "", "revise": False},
             ]}  # fmt: skip
         if op == "drafting_record" and args.get("job") == BRIEF:
             return {"ok": True, "job_id": BRIEF, "matter_id": "m-7", "matter_number": "M-7",
@@ -58,7 +58,7 @@ def test_a_kind_the_seat_ran_by_its_own_route_is_found_from_its_ledger_and_repla
     seat = LedgerSeat()
     report = readiness_sweep.run(_where(tmp_path), seat, tmp_path / "out", kinds=["mediation_brief", "depo_outline"])
     assert report["found"]["seat_ledger"] == "read"
-    assert report["found"]["seat_ledger_jobs"] == {"mediation_brief": 1, seat_job.RECORDS: 1}
+    assert report["found"]["seat_ledger_jobs"] == {"mediation_brief": 1, seat_job.DEMAND: 1}
     brief = report["kinds"]["mediation_brief"]
     assert brief["requests_found"]["seat_ledger"] == 1 and brief["hand_work_known"] == 1  # a failed row: hand work
     (row,) = [r for r in brief["replays"] if r["job"] == BRIEF]
@@ -78,39 +78,6 @@ def test_a_ledger_row_of_a_lane_no_builder_rebuilds_is_named_never_run(tmp_path:
     assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:medchron"
 
 
-def test_a_records_row_is_rebuilt_from_its_ledger_row_and_the_seats_request_index() -> None:
-    """Every lane whose own builder makes its envelope from its ledger row and the request's words is replayable:
-    a records request's words read from the seat's request index by its message id, its envelope by
-    records_ledger.validate_envelope; the words stay in the replay's memory."""
-    from workrunner_adapters import readiness_finder
-
-    asked: list[dict[str, Any]] = []
-
-    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op in ("records_envelope", "kept_envelope"):
-            return {"ok": False, "error": "not_queued"}
-        if op == "ledger_row":
-            return {"ok": True, "job_id": RECORDS, "matter_id": None, "requester": "a@firm.example",
-                    "request_ref": "AAMkAGI2invented", "message_ref": "AAMkAGI2invented", "trigger": "request",
-                    "ack": "turn", "state": "delivered"}  # fmt: skip
-        if op == "request_text":
-            asked.append(args)
-            return {"ok": True, "text": f"please send the intake forms for {PLANTED}"}
-        return {"ok": False, "error": "no_such_op"}
-
-    lane = readiness_rebuild.lanes()["records"]
-    door = readiness_rebuild.RebuiltEnvelope(seat, RECORDS, {"job": RECORDS}, "", revise=False, lane="records")
-    got = door(lane.op, {"job": RECORDS})
-    assert door.rebuilt == "from_record", door.rebuilt
-    assert got["job"]["kind"] == "records" and got["job"]["request_text"].startswith("please send")
-    assert asked == [{"ref": "AAMkAGI2invented"}]
-    s = Saved(RECORDS, seat_job.RECORDS, "seat_ledger", False, 0.0, lane="records")
-    assert readiness_finder.SOURCES and readiness_sweep.rebuilt_lanes() >= {"records", "demand", "drafting"}
-    from workrunner_adapters import readiness_pick
-
-    assert readiness_pick.replayable(s)
-
-
 def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> None:
     asked: list[Any] = []
 
@@ -126,7 +93,7 @@ def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> Non
     assert {(s.job_id, s.kind, s.hand_work) for s in got} == {("01JL", seat_job.LITIGATION, False),
                                                               ("01JV", "revise_memo", True)}  # fmt: skip
     tables = {spec[0] for spec in asked[0]}
-    assert len(tables) == 6 and all(t.endswith("_jobs") for t in tables)  # each as its broker ledger names it
+    assert len(tables) == 5 and all(t.endswith("_jobs") for t in tables)  # each as its broker ledger names it
     assert {s.lane for s in got} == {"litigation", "drafting"}  # the rebuild lane, else the table's stem
 
 
@@ -212,7 +179,6 @@ def test_a_cleaned_demand_home_gets_its_envelope_rebuilt_from_its_ledger_row() -
 
 def test_a_cleaned_home_is_relaid_only_for_a_lane_that_rebuilds_it() -> None:
     assert readiness_replay._relay_lane(seat_job.DEMAND) == "demand"
-    assert readiness_replay._relay_lane(seat_job.RECORDS) == "records"
     assert readiness_replay._relay_lane("discovery_responses") == "drafting"
     assert readiness_replay._relay_lane(seat_job.CHRONOLOGY) is None  # its ledger keeps no clients: named, not run
 
@@ -404,9 +370,9 @@ def test_a_mixed_state_never_hands_one_job_another_jobs_words(tmp_path: Path) ->
     db = tmp_path / "home" / "state" / "state.db"
     _state_with(db, [
         (seat_job.DEMAND, "01JOTHER:1", {"matter": "M-1", "ask": "the other demand's words", "wants": ["demand"]}),
-        (seat_job.RECORDS, "01JMINE:1", {"matter": "M-2", "ask": "my records request"}),
+        ("mediation_brief", "01JMINE:1", {"matter": "M-2", "ask": "my brief request"}),
     ])  # fmt: skip
-    assert readiness_replay.saved_request([db], "01JMINE").ask == "my records request"
+    assert readiness_replay.saved_request([db], "01JMINE").ask == "my brief request"
     assert readiness_replay.saved_request([db], "01JOTHER").wants == ["demand"]
     assert readiness_replay.saved_request([db], "01JNOBODY") == readiness_replay.Asked()  # none: never another's
 

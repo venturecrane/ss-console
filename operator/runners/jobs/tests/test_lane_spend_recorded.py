@@ -10,7 +10,6 @@ then ends without a verdict, and reads the cents the lane sent its broker.
 
 from __future__ import annotations
 
-import inspect
 import json
 from pathlib import Path
 from typing import Any, Callable
@@ -83,15 +82,6 @@ def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], in
     return lane, lambda: _tuple_cents(client)
 
 
-def _records(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
-    import test_records_lane as t
-
-    seat = inspect.unwrap(t.seat)(tmp_path, monkeypatch)
-    lane, client, _ = t._lane(tmp_path, seat, [])
-    t._submit(lane, client)
-    return lane, lambda: client.records[-1].get("cents")
-
-
 def _medchron(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_upload_daemon as t
 
@@ -105,7 +95,6 @@ LANES = {
     "drafting": _drafting,
     "litigation": _litigation,
     "negotiation": _negotiation,
-    "records": _records,
     "medchron": _medchron,
 }
 

@@ -337,16 +337,10 @@ VERBS: tuple[Verb, ...] = (
     Verb("negotiation_job_status", GATEWAY_ROOT_OR_AGENT, _negotiation_status),
     Verb("negotiation_job_record", _only(ROOT), negotiation_verbs.negotiation_dispatch),
     Verb("negotiation_job_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
-    # Matter records by email (records_verbs.py, ADR 0102 amendment 4): a staff
-    # member's request queued from the turn (gateway) or by SMD on the seat
-    # (root, which alone may queue with no acknowledgement). No agent uid: no
-    # cron or execute_code child queues a records job. Record, resume and close
-    # are the runner daemon's and SMD's, root only.
-    Verb("records_job_submit", GATEWAY_OR_ROOT, job_intake.straight_to_workspace(records_verbs.records_dispatch)),
-    Verb("records_job_status", GATEWAY_ROOT_OR_AGENT, records_verbs.records_dispatch),
-    Verb("records_job_record", _only(ROOT), records_verbs.records_dispatch),
-    Verb("records_job_resume", _only(ROOT), records_verbs.records_dispatch),
-    Verb("records_job_close", _only(ROOT), records_verbs.records_dispatch),
+    # Papers from a matter's file by email (records_verbs.py, ADR 0102): a staff
+    # member's request, from the turn of the email that asked alone. It goes to
+    # the firm's workspace; the seat has no records job.
+    Verb("records_job_submit", _only(GATEWAY), job_intake.straight_to_workspace(records_verbs.records_dispatch)),
     # SMD notes (note_verbs.py, 2026-10-15): SMD has the Operator tell a firm
     # colleague something in her own thread. The dry run, root only.
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
@@ -379,8 +373,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("reply_dispatched", _only(GATEWAY), dispatch_read.verb),
     # A file for a reply, in chunks, into the broker's own spool (ADR 0102,
     # attachment_intake.py). The gateway (a turn's files reply) or root (the
-    # records lane's report, which spools its cuts before writing the review
-    # row). Never the agent uid: a cron or execute_code child cannot stage bytes.
+    # workspace's reply, whose papers are spooled before it is sent,
+    # ``jobs.handover_attach``). Never the agent uid: a cron or execute_code child cannot stage bytes.
     Verb("attachment_put", GATEWAY_OR_ROOT, attachment_intake.put_verb),
     # The verified reply binding (reply_binding.py): a turn no inbound opened
     # answers one earlier email, once, to its verified sender. Gateway-only like

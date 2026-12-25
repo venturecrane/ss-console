@@ -167,13 +167,6 @@ lanes:
       challenged item; the first-draft rule stage changed no response away
       from the key (vfy_01M87142HGPTD39444JMZX4MN2). Opened on the Captain's
       go, 2026-11-23 MST.
-  matter-records:
-    proven_at: '2026-11-04'
-    evidence: >-
-      Accepted on the seat 2026-11-04T04:06Z (vfy_01M6JA55RDXK0JQE3A6AAHWCVM);
-      held only in the seat's runtime proof record until this seed. Since
-      2026-12-03 a records job closes only on proof in Sent Items that the
-      files reached the requester's thread, or a named no-files reason (#4328).
   document-drafter.discovery_response_exhibits:
     proven_at: '2026-12-03'
     evidence: >-

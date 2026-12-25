@@ -216,26 +216,6 @@
       "kind": "dir",
       "when": "always"
     },
-    "records_broker_firm_yaml": {
-      "path": "/var/lib/smd-config/records-broker-firm.yaml",
-      "when": "always"
-    },
-    "records_inputs": {
-      "path": "/var/lib/smd-config/records",
-      "when": "always"
-    },
-    "records_queue": {
-      "path": "/run/smd-jobs/records-queue",
-      "when": "always"
-    },
-    "records_queue_volume": {
-      "path": "/opt/data/jobs/records-queue",
-      "when": "always"
-    },
-    "records_state": {
-      "path": "/opt/data/jobs/records-state",
-      "when": "always"
-    },
     "requests_db": {
       "path": "/opt/data/requests.db",
       "when": "always"

@@ -39,8 +39,7 @@
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/negotiation-queue/<ULID1>.json",
-      "run/queue/",
-      "run/records-queue/"
+      "run/queue/"
     ],
     "wake_posts": [],
     "wire": []
@@ -101,7 +100,6 @@
       "run/negotiation-queue/quarantine/<ULID1>.json",
       "run/negotiation-tick",
       "run/queue/",
-      "run/records-queue/",
       "run/spend-watch.json"
     ],
     "wake_posts": [],

@@ -988,15 +988,14 @@ def _files_recipient(cfg: CustomerConfig, sender: str) -> tuple[bool, bool, bool
 
 
 #: Whether a turn may still carry ``stage_matter_files`` output onto its reply.
-#: False since ADR 0102 amendment 4 (2026-11-03): matter records are a queued
-#: ``records`` job whose reply SMD's review releases (``_review_one``), and the
-#: stage tool is withdrawn from the connector. A seat on an older connector that
+#: False since ADR 0102 amendment 4 (2026-11-03): the firm's workspace finds and
+#: sends a matter's papers, and the stage tool is withdrawn from the connector. A seat on an older connector that
 #: still offers it stages nothing. The tests that cover the review and hold path
 #: this machinery shares turn it on in their fixture.
 IN_TURN_STAGING = False
 _STAGING_WITHDRAWN = (
     "[matter files] NOT staged: files are no longer attached in a turn on this seat; a "
-    "records request is queued with records_job_submit. Do not say any file is attached."
+    "request for papers is submitted with records_job_submit. Do not say any file is attached."
 )
 
 
@@ -1218,24 +1217,9 @@ def _review_once() -> None:
             logger.warning("hermes-smd-reply: review release failed (%s)", type(exc).__name__)
 
 
-#: A review row the records lane wrote as root (ADR 0102 amendment 4) carries
-#: ``session_id`` ``records:<job_id>``: no hermes session owns it, so its rows
-#: name the row's own matter rather than asking a session which matter it read.
-LANE_SESSION_PREFIX = "records:"
-
-
-def _row_matter_ref(row: dict[str, Any]) -> str | None:
-    """The matter a lane row's audit rows carry (its own ``matter_id``); ``None``
-    for a turn's row, whose session still resolves it as before."""
-    if not str(row.get("session_id") or "").startswith(LANE_SESSION_PREFIX):
-        return None
-    return str(row.get("matter_id") or "") or None
-
-
 def _review_one(row: dict[str, Any]) -> None:
     if row.get("status") != matter_file_review.STATUS_REVIEW:
         return
-    matter_ref = _row_matter_ref(row)
     word = matter_file_review.decision(row)
     origin = inbound.InboundOrigin(
         sender_address=str(row.get("to") or ""),
@@ -1248,7 +1232,7 @@ def _review_one(row: dict[str, Any]) -> None:
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
     if closed:
-        review_release.close(row, word, origin, matter_ref)
+        review_release.close(row, word, origin)
         return
     changed = matter_file_review.digest(row) != row.get("digest")
     note, status = ("the held reply changed after review", _FAILED) if changed else ("", "sending")
@@ -1267,15 +1251,13 @@ def _review_one(row: dict[str, Any]) -> None:
             text,
             html,
             session_id=session_id,
-            matter_ref=matter_ref,
             to=str(row.get("to") or "") if row.get("redirect") else None,
             attachments=matter_file_reply.Prepared.descriptors(first) if first else None,
-            # The job this release IS the reply of (``approve --job``, or a
-            # records lane row's own job): the broker records it as that job's
-            # reply, atomically with the send, so a later rewake or a second
-            # row cannot send a second completion (A&P, 2026-11-06; records,
-            # 2026-11-13).
-            for_job=matter_file_review.release_job(row, LANE_SESSION_PREFIX),
+            # The job this release IS the reply of (``approve --job``): the
+            # broker records it as that job's reply, atomically with the send,
+            # so a later rewake or a second row cannot send a second completion
+            # (A&P, 2026-11-06).
+            for_job=matter_file_review.row_job(row),
             # A records reply goes to the person who asked alone, every part
             # (review item 3, 2026-12-09).
             asker_only=True,
@@ -1286,7 +1268,6 @@ def _review_one(row: dict[str, Any]) -> None:
             f"reviewed reply: {type(exc).__name__}",
             origin,
             adapter=_ADAPTER_MSGRAPH,
-            matter_ref=matter_ref,
         )
         return
     _emit_reply_event(
@@ -1301,10 +1282,9 @@ def _review_one(row: dict[str, Any]) -> None:
             **matter_file_reply.audit_fields(first),
         },
         session_id=session_id or None,
-        matter_ref=matter_ref,
     )
     request_index.record_reply_opening(origin.message_id, text, sent_message_id=sent_id)
-    review_release.finish(row, prepared, origin, session_id=session_id, matter_ref=matter_ref)
+    review_release.finish(row, prepared, origin, session_id=session_id)
 
 
 def _relay_draft(**kwargs: Any) -> None:

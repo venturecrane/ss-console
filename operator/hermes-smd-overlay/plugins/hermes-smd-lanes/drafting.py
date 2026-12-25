@@ -15,8 +15,8 @@ filing target, no unfinished draft of that class on the matter) and answers
 with a job id, or a refusal carrying a closed ``code``.
 
 WHAT THE FIRM IS TOLD IS CODE'S, NEVER THE MODEL'S (2026-11-19). The submit
-answers with ``say``, one fixed sentence the reply is, word for word (the
-records lane's shape, ``records.py``); the reply relay refuses any other body
+answers with ``say``, one fixed sentence the reply is, word for word; the
+reply relay refuses any other body
 (``hermes-smd-reply/relay_checks.turn_say``). Until then an accepted submit
 answered ``message: "Drafting job <id> is queued on this Machine..."``, and the
 model relayed mechanics, or promised what the job would do. The sentences:

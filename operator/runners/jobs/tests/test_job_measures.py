@@ -157,6 +157,6 @@ def test_a_broker_that_cannot_be_reached_never_breaks_the_ending(tmp_path) -> No
     (jd / job_measures.KEPT).write_text(json.dumps({"cap_cents": 1}))
 
     class D:
-        LANE, broker = "records", Down()
+        LANE, broker = "demand", Down()
 
     assert job_measures.send(D(), "J2", jd) is None

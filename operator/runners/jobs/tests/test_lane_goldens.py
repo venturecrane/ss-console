@@ -11,10 +11,8 @@ read the diff).
 
 from __future__ import annotations
 
-import inspect
 import json
 import os
-import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -23,13 +21,11 @@ import pytest
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "lane_endings"
 ALLOWED = json.loads((GOLDENS / "allowed-changes.json").read_text(encoding="utf-8"))
-#: A records review id is random per run (``records_review``).
-_RANDOM_ID = re.compile(r"\b[0-9a-f]{24}\b")
 
 
 def _normal(tmp_path: Path, doc: Any) -> Any:
     text = json.dumps(doc, sort_keys=True, default=str)
-    return json.loads(_RANDOM_ID.sub("<ID>", text.replace(str(tmp_path), "<TMP>")))
+    return json.loads(text.replace(str(tmp_path), "<TMP>"))
 
 
 def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
@@ -80,23 +76,12 @@ def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     return client.records, lane._daemon_state(t.JOB)
 
 
-def _records(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    import test_records_lane as t
-
-    seat = inspect.unwrap(t.seat)(tmp_path, mp)
-    lane, client, _ = t._lane(tmp_path, seat, [])
-    t._submit(lane, client)
-    assert lane.tick() == "review"
-    return client.records, lane._daemon_state(t.JOB)
-
-
 CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
     "litigation_held": lambda p, mp: _litigation(p, mp, held=True),
     "negotiation": _negotiation,
-    "records": _records,
 }
 
 

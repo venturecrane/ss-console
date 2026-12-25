@@ -19,9 +19,9 @@ PROBE = Path(__file__).resolve().parents[1] / "firm-inputs-current-probe.py"
 def _seat(tmp_path: Path, state: dict | None) -> Path:
     cfg = tmp_path / "var/lib/smd-config"
     cfg.mkdir(parents=True)
-    (cfg / "records.v1a2b3c4d").mkdir()
-    (cfg / "records.v1a2b3c4d/records-firm.yaml").write_text("x")
-    os.symlink("records.v1a2b3c4d", cfg / "records")
+    (cfg / "litigation.v1a2b3c4d").mkdir()
+    (cfg / "litigation.v1a2b3c4d/litigation-firm.yaml").write_text("x")
+    os.symlink("litigation.v1a2b3c4d", cfg / "litigation")
     (cfg / "medchron-firm.vabcdef01.yaml").write_text("x")
     os.symlink("medchron-firm.vabcdef01.yaml", cfg / "medchron-firm.yaml")
     if state is not None:
@@ -43,7 +43,7 @@ def _run(root: Path) -> tuple[int, str]:
 
 
 GOOD = {
-    "records": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "2026-11-04T12:00:00Z"},
+    "litigation": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "2026-11-04T12:00:00Z"},
     "medchron": {"etag8": "abcdef01", "verdict": "fetched", "applied_at": "2026-11-04T12:00:00Z"},
 }
 
@@ -53,9 +53,9 @@ def test_agreement_passes(tmp_path: Path) -> None:
 
 
 def test_a_repointed_link_fails(tmp_path: Path) -> None:
-    state = {**GOOD, "records": {**GOOD["records"], "etag8": "22222222"}}
+    state = {**GOOD, "litigation": {**GOOD["litigation"], "etag8": "22222222"}}
     code, out = _run(_seat(tmp_path, state))
-    assert code == 1 and "records:" in out and "records.v22222222" in out
+    assert code == 1 and "litigation:" in out and "litigation.v22222222" in out
 
 
 def test_a_missing_version_fails(tmp_path: Path) -> None:
@@ -74,7 +74,7 @@ def test_no_state_with_versioned_lanes_fails_and_a_pre_versioning_seat_passes(tm
 
 
 def test_a_versioned_lane_missing_from_the_state_fails(tmp_path: Path) -> None:
-    code, out = _run(_seat(tmp_path, {"records": GOOD["records"]}))
+    code, out = _run(_seat(tmp_path, {"litigation": GOOD["litigation"]}))
     assert code == 1 and "medchron: versioned on the seat but not in the state" in out
 
 

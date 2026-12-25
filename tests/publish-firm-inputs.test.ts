@@ -214,8 +214,8 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
   })
 
   it('refused inputs publish nothing', () => {
-    const s = scene('records', { 'records-firm.yaml': 'BAD: 1\n' })
-    const r = publish(s, 'records')
+    const s = scene('litigation', { 'litigation-firm.yaml': 'BAD: 1\n' })
+    const r = publish(s, 'litigation')
     expect(r.code).toBe(1)
     expect(r.out).toContain('problem: the marker says BAD')
     expect(r.out).toContain('nothing was written')
@@ -223,7 +223,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
   })
 
   it('with --validator-log the validator lines go to the file and only the first is echoed', () => {
-    const s = scene('records', { 'records-firm.yaml': 'BAD: 1\n' })
+    const s = scene('litigation', { 'litigation-firm.yaml': 'BAD: 1\n' })
     const vlog = join(s.root, 'validator.log')
     const out = (() => {
       try {
@@ -232,7 +232,7 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
           [
             PUBLISHER,
             'acme',
-            'records',
+            'litigation',
             s.src,
             '--runner-checkout',
             s.runner,
@@ -320,16 +320,16 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
   })
 
   it('R2 unreachable exits 3 (after a valid judgement)', () => {
-    const s = scene('records', { 'records-firm.yaml': 'inputs: {}\n' })
-    const r = publish(s, 'records', { FAKE_AWS_DOWN: '1' })
+    const s = scene('litigation', { 'litigation-firm.yaml': 'inputs: {}\n' })
+    const r = publish(s, 'litigation', { FAKE_AWS_DOWN: '1' })
     expect(r.code).toBe(3)
   })
 
   it('a runner with no validator for the lane exits 4 and writes nothing', () => {
-    const s = scene('records', { 'records-firm.yaml': 'inputs: {}\n' }, ['demand'])
-    const r = publish(s, 'records')
+    const s = scene('litigation', { 'litigation-firm.yaml': 'inputs: {}\n' }, ['demand'])
+    const r = publish(s, 'litigation')
     expect(r.code).toBe(4)
-    expect(r.out).toContain('has no records validator')
+    expect(r.out).toContain('has no litigation validator')
     expect(writes(r.aws)).toEqual([])
   })
 

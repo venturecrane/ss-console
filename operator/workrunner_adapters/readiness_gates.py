@@ -36,7 +36,6 @@ LANE_KEYS = {
     seat_job.CHRONOLOGY: "medical-chronology-maintainer",
     f"revise_{seat_job.CHRONOLOGY}": "medical-chronology-maintainer.update_delivered",
     seat_job.DEMAND: "demand-letter-drafter",
-    seat_job.RECORDS: "matter-records",
     seat_job.NEGOTIATION: "negotiation-watch",
     seat_job.LITIGATION: "litigation-status",
 }
@@ -55,7 +54,7 @@ def pack_kind(kind: str) -> str | None:
     bare = kind.removeprefix("revise_")
     if bare == seat_job.CHRONOLOGY:
         return seat_job.CHRONOLOGY
-    if kind in (seat_job.DEMAND, seat_job.RECORDS, seat_job.NEGOTIATION):
+    if kind in (seat_job.DEMAND, seat_job.NEGOTIATION):
         return kind
     return seat_job.KIND_OF.get(bare, bare)
 

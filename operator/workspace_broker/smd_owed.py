@@ -39,6 +39,7 @@ and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``smd_owed_record``, keyed on the email that asked), and
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
 reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`), and
+``records_not_handed`` (the broker's own, from ``records_job_submit``, ``records_owed.py``), and
 ``drafting_job_stopped`` (written only as a hand-over row, ``handover.on_job_ended``), and
 ``request_no_reply`` (the gateway ticker's, through ``smd_owed_record``: a request with no reply and no
 job at the no-reply alarm, written only as a hand-over row, :func:`hand_over_no_reply`).
@@ -103,6 +104,11 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
 #: ticker sends SMD the alarm card as before.
 KIND_NO_REPLY = handover.KIND_NO_REPLY
+#: A staff member's request for papers from a matter's file that was not handed to the firm's workspace
+#: (``records_verbs.py``): the seat has no other route for it and the turn says nothing, so SMD owes it.
+#: Once per email (``records_owed.owe``). The gateway's no-reply alarm leaves these emails alone, since this
+#: item already paged SMD (overlay ``shared/handed_cards.with_smd``, the same name).
+KIND_RECORDS = "records_not_handed"
 NO_REPLY_DETAIL = "nothing answered the request and no job took it at the no-reply alarm"
 #: Not a row: the seat's closing text on an email the workspace has, kept on that email's row (``seat_note.py``).
 KIND_SEAT_NOTE = "seat_note"
@@ -142,6 +148,7 @@ _LANE = {
     KIND_NO_REPLY: "operator",
     handover.KIND_JOB_REQUEST: "operator",
     KIND_OPS: "operator",
+    KIND_RECORDS: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).

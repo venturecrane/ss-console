@@ -6454,53 +6454,6 @@
           }
         ]
       }
-    },
-    "records/orphan_envelope": {
-      "records_job_status": {
-        "replies": [
-          {
-            "job": "null",
-            "ok": "bool"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "job_id": "str"
-          }
-        ]
-      }
-    },
-    "records/stopped_by_smd_queued": {
-      "records_job_record": {
-        "replies": [
-          {
-            "job": {
-              "cents": "int",
-              "created_at": "str",
-              "job_id": "str",
-              "matter_id": "str",
-              "reason": "str",
-              "requester": "str",
-              "review_id": "null",
-              "stage": "null",
-              "state": "str",
-              "trigger": "str",
-              "updated_at": "str"
-            },
-            "ok": "bool"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "cents": "int",
-            "job_id": "str",
-            "reason": "str",
-            "state": "str"
-          }
-        ]
-      }
     }
   },
   "direct": {
@@ -9452,49 +9405,6 @@
         },
         {
           "action": "str"
-        }
-      ]
-    },
-    "records_job_record": {
-      "replies": [
-        {
-          "job": {
-            "cents": "int",
-            "created_at": "str",
-            "job_id": "str",
-            "matter_id": "str",
-            "reason": "str",
-            "requester": "str",
-            "review_id": "null",
-            "stage": "null",
-            "state": "str",
-            "trigger": "str",
-            "updated_at": "str"
-          },
-          "ok": "bool"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "cents": "int",
-          "job_id": "str",
-          "reason": "str",
-          "state": "str"
-        }
-      ]
-    },
-    "records_job_status": {
-      "replies": [
-        {
-          "job": "null",
-          "ok": "bool"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "job_id": "str"
         }
       ]
     }

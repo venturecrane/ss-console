@@ -104,7 +104,8 @@ def ensure(conn: sqlite3.Connection, table: str) -> None:
 
 
 def key_column(conn: sqlite3.Connection, table: str) -> str:
-    """The column a lane's jobs table keys its rows by: ``id`` on most lanes, ``job_id`` on records."""
+    """The column a lane's jobs table keys its rows by: ``id`` on most lanes, ``job_id`` on records
+    (history: no records job is written since 2026-12-25)."""
     have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     return "id" if "id" in have else "job_id"
 

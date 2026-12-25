@@ -63,6 +63,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -235,6 +236,8 @@ class Poppler:
         return [got.get(n) for n in range(1, count + 1)]
 
 
+#: A page object of a plain PDF: how its pages are counted where no PDF library is installed.
+_PAGE_OBJECT = re.compile(rb"/Type\s*/Page(?![a-zA-Z])")
 #: A grey pixel's value to 1 when it is ink (darker than workrunner_adapters.page_reading DARK_BELOW), else 0.
 _INK = bytes(1 if v < PR.DARK_BELOW else 0 for v in range(256))
 
@@ -459,6 +462,19 @@ def _pdf_head() -> Any:
     from workrunner_adapters.exhibit_check import jobs_module
 
     return jobs_module("matter/pdf_head.py")
+
+
+def pdf_pages(path: Path) -> int | None:
+    """A PDF's pages, whatever the file is named."""
+    try:
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+    except ImportError:
+        found = len(_PAGE_OBJECT.findall(path.read_bytes()))
+        return found or None
+    try:
+        return len(PdfReader(str(path)).pages)
+    except Exception:  # noqa: BLE001 - an unreadable PDF has no page count; the kind refuses a cut from it
+        return None
 
 
 def is_pdf(path: Path) -> bool:

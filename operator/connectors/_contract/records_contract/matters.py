@@ -1,10 +1,10 @@
 """Which matter a records request names: read by code from the email's own new words, never a model's.
 
-The seat calls :func:`named` on the request (PR 2 of the work runner's ``matter_documents`` kind): its subject
+The seat calls :func:`named` on the request (the pack's planner and forms do): its subject
 and the new text of its body (:func:`new_text`, the quoted history of earlier messages cut off), against the
 firm's open matter numbers. A request whose new words name no matter is answered "no matter number"; one
 that names more than one, "one matter per email"; one whose number is not an open matter, "not among the
-firm's open matters" (records_contract.replies). A matter number a model typed and the email lacks is
+firm's open matters". A matter number a model typed and the email lacks is
 never one the email names.
 
 What counts. A candidate is an open number standing as a whole token (``24-0417`` is not named by

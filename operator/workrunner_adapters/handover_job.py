@@ -510,9 +510,8 @@ def _page_count(home: Path, fid: str) -> int | None:
     """The pages of the file ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``): the pages a picture
     makes in an exhibit (jobs/drafting/exhibit_image.py; one, where no picture library is installed), else a PDF's by
     its bytes, whatever it is named; else None."""
-    from workrunner_adapters.chron_records import IMAGES, is_pdf
+    from workrunner_adapters.chron_records import IMAGES, is_pdf, pdf_pages
     from workrunner_adapters.exhibit_check import jobs_module
-    from workrunner_adapters.records_rehearsal import pdf_pages
     from workrunner_adapters.row_tools import CASE_FILES
 
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))

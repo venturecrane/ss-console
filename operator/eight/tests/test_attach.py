@@ -15,7 +15,6 @@ from eight.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, k
 from eight.tests.stand import Stand
 from eight.tests.stand import stand as own
 from jobs import handover_attach
-from jobs.records import send_files
 
 __all__ = ["own"]  # the fixture
 WORDS = "Here is what you asked for."
@@ -127,12 +126,12 @@ def test_too_many_and_one_of_a_type_that_never_goes_are_told_at_once(own: Stand)
 
 
 def test_the_worker_is_told_the_limits_the_seat_holds_it_to(own: Stand) -> None:
-    from records_contract import batches, limits, picks
+    from records_contract import batches, limits
 
     own.makes()
     own.go()
     said = own.given("worker")
-    assert set(picks.SENDABLE) == set(send_files.SENDABLE) and "types can go: msg, pdf." in said
+    assert "types can go: msg, pdf." in said
     assert f"at most {batches.MAX_FILES_PER_REPLY} papers" in said
     assert f"{batches.MAX_BYTES_PER_REPLY // 1048576} MB in all" in said
     assert f"at most {limits.MAX_EXTRACT_PAGES} pages cut" in said

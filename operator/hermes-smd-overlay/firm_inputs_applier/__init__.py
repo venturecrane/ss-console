@@ -1,7 +1,7 @@
 """Root firm-inputs applier: a firm's lane configuration adopted live from R2.
 
 WHAT IT IS FOR. Each job lane reads its firm's configuration (the demand,
-drafting, litigation and records inputs, and the chronology lane's
+drafting and litigation inputs, and the chronology lane's
 ``medchron-firm.yaml``) from ``/var/lib/smd-config``. Before this applier the
 only way a published change reached a seat was a boot (the entrypoint
 fragments fetch once), so every correction to a firm's lane configuration cost
@@ -10,7 +10,7 @@ change on a running seat within a poll interval, validated before it is used.
 
 THE SHAPE (shared with the boot fragments in operator/templates). Each lane's
 live path is a SYMLINK to a versioned copy named for the first 8 hex of its
-marker object's ETag: ``/var/lib/smd-config/records -> records.v1a2b3c4d/`` and
+marker object's ETag: ``/var/lib/smd-config/litigation -> litigation.v1a2b3c4d/`` and
 ``/var/lib/smd-config/medchron-firm.yaml -> medchron-firm.v1a2b3c4d.yaml``. A
 change is staged whole into a new version, validated by the runner's own
 validator from the jobs bundle venv (``python -m jobs.<lane>.firm <dir>``,

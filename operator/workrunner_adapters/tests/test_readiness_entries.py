@@ -144,12 +144,11 @@ def _runner_home(tmp: Path, kind: str, inputs: dict[str, Any]) -> Path:
 
 
 DEMAND = {"matter": "M-7", "ask": "a demand please", "wants": ["gap_audit", "demand"]}
-RECORDS = {"matter": "M-8", "ask": "the intake form please"}
 
 
 @pytest.mark.parametrize(
     ("kind", "inputs", "code"),
-    [("demand_letter", DEMAND, "missing_input:demand_layout"), ("matter_documents", RECORDS, "missing_input:listing"),
+    [("demand_letter", DEMAND, "missing_input:demand_layout"),
      ("discovery_responses", {"matter": "M-9", "ask": "responses"}, "missing_input:matter_files")],
 )  # fmt: skip
 def test_a_home_lacking_what_its_first_step_reads_is_named_never_guessed(
@@ -174,23 +173,6 @@ def test_a_demand_home_is_read_through_its_own_layout(tmp_path: Path) -> None:
     assert isinstance(door, DemandDoorway) and door.folders[LAYOUT] == home / "layout"
     assert door.read(LAYOUT, {"matter": "M-7", "part": "scan"}) == {"path": str(home / "layout" / "scan")}
     assert door.folders["firm_base"] == home / "base" and door.folders["rules"].read_text() == ""
-
-
-def test_a_records_home_is_read_through_its_served_listing_and_the_files_it_opened(tmp_path: Path) -> None:
-    home = _runner_home(tmp_path, "matter_documents", RECORDS)
-    rows = [{"id": "f1", "name": "Intake.pdf", "folder": "Client", "type": "pdf", "size": 9},
-            {"id": "f2", "name": "Bill.pdf", "folder": "Billing", "type": "pdf", "size": 9}]  # fmt: skip
-    (home / "listing.json").write_text(json.dumps(rows))
-    (home / "opened" / "a1b2c3" / "Client").mkdir(parents=True)
-    (home / "opened" / "a1b2c3" / "Client" / "Intake.pdf").write_bytes(b"%PDF intake")
-    entry = readiness_entries.entry_of("matter_documents")
-    assert entry is not None
-    root = readiness_entries.laid_out_root(home / "state" / "state.db", entry.marker)
-    door = entry.build(root, RECORDS, tmp_path / "scratch", tmp_path / "state", None)
-    facts = door.read("file_facts", {"matter": "M-8", "files": ["f1", "f2"]})["facts"]
-    assert facts["f1"]["sha256"] and facts["f2"]["sha256"] is None  # one the old run never opened: not invented
-    listing = json.loads(Path(door.read("listing", {"matter": "M-8"})["path"]).read_text())
-    assert [r["id"] for r in listing] == ["f1", "f2"]
 
 
 def test_the_planner_has_no_entry_and_says_so(tmp_path: Path) -> None:

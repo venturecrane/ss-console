@@ -91,7 +91,7 @@ EXPECTED_TOOLS = {
 }
 
 #: ADR 0102 amendment 4 (2026-11-03): the in-turn records tools are gone from
-#: every seat; the records lane calls the functions under a cost cap.
+#: every seat; they are plain functions, which a program calls and no turn can.
 REMOVED_TOOLS = {"stage_matter_files", "find_pages_in_file"}
 
 _SCRIPT = shutil.which("smokeball-mcp")
@@ -121,7 +121,7 @@ def test_the_in_turn_records_tools_are_not_on_the_mcp_surface() -> None:
     names = {t.name for t in server.tool_surface()}
     assert not (names & REMOVED_TOOLS)
     assert not (set(_manifest().tool_classes) & REMOVED_TOOLS)
-    # The functions stay importable for the records lane.
+    # They stay importable: the papers a reply carries are prepared by ``prepare_local``.
     from smokeball_connector import matter_files, page_finder_tools
 
     assert callable(matter_files.stage) and callable(matter_files.prepare_local)

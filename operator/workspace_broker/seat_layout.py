@@ -52,11 +52,6 @@ MARKETING_REGISTERS = "/var/lib/smd-config/marketing/marketing-firm.yaml"
 MEDCHRON_FIRM_YAML = "/var/lib/smd-config/medchron-firm.yaml"
 NEGOTIATION_QUEUE = "/run/smd-jobs/negotiation-queue"
 PROFILES = "/opt/data/profiles"
-RECORDS_BROKER_FIRM_YAML = "/var/lib/smd-config/records-broker-firm.yaml"
-RECORDS_INPUTS = "/var/lib/smd-config/records"
-RECORDS_QUEUE = "/run/smd-jobs/records-queue"
-RECORDS_QUEUE_VOLUME = "/opt/data/jobs/records-queue"
-RECORDS_STATE = "/opt/data/jobs/records-state"
 REQUESTS_DB = "/opt/data/requests.db"
 SELFTEST_RESULTS = "/run/smd-selftest/results.json"
 SELFTEST_STATE = "/opt/data/selftest-state"
@@ -112,11 +107,6 @@ PATHS: dict[str, str] = {
     "medchron_firm_yaml": MEDCHRON_FIRM_YAML,
     "negotiation_queue": NEGOTIATION_QUEUE,
     "profiles": PROFILES,
-    "records_broker_firm_yaml": RECORDS_BROKER_FIRM_YAML,
-    "records_inputs": RECORDS_INPUTS,
-    "records_queue": RECORDS_QUEUE,
-    "records_queue_volume": RECORDS_QUEUE_VOLUME,
-    "records_state": RECORDS_STATE,
     "requests_db": REQUESTS_DB,
     "selftest_results": SELFTEST_RESULTS,
     "selftest_state": SELFTEST_STATE,

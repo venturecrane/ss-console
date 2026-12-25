@@ -1,7 +1,7 @@
 # The workspace's job pickup (the finisher's tick and claims)
 
 **What it does.** A job the firm's seat holds for its workspace (a drafting job,
-a chronology, a demand, a records request, the negotiation watch's slot, a
+a chronology, a demand, the negotiation watch's slot, a
 hand-over row) is taken by the work runner on that client's ops workspace
 within about 2 minutes, and one that waited behind another on its matter
 within about 2 minutes of that one ending. The runner does the job and the seat files it and
@@ -729,38 +729,33 @@ Retire it by its ledger id with the intake's retire step, dry run first, as root
 
 The keeper's cache on the workspace volume (`~/workrunner/library-keeper/` and `-dry/`) holds the firm's file names and ids. `... -m workrunner_adapters.stock_keeper purge ~/workrunner --matter <id>` removes a matter from both; `probe --matter <id>` exits nonzero while anything still names it. On decommission, `rm -rf ~/workrunner/library-keeper ~/workrunner/library-keeper-dry`.
 
-## The work runner's records requests
+## Requests for papers from a matter's file
 
 A colleague's emailed request for papers from a matter's file is handed to the workspace's roles at intake on a
-seat with `request` in its `handover_reasons` (the paragraph on `request` above): no records job is written, the
-asker gets no "we have your request" message, and the first thing they get is the one reply with the papers
-attached. This section is the older route. A records job still takes it when the broker does not hand the request
-over: the switch is off, the email has no internet message id, SMD already owes that email by hand, or the
-hand-over row could not be written. The asker is then sent the broker's acknowledgement first, as before.
+seat with `request` in its `handover_reasons` (the paragraph on `request` above). The asker gets no "we have your
+request" message: the first thing they get is the one reply, with the papers attached.
 
-One more kind, `matter_documents`, is a colleague's request for documents from one matter's file, the law
-pack's kind run on the firm's workspace (`operator/workrunner_adapters/records_sitting.py`). No workspace
-lists it. Switching it on is the same two changes as the demand's: `matter_documents` in the firm's
-`workrunner.enabled_kinds`, and the seat's `matter-records` lane proof revoked with `taken_by: workrunner`
-(reaching the seat only by its R2 vault copy). The seat still writes one review row per reply: while the
-firm's `matter_file_delivery.review_first` stands, the reply waits on SMD's read.
+- **The Worker** finds the papers in the file, opens each to see it is the one asked for, and names it under
+  `attach` in what it hands back, with the pages where only some were asked for (`operator/eight/pages/worker.md`).
+- **Before the reply is kept**, the seat is asked whether each paper can go (`operator/eight/attach.py`, which runs
+  `python -m jobs.handover_seat attach`). It fetches each one again by its id and refuses one that is not on the
+  request's matter, changed since the Worker read it, is not a PDF or a saved email, is locked or carries active
+  content, and a set over three papers (a page range counts as one) or 25 MB. Each refusal goes back to the Worker
+  once, as one plain sentence; the reply then names each paper left out and its folder.
+- **More papers than one reply can carry.** The Worker attaches the ones the request most plainly means, and the
+  reply says how many matched, how many one reply can carry, and the name and folder of each one left out, so the
+  person can ask for those by name.
+- **At the send** the seat checks the papers again and the broker sends one message, to the person who asked alone,
+  ending with a line written by code, "Attached: " and the names
+  (`operator/runners/jobs/jobs/handover_attach.py`, `operator/workspace_broker/handover_settle.py`). The words never
+  go without the papers. A set refused at this point comes to SMD.
+- **Its limit** is the roles' own, $200 a request. There is no other cap and no monthly budget for this kind.
+- **Not handed over** (the switch is off, or the hand-over row could not be written): SMD gets one item
+  for it (kind `records_not_handed`, `operator/workspace_broker/records_owed.py`), the asker is told nothing, and SMD
+  finishes it by hand.
 
-- **Which requests.** `candidates.py` reads the lane's own seat rows (`RECORDS_JOB_*`): a request whose
-  submission row was read and that carries the lane-hold note `lane_unproven: matter-records`, or that the
-  workspace already holds. A request with any row of the old lane at work (running with no `workrunner`
-  reason, held, in SMD's review, delivered, failed or closed by SMD) is never offered, whatever follows.
-- **Its cap** is the lower of the kind's and the firm's own `per_job_cap_usd` in its records settings,
-  within what `monthly_budget_usd` has left this month, both read from the seat's plan
-  (`jobs.records.plan_by_workspace`).
-- **A request.** The seat's plan is read once and kept; the kind splits the request, two reads name each
-  item's files, and code settles every item. The files a read opens are fetched by the seat's own pull. The
-  seat's writer, `jobs.records.send_by_workspace`, reads the matter and every file again, reads the pages
-  from the request's own words, writes the reply in code and sends it once, to the asker only. A request
-  whose words name no open matter is answered whole with no run. A file that changed between the read and
-  the send waits on SMD (`needs_smd:seat_changed`), nothing sent. The firm is asked nothing.
-- **A $0 practice run** of a request the seat still keeps: the same `seat_job <job_id> --dry` line as the
-  demand's; the writer's dry run reaches the seat (it writes nothing), its confirm never does, and
-  `<out>/record.json` holds the record.
+The older route, a records job queued on the seat and finished here as the kind `matter_documents`, was deleted on
+2026-12-25 with its cost cap, its monthly budget and its review row.
 
 ## The work runner's litigation lists
 

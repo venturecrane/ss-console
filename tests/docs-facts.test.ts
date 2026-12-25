@@ -374,9 +374,10 @@ describe('product library: the counts it states equal the tree', () => {
     const m = lib('jobs.md').match(/There are (\d+) kinds of queued job\./)
     expect(m, 'jobs.md must keep the "There are N kinds of queued job" sentence').not.toBeNull()
     expect(Number(m![1])).toBe(queued.length)
-    // The one unqueued lane is the note the digest carries.
+    // Two lanes have no queue: the note the digest carries, and a request for papers
+    // from a matter's file, which the workspace answers.
     const unqueued = laneBlocks.map((b) => b[1]).filter((n) => !queued.some((q) => q[1] === n))
-    expect(unqueued).toEqual(['note'])
+    expect(unqueued).toEqual(['note', 'records'])
   })
 
   it('seat configurations: the numbers table equals operator/customers/', () => {

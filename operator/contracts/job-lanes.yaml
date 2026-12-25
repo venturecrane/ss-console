@@ -135,7 +135,7 @@ lanes:
     firm_module: jobs.litigation.firm
     broker_firm_copy: true
     silent_stops: true
-    waits_for: [demand, drafting, records]
+    waits_for: [demand, drafting]
 
   negotiation:
     skill: negotiation-watch
@@ -147,26 +147,21 @@ lanes:
     scheduled: true
     email_label: negotiation
     audit_prefix: NEGOTIATION
-    waits_for: [demand, drafting, records]
+    waits_for: [demand, drafting]
 
   note:
     skill: smd-note
     wake_word: note
     scheduled: true
 
+  # Papers from a matter's file (ADR 0102). No queue and no job: the broker hands
+  # the request to the firm's workspace, whose roles send the papers in their one
+  # reply (workspace_broker/records_verbs.py). ``skill`` is the seat's switch for
+  # taking such requests.
   records:
     skill: matter-records
-    queued: true
-    queue_dir: records-queue
-    jobs_dir: records-jobs
-    child_pid: records-child.pid
     request_card: true
     reply_to_asker_only: true
-    audit_prefix: RECORDS
-    firm_inputs: dir
-    firm_module: jobs.records.firm
-    broker_firm_copy: true
-    waits_for: [demand, drafting, medchron, litigation]
 
 firm_input_extras:
   - attorneys
