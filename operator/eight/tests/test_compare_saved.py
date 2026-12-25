@@ -12,11 +12,12 @@ import pytest
 
 from workrunner_adapters import handover_from_worker, row_tools
 
-from eight import finish
+from eight import finish, finish_new, save
 from eight.plumbing import CASE_FILES, LISTING, files
 from eight.tests import compare_saved
 
-ANSWER, NEW, REVISION, MATTER = "ROW-ANSWER", "ROW-NEW", "ROW-REVISION", "matter-1"
+ANSWER, NEW, REVISION = (f"01HZZZZZZZZZZZZZZZZZZZZZZ{n}" for n in range(3))
+MATTER = "matter-1"
 #: ``Draft.txt`` is listed with its ending in both places, as a few real ones are.
 LISTED = [
     {"id": "f-1", "name": "Draft.txt", "ext": ".txt", "size": 11, "folderId": "d-1", "folder": "/Invented/Work"},
@@ -142,7 +143,7 @@ def test_a_base_missing_on_the_standalone_side_is_a_difference(
     saved.revision()
     monkeypatch.setattr(compare_saved, "lay", loses)
     assert saved.go() == 1
-    assert f"differs {REVISION}: fetched, ending, check" in capsys.readouterr().out
+    assert f"differs {REVISION}: fetched, ending, saves, form, reply, named" in capsys.readouterr().out
 
 
 def test_a_request_in_flight_is_skipped_and_never_touched(saved: Saved, capsys: pytest.CaptureFixture[str]) -> None:
@@ -153,18 +154,48 @@ def test_a_request_in_flight_is_skipped_and_never_touched(saved: Saved, capsys: 
     assert "compared 0, differ 0, skipped 1 (not delivered 1, not comparable 0)" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("side", ["a", "b"])
-def test_a_case_with_no_check_written_on_one_side_is_not_counted(
-    saved: Saved, side: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("planted", ["a byte", "a word of the reply", "the folder", "the base", "a send too many"])
+def test_anything_the_new_code_would_save_or_say_otherwise_is_a_difference(
+    saved: Saved, planted: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    real = handover_from_worker.stage_result
+    real, sends = finish_new.Route._readied, save.ops.send_file
 
-    def stage(seat: Any, home: Path, *args: Any, **kw: Any) -> str:
-        return "stage_busy" if home.parent.name == side else real(seat, home, *args, **kw)
+    def readied(self: Any, row: Any) -> dict[str, Any]:
+        plan = real(self, row)
+        (f,) = plan["files"]
+        if planted == "a byte":
+            Path(f["path"]).write_bytes(b"other bytes")
+            f |= {"sha256": hashlib.sha256(b"other bytes").hexdigest()}
+        return plan | {"message": "Other words."} if planted == "a word of the reply" else plan
 
+    def twice(seat: Any, **args: str) -> Any:
+        return sends(seat, **args) and sends(seat, **args)
+
+    def elsewhere(seat: Any, **args: str) -> Any:
+        return sends(seat, **{**args, "folder_name": "Else"})
+
+    def unlooked(home: Path, seat: Any, matter: str, f: dict[str, Any], files: Any) -> dict[str, str]:
+        seat.held[f["file_id"]] = Path(f["path"])
+        return {"version": "1", "folder_id": "", "name": f["name"]}
+
+    monkeypatch.setattr(finish_new.Route, "_readied", readied)
+    if planted in ("the folder", "a send too many"):
+        monkeypatch.setattr(save.ops, "send_file", twice if planted == "a send too many" else elsewhere)
+    if planted == "the base":
+        monkeypatch.setattr(save, "_unchanged", unlooked)
+    row = (saved.revision() if planted == "the base" else saved.new()).name
+    assert saved.go() == 1
+    (line,) = [x for x in capsys.readouterr().out.splitlines() if x.startswith("differs")]
+    said = {"a byte": "saves, named", "a word of the reply": "reply"}
+    assert line == f"differs {row}: {said.get(planted, 'saves')}"
+
+
+def test_a_case_with_no_check_written_is_not_counted(
+    saved: Saved, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     saved.answer()  # its saved home holds the check.json of its own day, which must not pass for this one's
     assert (saved.home / ANSWER / "check.json").is_file()
-    monkeypatch.setattr(handover_from_worker, "stage_result", stage)
+    monkeypatch.setattr(handover_from_worker, "stage_result", lambda *_a, **_k: "stage_busy")
     assert saved.go() == 2
     said = capsys.readouterr().out
     assert "compared 0," in said and "not comparable: check_not_written 1" in said

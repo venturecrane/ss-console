@@ -5,6 +5,12 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
   name, describe    what the Lead reads to choose it
   start             the program, a list of words, run in ``operator/`` on its own until it ends: exit 0, it did its work
   status            optional: a command that says where it stands. It is asked only when nothing is running
+  accept            optional: a command that judges what is about to be saved, asked on EVERY save and reply, whatever
+                    the request is. On its stdin, as JSON: row (the request as the seat gives it), result (the
+                    Worker's) and files (path name file_id base; base: the client's copy, "" for a new file). Exit 0:
+                    passed, its last line, if any, a JSON object the reply's record takes as it is. 1: the Worker is to
+                    fix what it printed. 3: it is SMD's, for what it printed. Anything else, and an exit 1 or 3 with
+                    nothing printed, is no judgment: it is asked again later, and never passes
   share_of_limit    the part of what is left of the request's cost limit that one run is given
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
@@ -151,6 +157,35 @@ def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict
     return f"It says: {lines[-1]}" if lines else "It left no word."
 
 
+class Refused(Exception):
+    """An ``accept`` did not pass the work. ``fix``: the Worker can put it right; else it is SMD's. ``lines``: what it
+    printed. None of either: it gave no judgment."""
+
+    def __init__(self, name: str, lines: list[str], fix: bool = False) -> None:
+        super().__init__(name)
+        self.name, self.lines, self.fix = name, lines, fix
+
+
+def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[dict[str, Any]],
+           settings: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+    """What every ``accept`` declared adds to the reply's record, once all have passed the work; else :class:`Refused`."""
+    out: dict[str, Any] = {}
+    for name, entry in declared(settings).items():
+        if "accept" not in entry:
+            continue
+        got = _ask(entry["accept"], home, settings, json.dumps({"row": raw, "result": result, "files": files}))
+        lines = [line.strip() for line in got.stdout.splitlines() if line.strip()]
+        try:
+            added = json.loads(lines[-1]) if lines and got.returncode == 0 else {}
+        except ValueError:
+            added = None
+        if got.returncode != 0 or not isinstance(added, dict):
+            judged = lines if got.returncode in (1, 3) else []
+            raise Refused(name, judged, fix=got.returncode == 1)
+        out |= added
+    return out
+
+
 def _at(settings: dict[str, Any]) -> Path:
     return Path(settings["repo"]) / "operator"
 
@@ -169,11 +204,11 @@ def _filled(cmd: list[str], home: Path, settings: dict[str, Any], words: list[st
     return out
 
 
-def _ask(cmd: list[str], home: Path, settings: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+def _ask(cmd: list[str], home: Path, settings: dict[str, Any], given: str = "") -> subprocess.CompletedProcess[str]:
     """A command run to its end. One that cannot be, or takes too long, answers with an exit no command here uses."""
     argv = _filled(cmd, home, settings)
     try:
-        return subprocess.run(argv, cwd=_at(settings), env=_env(settings), stdin=subprocess.DEVNULL, capture_output=True,  # noqa: S603 - the settings' own command, no shell
+        return subprocess.run(argv, cwd=_at(settings), env=_env(settings), input=given, capture_output=True,  # noqa: S603 - the settings' own command, no shell
                               text=True, errors="replace", timeout=ASK_S, check=False)  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return subprocess.CompletedProcess(argv, -1, "", "")

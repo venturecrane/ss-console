@@ -1,0 +1,37 @@
+"""The one reply to a request, and the two endings that send none.
+
+Never two replies: the record is on the disk before it is given to the seat, every later try gives that same record, and
+the seat sends one reply a row. So a try that got no answer is simply asked again."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from eight.plumbing import Seat, ops
+from eight.save import SENT, Stop, asked, keep, load
+
+
+def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
+    """The row closed and its reply sent. A reply that did not go yet is asked for again later (``reply_<why>``); one the
+    seat will never send is SMD's. The seat looks at every file named before it closes the row."""
+    if held := load(home / SENT):
+        record = held
+    else:
+        keep(home / SENT, record)
+    said = asked(ops.handover_deliver(seat, record=record))["reply"]
+    if said in ("failed", "unknown"):
+        raise Stop(f"reply_{said}")
+    if said not in ("sent", "already_sent"):
+        raise Stop(f"the_reply_was_{said}")
+
+
+def quiet(seat: Seat, owed_id: str, answered_by: str = "") -> None:
+    """The row closed with no reply: its email asks for nothing, or ``answered_by``, a sent message of ours, answered it."""
+    record = {"owed_id": owed_id, "form": "already_answered" if answered_by else "nothing_asked"}
+    asked(ops.handover_deliver(seat, record=record | ({"answered_by": answered_by} if answered_by else {})))
+
+
+def end(seat: Seat, owed_id: str, code: str) -> bool:
+    """The request given to SMD; whether the seat did it now."""
+    return asked(ops.handover_end(seat, owed_id=owed_id, code=code))["ended"] is True

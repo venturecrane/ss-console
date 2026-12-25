@@ -1,17 +1,18 @@
-"""The standalone parts against today's, on copies of this workspace's own delivered requests: no model, no network, no
+"""The new save and reply (``finish_new.py``) against today's, on copies of this workspace's own delivered requests: no model, no network, no
 seat. Counts and codes are printed, never a name, a matter or a word of anyone's.
 
     cd operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.tests.compare_saved \
         --home ~/workrunner --scratch <empty folder outside it>
 
 Side A is a copy of the saved home, its finish taken away. Side B is an empty home laid by ``plumbing/files.py`` from a
-seat that answers only out of that case's saved files. The Worker's hand-back is rebuilt from what was staged and
-today's ``stage_result`` run on each. Nothing under ``--home`` is written, and each case's copies are deleted once it is
+seat that answers only out of that case's saved files. The Worker's hand-back is rebuilt from what was staged; today's
+``stage_result`` is run on A, and the new finish, whole, on B. What each would save (every file, its folder, its bytes,
+the version it goes over) and say (the reply and the files its record names) is compared. Nothing under ``--home`` is written, and each case's copies are deleted once it is
 compared. Exit 0: nothing differs, and an answer, a new document and a revision were each compared; 1: something
 differs; 2: a kind was not compared; 3: refused to start.
 
 NOT COMPARED: the conversation (a delivered request's ``inputs/`` are deleted at delivery, so it cannot be laid again)
-and a chronology (its measured run is no part of a lay-out). A new file's folders are the ones the saved listing names,
+and a chronology (its measured run is no part of a lay-out; nor is any ``accept`` asked). A new file's folders are the ones the saved listing names,
 so an empty folder is unknown to both sides alike."""
 
 from __future__ import annotations
@@ -34,9 +35,11 @@ from workrunner_adapters import handover_from_worker, handover_staged, matter_co
 from workrunner_adapters import handover_finish, row_tools
 from workrunner_adapters.dry_sitting import FINISH
 
-from eight import finish
-from eight.plumbing import CASE_FILES, LISTING, Row, files
+from eight import finish, finish_new
+from eight.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, Row, files, take
+from eight.record import Place, Record
 
+REPO = Path(__file__).resolve().parents[3]
 KINDS = {"answer": "answer", "new_document": "new document", "revision": "revision"}
 #: What a finished request leaves that would end ``stage_result`` early, carry an old answer in, or pass for a new one.
 LEFT = (handover_staged.FINISH_HOME, result_check.CHECKED, result_check.CHECK_JSON, handover_from_worker.RESTAGE,
@@ -63,12 +66,15 @@ class Replay:
         self.row = {"id": owed_id, "matter_id": matter_id, "envelope": {}}
         self.listed, self.shas = listed, shas
         self.held: dict[str, Path] = {}  # each fetched file's saved copy, by its id
-        self.asked: list[str] = []
+        self.sent, self.record = list[dict[str, Any]](), dict[str, Any]()  # what the new code gave it to save and say
         self.plain = {"handover_row": {"row": self.row}, "handover_stage": {"staged": True}}
+        self.plain |= {
+            "handover_answered": {"answered": False},
+            "answer_thread": {"requester": "", "messages": [], "sent": []},
+        }
         self.plain |= {} if listed is None else {"matter_listing": {"files": listed}}
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        self.asked.append(op)
         if op in self.plain:
             return {"ok": True, **json.loads(json.dumps(self.plain[op]))}
         answer = getattr(self, f"_{op}", None)
@@ -95,12 +101,39 @@ class Replay:
         return {"sha256": {fid: _sha(self.held[fid]) for fid in files}, "created": {}, "failed": {}}
 
     def _read_sha(self, file_id: str, **_: Any) -> dict[str, Any]:
+        f = next((f for f in self.listed or [] if str(f.get("id")) == file_id), {})
+        where = {"version": "1", "folder_id": str(f.get("folderId") or ""), "name": str(f.get("name"))}
+        if made := next((s for s in reversed(self.sent) if s["file_id"] == file_id), None):
+            return {"sha256": made["sha256"], **where}
         if file_id in self.held:
-            return {"sha256": _sha(self.held[file_id])}
-        f, kept = next((f for f in self.listed or [] if str(f.get("id")) == file_id), {}), self.shas.get(file_id)
+            return {"sha256": _sha(self.held[file_id]), **where}
+        kept = self.shas.get(file_id)
         if not kept or not f.get("modified") or kept.get("version") != f"{f.get('size')}|{f['modified']}":
             raise NotComparable("read_sha")
-        return {"sha256": kept["sha256"]}
+        return {"sha256": kept["sha256"], **where}
+
+    def _make_folder(self, name: str, parent_id: str, **_: Any) -> dict[str, Any]:
+        return {"folder_id": f"{parent_id}/{name}"}
+
+    def _send_file(self, name: str, folder_id: str, folder_name: str, path: str, **_: Any) -> dict[str, Any]:
+        fid, data = f"new-{len(self.sent)}", Path(path)
+        self.sent.append(
+            {"kind": "new", "file_id": fid, "name": name, "folder_name": folder_name, "sha256": _sha(data)}
+        )
+        row = {"id": fid, "name": name, "ext": "", "size": data.stat().st_size, "folderId": folder_id}
+        self.plain["matter_listing"]["files"] = [*self.plain["matter_listing"]["files"], row]
+        return {"folder_id": folder_id}
+
+    def _send_version(self, file_id: str, name: str, path: str, **_: Any) -> dict[str, Any]:
+        base = _sha(self.held[file_id])
+        self.sent.append(
+            {"kind": "version", "file_id": file_id, "name": name, "base_sha256": base, "sha256": _sha(Path(path))}
+        )
+        return {}
+
+    def _handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
+        self.record = record
+        return {"delivered": True, "already": False, "reply": "sent"}
 
 
 @dataclass
@@ -141,7 +174,12 @@ def opened(a: Path, listed: list[dict[str, Any]] | None, scratch: Path) -> Case:
         handed.append({"path": str(path)} | ({"file_id": f["file_id"]} if f["kind"] == "version" else new))
     result = {"form": record["form"], "answer": record.get("answer") or [], "files": handed}
     result |= {"message": record["message"]} if "message" in record else {}
-    return Case(a, scratch / "b" / a.name, Replay(a.name, str(manifest.get("matter_id") or ""), listed, shas), result)
+    return Case(
+        a,
+        scratch / "b" / "workrunner" / a.name,
+        Replay(a.name, str(manifest.get("matter_id") or ""), listed, shas),
+        result,
+    )
 
 
 def names(listed: list[dict[str, Any]], ids: set[str], scratch: Path) -> tuple[dict[str, str], bool]:
@@ -185,26 +223,58 @@ def lay(case: Case) -> None:
         files.fetch(case.seat, case.b, row, list(case.seat.held), lambda _line: None)
 
 
-def staged(home: Path, seat: Replay, result: dict[str, Any]) -> dict[str, Any]:
-    """Today's ``stage_result`` on one side, and everything of it that is compared."""
-    seat.asked.clear()
+def staged(case: Case) -> dict[str, Any]:
+    """Side A: today's ``stage_result``, and everything of what it would save and say that is compared."""
+    home, seat = case.a, case.seat
     try:
-        end = handover_from_worker.stage_result(seat, home, seat.row["id"], result, check=finish.ready_to_save)
+        end = handover_from_worker.stage_result(seat, home, seat.row["id"], case.result, check=finish.ready_to_save)
     except Exception as exc:  # noqa: BLE001 - one side raising where the other does not is a difference
         end = f"raised_{type(exc).__name__}"
-    out, checked = home / handover_staged.OUT, home / result_check.CHECK_JSON
-    got: dict[str, Any] = {"ending": end, "check": None, "record": None, "filings": None, "reply": None}
-    got["asked"] = list(seat.asked)
-    if checked.is_file():
-        said = _json(checked)
-        codes = {k: [(f.get("code"), f.get("fixable")) for f in said[k]] for k in ("findings", "notes")}
-        got["check"] = {"ok": said["ok"], "sha256": said["sha256"], **codes}
-    if end == handover_staged.ENDING:
-        keys = ("kind", "name", "folder_name", "file_id", "base_sha256", "sha256")
-        got["record"] = (out / "record.json").read_bytes()
-        got["filings"] = [[f.get(k) for k in keys] for f in _json(out / FINISH)["filings"]]
-        got["reply"] = _json(out / handover_staged.STAGED_JSON)["reply"]
-    return got
+    if not (home / result_check.CHECK_JSON).is_file():
+        raise NotComparable("check_not_written")
+    if end != handover_staged.ENDING:
+        return {"ending": "refused"}
+    record = _json(home / handover_staged.OUT / "record.json")
+    held = _json(home / handover_staged.OUT / FINISH)["filings"]
+    return {"ending": "saved", "saves": sorted(_save(**f) for f in held), **_said(record)}
+
+
+def anew(case: Case) -> dict[str, Any]:
+    """Side B: the new save and reply whole, from the Worker's hand-back to the reply, its sends kept and not sent."""
+    ops_home = case.b.parent.parent
+    route = finish_new.Route(Record(Place(REPO, "", "", ops_home), case.b.name), case.seat)
+    route.settings = {"ready_made": []}  # no run was made, so none is judged
+    route.rec.work.mkdir(parents=True)
+    handed = []
+    for n, f in enumerate(case.result["files"]):
+        path = route.rec.work / f"{n} {Path(f['path']).name}"
+        shutil.copyfile(f["path"], path)
+        handed.append({**f, "path": str(path)})
+    (route.rec.work / "result.json").write_text(json.dumps({**case.result, "files": handed}), encoding="utf-8")
+    for at, text in ((ops_home / "inbox" / f"task-monitor-0-{case.b.name}.md", ""),
+                     (take._record(case.b) / take.ROUTE, take.STANDALONE),
+                     (case.b / AFTER_CLAIM, json.dumps({"requester": "", "read_to": "0", "messages": [], "sent": []}))):  # fmt: skip
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(text, encoding="utf-8")
+    try:
+        code = route.finish()
+    except Exception as exc:  # noqa: BLE001 - as on the other side
+        code = f"raised_{type(exc).__name__}"
+    if code != "delivered":
+        return {"ending": "refused"}
+    return {"ending": "saved", "saves": sorted(_save(**f) for f in case.seat.sent), **_said(case.seat.record)}
+
+
+def _save(kind: str, sha256: str, name: str, folder_name: str = "", file_id: str = "", base_sha256: str = "",
+          **_: Any) -> list[str]:  # fmt: skip
+    """One file as it is saved. A version keeps the name the client's file has, whatever the Worker's copy is called."""
+    return [kind, sha256, *((name, folder_name) if kind == "new" else (file_id, base_sha256))]
+
+
+def _said(record: dict[str, Any]) -> dict[str, Any]:
+    """The reply, and each file as its record names it; a new file's id is each side's own."""
+    named = [[f["sha256"], f["bytes"], str(f.get("revises") or "")] for f in record["files"]]
+    return {"form": record["form"], "reply": record.get("message"), "named": sorted(named)}
 
 
 def compare(saved: Path, scratch: Path, seen: Counter[str]) -> tuple[str, list[str]]:
@@ -243,12 +313,9 @@ def compare(saved: Path, scratch: Path, seen: Counter[str]) -> tuple[str, list[s
     theirs = {fid: [(p.name, _sha(p)) for p in ps] for fid, ps in fetched(case.b).items()}
     if theirs != {fid: [(p.name, _sha(p))] for fid, p in case.seat.held.items()}:
         out.append("fetched")
-    ours = staged(case.a, case.seat, case.result)
-    laid = staged(case.b, case.seat, case.result)
-    if ours["check"] is None or laid["check"] is None:
-        raise NotComparable("check_not_written")
-    out += [k for k in ours if ours[k] != laid[k]]
-    if not out and ours["ending"] != handover_staged.ENDING:
+    ours, new = staged(case), anew(case)
+    out += [k for k in {**ours, **new} if ours.get(k) != new.get(k)]
+    if not out and ours["ending"] != "saved":
         raise NotComparable("refused_on_both_sides")  # nothing was staged, so nothing of the save was compared
     return case.result["form"], out
 

@@ -1,0 +1,247 @@
+"""The finished work saved on the request's matter, each file once: a new file in its folder, or a new version of the
+client's own file.
+
+One rule for each thing that must never happen:
+  saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
+                  by its bytes, later too, and never sent again.
+  wrong matter    only the plan's matter is written to, and the plan takes it from the row once the row is staged.
+  client's edit   a new version goes only over the bytes the work was made from.
+Everything kept is in ``<home>/saves``: the plan, the receipts and the record sent. Once a receipt is there the plan is
+fixed, and nothing reopens the work.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+from jobs.filing import full_name
+from jobs.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
+from records_contract import first_copy
+
+from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Seat, ops
+
+Answer = dict[str, Any]
+SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
+#: The connector sends nothing larger in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
+MOST_BYTES = 25 * 1024 * 1024
+#: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
+NOT_SHOWN = "seat_error_not_read_back"
+FETCH_AGAIN = (
+    "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
+    "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
+)
+_LOOKS = str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u00a0", "''\"\"--- ")
+
+
+class Stop(Exception):
+    """Not saved, or not yet: the code, and what the Worker is told to fix ("": it is not the Worker's)."""
+
+    def __init__(self, code: str, say: str = "") -> None:
+        super().__init__(code)
+        self.code, self.say = code, say
+
+
+def asked(got: Answer) -> Answer:
+    """A good answer, else the stop: a seat out of reach now is asked again later, and a refusal is for good."""
+    if got["ok"]:
+        return got
+    code = str(got["error"])
+    now = code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+    raise Stop(f"seat_error_{code}" if now else f"save_refused_{code}")
+
+
+def keep(path: Path, held: Answer | bytes) -> None:
+    """On the disk itself, name and all, before this returns."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    with part.open("wb") as f:
+        f.write(held if isinstance(held, bytes) else json.dumps(held, indent=1).encode())
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(part, path)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+def load(path: Path) -> Answer:
+    """What was kept, {} when nothing was. One that cannot be read stops everything: it may say "sent"."""
+    try:
+        return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
+    except (OSError, ValueError, TypeError) as exc:
+        raise Stop("record_unreadable") from exc
+
+
+def _receipt(home: Path, key: str) -> Path:
+    return home / SAVES / f"receipt-{key}.json"
+
+
+def began(home: Path) -> bool:
+    """Whether anything was ever sent for this request, a folder and the reply too."""
+    return (home / SENT).exists() or any((home / SAVES).glob("receipt-*.json"))
+
+
+def _once(at: Path, got: Answer) -> None:
+    """After the one send whose receipt is ``at``. Only an answer that proves nothing went takes the receipt away."""
+    if got["ok"]:
+        return
+    if got["error"] in NOTHING_SENT | {"version_refused"}:
+        at.unlink()
+        raise Stop(f"seat_error_{got['error']}")
+
+
+def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
+    """Every file of the plan on its matter and read back; what the reply's record says of each. Safe to ask again.
+    All are looked at before the first is sent, so no set is left half saved for something that could be seen."""
+    matter, files = plan["matter_id"], plan["files"]
+    if files and not began(home):
+        for f in files:
+            if f["file_id"]:
+                _unchanged(home, seat, matter, f, files)
+        if new := [f["folder_name"] for f in files if not f["file_id"]]:
+            got = asked(ops.matter_folders(seat, matter_id=matter))
+            for name in new:
+                _find(got, _parts(name))
+    out = []
+    for n, f in enumerate(files):
+        send = _new_version if f["file_id"] else _new_file
+        fid = send(home, seat, matter, f, _receipt(home, f"file-{n}"))
+        said = {"file_id": fid, **{k: f[k] for k in ("name", "bytes", "sha256")}}
+        out.append(said | ({"revises": fid} if f["file_id"] else {}))
+    return out
+
+
+# -- a new version of the client's file --------------------------------------------------------------------------------
+
+
+def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answer]) -> Answer:
+    """The client's file as it is, holding still what the work was made from; else the work is made again from
+    what it holds now, unless part of it is saved already."""
+    got = ops.read_sha(seat, matter_id=matter, file_id=f["file_id"])
+    if got.get("error") == "not_readable":
+        raise Stop("delivered_file_gone")
+    if asked(got)["sha256"] == f["base_sha256"]:
+        return {k: got[k] for k in ("version", "folder_id", "name")}
+    if began(home):
+        raise Stop("client_changed_a_file_after_part_was_saved")
+    for v in files:
+        if v["file_id"]:
+            first_copy.start_over(home, v["file_id"])
+    raise Stop("client_changed_the_file", FETCH_AGAIN)
+
+
+def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
+    fid = f["file_id"]
+    if not load(at):
+        where = _unchanged(home, seat, matter, f, [f])  # a change made after this look is refused by the seat
+        keep(at, {"file_id": fid})
+        _once(at, ops.send_version(seat, matter_id=matter, file_id=fid, path=f["path"], **where))
+    for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for, never sent again
+        if n:
+            time.sleep(READBACK_PAUSE_SECONDS)
+        got = ops.read_sha(seat, matter_id=matter, file_id=fid)
+        if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
+            return fid
+    raise Stop(NOT_SHOWN)
+
+
+# -- a new file, and its folder ----------------------------------------------------------------------------------------
+
+
+def _new_file(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
+    """The new file's id. The send does not say it, so it is found by its name or size, and its bytes."""
+    if not (held := load(at)):
+        fid = _there(seat, matter, f)
+        folder = "" if fid else folder_for(home, seat, matter, f["folder_name"])
+        keep(at, held := {"file_id": fid})
+        if not fid:
+            where = {"folder_id": folder, "folder_name": f["folder_name"], "name": f["name"]}
+            _once(at, ops.send_file(seat, matter_id=matter, path=f["path"], **where))
+    for n in range(READBACK_TRIES):
+        if held["file_id"]:
+            return str(held["file_id"])
+        if n:
+            time.sleep(READBACK_PAUSE_SECONDS)
+        if fid := _there(seat, matter, f):
+            keep(at, held := {"file_id": fid})
+    raise Stop(NOT_SHOWN)
+
+
+def _there(seat: Seat, matter: str, f: Answer) -> str:
+    """The id of the file that holds these bytes, in any folder of the matter; "" when none is seen."""
+    for row in asked(ops.matter_listing(seat, matter_id=matter))["files"]:
+        if full_name(row) == f["name"] or row["size"] == f["bytes"]:
+            got = ops.read_sha(seat, matter_id=matter, file_id=str(row["id"]))
+            if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
+                return str(row["id"])
+    return ""
+
+
+def _parts(path: Any) -> tuple[str, ...]:
+    return tuple(p.strip() for p in str(path or "").split("/") if p.strip())
+
+
+def _key(path: Any) -> tuple[str, ...]:
+    """A folder's path as two are compared: look-alike characters, spacing, case and end punctuation set aside."""
+    plain = (" ".join(unicodedata.normalize("NFKC", p).translate(_LOOKS).split()) for p in _parts(path))
+    return tuple(p.rstrip(".,;:!? ").casefold() for p in plain)
+
+
+def _find(got: Answer, want: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
+    """(the deepest folder of the path ``want`` there is, the names to make under it). A plain name that is no top
+    folder's is that of one at any depth, when a single path holds it; several are never guessed between. Folders at
+    one path are one: exactly as named, else with most files, else with the earliest."""
+
+    def rank(f: Answer) -> tuple[bool, int, str]:
+        held = [str(x.get("created") or "~") for x in got["files"] if x.get("folderId") == f["id"]]
+        return _parts(f["path"])[-1] not in want, -len(held), min(held, default="~")
+
+    folders = [(_key(f["path"]), f) for f in got["folders"] if _parts(f["path"])]
+    key = _key("/".join(want))
+    for n in range(len(key), 0, -1):
+        hits = [(k, f) for k, f in folders if k == key[:n]]
+        hits = hits or [(k, f) for k, f in folders if len(key) == 1 and k[-1:] == key]
+        if len({k for k, _f in hits}) > 1:
+            paths = sorted({"/".join(_parts(f["path"])) for _k, f in hits})
+            raise Stop("folder_name_ambiguous", f"WRONG: not saved: the folder is one of these, name it by its whole "
+                       f"path: {', '.join(paths)}")  # fmt: skip
+        if hits:
+            return str(min((f for _k, f in hits), key=rank)["id"]), want[n:]
+    return "", want
+
+
+def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
+    """The id of the matter's folder of this name or path, made when there is none. One whose making was not answered is
+    waited for in the matter's own list, and never made again: that would be a second folder."""
+    for n in range(READBACK_TRIES):
+        if n:
+            time.sleep(READBACK_PAUSE_SECONDS)
+        folder, missing = _find(asked(ops.matter_folders(seat, matter_id=matter)), _parts(name))
+        for part in missing:
+            folder = _made(home, seat, matter, folder, part)
+            if not folder:
+                break
+        if folder:
+            return folder
+    raise Stop("seat_error_folder_not_seen")
+
+
+def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:
+    """The new folder's id; "" while it is not known."""
+    told = hashlib.sha256("/".join((matter, parent, *_key(name))).encode()).hexdigest()[:16]
+    at = _receipt(home, f"folder-{told}")
+    if not (held := load(at)):
+        keep(at, held := {"name": name, "folder_id": ""})
+        got = ops.make_folder(seat, matter_id=matter, name=name, parent_id=parent)
+        _once(at, got)
+        if got["ok"]:
+            keep(at, held := {**held, "folder_id": got["folder_id"]})
+    return str(held["folder_id"])

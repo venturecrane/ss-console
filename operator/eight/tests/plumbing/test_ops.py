@@ -19,11 +19,11 @@ from workrunner_adapters.row_tools import SEAT_TOKEN
 from eight.plumbing import OPS, ops
 from eight.plumbing import reads
 from eight.plumbing import seat as real
-from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
+from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
 
-GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1]}
+GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}}
 
 
 class Says:
@@ -44,10 +44,18 @@ def needed(op: str) -> dict[str, Any]:
 @pytest.mark.parametrize("op", OPS)
 def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -> None:
     takes = inspect.signature(getattr(ops, op)).parameters
-    assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
+    if "args" not in takes:  # a send names what it takes where it is asked, and the seat's door holds it to it
+        assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
     assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
-    assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
+    said = {"make_folder": {"parent_id": ""}, "handover_prefer": {"about": "wording"}}
+    assert seat.asked == [(op, needed(op) | said.get(op, {}))]  # any other optional one left alone is not sent
+
+
+def test_a_claim_moved_says_when_and_nothing_else() -> None:
+    whole = {"ok": True, "claimed_at": "2026-01-05T11:00:00Z"}
+    assert ops.handover_answered(Says(whole), owed_id=ROW, reclaim=True) == whole
+    assert ops.handover_answered(Says({"ok": True}), owed_id=ROW, reclaim=True)["malformed"] == ["claimed_at"]
 
 
 @pytest.mark.parametrize("op", sorted(ops.SHAPES))
@@ -69,12 +77,23 @@ def test_what_is_no_answer_at_all_is_said_as_none(answer: Any) -> None:
 def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
     seat = FakeSeat()
     fid = seat.add_file("b.docx", b"other")
+    (tmp_path / "w").write_bytes(b"work")
+    put = {"matter_id": MATTER, "path": str(tmp_path / "w")}
     asked: dict[str, dict[str, Any]] = {
         "handover_row": {"owed_id": ROW},
         "handover_mail": {"owed_id": ROW},
         "matter_listing": {"matter_id": MATTER},
+        "matter_folders": {"matter_id": MATTER},
+        "read_sha": {"matter_id": MATTER, "file_id": fid},
+        "make_folder": {"matter_id": MATTER, "name": "New"},
+        "send_file": {**put, "folder_id": FOLDER, "folder_name": "Work", "name": "a.docx"},
+        "send_version": {**put, "file_id": fid, "version": "v1", "folder_id": FOLDER, "name": "b.docx"},
+        "handover_answered": {"owed_id": ROW},
         "pull_files": {"matter_id": MATTER, "files": {fid: "b.docx"}, "dest": str(tmp_path)},
         "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
+        "handover_stage": {"owed_id": ROW},
+        "handover_prefer": {"owed_id": ROW, "quote": "q", "kind": "k", "signer": "s"},
+        "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
     }

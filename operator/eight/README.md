@@ -89,8 +89,9 @@ The firm's workspace says `standalone`; the way back is `true`. A request ends o
 even when the switch is moved or turned off meanwhile: `plumbing/take.py` writes
 it down.
 
-Save-and-reply was rewritten too, and set aside: it is on the branch
-`aside/eight-save-reply-rewrite`, and nothing here uses it.
+A save and reply of the components' own is written (`finish_new.py`, over
+`save.py`, `reply.py` and `strip.py`), and no request is sent to it yet: only
+its tests and `tests/compare_saved.py` reach it.
 
 Two things are accepted as they are:
 

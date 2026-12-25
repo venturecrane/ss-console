@@ -187,3 +187,23 @@ def test_its_own_status_command_is_asked_only_when_nothing_runs(home: Path, tmp_
     finish(home)
     assert "It says: it stands well" in ask(home, settings, "sorter", "status")[1]
     assert (home / "asked").read_text() == "x"
+
+
+def test_every_accept_declared_is_asked_and_only_a_judgment_is_taken(home: Path, tmp_path: Path) -> None:
+    def judge(*judges: str) -> Any:
+        runs = [entry(name=f"run_{n}", accept=["{python}", "-c", code]) for n, code in enumerate(judges)]
+        try:
+            return ready_made.accept(home, {"id": "row"}, {}, [], firm(tmp_path, entry(), *runs))
+        except ready_made.Refused as no:
+            return no.name, no.lines, no.fix
+
+    says = "import sys; print({!r}); sys.exit({})".format
+    assert judge() == {} and judge("pass") == {} and judge(says('{"a": 1}', 0), says('{"b": 2}', 0)) == {"a": 1, "b": 2}
+    assert judge("pass", says("WRONG: this", 1)) == ("run_1", ["WRONG: this"], True)
+    assert judge(says("not measured", 3)) == ("run_0", ["not measured"], False)
+    for broken in (says("", 1), says("", 3), says("why", 2), says("passed", 0), says("[1]", 0), "raise SystemError"):
+        assert judge(broken)[1] == [], broken
+    gone = firm(tmp_path, entry(accept=[str(tmp_path / "no-such-program")]))
+    with pytest.raises(ready_made.Refused) as no:
+        ready_made.accept(home, {}, {}, [], gone)
+    assert no.value.lines == []

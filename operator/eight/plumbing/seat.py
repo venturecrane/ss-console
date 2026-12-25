@@ -5,12 +5,13 @@ and the firm's files; the connector's Python as the agent user, through ``bin/se
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
 on the seat before we stop waiting here (jobs.seat_bound).
 
-A READ is asked again when the connection fails, and waits out a restart. The one WRITE, ``handover_matter``, is asked
-once: an answer that never came is its own code, never "nothing happened". Only an op's name and its code are ever logged.
+A READ is asked again when the connection fails, and waits out a restart. A WRITE is asked once: an answer that never
+came is its own code, never "nothing happened". Only an op's name and its code are ever logged.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -25,6 +26,7 @@ from typing import Any
 from jobs import case_turn, seat_bound, seat_layout
 from jobs.seat import SeatError, SshSeat
 from jobs.seat_env import SOCKET_ENV
+from jobs.workspace_seat import WorkspaceSeat
 from workrunner_adapters.row_tools import seat_token
 
 from eight.plumbing import OPS, reads
@@ -48,7 +50,15 @@ WAYS: dict[str, tuple[str, str, str]] = {
     "handover_mail": ("broker", "mail", "owed_id"),
     "answer_thread": ("broker", "answers", "request_ref since"),
     "handover_matter": ("record", "matter", "owed_id number id"),
+    "handover_answered": ("broker", "answered", "owed_id reclaim"),
+    "handover_stage": ("broker", "stage", "owed_id"),
+    "handover_end": ("broker", "end", "owed_id code"),
+    "handover_deliver": ("record", "deliver", "record"),
+    "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
     "cases": ("connector", "cases", "words"),
+    "make_folder": ("write", "make_folder", "matter_id name parent_id"),
+    "send_file": ("write", "send_file", "matter_id folder_id folder_name path name"),
+    "send_version": ("write", "send_version", "matter_id file_id version folder_id name path"),
 }
 
 
@@ -74,7 +84,7 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
         got = json.loads(text.strip().partition("\n")[0])
     except ValueError as exc:
         raise SeatUnreachable("half an answer from the seat") from exc
-    if not isinstance(got, dict) or got.get("error") == "broker_unreachable":
+    if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
     return got
 
@@ -104,7 +114,8 @@ class RealSeat:
         wrong = set(args) - {w.rstrip("?") for w in words} | {w for w in words if "?" not in w and w not in args}
         if wrong:
             raise TypeError(f"{op}: {sorted(wrong)}")
-        if "owed_id" in words and not ROW_ID.fullmatch(str(args["owed_id"] or "")):
+        row = args.get("record", args)  # a delivery's row is named in its record
+        if {"owed_id", "record"} & set(words) and not ROW_ID.fullmatch(str(row.get("owed_id") or "")):
             return {"ok": False, "error": "bad_id"}
         since, waits, n = None, iter(RESTART_PAUSES), 0
         while True:
@@ -131,11 +142,17 @@ class RealSeat:
         if op not in WAYS:
             return getattr(reads, op)(self, **args)
         way, name, takes = WAYS[op]
-        held = {k: args[k] for k in takes.split()}
+        held = {k: args[k] for k in takes.split() if k in args}
         if way == "record":
-            return self._record(name, held)
+            return self._record(name, held.get("record", held))
         if way == "broker":
-            return self.broker(name, *held.values()) if all(held.values()) else {"ok": False, "error": "bad_ref"}
+            held |= {"reclaim": "reclaim"} if held.get("reclaim") else {}
+            asked = [v for k, v in held.items() if v or k != "reclaim"]
+            return self.broker(name, *asked) if all(asked) else {"ok": False, "error": "bad_ref"}
+        if way == "write":
+            return self._write(
+                name, {**held, "parent_id": held.get("parent_id", "")} if name == "make_folder" else held
+            )
         words = " ".join(str(held["words"]).split())
         return self.connector(name, words) if 0 < len(words) <= 120 else {"ok": False, "error": "bad_words"}
 
@@ -166,10 +183,11 @@ class RealSeat:
         return _said(self.root(["env", socket, seat_layout.JOBS_PYTHON, "-m", "jobs.handover_seat", verb, *args]))
 
     @contextmanager
-    def _placed(self, path: str, data: bytes) -> Iterator[bool]:
+    def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
         """A file in the seat's /tmp for one command. Whatever keeps it from landing, nothing was sent; taking it away
-        again never hides that command's answer."""
-        put = f"umask 077; {{ cat > {path}; }} || {{ echo {MARK}NOT_PLACED; exit 1; }}"
+        again never hides that command's answer. ``owner``: who may read it there, when that is not root."""
+        give = f" && chown {owner} {path}" if owner else ""
+        put = f"umask 077; {{ cat > {path}{give}; }} || {{ echo {MARK}NOT_PLACED; exit 1; }}"
         try:
             try:
                 done = self.root(["sh", "-c", put], data)
@@ -191,6 +209,22 @@ class RealSeat:
         path = f"/tmp/workrunner-handover-{verb}-{record['owed_id']}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
+
+    def _write(self, name: str, held: Answer) -> Answer:
+        """A program that writes to the client's system. A file goes to the seat first, for the agent user to read: until
+        the whole of it is there, nothing is asked. A new file with no folder would make one of its own every time."""
+        if name == "send_file" and not held["folder_id"]:
+            return {"ok": False, "error": "no_folder"}
+        writer = WorkspaceSeat(self.slug, probe=str(self.probe))  # it names the workspace as who writes, as today
+        writer.mark = seat_bound.WORKSPACE_MARK
+        if "path" not in held:
+            return writer.connector(PROGRAMS[name], *held.values())
+        data = Path(held["path"]).read_bytes()
+        path = f"/tmp/smd-workrunner-{hashlib.sha256(data).hexdigest()[:16]}"
+        with self._placed(path, data, "hermes") as placed:
+            if not placed:
+                return {"ok": False, "error": "record_not_placed"}
+            return writer.connector(PROGRAMS[name], *(held | {"path": path}).values())
 
     def ssh(self) -> SshSeat:
         seat = SshSeat(self.slug, probe=str(self.probe))

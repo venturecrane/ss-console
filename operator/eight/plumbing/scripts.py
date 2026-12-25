@@ -1,7 +1,7 @@
 """The programs ``seat.py`` and ``reads.py`` run on the client's seat: their texts, and no logic of this side's.
 
-Every one is today's text to the byte (the name after it is where from; test_seat.py holds them equal), and is run only
-to read: ``working_notes`` can write too, and is only ever told "read".
+Every one is today's text to the byte (the name after it is where from; test_seat.py holds them equal) but
+``send_version``, which says why. The last three write; ``working_notes`` can too, and is only ever told "read".
 """
 
 PROGRAMS = {
@@ -158,4 +158,58 @@ if verb != "read":
             os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 """,  # working_notes.SEAT
+    "file_meta": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid = sys.argv[1:3]
+m = build_client_from_env().request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or ""),
+    "folder_id": str((m.get("folder") or {}).get("id") or ""),
+    "name": str(m.get("name") or "") + str(m.get("fileExtension") or ""), "deleted": m.get("isDeleted") is not False}))
+""",  # seat_scripts.META_SCRIPT
+    "make_folder": """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, name, parent = sys.argv[1:4]
+made = build_client_from_env().create_folder(mid, name, parent or None) or {}
+fid = str(made.get("id") or made.get("folderId") or "")
+print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": fid} if fid else {"ok": False, "error": "no_folder"}))
+""",  # matter_folders.MAKE_SCRIPT
+    "send_file": """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+c = build_client_from_env()
+def folder(mid, folder_id, folder_name):
+    if not folder_id:
+        made = c.create_folder(mid, folder_name) or {}
+        folder_id = str(made.get("id") or made.get("folderId") or "")
+    if not folder_id:
+        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
+        raise SystemExit
+    return folder_id
+
+mid, folder_id, folder_name, path, name = sys.argv[1:6]
+data = open(path, "rb").read()
+os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
+folder_id = folder(mid, folder_id, folder_name)
+c.add_file(mid, name, data, folder_id=folder_id)
+print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
+""",  # seat_scripts.FILE_SCRIPT
+    # seat_scripts.VERSION_SCRIPT, but a refusal the connector made before sending anything is said as one
+    "send_version": """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid, version, folder, name, path = sys.argv[1:7]
+data = open(path, "rb").read()
+os.remove(path)
+c = build_client_from_env()
+try:
+    c.add_file_version(mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
+except RuntimeError as exc:
+    if not str(exc).endswith("nothing sent"):
+        raise  # it may have gone: no answer
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "version_refused"}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True}))
+""",
 }
