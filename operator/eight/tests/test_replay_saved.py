@@ -200,6 +200,20 @@ def test_an_error_is_a_difference_and_its_words_are_not_printed(
     assert code == 1 and " raised_RuntimeError saves=0 " in lines[0] and "Heron" not in "".join(lines)
 
 
+@pytest.mark.parametrize("where", ["first_copy.keep", "Case.saves", "Case.__init__"])
+def test_an_error_of_the_replay_itself_is_a_difference_by_its_type_alone(
+    saved: Saved, where: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def breaks(*_a: Any) -> None:
+        raise LookupError(f"/invented/{ONE}/Heron.txt")
+
+    mixed(saved)
+    monkeypatch.setattr(f"eight.tests.replay_saved.{where}", breaks)
+    code, lines = go(saved, capsys)
+    assert code == 1 and lines[0] == f"{ONE} raised_LookupError" and len(lines) == 3  # and the next one is still read
+    assert "/invented" not in "".join(lines) and "Heron" not in "".join(lines)
+
+
 def test_what_cannot_be_rebuilt_is_skipped_and_never_a_match(saved: Saved, capsys: pytest.CaptureFixture[str]) -> None:
     mixed(saved)
     next((saved.root / ONE / CASE_FILES).glob("f-1 *")).write_bytes(b"a newer copy")

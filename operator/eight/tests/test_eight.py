@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,8 @@ import pytest
 import yaml
 
 from workrunner_adapters.tests import test_result_bar as bar
+
+from bin.lib import work_health_workspace_eight
 
 from eight import coordinator, finish, record, save, supervisor
 from eight.agents import PAGES
@@ -537,6 +540,47 @@ def test_the_list_says_where_every_request_stands_and_nothing_of_the_client(stan
     assert [(s, how, run) for s, _n, how, run in seen] == [("lead-again", "open", "run"), ("lead-again", "open", "-")]
     assert all(7300 <= int(n) < 7400 for _s, n, _h, _r in seen)
     assert lines(stand)[ROW][0] == "finish" and lines(stand)[ROW][2:] == ["filed", "-"]
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_request_no_tick_has_claimed_is_open_and_the_hourly_check_says_so(stand: Stand, on: bool) -> None:
+    """FALSIFIER: go by the claimed tasks alone, and a request nobody touched for nine hours reads as closed."""
+    (task,) = (stand.home / "inbox").glob("task-monitor-*.md")
+    task.rename(task.with_name(task.name.removeprefix("task-")))
+    stand.switch(eight="standalone" if on else "off")
+    route = stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE
+    for hours, found in ((9, [work_health_workspace_eight.STALLED_KIND]), (1, [])):
+        os.utime(route, (time.time() - hours * 3600 - 60,) * 2)
+        assert lines(stand)[ROW][2:] == ["open", "-"]
+        reading = {"eight": work_health_workspace_eight.parse("\n".join(record.listed(stand.place)))}
+        ws = {"app": "ops-one", "seat": "one", "slug": "one"}
+        items = work_health_workspace_eight.items(ws, reading, datetime.now(timezone.utc))
+        assert [i.kind for i in items] == found and all(ROW in i.what for i in items)
+    assert stand.place.tasks() == [] and stand.place.open_rows() == []  # the Supervisor starts nothing from it
+
+
+def test_claimed_and_unclaimed_tasks_with_and_without_a_record_are_all_listed(stand: Stand) -> None:
+    """Not the shape the fix was built from: the switch off, three requests at once, two of them with no route."""
+    unclaimed, claimed = ROW[:-1] + "7", ROW[:-1] + "8"
+    for name in (f"monitor-20260105T100000-{unclaimed}.md", f"task-monitor-20260105T100000-{claimed}.md",
+                 f"closed-monitor-20260105T100000-{ROW[:-1]}9.md", "monitor-note.md"):  # fmt: skip
+        at = stand.home / "inbox" / name
+        at.write_text("")
+        os.utime(at, (time.time() - 7300,) * 2)
+    stand.switch(eight="off")
+    said = lines(stand)
+    assert {row: how for row, (_step, _n, how, _run) in said.items()} == dict.fromkeys(
+        (ROW, unclaimed, claimed), "open"
+    )
+    assert all(7300 <= int(said[row][1]) < 7400 for row in (unclaimed, claimed))
+
+
+def test_a_task_claimed_as_the_list_is_read_hides_no_other(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = ROW[:-1] + "7"
+    at = stand.home / "inbox" / f"monitor-20260105T100000-{gone}.md"
+    at.write_text("")
+    monkeypatch.setattr(record.Record, "_read", lambda self: at.unlink(missing_ok=True) or {"step": ""})
+    assert lines(stand)[gone][1:3] == ["0", "open"] and ROW in lines(stand)
 
 
 def test_the_list_as_a_command(stand: Stand, capsys: pytest.CaptureFixture[str]) -> None:

@@ -11,8 +11,10 @@ MATCHES: every file saved is one the record staged, with its bytes, its name and
 the one reply is the record's. Where the later-draft rule of the code before (``result_drafts``) refuses a file, the only
 match is the finish refusing the same files for that, and saving nothing: a save there is a difference.
 
-NOT SHOWN BY IT: the conversation, deleted at delivery, is taken as read; a request with a ready-made run is skipped, for
-nothing here asks its ``accept``; and the fake seat takes a large file whole (its three steps: ``test_large.py``)."""
+NOT SHOWN BY IT: a wrong matter, or the wrong one of two folders of one name, for the saved record keeps a folder's name
+and no id, and the fake seat holds one matter; the conversation, deleted at delivery, is taken as read; a request with a
+ready-made run is skipped, for nothing here asks its ``accept``; and the fake seat takes a large file whole (its three
+steps: ``test_large.py``)."""
 
 from __future__ import annotations
 
@@ -226,6 +228,13 @@ def replay(saved: Path) -> tuple[str, bool | None]:
     """(one request's line, whether it matches: None when it was skipped). Its copy is gone when this returns."""
     if not ROW.fullmatch(saved.name):
         return "- skipped:not_a_request", None
+    try:
+        return _replayed(saved)
+    except Exception as exc:  # noqa: BLE001 - its words may hold a path, so its type is all that is said
+        return f"{saved.name} raised_{type(exc).__name__}", False
+
+
+def _replayed(saved: Path) -> tuple[str, bool | None]:
     scratch = Path(tempfile.mkdtemp(prefix="replay-saved-"))
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
