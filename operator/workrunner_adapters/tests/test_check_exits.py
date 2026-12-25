@@ -191,7 +191,7 @@ def test_the_readers_say_an_unreachable_seat(tmp_path: Path, monkeypatch: pytest
 
 
 def test_a_held_say_names_ending_as_usual_never_an_ending_that_closes_the_row() -> None:
-    """FALSIFIER: "end without filing" reads as NOTHING ASKED (lead-brief.md), which closes a live request once the
+    """FALSIFIER: "end without filing" reads as NOTHING ASKED, which closes a live request once the
     hold lifts. Each say tells the lead to end as it otherwise would, and names no closing ending."""
     assert check_exits.SAYS[check_exits.HELD] == (
         "The facts check was not run because a person holds this request. End as you otherwise would (READY TO "

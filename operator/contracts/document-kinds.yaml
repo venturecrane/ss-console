@@ -35,7 +35,7 @@
 #                                  (workrunner_adapters/row_library.py,
 #                                  ``row_tools library``), with no job recipe
 #
-# EVERY KIND TAKES EXAMPLES (2026-12-22). The workspace's lead lays out any
+# EVERY KIND TAKES EXAMPLES (2026-12-22). The workspace's roles are given any
 # kind's library slot, the firm's finished papers of it included, so every slot
 # of this list is one the firm's own finals are stocked into (stock.py and
 # library_accept.py EXAMPLE_KINDS, and the library keeper's rule for each,
@@ -182,7 +182,7 @@ kinds:
 
   # The pleadings a court files that open or answer a case (2026-12-22): the firm
   # asked for three complaints and its library had no slot for one. Each is
-  # drafted by the workspace's lead from the firm's own filed pleadings of the
+  # drafted by the workspace's roles from the firm's own filed pleadings of the
   # kind, the attorney's caption and signature theirs; no job recipe makes one.
   - key: complaint
     library_title: Complaint

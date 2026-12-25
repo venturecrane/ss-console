@@ -44,8 +44,9 @@ class Place:
     home: Path = field(default_factory=Path.home)
 
     def switch(self) -> bool:
-        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``: any other word is off. It is for
-        a NEW request; one taken already is finished here."""
+        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``: any other word is off, and
+        then nothing is started: a Coordinator already running goes on, one that stopped is not started again, and the
+        hourly health check says so once its request has not moved for two hours."""
         path = self.repo / "operator" / "ops-machine" / "workspaces.json"
         spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
         said = [w.get("monitor", {}).get("eight") for w in spaces if w.get("seat_app") == self.seat_app]
@@ -129,10 +130,13 @@ class Record:
 def listed(place: Place) -> list[str]:
     """``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->`` for every request that has a record
     or an open task, ``run`` while a ready-made run goes on; then ``EIGHTLISTED``, without which the list is not whole. Ids
-    and codes only. A record that cannot be read has the step ``unreadable``, and hides no other."""
-    at, tasks = place.home / "state" / "monitor" / "eight", {r: t for r, t in place.tasks()}
+    and codes only. A record that cannot be read has the step ``unreadable``, and hides no other. Open is told by the
+    inbox alone, whatever the switch says: a task bin/ops-monitor has not claimed (``monitor-*``) is as open as one it has,
+    and is listed with no record too, for nothing else would ever say that nobody works on it."""
+    at, waiting = place.home / "state" / "monitor" / "eight", sorted((place.home / "inbox").glob("monitor-*.md"))
+    tasks = {m.group(): t for t in waiting if (m := ROW.search(t.stem))} | dict(place.tasks())
     out = []
-    for row in sorted({p.name for p in at.glob("*") if ROW.fullmatch(p.name)} | set(place.open_rows())):
+    for row in sorted({p.name for p in at.glob("*") if ROW.fullmatch(p.name)} | set(tasks)):
         try:
             state = Record(place, row).state
             step, moved, how = state["step"] or "-", state.get("at"), state.get("ended") or "closed"
@@ -140,7 +144,8 @@ def listed(place: Place) -> list[str]:
             step, moved, how = "unreadable", None, "closed"
         if moved is None:  # taken, and not begun
             moved = next(
-                p.stat().st_mtime for p in (at / row / take.ROUTE, tasks.get(row), at / row) if p and p.exists()
+                (p.stat().st_mtime for p in (at / row / take.ROUTE, tasks.get(row), at / row) if p and p.exists()),
+                time.time(),  # its task was claimed as this was read
             )
         run = "run" if ready_made.running(place.home / "workrunner" / row) else "-"
         out.append(
@@ -151,7 +156,7 @@ def listed(place: Place) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m eight.record")
-    ap.add_argument("--seat-app", default="", help="without it, a request no agent has begun may be left out")
+    ap.add_argument("--seat-app", default="", help="the seat of this workspace; the list is the same without it")
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     a = ap.parse_args(argv)
     print("\n".join(listed(Place(Path(a.repo), a.seat_app, ""))))

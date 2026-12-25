@@ -1,0 +1,128 @@
+"""Each client ops workspace's requests worked by the eight components' roles (operator/eight/README.md), read by the
+hourly triage in the same listing as its hand-work tasks (work_health_workspace_tasks.py, work-health.py --machines;
+2026-12-24).
+
+The workspace's own checkout prints, with no seat call (operator/eight/record.py ``listed``):
+
+* ``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->``: one line per request, ``run`` while
+  a ready-made run (a chronology's measured run) goes on;
+* ``EIGHTLISTED`` last, only when it ran.
+
+Ids and codes only. An item, with a stable key per request, NEW once and "still open" after:
+
+* :data:`GIVEN_KIND`: a request that ended with SMD (``person:<code>``) or failed (``stopped:<code>``), or whose record
+  cannot be read once it is closed, so how it ended is not known, for :data:`WITHIN` after it ended;
+* :data:`STALLED_KIND`: a request still open that has not moved for :data:`UNMOVED_AFTER`. A run going counts as moving
+  at the time of the listing: those take hours. A stopped Machine runs nothing, so its last listing ages into an item.
+
+``filed`` and ``closed`` are fine. A listing without ``EIGHTLISTED`` (an older checkout, no jobs venv, a cut-off call)
+is the gap :data:`GAP`, and a line that is not ids and codes is refused and counted in a gap, its words never
+repeated: neither reads as "none".
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from typing import Any, Optional
+
+from bin.lib import work_health as wh
+
+GIVEN_KIND = "role_request_given_to_smd"
+STALLED_KIND = "role_request_not_moving"
+RANK = 23
+UNMOVED_AFTER = timedelta(hours=2)
+#: How long after it ended a request given to SMD is listed, as a held or failed job is.
+WITHIN = timedelta(hours=72)
+UNREADABLE = "unreadable"
+GAP = "requests worked by the workspace's roles not checked: the listing did not run."
+#: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``$1`` is the seat's app:
+#: without it a request no agent has begun may be left out. ``eight.record`` prints its own ``EIGHTLISTED`` last.
+COMMAND = (
+    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
+    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m eight.record --seat-app "${1:-}" 2>/dev/null); '
+)
+_LINE = re.compile(
+    r"EIGHT ([0-9A-HJKMNP-TV-Z]{26}) ([a-z-]{1,40}) (-?[0-9]{1,12}) "
+    r"(open|filed|closed(?::[a-z0-9_:.-]{1,160})?|(?:person|stopped):[a-z0-9_:.-]{1,160}) (run|-)"
+)
+
+
+def parse(text: str) -> Optional[dict[str, Any]]:
+    """{requests: [{row, step, idle, how, run}], refused: n} from the listing, or None when it did not run.
+    ``refused`` counts the lines that are not ids and codes; nothing of them is kept."""
+    lines = [ln.strip() for ln in text.strip().splitlines()]
+    if "EIGHTLISTED" not in lines:
+        return None
+    requests, refused = [], 0
+    for line in lines:
+        if line.split(" ", 1)[0] != "EIGHT":
+            continue
+        m = _LINE.fullmatch(line)
+        if m is None:
+            refused += 1
+            continue
+        row, step, idle, how, run = m.groups()
+        requests.append({"row": row, "step": step, "idle": max(int(idle), 0), "how": how, "run": run == "run"})
+    return {"requests": requests, "refused": refused}
+
+
+def gap(reading: Optional[dict[str, Any]]) -> str:
+    """What this hour's listing could not say, or ""."""
+    if reading is None:
+        return GAP
+    n = int(reading["refused"])
+    return f"{n} request line(s) of the workspace's roles not read: not ids and codes." if n else ""
+
+
+def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
+    """An item for each request of the listing that ended with SMD, or is open and has not moved."""
+    read_at = wh.parse_ts(reading.get("read_at")) or now
+    out = []
+    for got in (reading.get("eight") or {}).get("requests") or []:
+        since = read_at if got["run"] else read_at - timedelta(seconds=got["idle"])
+        waited = now - since
+        if got["how"] == "open":
+            found = _stalled(ws, got, since, waited) if waited >= UNMOVED_AFTER else None
+        else:
+            found = _given(ws, got, since) if waited <= WITHIN else None
+        if found is not None:
+            found.rank = RANK  # beside a held job: a request nobody is finishing
+            out.append(found)
+    return out
+
+
+def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: timedelta) -> wh.Item:
+    step = "before its first step" if got["step"] == "-" else f"at the step {got['step']}"
+    what = (
+        f"MISS: request {got['row']} on the ops workspace {ws['app']} is open and has not moved for "
+        f"{int(waited.total_seconds() // 3600)} hours ({step}): it is neither filed nor closed."
+    )
+    todo = (
+        f"Open a session on that workspace (ops {ws['slug']}): the request's record is "
+        f"~/state/monitor/eight/{got['row']}, and ~/logs/monitor.log says what stopped it. Get it going again, or "
+        "finish it by hand, and fix what stopped it."
+    )
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo)
+
+
+def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional[wh.Item]:
+    word, _, code = got["how"].partition(":")
+    if word == "person":
+        how = f"was given to SMD ({code}): the workspace's roles did not finish it"
+    elif word == "stopped":
+        how = f"failed ({code}): the workspace's roles did not finish it"
+    elif got["step"] == UNREADABLE:
+        how = "is closed and its record cannot be read, so how it ended is not known"
+    else:
+        return None
+    what = f"MISS: request {got['row']} on the ops workspace {ws['app']} {how}."
+    todo = (
+        f"Open a session on that workspace (ops {ws['slug']}): a request given to SMD leaves a task in ~/inbox that "
+        f"says why, and its record is ~/state/monitor/eight/{got['row']}. Finish the request if nobody has, and fix "
+        "what stopped it."
+    )
+    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo)
+
+
+__all__ = ["COMMAND", "GAP", "GIVEN_KIND", "STALLED_KIND", "UNMOVED_AFTER", "WITHIN", "gap", "items", "parse"]

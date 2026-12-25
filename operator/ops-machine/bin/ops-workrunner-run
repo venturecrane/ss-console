@@ -26,13 +26,10 @@
 #                                  e.g. the form alone with no served copy stocked) ends the same way,
 #                                  its order kept as codes beside it (hand-work.order.json), and
 #                                  leaves the same task; the firm is asked and told nothing
-#   to_monitor                 -> done: a job request passed on at intake (handover_job.to_monitor), its
-#                                  request laid out, no model run; its one task is
-#                                  ~/inbox/monitor-<stamp>-<row>.md, for its conversation's lead alone
+#   to_monitor                 -> done: a job request passed on at intake, taken for the eight components
+#                                  (operator/eight/plumbing/take.py), no model run; its one task is
+#                                  ~/inbox/monitor-<stamp>-<row>.md, for them alone
 #                                  (bin/ops-monitor); a person's ops-start never takes it
-#   staged_for_check           -> done: a hand-over claimed again after its lead's result was staged,
-#                                  nothing filed or sent; bin/ops-monitor finishes it
-#                                  (workrunner_adapters/handover_staged.py)
 #   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
 #                                  done, its seat row ended failed; the next slot reads again.
 #                                  Held (mailed) only on the third slot running
@@ -149,14 +146,14 @@ echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || e
 # offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
 # unproven wall. The canary's own lines go to this run's log.
 # It guards the walled agent alone, so it runs only where this run can start one (walled_possible): every
-# recipe job. A hand-over row (as_asked) never starts the walled agent (handover_job lays out its request, ends
-# to_monitor, and the workspace's lead does the work), so it never waits on it (the Captain, 2026-12-17).
+# recipe job. A hand-over row (as_asked) never starts the walled agent (eight/plumbing/take.py takes its request, ends
+# to_monitor, and the eight components do the work), so it never waits on it (the Captain, 2026-12-17).
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
 kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
 walled_possible() { [ "$kind" != as_asked ]; }
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
 if ! walled_possible; then
-  echo "$(stamp) a hand-over row bound for the lead: no walled agent runs, so no canary" >> "$log"
+  echo "$(stamp) a hand-over row bound for the eight components: no walled agent runs, so no canary" >> "$log"
 elif ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
@@ -236,16 +233,13 @@ esac
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
-# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) is carried by handover_job.py on the
-# general pack's kind, under that kind's own wall ([limits] wall_s in its kind.toml, the hand-over design's
+# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) is taken by the eight components' own
+# code (operator/eight/plumbing/take.py), which writes down that it was, under the wall of the general pack's
+# as_asked kind ([limits] wall_s in its kind.toml, the hand-over design's
 # section 3; read by the jobs venv's python, never parsed here). Every other kind is seat_job.py's, under WALL.
 driver=workrunner_adapters.seat_job
 if [ "$kind" = as_asked ]; then
-  driver=workrunner_adapters.handover_job
-  # A firm whose monitor.eight is "standalone" has its new requests taken by the eight components' own code
-  # (operator/eight/plumbing/take.py), which writes down the route they end on.
-  [ "$(jq -r --arg s "$OPS_SEAT_APP" '[.workspaces[] | select(.seat_app == $s) | .monitor.eight] | first // empty' \
-    "$REPO/operator/ops-machine/workspaces.json" 2>>"$log")" != standalone ] || driver=eight.plumbing.take
+  driver=eight.plumbing.take
   kwall=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator" "$PY" -c 'import sys
 from pathlib import Path
 from workrunner.core.declaration import load
@@ -285,9 +279,9 @@ hand_work_task() {
   local how='as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not")'
   local work="$home (inputs/request/ is the request and its thread, could_not.seen what stopped it)"
   if [ "$1" = to_monitor ]; then
-    prefix=monitor how="as the lead brief says"
-    head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. Do it start to finish (finisher/lead-brief.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
-    work="$home: the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, every attorney's examples as laid out at the claim $home/inputs/examples/ (row_tools library lays out the signer's own and takes the others out), its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/; the matter is listed, fetched and read with python -m workrunner_adapters.row_tools"
+    prefix=monitor how="as operator/eight/README.md says"
+    head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. It is the eight components' to do, never a person's (operator/eight/README.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
+    work="$home, laid out by their own tool (python -m eight.tool)"
   fi
   [ ! -e "$mark" ] || return 0
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
@@ -336,9 +330,6 @@ case "$code" in
   could_not:*)
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
-  # A hand-over whose lead's result is already STAGED: nothing filed, no reply sent; the claim is over and
-  # bin/ops-monitor's finish files it (workrunner_adapters/handover_staged.py).
-  staged_for_check) end "done" "$code" ;;
   to_monitor) hand_work_task "$code"; end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim

@@ -129,40 +129,25 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
 
 def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path: Path) -> None:
     driver, ended = _run(tmp_path, "as_asked", "could_not:check_blocked")
-    assert driver.startswith("-m workrunner_adapters.handover_job " + ROW)
+    assert driver.startswith("-m eight.plumbing.take " + ROW)
     assert ended == f"end {ROW} 1 done could_not:check_blocked"
 
 
-def _switched(tmp: Path, spaces: dict[str, object] | None, kind: str = "as_asked") -> tuple[str, str, list[str]]:
-    """One run on a checkout whose workspaces.json holds ``spaces``, {seat app: its monitor.eight}: the driver's argv,
-    the claim's end, and what was left for the monitor, less the folder this run was in and the time in a name."""
-    tmp.mkdir()
-    if spaces is not None:
+def test_a_request_passed_on_at_intake_is_taken_by_the_eight_components_whatever_the_switch_says(
+    tmp_path: Path,
+) -> None:
+    """The one driver of a hand-over; its task is left for bin/ops-monitor, never in the form a person takes. FALSIFIER:
+    read the switch here, and a request is taken by code nothing here can finish."""
+    for n, value in enumerate((None, True, "standalone")):
+        tmp = tmp_path / str(n)
         at = tmp / "repo" / "operator" / "ops-machine" / "workspaces.json"
         at.parent.mkdir(parents=True)
-        monitors = {app: {"lead": True} | ({} if v is None else {"eight": v}) for app, v in spaces.items()}
-        at.write_text(json.dumps({"workspaces": {a: {"seat_app": a, "monitor": m} for a, m in monitors.items()}}))
-    driver, ended = _run(tmp, kind, "to_monitor")
-    left = sorted((tmp / "home" / "inbox").glob("*"))
-    told = [f"{p.name.split('-')[0]}\n{p.read_text()}" for p in left]
-    return driver.replace(str(tmp), ""), ended, [t.replace(str(tmp), "") for t in told]
-
-
-def test_only_a_firm_switched_to_standalone_has_its_requests_taken_the_new_way(tmp_path: Path) -> None:
-    """FALSIFIER: read the switch of any workspace in place of this seat's own, or take true for standalone. With the
-    switch true, absent, off, or another firm's, everything is what it is with no switch in the file at all."""
-    today = _switched(tmp_path / "today", None)
-    assert today[0].startswith("-m workrunner_adapters.handover_job " + ROW) and len(today[2]) == 1
-    for n, spaces in enumerate((
-        {"hermes-x": True}, {"hermes-x": None}, {"hermes-x": False}, {"hermes-x": "Standalone"},
-        {"hermes-x": True, "hermes-y": "standalone"}, {"hermes-y": "standalone"}, {"hermes-y": "standalone", "hermes-x": None},
-    )):  # fmt: skip
-        assert _switched(tmp_path / str(n), spaces) == today, spaces
-    taken = _switched(tmp_path / "taken", {"hermes-y": True, "hermes-x": "standalone"})
-    was = "workrunner_adapters.handover_job"
-    assert taken == (today[0].replace(was, "eight.plumbing.take"), *today[1:])  # the same words, ending and task
-    records = [_switched(tmp_path / f"r{n}", {"hermes-x": v}, "records")[0] for n, v in enumerate((True, "standalone"))]
-    assert records[0] == records[1] and records[0].startswith("-m workrunner_adapters.seat_job ")
+        monitor = {} if value is None else {"eight": value}
+        at.write_text(json.dumps({"workspaces": {"x": {"seat_app": "hermes-x", "monitor": monitor}}}))
+        driver, ended = _run(tmp, "as_asked", "to_monitor")
+        assert driver.startswith("-m eight.plumbing.take " + ROW) and ended == f"end {ROW} 1 done to_monitor"
+        (task,) = _tasks(tmp)
+        assert re.fullmatch(rf"monitor-[0-9]{{8}}T[0-9]{{6}}-{ROW}\.md", task.name)
 
 
 def _tasks(tmp: Path) -> list[Path]:
@@ -220,13 +205,6 @@ def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path
     _run(tmp_path, "as_asked", "could_not:matter_not_settled")
     (task,) = _tasks(tmp_path)
     assert "Matter: not settled" in task.read_text()
-
-
-def test_a_staged_hand_over_ends_done_and_is_never_offered_to_the_hand_over_again(tmp_path: Path) -> None:
-    """FALSIFIER: without its own line, staged_for_check falls to the catch-all, which asks the seat to open a
-    second hand-over row for it. Its task is the driver's (handover_staged.py), so none is written here."""
-    _, ended = _run(tmp_path, "as_asked", "staged_for_check", OPS_WORKRUNNER_HANDOVER=str(tmp_path / "no-such"))
-    assert ended == f"end {ROW} 1 done staged_for_check" and _tasks(tmp_path) == []
 
 
 @pytest.mark.parametrize(
@@ -420,7 +398,7 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
 
 
 # The release gate (the walled agent's canary) guards the walled agent alone (the Captain, 2026-12-17): a hand-over
-# row bound for the lead starts none, so a canary that will not pass never holds it; a run that can start the
+# row bound for the eight components starts none, so a canary that will not pass never holds it; a run that can start the
 # walled agent still waits on it exactly as before.
 _FAILING_AGENT = (
     '#!/bin/sh\necho canary-called >> {tmp}/agent.log\ncase "$1" in --accounts) echo SUBSCRIPTION ;; esac\nexit 1\n'
