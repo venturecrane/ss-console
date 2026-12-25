@@ -244,6 +244,27 @@ def test_a_set_that_names_no_fetched_paper_is_refused(tmp_path, attach) -> None:
     assert seat.run(tmp_path, "attach", attach)["error"] == "attach_refused"
 
 
+@pytest.mark.parametrize("verb", ["attach", "deliver"])
+def test_a_row_another_email_was_added_to_carries_no_papers(tmp_path, verb) -> None:
+    """The broker's own answer for the row. FALSIFIER: leave ``attach`` in it and the second person's paper goes to
+    the first alone."""
+    from workspace_broker import handover_settle
+
+    def row(**envelope) -> dict:
+        return handover_settle.row_answer(
+            None, {**ROW["row"], "request_ref": "<one@firm.example>", "envelope": envelope}
+        )
+
+    merged = Seat(handover_row=row(lane="drafting", also=[{"request_ref": "<two@firm.example>", "request_text": "x"}]))
+    extra = {"form": "answer", "files": [], "answer": [], "message": "Here."} if verb == "deliver" else {}
+    assert _codes(merged.run(tmp_path, verb, [merged.paper(1, "A", pdf(1))], **extra)) == [
+        ("", "asker_may_not_receive")
+    ]
+    assert merged.acts() == ["handover_row"] and merged.box.downloads == []
+    alone = Seat(handover_row=row(lane="drafting"))
+    assert alone.run(tmp_path, verb, [alone.paper(1, "A", pdf(1))], **extra)["ok"] is True
+
+
 def test_a_person_who_may_not_be_sent_papers_or_a_row_with_no_matter_is_said_plainly(tmp_path) -> None:
     ask = [Seat().paper(1, "A", pdf(1))]
     no = Seat(handover_row={**ROW, "supports": ["message"]})

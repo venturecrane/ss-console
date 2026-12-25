@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 Request = Callable[[dict[str, Any]], dict[str, Any]]
-#: What the row's ``supports`` holds when the person who asked may be sent papers (``handover_settle.supports``).
+#: What the row's ``supports`` holds when its reply may carry papers (``handover_settle.supports``).
 ATTACH = "attach"
 REFUSED = "attach_refused"
 #: The client's system cannot be read now: asked again later, by the name the seat's other matter reads use.
@@ -159,7 +159,9 @@ def _open_row(request: Request, args: dict[str, Any]) -> dict[str, Any]:
     if not row.get("ok"):
         return {"ok": False, "error": str(row.get("error") or "refused")}
     if ATTACH not in (row.get("supports") or []):
-        return _refused([_row({}, "asker_may_not_receive", "the person who asked may not be sent papers by email")])
+        return _refused(
+            [_row({}, "asker_may_not_receive", "papers of the matter's file cannot be attached to this reply")]
+        )
     matter = str((row.get("row") or {}).get("matter_id") or "")
     if not matter:
         return _refused([_row({}, "no_matter", "the request has no matter set; set it first")])

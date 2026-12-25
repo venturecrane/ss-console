@@ -29,7 +29,7 @@ through the seat, each in one place here:
   ``jobs.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
   (``msgraph_reply_files``) and the person who asked, as the mailbox names them, to ``matter_file_delivery``; the
   reply's last line naming them is code's (:func:`read_reply`). :func:`supports` leaves ``attach`` out of a row's
-  answer when that person may not be sent papers;
+  answer when that person may not be sent papers, or a later email was added to the row;
 
 * ``direct_upload``: this seat's connector files in two halves (``begin_add_file`` / ``begin_add_file_version``,
   then ``end_upload``, ``smokeball_connector/uploads.py``), so a workspace may PUT bytes it holds to the URL the
@@ -111,14 +111,16 @@ def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: An
 
 def row_answer(ops: Any, row: dict[str, Any]) -> dict[str, Any]:
     """One open row as the workspace reads it, with what this seat does for it."""
-    return {"ok": True, "row": row, "supports": supports(ops, row["request_ref"])}
+    return {"ok": True, "row": row, "supports": supports(ops, row)}
 
 
-def supports(ops: Any, request_ref: str) -> list[str]:
-    """:data:`SUPPORTS` for one row: without ``attach`` when the person who asked may not be sent papers. A mailbox
-    that could not be read says nothing of them: the delivery looks again before anything is sent."""
+def supports(ops: Any, row: dict[str, Any]) -> list[str]:
+    """:data:`SUPPORTS` for one row: without ``attach`` when the person who asked may not be sent papers, or when a
+    later email was added to the row (``job_intake.ALSO``): papers go to the first asker alone, and the later email
+    may be another person's. A mailbox that could not be read says nothing of them: the delivery looks again before
+    anything is sent."""
     try:
-        may = _may_receive(ops, request_ref)
+        may = not row["envelope"].get("also") and _may_receive(ops, row["request_ref"])
     except Exception:  # noqa: BLE001 - could not look is never "may not"
         may = True
     return [s for s in SUPPORTS if may or s != "attach"]
