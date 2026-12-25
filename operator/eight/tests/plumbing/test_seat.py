@@ -233,8 +233,9 @@ def test_what_was_never_placed_was_never_sent(
     assert seat.call("handover_matter", **SET)["error"] == code and code in NOTHING_SENT and not wire.lines()
 
 
-def test_a_broker_not_up_is_the_seat_out_of_reach(wire: Wire, seat: real.RealSeat) -> None:
-    wire.says = [done({"ok": False, "error": "broker_unreachable"}), done({"ok": True, "row": {}})]
+@pytest.mark.parametrize("said", ["broker_unreachable", "row_broker_unreachable"])
+def test_a_broker_not_up_is_the_seat_out_of_reach(wire: Wire, seat: real.RealSeat, said: str) -> None:
+    wire.says = [done({"ok": False, "error": said}), done({"ok": True, "row": {}})]
     assert seat.call("handover_row", owed_id=ROW)["ok"]
 
 

@@ -253,7 +253,7 @@ def test_an_email_that_asks_for_nothing_closes_with_no_file_and_no_reply(
 
 
 @pytest.mark.parametrize("kind", ["both", "answer"])
-def test_stopped_at_any_call_it_ends_with_one_save_and_one_reply_or_with_smd(
+def test_stopped_at_any_call_it_ends_with_one_save_and_one_reply_or_never_sends_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
     homes = itertools.count()
@@ -280,8 +280,8 @@ def test_stopped_at_any_call_it_ends_with_one_save_and_one_reply_or_with_smd(
         assert len(stand.seat.replies) == int(done)
         if done and kind == "both":
             assert len([f for f in stand.seat.files() if f["sha256"]]) == 2
-        if not done:  # a send that left nothing to find: said to SMD, never to the client
-            assert stand.rec.state["told"] in ("not_read_back", "folder_not_seen"), stand.rec.state
+        if not done:  # a send that left nothing to find: the Supervisor's, never said to the client
+            assert stand.rec.state["stopped"] in (save.NOT_SHOWN, "seat_error_folder_not_seen"), stand.rec.state
 
     assert killed_everywhere(make, lambda stand: stand.go(), lambda stand: stand.seat, check) > 40
     assert ended.count(True) > ended.count(False)
@@ -299,6 +299,25 @@ def test_a_version_slow_to_show_is_waited_for_and_the_reply_goes_after_it(own: O
 def test_a_reply_that_did_not_go_is_asked_for_again_with_the_same_words(own: Own) -> None:
     own.makes()
     own.seat.reply_outcomes = ["failed", "unknown"]
+    assert own.go() == "filed" and own.replies() == ["It is there."] and own.sent() == ["send_file"]
+
+
+def test_a_file_slower_to_show_than_one_try_waits_is_delivered_by_a_later_one(own: Own) -> None:
+    own.makes()
+    own.seat.late_files = 20
+    assert own.go() == "filed" and own.sent() == ["send_file"] and own.replies() == ["It is there."]
+
+
+def test_a_request_taken_by_a_person_after_the_save_gets_no_reply_from_us(own: Own) -> None:
+    own.makes()
+    own.seat.fail(BEFORE, None, "handover_deliver")
+    with pytest.raises(Killed):
+        own.go()
+    assert (own.row_home / save.SENT).is_file()
+    held = own.home / "work" / "by-hand" / "seat" / ROW
+    held.mkdir(parents=True)
+    assert own.go() == "stopped:finish_held_by_person" and not own.seat.deliveries and not own.replies()
+    held.rmdir()
     assert own.go() == "filed" and own.replies() == ["It is there."] and own.sent() == ["send_file"]
 
 
@@ -384,6 +403,24 @@ def test_hidden_data_is_out_of_what_is_saved(own: Own) -> None:
     assert b"Claude" not in kept and f["sha256"] == sha(kept)
 
 
+def test_a_word_file_whose_ending_is_only_in_one_of_its_names_is_still_checked(own: Own) -> None:
+    """Handed back without one and saved under one; or made with one, over a client's file that has none."""
+    fid = own.seat.add_file("Theirs", word("Theirs."))
+    number = "Her number is 219-09-9999."
+
+    def works() -> None:
+        own.fetch(fid)
+        new = {"path": own.work("work", number), "name": "Work.docx", "folder_name": "Work"}
+        own.back("revision", "Both.", {"path": own.work("b.docx", number), "file_id": fid}, new)
+
+    own.does["worker"] = works
+    own.makes("fix refused")
+    assert own.go() == "filed"
+    told = next(m for s, m in own.ran if s == "fix refused")
+    assert "Work.docx holds a full Social" in told
+    assert f"{fid} holds a full Social" in told  # never listed: named by its id
+
+
 def test_only_the_rows_matter_is_written_to_and_one_set_meanwhile_is_taken_as_it_is(own: Own) -> None:
     own.makes()
     own.seat.add_matter("matter-2", "1002", "Invented Two")
@@ -408,6 +445,16 @@ def test_a_reply_of_ours_the_lead_has_not_read_goes_to_it_and_one_it_has_read_is
     assert own.seat.sent is not None
     ours = own.seat.message("by-hand", "A word by hand.", LATER, ours=True)
     own.does["checker"] = lambda: own.seat.sent.append(ours) if ours not in own.seat.sent else None  # type: ignore[union-attr]
+    own.makes("worker again")
+    assert own.go() == "filed" and "lead again" in own.steps() and own.replies() == ["It is there."]
+
+
+def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_when_it_was_never_shown(own: Own) -> None:
+    """Sent Items could not be read as the Lead began, and an email came after that reply: nothing later shows it."""
+    own.makes()
+    own.mail("One thing more.", "2026-01-05T12:30:00.000Z")
+    ours, own.seat.sent = own.seat.message("by-hand", "A word by hand.", LATER, ours=True), None
+    own.does["checker"] = lambda: setattr(own.seat, "sent", [ours])
     own.makes("worker again")
     assert own.go() == "filed" and "lead again" in own.steps() and own.replies() == ["It is there."]
 
@@ -450,8 +497,9 @@ def test_no_request_is_sent_to_the_new_code_and_its_codes_are_the_coordinators()
     assert finish_new.NEW_EMAIL == finish.NEW_EMAIL
     assert finish_new.ANSWERED == coordinator.handover_finish.ANSWERED
     again = ["reply_failed", "seat_error_connection_reset_error", "seat_error_x_gave_no_judgment", "mailbox_unread"]
+    again += [save.NOT_SHOWN, "seat_error_folder_not_seen", "finish_held_by_person"]
     assert all(finish.not_yet(c) for c in [*again, "seat_error_version_refused", "seat_turn_open"])
-    ends = ["not_read_back", "folder_not_seen", "begun_by_the_code_before", "file_too_large", "record_unreadable"]
+    ends = ["begun_by_the_code_before", "file_too_large", "record_unreadable"]
     assert not [c for c in [*ends, "client_changed_the_file", "save_refused_no_folder"] if finish.not_yet(c)]
 
 

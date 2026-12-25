@@ -20,14 +20,13 @@ from records_contract import first_copy
 
 from eight import reply, save, strip
 from eight.plumbing import AFTER_CLAIM, CUT_OFF, LATER, NOTHING_SENT, OLD_RECEIPTS, STAGED, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, ops, ready_made, seat, take, thread
+from eight.plumbing import cost, files, library, ops, ready_made, seat, take, thread
 from eight.record import Record
 from eight.save import Stop, asked
 
 #: The two the Coordinator sends the Lead back for (finish.py ``NEW_EMAIL``, handover_finish ``ANSWERED``).
 NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"
 SAID = "saves/refused.txt"  # what the last try told the Worker to fix
-ROSTER = "attorneys/attorneys.json"
 FORMS = ("new_document", "revision", "answer")
 
 
@@ -106,6 +105,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         home = self.rec.home
         try:
             record = save.load(home / save.SENT) or self._saved()
+            if thread.held_by_person(home):  # taken since, or before a later try at the reply alone
+                raise Stop("finish_held_by_person")
             reply.deliver(home, self.seat, record)
         except Stop as why:
             thread.whole(home / SAID, why.say)
@@ -139,7 +140,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read. A reply it has read is no bar to this one: the
-        seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now."""
+        seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now. One the
+        Lead was never shown, Sent Items unread as its step began, goes back to it."""
         try:
             read = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -153,6 +155,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         if any(_id(m) not in known for m in got["sent"]):
             raise Stop(ANSWERED)
         if asked(ops.handover_answered(self.seat, owed_id=row.owed_id))["answered"]:
+            if not known:
+                raise Stop(ANSWERED)
             asked(ops.handover_answered(self.seat, owed_id=row.owed_id, reclaim=True))
 
     def _readied(self, row: Row) -> dict[str, Any]:
@@ -204,7 +208,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
-        data, codes = strip.clean(path.name, path.read_bytes())
+        data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         if len(data) > save.MOST_BYTES:
             raise Stop("file_too_large")
@@ -230,7 +234,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         if not listed:
             return
         asker = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))["requester"]
-        text = asked(ops.firm_files(self.seat, names=[ROSTER]))["files"][ROSTER]
+        text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
         who = roster.parse(text or "").by_email(parseaddr(asker)[1])
         for p in listed[:5] if who else []:
             said = {"quote": " ".join(p["quote"].split()), "kind": p["kind"], "about": p.get("about") or "wording"}

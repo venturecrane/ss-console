@@ -84,7 +84,7 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
         got = json.loads(text.strip().partition("\n")[0])
     except ValueError as exc:
         raise SeatUnreachable("half an answer from the seat") from exc
-    if not isinstance(got, dict) or got.get("error") == "broker_unreachable":
+    if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
     return got
 

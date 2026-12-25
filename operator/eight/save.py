@@ -3,7 +3,7 @@ client's own file.
 
 One rule for each thing that must never happen:
   saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
-                  by its bytes, and never sent again: not found, it is SMD's.
+                  by its bytes, later too, and never sent again.
   wrong matter    only the plan's matter is written to, and the plan takes it from the row once the row is staged.
   client's edit   a new version goes only over the bytes the work was made from.
 Everything kept is in ``<home>/saves``: the plan, the receipts and the record sent. Once a receipt is there the plan is
@@ -30,6 +30,8 @@ Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: The connector sends nothing larger in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
 MOST_BYTES = 25 * 1024 * 1024
+#: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
+NOT_SHOWN = "seat_error_not_read_back"
 FETCH_AGAIN = (
     "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
     "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
@@ -148,18 +150,18 @@ def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> st
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
         if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
             return fid
-    raise Stop("not_read_back")
+    raise Stop(NOT_SHOWN)
 
 
 # -- a new file, and its folder ----------------------------------------------------------------------------------------
 
 
 def _new_file(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
-    """The new file's id. The send does not say it, so it is found in its folder by its name or size, and its bytes."""
+    """The new file's id. The send does not say it, so it is found by its name or size, and its bytes."""
     if not (held := load(at)):
-        folder = folder_for(home, seat, matter, f["folder_name"])
-        fid = _there(seat, matter, folder, f)
-        keep(at, held := {"folder_id": folder, "file_id": fid})
+        fid = _there(seat, matter, f)
+        folder = "" if fid else folder_for(home, seat, matter, f["folder_name"])
+        keep(at, held := {"file_id": fid})
         if not fid:
             where = {"folder_id": folder, "folder_name": f["folder_name"], "name": f["name"]}
             _once(at, ops.send_file(seat, matter_id=matter, path=f["path"], **where))
@@ -168,15 +170,15 @@ def _new_file(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
             return str(held["file_id"])
         if n:
             time.sleep(READBACK_PAUSE_SECONDS)
-        if fid := _there(seat, matter, held["folder_id"], f):
-            keep(at, held := {**held, "file_id": fid})
-    raise Stop("not_read_back")
+        if fid := _there(seat, matter, f):
+            keep(at, held := {"file_id": fid})
+    raise Stop(NOT_SHOWN)
 
 
-def _there(seat: Seat, matter: str, folder_id: str, f: Answer) -> str:
-    """The id of the file in that folder that holds these bytes, "" when none is seen."""
+def _there(seat: Seat, matter: str, f: Answer) -> str:
+    """The id of the file that holds these bytes, in any folder of the matter; "" when none is seen."""
     for row in asked(ops.matter_listing(seat, matter_id=matter))["files"]:
-        if row["folderId"] == folder_id and (full_name(row) == f["name"] or row["size"] == f["bytes"]):
+        if full_name(row) == f["name"] or row["size"] == f["bytes"]:
             got = ops.read_sha(seat, matter_id=matter, file_id=str(row["id"]))
             if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
                 return str(row["id"])
@@ -229,7 +231,7 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
                 break
         if folder:
             return folder
-    raise Stop("folder_not_seen")
+    raise Stop("seat_error_folder_not_seen")
 
 
 def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:

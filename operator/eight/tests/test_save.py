@@ -108,10 +108,12 @@ def test_a_send_with_no_answer_is_looked_for_and_never_sent_again(at: Home, late
 
 
 @pytest.mark.parametrize(("when", "lost"), [(BEFORE, LOST), (HALF, LOST), (BEFORE, "timeout_expired")])
-def test_a_send_that_left_nothing_to_find_is_smds_and_never_sent_again(at: Home, when: str, lost: str) -> None:
+def test_a_send_that_left_nothing_to_find_is_looked_for_again_and_never_sent_again(
+    at: Home, when: str, lost: str
+) -> None:
     at.new()
     at.seat.fail(when, lost, "send_file")
-    assert [code(at.go), code(at.go)] == ["not_read_back"] * 2 and sent(at.seat) == ["send_file"]
+    assert [code(at.go), code(at.go)] == [save.NOT_SHOWN] * 2 and sent(at.seat) == ["send_file"]
 
 
 @pytest.mark.parametrize("op", SENDS)
@@ -124,14 +126,12 @@ def test_what_was_never_placed_is_simply_sent_the_next_time(at: Home, op: str, e
 
 
 def test_a_file_already_there_with_these_bytes_is_the_one_saved(at: Home) -> None:
-    """Another of this name with other bytes is not, and neither is one in another folder."""
-    at.seat.matters[MATTER]["folders"]["else"] = {"name": "Else", "parent": ""}
-    at.seat.add_file("Work.docx", b"new words", folder="else")
+    """In any folder and under any name, and no folder is made for it. One of its name with other bytes is not it."""
     at.seat.add_file("Work.docx", b"old words")
     at.new()
     (saved,) = at.go()
     assert sent(at.seat) == ["send_file"]
-    again = Home(at.home.parent / "again").new()
+    again = Home(at.home.parent / "again").new("Other.docx", folder="Fresh")
     again.seat = at.seat
     assert again.go()[0]["file_id"] == saved["file_id"] and sent(at.seat) == ["send_file"]
 
@@ -192,10 +192,10 @@ def test_a_version_the_reads_are_slow_to_show_is_waited_for_and_never_sent_again
     assert slept == [save.READBACK_PAUSE_SECONDS] * 5
 
 
-def test_a_version_not_shown_for_longer_than_that_is_smds_and_still_never_sent_again(at: Home) -> None:
+def test_a_version_not_shown_for_longer_than_that_is_found_later_and_still_never_sent_again(at: Home) -> None:
     fid = at.version()
     at.seat.late_versions = 12
-    assert code(at.go) == "not_read_back" and at.go()[0]["file_id"] == fid  # shown at last, it is the one saved
+    assert code(at.go) == save.NOT_SHOWN and at.go()[0]["file_id"] == fid  # shown at last, it is the one saved
     assert sent(at.seat) == ["send_version"]
 
 
@@ -237,7 +237,7 @@ def test_missing_folders_are_made_once_each_under_the_one_there_is(at: Home) -> 
     assert len(got) == 1 and [(m["name"], m["parent_id"]) for m in made][0] == ("New", FOLDER) and len(made) == 2
 
 
-@pytest.mark.parametrize(("when", "said"), [(AFTER, ""), (BEFORE, "folder_not_seen")])
+@pytest.mark.parametrize(("when", "said"), [(AFTER, ""), (BEFORE, "seat_error_folder_not_seen")])
 def test_a_folder_whose_making_was_not_answered_is_never_made_again(at: Home, when: str, said: str) -> None:
     at.new(folder="New")
     at.seat.late_folders = 2
