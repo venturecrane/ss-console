@@ -2,7 +2,14 @@
 
 A staff member emails the Operator for documents from a matter's file, named
 or by kind (2026-11-24: "every parent statement in the file, attached"). The turn
-does not find, read, cut or attach anything: it queues a ``records`` job and
+does not find, read, cut or attach anything: it submits the request.
+
+On a seat that hands requests over, the broker passes it to the firm's workspace
+(workspace_broker/job_intake.py), no job is queued, and the turn says nothing
+about it (``demand.handed``, every lane's one reader of that answer): the first
+thing the asker gets is the reply with the papers.
+
+A request the broker does not hand over queues a ``records`` job and the turn
 relays the broker's acknowledgement. The runner parses the request once, finds
 each record in each file once, cuts the pages, renders the facts from
 ``records_contract.facts`` and writes the reply as an SMD review row; the
@@ -33,10 +40,10 @@ import logging
 import re
 from typing import Any
 
-from shared import matter_file_reply
+from shared import lane_proofs, matter_file_reply
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
-from .demand import STRING, _origin, _schema
+from .demand import STRING, _origin, _schema, handed
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +123,9 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         resp = JobsBrokerClient().records_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
+    passed = handed(resp, origin)
+    if passed is not None:
+        return passed
     if not resp.get("accepted"):
         # A duplicate is named by ``duplicate``; ``reason`` is always a sentence.
         duplicate = str(resp.get("duplicate") or "")
@@ -140,6 +150,14 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
 #: files replies for review (``review: smd`` or ``review_first`` above 0), checked by code otherwise (2026-12-23).
 REVIEWED = "sends them in this thread once SMD has reviewed them"
 CHECKED = "checks the reply in code and sends it in this thread"
+#: What the submit does with the request, before :data:`REVIEWED` or :data:`CHECKED`.
+QUEUED = "this queues a job that finds the records on the Machine and "
+#: The same on a seat that hands requests over. Not demand's ``HANDED_NOTE``, which has the turn resolve the
+#: matter: a records turn looks nothing up. The router reads the words "the firm's own workspace".
+TO_WORKSPACE = (
+    "the request goes to the firm's own workspace, which finds the records and sends them in "
+    "this thread"
+)
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "records_job_submit": (
@@ -147,8 +165,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "documents from one matter's file, named or by kind (every parent statement, all the "
         "adjuster's emails), PDFs or saved emails. Never search, list, read or name the matter's "
         "files in the turn, and never find, "
-        "read, cut, attach or describe records in the turn: this queues a job that finds the "
-        "records on the Machine and " + REVIEWED + ". Pass the "
+        "read, cut, attach or describe records in the turn: " + QUEUED + REVIEWED + ". Pass the "
         "matter number exactly as the email writes it (matter_number) when it gives one, and "
         "nothing when it does not; never a Smokeball id, and look nothing up. Who asked, the "
         "email's id and its words are taken from the email itself, never from you. "
@@ -171,15 +188,26 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 
 
 def for_seat(tools: dict[str, Any], doc: Any) -> dict[str, Any]:
-    """``tools`` with the records submit saying how the records go on this seat: :data:`REVIEWED` where
-    ``doc``'s files replies wait for SMD's review, :data:`CHECKED` where none does."""
-    if "records_job_submit" not in tools or matter_file_reply.review_by_smd(doc):
+    """``tools`` with the records submit saying how the records go on this seat: :data:`TO_WORKSPACE` where it
+    hands requests over, else :data:`REVIEWED` where ``doc``'s files replies wait for SMD's review and
+    :data:`CHECKED` where none does."""
+    if "records_job_submit" not in tools:
         return tools
     description, schema, handler = tools["records_job_submit"]
-    return {
-        **tools,
-        "records_job_submit": (description.replace(REVIEWED, CHECKED), schema, handler),
-    }
+    if lane_proofs.hands_over_requests():
+        description = description.replace(QUEUED + REVIEWED, TO_WORKSPACE)
+    elif not matter_file_reply.review_by_smd(doc):
+        description = description.replace(REVIEWED, CHECKED)
+    return {**tools, "records_job_submit": (description, schema, handler)}
 
 
-__all__ = ["CHECKED", "REVIEWED", "SILENT_REASONS", "TOOLS", "for_seat", "records_job_submit"]
+__all__ = [
+    "CHECKED",
+    "QUEUED",
+    "REVIEWED",
+    "SILENT_REASONS",
+    "TOOLS",
+    "TO_WORKSPACE",
+    "for_seat",
+    "records_job_submit",
+]

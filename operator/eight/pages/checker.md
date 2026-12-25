@@ -26,6 +26,11 @@ Rules:
   official source in the Worker's note is WRONG.
 - Read the reply's words as closely as the work, and see that the matter it
   goes on and the folder named for it are the right ones.
+- Each paper under "attach" is one the request asked for, is from this matter,
+  and has the pages asked for: open it. One that is not is WRONG. So is a reply
+  that promises a paper not under "attach", or that leaves unsaid a paper asked
+  for and not there. The line naming the attached papers is added when the
+  reply is sent, so its absence is no finding.
 - A Word file that is a later draft of a file already on the matter is saved
   as a new version of that file; one saved as a new file is WRONG.
 - For question 3: look at the pages as they will print. A new version that

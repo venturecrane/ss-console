@@ -25,6 +25,12 @@ through the seat, each in one place here:
   then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
   and a row already past its deadline is never revived.
 
+* the papers (``attach``): papers of the matter's file that the one reply carries, made ready and spooled by root's
+  ``jobs.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
+  (``msgraph_reply_files``) and the person who asked, as the mailbox names them, to ``matter_file_delivery``; the
+  reply's last line naming them is code's (:func:`reply_text`). :func:`supports` leaves ``attach`` out of a row's
+  answer when that person may not be sent papers;
+
 * ``direct_upload``: this seat's connector files in two halves (``begin_add_file`` / ``begin_add_file_version``,
   then ``end_upload``, ``smokeball_connector/uploads.py``), so a workspace may PUT bytes it holds to the URL the
   seat minted, for a file too large to go through the seat.
@@ -40,31 +46,40 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
-from . import answered_since, handover, handover_reply, nothing_asked
+from . import answered_since, attachment_intake, handover, handover_reply, msgraph_reply_files, nothing_asked
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .note_identifiers import _SSN_RE
+from .recipient_policy import authored_policy
 
 #: The quiet ending's form: the thread was already answered, so nothing is filed or sent.
 QUIET = "already_answered"
 #: Every form that files and sends nothing.
 QUIETS = (QUIET, nothing_asked.FORM)
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM)
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM, "attach")
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
 VERBS: tuple[str, ...] = ("handover_matter",)
 
 
-def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: Any) -> str:
-    """The reply's whole text before the sign-off, or "" for a quiet ending. Raises ``Refused``."""
+def reply_text(
+    form: str, proven: list[dict[str, Any]], answer: Any, message: Any, attach: list[dict[str, Any]] | None = None
+) -> str:
+    """The reply's whole text before the sign-off, or "" for a quiet ending. Raises ``Refused``. The line naming the
+    papers it carries is written here, from the row's own ``attach``: never claimed when none goes."""
+    said = _said(form, proven, answer, message, bool(attach))
+    return f"{said}\n\nAttached: {', '.join(a['name'] for a in attach)}" if attach else said
+
+
+def _said(form: str, proven: list[dict[str, Any]], answer: Any, message: Any, carries: bool) -> str:
     from .handover_return import Refused
 
     if form in QUIETS:
-        if proven or message is not None:
+        if proven or carries or message is not None:
             raise Refused("unworded", "a quiet ending files and says nothing")
         return ""
     if form != "answer" and not proven:
@@ -82,6 +97,114 @@ def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: An
     if _SSN_RE.search(text):
         raise Refused("message_has_ssn", "the message carries a full Social Security number")
     return text
+
+
+def row_answer(ops: Any, row: dict[str, Any]) -> dict[str, Any]:
+    """One open row as the workspace reads it, with what this seat does for it."""
+    return {"ok": True, "row": row, "supports": supports(ops, row["request_ref"])}
+
+
+def supports(ops: Any, request_ref: str) -> list[str]:
+    """:data:`SUPPORTS` for one row: without ``attach`` when the person who asked may not be sent papers. A mailbox
+    that could not be read says nothing of them: the delivery looks again before anything is sent."""
+    try:
+        may = _may_receive(ops, request_ref)
+    except Exception:  # noqa: BLE001 - could not look is never "may not"
+        may = True
+    return [s for s in SUPPORTS if may or s != "attach"]
+
+
+def _may_receive(ops: Any, request_ref: str) -> bool:
+    """Whether the sender of the row's request email, read from the mailbox as the reply reads them, may be sent the
+    matter's papers."""
+    from .reply_binding import request_email
+
+    sender = str((request_email(ops, request_ref) or {}).get("sender") or "")
+    path = ops._customer_path
+    return msgraph_reply_files.may_receive(path, authored_policy(path), sender)
+
+
+def papers(raw: Any) -> list[dict[str, str]]:
+    """The delivery's ``attach`` as the row keeps it, each ``{file_id, name, handle, sha256}``."""
+    from .handover_return import Refused
+
+    out = []
+    for item in raw or []:
+        kept = {k: item.get(k) for k in ("file_id", "name", "handle", "sha256")} if isinstance(item, dict) else {}
+        if not kept or not all(isinstance(v, str) and v for v in kept.values()):
+            raise Refused("bad_attach", "each paper carries its file id, name, handle and sha256")
+        out.append(kept)
+    return out
+
+
+def reply_files(kind: str, row: Any) -> dict[str, Any]:
+    """What a bound reply carries beside its words: the papers of a handed request's own row, to the person who asked
+    alone; {} for every other reply."""
+    kept = (row or {}).get("attach") if kind == "handover_job" else None
+    return {"attachments": attachments(kept), "asker_only": True} if kept else {}
+
+
+def hashes(attached: list[dict[str, str]]) -> dict[str, str]:
+    """The sha256 of every paper sent, for the send's audit rows; {} for words alone."""
+    return {"attachment_sha256": ",".join(a["sha256"] for a in attached)} if attached else {}
+
+
+def papers_refused(exc: Exception, posted: bool) -> bool:
+    """Whether a reply carrying papers will never go, however often it is asked for: the papers were refused (one that
+    changed, expired from the spool, or did not read back), or the mail system refused the send (a 4xx, but for its
+    "too many requests")."""
+    if isinstance(exc, msgraph_reply_files.FilesRefused) or str(exc).startswith("attachment refused"):
+        return True
+    status = getattr(exc, "status", None)
+    return posted and isinstance(status, int) and 400 <= status < 500 and status != 429
+
+
+def attachments(kept: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The row's papers as the reply verb takes them."""
+    pdf = msgraph_reply_files.PDF_CONTENT_TYPE
+    return [{"name": a["name"], "content_type": pdf, "handle": a["handle"], "sha256": a["sha256"]} for a in kept]
+
+
+def vet(ops: Any, row: Any, attach: list[dict[str, str]]) -> None:
+    """The papers and the person who asked, held to what the send will hold them to, before the open ``row`` closes:
+    a set the send would refuse never leaves a closed row with no reply. Raises ``Refused``."""
+    from .handover_return import Refused
+
+    if not attach or row is None or row["closed_at"] is not None:
+        return
+    if ops is None:
+        raise Refused("no_mailbox", "no mailbox to send the papers from")
+    try:
+        msgraph_reply_files.vet(
+            ops._customer_path, attachment_intake.default_spool_dir(), {"attachments": attachments(attach)}
+        )
+    except msgraph_reply_files.FilesRefused as exc:
+        raise Refused("attach_refused", str(exc)) from exc
+    try:
+        may = _may_receive(ops, row["request_ref"])
+    except Exception as exc:  # could not look is never "may": refused, nothing closed
+        raise Refused("mailbox_unread", "the request email could not be read") from exc
+    if not may:
+        raise Refused("asker_may_not_receive", "the person who asked may not be sent the matter's papers")
+
+
+def discard(raw: Any) -> None:
+    """The papers' spooled copies dropped: no reply will take them. Never raises."""
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict):
+            attachment_intake.discard(attachment_intake.default_spool_dir(), item.get("handle"))
+
+
+def or_discard(raw: Any, deliver: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """``deliver``'s answer; the papers spooled for it are dropped whenever it did not close the row with them, so
+    asking again never fills the broker's spool."""
+    out: dict[str, Any] = {}
+    try:
+        out = deliver()
+        return out
+    finally:
+        if not out.get("delivered"):
+            discard(raw)
 
 
 def closed_why(form: str) -> str:
@@ -215,4 +338,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
     )
 
 
-__all__ = ["QUIET", "QUIETS", "SUPPORTS", "VERBS", "claim", "quiet_ok", "reply_text", "set_matter", "verb"]
+__all__ = [
+    "QUIET", "QUIETS", "SUPPORTS", "VERBS", "attachments", "claim", "discard", "hashes", "or_discard",
+    "papers", "papers_refused", "quiet_ok", "reply_files", "reply_text", "row_answer", "set_matter", "supports", "verb", "vet",
+]  # fmt: skip

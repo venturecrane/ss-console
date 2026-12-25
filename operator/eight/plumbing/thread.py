@@ -97,7 +97,8 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
         return str(got["error"])
     raw = got["row"]
     keys = ("request_ref", "conversation_id", "claimed_at", "matter_id", "matter_number")
-    return Row(owed_id=home.name, raw=raw, **{k: str(raw.get(k) or "") for k in keys})
+    supports = tuple(got.get("supports") or ())
+    return Row(owed_id=home.name, raw=raw, supports=supports, **{k: str(raw.get(k) or "") for k in keys})
 
 
 def _after(home: Path) -> dict[str, Any]:

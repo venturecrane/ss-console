@@ -640,6 +640,10 @@ def test_the_registered_submits_say_the_workspace_takes_them_only_on_a_switched_
             assert description.endswith(plugin.demand.HANDED_NOTE), name
         else:
             assert description == authored, name
+    # The records submit says the same in its own words: its turn looks no matter up.
+    description = tools["records_job_submit"]["description"]
+    assert (plugin.records.TO_WORKSPACE in description) is on
+    assert (plugin.records.QUEUED in description) is not on
 
 
 def test_the_registered_records_submit_says_how_this_seat_sends_records():

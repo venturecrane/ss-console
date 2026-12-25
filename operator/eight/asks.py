@@ -21,7 +21,10 @@ Leave the documents in {work}/, your note of where each fact came from in {work}
 A new version of a document already on the matter is "form": "revision" and its file {{"path": "<full path>", "file_id":
 "<its id>"}}, made from the copy `fetch` gave you. A reply with no new document is "form": "answer" and no files.
 Work you could not make is new_document with no files, never answer. The reply is plain text with no sign-off and names
-every document by the name it is saved under. Code saves and sends it. Lasting preferences go in too, five at most:
+every document by the name it is saved under. Code saves and sends it. Papers of the matter's file that the reply is
+to carry go in beside these, "pages" like 3-11,15 or 12-end, or "" for the whole paper:
+  "attach": [{{"file_id": "<its id>", "pages": "<pages>"}}]
+Lasting preferences go in too, five at most:
   "preferences": [{{"quote": "<the signer's whole sentence, word for word>", "kind": "<the Library's kind>", "about": "<wording or layout>"}}]"""
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.

@@ -56,6 +56,7 @@ WAYS: dict[str, tuple[str, str, str]] = {
     "handover_matter": ("record", "matter", "owed_id number id"),
     "handover_answered": ("broker", "answered", "owed_id reclaim"),
     "handover_stage": ("broker", "stage", "owed_id"),
+    "handover_attach": ("record", "attach", "owed_id attach"),
     "handover_deliver": ("record", "deliver", "record"),
     "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
     "cases": ("connector", "cases", "words"),

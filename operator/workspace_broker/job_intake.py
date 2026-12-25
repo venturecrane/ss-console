@@ -1,6 +1,6 @@
 """A firm person's job request goes straight to the firm's workspace (the Captain, 2026-12-15).
 
-When a firm email asks for a job (a draft, a demand, a chronology; a records request stays on the seat), the Operator does not start its
+When a firm email asks for a job (a draft, a demand, a chronology, papers from a file), the Operator does not start its
 own job. The model turn picks the lane as it does today and calls that lane's submit, and the lane's handler
 runs its SAFEGUARDS (the Named Administrator, the skill and class enabled, the allowance, the filing
 target). Its routing checks (the duplicate, the job already underway, the revision routing, a revision that
@@ -49,14 +49,11 @@ from .broker_context import BrokerContext
 logger = logging.getLogger(__name__)
 
 #: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card and
-#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``). Records is
-#: left on today's path: its envelope names only a matter number, and the workspace has no way to have the
-#: existing records job send the exact files a worker picked (a root records submit takes no file list).
-KEPT_ON_THE_SEAT = frozenset({"records"})
+#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``).
 LANES: dict[str, str] = {
     f"{lane}_job_submit": lane
     for lane in job_lanes.REQUEST_CARD_LANES
-    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS and lane not in KEPT_ON_THE_SEAT
+    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS
 }
 CODE = "handed_to_workspace"
 

@@ -21,6 +21,8 @@ from typing import Any
 
 
 from eight.plumbing import OPS
+from jobs import handover_attach as papers
+from workspace_broker import handover_settle
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -82,7 +84,7 @@ def no(code: str) -> dict[str, Any]:
 
 
 #: What the seat passes on of a delivery record, with the one lane's block.
-RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by")
+RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach")
 
 
 def _block_name() -> str:
@@ -114,6 +116,8 @@ class FakeSeat:
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
         self.preferences: list[dict[str, Any]] = []
+        self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
+        self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
         self.late_versions = self.late_files = self.late_folders = 0
         self._unlisted: dict[str, int] = {}  # a new file's or folder's id -> the listings it is still missing from
         self.quiet_refusal = ""  # the code a quiet ending is refused with
@@ -263,9 +267,8 @@ class FakeSeat:
         if isinstance(row, str):
             return no(row)
         row["claimed_at"] = row["claimed_at"] or CLAIMED
-        supports = ["message", "handover_matter", "already_answered", "sent", "direct_upload", "nothing_asked"]
         shown = {k: v for k, v in row.items() if k not in ("closed", "taker", "staged_at")}
-        return {"ok": True, "row": json.loads(json.dumps(shown)), "supports": supports}
+        return {"ok": True, "row": json.loads(json.dumps(shown)), "supports": [*self.supports]}
 
     def _op_handover_mail(self, owed_id: str) -> dict[str, Any]:
         row = self._open(owed_id)
@@ -514,14 +517,47 @@ class FakeSeat:
             return exc.code
         return ""
 
+    def _op_handover_attach(self, owed_id: str, attach: list[dict[str, Any]]) -> dict[str, Any]:
+        """The seat's own reading of the set, its limit on how many and its words; what each file is, is this firm's."""
+        row = self._open(owed_id)
+        if isinstance(row, str):
+            return no(row)
+        if "attach" not in self.supports:
+            return papers._refused([papers._row({}, "asker_may_not_receive", "they may not be sent papers by email")])
+        try:
+            asked = papers._asked(attach)
+        except papers._No as why:
+            return papers._refused([papers._row({}, why.code, str(why))])
+        parts = [{"file_id": f["id"], "size": 0, "pages": p} for f in asked for p in f["pages"].split(",")]
+        if over := papers._over(parts):
+            return papers._refused(over)
+        refused = [papers._row({"file_id": f["id"]}, *why) for f in asked if (why := self._stays(row["matter_id"], f))]
+        return papers._refused(refused) if refused else {"ok": True, "files": [{**p, "name": "x.pdf"} for p in parts]}
+
+    def _stays(self, matter: str, f: dict[str, str]) -> tuple[str, str] | None:
+        """Why this paper cannot go: the code and the words."""
+        data = self._shown(matter, f["id"]) if matter else None
+        if not papers._PAGES.fullmatch(f["pages"]):
+            return "bad_pages", "its pages are written like 3-11"
+        if data is None:
+            return "not_on_matter", "it is not on this matter now"
+        if sha(data) != f["sha256"]:
+            return "changed", "it changed since it was fetched; fetch it again"
+        return ("cannot_go", self.cannot_go[f["id"]]) if f["id"] in self.cannot_go else None
+
     def _op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
         owed = str(record.get("owed_id") or "")
         row = self.rows.get(owed)
         if row is None:
             return no("row_no_such_row" if record.get("files") else "no_such_row")
         named = [f for f in record.get("files") or [] if isinstance(f, dict)]
-        why = self._unproven(row, named) or self._unfit(row, record)
-        if why:
+        if why := self._unproven(row, named):
+            return no(why)
+        if record.get("attach") and not row["closed"]:
+            looked = self._op_handover_attach(owed, record["attach"])
+            if not looked["ok"]:
+                return looked
+        if why := self._unfit(row, record):
             return no(why)
         already = row["closed"]
         if not already:
@@ -551,6 +587,7 @@ class FakeSeat:
             return said
         first = self.deliveries[owed]  # the first words recorded are the ones sent
         self.replies.append({"owed_id": owed, "form": first["form"], "message": first.get("message")})
+        self.replies[-1] |= {"attach": first["attach"]} if first.get("attach") else {}
         self._did(replied=owed)
         return "sent"
 

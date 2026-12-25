@@ -8,13 +8,12 @@ import json
 
 import pytest
 
+from tests.conftest import load_plugin
 from tests.test_demand_tools import MATTER, _clear, _Client, _email
 
 
 @pytest.fixture
 def demand(monkeypatch):
-    from tests.conftest import load_plugin
-
     mod = load_plugin("hermes-smd-lanes").demand
     client = _Client()
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
@@ -54,7 +53,28 @@ def test_any_other_answer_is_not_read_as_handed(demand) -> None:
 
 
 def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
-    from tests.conftest import load_plugin
-
     drafting = load_plugin("hermes-smd-lanes").drafting
     assert drafting.refusal_say("handed_to_workspace", "memo", "9999-INV") == drafting.SAY_NONE
+
+
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
+def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
+    """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
+    relays a reason to the asker (records, until 2026-12-25)."""
+    from tests.test_job_intake_envelopes import ORIGIN, _lanes
+
+    plugin = load_plugin("hermes-smd-lanes")
+    module, tool, args = _lanes(plugin)[lane]
+    client = type(
+        "C",
+        (),
+        dict.fromkeys(
+            ("submit", "demand_submit", "drafting_submit", "records_submit"),
+            lambda _self, _envelope: dict(HANDED),
+        ),
+    )()
+    for mod in (plugin, plugin.demand, plugin.drafting, plugin.records):
+        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client, raising=False)
+        monkeypatch.setattr(mod, "_origin", lambda *_a, **_k: ORIGIN, raising=False)
+    out = json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))
+    assert out["accepted"] is False and out["say"] == "none", (lane, out)

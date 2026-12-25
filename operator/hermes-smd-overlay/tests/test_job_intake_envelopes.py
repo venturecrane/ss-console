@@ -102,7 +102,7 @@ def seat(tmp_path, monkeypatch):
     return str(tmp_path / "audit.db")
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting"])
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
 def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
     """FALSIFIER: drop the lane from job_intake.LANES and its handler writes its job; no row opens."""
     envelope = _envelope(lane, monkeypatch)
@@ -164,8 +164,8 @@ def test_a_request_the_lane_refuses_opens_no_row(seat, monkeypatch) -> None:
     assert got == refused and _rows(seat) == 0
 
 
-def test_switch_off_and_records_take_todays_path(seat, monkeypatch, tmp_path) -> None:
-    """With ``request`` off, and for records always, the lane's handler writes its job as today."""
+def test_with_the_switch_off_every_lane_takes_todays_path(seat, monkeypatch, tmp_path) -> None:
+    """With ``request`` off, the lane's handler writes its job as today, records included."""
     written: list[str] = []
 
     def lane_handler(_b, act, _r, _p, _u):
@@ -173,15 +173,28 @@ def test_switch_off_and_records_take_todays_path(seat, monkeypatch, tmp_path) ->
         written.append(act)
         return {"ok": True, "accepted": True}
 
-    records = _envelope("records", monkeypatch)
-    job_intake.straight_to_workspace(lane_handler)(
-        _broker(seat), "records_job_submit", {"envelope": records}, GATEWAY, 1000
-    )
     (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
     )
-    drafting = _envelope("drafting", monkeypatch)
-    job_intake.straight_to_workspace(lane_handler)(
-        _broker(seat), "drafting_job_submit", {"envelope": drafting}, GATEWAY, 1000
+    actions = [f"{lane}_job_submit" for lane in ("records", "drafting")]
+    for lane, action in zip(("records", "drafting"), actions, strict=True):
+        envelope = _envelope(lane, monkeypatch)
+        job_intake.straight_to_workspace(lane_handler)(
+            _broker(seat), action, {"envelope": envelope}, GATEWAY, 1000
+        )
+    assert written == actions and _rows(seat) == 0
+
+
+def test_a_records_request_with_no_rfc_id_takes_todays_path(seat, monkeypatch) -> None:
+    """The workspace's row is keyed on the email's RFC id: without one the seat's own records job is written."""
+    envelope = {**_envelope("records", monkeypatch), "internet_message_id": ""}
+    queued = {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
+
+    def lane_handler(*_a):
+        job_intake.at_create()
+        return dict(queued)
+
+    got = job_intake.straight_to_workspace(lane_handler)(
+        _broker(seat), "records_job_submit", {"envelope": envelope}, GATEWAY, 1000
     )
-    assert written == ["records_job_submit", "drafting_job_submit"] and _rows(seat) == 0
+    assert got == queued and _rows(seat) == 0
