@@ -186,10 +186,10 @@ def run_lane_job(
 
 def slot_not_laid_out(s: LaneSitting, why: str) -> str:
     """A scheduled lane's slot (``stops_end_failed``) whose inputs could not be laid out, with nothing done:
-    its seat row is ended failed with the code, never given back to wait, because a slot left waiting refuses
-    every later slot of the lane (workspace_broker/negotiation_ledger.py ``submit``: "already underway"). A
+    its seat row is ended failed with the code, never given back to wait, because a slot left waiting is
+    ended only when the next one comes, and SMD is paged for it (workspace_broker/negotiation_verbs.py ``_give_way``). A
     read that only timed out ends ``next_slot:<code>``: the claim ends done and the next slot reads the same
-    documents again, held for SMD only on the third slot in a row (bin/ops-finisher-claim). Any other cause
+    documents again. Any other cause
     ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot. Either way a quiet
     ending is given only when the seat took the end write: one it did not take ends
     ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot, or

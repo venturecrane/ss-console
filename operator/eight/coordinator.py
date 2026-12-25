@@ -5,6 +5,7 @@
 Lead, Worker, Checker; Worker and Checker once more when something was WRONG, and once when the save refused; the finish.
 Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
 anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
+A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for.
 finish.py ``Route`` is how the client's file, the money and the firm's programs are reached, and saves and replies.
 """
 
@@ -20,11 +21,12 @@ from pathlib import Path
 from eight import agents, finish
 from eight.asks import AGAIN, CHECKER, LEAD, WORKER
 from eight.finish import Route
-from eight.plumbing import Seat, take
+from eight.plumbing import Seat, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
 TRIES, WAIT_S = 30, 60.0
+ROUTINE_DONE = "closed:routine_done"
 
 
 class ForSmd(Exception):
@@ -158,20 +160,30 @@ class Coordinator:
             raise ForSmd(code, "The Lead says there is nothing to do, and the Operator did not close the request.")
         return how
 
+    def routine(self, name: str) -> str:
+        """A scheduled run: its program started when none is alive, once; over when the seat says so, however that was."""
+        settings, started = self.route.settings, False
+        self.rec.save(step=take.ROUTINE, stopped="")
+        while True:
+            while ready_made.running(self.rec.home):  # a Coordinator before this may have left it going
+                self.sleep(WAIT_S)
+            at = self.settled(partial(ready_made.standing, self.rec.home, name, settings))
+            if at in ready_made.OVER:
+                return ROUTINE_DONE
+            if started:
+                raise agents.Stopped(f"routine_still_{at}")
+            started = ready_made.start_routine(self.rec.home, name, settings)
+
     def run(self) -> str:
         """How the request ended, or ``stopped:<why>`` when the Supervisor is to look at it."""
         rec = self.rec
         try:
             if rec.state["told"]:  # killed between telling SMD and closing
                 how = f"person:{rec.state['told']}"
+            elif name := take.routine(rec.home):  # before the look below: its program leaves that file too
+                how = self.routine(name)
             elif (rec.home / "delivered.json").exists():
                 how = "filed"
-            elif take.begun_before(rec.home):
-                raise ForSmd(
-                    "begun_by_the_code_before",
-                    "It was begun by the code before this one, so it may already be saved or answered: look at the matter "
-                    "and the thread before doing anything on it.",
-                )
             else:
                 how = self.work()
         except Elsewhere:

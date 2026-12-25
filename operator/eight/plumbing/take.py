@@ -1,11 +1,10 @@
-"""A request handed over by the Operator made into a record here, before any agent sees it.
+"""A request handed over by the Operator, or a scheduled run, made into a record here, before any agent sees it.
 
-    python -m eight.plumbing.take <row> --seat-app A --repo R --home ~/workrunner
+    python -m eight.plumbing.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
-One without it, or with the receipts of the code before this, may have been saved or replied to already in a way that
-cannot be read here, and is never worked on (:func:`begun_before`). The mail, the file and the Library are not laid out
-here: the Lead does that with its tool.
+The mail, the file and the Library are not laid out here: the Lead does that with its tool. With ``--routine`` nobody
+asked for the work: the seat is asked nothing, and the route alone is written, with the entry of ready_made.py it starts.
 
 Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
 bin/ops-monitor finds the request by.
@@ -18,11 +17,11 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import OLD_RECEIPTS, STAGED, Seat, cost, ops
+from eight.plumbing import Seat, cost, ops
 from eight.plumbing.thread import ROW_ID, whole
 
-STANDALONE = "standalone"
-TAKEN, DELIVERED, OTHER_ROUTE = "to_monitor", "already_delivered", "on_the_other_route"
+STANDALONE, ROUTINE = "standalone", "routine"
+TAKEN, DELIVERED = "to_monitor", "already_delivered"
 #: The seat's own words for a request that is not ours to do, as the claim's caller knows them.
 CLOSED = {"already_delivered": DELIVERED, "not_the_workspaces": "handover_not_ours"}
 CONVERSATION, MATTER, ROUTE = "conversation", "matter", "route"
@@ -34,24 +33,15 @@ def _record(home: Path) -> Path:
 
 
 def route(home: Path) -> str:
-    """``standalone`` for a request taken here, else ""."""
+    """``standalone`` for a request taken here, ``routine <entry>`` for a scheduled run, else ""."""
     path = _record(home) / ROUTE
     return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
 
 
-def begun_before(home: Path) -> bool:
-    """A request the code before this began: it is SMD's, told once and closed, whatever it holds."""
-    return not route(home) or (home / OLD_RECEIPTS).exists()
-
-
-def _begun_elsewhere(home: Path) -> bool:
-    """Whether the code before this has worked on it: something staged, saved or paid for, a record with no route, or a lead's
-    folder that names it. What the old claim only laid out for reading is no receipt."""
-    if any((home / name).exists() for name in (OLD_RECEIPTS, STAGED, cost.RUNS)):
-        return True
-    leads = home.parent.parent.glob("state/monitor/lead-*/homes")
-    named = any(str(home) in p.read_text(encoding="utf-8").split() for p in leads)
-    return named or (_record(home) / "state.json").exists()
+def routine(home: Path) -> str:
+    """The entry (ready_made.py) that a scheduled run taken here starts; "" for a request."""
+    word, _, name = route(home).partition(" ")
+    return name if word == ROUTINE else ""
 
 
 def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
@@ -59,8 +49,6 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     could not name the first time is written once it can."""
     if (home / "delivered.json").exists():
         return DELIVERED
-    if not route(home) and _begun_elsewhere(home):
-        return OTHER_ROUTE
     got = ops.handover_row(seat, owed_id=home.name)
     if not got["ok"]:
         return CLOSED.get(got["error"], f"handover_row_{got['error']}")
@@ -86,14 +74,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("row")
     for flag in ("--seat-app", "--repo", "--home"):
         ap.add_argument(flag, required=True)
+    ap.add_argument("--routine", default="", help="a scheduled run, by the name of its entry")
     a = ap.parse_args(argv)
     if not ROW_ID.fullmatch(a.row):
         ap.error("not a request's id")
     from eight.plumbing.seat import open_seat
 
-    home, repo = Path(a.home) / a.row, Path(a.repo)
-    end = take(open_seat(a.seat_app, repo, home), home, cost.settings(repo, a.seat_app))
-    end = TAKEN if end == OTHER_ROUTE else end  # it has its task already, by which the Coordinator tells SMD
+    home, repo, end = Path(a.home) / a.row, Path(a.repo), TAKEN
+    if a.routine:
+        whole(_record(home) / ROUTE, f"{ROUTINE} {a.routine}\n")
+    else:
+        end = take(open_seat(a.seat_app, repo, home), home, cost.settings(repo, a.seat_app))
     print(f"WORKRUNNER_END {a.row} {end}")
     return 0 if end in (TAKEN, DELIVERED) else 1
 

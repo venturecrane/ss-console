@@ -10,7 +10,7 @@ monotonic job states:
     queued    -> running | failed
     running   -> delivered | failed
     running   -> queued         (only a job the firm's workspace took, given back: ``RELEASE_EDGE``)
-    failed    -> running        (a resume, root only, with a reason)
+    failed    -> running        (a resume, root only, with a reason; never a run that gave way: ``GAVE_WAY``)
 
 ``failed`` is OUR machinery; the firm is told nothing (the reply binding
 refuses it; SMD's shortfall alert carries it). ``delivered`` means the run
@@ -39,7 +39,7 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from .lane_ledger import RecentJobs, SpendMeter, StateRecord
-from .lane_take import guard_release, release_table
+from .lane_take import WORKRUNNER_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -54,6 +54,13 @@ _ALLOWED_NEXT = {
 #: lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``jobs.negotiation.workspace_job``).
 #: Off the table above, and illegal, word for word, for any row the workspace did not take.
 RELEASE_EDGE = ("running", "queued")
+#: The reason of a run ended because it was still queued or running when the next slot came (``negotiation_verbs``
+#: ``_give_way``): ``gave_way: ...``. Final: no resume, no delivery (``_guard``).
+GAVE_WAY = "gave_way"
+#: The reason of a run the workspace took that began entering its offers (``jobs.negotiation.enter_apply``
+#: writes it before the first row). It never gives way: its own confirm finishes the rows AND their emails,
+#: and a later run would find the rows there and email nobody.
+ENTERING = "workrunner: entering the offers"
 SKILL_NAME = "negotiation-watch"
 KIND = "negotiation"
 COUNT_FIELDS = ("matters_total", "matters_seeded", "docs_read", "docs_failed")
@@ -285,7 +292,17 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+        """The release edge's rule, and a slot's giving way (:data:`GAVE_WAY`): only a run nobody took, or one
+        the workspace took and has not begun entering, gives way, and one that gave way never moves again, so nothing it still
+        sends enters an offer beside the slot that replaced it."""
         guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+        reason = str(cur["reason"] or "")
+        if cur["state"] == "failed" and reason.startswith(GAVE_WAY) and (state != "failed" or "reason" in fields):
+            raise ValueError(f"negotiation job {job_id} gave way to a later slot; it never moves again")
+        if state == "failed" and str(fields.get("reason") or "").startswith(GAVE_WAY):
+            taken = cur["state"] == "running" and reason.startswith(WORKRUNNER_PREFIX) and reason != ENTERING
+            if cur["state"] != "queued" and not taken:
+                raise ValueError(f"negotiation job {job_id} does not give way: {cur['state']}, {reason or 'no reason'}")
 
     def _create(self, conn: sqlite3.Connection) -> None:
         for sql in CREATE_SQLS:
@@ -298,6 +315,18 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
                 "SELECT id FROM negotiation_jobs WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
             ).fetchone()
             return row["id"] if row else None
+        finally:
+            conn.close()
+
+    def open_before(self, slot: str) -> list[tuple[str, str]]:
+        """The runs of other slots not ended, each with its state: what a new slot asks to give way."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT id, state FROM negotiation_jobs WHERE state IN ('queued', 'running') AND request_ref != ?",
+                (slot,),
+            )
+            return [(r["id"], r["state"]) for r in rows]
         finally:
             conn.close()
 
@@ -497,6 +526,8 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
 __all__ = [
     "AUDIT_TYPE",
     "COUNT_FIELDS",
+    "ENTERING",
+    "GAVE_WAY",
     "KIND",
     "RELEASE_EDGE",
     "SKILL_NAME",

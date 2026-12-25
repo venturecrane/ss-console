@@ -18,6 +18,12 @@
   dry run then ``--confirm <digest>``, root (runners/jobs/jobs/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
   exit 5 when a tab changed since the plan (nothing written: the next slot reads again).
+- ``negotiation_state``: the slot's row as the broker's ledger has it, read only (``negotiation_job_status``).
+
+    python -m workrunner_adapters.seat_negotiation state <row> --seat-app <app> --repo <checkout> --home <dir>
+
+prints that state, one word (``queued``, ``running``, ``delivered`` or ``failed``), and exits 0; it exits 1,
+printing nothing, when the seat gives no answer or has no such row. The arguments are ``seat_job``'s own.
 """
 
 from __future__ import annotations
@@ -25,9 +31,11 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_errors import SeatUnreachable, case_turns
+from workrunner_adapters.seat_errors import SENTINEL, SeatUnreachable, case_turns
 from workrunner_adapters.seat_take import (
     DONE,
     TAKE_VERBS,
@@ -61,7 +69,18 @@ NEGOTIATION = Lane(
 #: What the seat writer says on a refusal when the record is already the job's.
 ALREADY = ("already entered", "already recorded")
 #: The negotiation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-NEGOTIATION_READS = frozenset({"negotiation_envelope", "negotiation_plan"})
+NEGOTIATION_READS = frozenset({"negotiation_envelope", "negotiation_plan", "negotiation_state"})
+#: The states a slot's row holds (workspace_broker/negotiation_ledger.py ``STATES``).
+ROW_STATES = ("queued", "running", "delivered", "failed")
+#: The row's state asked of the broker, root, in the jobs venv: argv is the job.
+STATE_SCRIPT = f"""
+import json, os, sys
+from jobs.broker_client import BrokerClient
+from jobs.seat_env import SOCKET_ENV
+from jobs.negotiation_lane import NegotiationBroker
+row = NegotiationBroker(BrokerClient(os.environ[SOCKET_ENV])).status(sys.argv[1]) or {{}}
+print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
+"""
 
 
 def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
@@ -139,6 +158,16 @@ class NegotiationOps(TakeOps):
     def op_negotiation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(NEGOTIATION, job, code, cents)
 
+    def op_negotiation_state(self, job: str) -> dict[str, Any]:
+        """The row's state, or ``no_such_row``; no answer from the seat is asked again (seat_calls ``READS``)."""
+        env = ["env", self.broker_env()]  # type: ignore[attr-defined]
+        done = self._root([*env, self.layout["JOBS_PYTHON"], "-c", STATE_SCRIPT, job])  # type: ignore[attr-defined]
+        got = self._payload(done.stdout)  # type: ignore[attr-defined]
+        if not got.get("ok"):
+            raise SeatUnreachable("no state from the seat")
+        state = got.get("state")
+        return {"ok": True, "state": state} if state in ROW_STATES else {"ok": False, "error": "no_such_row"}
+
     def op_negotiation_plan(
         self, job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
     ) -> dict[str, Any]:
@@ -178,15 +207,39 @@ class NegotiationOps(TakeOps):
         return entered_answer(done)
 
 
+def main(argv: list[str] | None = None) -> int:
+    """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_job import build_parser
+
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] != ["state"]:
+        print("usage: seat_negotiation state <row> --seat-app <app> --repo <checkout> --home <dir>", file=sys.stderr)
+        return 2
+    args = build_parser().parse_args(argv[1:])
+    seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr))
+    got = seat("negotiation_state", {"job": args.job_id})
+    if not got.get("ok"):
+        return 1
+    print(got["state"])
+    return 0
+
+
 __all__ = [
     "BUDGET_ENV",
     "MARKER_MOST",
     "NEGOTIATION",
     "NEGOTIATION_READS",
     "NegotiationOps",
+    "ROW_STATES",
     "enter_argv",
     "entered_answer",
+    "main",
     "negotiation_argv",
     "plan_argv",
     "plan_budget_s",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

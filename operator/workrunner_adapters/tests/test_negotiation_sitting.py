@@ -535,7 +535,7 @@ def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads
     """2026-12-13: the plan read past the 900 s seat-call wait gave the slot back to wait and held its claim
     for SMD; a waiting slot refuses every later slot ("already underway"), so the watch stopped until a
     person stepped in. Now the slot's row ends failed with the read's code, nothing read or entered, and the
-    claim ends ``next_slot:`` (done: bin/ops-finisher-claim holds it only on the third slot running)."""
+    claim ends ``next_slot:``: the slot is over, and the next one reads again."""
     seat = PlanFails("timeout_expired")
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end == "next_slot:plan_timeout_expired"
@@ -620,7 +620,7 @@ def test_a_slot_whose_seat_stayed_out_of_reach_ends_seat_unreachable_and_its_att
 
 def test_a_slot_whose_plan_read_missed_the_seat_but_whose_end_landed_goes_to_the_next_slot(tmp_path: Path) -> None:
     """The seat back by the end write: the row ended failed, the claim done, the next slot reads the same
-    documents again (held only on the third slot running), as a timed-out read already ended."""
+    documents again, as a timed-out read already ended."""
     seat = SeatRestarting(end_error=None)
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end == "next_slot:plan_seat_unreachable_no_negotiation_plan_from_the_seat_now"

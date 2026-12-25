@@ -153,6 +153,33 @@ class NegotiationLane(DraftingLane):
             out[STATE_ENV] = str(self.state_dir)
         return out
 
+    def claim_next(self) -> str | None:
+        self._close_given_way()
+        return super().claim_next()
+
+    def _close_given_way(self) -> None:
+        """A run the workspace took whose row gave way to a later slot (the broker's act) leaves nothing here:
+        its queue copy set aside, what it had read removed, its job dir ended so the wipe takes it. Left for
+        the next tick while a confirm of it runs."""
+        from . import smd_stop, workspace_take
+        from .negotiation import plan_budget
+        from .negotiation.enter_apply import GAVE_WAY
+
+        for path in self._queued():
+            job_id = path.stem
+            if self._daemon_state(job_id).get("state") != workspace_take.STATE:
+                continue
+            try:
+                row = self.broker.status(job_id) or {}
+                if not str(row.get("reason") or "").startswith(GAVE_WAY):
+                    continue
+                with workspace_take.not_writing(self, job_id):
+                    smd_stop.set_aside_queue_copy(self, job_id, "it gave way to a later slot")
+                    plan_budget.forget(self, job_id)
+                    self._write_state(job_id, state="failed", reason=GAVE_WAY, finished_at=self.clock())
+            except (BrokerError, workspace_take.Refused) as exc:
+                logger.info("negotiation run %s not closed yet: %s", job_id, exc)
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)
         if v is None:

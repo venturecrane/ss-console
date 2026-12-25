@@ -1,0 +1,216 @@
+"""A stuck run of the negotiation watch gives way to the next slot, over the real broker verbs, ledger and lane:
+the old run is ended, the new one queued, SMD told once, and nothing the old program still sends enters an
+offer. Made-up matters, files and words only (``negotiation_ws_kit``).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+import pytest
+
+from negotiation_ws_kit import M1, Seat, carrier_email, read, three
+
+from jobs import arrivals
+from jobs.broker_client import BrokerError
+from jobs.hand_delivery import Refused
+from jobs.negotiation import enter_apply, workspace_job as wj
+from jobs.workspace_write import DONE, PARTWAY, REFUSED
+from workspace_broker import negotiation_ledger, smd_owed
+
+OFFER = "We are authorized to offer $15,000 to resolve all claims."
+YAML = """customer_name: 'Example Law Group LLP'
+scope:
+  admins:
+    - admin@firmlaw.example
+  inbound_allow_from:
+    - '@firmlaw.example'
+personas:
+  - slug: operator
+    skills:
+      - name: negotiation-watch
+        initiation: {manual: false, scheduled: true, webhook: false}
+        enabled: true
+        settings:
+          scheduled_recipients: 'admin@firmlaw.example'
+          monthly_budget_usd: 100
+          per_job_cap_usd: 10
+"""
+
+
+class Watch(Seat):
+    """The kit's seat, its slots submitted through the broker's own verb."""
+
+    def __init__(self, tmp_path, monkeypatch) -> None:
+        super().__init__(tmp_path, monkeypatch)
+        (tmp_path / "customer.yaml").write_text(YAML)
+        self.sb.matter()
+        self.sb.add_file("f0", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf")
+        arrivals.commit("negotiation", M1, self.sb.list_files(M1), data=self.state)
+        self.sb.add_file("f1", "Offer 10-05", carrier_email(OFFER), "2026-10-05T17:00:00Z")
+        self.client.verbs._audit_append = lambda row: self.client.audit.append(row) or len(self.client.audit)
+
+    def fire(self, day: int, hour: int = 16) -> dict:
+        self.client.verbs._now = lambda: datetime(2026, 12, day, hour, tzinfo=timezone.utc)
+        return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
+
+    def taken(self, day: int) -> str:
+        job = self.fire(day)["job_id"]
+        self.take(job)
+        return job
+
+    def owed(self) -> list[dict]:
+        conn = sqlite3.connect(self.tmp / "audit.db")
+        conn.row_factory = sqlite3.Row
+        conn.execute(smd_owed.CREATE_SQL)
+        try:
+            return [dict(r) for r in conn.execute("SELECT * FROM smd_owed ORDER BY created_at, id")]
+        finally:
+            conn.close()
+
+    def pages(self) -> list[dict]:
+        return [json.loads(r["metadata"]) for r in self.client.audit if r["action_type"] == smd_owed.AUDIT_TYPE]
+
+
+@pytest.fixture
+def seat(tmp_path, monkeypatch) -> Watch:
+    return Watch(tmp_path, monkeypatch)
+
+
+def test_a_running_run_gives_way_and_smd_is_told_once(seat):
+    old = seat.taken(7)
+    out = seat.fire(8)
+    assert out["accepted"] is True and seat.row(out["job_id"])["state"] == "queued"
+    assert seat.row(old)["state"] == "failed" and seat.row(old)["reason"].startswith("gave_way: ")
+    assert [(o["kind"], o["request_ref"]) for o in seat.owed()] == [
+        ("negotiation_run_stuck", "scheduled:2026-12-07T08")
+    ]
+    assert old in seat.owed()[0]["detail"] and len(seat.pages()) == 1
+    assert "NEGOTIATION_JOB_FAILED" in seat.client.audit_types()
+    again = seat.fire(8)  # the same slot's cron again: refused as today, and SMD is not told again
+    assert again["accepted"] is False and "already queued" in again["reason"]
+    assert len(seat.owed()) == len(seat.pages()) == 1
+    seat.lane.claim_next()
+    assert seat.lane._daemon_state(old)["finished_at"] and not (seat.queue / f"{old}.json").exists()
+    assert seat.row(out["job_id"])["state"] == "queued"
+
+
+def test_twice_in_a_row_is_one_item_for_each_ended_run(seat):
+    seat.taken(7), seat.taken(8)
+    seat.fire(9)
+    refs = ["scheduled:2026-12-07T08", "scheduled:2026-12-08T08"]
+    assert [o["request_ref"] for o in seat.owed()] == refs == [p["request_ref"] for p in seat.pages()]
+
+
+def test_an_item_that_could_not_be_written_is_written_at_the_next_slot(seat, monkeypatch):
+    seat.taken(7)
+    real = smd_owed.record
+    monkeypatch.setattr(smd_owed, "record", lambda *a, **k: False)
+    seat.taken(8)
+    assert seat.owed() == []
+    monkeypatch.setattr(smd_owed, "record", real)
+    seat.fire(9)
+    assert [o["request_ref"] for o in seat.owed()] == ["scheduled:2026-12-07T08", "scheduled:2026-12-08T08"]
+
+
+def test_a_queued_run_the_workspace_never_took_gives_way_and_smd_is_told_once(seat):
+    first = seat.fire(7)["job_id"]
+    same = seat.fire(7)
+    assert same["accepted"] is False and "already queued" in same["reason"]
+    assert seat.row(first)["state"] == "queued" and seat.owed() == []
+    out = seat.fire(8)
+    assert out["accepted"] is True and seat.row(out["job_id"])["state"] == "queued"
+    assert seat.row(first)["state"] == "failed" and seat.row(first)["reason"].startswith("gave_way: ")
+    assert [o["request_ref"] for o in seat.owed()] == ["scheduled:2026-12-07T08"]
+    assert "never started by the workspace" in seat.owed()[0]["detail"] and len(seat.pages()) == 1
+    with pytest.raises(Refused):  # a workspace that comes for it late
+        seat.take(first)
+    seat.take(out["job_id"])
+    assert seat.lane.claim_next() != first and not (seat.queue / f"{first}.json").exists()
+    assert len(seat.owed()) == len(seat.pages()) == 1
+
+
+def test_the_seats_own_running_one_is_refused_as_before(seat):
+    first = seat.fire(7)["job_id"]
+    seat.ledger.record(first, "running", {"reason": "claimed by the seat's own route"})
+    assert "already underway" in seat.fire(9)["reason"]
+    assert seat.row(first)["state"] == "running" and seat.owed() == []
+
+
+def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(seat, capsys):
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(old, rec, capsys)
+    new = seat.fire(8)["job_id"]
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == REFUSED
+    for act in (
+        lambda: wj.take(seat.lane, old, by="workrunner"),
+        lambda: wj.progress(seat.lane, old, by="workrunner", marker="reading"),
+        lambda: wj.release(seat.lane, old, by="workrunner"),
+        lambda: wj.end(seat.lane, old, by="workrunner", code="late"),
+    ):
+        with pytest.raises(Refused):
+            act()
+    with pytest.raises(ValueError, match="gave way"):
+        seat.client.verbs._resume({"job_id": old, "reason": "x"})
+    for state in ("running", "failed"):
+        with pytest.raises(ValueError, match="never moves again"):
+            seat.ledger.record(old, state, {"reason": "x"})
+    assert seat.sb.writes == [] and seat.notices(old) == []
+    seat.take(new)
+    rec = seat.record(new, seat.plan(new, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert seat.enter(new, rec, capsys)[0] == DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(new)) == 1 and seat.notices(old) == []
+
+
+def test_a_slot_that_comes_while_the_old_confirm_plans_stops_its_first_write(seat, monkeypatch, capsys):
+    """The confirm passed every check of its own before the slot came: the ledger still refuses its first write."""
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(old, rec, capsys)
+    status, came = seat.lane.broker.status, []
+
+    def late(job):
+        row = status(job)
+        if seat.lane._daemon_state(old).get("writing") and not came:
+            came.append(seat.fire(8))  # between the read and the mark
+        return row
+
+    monkeypatch.setattr(seat.lane.broker, "status", late)
+
+    def broker(req, inner=seat.client._request):
+        try:
+            return inner(req)
+        except ValueError as exc:
+            raise BrokerError(str(exc)) from exc  # as the socket answers a refused record
+
+    monkeypatch.setattr(seat.client, "_request", broker)
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+    assert came[0]["accepted"] is True
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == REFUSED
+    assert seat.sb.writes == [] and seat.notices(old) == []
+
+
+def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finishes_it(seat, capsys):
+    """Its rows are in and its email is not: ended, the next run would find the rows and email nobody."""
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(old, rec, capsys)
+    seat.sb.crash_on = 1
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+    wj.progress(seat.lane, old, by="workrunner", marker="entering_again")
+    for day in (8, 9):
+        out = seat.fire(day)
+        assert out["accepted"] is False and "already underway" in out["reason"]
+    assert seat.row(old)["state"] == "running"
+    assert len(seat.owed()) == len(seat.pages()) == 1 and "began entering" in seat.owed()[0]["detail"]
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(old)) == 1
+    assert seat.fire(10)["accepted"] is True and len(seat.owed()) == 1
+
+
+def test_the_seat_and_the_broker_name_the_two_reasons_alike():
+    assert enter_apply.GAVE_WAY == negotiation_ledger.GAVE_WAY
+    assert enter_apply.ENTERING == negotiation_ledger.ENTERING

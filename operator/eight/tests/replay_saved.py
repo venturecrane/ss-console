@@ -34,7 +34,7 @@ from records_contract import first_copy
 from workrunner_adapters import matter_copies, result_bar, result_drafts
 
 from eight import finish, save
-from eight.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, OLD_RECEIPTS, STAGED
+from eight.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, STAGED
 from eight.record import ROW, Place, Record
 from eight.tests.plumbing.fake_seat import CLAIMED, FakeSeat, sha
 
@@ -134,7 +134,7 @@ class Case:
             raise Skip("no_message")  # its reply was worded by code that is gone
         if set(named) - set(held):
             raise Skip("filing_cut_short")  # some of it was filed by an earlier try, its bytes not kept here
-        for name in (save.SAVES, OLD_RECEIPTS, ".DELIVERED", "delivered.json", finish.SAID, finish.FOR_SMD):
+        for name in (save.SAVES, ".DELIVERED", "delivered.json", finish.SAID, finish.FOR_SMD):
             at = home / name
             shutil.rmtree(at) if at.is_dir() else at.unlink(missing_ok=True)
         self.filings = [held[i] for i in named]

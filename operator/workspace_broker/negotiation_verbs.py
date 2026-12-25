@@ -21,7 +21,8 @@ THE SUBMIT CHECKS, in order, none of which spends anything: the envelope's
 shape; the skill LISTED, ENABLED and ``initiation.scheduled``; (agent uid) the
 cron row live; the first authored ``scheduled_recipients`` entry a Named
 Administrator; the monthly budget authored and not spent this Pacific month;
-no unfinished negotiation job, and this cron slot not already queued.
+a run still queued or running from an earlier slot gives way (``_give_way``); no other
+unfinished negotiation job, and this cron slot not already queued.
 
 Audit rows carry ids, counts and states, never a matter fact.
 """
@@ -29,12 +30,13 @@ Audit rows carry ids, counts and states, never a matter fact.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import job_measures
-from . import delivery_proof, page_store_meta, run_meta
+from . import delivery_proof, negotiation_owed, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .lane_take import LANE_HELD, PROGRESS, note_kind
 from .medchron_ledger import admins_from_customer_yaml
@@ -55,6 +57,7 @@ from .negotiation_intake import (
 from .negotiation_ledger import (
     AUDIT_TYPE,
     COUNT_FIELDS,
+    GAVE_WAY,
     SKILL_NAME,
     STATES,
     RELEASE_EDGE,
@@ -63,6 +66,8 @@ from .negotiation_ledger import (
     SubmitRefused,
     validate_envelope,
 )
+
+logger = logging.getLogger(__name__)
 
 AUDIT_TYPES = {
     "queued": "NEGOTIATION_JOB_SUBMITTED",
@@ -247,6 +252,7 @@ class NegotiationVerbs:
                 "monthly_budget_usd": monthly,
             }
             valid = validate_envelope(envelope)
+            self._give_way(valid["message_ref"])
             job_id = self._db.submit(valid)
         except (EnvelopeError, _Refused) as exc:
             return _refusal(str(exc))
@@ -263,6 +269,18 @@ class NegotiationVerbs:
             },
         )
         return {"ok": True, "accepted": True, "job_id": job_id, "state": "queued", "trigger": "scheduled"}
+
+    def _give_way(self, slot: str) -> None:
+        """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
+        SMD is told once (``negotiation_owed``). One the ledger does not let give way (it began entering its
+        offers, or the seat's own route runs it) stays, and the slot is refused as ``already underway``."""
+        for job_id, state in self._db.open_before(slot):
+            fields = {"reason": f"{GAVE_WAY}: {state} when the slot {slot} came"}
+            try:
+                self._record({"job_id": job_id, "state": "failed", "fields": fields})
+            except ValueError as exc:
+                logger.warning("%s", exc)
+        negotiation_owed.tell(self._db._db_path, self._audit_append, slot)
 
     def _seat_gates(self, peer_uid: int | None) -> dict[str, Any]:
         entry = skill_entry(self.customer_yaml)
@@ -333,6 +351,8 @@ class NegotiationVerbs:
             raise ValueError(f"no such job {job_id}")
         if row["state"] != "failed":
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
+        if str(row["reason"] or "").startswith(GAVE_WAY):
+            raise ValueError(f"job {job_id} gave way to a later slot, which reads what it would have; it never resumes")
         twin = self._db.unfinished()
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway; resuming {job_id} would run two at once")

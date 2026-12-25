@@ -15,6 +15,8 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
                     and never more than cost.py ``beside``
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
+  routine           the kind of scheduled run it is for: the Coordinator alone starts it, never an agent, and no request
+                    pays for it. Its ``status`` prints one word, the seat's: queued, running, delivered or failed
 
 In a command {python} {repo} {seat_app} {home_root} {row} are filled in, and the word {words} becomes what the agent
 gave after ``start``. A started program finds "<row> <run>" in OPS_SIDE_RUN, its money in worker-runs/<run>.given, and
@@ -24,6 +26,7 @@ An entry that is wrong or half written fails tests/plumbing/test_settings.py, be
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
@@ -31,7 +34,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +43,7 @@ from eight.plumbing.thread import whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
+GOING, OVER = ("queued", "running"), ("delivered", "failed")  # what a routine's ``status`` may print
 #: The other paid run a lead's side runs share their half with (prepare_reads.py ``BESIDE``): its check's own read.
 CHECKED = "verify"
 #: The program, and its exit written down after it: nothing of ours stays behind to wait for it.
@@ -52,7 +56,7 @@ def declared(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def ready(home: Path, rest: list[str], settings: dict[str, Any], say: Callable[[str], None]) -> bool:
     """The agents' ``ready`` verb: no words, the runs there are; else ``<name> start [words]`` or ``<name> status``."""
-    runs = declared(settings)
+    runs = {name: e for name, e in declared(settings).items() if "routine" not in e}
     if not runs:
         say("There is no ready-made run for this client: the work is yours to do.")
         return not rest
@@ -70,24 +74,25 @@ def ready(home: Path, rest: list[str], settings: dict[str, Any], say: Callable[[
     return ok
 
 
-def _hold(home: Path) -> int | None:
+@contextlib.contextmanager
+def _hold(home: Path) -> Iterator[int | None]:
     """The request's one place for a run, or None when it is taken. The program holds it on, through its own copy of
     this handle, until it is gone: no process id to be reused, and nothing to clear after a kill."""
     (home / FOLDER).mkdir(parents=True, exist_ok=True)
-    lock = os.open(home / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        os.close(lock)
-        return None
-    return lock
+    with (home / LOCK).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield None
+        else:
+            yield lock.fileno()
 
 
 def running(home: Path) -> bool:
-    if (home / LOCK).exists() and (lock := _hold(home)) is not None:
-        os.close(lock)
+    if not (home / LOCK).exists():
         return False
-    return (home / LOCK).exists()
+    with _hold(home) as lock:
+        return lock is None
 
 
 def awaited(home: Path, settings: dict[str, Any]) -> bool:
@@ -109,9 +114,9 @@ def _begun(home: Path) -> list[dict[str, Any]]:
 
 def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[str, Any]) -> tuple[bool, str]:
     name = str(entry["name"])
-    if (lock := _hold(home)) is None:
-        return False, f"{_GOING} Only one goes at a time, so nothing was started now."
-    try:
+    with _hold(home) as lock:
+        if lock is None:
+            return False, f"{_GOING} Only one goes at a time, so nothing was started now."
         mine = [r for r in _begun(home) if (r["name"], r["words"]) == (name, words)]
         if mine and mine[-1]["worked"]:
             return True, f"{name} has done this already. {_said(home, entry, mine[-1], settings)}"
@@ -122,16 +127,35 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
         most = cost.beside(home, [*declared(settings), CHECKED])
         if (money := cost.reserve(home, name, float(entry["share_of_limit"]), most=most)) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
-        run = home / FOLDER / money.result.stem
-        whole(run.with_suffix(".run"), json.dumps({"name": name, "words": words, "at": time.time()}))
-        env = _env(settings) | {"OPS_SIDE_RUN": f"{home.name} {run.name}"}
-        cmd = ["/bin/sh", "-c", RUN, str(run.with_suffix(".end")), *_filled(entry["start"], home, settings, words)]
-        with run.with_suffix(".out").open("w", encoding="utf-8") as out:
-            subprocess.Popen(cmd, cwd=_at(settings), env=env, stdin=subprocess.DEVNULL, stdout=out,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
-                             stderr=subprocess.DEVNULL, pass_fds=(lock,), start_new_session=True)  # fmt: skip
+        _launch(home, entry, money.result.stem, words, lock, settings)
         return True, f"{name} has started. {_GOING}"
-    finally:
-        os.close(lock)
+
+
+def _launch(home: Path, entry: dict[str, Any], name: str, words: list[str], lock: int, settings: dict[str, Any],
+            errors: int = subprocess.DEVNULL) -> None:  # fmt: skip
+    run = home / FOLDER / name
+    whole(run.with_suffix(".run"), json.dumps({"name": str(entry["name"]), "words": words, "at": time.time()}))
+    env = _env(settings) | {"OPS_SIDE_RUN": f"{home.name} {name}"}
+    cmd = ["/bin/sh", "-c", RUN, str(run.with_suffix(".end")), *_filled(entry["start"], home, settings, words)]
+    with run.with_suffix(".out").open("w", encoding="utf-8") as out:
+        subprocess.Popen(cmd, cwd=_at(settings), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=errors,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
+                         pass_fds=(lock,), start_new_session=True)  # fmt: skip
+
+
+def start_routine(home: Path, name: str, settings: dict[str, Any]) -> bool:
+    """The routine's program started; False when one is alive. What it says, errors too, is kept in its ``.out``."""
+    with _hold(home) as lock:
+        if lock is not None:
+            run = f"{name}-{len(_begun(home)) + 1}"
+            _launch(home, declared(settings)[name], run, [], lock, settings, errors=subprocess.STDOUT)
+        return lock is not None
+
+
+def standing(home: Path, name: str, settings: dict[str, Any]) -> str:
+    """The word of the routine's ``status``, or the code of a seat that could not be asked."""
+    got = _ask(declared(settings)[name]["status"], home, settings)
+    said = got.stdout.strip()
+    return said if got.returncode == 0 and said in GOING + OVER else "seat_error_routine_status"
 
 
 _GOING = "A run is going, on its own: ask `status` every few minutes, and wait for it where the work needs it."
