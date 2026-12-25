@@ -1,16 +1,16 @@
-"""What a row tool tells the lead beside the lines it prints, at the moment those lines apply (2026-12-23).
+"""What a row tool tells its reader beside the lines it prints, at the moment those lines apply (2026-12-23).
 
-WHY. The lead's brief (ops-machine/finisher/lead-brief.md) explained what each of these lines means and what to do
-about it, pages before the lead met one, and a lead that forgot the sentence acted on a bare marker. Each is now
+WHY. The one lead's brief (deleted with its route on 2026-12-24) explained what each of these lines means and what to
+do about it, pages before the lead met one, and a lead that forgot the sentence acted on a bare marker. Each is now
 printed by the tool only when the line or finding it explains is printed, and once per run of the lead (:func:`once`,
 recorded in the row's ``tool-said.txt`` by the lead's session and run): a lead that runs a tool again in the same run
-is not told again; a new lead, or the same lead resumed, is. A rule the lead needs before the call
-that would print it stays in the brief. The marker a line carries is held here too and used by the code that prints
-it, so the words name the marker exactly as code prints it. Nothing here is written into a file the check reads as a
-source (``inputs/``): the words are printed, never laid beside the request.
+is not told again; a new lead, or the same lead resumed, is. With no lead known, a run by hand, every rule is printed
+every time. The marker a line carries is held here too and used by the code that prints it, so the words name the
+marker exactly as code prints it. Nothing here is written into a file the check reads as a source (``inputs/``): the
+words are printed, never laid beside the request.
 
-Counted by tests/instruction-ratchet.test.ts (``tool_says.py::*``), so a sentence moved here from the brief is still
-counted. No name, value, matter or document is typed in here.
+Counted by tests/instruction-ratchet.test.ts (``tool_says.py::*``), so a sentence moved here from the old brief is
+still counted. No name, value, matter or document is typed in here.
 """
 
 from __future__ import annotations

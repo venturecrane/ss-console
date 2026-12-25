@@ -136,12 +136,12 @@ if [ -f /etc/smd-ops-workspace ]; then
   else
     bad "no finisher user in this image"
   fi
-  # A lead checks each document's rendered pages (finisher/lead-brief.md): a Word file made here, as ops, to one PDF page.
+  # The Worker and the Checker look at each document's rendered pages (operator/eight/pages): a Word file made here, as ops, to one PDF page.
   lo=$(mktemp -d)
   if python3 -c 'import docx, sys; d = docx.Document(); d.add_paragraph("Selftest."); d.save(sys.argv[1])' "$lo/t.docx" 2>/dev/null \
     && soffice -env:UserInstallation="file://$lo/profile" --headless --convert-to pdf --outdir "$lo" "$lo/t.docx" >/dev/null 2>&1 \
     && [ "$(pdfinfo "$lo/t.pdf" 2>/dev/null | sed -n 's/^Pages: *//p')" = 1 ]; then ok "a Word file renders to one PDF page (soffice, pdfinfo)"
-  else bad "a Word file does not render to PDF here: the leads cannot check a document's pages"; fi
+  else bad "a Word file does not render to PDF here: no agent can check a document's pages"; fi
   rm -rf "$lo"
   # The boot id (boot_id, above). Then what is open now, in plain counts: a chronology "continuing"
   # between ticks is normal, not a fault.

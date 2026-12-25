@@ -1,8 +1,8 @@
-"""What the workspace's lead is told about each code it is given: one home for those words (2026-12-23).
+"""What a reader of the check and the row tools is told about each code: one home for those words (2026-12-23).
 
-WHY. The lead's brief (ops-machine/finisher/lead-brief.md) explained most codes up front, pages before the lead met
-one, and a lead that forgot the sentence acted on a bare code. Now every refusal and note the lead receives says what
-it means and what to do next at the moment it is given, so those sentences can leave the brief.
+WHY. The one lead's brief explained most codes up front, pages before the lead met one, and a lead that forgot the
+sentence acted on a bare code. So every refusal and note says what it means and what to do next at the moment it is
+given. The brief and the lead's route were deleted on 2026-12-24; "the lead" here is whoever runs the tools by hand.
 
 BY CONSTRUCTION. result_check gives every finding and note in check.json its ``say`` through :func:`said`, and
 row_tools prints :func:`row_line` before a verb's last line when the verb did not end well. A ``say`` written beside

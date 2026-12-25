@@ -103,4 +103,6 @@ This section records later decisions; the record above is left as it was decided
 - **One lead per conversation (2026-12-16, #4722, #4724).** On the workspace, `operator/ops-machine/bin/ops-monitor` runs one lead agent per email conversation, briefed by `operator/ops-machine/finisher/lead-brief.md`, with a worker of its own. Code stages and checks the result, files once, reads it back and sends the lead's one reply (`operator/workrunner_adapters/handover_finish.py`). This route does not run on the frame decided above; the frame carries colleagues' document requests, the negotiation watch and any job queued on a seat.
 - **The runaway stop (the Captain, 2026-12-15).** The cost choke point's ask for the client's consent is replaced, on the lead route, by a runaway stop alone: $200 a request, a kind's own larger cap kept (`operator/workrunner_adapters/handover_job.py` `DEFAULT_CAP_USD`). Reaching it pages SMD; the firm is asked nothing.
 
-What the lead route provides of this record's twelve guarantees, and what it does not, is in the map's "As built" paragraph.
+- **Status, 2026-12-24: the lead route is deleted.** The workspace's roles (Coordinator, Lead, Worker, Checker, Supervisor) run every handed request, with their own save and reply (`operator/eight/README.md`). The runaway stop is unchanged and is now set in `operator/ops-machine/workspaces.json` (`eight.limit_usd`).
+
+What the roles' route provides of this record's twelve guarantees, and what it does not, is in the map's "As built" paragraph.

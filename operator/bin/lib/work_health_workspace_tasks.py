@@ -22,6 +22,9 @@ And one line for each open row the check holds on the firm's own sections and ta
 signer's preference that was not kept (``PREFERENCE`` lines,
 work_health_workspace_preferences.py, 2026-12-23).
 
+And one for each request the workspace's roles gave to SMD, failed, or left unmoved (``EIGHT`` lines,
+work_health_workspace_eight.py, 2026-12-24).
+
 And one line for a delivered row that filed a new Word document (not a note or
 an exhibit copy) whose kept record (``staged/staged.json`` ``library[].voice``,
 library_lead.record) shows a drafting kind's voice not laid out (``none``) or
@@ -52,6 +55,7 @@ from typing import Any, Optional
 from bin.lib import seat_bound
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
+from bin.lib import work_health_workspace_eight as eight
 from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_structure as structure
@@ -74,13 +78,14 @@ NO_VOICE = (
     "2>/dev/null && echo VOICELISTED); "
 )
 _VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
-#: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
+#: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only. ``$1`` is the seat's app.
 LIST = (
     'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
     'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
     + NO_VOICE
     + structure.COMMAND
     + prefs.COMMAND
+    + eight.COMMAND
     + "echo LISTED"
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
@@ -118,7 +123,7 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
         return None, f"fly machine list -a {ws['app']} did not print a Machine list"
     if not started:
         return None, "stopped"
-    cmd = seat_bound.bounded(shlex.join(["bash", "-c", LIST]), disk.RUN_WAIT_S)
+    cmd = seat_bound.bounded(shlex.join(["bash", "-c", LIST, "tasks", ws["seat_app"]]), disk.RUN_WAIT_S)
     rc, out = run(["fly", "ssh", "console", "-a", ws["app"], "-u", "ops", "--pty=false", "-C", cmd], env)
     tasks = parse(out) if rc == 0 else None
     if tasks is None:
@@ -127,7 +132,8 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     held, kept = structure.parse(out), prefs.parse(out)
     return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "structure": held or {},
             "structure_read": held is not None, "stock_gaps": structure.stock_gaps(out),
-            "preferences": kept or [], "preferences_read": kept is not None, "read_at": now.isoformat()}, ""  # fmt: skip
+            "preferences": kept or [], "preferences_read": kept is not None,
+            "eight": eight.parse(out), "read_at": now.isoformat()}, ""  # fmt: skip
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -217,6 +223,8 @@ def items(
                 gaps.setdefault(ws["seat"], []).append(structure.GAP)
             if not reading.get("preferences_read"):
                 gaps.setdefault(ws["seat"], []).append(prefs.GAP)
+            if eight_gap := eight.gap(reading["eight"]):
+                gaps.setdefault(ws["seat"], []).append(eight_gap)
             if not reading.get("voice_read"):
                 gaps.setdefault(ws["seat"], []).append(
                     "delivered documents' voice not checked: the listing did not run."
@@ -230,7 +238,7 @@ def items(
         last = cache.get(ws["app"])
         if last is not None:
             out += task_items(ws, last, now) + voice_items(ws, last, now) + structure.items(ws, last, now)
-            out += prefs.items(ws, last, now)
+            out += prefs.items(ws, last, now) + eight.items(ws, last, now)
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps

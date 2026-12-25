@@ -1,78 +1,23 @@
 #!/bin/bash
-# ops-monitor (cron, every 5 minutes, client workspaces): one LEAD per email conversation finishes each firm job
-# request the work runner left this workspace (~/inbox/monitor-<stamp>-<row>.md, bin/ops-workrunner-run
-# to_monitor), the way SMD's laptop session did by hand: the lead (finisher/lead-brief.md) reads the thread, sets
-# its worker going (a sub-agent of its own, finisher/worker-brief.md), judges the result against the sources,
-# sends it back, and ends with one OUTCOME line. Code does only what follows; any finding or code goes back to the
-# lead. Off unless workspaces.json monitor.lead is true. One tick at a time (flock); the leads run detached.
-#
-# Each tick, for each conversation (~/workrunner/<row>/conversation, else the row alone) with an open task:
-# - a person holds any of its rows (still_ours held: only exit 3 is "not held"), or a worker the earlier monitor
-#   started is still running on one: left alone, nothing started, resumed, staged or filed. Once an hour the seat is
-#   asked whether a held row is still open, and one that is not is closed (2026-12-23: 13 rows answered or taken back
-#   days before stayed open here, each held by a folder left behind).
-# - its lead is running: left alone.
-# - no lead yet: one is started, on the firm's key (the claude shim, no OPS_HAND_WORK), `claude -p
-#   --session-id <id> --max-budget-usd <what is left>`. A lead that ended is RESUMED (`--resume <id>`, same stop):
-#   - `OUTCOME: READY TO FILE [<row>]`: the thread is read for a new email FROM THE FIRM since the lead's run
-#     began (row_tools new), then the result is staged and checked (handover_from_worker), the thread read again,
-#     and the one finish run (seat_job --finish-from --unless-held): it files once and replies once, with the
-#     lead's `message`. A new firm email, a finding or any code resumes the lead with it.
-#   - `OUTCOME: ALREADY ANSWERED <row> <message id>`: the row closed with no reply, naming the sent message that
-#     answered it (lead_seat quiet); a refusal resumes it. A delivery closes only its own row: another row of the
-#     conversation still open resumes the lead, which ends it itself (one reply can answer several emails).
-#   - `OUTCOME: NOTHING ASKED <row>`: the email asks for nothing (a thank-you): the row closed with no reply and no
-#     page (lead_seat nothing-asked). A refusal, or a seat too old to take it, resumes the lead to end it another way.
-#     A chronology no measured recipe run can bring (check.json `chronology_not_measured`, `fixable: false`,
-#     result_bar.py), the row neither gone nor filed, is a person's instead: one pending task, one page, the row
-#     closed, the lead not resumed for it. A crashed or unavailable check resumes the lead as any finding does,
-#     and so does a statement the independent read finds differs from the page it cites
-#     (`fact_differs_from_page`, result_verify.py). A read that could not be had (every finding `facts_not_verified`:
-#     handover_from_worker `verify_unavailable`) holds nothing and is tried again next tick, the lead not resumed;
-#     the check itself sets the read aside and files after 40 minutes of that (verify_wait.py).
-#   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
-#     once). A second normal end of that kind (a crashed, errored or budget-cut run never counts) that left its rows
-#     and hand-over folders exactly as the first did (lead_stuck.py) is code's to stop: each row SMD's
-#     (lead_no_outcome_unchanged), closed, the lead not resumed. Never while a side run holds a row or an independent
-#     read waits out its retry window: then resumed as always. A pending ending is acted on before anything else, and
-#     one waiting over an hour pages SMD once,
-#     naming the code the seat last gave (a code, never a client's words).
-#   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
-#     coming back. A row the seat no longer gives after a pending file: delivered only when this finish's own
-#     receipts show every filing done and the reply asked (filed); a person's row closes elsewhere, else the code.
-# - a lead whose run ended with no OUTCOME, or that would be resumed for rows still open, while a chronology recipe it
-#   started runs on one of its rows (row_recipe news): left until the recipe ends, then resumed with its ending.
-# - before the lead is started or resumed: what its runs have spent has reached the runaway stop (the largest
-#   ~/workrunner/<row>/cap_usd of its rows): a person's (runaway_stop), one pending task per row, one page, the
-#   tasks closed.
-# - a row alone under its own key (the seat named no conversation at its claim) is read again before its lead is
-#   started or resumed, and joins its conversation's lead, told of it, once the seat names one (rejoined).
-# - a row the seat no longer gives as the workspace's (handover_job refresh) is closed; one still open after the
-#   lead's ending resumes the lead with it. The seat out of reach, a hold met mid-finish, or a stage running is
-#   tried again next tick.
-# Spend: counted from the conversation's last delivery, or from when its last open row closed, however it closed:
-# what the session's transcript shows since then (lead_spend, one read: a resumed run's JSON total_cost_usd is the
-# whole session's), else all its runs were given. Each run is given all that is left. Spend that cannot be read is
-# counted at all the runs were given and the lead goes on; SMD is paged once for the conversation (its lead folder's
-# spend-unread) as a notice, and the side runs refuse to start until it reads again. The lead runs with no
-# FLY_API_TOKEN in its environment (row_tools reads the seat token itself).
-# The same ending coming back with nothing changed pages SMD once; the lead is resumed as always.
-# The checkout: with no lead running, each tick first brings it to main's newest (ops-checkout-lib.sh
-# checkout_to_main, the call bin/ops-workrunner-run makes before a job), so a merged brief or row_tools change
-# is live without waiting for a job (2026-12-16: an image installed on an old checkout had no monitor.lead,
-# and every tick exited quietly until the checkout was pulled by hand). Never while a lead runs: it reads its
-# briefs and row_tools from that tree. A refresh that fails is logged and the tick runs on the tree it has. A
-# checkout whose workspaces.json still names no monitor.lead for this seat is logged and the tick exits 1.
+# ops-monitor (cron, every 5 minutes, client workspaces): each firm request the work runner left this workspace
+# (~/inbox/monitor-<stamp>-<row>.md, bin/ops-workrunner-run to_monitor) is claimed here, its task renamed
+# ~/inbox/task-monitor-<stamp>-<row>.md, and made by the eight components (operator/eight/README.md): each tick runs
+# their Supervisor (eight/supervisor.py), which starts and looks after the Coordinators. They run on their own; one
+# tick at a time (flock). A Supervisor that fails pages SMD once, until one works.
+# On where this seat's workspaces.json monitor.eight is "standalone". Any other word, or none, is off: logged, the tick
+# exits 1, and a request that waits pages SMD once (2026-12-16: a switch this checkout did not name yet left every
+# request waiting with nothing said). The model is monitor.model: none pages SMD once.
+# The checkout: with no request running, each tick first brings it to main's newest (ops-checkout-lib.sh
+# checkout_to_main, the call bin/ops-workrunner-run makes before a job), so a merged change is live without waiting for
+# a job. Never while a request or its ready-made run goes on: they read their pages and code from that tree. A refresh
+# that fails is logged and the tick runs on the tree it has.
 # The checkout's own Python: right after that, when the jobs venv was installed from other pins than the checkout's
 # (its .jobs-pins.sha256), ops-jobs-venv brings it up to date (pins_current), so a merged dependency never waits for
 # someone to run it by hand. Under the lock bin/ops-workrunner-run refreshes it under, never waited for, and never
 # while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
 # logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
-# THE EIGHT COMPONENTS (operator/eight/README.md): where this seat's monitor.eight is true or "standalone" (its two
-# routes; absent is off), the requests are its Coordinator's and Supervisor's (eight/supervisor.py, each tick), and no
-# lead is started here.
-# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT,
-# OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS, OPS_WORKRUNNER_REFRESH_SECONDS.
+# Test seams: OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS,
+# OPS_WORKRUNNER_REFRESH_SECONDS.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
@@ -84,459 +29,26 @@ conf() {  # conf <monitor key>: this seat's workspaces.json monitor.<key>, or em
     '[.workspaces[] | select(.seat_app == $s) | .monitor[$k] // empty] | first // empty' \
     "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null
 }
-names_lead() {  # names_lead: this checkout's workspaces.json has a monitor.lead (true or false) for this seat
-  jq -e --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | (.monitor // {}) | has("lead")] | any' \
-    "$REPO/operator/ops-machine/workspaces.json" > /dev/null 2>&1
-}
 exec 9>"$ST/lock"
 flock -n 9 || exit 0
 
-ID='[0-9A-HJKMNP-TV-Z]{26}'
 PY="${OPS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
 SLUG="${OPS_WORKSPACE_SLUG:-$(cat /etc/smd-ops-workspace 2>/dev/null)}"
-FIN="$REPO/operator/ops-machine/finisher"
 now() { date -u +%Y%m%dT%H%M%SZ; }
-iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 page() {
   if [ -z "${OPS_HC_URL:-}" ]; then echo "$(now) no OPS_HC_URL; not paged: $1"; return; fi
   curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(now) page failed: $1"
 }
-py_plain() {  # py_plain <module> <args...>: an adapter that reads only files on this machine; its last line
-  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m "$@") \
-    2>> "$HOME/logs/monitor.log" < /dev/null | tail -n 1
-}
 py() {  # py <module> <args...>: an adapter, as the work runner runs it (under ops-job, so the idle stop never
-  # cuts a filing off halfway, and with the client's key never in its environment); its last line.
+  # cuts it off halfway, and with the client's key never in its environment); its last line.
   (cd "$REPO/operator" && env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" OPS_WORKSPACE_SLUG="$SLUG" \
     PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "${OPS_JOB:-/opt/ops/bin/ops-job}" "$PY" -m "$@" \
       --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" \
     < /dev/null | tail -n 1
 }
-unreached() {  # unreached <code>: the seat could not be reached (a restart), a stage or a hold is mid-way, or the
-  # independent read, or whether the matter holds a new file, could not be had (handover_from_worker
-  # verify_unavailable, matter_unread: nothing held, the lead not resumed)
-  case "$1" in
-    *seat_unreachable* | *seat_error* | *seat_draining* | *connection_* | *broken_pipe_error* | *timeout_expired* \
-      | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy* | *finish_seat_older* \
-      | *finish_upload_pending* | *finish_folders_pending* | *verify_unavailable* | *matter_unread*) return 0 ;;
-  esac
-  return 1
+once() {  # once <mark> <code>: SMD paged for it once, until the mark is taken away
+  [ -e "$ST/$1" ] || { : > "$ST/$1"; page "monitor $2"; }
 }
-held_by_person() {  # held_by_person <row>: a person holds it (workrunner_adapters/still_ours.py); only exit 3 is "not held"
-  local rc=0
-  (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
-    "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
-  [ "$rc" -ne 3 ]
-}
-started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
-alive() {  # alive <pid file>: the pid it names runs, and started when the file says. No file is not alive: launch
-  # removes it when the lead's run ends (and none is there before the first). The error redirect comes first, so a
-  # file missing is said nowhere (bash applies redirects left to right: `< f 2>/dev/null` prints the open error).
-  local pid at
-  read -r pid at 2>/dev/null < "$1" || return 1
-  [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
-}
-task_of() { compgen -G "$HOME/inbox/task-monitor-*-$1.md" | head -n 1; }
-conv_of() {  # a row with no conversation file is its own: no read, so nothing is written to the log
-  local f="$HOME/workrunner/$1/conversation"
-  { [ -f "$f" ] && tr -cd 'a-z0-9:' < "$f"; } | grep . || echo "$1"
-}
-rows_of() {  # rows_of <conversation>: its rows with an open task, one per line
-  local t r
-  for t in "$HOME"/inbox/task-monitor-*.md; do
-    [ -e "$t" ] || continue
-    r=$(basename "$t" .md | grep -oE "$ID\$") || continue
-    [ "$(conv_of "$r")" = "$1" ] && echo "$r"
-  done | sort -u
-}
-close() {  # close <row> <outbox line>
-  local t; t=$(task_of "$1") || return 0
-  [ -n "$t" ] || return 0
-  echo "MONITOR $1 $2 at=$(now)" >> "$HOME/outbox/$(basename "$t")"
-  mv "$t" "$HOME/inbox/closed-$(basename "$t" | sed 's/^task-//')"
-}
-gone() {  # gone <row> [--row-only]: the seat no longer gives the row as the workspace's (answered another way, back
-  # with SMD); GONE says which: closed, or a person's. --row-only: its files are not refreshed
-  GONE=""
-  case "$(py workrunner_adapters.handover_job refresh "$@")" in
-    *row_already_delivered*) GONE=closed; return 0 ;;
-    *row_not_the_workspaces*) GONE=person; return 0 ;;
-  esac
-  return 1
-}
-held_rows_gone() {  # held_rows_gone <lead dir>: of a held conversation's ROWS, those the seat has closed, closed here
-  # too; asked once an hour. A row the seat still gives, or a seat that cannot be read, changes nothing
-  local r
-  [ -z "$(find "$1/held-asked" -mmin -60 2>/dev/null)" ] || return 0
-  mkdir -p "$1"; : > "$1/held-asked"
-  for r in "${ROWS[@]}"; do if gone "$r" --row-only; then close "$r" closed:elsewhere; fi; done
-}
-own_key() { printf 'row:%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-20; }
-rejoined() {  # rejoined <row> <conversation>: a row alone in a conversation of its own (the seat named none at its
-  # claim) read again (handover_job refresh); true when the seat names its conversation now: that lead's from here
-  case "$2" in "$1" | "$(own_key "$1")") ;; *) return 1 ;; esac
-  py workrunner_adapters.handover_job refresh "$1" > /dev/null
-  [ "$(conv_of "$1")" != "$2" ]
-}
-moved() {  # moved: tend's lone row joined its conversation (rejoined), only with no ending of its lead's pending,
-  # just before its lead would be started or resumed; that conversation's lead finishes it from then on
-  [ "${#ROWS[@]}" -eq 1 ] && [ ! -e "$d/pending" ] && rejoined "${ROWS[0]}" "$key" && { rmdir "$d" 2> /dev/null || :; }
-}
-filed() {  # filed <row>: this row's own finish filed everything and its reply went: the reply recorded as sent
-  # (delivered.json), or every filing done and the reply asked (handover_finish's record-sent.json, written only
-  # after the last filing) and the seat closing the row: a reply that went out while our answer timed out
-  local h="$HOME/workrunner/$1"
-  [ -e "$h/delivered.json" ] || [ -e "$h/finish/record-sent.json" ]
-}
-spent() {  # spent <lead dir> [<row home>...]: what the conversation has spent since its last delivery (lead_spend
-  # conversation: its lead's transcript since then, else all its runs were given, and its open rows' own paid runs).
-  # Unread, it is counted from the files alone (given_all) and the request goes on: cost never stops the work. SMD
-  # is paged once for the conversation, as a notice; the side runs (side_run.py) refuse while it is unread.
-  local g; g=$(py_plain workrunner_adapters.lead_spend conversation "$@")
-  case "$g" in
-    [0-9]*) rm -f "$1/spend-unread"; echo "$g" ;;
-    *) echo "$(now) spend unread for $1; counted at all it was given" >> "$HOME/logs/monitor.log"
-      [ -e "$1/spend-unread" ] || { : > "$1/spend-unread"; page "monitor ${ROWS[*]} spend_unread"; }
-      given_all "$@" ;;
-  esac
-}
-given_all() {  # given_all <lead dir> [<row home>...]: every lead run since the last delivery at all it was given, and
-  # every reservation on the rows at all it was given (a run with none at what it settled); never less than spent
-  local d=$1 s=0 g h n base c
-  base=$(tr -cd '0-9' 2>/dev/null < "$d/base"); base=${base:-0}
-  for g in "$d"/runs/*.given; do
-    [ -e "$g" ] || continue
-    n=$(basename "$g" .given); [ "$n" -gt "$base" ] || continue
-    s=$(awk -v s="$s" -v c="$(tr -cd '0-9.' < "$g")" 'BEGIN { printf "%.4f", s + c }')
-  done
-  for h in "${@:2}"; do
-    for g in "$h"/worker-runs/*.given "$h"/worker-runs/*.json; do
-      [ -e "$g" ] || continue
-      case "$g" in *.json) [ ! -e "${g%.json}.given" ] || continue ;; esac  # reserved: its .given counts
-      c=$(sed -n 's/.*"total_cost_usd": *\([0-9.]*\).*/\1/p' "$g" 2>/dev/null | head -n 1)
-      case "$g" in *.given) c=$(tr -cd '0-9.' < "$g") ;; esac
-      s=$(awk -v s="$s" -v c="${c:-0}" 'BEGIN { printf "%.4f", s + c }')
-    done
-  done
-  echo "$s"
-}
-delivered() {  # delivered <lead dir>: the conversation's request was answered; its spend counts afresh from here
-  find "$1/runs" -name '*.given' 2>/dev/null | wc -l | tr -d ' ' > "$1/base"
-}
-cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's rows
-  local r c m=0
-  for r in "$@"; do
-    c=$(tr -cd '0-9.' 2>/dev/null < "$HOME/workrunner/$r/cap_usd")
-    m=$(awk -v m="$m" -v c="${c:-0}" 'BEGIN { printf "%.2f", (c > m ? c : m) }')
-  done
-  echo "$m"
-}
-launch() {  # launch <lead dir> <message>: the lead started, or resumed, detached, with what is left of the stop
-  local d=$1 msg=$2 left n s sid r joined="" resume=()
-  if [ -e "$d/rows" ]; then  # a row that joined the conversation since the lead last ran (rejoined): named to it
-    for r in "${ROWS[@]}"; do grep -qx "$r" "$d/rows" || joined="$joined $r (its task $(task_of "$r"))"; done
-  fi
-  printf '%s\n' "${ROWS[@]}" >> "$d/rows"
-  [ -z "$joined" ] || msg="$msg A request row joined this conversation since you last ran:$joined. Finish it with the rest."
-  s=$(spent "$d" "${HOMES[@]}")
-  left=$(awk -v c="$CAP" -v s="$s" 'BEGIN { printf "%.2f", c - s }')
-  echo "$CAP" > "$d/cap"; printf '%s\n' "${HOMES[@]}" > "$d/homes"  # what its side runs count against (side_run.py)
-  n=1; mkdir -p "$d/runs"
-  until (set -o noclobber; echo "$left" > "$d/runs/$n.given") 2>/dev/null; do n=$((n + 1)); done
-  iso > "$d/runs/$n.since"
-  sid=$(cat "$d/sid" 2>/dev/null)
-  if [ -n "$sid" ] && compgen -G "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$sid.jsonl" > /dev/null; then
-    resume=(--resume "$sid")
-  else
-    [ -n "$sid" ] || sid=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
-    echo "$sid" > "$d/sid"; resume=(--session-id "$sid")
-  fi
-  rm -f "$d/pending" "$d/pending.paged"
-  # From the repo: Claude Code loads that project's notes (the lead's own memory) and finds the session again on
-  # resume (a session is looked up by the directory it ran in). The repo's CLAUDE.md pages and .claude/rules are
-  # written for SMD's own sessions; the lead's settings leave them out (lead-settings.json claudeMdExcludes), for
-  # the lead and the worker it starts. The lead's brief is its whole instruction.
-  (
-    trap '' HUP
-    cd "$REPO" && nohup env -u OPS_HAND_WORK -u FLY_API_TOKEN OPS_LEAD=1 OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
-      "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p "$msg" "${resume[@]}" --model "$MODEL" \
-      --settings "${OPS_LEAD_SETTINGS:-$FIN/lead-settings.json}" --max-budget-usd "$left" --permission-mode auto --output-format json \
-      > "$d/runs/$n.json" 2>> "$HOME/logs/monitor-lead.log" < /dev/null
-    rm -f "$d/pid"
-  ) > /dev/null 2>&1 9>&- &
-  echo "$! $(started_at $!)" > "$d/pid"
-  echo "$(now) lead $(basename "$d") run $n ${resume[0]}" >> "$HOME/logs/monitor.log"
-}
-outcome() {  # outcome <lead dir> <run>: the run's last OUTCOME line, from its JSON result
-  { grep '^{' "$1/runs/$2.json" 2>/dev/null || true; } | jq -r '.result // empty' 2>/dev/null \
-    | grep -E '^OUTCOME:' | tail -n 1
-}
-first_brief() {  # the lead's first message: its brief and its rows' tasks
-  local r list=""
-  for r in "$@"; do list="$list $(task_of "$r")"; done
-  echo "You are the lead for one email conversation on this workspace. Read $FIN/lead-brief.md and do what it says. Your request rows, each with its task:$list"
-}
-finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of code: stage, check, file, reply
-  local d=$1 r=$2 code res
-  res="$HOME/work/$SLUG/handover-$r/result.json"
-  [ -f "$res" ] || { echo "resume:no result.json at $res"; return; }
-  code=$(py workrunner_adapters.row_tools new "$r")  # since the lead last read the thread (row_tools read_since)
-  case "$code" in
-    "NEW $r 0") ;;
-    "NEW $r "[0-9]*) echo "resume:a new email arrived in this conversation since you last read the thread: read it again (row_tools thread $r) and do what the conversation asks now"; return ;;
-    *) echo "code:${code##* }"; return ;;
-  esac
-  code=$(py workrunner_adapters.handover_from_worker "$r" "$res")
-  code=${code#"STAGED $r "}
-  case "$code" in
-    staged_for_check | finish_begun) ;;
-    *) echo "code:$code"; return ;;
-  esac
-  code=$(py workrunner_adapters.row_tools new "$r")
-  case "$code" in
-    "NEW $r 0") ;;
-    "NEW $r "[0-9]*) echo "resume:a new email arrived in this conversation while your result was checked: read the thread again (row_tools thread $r)"; return ;;
-    *) echo "code:${code##* }"; return ;;
-  esac
-  code=$(py workrunner_adapters.seat_job "$r" --finish-from "$HOME/workrunner/$r/staged" --unless-held)
-  code=${code#"WORKRUNNER_END $r "}
-  case "$code" in
-    delivered | already_delivered | delivered:*) echo "done:filed" ;;
-    *) echo "code:$code" ;;
-  esac
-}
-unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's (result_bar.py
-  # chronology_not_measured: no recipe run can bring a measured chronology), a reply still asking past its bound
-  # (reply_question.py reply_asks_bound) or unread where one asked before (reply_not_reread), or the staging a filing
-  # cut short sent again unchanged a second time (matter_copies.py, fixable false then). A crashed or unavailable
-  # check is not it: the lead is resumed, as always.
-  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured" or .code == "reply_asks_bound" or .code == "reply_not_reread" or .code == "restage_unchanged_after_cut_short")) | .code] | first // empty' \
-    "$HOME/workrunner/$1/check.json" 2>/dev/null
-}
-to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hourly triage reads (naming the row's
-  # staged documents) and one page; the row closed and the lead not resumed for it. Prints its done: line.
-  local task staged; task="$HOME/inbox/pending-$(now)-$2-person.md"
-  staged=$(find "$HOME/workrunner/$2/staged/filed" -type f 2>/dev/null | sed 's|.*/||' | sort | paste -sd ';' -)
-  printf 'Row: %s\nEnding: %s\nLead session: %s\nStaged documents: %s\n' "$2" "$3" "$(cat "$1/sid" 2>/dev/null)" \
-    "${staged:-none}" > "$task"
-  if [ "$3" = reply_asks_bound ]; then  # the reply's asking sentences, each a line of the row's quote file
-    { echo "Asking sentences:"; grep '^[0-9]*\. the reply, sentence ' "$HOME/workrunner/$2/facts-check.txt" 2>/dev/null; } >> "$task"
-  fi
-  page "monitor $2 $3"
-  echo "done:person:$3"
-}
-waited_out() {  # waited_out <lead dir>: non-empty once its ending has waited past the hour a wait is paged at
-  find "$1/pending" -mmin +60 2>/dev/null
-}
-closed_quietly() {  # closed_quietly <lead dir> <row> <form> <lead_seat's answer>: ALREADY ANSWERED and NOTHING ASKED
-  # alike. ok: closed. mailbox_unread: the seat could not read the thread now, so nobody is written to: tried again
-  # next tick, no lead paid, unless the row was taken back meanwhile (it is closed as tend's own loop closes one).
-  # no_mailbox: the broker started without its mailbox (workspace_broker server.py), which a respawn of the broker
-  # mends: waited like mailbox_unread, and SMD's only once its ending has waited past the hour a wait is paged at.
-  case "$4" in
-    ok) echo "done:closed:$3" ;;
-    mailbox_unread | no_mailbox) if gone "$2"; then echo "done:closed:elsewhere"
-      elif [ "$4" = no_mailbox ] && [ -n "$(waited_out "$1")" ]; then to_smd "$1" "$2" "$4"
-      else echo "wait:$4"; fi ;;
-    *) echo "code:$4" ;;
-  esac
-}
-act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's code>, or resume:<what to tell the lead>
-  local d=$1 r got stuck notes words
-  r=$(echo "$2" | awk '{ print $2 }')
-  case "$2" in
-    file\ *) got=$(py workrunner_adapters.row_tools seat "$r")  # the seat's own turn on the email: code waits for it
-      case "$got" in
-        "SEAT $r open") got="wait:seat_turn_open" ;;  # its note may yet come: no lead resume, nothing paid, tried again next tick
-        "SEAT $r new "*) notes=${got#"SEAT $r new "}  # once per set of notes: a lead that did not read them is not paid for again
-          if [ "$(cat "$d/seat-resumed-$r" 2>/dev/null)" = "$notes" ]; then got=$(finish "$d" "$r")
-          else echo "$notes" > "$d/seat-resumed-$r"
-            got="resume:the Operator's own note on this email arrived after you read the thread: run row_tools thread $r, read its SEAT NOTE, change your reply if it changes what to say, and end again"
-          fi ;;
-        *) got=$(finish "$d" "$r") ;;  # ok, or the read failed: the finish refuses a reply the seat still holds
-      esac ;;
-    quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r" "$(echo "$2" | awk '{ print $3 }')")
-      got=$(closed_quietly "$d" "$r" already_answered "${got#"QUIET $r "}") ;;
-    nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r")
-      got=$(closed_quietly "$d" "$r" nothing_asked "${got#"QUIET $r "}") ;;
-  esac
-  case "$got" in
-    code:*)
-      got=${got#code:}
-      if unreached "$got" || [ "$got" = seat_turn_open ]; then got="wait:$got"  # the seat's turn ends first, then the finish
-      elif [ "$got" = reply_asks_bound ] || [ "$got" = reply_not_reread ]; then got=$(to_smd "$d" "$r" "$got")  # a restaged reply past its bound, or unread where one asked
-      elif [ "$got" = reply_asks ]; then  # the reply restaged after a new email asks something (reply_question.py)
-        got="resume:your new reply for $r was not sent: each sentence of it that asks is a numbered line of ~/workrunner/$r/facts-check.txt. $(py_plain workrunner_adapters.reply_question say) End READY TO FILE $r again"
-      elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
-        again "$d" "monitor $r $got"; got="wait:$got"
-      elif gone "$r"; then  # the row is the seat's no more: filed only when this finish's receipts say so
-        if [ "$GONE" = person ]; then got="done:closed:elsewhere"  # a person's now: never filed by this finish
-        else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
-      elif [ "${2%% *}" = file ] && [ "$got" = check_failed ] && stuck=$(unfixable "$r") && [ -n "$stuck" ]; then
-        got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring, a reply asking past its bound
-      elif [ "${2%% *}" = file ] && [ "$got" = file_folders_unread ]; then  # matter_folders.py: the matter's folders
-        got=$(to_smd "$d" "$r" "$got")  # unread past the bound; never filed by name, its documents staged for SMD
-      elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
-        got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
-      elif [ "${2%% *}" = nothing ]; then
-        got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
-      elif [ "${2%% *}" = file ] && words=$(py_plain workrunner_adapters.matter_copies "$got") \
-        && [ -n "$words" ]; then  # the finish's own ending, with its words (matter_copies.py): check.json says nothing of it
-        got="resume:ending your OUTCOME for $r gave the code $got: $words"
-      else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;
-  esac
-  echo "$got"
-}
-repeated() {  # repeated <lead dir> <row> <what code tells the lead>: the same ending again with nothing changed (the
-  # lead's result and code's check as they were): SMD is paged once for it, and the lead is resumed as always.
-  local d=$1 r=$2 mark
-  mark=$(printf '%s\n' "$3" | cat - "$HOME/work/$SLUG/handover-$r/result.json" "$HOME/workrunner/$r/check.json" 2>/dev/null \
-    | cksum | cut -d' ' -f1)
-  if [ "$mark" = "$(cut -d' ' -f1 "$d/repeat" 2>/dev/null)" ]; then
-    grep -q ' paged$' "$d/repeat" || { page "monitor $r same_ending_again"; echo "$mark paged" > "$d/repeat"; }
-  else
-    echo "$mark" > "$d/repeat"
-  fi
-}
-finished() {  # finished <lead dir> <run>: the run completed normally, the agent's final message returned (a run
-  # that crashed, was killed or cut off by an outage or its budget has no such result)
-  { grep '^{' "$1/runs/$2.json" 2>/dev/null || true; } \
-    | jq -e '(.result | type) == "string" and (.is_error | not) and ((.subtype // "success") == "success")' \
-      > /dev/null 2>&1
-}
-no_change() {  # no_change <lead dir> <run>: true when this run, completed normally with no OUTCOME code acts on, left
-  # its rows and hand-over folders as the run before it, ended the same way, left them (lead_stuck.py). A crashed or
-  # cut run never counts: it is resumed as always, the mark untouched. Never while a side run holds a row or a read
-  # waits out its retry window (lead_stuck busy: the lead is resumed). Else the mark is kept for the next end.
-  local r m dirs=("${HOMES[@]}")
-  finished "$1" "$2" || return 1
-  for r in "${ROWS[@]}"; do dirs+=("$HOME/work/$SLUG/handover-$r"); done
-  m=$(py_plain workrunner_adapters.lead_stuck mark "${dirs[@]}")
-  case "$m" in busy | "") rm -f "$1/no-outcome"; return 1 ;; esac
-  [ "$m" = "$(cat "$1/no-outcome" 2>/dev/null)" ] && return 0
-  echo "$m" > "$1/no-outcome"
-  return 1
-}
-not_taken() {  # not_taken <lead dir> <run> <words>: an end code does not act on. Resumed with the words; the second
-  # such normal end in a row with nothing changed is code's to stop (no_change): each row SMD's, closed.
-  local r got
-  if no_change "$1" "$2"; then  # resumed with nothing new, it ended the same way: SMD's, not resumed again
-    for r in "${ROWS[@]}"; do got=$(to_smd "$1" "$r" lead_no_outcome_unchanged); close "$r" "${got#done:}"; done
-    rm -f "$1/no-outcome" "$1/again"; delivered "$1"; return 0
-  fi
-  again "$1" "monitor ${ROWS[*]} no_outcome_again"
-  start "$1" "$3"
-}
-again() {  # again <lead dir> <page text>: the same thing come back once more; SMD paged once, the third time
-  local f="$1/again" n=1
-  [ "$(sed -n 1p "$f" 2>/dev/null)" = "$2" ] && n=$(($(sed -n 2p "$f") + 1))
-  printf '%s\n%s\n' "$2" "$n" > "$f"
-  [ "$n" -ne 3 ] || page "$2"
-}
-start() {  # start <lead dir> <message>: the lead started or resumed, unless the runs reached the runaway stop: then
-  # a person's (runaway_stop), one pending task per row, one page, the rows closed
-  local d=$1 r s
-  s=$(spent "$d" "${HOMES[@]}")
-  if awk -v c="$CAP" -v s="$s" 'BEGIN { exit !(c - s < 0.5) }'; then
-    for r in "${ROWS[@]}"; do
-      printf 'Row: %s\nEnding: runaway_stop\nLead session: %s\n' "$r" "$(cat "$d/sid" 2>/dev/null)" \
-        > "$HOME/inbox/pending-$(now)-$r-person.md"
-      close "$r" "person:runaway_stop"
-    done
-    page "monitor ${ROWS[*]} runaway_stop"
-    delivered "$d"  # the conversation's last row closed: a later request in it starts afresh
-    return 0
-  fi
-  launch "$d" "$2"
-}
-recipe_ended() {  # recipe_ended <lead dir>: a chronology recipe on one of its rows still runs (true: the lead is left
-  # until it ends), or one ended since the lead last read it (true: the lead resumed with its ending), else false
-  local got; got=$(py_plain workrunner_adapters.row_recipe news "${HOMES[@]}")
-  case "$got" in
-    running) return 0 ;;
-    "") return 1 ;;
-  esac
-  case "$got" in  # a run that ended failed left why.json beside its ending: its words (lead_says.py)
-    *failed:*) got="$got. $(py workrunner_adapters.lead_says failed: --verb recipe-run)" ;;
-  esac
-  start "$1" "The chronology recipe finished: $got. Check its output against the sources (row_tools recipe <row> status), and carry on."
-}
-tend() {  # tend <conversation>
-  local key=$1 d="$ST/lead-$1" r m n o p got open
-  # shellcheck disable=SC2207 # row ids: no spaces, no globs
-  ROWS=($(rows_of "$key"))
-  [ "${#ROWS[@]}" -gt 0 ] || return 0
-  for r in "${ROWS[@]}"; do held_by_person "$r" && { held_rows_gone "$d"; return 0; }; done
-  mkdir -p "$d"
-  alive "$d/pid" && return 0
-  CAP=$(cap_of "${ROWS[@]}")
-  HOMES=(); for r in "${ROWS[@]}"; do HOMES+=("$HOME/workrunner/$r"); done
-  n=$(find "$d/runs" -name '*.given' 2>/dev/null | wc -l | tr -d ' ')
-  [ "$n" -gt 0 ] || { moved || start "$d" "$(first_brief "${ROWS[@]}")"; return 0; }
-  if [ "$n" != "$(cat "$d/handled" 2>/dev/null)" ]; then  # the lead's newest run ended: read what it asks
-    echo "$n" > "$d/handled"
-    o=$(outcome "$d" "$n")
-    r=$(echo "$o" | grep -oE "(FILE|ANSWERED|ASKED) $ID" | grep -oE "$ID")
-    [ -n "$r" ] || r=${ROWS[0]}
-    if ! printf '%s\n' "${ROWS[@]}" | grep -qx "$r"; then
-      start "$d" "Your OUTCOME named $r, which is not an open row of this conversation (open: ${ROWS[*]}). End again."
-      return 0
-    fi
-    case "$o" in
-      "OUTCOME: READY TO FILE"*) rm -f "$d/again" "$d/no-outcome"; echo "file $r" > "$d/pending" ;;
-      "OUTCOME: ALREADY ANSWERED"*)
-        rm -f "$d/again" "$d/no-outcome"
-        m=$(echo "$o" | awk '{ print $5 }')
-        if [ -z "$m" ]; then
-          start "$d" "Your ALREADY ANSWERED for $r names no message: end OUTCOME: ALREADY ANSWERED $r <message id>, the id of the sent message that answers what this email asks (row_tools thread $r lists each message's id)."
-          return 0
-        fi
-        echo "quiet $r $m" > "$d/pending" ;;
-      "OUTCOME: NOTHING ASKED"*)
-        rm -f "$d/again" "$d/no-outcome"
-        if ! echo "$o" | grep -qE "ASKED $ID"; then  # never guessed: the wrong row would close unanswered
-          start "$d" "Your NOTHING ASKED names no row: end OUTCOME: NOTHING ASKED <row>, the row whose own email asks for nothing (open: ${ROWS[*]})."
-          return 0
-        fi
-        echo "nothing $r" > "$d/pending" ;;
-      *) moved && return 0
-        recipe_ended "$d" && return 0
-        not_taken "$d" "$n" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."
-        return 0 ;;
-    esac
-  fi
-  if [ -e "$d/pending" ]; then
-    p=$(cat "$d/pending")
-    got=$(act "$d" "$p")
-    r=$(echo "$p" | awk '{ print $2 }')
-    case "$got" in
-      wait:*)  # the page names what the seat last answered (a code, never a client's words)
-        if [ -n "$(waited_out "$d")" ] && [ ! -e "$d/pending.paged" ]; then
-          m=$(printf '%s' "${got#wait:}" | tr -cd 'a-z0-9_:.-' | cut -c1-80)
-          page "monitor $r pending_over_an_hour ${m:-no_code}"; : > "$d/pending.paged"
-        fi
-        return 0 ;;
-      done:*) rm -f "$d/pending" "$d/pending.paged" "$d/repeat" "$d/again"; close "$r" "${got#done:}"
-        if [ "$got" = done:filed ]; then
-          delivered "$d"
-          echo "$(now) delivered $r" >> "$HOME/logs/monitor.log"
-        fi ;;
-      resume:*) repeated "$d" "$r" "${got#resume:}"; start "$d" "${got#resume:}"; return 0 ;;
-    esac
-  fi
-  open=()
-  for r in $(rows_of "$key"); do if gone "$r"; then close "$r" closed:elsewhere; else open+=("$r"); fi; done
-  if [ "${#open[@]}" -eq 0 ]; then
-    delivered "$d"  # the conversation's last row closed, however: a later request in it starts afresh
-    return 0
-  fi
-  ROWS=("${open[@]}")
-  moved && return 0
-  recipe_ended "$d" && return 0
-  start "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>; whether it answers is yours to judge, the seat confirms only that the Operator sent it in this row's thread after its request email. For one whose email asks for nothing, OUTCOME: NOTHING ASKED <row>."
-}
-
-lead_running() { local p; for p in "$ST"/lead-*/pid; do [ -e "$p" ] && alive "$p" && return 0; done; return 1; }
 eight_running() {  # a request of the eight components runs: its lock, which an agent holds on after its Coordinator died,
   # or a ready-made run's, which goes on by itself
   local l
@@ -554,7 +66,7 @@ refresh() {  # the checkout to main's newest; a refresh that fails is logged and
   CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
   checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
 }
-venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a lead's side run outlives the lead; a
+venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a ready-made run goes on by itself; a
   # hand filing names it by its short path), or the processes cannot be listed: an unread list is never "nothing runs"
   local all
   all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
@@ -594,12 +106,15 @@ except subprocess.TimeoutExpired:
   fi
   exec 8>&-
 }
-lead_running || eight_running || { refresh; pins_current; }
-if ! names_lead; then
-  echo "$(now) this checkout's workspaces.json names no monitor.lead for ${OPS_SEAT_APP:-no seat}: the monitor cannot run" >> "$HOME/logs/monitor.log"
+eight_running || { refresh; pins_current; }
+if [ "$(conf eight)" != standalone ]; then
+  echo "$(now) this checkout's workspaces.json does not say monitor.eight is standalone for ${OPS_SEAT_APP:-no seat}: no request is worked on" >> "$HOME/logs/monitor.log"
+  if compgen -G "$HOME/inbox/monitor-*.md" > /dev/null || compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null; then
+    once switched-off monitor_switched_off
+  fi
   exit 1
 fi
-[ "$(conf lead)" = true ] || exit 0
+rm -f "$ST/switched-off"
 
 for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
   [ -e "$t" ] || continue
@@ -608,29 +123,15 @@ done
 compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null || exit 0
 MODEL=$(conf model)
 if [ -z "$MODEL" ]; then
-  [ -e "$ST/no-model" ] || { : > "$ST/no-model"; page "monitor monitor_no_model"; }
+  once no-model monitor_no_model
   exit 0
 fi
 rm -f "$ST/no-model"
-case "$(conf eight)" in true | standalone) eight=1 ;; *) eight= ;; esac
-for t in "$HOME"/inbox/task-monitor-*.md; do  # one taken on the standalone route ends there, switched off or not: a
-  r=${t##*-} && [ ! -e "$ST/eight/${r%.md}/route" ] || eight=1  # lead cannot read its receipts, and would save again
-done
-if [ -n "$eight" ]; then
-  export OPS_HC_URL
-  mkdir -p "$ST/eight"
-  lead_running && exit 0  # a lead started before the switch ends first
-  if py eight.supervisor --model "$MODEL"; then
-    rm -f "$ST/no-supervisor"
-  else  # said once until one works
-    [ -e "$ST/no-supervisor" ] || { : > "$ST/no-supervisor"; page "monitor monitor_supervisor_failed"; }
-  fi
-  exit 0
+export OPS_HC_URL
+mkdir -p "$ST/eight"
+if py eight.supervisor --model "$MODEL"; then
+  rm -f "$ST/no-supervisor"
+else
+  once no-supervisor monitor_supervisor_failed
 fi
-eight_running && exit 0  # switched off while a request runs: it ends first, and no lead starts on it
-for key in $(for t in "$HOME"/inbox/task-monitor-*.md; do
-  r=$(basename "$t" .md | grep -oE "$ID\$") && conv_of "$r"; done | sort -u); do
-  tend "$key"
-done
-[ -z "${OPS_MONITOR_WAIT:-}" ] || wait
 exit 0

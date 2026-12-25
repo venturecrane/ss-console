@@ -46,10 +46,11 @@ operator/
 ├── hermes-smd-overlay/             # the seat runtime overlay: plugins, gates, bootstrap (ADR 0095)
 ├── workspace_broker/               # the seat's broker: mail, ledgers, the hand-over to the firm's workspace
 ├── workrunner/                     # the rebuilt job runner (ADR 0108): records, the negotiation watch and any job queued on a seat run on it
-├── workrunner_adapters/            # the job runner's doors to a seat, and the workspace lead's tools (row_tools)
+├── workrunner_adapters/            # the older jobs' doors to a seat, the measured chronology run, and the tools for finishing a request by hand (row_tools)
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
 ├── runners/                        # the seat's older jobs code (runners/jobs), still imported by the new route
-├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor, the lead's briefs
+├── eight/                          # the workspace's roles (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply
+├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
 ├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)
 ├── fixtures/                       # synthetic data per vertical

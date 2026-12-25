@@ -84,8 +84,9 @@ of the client's system goes through `plumbing/`. The agents' one tool is
 `record.py` keeps the record, and as a command lists where every request stands.
 
 A workspace's `monitor.eight` (ops-machine/workspaces.json) says `standalone`
-where new requests are taken; any other word, or none, is off. A request taken
-here ends here, even when the switch is turned off meanwhile.
+where new requests are taken; any other word, or none, is off. There is no other
+route: off means a new request is not worked on, and SMD is paged once. A request
+taken here ends here, even when the switch is turned off meanwhile.
 
 A request the code before this began is SMD's: its receipts cannot be read here,
 so nothing is done on it, SMD is told once, and it is closed.

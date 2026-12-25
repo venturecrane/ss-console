@@ -299,9 +299,10 @@ revoked:
       Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
     taken_by: workrunner
 
-# The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
+# The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/map.md); switched on 2026-12-11.
 # no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
 # request ON again 2026-12-15 on the Captain's order ("Let's reshape this the correct way ... and get it on the seat"): a firm person's job request goes straight to the workspace, where the four-step job runner prepares the matter once at half price, its agent does the work from that, code checks it, and the finish files it (workspace_broker/job_intake.py, workrunner_adapters/prepare_matter.py, result_check.py, bin/ops-monitor). On only once the seat and the workspace both run that code.
+# Since 2026-12-24 the workspace's roles do that work, with their own save and reply (operator/eight/README.md).
 handover_reasons:
   - change_to_filed
   - could_not_reply
@@ -310,6 +311,6 @@ handover_reasons:
   - no_reply
   - request
 
-# whole_email ON 2026-12-23 on the Captain's word of 2026-12-22 ("there's plenty of time to go ahead and get it on the seat and switched on"): once any part of an email is with the workspace, the workspace's lead answers the whole email once and the seat's own turn sends no second reply; a turn that reads 25 documents with no act for the firm and no reply is handed over (#4837, docs/plans/job-runner/map.md). On only once the seat and the workspace both run that code.
+# whole_email ON 2026-12-23 on the Captain's word of 2026-12-22 ("there's plenty of time to go ahead and get it on the seat and switched on"): once any part of an email is with the workspace, the workspace answers the whole email once and the seat's own turn sends no second reply; a turn that reads 25 documents with no act for the firm and no reply is handed over (#4837, docs/plans/job-runner/map.md). On only once the seat and the workspace both run that code.
 handover_options:
   - whole_email

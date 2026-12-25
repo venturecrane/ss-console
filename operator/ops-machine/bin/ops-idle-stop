@@ -31,10 +31,10 @@
 #     every run of this script met one seconds old, called it a job, and the
 #     Machine never stopped from 2026-12-16 to 2026-12-23. A tick named in TICKS
 #     below, and what it started, is passed over for its first TICK_S seconds
-#     only; one still running after that is working (a lead, an install) and is
+#     only; one still running after that is working (an install) and is
 #     busy;
 #   * a firm request is open for the monitor (~/inbox/monitor-*.md, or a
-#     task-monitor-*.md no person holds): its lead may be between two runs, and a
+#     task-monitor-*.md no person holds): its agents may be between two runs, and a
 #     stopped Machine would leave the request waiting. One held by a folder
 #     (~/work/<slug>/seat/<row>/, workrunner_adapters/still_ours.py) is a
 #     person's, and the monitor does nothing for it;

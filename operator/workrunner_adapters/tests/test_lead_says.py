@@ -42,7 +42,7 @@ __all__ = ["home", "pages", "world"]  # the fixtures, used by name
 BILLS = "invented-clinic.pdf"
 BILL_PAGE = "Invented Clinic statement. Billed 410.00. Paid 120.00."
 LETTER = "Invented Clinic billed $410.00 for the visit."
-#: The endings the lead may end a row with (ops-machine/finisher/lead-brief.md, bin/ops-monitor's OUTCOME line).
+#: The endings the lead may end a row with (the lead's route and its brief were deleted 2026-12-24; the words stay).
 OUTCOMES = frozenset({"READY TO FILE", "ALREADY ANSWERED", "NOTHING ASKED"})
 #: Each file a say may name, by the constant of the code that writes it (or, for result.json, reads the lead's).
 FILES = {

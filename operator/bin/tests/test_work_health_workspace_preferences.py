@@ -40,7 +40,9 @@ def _runner(listing: str):
 
 
 def _listing(lines: str, listed: bool = True) -> str:
-    return f"{lines}VOICELISTED\nSTRUCTURELISTED\n{'PREFERENCESLISTED' + chr(10) if listed else ''}LISTED\n"
+    return (
+        f"{lines}VOICELISTED\nSTRUCTURELISTED\n{'PREFERENCESLISTED' + chr(10) if listed else ''}EIGHTLISTED\nLISTED\n"
+    )
 
 
 def test_each_preference_not_kept_is_an_item_per_row_and_code(tmp_path: Path) -> None:

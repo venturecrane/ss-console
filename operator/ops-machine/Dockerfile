@@ -27,12 +27,12 @@ RUN apt-get update \
       python3-docx \
       libreoffice-writer-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
  && rm -rf /var/lib/apt/lists/*
-# libreoffice-writer-nogui and the fonts (2026-12-16): a lead and its worker look at each document's rendered
-# pages (finisher/lead-brief.md, worker-brief.md: soffice to PDF, then pdftoppm and pdfinfo from poppler-utils).
-# Only the seat image had LibreOffice (operator/templates/Dockerfile), so every lead hunted for a converter.
+# libreoffice-writer-nogui and the fonts (2026-12-16): the Worker and the Checker look at each document's
+# rendered pages (operator/eight/pages: soffice to PDF, then pdftoppm and pdfinfo from poppler-utils).
+# Only the seat image had LibreOffice (operator/templates/Dockerfile), so every agent hunted for a converter.
 # Liberation, Carlito and Caladea are metric-compatible with Times New Roman/Arial, Calibri and Cambria, so the
 # page breaks are the ones Word lays out.
-RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (the leads' rendered pages)"; exit 1; }
+RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (the documents' rendered pages)"; exit 1; }
 # python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
 # finisher user (bin/workrunner-agent), which sees no venv and has no network to install anything. Its own
 # canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it

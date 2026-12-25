@@ -11,7 +11,7 @@ Three answers, and what each does to the run:
 * the row is no longer open or no longer the workspace's (another route delivered it, or it went back to SMD):
   :class:`RowClosed`, nothing more is paid and the run ends with the row's own ending (``already_delivered`` /
   ``handover_not_ours``, the codes ``handover_job.run_job`` ends a closed row with);
-* a person holds it (:func:`held_by_person`, the test ``bin/ops-monitor`` ``held_by_person`` makes): :class:`RowHeld`,
+* a person holds it (:func:`held_by_person`, the test the roles make in eight/plumbing/thread.py): :class:`RowHeld`,
   nothing is paid on the firm's key and the run ends ``continue``, so it is offered again and carries on by itself
   once the hold is lifted. Hand work runs on the subscription, never on the firm's key;
 * the seat cannot be read: prepare_reads.Unreachable, nothing is paid and the run ends ``continue`` (it waits).
@@ -65,8 +65,9 @@ def slug() -> str:
 
 def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) -> bool:
     """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the monitor's own ``task-monitor-*``)
-    and has not ended, or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): bin/ops-monitor
-    ``held_by_person``. A hand task has ended once its session wrote its outcome to ``~/outbox/<the task's name>``
+    and has not ended, or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): the same
+    test as eight/plumbing/thread.py. A hand task has ended once its session wrote its outcome to
+    ``~/outbox/<the task's name>``
     (bin/ops-start): an ended task holds nothing, or the row waits on a person nobody is (2026-12-17). A hand task
     that cannot be read may name the row, so it is a hold."""
     if not row_id:
@@ -130,7 +131,7 @@ def ops_home(row_home: Path) -> Path:
     return Path(row_home).resolve().parent.parent
 
 
-#: still_ours held's exit for "not held": the one code bin/ops-monitor reads as not held.
+#: still_ours held's exit for "not held": the one code a caller reads as not held.
 NOT_HELD = 3
 #: still_ours held's exit when the hold cannot be read (the inbox or the seat folders unreadable): a hold.
 CANNOT_CHECK = 2
@@ -139,8 +140,8 @@ CANNOT_CHECK = 2
 def main(argv: list[str] | None = None) -> int:
     """``held <row> --home <ops home>``: exit 0 when a person holds the row, NOT_HELD (3) when not, and
     CANNOT_CHECK (2) when the hold cannot be read. 3 is a code Python never exits with by itself (a crash or a
-    missing module is 1), so bin/ops-monitor ``held_by_person`` reads 3 alone as not held and anything else, a
-    broken check included, as held."""
+    missing module is 1), so a caller reads 3 alone as not held and anything else, a broken check included, as
+    held. bin/ops-monitor was that caller until 2026-12-24; none is left in this repository."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.still_ours")

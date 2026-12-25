@@ -116,7 +116,7 @@ FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
 #: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
-#: value). The lead's brief (ops-machine/finisher/lead-brief.md) names each, or a lead never writes it.
+#: value). Whoever writes result.json by hand must know each: no brief names them since 2026-12-24.
 AMOUNT = demand_checks.AMOUNT_NOT_ADMITTED
 #: What a lead is told to change for a refused amount: the lists it reads amounts from are CITED.
 AMOUNT_SAY = (
