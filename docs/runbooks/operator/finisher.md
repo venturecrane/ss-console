@@ -553,7 +553,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 - **A row a person holds** (an ops-handoff task naming it, or `~/work/<slug>/seat/<row>/`) is left alone: nothing is started, saved or sent.
 - **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
 
-There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`). `monitor.lead` is read by no program in this repository; it stays until every workspace's image carries the `ops-monitor` of 2026-12-24, because the older one does nothing without it.
+There is no older route to set a request back to. With the switch off, no new request is worked on, the tick says so in `~/logs/monitor.log`, and a request that waits pages SMD once (`monitor_switched_off`).
 
 With no request running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-jobs-venv`, when `.jobs-pins.sha256` is another file's), under the lock the work runner takes and never while a job or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
 
