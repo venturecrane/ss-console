@@ -23,3 +23,5 @@ How each piece is proven: once, at no cost, on saved past cases. Rare collisions
 Not covered here: the portal, the database, the glossary and SMD's handbook (the vocabulary review session's side); the Library taking other media beyond not refusing them; stored names in the record and in signed agreements, which are never renamed; clarifying questions; a rewrite of the measured chronology run.
 
 Pausing the Operator: asked for by name, each time, only for a step that changes what the seat itself runs.
+
+Found while building piece 1, not yet placed in a piece (both true since the roles went live on 2026-12-24, not caused by piece 1): the roles have no tool that builds exhibits, which the old lead had; and nothing adds to the client's Library at request time any more, so a kind of document missing from the Library stays missing after a request for it. Before either is designed, read how past requests that needed them ended.
