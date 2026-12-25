@@ -459,46 +459,46 @@ def test_only_the_one_word_switches_them_on_and_those_taken_here_are_still_their
 
 
 def test_what_the_workspaces_tick_runs_by_the_switch(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
-    """bin/ops-monitor itself: on, the Supervisor and no lead; off, for a request not taken here, the other way about."""
+    """bin/ops-monitor itself: on, the Supervisor; off, nothing at all, said by exit 1 and one page while a request waits."""
     tmp = stand.root
     (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
     lock = "import fcntl, sys\ntry:\n    fcntl.flock(int(sys.argv[2]), 6)\nexcept OSError:\n    sys.exit(1)\n"
-    stand.shim(*[("Looked.", 0.1)] * 20)
     for name, text in (
         ("flock", f"#!{sys.executable}\n{lock}"),
         ("curl", f'#!/bin/sh\necho "$@" >> {tmp}/pages\n'),
-        ("python", f'#!/bin/sh\necho "$2" >> {tmp}/ran\n[ "$3" != held ] || exit 3\n'
+        ("ops-job", '#!/bin/sh\nexec "$@"\n'),
+        ("python", f'#!/bin/sh\necho "$2" >> {tmp}/ran\n'
                    f'[ "$2" != eight.supervisor ] || exit $(cat {tmp}/fails)\n'),
     ):  # fmt: skip
         (tmp / name).write_text(text)
         (tmp / name).chmod(0o755)
     (tmp / "lib.sh").write_text("checkout_to_main() { :; }\n")
     for name, value in (("OPS_REPO", str(stand.repo)), ("OPS_PY", f"{tmp}/python"),
-                        ("OPS_CHECKOUT_LIB", f"{tmp}/lib.sh"), ("OPS_MONITOR_WAIT", "1"), ("PATH", f"{tmp}:/usr/bin:/bin"),
-                        ("OPS_JOB", f"{tmp}/ops-job"), ("OPS_CLAUDE_SHIM", f"{tmp}/claude"),
+                        ("OPS_CHECKOUT_LIB", f"{tmp}/lib.sh"), ("PATH", f"{tmp}:/usr/bin:/bin"),
+                        ("OPS_JOB", f"{tmp}/ops-job"),
                         ("OPS_HC_URL", "https://hc.invalid/x")):  # fmt: skip
         monkeypatch.setenv(name, value)
     (stand.home / ".ops-secrets").write_text(f"export OPS_SEAT_APP={APP}\n")  # where the workspace has it
 
-    def tick(fails: int = 0, **more: str) -> tuple[bool, bool]:
-        """Whether the Supervisor ran, and whether a lead did."""
-        for old in ("ran", "asked"):
-            (tmp / old).unlink(missing_ok=True)
+    def tick(fails: int = 0, **more: str) -> tuple[bool, int]:
+        """Whether the Supervisor ran, and the tick's exit."""
+        (tmp / "ran").unlink(missing_ok=True)
         (tmp / "fails").write_text(str(fails))
         stand.switch(lead=True, model="model-x", **more)
-        subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=True, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
-        ran = (tmp / "ran").read_text() if (tmp / "ran").exists() else ""
-        return "eight.supervisor" in ran, any("lead-brief.md" in a[1] for a in stand.asked())
+        done = subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=False, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
+        ran = (tmp / "ran").read_text().split() if (tmp / "ran").exists() else []
+        assert ran in ([], ["eight.supervisor"])  # nothing else is ever run
+        return bool(ran), done.returncode
 
-    rec = stand.rec
-    assert rec.take()  # switched off while it runs: no lead starts on it
-    assert tick() == (False, False)
-    rec.drop()
-    assert tick(eight="standalone") == (True, False) and not (tmp / "pages").exists()
+    def paged(code: str) -> int:
+        return (tmp / "pages").read_text().count(code) if (tmp / "pages").exists() else 0
+
+    assert tick(eight="standalone") == (True, 0) and not (tmp / "pages").exists()
     for fails, pages in ((1, 1), (1, 1), (0, 1), (1, 2)):  # a failed look is paged once, until one works
-        assert tick(fails, eight="standalone") == (True, False)
-        assert (tmp / "pages").read_text().count("monitor_supervisor_failed") == pages
-    assert tick() == (False, True)
+        assert tick(fails, eight="standalone") == (True, 0)
+        assert paged("monitor_supervisor_failed") == pages
+    for _ in range(2):  # off, with a request waiting
+        assert tick() == (False, 1) and paged("monitor_switched_off") == 1
 
 
 # -- the list of requests ----------------------------------------------------------------------------------------------
