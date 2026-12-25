@@ -25,7 +25,7 @@ def readied(home: Path, seat: Seat, row: Row, given: Any, wrong: list[str]) -> l
             papers.append({"file_id": fid, "pages": str(a.get("pages") or ""), "sha256": files._sha(copy)})
         else:
             wrong.append(f"{fid or 'a paper with no file_id'} cannot be attached: `fetch` it first, by its id. {ELSE}")
-    got = ops.handover_attach(seat, owed_id=row.owed_id, attach=papers) if papers else {"ok": True}
+    got: ops.Answer = ops.handover_attach(seat, owed_id=row.owed_id, attach=papers) if papers else {"ok": True}
     if not (refused := got.get("refused")):
         asked(got)
     for no in refused or []:
