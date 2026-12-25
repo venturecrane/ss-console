@@ -440,7 +440,7 @@ top_level:
       a rejected, expired or waiting one, or a reply SMD wrote itself, counts
       for nothing). `review_first: 0` is the authored decision that no files
       reply waits for SMD: each is still checked by code and goes only to the
-      person who asked. A seat with the records lane authors one of the two
+      person who asked. A seat that takes records requests authors one of the two
       (tests/customer-yaml-matter-records.test.ts).
   limits:
     status: implemented

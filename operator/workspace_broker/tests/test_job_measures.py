@@ -23,13 +23,11 @@ from workspace_broker.tests import test_drafting_ledger as dr
 from workspace_broker.tests import test_drafting_verbs as dv
 from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests import test_negotiation_verbs as nv
-from workspace_broker.tests import test_records_verbs as rv
 
 seat_dv = dv.seat
 seat_dmv = dmv.seat
 seat_lv = lv.seat
 seat_nv = nv.seat
-seat_rv = rv.seat
 OTHER = {"id": dr.LIBRARY, "number": "900202"}
 REF2 = "<CB9x8y7z@mail.firm.example>"
 
@@ -260,18 +258,11 @@ def test_a_spent_negotiation_month_queues_under_the_setting(seat_nv, lifted) -> 
     assert nv.submit(broker).get("accepted") is True
 
 
-def test_a_spent_records_month_queues_under_the_setting(seat_rv, lifted) -> None:
-    b = seat_rv["broker"]
-    job = rv.submit(b)["job_id"]
-    rv.root(b, "records_job_record", job_id=job, state="running", cents=10_000)
-    assert rv.submit(b, message_ref=rv.REF + "2")["accepted"] is True
-
-
 # -- a lane keyed by job_id (records) ------------------------------------------------------------
 
 
 def test_a_lane_keyed_by_job_id_is_written_and_read_back() -> None:
-    """The records lane keys its jobs by ``job_id``, not ``id``: the writer finds the row and the month's
+    """The old records job (deleted 2026-12-25, its rows kept as history) keyed its jobs by ``job_id``, not ``id``: the writer finds the row and the month's
     read lists it (the read crashed on the seat with KeyError 'id', 2026-12-09)."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row

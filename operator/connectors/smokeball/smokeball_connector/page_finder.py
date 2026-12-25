@@ -55,11 +55,9 @@ file, :data:`BATCH_PAGES` pages per request. Pages go as header and footer strip
 
 RUNTIME LAYER. The index holds what page headers say (dates, providers,
 headings) for a firm's files: client content on the seat volume, at
-``seat_layout.JOBS_PAGE_INDEX`` (``/opt/data/jobs/page-index/``; entrypoint-records.sh
-moved the older ``/opt/data/smokeball-page-index/`` there and hands the records
-lane child the same directory through the run dir as ``SMOKEBALL_PAGE_INDEX_DIR``).
-That is the default when the variable is unset, so a command run from a console
-shell reads the index the lane wrote. Purge a matter with
+``seat_layout.JOBS_PAGE_INDEX`` (``/opt/data/jobs/page-index/``), the
+default when ``SMOKEBALL_PAGE_INDEX_DIR`` is unset. Nothing on a seat has
+written it since the records job was deleted (2026-12-25). Purge a matter with
 ``python -m smokeball_connector.page_finder purge --matter <id>`` (or ``--all``)
 and prove it gone with ``probe --matter <id>``, which exits nonzero while any
 index still names the matter. A purge or probe whose index directory does not
@@ -142,7 +140,7 @@ class CallRefused(Exception):
     :func:`build_index`, so a caller's subclass arrives unchanged."""
 
 
-#: The paid-call seam (the records lane, ADR 0102 amendment 4). ``None`` on the
+#: The paid-call seam (ADR 0102 amendment 4). ``None`` on the
 #: CLI's paths; a job sets it for one :func:`locate` through ``hook=``. An
 #: object with ``before(model: str, est_tokens: int) -> None``, called before
 #: every request and free to raise :class:`CallRefused`, and ``after(model: str,
@@ -447,7 +445,7 @@ def _batches(pages: list[tuple[int, bytes]]) -> list[list[tuple[int, bytes]]]:
 
 
 def _wanted(index: dict[str, Any], total: int, window: tuple[int, int] | None, retry_refused: bool = True) -> list[int]:
-    """Pages to read now. ``retry_refused=False`` (the records lane) never asks
+    """Pages to read now. ``retry_refused=False`` never asks
     again for a page the index already records as unreadable, retry or not."""
     first, last = window or (1, total)
     known = index["pages"].keys() | {k for k in index["unreadable"] if not retry_refused or _settled(index, k)}
@@ -609,7 +607,7 @@ def locate(
     hook: Any = None,
     retry_refused: bool = True,
 ) -> dict[str, Any]:
-    """The whole finding behind the records lane and the CLI. ``hook`` sets
+    """The whole finding behind the CLI. ``hook`` sets
     :data:`CALL_HOOK` for every request this call makes (pages and match); a
     :class:`CallRefused` it raises propagates unchanged."""
     if not str(what or "").strip():
@@ -635,8 +633,7 @@ def _locate(
 
 
 def locate_cached(sha: str, what: str, *, base: Path | None = None, hook: Any = None) -> dict[str, Any]:
-    """:func:`locate` against a file's cached index alone, no PDF needed: the
-    records lane's rehearsal on copies of a seat's indexes. It never reads a
+    """:func:`locate` against a file's cached index alone, no PDF needed. It never reads a
     page (an index that does not cover every page is refused); the match may
     be asked, through ``hook``, and is cached in the index as ``locate``'s is."""
     if not str(what or "").strip():
@@ -650,8 +647,8 @@ def locate_cached(sha: str, what: str, *, base: Path | None = None, hook: Any = 
 
 def locate_index(sha: str, what: str, *, base: Path | None = None, hook: Any = None) -> dict[str, Any]:
     """The match against a file's index AS IT STANDS: no page is read, the
-    match may be asked (through ``hook``). The records lane calls it after its
-    own reading loop, so pages that loop did not reach stay unread in the
+    match may be asked (through ``hook``). For a caller with a
+    reading loop of its own: pages that loop did not reach stay unread in the
     index (``remainingPages`` in the result) and are never marked unreadable:
     a page one job did not reach is that job's state, not the file's."""
     if not str(what or "").strip():

@@ -158,22 +158,10 @@ paths:
     path: '{jobs_run}/litigation-queue'
   negotiation_queue:
     path: '{jobs_run}/negotiation-queue'
-  records_queue:
-    path: '{jobs_run}/records-queue'
-  # The same records queue through the volume path (the run dir is a bind
-  # mount of jobs_data): the broker's default (workspace_broker/records_store.py).
-  records_queue_volume:
-    path: '{jobs_data}/records-queue'
-    volume: true
-  records_state:
-    path: '{jobs_data}/records-state'
-    volume: true
   # The page finder's index (what each page of a matter PDF says, per file
-  # sha256; smokeball_connector/page_finder.py). Client data. The records lane
-  # child reads it through the run dir (entrypoint-records.sh exports
-  # SMOKEBALL_PAGE_INDEX_DIR=<jobs_run>/page-index); this is the same directory
-  # on the volume, the connector's default, so a purge or probe run from a
-  # console shell with no env reads the index the lane wrote.
+  # sha256; smokeball_connector/page_finder.py). Client data. No job writes it
+  # since the records job was deleted (2026-12-25); it stays declared because the
+  # purge and probe commands clear what a seat still holds from the days it ran.
   jobs_page_index:
     path: '{jobs_data}/page-index'
     volume: true
@@ -259,14 +247,10 @@ paths:
     path: '{smd_config}/drafting'
   litigation_inputs:
     path: '{smd_config}/litigation'
-  records_inputs:
-    path: '{smd_config}/records'
   medchron_firm_yaml:
     path: '{smd_config}/medchron-firm.yaml'
   litigation_broker_firm_yaml:
     path: '{smd_config}/litigation-broker-firm.yaml'
-  records_broker_firm_yaml:
-    path: '{smd_config}/records-broker-firm.yaml'
   hermes_playwright:
     # PLAYWRIGHT_BROWSERS_PATH: the image installs the browsers under the Hermes root.
     path: '{hermes_root}/.playwright'

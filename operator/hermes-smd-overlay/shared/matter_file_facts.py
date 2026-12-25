@@ -48,9 +48,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
-# The renderer and the reply-body helpers are the records contract's (ADR 0102
-# amendment 4): the records lane renders the same words from the same code, so
-# neither keeps a copy. ``operator/connectors/_contract`` is installed beside the
+# The renderer and the reply-body helpers are the records contract's.
+# ``operator/connectors/_contract`` is installed beside the
 # overlay in the seat's Hermes venv (templates/Dockerfile).
 from records_contract import facts as _contract
 from records_contract.facts import (
@@ -171,8 +170,7 @@ def build(
     turn neither searched a file's pages nor staged a file. ``read_matters``
     (the session's content reads) must name only the facts' own matter.
 
-    The words are :func:`records_contract.facts.render`'s, so this turn's
-    reply and the records lane's state the same facts the same way."""
+    The words are :func:`records_contract.facts.render`'s."""
     search = _search_for(session_id, message_id)
     files = list(staging.files) if staging is not None and not staging.refusal else []
     if search is None and not files:

@@ -1,8 +1,8 @@
 """A matter's page index is purged where the seat keeps it, and the purge can be
 proved (gone means gone, CN1 of the 2026-12-04 code review).
 
-The records lane writes the index to the jobs data dir's ``page-index``
-(entrypoint-records.sh). Until this fix the connector's default was the older
+The records job, removed 2026-12-25, wrote the index to the jobs data dir's
+``page-index``, and a seat that ran it still holds it. Until this fix the connector's default was the older
 ``/opt/data/smokeball-page-index``, so the documented purge, run from a console
 shell with no env, read an empty directory, printed "0 cached index(es)
 removed" and exited 0 while the matter's index survived.
@@ -27,11 +27,11 @@ def _index(base: Path, name: str, matters: list[str]) -> Path:
     return path
 
 
-def test_the_default_index_dir_is_where_the_records_lane_writes_it(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_default_index_dir_is_where_the_records_job_left_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(pf.INDEX_DIR_ENV, raising=False)
     assert pf.DEFAULT_INDEX_DIR == seat_layout.JOBS_PAGE_INDEX == "/opt/data/jobs/page-index"
     assert pf.index_dir() == Path("/opt/data/jobs/page-index")
-    # entrypoint-records.sh makes the directory as ${JOBS_DATA_DIR}/page-index.
+    # The directory was made as ${JOBS_DATA_DIR}/page-index.
     assert seat_layout.JOBS_PAGE_INDEX == f"{seat_layout.JOBS_DATA}/page-index"
 
 

@@ -19,7 +19,6 @@ from jobs import (
     litigation_lane,
     negotiation_lane,
     proof_run,
-    records_lane,
 )
 
 
@@ -34,10 +33,9 @@ def _lane(cmd: list[str], **kw) -> SimpleNamespace:
     [
         drafting_lane.drafting_runner_cmd(),
         demand_lane.demand_runner_cmd(),
-        records_lane.records_runner_cmd(),
         negotiation_lane.negotiation_runner_cmd(),
     ],
-    ids=["drafting", "demand", "records", "negotiation"],
+    ids=["drafting", "demand", "negotiation"],
 )
 def test_a_lane_whose_seat_command_is_gone_runs_nothing_on_the_seat(cmd):
     assert cmd[cmd.index(daemon.RUNNER_BIN) + 1] not in lane_proof.seat_verbs()

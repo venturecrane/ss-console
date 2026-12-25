@@ -341,21 +341,6 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. SMD added files by hand to a chronology already delivered (its missing exhibits), kept on our record of that delivery. The firm sees the job’s own finished line, already mapped; a second "delivered" line here is what this row replaced.',
   MEDCHRON_JOB_PROGRESS:
     'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the job’s one "Is building" line and its finished line, already mapped.',
-  // The records lane's rows. Not shown to the firm before they were declared here;
-  // client wording for them is a separate proposal to the Captain.
-  RECORDS_JOB_SUBMITTED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_RUNNING: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_HELD: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_REVIEW: 'INTERNAL. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_DELIVERED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_FAILED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_RESUME_REQUESTED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
-  RECORDS_JOB_RELEASED:
-    'INTERNAL. The firm’s workspace handed a request for documents it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
-  RECORDS_JOB_LANE_HELD:
-    'INTERNAL. The wait note on a request for documents that has not started yet.',
-  RECORDS_JOB_PROGRESS:
-    'INSTRUMENT. A request for documents the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DEMAND_JOB_RELEASED:
     'INTERNAL. The firm’s workspace handed a gap audit and draft demand it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
   DEMAND_JOB_LANE_HELD:

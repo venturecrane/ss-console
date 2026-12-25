@@ -1192,12 +1192,10 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # inbound, not tool arguments. Status returns states and counts only.
     "litigation_job_submit": ActionClass.INTERNAL_WRITE,
     "litigation_job_status": ActionClass.READ,
-    # A matter-records request (hermes-smd-lanes/records.py, ss-console
-    # records_verbs.py, ADR 0102 amendment 4). Submit queues a job on the
-    # Machine's own runner, which finds and cuts the records and writes the reply
-    # for SMD's review; nothing leaves the seat until SMD releases it:
-    # INTERNAL_WRITE. The requester and request are the turn's verified inbound,
-    # not tool arguments.
+    # A request for papers from a matter's file (hermes-smd-lanes/records.py,
+    # ss-console records_verbs.py). Submit hands the email to the firm's
+    # workspace, or records it for SMD; nothing leaves the seat: INTERNAL_WRITE.
+    # The requester and request are the turn's verified inbound, not tool arguments.
     "records_job_submit": ActionClass.INTERNAL_WRITE,
     # The negotiation watch (hermes-smd-lanes/negotiation.py, ss-console
     # negotiation_verbs.py). Scheduled only: no submit tool exists (the cron's

@@ -81,7 +81,6 @@ REPLY_KINDS = frozenset(
         "medchron_job",
         "negotiation_job",
         "note_job",
-        "records_job",
     }
 )
 _IDENT = re.compile(r"^[0-9A-Za-z_-]{1,64}$")

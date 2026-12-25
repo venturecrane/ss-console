@@ -208,7 +208,6 @@ def test_the_chronology_is_the_tables_first_lane_and_keeps_its_envelope_where_it
         "chron",
         "negotiation",
         "demand",
-        "records",
         "litigation",
     ]
 

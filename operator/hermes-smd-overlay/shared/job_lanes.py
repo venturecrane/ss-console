@@ -46,7 +46,6 @@ QUEUED_LANES: tuple[str, ...] = (
     "drafting",
     "litigation",
     "negotiation",
-    "records",
 )
 
 #: Queued lane -> its queue under the run dir.
@@ -56,7 +55,6 @@ LANE_QUEUE_DIR: dict[str, str] = {
     "drafting": "drafting-queue",
     "litigation": "litigation-queue",
     "negotiation": "negotiation-queue",
-    "records": "records-queue",
 }
 
 #: Queued lane -> its job dirs under the run dir.
@@ -66,7 +64,6 @@ LANE_JOBS_DIR: dict[str, str] = {
     "drafting": "drafting-jobs",
     "litigation": "litigation-jobs",
     "negotiation": "negotiation-jobs",
-    "records": "records-jobs",
 }
 
 #: Queued lane -> its child pid file under the run dir.
@@ -76,7 +73,6 @@ LANE_CHILD_PID: dict[str, str] = {
     "drafting": "drafting-child.pid",
     "litigation": "litigation-child.pid",
     "negotiation": "negotiation-child.pid",
-    "records": "records-child.pid",
 }
 
 #: The word a completion wake uses -> the job kind it names.
@@ -91,9 +87,8 @@ WAKE_WORD_JOB_KIND: dict[str, str] = {
 
 #: Queued lane -> the lanes whose running child keeps its next job from starting.
 LANE_WAITS_FOR: dict[str, tuple[str, ...]] = {
-    "litigation": ("demand", "drafting", "records"),
-    "negotiation": ("demand", "drafting", "records"),
-    "records": ("demand", "drafting", "medchron", "litigation"),
+    "litigation": ("demand", "drafting"),
+    "negotiation": ("demand", "drafting"),
 }
 
 #: Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
@@ -142,7 +137,6 @@ AUDIT_PREFIX_LANE: dict[str, str] = {
     "DRAFTING": "drafting",
     "LITIGATION": "litigation",
     "NEGOTIATION": "negotiation",
-    "RECORDS": "records",
 }
 
 #: Lanes with firm inputs in the vault.
@@ -151,7 +145,6 @@ FIRM_INPUT_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "records",
 )
 
 #: Firm-input lanes whose inputs are one file, <lane>-firm.yaml.
@@ -162,7 +155,6 @@ FIRM_INPUT_DIR_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "records",
 )
 
 #: Firm-input lane -> the runner module whose validate() judges its inputs.
@@ -171,14 +163,10 @@ LANE_FIRM_MODULE: dict[str, str] = {
     "demand": "jobs.demand.firm",
     "drafting": "jobs.drafting.firm",
     "litigation": "jobs.litigation.firm",
-    "records": "jobs.records.firm",
 }
 
 #: Lanes whose firm inputs the applier also copies for the broker.
-BROKER_FIRM_COPY_LANES: tuple[str, ...] = (
-    "litigation",
-    "records",
-)
+BROKER_FIRM_COPY_LANES: tuple[str, ...] = ("litigation",)
 
 #: Firm inputs that are not job lanes.
 FIRM_INPUT_EXTRAS: tuple[str, ...] = ("attorneys",)

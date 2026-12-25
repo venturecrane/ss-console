@@ -11,7 +11,6 @@ version.
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -22,13 +21,11 @@ from jobs.drafting import firm as drafting_firm
 from jobs.firm_inputs import pin, pin_env
 from jobs.litigation import firm as litigation_firm
 from jobs.medchron import config as medchron_config
-from jobs.records import firm as records_firm
 
 LANE_MODULES = {
     "demand": demand_firm,
     "drafting": drafting_firm,
     "litigation": litigation_firm,
-    "records": records_firm,
 }
 
 
@@ -76,38 +73,3 @@ def test_the_chronology_file_is_pinned(tmp_path: Path) -> None:
 def test_pin_passes_none_and_plain_paths(tmp_path: Path) -> None:
     assert pin_env(None) is None and pin_env("") is None
     assert pin(tmp_path) == tmp_path.resolve()
-
-
-def test_a_records_job_child_gets_the_version_live_at_its_start(tmp_path: Path, monkeypatch) -> None:
-    """Two jobs either side of a swap: each child is handed its own version, never the link."""
-    import test_records_lane as trl
-
-    import yaml
-
-    review, decisions = tmp_path / "review", tmp_path / "decisions"
-    monkeypatch.setenv(trl.rr.REVIEW_DIR_ENV, str(review))
-    monkeypatch.setenv(trl.rr.DECISIONS_DIR_ENV, str(decisions))
-    cy = tmp_path / "customer.yaml"
-    cy.write_text(yaml.safe_dump({"matter_file_delivery": {"recipients": ["@example-firm.test"], "review_first": 0}}))
-    monkeypatch.setenv("SMD_CUSTOMER_YAML", str(cy))
-    monkeypatch.delenv("FAKE_VERDICT", raising=False)
-    inputs_a = tmp_path / "records.vaaaaaaaa"
-    inputs_b = tmp_path / "records.vbbbbbbbb"
-    for d in (inputs_a, inputs_b):
-        d.mkdir()
-        (d / "records-firm.yaml").write_text("per_job_cap_usd: 5.0\nmonthly_budget_usd: 100.0\nusd_per_page: 0.01\n")
-    live = tmp_path / "records"
-    os.symlink(inputs_a.name, live)
-    seat = {"review": review, "decisions": decisions, "customer": cy, "inputs": live}
-    lane, client, _ = trl._lane(tmp_path, seat)
-    trl._submit(lane, client)
-    assert lane.tick() == "review"
-    env = json.loads((lane.job_dir(trl.JOB) / "env.json").read_text())
-    assert env["JOBS_RECORDS_INPUTS_DIR"] == str(inputs_a.resolve())
-    _swap(live, inputs_b)
-    trl._submit(lane, client, job_id=trl.JOB2, matter_id="00000000-0000-0000-0000-00000000beef")
-    lane.tick()
-    env2 = json.loads((lane.job_dir(trl.JOB2) / "env.json").read_text())
-    assert env2["JOBS_RECORDS_INPUTS_DIR"] == str(inputs_b.resolve())
-    # The first job's record is untouched by the swap.
-    assert json.loads((lane.job_dir(trl.JOB) / "env.json").read_text()) == env

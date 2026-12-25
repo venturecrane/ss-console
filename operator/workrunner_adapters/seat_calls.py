@@ -114,7 +114,6 @@ from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_pull import PullOps
-from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_take import TAKE_VERBS, unanswered
 from workrunner_adapters.matter_folders import FolderOps
@@ -137,7 +136,6 @@ READS = (
     | NEGOTIATION_READS
     | DEMAND_READS
     | NOTE_READS
-    | RECORDS_READS
     | LITIGATION_READS
     | HANDOVER_READS
     | ANSWER_READS
@@ -255,7 +253,6 @@ class RealSeat(
     ChronOps,
     NegotiationOps,
     DemandOps,
-    RecordsOps,
     LitigationOps,
     NoteOps,
     VoiceOps,
@@ -380,9 +377,8 @@ class RealSeat(
         from workrunner_adapters.seat_demand import DEMAND
         from workrunner_adapters.seat_litigation import LITIGATION
         from workrunner_adapters.seat_negotiation import NEGOTIATION
-        from workrunner_adapters.seat_records import RECORDS
 
-        lanes = {"chron_envelope": CHRON, "demand_envelope": DEMAND, "records_envelope": RECORDS,
+        lanes = {"chron_envelope": CHRON, "demand_envelope": DEMAND,
                  "negotiation_envelope": NEGOTIATION, "litigation_envelope": LITIGATION}  # fmt: skip
         if envelope_op in lanes:
             return self.lane_kept_envelope(lanes[envelope_op], job)

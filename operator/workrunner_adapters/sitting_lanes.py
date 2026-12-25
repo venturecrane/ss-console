@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
-from workrunner_adapters import demand_ask, litigation_sitting, records_sitting
+from workrunner_adapters import demand_ask, litigation_sitting
 from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
@@ -60,9 +60,6 @@ LANE_JOBS: tuple[LaneJob, ...] = (
     # The demand and its gap audit: one runner job, the lane's own recorder its delivery; a variant with no
     # example in the firm's library asks the firm once (demand_ask.py), every other stop held for SMD.
     demand_ask.LANE,
-    # A colleague's request for documents from one matter's file: one runner job, the seat writer its send to
-    # the asker; a request whose words name no open matter is answered whole with no run (records_sitting.py).
-    records_sitting.LANE,
     # The litigation status list and its reports: the jobs runner's own litigation job, unchanged, through the seat
     # and the workspace's model wrapper; its verdict recorded by the lane's own report on the seat (litigation_sitting.py).
     litigation_sitting.LANE,

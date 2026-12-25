@@ -18,7 +18,7 @@ Eight heartbeat fields, read fresh on every beat by :func:`read_fleet_facts`:
   ``build_payload`` puts it on the wire together with the ingest column that
   stores it (ss-console#3661), so the field and its reader land in one change.
 * ``firm_inputs`` — which version of each lane's firm inputs the seat runs:
-  ``{"records": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at":
+  ``{"litigation": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at":
   "<ISO>"}}``, with ``"verdict": "rejected"`` and ``rejected_etag8`` when the
   vault holds a version the validator refused (the live copy stays). Read from
   the root firm-inputs applier's ``/run/smd-firm-inputs/state.json``; absent on
@@ -64,7 +64,6 @@ FIRM_INPUT_LANES = (
     "demand",
     "drafting",
     "litigation",
-    "records",
     "medchron",
     "attorneys",
 )
@@ -87,7 +86,6 @@ LANE_HEARTBEATS = (
     "litigation-heartbeat",
     "negotiation-heartbeat",
     "note-heartbeat",
-    "records-heartbeat",
 )
 
 #: A lane file older than this is stale. Lanes beat every poll (seconds) and the

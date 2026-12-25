@@ -1435,7 +1435,7 @@ def test_a_job_the_workspace_took_is_not_waiting_on_a_proof():
         assert wh.job_items(SEAT, rows, CFG, NOW, revoked=revoked) == []
 
 
-@pytest.mark.parametrize("lane,key", [("MEDCHRON", CHRON), ("RECORDS", "matter-records")])
+@pytest.mark.parametrize("lane,key", [("MEDCHRON", CHRON)])
 def test_a_job_the_workspace_handed_back_waits_again(lane, key):
     """The release writes ``*_JOB_RELEASED`` (never a second SUBMITTED). FALSIFIER: skip
     that row and the job reads as the workspace's, running, long after it was handed back."""

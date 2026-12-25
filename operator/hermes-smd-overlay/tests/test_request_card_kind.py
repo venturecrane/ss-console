@@ -57,7 +57,6 @@ def _trees():
             importlib.import_module("workspace_broker.litigation_ledger").LitigationLedger,
             importlib.import_module("workspace_broker.medchron_ledger").MedchronLedger,
             importlib.import_module("workspace_broker.demand_ledger").DemandLedger,
-            importlib.import_module("workspace_broker.records_store").RecordsLedger,
         )
         yield
     finally:
@@ -131,10 +130,6 @@ _INSERT = {
         + ", matter_id, matter_number, file_to_matter_id, requester)"
         " VALUES (" + _COMMON_V + ", :x, :matter, :x, :x)"
     ),
-    "records": (
-        "INSERT INTO records_jobs (job_id, created_at, updated_at, state, request_ref, envelope_digest,"
-        " message_ref, requester, trigger, ack) VALUES (" + _COMMON_V + ", :x, :x, :x, :x)"
-    ),
 }
 
 
@@ -201,7 +196,6 @@ CASES = [
     (5, "litigation", {"report": "discovery12"}, {"report": "discovery12"}, "litigation-status.discovery12"),
     (6, "litigation", {"report": "status"}, {"report": "status"}, "litigation-status"),
     (8, "demand", {}, None, None),
-    (9, "records", {}, None, None),
 ]  # fmt: skip
 
 

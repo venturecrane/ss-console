@@ -1,9 +1,9 @@
 # operator-records-contract (`records_contract`)
 
-The one copy of what the matter-records reply and the records lane must agree on
-(ADR 0102): the SMD review row and its digest (`review_row`), how staged files
+The one copy of what a reply that carries a matter's files must agree on, wherever
+it is made (ADR 0102): the SMD review row and its digest (`review_row`), how staged files
 split into replies (`batches`), and the facts block rendered from the page
-finder's results (`facts`). The overlay and the lane both import it; neither keeps a copy.
+finder's results (`facts`). The overlay and the jobs bundle both import it; neither keeps a copy.
 
 Installed by `operator/templates/jobs-runtime.sh jobs` into the jobs-bundle
 venv (`/opt/jobs/.venv`) and by `operator/templates/Dockerfile` into the

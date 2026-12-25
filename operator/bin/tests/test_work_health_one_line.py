@@ -341,18 +341,6 @@ def test_a_lane_that_does_not_wait_for_another_is_still_held_to_its_queue_limit(
     assert _kinds(wh.job_items(SEAT, [queued, *demand], CFG, NOW)) == ["job_stuck"]
 
 
-def test_records_jobs_are_read_and_a_review_wait_is_not_stuck():
-    """FALSIFIER: _JOB_TYPE did not read RECORDS_JOB_* rows at all."""
-    running = [
-        _job("RECORDS", "SUBMITTED", NOW - timedelta(hours=7), job_id="REC1"),
-        _job("RECORDS", "RUNNING", NOW - timedelta(hours=7), job_id="REC1"),
-    ]
-    items = wh.job_items(SEAT, running, CFG, NOW)
-    assert _kinds(items) == ["job_stuck"] and "matter records" in items[0].what
-    in_review = [*running, _job("RECORDS", "REVIEW", NOW - timedelta(hours=6), job_id="REC1")]
-    assert wh.job_items(SEAT, in_review, CFG, NOW) == []
-
-
 # ---------------------------------------------------------------------------
 # I: an unreadable seat lists the read, not its ungraded refusals
 # ---------------------------------------------------------------------------

@@ -35,7 +35,8 @@ LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 # BundleSpec.layout bumped. Each pin maps an id to the path it had at that
 # number. A NEW id is an addition, not a move: it passes and belongs in the pin.
 # A pinned id whose path changed, or that left the yaml, fails until the number
-# is bumped (then re-pin every id at the new number).
+# is bumped (then re-pin every id at the new number). A path deleted with the
+# feature that owned it moves nothing an older image reads: its pin goes with it.
 PINNED = {
     "volume": {
         "number": "3",
@@ -48,8 +49,6 @@ PINNED = {
             "jobs_data": "/opt/data/jobs",
             "jobs_page_index": "/opt/data/jobs/page-index",
             "profiles": "/opt/data/profiles",
-            "records_queue_volume": "/opt/data/jobs/records-queue",
-            "records_state": "/opt/data/jobs/records-state",
             "requests_db": "/opt/data/requests.db",
             "selftest_state": "/opt/data/selftest-state",
             "skills": "/opt/data/skills",
@@ -171,7 +170,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
     text = (ROOT / gen.CONTRACT_REL).read_text(encoding="utf-8")
     cases = {
         "moved": text.replace("path: '{data}/jobs'", "path: '{data}/jobs2'", 1),
-        "vanished": text.replace("  records_state:\n    path: '{jobs_data}/records-state'\n    volume: true\n", "", 1),
+        "vanished": text.replace("  requests_db:\n    path: '{data}/requests.db'\n    volume: true\n", "", 1),
         "added": text.replace(
             "paths:\n", "paths:\n  extra_on_volume:\n    path: '{data}/extra'\n    volume: true\n", 1
         ),
@@ -183,7 +182,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
         mutated.write_text(body, encoding="utf-8")
         found[name] = _moved("volume", PINNED["volume"]["number"], gen.load(mutated))
     assert found["moved"] and "jobs_data" in found["moved"][0]
-    assert found["vanished"] and "records_state" in found["vanished"][0]
+    assert found["vanished"] and "requests_db" in found["vanished"][0]
     assert found["added"] == []
     assert _moved("volume", "4") != [], "a bumped number must make the pin stale"
 

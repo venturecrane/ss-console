@@ -4,7 +4,7 @@ it again; a writer that crashed on the seat (a traceback) or refused stays the w
 
 The incident (2026-12-15): a negotiation watch's dry run was cut by a seat restart, flyctl exited 1, the
 workspace read it as ``deliver_exit_1`` and held the job for a person, though a dry run writes nothing. These
-tests use other lanes' writers (records, demand, the document delivery) and made-up jobs only."""
+tests use other lanes' writers (demand, the document delivery) and made-up jobs only."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import seat_calls, seat_records, sitting
+from workrunner_adapters import seat_calls, seat_take, sitting
 from workrunner_adapters.seat_errors import unreached_delivery
 
 REPO = Path(__file__).resolve().parents[3]
@@ -33,10 +33,10 @@ CRASHED = subprocess.CompletedProcess(["fly"], 1, b"", b"Traceback (most recent 
 REFUSED = subprocess.CompletedProcess(["fly"], 2, b"", b"refused: the record names no file\n")
 
 
-def test_a_records_writer_cut_off_is_the_seat_out_of_reach_and_a_crash_or_refusal_is_its_own() -> None:
-    assert seat_records.written_answer(DROPPED, ("already",), "changed") == {"ok": False, "error": "seat_unreachable"}
-    assert seat_records.written_answer(CRASHED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_1"}
-    assert seat_records.written_answer(REFUSED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_2"}
+def test_a_lane_writer_cut_off_is_the_seat_out_of_reach_and_a_crash_or_refusal_is_its_own() -> None:
+    assert seat_take.written_answer(DROPPED, ("already",), "changed") == {"ok": False, "error": "seat_unreachable"}
+    assert seat_take.written_answer(CRASHED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_1"}
+    assert seat_take.written_answer(REFUSED, ("already",), "changed") == {"ok": False, "error": "deliver_exit_2"}
 
 
 def test_the_demand_and_document_writers_read_a_cut_off_call_the_same_way(monkeypatch: Any) -> None:

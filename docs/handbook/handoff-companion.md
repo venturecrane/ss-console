@@ -39,7 +39,7 @@ Until steps 1 to 4 are done, you can read but not act; [Continuity](/admin/playb
 | `operator/customers/<slug>/dossier.md` | What an agent must know before touching that client's engagement |
 | `operator/customers/<slug>/correspondence/` | The letters, word for word |
 | `operator/customers/<slug>/agreements/` | Signed and draft agreements |
-| `operator/customers/<slug>/<lane>/` and `attorneys/` | The firm's own working settings for each kind of work (chronology, demand, drafting, litigation, records) and its attorney roster, published to the seat when a change merges ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)) |
+| `operator/customers/<slug>/<lane>/` and `attorneys/` | The firm's own working settings for each kind of work (chronology, demand, drafting, litigation) and its attorney roster, published to the seat when a change merges ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)) |
 | `operator/customers/<slug>/` other files | Proposals, scoping, test plans and other client documents |
 | `pricing/` | The internal price records, including the Operator's launch pricing |
 

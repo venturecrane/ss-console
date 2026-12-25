@@ -49,9 +49,9 @@ from pathlib import Path
 from typing import Any
 
 # The row, its digest, the decision-file name and the released count are the
-# records contract's (ADR 0102 amendment 4): the records lane writes rows as
-# root with no turn, and this gateway sends them, so both build and read the
-# same bytes from one copy (operator/connectors/_contract).
+# records contract's (operator/connectors/_contract): this gateway holds and
+# sends the rows and the broker checks a release against them, so both read the
+# same bytes from one copy.
 from records_contract.review_row import (
     AUTHOR_SMD,
     DECISIONS,
@@ -121,33 +121,12 @@ __all__ = [
     "main",
     "mark_smd",
     "reject_reason",
-    "release_job",
     "released_count",
     "review_dir",
     "row_draft_ids",
     "row_job",
     "rows",
 ]
-
-#: The job kind a records lane row's release is the reply of (the broker's
-#: ``records_reply.KIND``).
-LANE_JOB_KIND = "records_job"
-
-
-def release_job(row: dict[str, Any], lane_session_prefix: str) -> dict[str, str] | None:
-    """The job a release IS the reply of: the row's own ``job`` (SMD's
-    ``approve --job``), else, for a records lane row, the job its
-    ``session_id`` names after ``lane_session_prefix``. The broker takes that
-    job's reply-once mark at the send (2026-11-13: records and medchron had no
-    reply-once mark; a reply could go out twice)."""
-    job = row_job(row)
-    if job is not None:
-        return job
-    session = str(row.get("session_id") or "")
-    if not session.startswith(lane_session_prefix):
-        return None
-    job_id = session[len(lane_session_prefix) :]
-    return {"kind": LANE_JOB_KIND, "job_id": job_id} if JOB_ID_RE.fullmatch(job_id) else None
 
 
 def hold(
@@ -212,8 +191,7 @@ def row_draft_ids(row: dict[str, Any]) -> list[str]:
 
 
 def rows(directory: Path | None = None) -> list[dict[str, Any]]:
-    """Every held row, the gateway's and the records lane's alike (a lane row's
-    ``session_id`` is ``records:<job_id>``, which no hermes session owns)."""
+    """Every held row."""
     return read_rows(directory)
 
 

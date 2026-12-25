@@ -13,16 +13,6 @@ from __future__ import annotations
 
 #: The shared gate's refusals, every lane's alike (workspace_plan ``gate``/``run``).
 SHARED = frozenset({"bad_by", "no_lane", "no_job", "not_waiting", "no_envelope"})
-#: The records read's own (jobs/records/seat_view.py, jobs/records/matter.py ``Unclear``).
-RECORDS = frozenset(
-    {
-        "records_inputs_unusable",
-        "listing_incomplete",
-        "folder_not_listed",
-        "matter_number_ambiguous",
-        "thread_many_matters",
-    }
-)
 #: The negotiation read's own (jobs/negotiation/enter_plan.py ``firm_of``, view.py ``job_view``).
 NEGOTIATION = frozenset({"no_firm_domain", "seed_unusable"})
 #: The demand read's own (jobs/demand/workspace_job.py ``inputs``).
@@ -33,7 +23,7 @@ ERRORS = frozenset({"error_broker", "error_os", "error_value"})
 #: know. Ours to label, never a lane's "no".
 UNLABELLED = "unlabelled"
 
-CODES = SHARED | RECORDS | NEGOTIATION | DEMAND | ERRORS | {UNLABELLED}
+CODES = SHARED | NEGOTIATION | DEMAND | ERRORS | {UNLABELLED}
 
 
 def known(code: object) -> str:
@@ -41,4 +31,4 @@ def known(code: object) -> str:
     return code if isinstance(code, str) and code in CODES else UNLABELLED
 
 
-__all__ = ["CODES", "DEMAND", "ERRORS", "NEGOTIATION", "RECORDS", "SHARED", "UNLABELLED", "known"]
+__all__ = ["CODES", "DEMAND", "ERRORS", "NEGOTIATION", "SHARED", "UNLABELLED", "known"]

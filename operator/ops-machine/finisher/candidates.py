@@ -76,15 +76,6 @@ route at work (running with no ``workrunner`` reason, held, delivered, failed: `
 offered, whatever follows: the workspace never claims or re-drives a demand the old lane ran or SMD filed by
 hand. With ``demand_letter`` not listed, nothing is offered for the lane.
 
-And, for the work runner, each RECORDS REQUEST waiting on the seat (``lane_waiting`` with ``RECORDS``), of
-``matter_documents`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
-(``RECORDS_JOB_*``, workspace_broker/records_verbs.py: its waiting state ``queued`` is written SUBMITTED): its
-first SUBMITTED row (the broker's submission, which carries ``requested_by``) read, and a lane-hold note
-``lane_unproven: matter-records`` on it, or a take of it already the workspace's. As for the demand, a request
-with ANY row of the old route at work (running with no ``workrunner`` reason, held, in SMD's review, delivered,
-failed or closed by SMD: ``old_route``) is never offered. With ``matter_documents`` not listed, nothing is
-offered for the lane.
-
 And, for the work runner, each LITIGATION JOB waiting on the seat (``lane_waiting`` with ``LITIGATION``), of
 ``litigation_status`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
 (``LITIGATION_JOB_*``, workspace_broker/litigation_verbs.py and litigation_take.py: its waiting state ``queued``
@@ -205,19 +196,6 @@ DEMAND = WaitingLane(
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
     old_route_final=True,
 )
-#: A colleague's request for documents from one matter's file (workspace_broker/records_ledger.py: its waiting
-#: state ``queued`` is written SUBMITTED, records_verbs.AUDIT_TYPES; its lane-gate note, progress and release
-#: have rows of their own since 2026-12-09). Its first SUBMITTED row is the broker's submission, which carries
-#: ``requested_by``. A request the old lane ever touched (its review included) is never offered.
-RECORDS = WaitingLane(
-    row=_lane_row("RECORDS_JOB", "SUBMITTED|RUNNING|HELD|REVIEW|DELIVERED|FAILED"),
-    waiting="SUBMITTED",
-    kinds={"matter-records": "matter_documents"},
-    take_key=re.compile(r"\((matter-records)\)"),
-    first="requested_by",
-    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
-    old_route_final=True,
-)
 #: The litigation status list and its reports (workspace_broker/litigation_ledger.py: its waiting state ``queued``
 #: is written SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-12,
 #: workspace_broker/litigation_take.py). Its first SUBMITTED row is the broker's submission, which carries
@@ -238,7 +216,7 @@ LITIGATION = WaitingLane(
     old_route_final=True,
 )
 #: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
-WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, RECORDS, LITIGATION)
+WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
 #: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
 LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
@@ -369,11 +347,11 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
 def old_route(row: str, reason: str) -> bool:
     """Whether a lane row shows the seat's own route at the job, or the job ended: running with no
     ``workrunner`` reason (the old lane claimed it, a person resumed it, or SMD's hand delivery recorded it),
-    held, in review (a records reply waiting on SMD's read), delivered or failed. The workspace's own take and
+    held, delivered or failed. The workspace's own take and
     progress carry a ``workrunner`` reason."""
     if row == "RUNNING":
         return not reason.startswith(WORKSPACE_RUNNING)
-    return row in ("HELD", "REVIEW", "DELIVERED", "FAILED")
+    return row in ("HELD", "DELIVERED", "FAILED")
 
 
 def lane_waiting(

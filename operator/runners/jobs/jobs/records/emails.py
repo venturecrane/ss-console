@@ -1,33 +1,18 @@
-"""An Outlook email on the matter, as a PDF the records job can read and attach.
+"""An Outlook email on the matter, as a PDF a reply can attach.
 
-WHY (2026-11-24, A&P). An attorney asked for every parent statement in a
-matter's file, attached. The statements were in emails: 262 ``.msg`` files in
-the matter's Emails folder, which the records job never looked at, because it
-read and cut PDFs only. An email is a matter file like any other, so the job
-turns each email it needs into a PDF of its own and from then on treats it as
-one: the page finder reads it, a found record is cut or attached whole, and the
-reply names it.
+An email is a matter file like any other (2026-11-24: an attorney asked for every parent statement in a
+matter's file, and the statements were in saved emails), so one the reply names goes as a PDF of its own.
 
-THE PDF, in code, nothing a model wrote: the email's From, To, Date and
-Subject as the message carries them, its body text, then each PDF attached to
-the email (its pages, as sent) and each attached photo (a page each). Any other
-attachment (a Word file, a spreadsheet, another email) is named at the end of
-the first part by its file name, so the reader knows it was there and is not in
-this copy. An attachment whose name marks it internal (the default words and the
-firm's own, ``rank.internal``) is left out and named the same way: an internal
-paper never rides out inside an email (2026-12-03). The email is read with the demand lane's reader
-(``demand.pull._open_msg``: the cp1252 retry included), so the two lanes read
-an email the same way.
-
-:func:`search_text` is the email's subject and body for the job's $0 search
-(``rank.text_matches``): an email's file name is usually its subject, and the
-words a person asks with are often only in its body.
+THE PDF, in code, nothing a model wrote: the email's From, To, Date and Subject as the message carries them,
+its body text, then each PDF attached to the email (its pages, as sent) and each attached photo (a page each).
+Any other attachment (a Word file, a spreadsheet, another email) is named at the end of the first part by its
+file name, so the reader knows it was there and is not in this copy. The email is read with the demand lane's
+reader (``demand.pull._open_msg``: the cp1252 retry included), so an email is read one way.
 """
 
 from __future__ import annotations
 
 import html
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -57,10 +42,6 @@ def read(path: Path) -> dict[str, Any]:
     if msg is None:
         raise EmailUnreadable("the email could not be read")
     return msg
-
-
-def search_text(msg: dict[str, Any]) -> str:
-    return f"{msg.get('subject') or ''}\n{msg.get('body') or ''}"
 
 
 def _head_html(msg: dict[str, Any], left_out: list[str]) -> str:
@@ -120,20 +101,17 @@ def _part(name: str, data: Any) -> bytes | None:
     return None
 
 
-def to_pdf(msg: dict[str, Any], dest: Path, internal: Callable[[str], bool] | None = None) -> dict[str, Any]:
+def to_pdf(msg: dict[str, Any], dest: Path) -> dict[str, Any]:
     """Write the email as one PDF at ``dest``; returns the attachment names
-    that went in (``included``) and those named as not in this copy (``left_out``).
-    An attachment whose name ``internal`` marks (the records lane passes
-    ``rank.internal`` with the firm's words: attorney notes, privileged, the
-    firm's own) is never put in the copy; it is named as left out like any
-    attachment that is not a PDF or a photo."""
+    that went in (``included``) and those named as not in this copy (``left_out``,
+    each one that is not a PDF or a photo, or will not open)."""
     import pymupdf
 
     parts: list[bytes] = []
     included: list[str] = []
     left_out: list[str] = []
     for name, data in msg.get("attachments") or []:
-        got = None if internal is not None and internal(str(name)) else _part(str(name), data)
+        got = _part(str(name), data)
         if got is None:
             left_out.append(str(name))
         else:
@@ -151,4 +129,4 @@ def to_pdf(msg: dict[str, Any], dest: Path, internal: Callable[[str], bool] | No
     return {"included": included, "left_out": left_out}
 
 
-__all__ = ["MAX_EMAIL_BYTES", "OLE_MAGIC", "EmailUnreadable", "read", "search_text", "to_pdf"]
+__all__ = ["MAX_EMAIL_BYTES", "OLE_MAGIC", "EmailUnreadable", "read", "to_pdf"]

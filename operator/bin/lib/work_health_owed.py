@@ -132,6 +132,10 @@ _WHAT = {
         "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
         "Request email {ref}."
     ),
+    "records_not_handed": (
+        "A colleague asked for papers from a matter's file at {at} and the request did not go to the firm's "
+        "workspace, so nothing is working on it and they were told nothing ({detail}). Request email {ref}."
+    ),
     "drafting_job_stopped": (
         "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
         "told it is in hand, so the document is owed. Request email {ref}."
@@ -229,6 +233,11 @@ _TODO = {
     "reply_not_fulfilled": (
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
         "work-health-closed.yaml (job: {owed})."
+    ),
+    "records_not_handed": (
+        "Answer in that thread with the papers they asked for, then close it in work-health-closed.yaml "
+        "(job: {owed}). Then fix why it was not handed over: the seat's handover_reasons switch in "
+        "lane-proofs.yaml, or an email that carries no internet message id."
     ),
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "

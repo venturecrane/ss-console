@@ -79,13 +79,13 @@ connector() {
 # The build-time import smoke: every lane module the runner ships, plus the two
 # readers the litigation job needs. FAILS THE BUILD, not a seat.
 import_check() {
-  "$1" -c "import jobs.daemon, jobs.demand_lane, jobs.drafting_lane, jobs.negotiation_lane, jobs.litigation_lane, jobs.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, records_contract.facts, jobs.records_lane, jobs.records.firm"
+  "$1" -c "import jobs.daemon, jobs.demand_lane, jobs.drafting_lane, jobs.negotiation_lane, jobs.litigation_lane, jobs.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, jobs.handover_seat, jobs.records.send_files, jobs.records.emails"
   command -v antiword >/dev/null || { echo "FATAL: antiword is missing (the litigation job and the negotiation watch read .doc with it)"; exit 1; }
 }
 
 # The chronology runner (routine 11, ss#2614), in its OWN root-owned venv from the
-# connector SDK, the records contract (stdlib only; the records lane and the
-# overlay share it, ADR 0102), the Smokeball connector and the runner, so the daemon and the
+# connector SDK, the records contract (stdlib only; the overlay
+# shares it, ADR 0102), the Smokeball connector and the runner, so the daemon and the
 # driver child never share a dependency closure with the Hermes or broker venv.
 # root:root a+rX: the jobs uid executes it and can write nothing in it.
 jobs() {

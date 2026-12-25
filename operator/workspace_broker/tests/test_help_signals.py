@@ -133,27 +133,20 @@ def _holdable_job_lanes() -> set[str]:
 
 
 def test_every_job_lane_that_can_hold_or_fail_is_read():
-    """FALSIFIER: a lane added without a statement here (the records lane was)
+    """FALSIFIER: a lane added without a statement here (the records job was, 2026-11)
     reads as "nothing held" in the review, because it was never asked."""
     lanes = _holdable_job_lanes()
-    assert {"demand", "medchron", "records", "library_setup"} <= lanes, lanes
+    assert {"demand", "medchron", "library_setup"} <= lanes, lanes
     assert lanes <= set(help_signals.LANES), sorted(lanes - set(help_signals.LANES))
 
 
-def test_held_and_failed_records_and_library_setup_jobs_are_counted(tmp_path):
-    """Each table built by its ledger's own CREATE statement."""
-    from workspace_broker import library_setup_ledger, records_ledger
+def test_a_failed_library_setup_job_is_counted(tmp_path):
+    """The table built by its ledger's own CREATE statement."""
+    from workspace_broker import library_setup_ledger
 
     path = tmp_path / "audit.db"
     conn = sqlite3.connect(path)
-    conn.execute(records_ledger.CREATE_SQL)
     conn.execute(library_setup_ledger.CREATE_SQL)
-    conn.execute(
-        "INSERT INTO records_jobs (job_id, request_ref, message_ref, requester, state, created_at, updated_at,"
-        " trigger, ack, envelope_digest, reason) VALUES ('r1', '<r@x>', 'm', 'a@firm.example', 'held',"
-        " ?, ?, 'request', 'ack', 'd', 'refused: something')",
-        (_iso(1), _iso(1)),
-    )
     conn.execute(
         "INSERT INTO library_setup_jobs (id, created_at, updated_at, state, document_class, matter_number,"
         " requester, request_ref, envelope_digest, live, reason) VALUES ('l1', ?, ?, 'failed', 'brief',"
@@ -164,10 +157,7 @@ def test_held_and_failed_records_and_library_setup_jobs_are_counted(tmp_path):
     conn.close()
 
     rows = help_signals.read_rows(str(path), days=7, now=NOW)["rows"]
-    assert sorted((r["lane"], r["state"], r["request_ref"]) for r in rows) == [
-        ("library_setup", "failed", "<l@x>"),
-        ("records", "held", "<r@x>"),
-    ]
+    assert sorted((r["lane"], r["state"], r["request_ref"]) for r in rows) == [("library_setup", "failed", "<l@x>")]
 
 
 def test_the_window_is_clamped():

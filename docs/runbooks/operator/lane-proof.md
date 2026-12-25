@@ -136,7 +136,7 @@ It runs the runner's own stop as root on the seat
 (`operator/runners/jobs/jobs/stop.py`); the same thing by hand is
 `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
 `<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
-(every `document-drafter.<class>`), `litigation`, `negotiation` or `records`.
+(every `document-drafter.<class>`), `litigation` or `negotiation`.
 
 The envelope leaves the queue at once, so nothing can claim it, and the lane
 records the job `failed` with reason `stopped_by_smd: by <you>: <reason>` and

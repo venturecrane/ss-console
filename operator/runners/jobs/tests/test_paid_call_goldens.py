@@ -10,7 +10,6 @@ a lane, unchanged, with a recorder wrapped around the model client:
   choice, tool names, effort and output format, thinking, the paths that carry a
   cache breakpoint, and a sha256 of system + messages (scrubbed of the run's
   temp dir and today's date, page images and documents reduced to their media type);
-* every request the records lane's page finder sends at its HTTP seam, the same way;
 * every usage-ledger row the run wrote (minus its timestamp);
 * every limit or budget decision (``Limits.*``, ``Budget.check``) with its
   arguments and either ``pass`` or the hold's setting and sentence;
@@ -358,9 +357,7 @@ def record_case(case: str, tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[d
     lane, fn, ordered = CASES[case]
     tape = Tape(tmp)
     install(mp, tape, _run_classes()[lane])
-    finder = fn(tmp, mp, rq)
-    for body in finder or []:
-        tape.request(body, stream=False, batch=False, stage="page_finder", seam="http")
+    fn(tmp, mp, rq)
     return _events(tape, tmp, ordered)
 
 

@@ -28,14 +28,12 @@ from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
 
 SENTINEL = "ZQXJ-SENTINEL-INVENTED-WORDS-7731"
 DEMAND = "01JDEMANDSNAPSHOTINVENTED0"
-RECORDS = "01JRECORDSSNAPSHOTINVENTED"
 BRIEF = "01JBRIEFSNAPSHOTINVENTED00"
 MATTER = "11111111-2222-3333-4444-555555555555"
 
 
 class WordsSeat(WorkspaceSeat):
-    """A seat whose ledger keeps a delivered demand, records request and mediation brief. A demand's or records
-    request's words are in the request index (``source`` "index") or only in the request email ("mail"); a
+    """A seat whose ledger keeps a delivered demand and mediation brief. A demand's words are in the request index (``source`` "index") or only in the request email ("mail"); a
     drafting row keeps its own copy (``request_words``)."""
 
     def __init__(self, source: str, log: Path) -> None:
@@ -52,8 +50,7 @@ class WordsSeat(WorkspaceSeat):
         if op.endswith("envelope") and args.get("job") != MEMO:  # a delivered job's queue and kept copy are gone
             return {"ok": False, "error": "not_queued"}
         if op == "ledger_row":
-            job = DEMAND if args.get("table") == "demand_jobs" else RECORDS
-            return {"ok": True, "job_id": job, "matter_id": MATTER, "matter_number": "24-0001",
+            return {"ok": True, "job_id": DEMAND, "matter_id": MATTER, "matter_number": "24-0001",
                     "file_to_matter_id": None, "requester": "a@firm.example", "request_ref": "<req@firm.example>",
                     "message_ref": "AAMkAGI2invented", "trigger": "request", "ack": "turn", "state": "delivered"}  # fmt: skip
         if op == "drafting_record":
@@ -83,8 +80,7 @@ def _replayed(tmp_path: Path, seat: Any, s: Saved) -> tuple[dict[str, Any], snap
 
 
 @pytest.mark.parametrize("source", ["index", "mail"])
-@pytest.mark.parametrize(("job", "kind", "lane"), [(DEMAND, seat_job.DEMAND, "demand"),
-                                                    (RECORDS, seat_job.RECORDS, "records")])  # fmt: skip
+@pytest.mark.parametrize(("job", "kind", "lane"), [(DEMAND, seat_job.DEMAND, "demand")])
 def test_a_snapshot_build_that_rebuilds_an_envelope_keeps_no_request_words(
     tmp_path: Path, source: str, job: str, kind: str, lane: str
 ) -> None:

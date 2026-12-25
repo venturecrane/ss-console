@@ -3,8 +3,7 @@ review ran out (2026-12-10).
 
 THE DEFECT (A&P, fields only). A staff records request's reply was held for
 SMD's review. Within the hour SMD answered the request by hand: a note job was
-delivered in the same thread and the records job was stopped
-(``stopped_by_smd``). The held reply's review then ran out a day later, the
+delivered in the same thread. The held reply's review then ran out a day later, the
 seat wrote ``REPLY_HELD`` ``matter_files_review_expired``, and SMD was paged
 "a reply did not go out" for a person who had had their answer for 23 hours.
 The heartbeat's own "a later reply answered it" rule could not see it: that
@@ -14,16 +13,13 @@ written when the wait runs out, after the answer.
 So before the expiry pages, the sweeper asks this module whether the request
 was answered, from records that already exist:
 
-* :data:`STOPPED_HAND_ANSWER`: the request's records job ended
-  ``stopped_by_smd`` and SMD answered it by hand: the stop's own words say so,
-  or an answer was delivered in the thread;
 * :data:`ANSWERED_IN_THREAD`: a reply went out in the request's thread after
   the reply was held: a ``REPLY_SENT`` row in reply to any email of the thread
   (one that told the person the Operator could not do it does not count), or
-  any lane's job (a note, a drafting job, a records job, ...) whose request
+  any lane's job (a note, a drafting job, ...) whose request
   is an email of the thread and whose reply was marked sent.
 
-Either closes the held reply quietly with ``REPLY_HELD``
+It closes the held reply quietly with ``REPLY_HELD``
 :data:`ANSWERED_REASON`, which the heartbeat never counts as a shortfall, and
 the code on the row's note and on the audit row.
 
@@ -36,7 +32,6 @@ as before.
 from __future__ import annotations
 
 import logging
-import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,22 +43,7 @@ from shared.reply_hold_reasons import MATTER_FILES_REVIEW_ANSWERED as ANSWERED_R
 logger = logging.getLogger(__name__)
 
 ANSWERED_IN_THREAD = "answered_in_thread"
-STOPPED_HAND_ANSWER = "stopped_by_smd_hand_answer"
-CODES = frozenset({ANSWERED_IN_THREAD, STOPPED_HAND_ANSWER})
-
-#: A records lane row's session (``hermes-smd-reply.LANE_SESSION_PREFIX``).
-_LANE_PREFIX = "records:"
-
-#: SMD's own words at a stop that say the request WAS answered by hand
-#: (``smd_stop``: ``stopped_by_smd: by <who>: <why>``). Past tense on purpose:
-#: "stopped so we can finish it by hand" says a person still owes the answer,
-#: and pages unless the thread shows one.
-_HAND_ANSWER = re.compile(
-    r"\b(?:answered|replied|sent|delivered)\b[^.;]{0,40}\bby hand\b"
-    r"|\bhand[- ]?(?:answered|replied|sent|delivered)\b"
-    r"|\banswered (?:it |them |her |him )?(?:by|with|in|through)\b",
-    re.IGNORECASE,
-)
+CODES = frozenset({ANSWERED_IN_THREAD})
 
 #: Literal reads, one per ledger (no SQL is composed from input): every job
 #: whose reply was marked sent, with the email it answers.
@@ -74,9 +54,7 @@ _SENT_SQL = {
     "medchron_jobs": "SELECT request_ref, reply_sent_at FROM medchron_jobs WHERE reply_sent_at IS NOT NULL",
     "negotiation_jobs": "SELECT request_ref, reply_sent_at FROM negotiation_jobs WHERE reply_sent_at IS NOT NULL",
     "note_jobs": "SELECT request_ref, reply_sent_at FROM note_jobs WHERE reply_sent_at IS NOT NULL",
-    "records_jobs": "SELECT request_ref, reply_sent_at FROM records_jobs WHERE reply_sent_at IS NOT NULL",
 }
-_RECORDS_SQL = "SELECT job_id, request_ref, message_ref, state, reason FROM records_jobs"
 _REPLIES_SQL = (
     "SELECT ts, json_extract(metadata,'$.in_reply_to'), json_extract(metadata,'$.could_not')"
     " FROM audit_log WHERE action_type = 'REPLY_SENT'"
@@ -117,18 +95,6 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def _records_jobs(
-    conn: sqlite3.Connection, have: set[str], job_id: str, refs: set[str]
-) -> list[tuple]:
-    if "records_jobs" not in have:
-        return []
-    return [
-        r
-        for r in conn.execute(_RECORDS_SQL)
-        if str(r[0]) == job_id or _bare(r[1]) in refs or _bare(r[2]) in refs
-    ]
-
-
 def _answered_in(conn: sqlite3.Connection, have: set[str], refs: set[str], since: str) -> bool:
     """A reply went out in the thread at or after ``since``."""
     if "audit_log" in have:
@@ -155,7 +121,7 @@ def answered(
     row: dict[str, Any], *, path: Path | None = None, requests_path: str | None = None
 ) -> str:
     """The code that says a held reply's request was answered another way
-    (:data:`STOPPED_HAND_ANSWER`, :data:`ANSWERED_IN_THREAD`), or ``""``.
+    (:data:`ANSWERED_IN_THREAD`), or ``""``.
     Never raises: anything that cannot be read answers ``""``."""
     try:
         return _answered(row, path or review_job.audit_db(), requests_path)
@@ -170,22 +136,13 @@ def _answered(row: dict[str, Any], path: Path, requests_path: str | None) -> str
     if not path.is_file():
         return ""
     since = _iso(row.get("created_at"))
-    session = str(row.get("session_id") or "")
-    job_id = session[len(_LANE_PREFIX) :] if session.startswith(_LANE_PREFIX) else ""
-    seeds = {_bare(row.get("message_id"))}
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     try:
         have = _tables(conn)
-        jobs = _records_jobs(conn, have, job_id, _thread(seeds, requests_path))
-        seeds |= {_bare(r[1]) for r in jobs} | {_bare(r[2]) for r in jobs}
-        refs = _thread(seeds, requests_path)
-        jobs = _records_jobs(conn, have, job_id, refs)
+        refs = _thread({_bare(row.get("message_id"))}, requests_path)
         in_thread = bool(since) and _answered_in(conn, have, refs, since)
     finally:
         conn.close()
-    stopped = [r for r in jobs if r[3] == "failed" and str(r[4] or "").startswith("stopped_by_smd")]
-    if stopped and (in_thread or any(_HAND_ANSWER.search(str(r[4] or "")) for r in stopped)):
-        return STOPPED_HAND_ANSWER
     return ANSWERED_IN_THREAD if in_thread else ""
 
 
@@ -209,7 +166,6 @@ __all__ = [
     "ANSWERED_IN_THREAD",
     "ANSWERED_REASON",
     "CODES",
-    "STOPPED_HAND_ANSWER",
     "answered",
     "close",
 ]

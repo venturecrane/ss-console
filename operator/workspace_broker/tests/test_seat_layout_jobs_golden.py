@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from workspace_broker import records_store, reply_binding
+from workspace_broker import reply_binding
 
 
 class _Broker:
@@ -75,8 +75,3 @@ def test_a_queue_default_resolves_to_its_old_literal(lane: str, monkeypatch: pyt
     assert _ledger_queue(monkeypatch, module, cls, lambda: call(_Broker())) == literal
     monkeypatch.setenv(env, "/tmp/elsewhere")
     assert _ledger_queue(monkeypatch, module, cls, lambda: call(_Broker())) == "/tmp/elsewhere"
-
-
-def test_the_records_queue_default_resolves_to_its_old_literal() -> None:
-    assert records_store.DEFAULT_QUEUE_DIR == "/opt/data/jobs/records-queue"
-    assert type(records_store.DEFAULT_QUEUE_DIR) is str

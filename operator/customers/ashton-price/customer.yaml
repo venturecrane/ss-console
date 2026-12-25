@@ -887,18 +887,14 @@ personas:
           # A comma-separated string (settings are scalars, ADR 0075). The
           # first entry receives the scheduled run; it must be in scope.admins.
           scheduled_recipients: 'christa@ashtonandprice.com'
-      # ---- matter records by email: QUEUED LANE 2026-11-03 (matter-records) ----
-      # ADR 0102 amendment 4 (ss-console#3717). A staff member's email asking
-      # for named records on a matter queues a job; the turn only submits it
-      # and relays the acknowledgement. The job finds the pages in the
-      # matter's files, cuts them, and the reply with its attachments is
-      # sent in the requester's own thread with no SMD read first
-      # (matter_file_delivery.review_first: 0 below, 2026-12-11). Who may ask: anyone on
-      # matter_file_delivery.recipients, not admin-reserved. The per-job and
-      # monthly dollar caps live in the firm's records-firm.yaml (engagements,
-      # vaults/ashton-price/records/). The lane holds its first job until its
-      # lane proof (matter-records) is accepted by SMD.
-      - name: matter-records # a staff ask for named records, queued as a job; never searched or attached in a turn
+      # ---- matter records by email (matter-records, on since 2026-11-03) ----
+      # ADR 0102. A staff member's email asking for named records on a matter
+      # goes to the firm's workspace, whose roles find the pages, check them
+      # and reply once in the requester's own thread with the papers. The seat
+      # makes nothing itself: a request it cannot hand over is recorded for
+      # SMD. Who may ask: anyone on matter_file_delivery.recipients, not
+      # admin-reserved.
+      - name: matter-records # a staff ask for named records; never searched or attached in a turn
         version: pending
         initiation:
           manual: true

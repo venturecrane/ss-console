@@ -61,7 +61,6 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
         "drafting": "drafting_lane.py",
         "litigation": "litigation_lane.py",
         "negotiation": "negotiation_lane.py",
-        "records": "records_lane.py",
     }
     for lane, name in modules.items():
         tree = ast.parse((RUNNER / name).read_text(encoding="utf-8"))
@@ -75,7 +74,8 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
         assert cap.JOB_LANES[lane] == skill, lane
     # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
     # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
-    assert set(cap.JOB_LANES) == {"medchron", "note", *modules}
+    # A records request is made in the firm's workspace, so it has a skill and no runner module either.
+    assert set(cap.JOB_LANES) == {"medchron", "note", "records", *modules}
 
 
 def test_every_lane_skill_is_a_shipped_skill() -> None:
@@ -121,8 +121,7 @@ def test_the_real_seats_author_what_their_configs_say() -> None:
     def seat(slug: str) -> dict:
         return cap.read(OPERATOR / "customers" / slug / "customer.yaml") or {}
 
-    # Every job lane, the records lane included (ADR 0102 amendment 4, switched
-    # on 2026-11-03 after the release that carried it).
+    # Every job lane, records requests included.
     every_lane = list(cap.JOB_LANES)
     assert cap.authored_lanes(seat("ashton-price")) == every_lane
     assert cap.authors_connector(seat("ashton-price"), "smokeball")

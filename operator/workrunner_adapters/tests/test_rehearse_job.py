@@ -209,7 +209,7 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
     # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers), the request planner
     # (packs/law_ca/kinds/work_order), and the demand, a drafting kind with its own steps
     # (packs/law_ca/kinds/demand_letter).
-    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers", "work_order")
+    extra = ("demand_letter", "medical_chronology", "negotiation_offers", "work_order")
     assert registry.names() == tuple(sorted((*KINDS, *extra)))
     assert not registry.refused
     for name in (*KINDS, "demand_letter"):

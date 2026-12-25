@@ -470,7 +470,7 @@ def test_a_kind_is_kept_as_the_stores_kind(tmp_path: Path, slot: str, named: str
     assert notes == [] and [k["kind"] for k in kept] == [kept_as]
 
 
-@pytest.mark.parametrize("kind", ["medical_chronology", "matter_documents", "negotiation_offers", "sonnet"])
+@pytest.mark.parametrize("kind", ["medical_chronology", "negotiation_offers", "sonnet"])
 def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(tmp_path: Path, kind: str) -> None:
     from jobs import wording_rules_store
 

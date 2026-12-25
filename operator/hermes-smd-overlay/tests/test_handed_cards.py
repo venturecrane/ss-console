@@ -26,8 +26,11 @@ from tests.test_request_cards import NOW, _Ledger
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import handover  # noqa: E402 - after the operator tree is on the path
-from workspace_broker import smd_owed as broker_owed  # noqa: E402 - the same
+from workspace_broker import (  # noqa: E402 - the same
+    handover,  # noqa: E402 - after the operator tree is on the path
+    records_owed,
+)
+from workspace_broker import smd_owed as broker_owed
 
 #: The fixed clock the wire fixture is written at, so it never moves.
 FIXED = datetime(2026, 12, 1, 18, 0, tzinfo=timezone.utc)
@@ -530,3 +533,32 @@ def test_an_older_console_refusing_the_handed_kinds_leaves_the_slots_to_other_ca
     poster = _OldConsole()
     leg(ledger, poster)
     assert poster.calls == ["handed", "no_reply"]
+
+
+@pytest.mark.parametrize("rfc", [IMID, ""])
+def test_a_records_request_smd_holds_is_not_alarmed_a_second_time(ledger, rfc) -> None:
+    """The broker's own record (``records_owed.owe``) paged SMD once and the turn said nothing, so the
+    alarm stays quiet, whichever id the email had. Closed with no reply sent, the alarm may fire.
+    FALSIFIER: drop ``with_smd`` from ``decide`` and SMD is paged twice for one ask."""
+    paged: list[dict] = []
+
+    def page(row: dict) -> str:
+        paged.append(row)
+        return "row-1"
+
+    for _ in range(2):  # a turn that submits twice records it once
+        assert records_owed.owe(str(ledger.path), page, rfc, VID, "24-0417")
+    assert len(paged) == 1
+    req = _request(internet_message_id=rfc)
+    assert _decide(ledger, [req]) == []
+    ledger.conn.execute("UPDATE smd_owed SET closed_at = ?", (_ts(1),))
+    ledger.conn.commit()
+    assert [c["kind"] for c in _decide(ledger, [req])] == ["no_reply"]
+    # Another item SMD holds for the email is not this one: the alarm is as it was.
+    ledger.conn.execute("UPDATE smd_owed SET closed_at = NULL, kind = 'help_question'")
+    ledger.conn.commit()
+    assert [c["kind"] for c in _decide(ledger, [req])] == ["no_reply"]
+
+
+def test_the_records_kind_is_the_brokers() -> None:
+    assert hc.KIND_RECORDS == broker_owed.KIND_RECORDS

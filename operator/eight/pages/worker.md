@@ -49,8 +49,11 @@ Do this:
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
     for some. Do not list the attached papers in the reply: that line is added
-    when it is sent. Say in the reply which papers they asked for could not be
-    attached, and where each one sits in the file.
+    when it is sent. When more papers match than one reply can carry, attach
+    the ones the request most plainly means and say in the reply how many
+    matched, how many one reply can carry, and the name and folder of each one
+    left out, so the person can ask for those by name in their next email.
+    Say the same of a paper too large or of a kind that cannot be attached.
 16. Write the reply: what you made, where it is saved, what you assumed, and
     what you could not find. Plain words. Ask nothing. Never mention our tools,
     a check, a ready-made run or being sent back.

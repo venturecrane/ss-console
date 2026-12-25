@@ -1,8 +1,8 @@
 """Every firm-settings loader's answers over its fixtures and a mutation set, against goldens.
 
-Five lanes read their firm's settings file with five loaders that share one
+Four lanes read their firm's settings file with four loaders that share one
 skeleton (lanes review 2026-11-10, concept: firm-settings loaders): drafting,
-demand, litigation, records, and the chronology. Wave 2 folds them
+demand, litigation, and the chronology. Wave 2 folds them
 into one ``firm_config`` kit. This is the instrument that proves the fold
 changed no answer. For each lane, by calling the REAL loader:
 
@@ -50,18 +50,6 @@ def _medchron_fixture(root: Path) -> Path:
     return root
 
 
-def _records_fixture(mp: pytest.MonkeyPatch | None) -> Callable[[Path], Path]:
-    def build(root: Path) -> Path:
-        import records_testkit
-
-        assert mp is not None, "the records fixture sets its environment through monkeypatch"
-        root.mkdir(parents=True, exist_ok=True)
-        env = records_testkit.setup_env(root, mp, records_testkit.FakeFinderModel())
-        return env["inputs"]
-
-    return build
-
-
 class Lane:
     def __init__(
         self,
@@ -93,7 +81,6 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
     from jobs.drafting import firm as drafting_firm
     from jobs.litigation import firm as litigation_firm
     from jobs.medchron import config as medchron_config
-    from jobs.records import firm as records_firm
 
     def firm_cli(module: str) -> Callable[[Path], list[str]]:
         return lambda root: [sys.executable, "-m", module, str(root)]
@@ -129,9 +116,6 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
             lambda root: [sys.executable, "-m", "jobs", "validate-config", str(root / "firm.yaml")],
             {"probes_synthetic_firm": _medchron_fixture},
             load_arg=lambda root: str(root / "firm.yaml"),
-        ),
-        "records": Lane(
-            records_firm, "records-firm.yaml", firm_cli("jobs.records.firm"), {"kit": _records_fixture(mp)}
         ),
     }
 
@@ -308,17 +292,18 @@ def test_a_firm_loader_answers_what_the_golden_holds(
 ) -> None:
     """MUTATION: change a key's type rule, a required key, a problem sentence,
     a default ``load()`` fills, or the CLI's exit code or words in any of the
-    five loaders, and its case fails, naming the path."""
+    four loaders, and its case fails, naming the path."""
     got = capture(lanes(monkeypatch)[lane], fixture, tmp_path)
     bad = gk.write_or_compare(DIR / lane / f"{fixture}.json", got, ALLOWED[f"{lane}/{fixture}"])
     assert bad == [], f"{lane}/{fixture}: {bad[:20]}"
 
 
-def test_a_planted_key_rule_fails_the_records_loader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FALSIFIER: one declared key dropped from the records loader's closed key
+def test_a_planted_key_rule_fails_the_litigation_loader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: one declared key dropped from the litigation loader's closed key
     set, and its mutation verdicts no longer match the golden."""
-    from jobs.records import firm as records_firm
+    from jobs.litigation import firm as litigation_firm
 
-    monkeypatch.setattr(records_firm, "KEYS", tuple(k for k in records_firm.KEYS if k != "usd_per_page"))
-    got = capture(lanes(monkeypatch)["records"], "kit", tmp_path)
-    assert any(p.startswith("mutations.") for p in gk.compare(DIR / "records" / "kit.json", got))
+    kept = {k: v for k, v in litigation_firm.OPTIONAL.items() if k != "tool_iterations"}
+    monkeypatch.setattr(litigation_firm, "OPTIONAL", kept)
+    got = capture(lanes(monkeypatch)["litigation"], "kit", tmp_path)
+    assert any(p.startswith("mutations.") for p in gk.compare(DIR / "litigation" / "kit.json", got))

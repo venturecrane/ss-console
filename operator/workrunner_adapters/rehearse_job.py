@@ -12,9 +12,6 @@ file under --src, and every PDF or Word file attached to a saved email there
 (.eml with the standard library, .msg with extract-msg when it is installed),
 so a paper that came only by email is on the matter too.
 
-A matter's documents asked for by a colleague are rehearsed with ``--kind matter_documents --src <dir>
-[--index <listing.json>] --ask-file <email text> --matter <number>`` (records_rehearsal.py), nothing sent.
-
 A demand and its gap audit are rehearsed with ``--kind demand_letter --src <dir> --firm <demand inputs>
 --facts <matter record .json> --ask "<words>" --matter <number> [--base ... --examples ... --rules ...]``
 (demand_rehearsal.py): the lay-out in the jobs runner's own code, then the kind, nothing sent.
@@ -361,9 +358,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--attorney", default=None, help="discovery_set: the matter's responsible attorney, by name")
     ap.add_argument("--ask", default=None)
-    ap.add_argument("--index", default=None, help="matter_documents: the matter's listing (records_rehearsal.py)")
-    ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")
-    ap.add_argument("--subject", default=None, help="matter_documents: the request email's subject")
+    ap.add_argument("--index", default=None, help="work_order: the matter's listing (order_rehearsal.py)")
+    ap.add_argument("--ask-file", default=None, help="work_order: the request email's text, as a file")
+    ap.add_argument("--subject", default=None, help="work_order: the request email's subject")
     ap.add_argument("--firm", default=None, help="demand_letter: the demand inputs (demand-firm.yaml's folder)")
     ap.add_argument("--facts", default=None, help="demand_letter: the matter record's fields, as JSON")
     ap.add_argument("--roster", default=None, help="demand_letter: the firm's attorney roster folder")
@@ -398,15 +395,6 @@ def main(argv: list[str] | None = None) -> int:
         if need:
             parser.error(f"the arguments are required for demand_letter: {', '.join(need)}")
         line = demand_rehearsal.run(args, PACK_KINDS)
-        print(json.dumps(line, sort_keys=True))
-        return 0 if line["ending"]["state"] == "finished" else 1
-    if args.kind == "matter_documents":
-        from workrunner_adapters import records_rehearsal  # a matter's documents, named; nothing sent anywhere
-
-        need = [f"--{k.replace('_', '-')}" for k in ("src", "ask_file", "matter") if getattr(args, k) is None]
-        if need:
-            parser.error(f"the arguments are required for matter_documents: {', '.join(need)}")
-        line = records_rehearsal.run(args, PACK_KINDS)
         print(json.dumps(line, sort_keys=True))
         return 0 if line["ending"]["state"] == "finished" else 1
     if args.kind == "work_order":

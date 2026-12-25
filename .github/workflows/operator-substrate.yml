@@ -435,7 +435,6 @@ jobs:
           # substrate job has none, so there these tests skip (importorskip). The
           # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
           # And the demand on the firm's workspace (2026-12-11), whose lay-out is the jobs runner's own code.
-          # And a records request on the firm's workspace (2026-12-11), its record checked by the seat writer's own parser.
           # And a readiness build's matter pull resumed in its cache (2026-12-14), through the jobs runner's own pull.
           # And form interrogatories filled on the firm's own served copy through the Doorway's form_sets read (2026-12-13).
           # And a records or bills exhibit built by the drafting lane's exhibit code, then checked (2026-12-16).
@@ -457,7 +456,7 @@ jobs:
               workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
               workrunner_adapters/tests/test_doc_pages.py \
               workrunner_adapters/tests/test_direct_model.py workrunner_adapters/tests/test_chron_page_store.py \
-              workrunner_adapters/tests/test_demand_sitting.py workrunner_adapters/tests/test_records_sitting.py \
+              workrunner_adapters/tests/test_demand_sitting.py \
               workrunner_adapters/tests/test_form_sets_fill.py workrunner_adapters/tests/test_pull_cache.py \
               workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
               workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py \

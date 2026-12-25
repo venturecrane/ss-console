@@ -103,7 +103,7 @@ def test_every_repo_skill_file_names_the_refreshed_copy(tmp_path):
     # page held the token too, each filled with the refreshed directory.
     router = (refreshed / "matter-inbox-router" / "SKILL.md").read_text(encoding="utf-8")
     assert f"{refreshed}/demand-letter-drafter/SKILL.md" in router
-    assert f"{refreshed}/matter-records/SKILL.md" in router
+    assert f"{refreshed}/document-drafter/SKILL.md" in router
     curriculum = refreshed / "rep-training" / "references" / "curriculum.yaml"
     assert f"{refreshed}/product-guide/references/" in curriculum.read_text(encoding="utf-8")
 

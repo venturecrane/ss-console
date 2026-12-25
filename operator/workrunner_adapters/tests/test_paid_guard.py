@@ -79,7 +79,7 @@ def test_the_wrapper_answering_metered_refuses_and_a_subscription_wrapper_does_n
 
 
 def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: Path) -> None:
-    """UNSEEN: the matter-documents rehearsal (records_rehearsal.py), reached through rehearse_job's own main,
+    """UNSEEN: the request planner's rehearsal (order_rehearsal.py), reached through rehearse_job's own main,
     on a Machine the marker alone names a client workspace. Its agent is a command that leaves a file when it
     runs: refused, the file is never made."""
     (machine / "marker").write_text("")
@@ -90,10 +90,10 @@ def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: 
     ran = machine / "agent-ran"
     agent = machine / "agent.py"
     agent.write_text(f"from pathlib import Path\nPath({str(ran)!r}).write_text('ran')\n")
-    argv = ["--kind", "matter_documents", "--src", str(src), "--ask-file", str(machine / "ask.txt"),
+    argv = ["--kind", "work_order", "--src", str(src), "--ask-file", str(machine / "ask.txt"),
             "--matter", "00-0000", "--out", str(machine / "out"), "--state", str(machine / "state"),
             "--worker-cmd", f"{sys.executable} {agent}", "--timeout-s", "60"]  # fmt: skip
-    with pytest.raises(PaidRunRefused, match="rehearse_job --kind matter_documents refused"):
+    with pytest.raises(PaidRunRefused, match="rehearse_job --kind work_order refused"):
         rehearse_job.main(argv)
     assert not ran.exists()
 

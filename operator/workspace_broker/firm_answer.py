@@ -69,7 +69,7 @@ OWN_READS_S = 30.0
 TEXT_MAX = 8000
 #: The most of a request email's words a replay is given: the lanes' own envelope cap (demand, records, litigation).
 REQUEST_TEXT_MAX = 20000
-#: A subject as an envelope may carry it (records_ledger ``MAX_SUBJECT``).
+#: A subject as an envelope may carry it (records_verbs ``MAX_SUBJECT``).
 SUBJECT_MAX = 998
 #: What one answer carries: one seat console answer's bytes (base64 on one line of the console's stdout).
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -116,6 +116,7 @@ LANE_REQUESTS = {
     "litigation_jobs": "SELECT request_ref FROM litigation_jobs",
     "medchron_jobs": "SELECT request_ref FROM medchron_jobs",
     "negotiation_jobs": "SELECT request_ref FROM negotiation_jobs",
+    # History: no job is written there since 2026-12-25. Read, so an email a job once took is not taken as new.
     "records_jobs": "SELECT request_ref FROM records_jobs",
     "library_setup_jobs": "SELECT request_ref FROM library_setup_jobs",
 }

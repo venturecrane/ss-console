@@ -57,7 +57,7 @@ CLOCK = 1_700_000_000.0
 WAKE_SECRET = "host-matrix-wake-secret"
 SLUG = "example"
 
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation", "records")
+LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 ENDINGS = (
     "delivered",
     "held",
@@ -88,8 +88,6 @@ NOT_APPLICABLE: dict[str, str] = {
     "library_setup/resume_failed": "a library setup row has no resume verb (library_setup_verbs.VERBS)",
     "negotiation/held": "the negotiation lane records only delivered or failed (negotiation_lane.py _report)",
     "negotiation/settings_missing": "the negotiation lane loads no firm inputs before it runs (negotiation_lane.py run_job)",
-    "records/wake_paused": "the records lane sends no DELIVER wake: its reply is an SMD review row (records_lane.py dispatch_wakes)",
-    "records/wake_lost": "the records lane sends no DELIVER wake: its reply is an SMD review row (records_lane.py dispatch_wakes)",
     "library_setup/orphan_envelope": "an orphan envelope is quarantined before its kind is read; the drafting cell holds it (daemon.py claim_next)",
     "negotiation/queued_behind_same_lane": "one negotiation job at a time: a second is refused while one is queued or running, never queued behind it (negotiation_ledger.submit)",
     "library_setup/queued_behind_same_lane": "a second library setup is refused while one is underway, never queued (library_setup_ledger.Underway)",
@@ -139,7 +137,6 @@ NOT_APPLICABLE: dict[str, str] = {
     "drafting/queued_behind_same_lane": "the seat runs no drafting job since 2026-12-12: the firm's workspace runs it, and the old run (jobs draft) is removed",
     "drafting/settings_missing": "the lane admits no job of its own since 2026-12-14: its seat command (jobs draft) is gone, so lane_proof.runs_on_seat holds every job for the firm's workspace before any firm input is read",
     "demand/settings_missing": "the lane admits no job of its own since 2026-12-14: its seat command (jobs demand) is gone, so lane_proof.runs_on_seat holds every job for the firm's workspace before any firm input is read",
-    "records/settings_missing": "the lane admits no job of its own since 2026-12-14: its seat command (jobs records) is gone, so lane_proof.runs_on_seat holds every job for the firm's workspace before any firm input is read",
     "negotiation/failed": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
     "negotiation/delivered": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
     "negotiation/no_verdict_usage": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
@@ -153,19 +150,6 @@ NOT_APPLICABLE: dict[str, str] = {
     "negotiation/wake_paused": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
     "negotiation/broker_down_mid_run": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
     "negotiation/wake_lost": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
-    "records/no_verdict_usage": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/failed": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/delivered": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/held": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/stopped_by_smd_running": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/broker_unreachable": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/seat_paused": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/machine_stop": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/resume_failed": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/busy": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/broker_down_mid_run": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/lane_unproven": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
-    "records/queued_behind_same_lane": "the seat runs no records job since 2026-12-12: the firm's workspace runs it, and the old run (jobs records) is removed",
 }
 
 #: Child-env names each lane passes from the daemon's own environment, given
@@ -470,7 +454,6 @@ def _lane_modules() -> list[Any]:
         library_setup_lane,
         litigation_lane,
         negotiation_lane,
-        records_lane,
     )
     from jobs.medchron import lane as medchron_lane
 
@@ -481,7 +464,6 @@ def _lane_modules() -> list[Any]:
         library_setup_lane,
         litigation_lane,
         negotiation_lane,
-        records_lane,
     ]
 
 

@@ -24,13 +24,7 @@ export const LANE_EMAIL_LABEL = {
 } as const
 
 /** Lanes with firm inputs in the vault. */
-export const FIRM_INPUT_LANES: readonly string[] = [
-  'medchron',
-  'demand',
-  'drafting',
-  'litigation',
-  'records',
-]
+export const FIRM_INPUT_LANES: readonly string[] = ['medchron', 'demand', 'drafting', 'litigation']
 
 /** Firm-input lanes whose inputs are one file, <lane>-firm.yaml. */
 export const FIRM_INPUT_FILE_LANES: readonly string[] = ['medchron']
@@ -41,7 +35,6 @@ export const LANE_FIRM_MODULE = {
   demand: 'jobs.demand.firm',
   drafting: 'jobs.drafting.firm',
   litigation: 'jobs.litigation.firm',
-  records: 'jobs.records.firm',
 } as const
 
 /** Firm inputs that are not job lanes. */

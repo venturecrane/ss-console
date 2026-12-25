@@ -259,8 +259,8 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # litigation lane with no inputs for a whole release), so it is sourced first.
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
-# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,records,negotiation,marketing,sender-enrollment,mailbox-keeper,lane-proofs,image-manifest}.sh
-for _lane in fetch-inputs demand drafting litigation records negotiation marketing sender-enrollment mailbox-keeper lane-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
+# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,lane-proofs,image-manifest}.sh
+for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper lane-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"
@@ -472,7 +472,7 @@ launch_broker() {
     SMD_AUDIT_DB_PATH="${AUDIT_BIND_DB}" \
     SMD_ESTABLISH_SPOOL_DIR="${SMD_ESTABLISH_SPOOL_DIR}" \
     SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" SMD_MAILBOX_KEEPER_DIR="${SMD_MAILBOX_KEEPER_DIR}" \
-    SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_RECORDS_QUEUE_DIR="${SMD_RECORDS_QUEUE_DIR}" SMD_RECORDS_FIRM_CONFIG="${SMD_RECORDS_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
+    SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
     SMD_AGENTMAIL_CREDENTIAL_PATH="${SMD_AGENTMAIL_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_CREDENTIAL_PATH="${SMD_MSGRAPH_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_READ_CREDENTIAL_PATH="${SMD_MSGRAPH_READ_CREDENTIAL_PATH}" SMD_MODEL_CREDENTIAL_PATH="${SMD_MODEL_CREDENTIAL_PATH}" FLY_MACHINE_ID="${FLY_MACHINE_ID:-}" \

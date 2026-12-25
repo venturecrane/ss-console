@@ -75,7 +75,7 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
         "note",
         "records",
     }
-    assert set(mod.QUEUED_LANES) == set(mod.JOB_LANES) - {"note"}
+    assert set(mod.QUEUED_LANES) == set(mod.JOB_LANES) - {"note", "records"}
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
@@ -84,7 +84,7 @@ def test_the_shell_output_sources_and_answers() -> None:
     out = subprocess.run(  # noqa: S603 - a fixed bash argv sourcing the committed generated file
         ["bash", "-c", script], capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    assert out == ["matter-records", "demand drafting litigation records", "none"]
+    assert out == ["matter-records", "demand drafting litigation", "none"]
 
 
 def _lanes_yaml(body: str) -> str:

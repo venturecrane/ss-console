@@ -799,7 +799,7 @@ unset _ps_lane
 # read from the runner itself, so a bigger default fails here before the first
 # job. An image without jobs.lane_memory exports nothing, so its lanes
 # count at their defaults, which is what that daemon would write. The
-# drafting, litigation and records lanes share the demand cgroup, so it
+# drafting and litigation lanes share the demand cgroup, so it
 # counts once.
 # A lane that CANNOT run a job on this seat counts zero: with no firm inputs
 # staged it refuses or defers every job (provision-customer.sh steps 2b-2f), so
@@ -895,7 +895,7 @@ else
   check_note "medchron-firm-config-absent" "not authored for this seat; runner refuses jobs by design, so the config-perm, token, controls, and gate-refusal checks are skipped"
 fi
 
-# The demand, drafting, litigation and records lanes' firm inputs: present on the seat
+# The demand, drafting and litigation lanes' firm inputs: present on the seat
 # exactly when the engagements checkout authors them (the same expectation
 # source as the medchron firm config above; provision-customer.sh stages each
 # from that path). 2026-10-14, A&P v141: the litigation inputs were in the
@@ -904,7 +904,7 @@ fi
 # lane "defer every job", which no earlier check could see: every lane check
 # above holds on an inputs-less seat BY DESIGN. FALSIFIER: empty the vault
 # prefix (or break the fetch) and reboot a seat that authors the lane.
-for _lane in demand drafting litigation records; do
+for _lane in demand drafting litigation; do
   if lane_authored "${_lane}"; then
     check "${_lane}-firm-inputs-present" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/${_lane}/${_lane}-firm.yaml)\" = root:jobs:640 ]"
   else

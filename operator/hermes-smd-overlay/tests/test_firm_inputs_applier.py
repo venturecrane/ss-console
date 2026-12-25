@@ -79,13 +79,15 @@ class FakeVault:
         return {"Body": Body(self.objects[Key][0])}
 
 
-def publish_records(vault: FakeVault, etag: str, budget: str = "100") -> None:
-    vault.put(f"vaults/{SLUG}/records/records-firm.yaml", f"budget: {budget}\n".encode(), etag)
-    vault.put(f"vaults/{SLUG}/records/prompts/a.txt", b"prompt\n", "ffffffff00")
+def publish_litigation(vault: FakeVault, etag: str, budget: str = "100") -> None:
+    vault.put(
+        f"vaults/{SLUG}/litigation/litigation-firm.yaml", f"budget: {budget}\n".encode(), etag
+    )
+    vault.put(f"vaults/{SLUG}/litigation/prompts/a.txt", b"prompt\n", "ffffffff00")
 
 
 class StubValidator:
-    """Exit 0 unless the staged records-firm.yaml says ``budget: bad``."""
+    """Exit 0 unless the staged litigation-firm.yaml says ``budget: bad``."""
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
@@ -96,9 +98,9 @@ class StubValidator:
         if self.code_override is not None:
             return ValidatorResult(self.code_override, "validator missing")
         path = Path(argv[-1])
-        text = (path / "records-firm.yaml" if path.is_dir() else path).read_text()
+        text = (path / "litigation-firm.yaml" if path.is_dir() else path).read_text()
         if "bad" in text:
-            return ValidatorResult(1, "records-firm.yaml: budget.monthly_usd must be a number")
+            return ValidatorResult(1, "litigation-firm.yaml: budget.monthly_usd must be a number")
         return ValidatorResult(0, "OK")
 
 
@@ -111,7 +113,7 @@ def world(tmp_path: Path):
         s3_client=vault,
         bucket="cfg",
         slug=SLUG,
-        lanes=authored_lanes("records,medchron,note"),
+        lanes=authored_lanes("litigation,medchron,note"),
         config_dir=tmp_path / "smd-config",
         state_dir=tmp_path / "run/smd-firm-inputs",
         lane_state_dir=tmp_path / "run/smd-lanes",
@@ -135,8 +137,8 @@ def test_etag8_and_the_authored_set() -> None:
     assert etag8(None) is None and etag8('"xyz"') is None
     # FALSIFIER: include a lane with no firm inputs (note, negotiation) and this fails.
     # The attorney roster is not a lane: it is watched on any seat that authors one.
-    assert [lane.name for lane in authored_lanes("records, note,medchron,negotiation")] == [
-        "records",
+    assert [lane.name for lane in authored_lanes("litigation, note,medchron,negotiation")] == [
+        "litigation",
         "medchron",
         "attorneys",
     ]
@@ -171,66 +173,66 @@ def test_a_seat_with_no_roster_in_its_vault_gets_nothing_and_no_state(world) -> 
 def test_a_published_change_is_staged_validated_and_swapped_atomically(world) -> None:
     """FALSIFIER: swap before validating, or skip the broker copy, and the asserts fail."""
     applier, vault, validator, owned = world
-    publish_records(vault, "1a2b3c4d0000")
-    assert applier.tick()["records"] is Outcome.APPLIED
-    live = applier.config_dir / "records"
-    assert os.path.islink(live) and os.readlink(live) == "records.v1a2b3c4d"
-    assert (live / "records-firm.yaml").read_text() == "budget: 100\n"
+    publish_litigation(vault, "1a2b3c4d0000")
+    assert applier.tick()["litigation"] is Outcome.APPLIED
+    live = applier.config_dir / "litigation"
+    assert os.path.islink(live) and os.readlink(live) == "litigation.v1a2b3c4d"
+    assert (live / "litigation-firm.yaml").read_text() == "budget: 100\n"
     assert (live / "prompts/a.txt").is_file()
-    assert validator.calls and validator.calls[0][1:3] == ["-m", "jobs.records.firm"]
+    assert validator.calls and validator.calls[0][1:3] == ["-m", "jobs.litigation.firm"]
     # Validated as the staging path, never the live one.
-    assert ".records.stage-" in validator.calls[0][-1]
-    broker = applier.config_dir / "records-broker-firm.yaml"
+    assert ".litigation.stage-" in validator.calls[0][-1]
+    broker = applier.config_dir / "litigation-broker-firm.yaml"
     assert broker.read_text() == "budget: 100\n"
     assert any(
-        p == str(live.resolve() / "records-firm.yaml") or p.endswith("records-firm.yaml")
+        p == str(live.resolve() / "litigation-firm.yaml") or p.endswith("litigation-firm.yaml")
         for p, _ in owned
     )
     assert {gid for _, gid in owned} == {1001, 1002}
-    assert oct(os.stat(live / "records-firm.yaml").st_mode & 0o777) == "0o640"
-    assert (applier.lane_state_dir / "records.inputs").read_text() == "fetched\n"
-    assert state(applier)["records"] == {
+    assert oct(os.stat(live / "litigation-firm.yaml").st_mode & 0o777) == "0o640"
+    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "fetched\n"
+    assert state(applier)["litigation"] == {
         "etag8": "1a2b3c4d",
         "verdict": "fetched",
         "applied_at": "2026-11-04T12:00:00Z",
     }
     # An unchanged ETag is a HEAD and nothing else.
     validator.calls.clear()
-    assert applier.tick()["records"] is Outcome.UNCHANGED
+    assert applier.tick()["litigation"] is Outcome.UNCHANGED
     assert validator.calls == []
 
 
 def test_a_refused_version_keeps_the_live_one_and_is_not_retried(world) -> None:
     """FALSIFIER: swap on exit 1, or forget the refused ETag, and this fails."""
     applier, vault, validator, _ = world
-    publish_records(vault, "1a2b3c4d0000")
+    publish_litigation(vault, "1a2b3c4d0000")
     applier.tick()
-    publish_records(vault, "badbadba0000", budget="bad")
-    assert applier.tick()["records"] is Outcome.REJECTED
-    live = applier.config_dir / "records"
-    assert os.readlink(live) == "records.v1a2b3c4d"
-    assert (live / "records-firm.yaml").read_text() == "budget: 100\n"
-    assert not (applier.config_dir / "records.vbadbadba").exists()
-    assert (applier.config_dir / "records-broker-firm.yaml").read_text() == "budget: 100\n"
-    st = state(applier)["records"]
+    publish_litigation(vault, "badbadba0000", budget="bad")
+    assert applier.tick()["litigation"] is Outcome.REJECTED
+    live = applier.config_dir / "litigation"
+    assert os.readlink(live) == "litigation.v1a2b3c4d"
+    assert (live / "litigation-firm.yaml").read_text() == "budget: 100\n"
+    assert not (applier.config_dir / "litigation.vbadbadba").exists()
+    assert (applier.config_dir / "litigation-broker-firm.yaml").read_text() == "budget: 100\n"
+    st = state(applier)["litigation"]
     assert st["verdict"] == "rejected" and st["etag8"] == "1a2b3c4d"
     assert st["rejected_etag8"] == "badbadba"
     # The validator's words stay root-only beside the state, never in the world-readable state file.
     assert "detail" not in st
-    detail = applier.state_dir / "records.rejected"
-    assert detail.read_text().startswith("records-firm.yaml: budget")
+    detail = applier.state_dir / "litigation.rejected"
+    assert detail.read_text().startswith("litigation-firm.yaml: budget")
     assert oct(os.stat(detail).st_mode & 0o777) == "0o640"
-    assert (applier.lane_state_dir / "records.inputs").read_text() == "rejected\n"
+    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "rejected\n"
     # The same refused ETag is not re-staged, even by a new process (state survives).
     calls = len(validator.calls)
     fresh = FirmInputsApplier(**{**applier.__dict__, "_logged_head": {}})
-    assert fresh.tick()["records"] is Outcome.UNCHANGED
+    assert fresh.tick()["litigation"] is Outcome.UNCHANGED
     assert len(validator.calls) == calls
     # A corrected publish is adopted.
-    publish_records(vault, "c0ffee000000", budget="200")
-    assert applier.tick()["records"] is Outcome.APPLIED
-    assert os.readlink(live) == "records.vc0ffee00"
-    assert state(applier)["records"]["verdict"] == "fetched"
+    publish_litigation(vault, "c0ffee000000", budget="200")
+    assert applier.tick()["litigation"] is Outcome.APPLIED
+    assert os.readlink(live) == "litigation.vc0ffee00"
+    assert state(applier)["litigation"]["verdict"] == "fetched"
     assert not detail.exists()
 
 
@@ -238,55 +240,57 @@ def test_a_validator_that_cannot_run_never_replaces_a_live_copy(world) -> None:
     """FALSIFIER: treat 'could not run' as ok and the live copy is replaced unchecked."""
     applier, vault, validator, _ = world
     validator.code_override = 127
-    publish_records(vault, "1a2b3c4d0000")
+    publish_litigation(vault, "1a2b3c4d0000")
     # No live copy: adopted unchecked (the runner's gate re-validates every job).
-    assert applier.tick()["records"] is Outcome.APPLIED
-    publish_records(vault, "22222222aaaa")
-    assert applier.tick()["records"] is Outcome.RETRY
-    assert os.readlink(applier.config_dir / "records") == "records.v1a2b3c4d"
+    assert applier.tick()["litigation"] is Outcome.APPLIED
+    publish_litigation(vault, "22222222aaaa")
+    assert applier.tick()["litigation"] is Outcome.RETRY
+    assert os.readlink(applier.config_dir / "litigation") == "litigation.v1a2b3c4d"
     validator.code_override = None
-    assert applier.tick()["records"] is Outcome.APPLIED
+    assert applier.tick()["litigation"] is Outcome.APPLIED
 
 
 def test_a_publish_landing_mid_copy_is_thrown_away(world) -> None:
     """FALSIFIER: drop the second HEAD and a half-old, half-new copy is adopted."""
     applier, vault, validator, _ = world
-    publish_records(vault, "1a2b3c4d0000")
-    vault.on_get = lambda: publish_records(vault, "33333333bbbb", budget="300")
-    assert applier.tick()["records"] is Outcome.RETRY
-    assert not os.path.lexists(applier.config_dir / "records")
-    assert not [p for p in applier.config_dir.iterdir() if p.name.startswith(".records.stage-")]
-    assert applier.tick()["records"] is Outcome.APPLIED
-    assert os.readlink(applier.config_dir / "records") == "records.v33333333"
+    publish_litigation(vault, "1a2b3c4d0000")
+    vault.on_get = lambda: publish_litigation(vault, "33333333bbbb", budget="300")
+    assert applier.tick()["litigation"] is Outcome.RETRY
+    assert not os.path.lexists(applier.config_dir / "litigation")
+    assert not [p for p in applier.config_dir.iterdir() if p.name.startswith(".litigation.stage-")]
+    assert applier.tick()["litigation"] is Outcome.APPLIED
+    assert os.readlink(applier.config_dir / "litigation") == "litigation.v33333333"
 
 
 def test_prune_keeps_three_versions_and_always_the_live_one(world) -> None:
     """FALSIFIER: prune by name, or past three, and the counts fail."""
     applier, vault, _, _ = world
     for i, etag in enumerate(("aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee")):
-        publish_records(vault, etag + "00", budget=str(i))
-        assert applier.tick()["records"] is Outcome.APPLIED
+        publish_litigation(vault, etag + "00", budget=str(i))
+        assert applier.tick()["litigation"] is Outcome.APPLIED
         stamp = 1_700_000_000 + i
-        os.utime(applier.config_dir / f"records.v{etag}", (stamp, stamp))
-    applier.prune(LANES_BY_NAME["records"])
+        os.utime(applier.config_dir / f"litigation.v{etag}", (stamp, stamp))
+    applier.prune(LANES_BY_NAME["litigation"])
     versions = sorted(
-        p.name for p in applier.config_dir.iterdir() if p.name.startswith("records.v")
+        p.name for p in applier.config_dir.iterdir() if p.name.startswith("litigation.v")
     )
     assert len(versions) == KEEP_VERSIONS
-    assert versions == ["records.vcccccccc", "records.vdddddddd", "records.veeeeeeee"]
-    assert os.readlink(applier.config_dir / "records") == "records.veeeeeeee"
+    assert versions == ["litigation.vcccccccc", "litigation.vdddddddd", "litigation.veeeeeeee"]
+    assert os.readlink(applier.config_dir / "litigation") == "litigation.veeeeeeee"
 
 
 def test_a_pre_versioning_directory_is_converted_not_lost(world) -> None:
     """FALSIFIER: os.replace onto a real directory fails; the legacy move makes room."""
     applier, vault, _, _ = world
-    legacy = applier.config_dir / "records"
+    legacy = applier.config_dir / "litigation"
     legacy.mkdir()
-    (legacy / "records-firm.yaml").write_text("budget: 1\n")
-    publish_records(vault, "1a2b3c4d0000")
-    assert applier.tick()["records"] is Outcome.APPLIED
-    assert os.readlink(legacy) == "records.v1a2b3c4d"
-    assert (applier.config_dir / "records.v00000000/records-firm.yaml").read_text() == "budget: 1\n"
+    (legacy / "litigation-firm.yaml").write_text("budget: 1\n")
+    publish_litigation(vault, "1a2b3c4d0000")
+    assert applier.tick()["litigation"] is Outcome.APPLIED
+    assert os.readlink(legacy) == "litigation.v1a2b3c4d"
+    assert (
+        applier.config_dir / "litigation.v00000000/litigation-firm.yaml"
+    ).read_text() == "budget: 1\n"
 
 
 def test_the_chronology_file_is_versioned_and_validated_by_its_loader(world) -> None:
@@ -308,33 +312,33 @@ def test_an_unauthored_or_absent_lane_is_never_touched(world) -> None:
     outcomes = applier.tick()
     assert "demand" not in outcomes
     assert not os.path.lexists(applier.config_dir / "demand")
-    assert outcomes["records"] is Outcome.ABSENT
+    assert outcomes["litigation"] is Outcome.ABSENT
 
 
 def test_a_boot_adopted_version_is_recorded_without_refetching(world) -> None:
     """The entrypoint fragments adopt at boot; the first tick only records it."""
     applier, vault, validator, _ = world
-    version = applier.config_dir / "records.v1a2b3c4d"
+    version = applier.config_dir / "litigation.v1a2b3c4d"
     version.mkdir()
-    (version / "records-firm.yaml").write_text("budget: 100\n")
-    os.symlink("records.v1a2b3c4d", applier.config_dir / "records")
-    publish_records(vault, "1a2b3c4d0000")
-    assert applier.tick()["records"] is Outcome.UNCHANGED
+    (version / "litigation-firm.yaml").write_text("budget: 100\n")
+    os.symlink("litigation.v1a2b3c4d", applier.config_dir / "litigation")
+    publish_litigation(vault, "1a2b3c4d0000")
+    assert applier.tick()["litigation"] is Outcome.UNCHANGED
     assert validator.calls == []
-    assert state(applier)["records"]["etag8"] == "1a2b3c4d"
-    assert current_label(LANES_BY_NAME["records"], applier.config_dir) == "1a2b3c4d"
+    assert state(applier)["litigation"]["etag8"] == "1a2b3c4d"
+    assert current_label(LANES_BY_NAME["litigation"], applier.config_dir) == "1a2b3c4d"
 
 
 def test_the_heartbeat_carries_the_state_without_the_detail(world) -> None:
     """FALSIFIER: forward the state file whole and the validator's detail leaves the seat."""
     applier, vault, _, _ = world
-    publish_records(vault, "1a2b3c4d0000")
+    publish_litigation(vault, "1a2b3c4d0000")
     applier.tick()
-    publish_records(vault, "badbadba0000", budget="bad")
+    publish_litigation(vault, "badbadba0000", budget="bad")
     applier.tick()
     facts = fleet_facts.read_firm_inputs(applier.state_dir / "state.json")
     assert facts == {
-        "records": {
+        "litigation": {
             "etag8": "1a2b3c4d",
             "verdict": "rejected",
             "applied_at": "2026-11-04T12:00:00Z",
@@ -349,10 +353,10 @@ def test_the_heartbeat_carries_the_state_without_the_detail(world) -> None:
 
 def test_main_once_ticks_and_always_exits_zero(world) -> None:
     applier, vault, _, _ = world
-    publish_records(vault, "1a2b3c4d0000")
+    publish_litigation(vault, "1a2b3c4d0000")
     loop = main_mod.FirmInputsPollLoop(applier=applier)
     assert main_mod.main(["--once"], loop_factory=lambda with_audit: loop) == 0
-    assert os.readlink(applier.config_dir / "records") == "records.v1a2b3c4d"
+    assert os.readlink(applier.config_dir / "litigation") == "litigation.v1a2b3c4d"
 
     def refused(with_audit):
         raise SystemExit("required env var unset")
@@ -363,16 +367,16 @@ def test_main_once_ticks_and_always_exits_zero(world) -> None:
 def test_a_missing_validator_is_noticed_before_any_download(world) -> None:
     """FALSIFIER: stage first and a seat without its bundle re-downloads the lane every tick."""
     applier, vault, validator, _ = world
-    publish_records(vault, "1a2b3c4d0000")
+    publish_litigation(vault, "1a2b3c4d0000")
     applier.tick()
     applier.validator_ready = lambda path: False
     gets = []
     vault.on_get = lambda: gets.append(1)
-    publish_records(vault, "22222222aaaa")
-    assert applier.tick()["records"] is Outcome.RETRY
+    publish_litigation(vault, "22222222aaaa")
+    assert applier.tick()["litigation"] is Outcome.RETRY
     assert gets == [] and len(validator.calls) == 1
     applier.validator_ready = lambda path: True
-    assert applier.tick()["records"] is Outcome.APPLIED
+    assert applier.tick()["litigation"] is Outcome.APPLIED
 
 
 def test_the_state_is_readable_by_the_heartbeat_user_under_the_root_umask(
@@ -385,14 +389,18 @@ def test_the_state_is_readable_by_the_heartbeat_user_under_the_root_umask(
     applier, vault, _, _ = world
     old = os.umask(0o027)
     try:
-        publish_records(vault, "1a2b3c4d0000")
+        publish_litigation(vault, "1a2b3c4d0000")
         applier.tick()
     finally:
         os.umask(old)
     for d in (applier.state_dir, applier.lane_state_dir):
         assert oct(os.stat(d).st_mode & 0o777) == "0o755", d
     assert oct(os.stat(applier.state_dir / "state.json").st_mode & 0o777) == "0o644"
-    assert oct(os.stat(applier.lane_state_dir / "records.inputs").st_mode & 0o777) == "0o644"
+    assert oct(os.stat(applier.lane_state_dir / "litigation.inputs").st_mode & 0o777) == "0o644"
     assert fleet_facts.read_firm_inputs(applier.state_dir / "state.json") == {
-        "records": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "2026-11-04T12:00:00Z"}
+        "litigation": {
+            "etag8": "1a2b3c4d",
+            "verdict": "fetched",
+            "applied_at": "2026-11-04T12:00:00Z",
+        }
     }

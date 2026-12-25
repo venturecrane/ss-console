@@ -1,7 +1,7 @@
 [project]
 name = "operator-records-contract"
 version = "0.1.0"
-description = "The matter-records contract shared by the Operator overlay (hermes venv) and the records lane (jobs-bundle venv): review rows, reply batches, the facts renderer. NOT published; installed from this path. Stdlib only, by rule."
+description = "The matter-records contract shared by the Operator overlay (hermes venv) and the job runner (jobs-bundle venv): review rows, reply batches, the facts renderer. NOT published; installed from this path. Stdlib only, by rule."
 requires-python = ">=3.11"
 # ZERO runtime dependencies, by rule: two venvs with different dependency
 # closures install this package, and tests/test_no_dependencies.py proves it

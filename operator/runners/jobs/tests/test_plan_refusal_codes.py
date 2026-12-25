@@ -1,16 +1,15 @@
 """Every refusal a workspace plan read can raise reaches the workspace's ending as its own fixed code.
 
-WHY (the 12-14 replay): a records request replayed at $0 ended ``plan_refused:refused``, and nobody could tell
-a correct refusal from our fault. ``workspace_plan.run`` turned every refusal raised without a code (the
-records read's own: inputs unusable, a listing that did not end, a file in no listed folder, which matter is
-meant) and every OS, value or broker error into the one code ``refused``, and printed the refusal's words.
+WHY (the 12-14 replay): a request replayed at $0 ended ``plan_refused:refused``, and nobody could tell a
+correct refusal from our fault. ``workspace_plan.run`` turned every refusal raised without a code and every
+OS, value or broker error into the one code ``refused``, and printed the refusal's words.
 Now each refusal carries its code from where it is raised (``PlanRefused``), only the code crosses to the
 workspace, an error no read raises on purpose is ``error_broker``/``error_os``/``error_value``, and a bare
 ``Refused`` is ``unlabelled``. Every code is in ONE closed registry (records_contract/plan_refusals.py), checked
 at both ends: ``PlanRefused`` rejects a code it lacks, and the workspace reads a code it lacks as ``unlabelled``.
 
 The guard (``test_no_plan_read_module_raises_a_refusal_without_a_code``) reads the plan reads' own modules:
-a new unlabelled raise there fails it. Made-up matters, files and words only (``records_ws_kit``).
+a new unlabelled raise there fails it. Made-up matters, files and words only (``negotiation_ws_kit``).
 """
 
 from __future__ import annotations
@@ -22,111 +21,61 @@ import sys
 from pathlib import Path
 
 import pytest
-from records_ws_kit import M1, M2, NUMBER, Seat, pdf
+from negotiation_ws_kit import Seat
 
 from records_contract import plan_refusals
 
 from jobs import workspace_plan
 from jobs.broker_client import BrokerError
 from jobs.hand_delivery import Refused
-from jobs.records import firm as firm_mod, matter as matter_mod, plan_by_workspace as pbw, seat_view
+from jobs.negotiation import plan_by_workspace as pbw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from workrunner_adapters import records_sitting, seat_records
+from workrunner_adapters import seat_negotiation, sitting
 
-ASK = f"Matter {NUMBER}: please send the Police Report. Thanks"
 JOBS = Path(workspace_plan.__file__).resolve().parent
 
 
 def _seat(tmp_path, monkeypatch) -> Seat:
     seat = Seat(tmp_path, monkeypatch)
-    seat.sb.file(1, "Police Report.pdf", pdf(2))
+    seat.sb.matter()
     return seat
 
 
-def _ending(tmp_path: Path, job: str, rc: int, line: str) -> tuple[dict, str]:
-    """The seat's line as the workspace reads it (seat_records ``op_records_plan``), and the sitting's ending
-    (records_sitting ``read_plan``)."""
+def _ending(job: str, rc: int, line: str) -> tuple[dict, str]:
+    """The seat's line as the workspace reads it (seat_negotiation ``op_negotiation_plan``), and the sitting's
+    ending."""
 
-    class Ops(seat_records.RecordsOps):
+    class Ops(seat_negotiation.NegotiationOps):
         layout = {"JOBS_PYTHON": "/py"}
 
         def _root(self, argv, stdin=b""):
             return subprocess.CompletedProcess(argv, rc, (line + "\n").encode(), b"")
 
-    got = Ops().op_records_plan(job)
-    home = tmp_path / "home"
-    home.mkdir(exist_ok=True)
-    ending = records_sitting.read_plan(lambda _op, _args: got, home, job)
-    return got, str(ending)
+    got = Ops().op_negotiation_plan(job)
+    return got, sitting.read_ending("plan", got["error"])
 
 
-def _refusal(seat: Seat, job: str, capsys, tmp_path: Path) -> tuple[str, dict, str]:
-    rc = workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
-    line = capsys.readouterr().out.strip().splitlines()[-1]
-    out = json.loads(line)
-    assert rc == workspace_plan.REFUSED, out
-    got, ending = _ending(tmp_path, job, rc, line)
-    assert set(out) == {"ok", "refused", "code"} and out["refused"] == out["code"], out  # the code alone crosses
-    assert got == {"ok": False, "error": f"plan_refused:{out['code']}"}
-    return out["code"], out, ending
-
-
-def _records_inputs_unusable(seat: Seat, monkeypatch) -> None:
-    def broken(_dir):
-        raise firm_mod.RecordsConfigError("made-up: the firm's records settings do not parse")
-
-    monkeypatch.setattr(firm_mod, "load", broken)
-
-
-def _listing_incomplete(seat: Seat, monkeypatch) -> None:
-    from smokeball_connector import matter_files as mf
-
-    real = mf._all_files
-    monkeypatch.setattr(mf, "_all_files", lambda c, m: (real(c, m)[0], False))
-
-
-def _folder_not_listed(seat: Seat, monkeypatch) -> None:
-    from smokeball_connector import matter_files as mf
-
-    seat.sb.rows[-1]["folderId"] = "d-gone"  # a folder the matter's folder list does not hold
-    monkeypatch.setattr(mf, "_folder_id", lambda r: r.get("folderId"))
-    monkeypatch.setattr(seat_view, "marks_of", lambda lane: ((), ("Attorney Work",)))
-
-
-def _number_ambiguous(seat: Seat, monkeypatch) -> None:
-    seat.sb.open.append({"id": "77777777-2222-3333-4444-555555555555", "number": NUMBER})
-
-
-CASES = {
-    seat_view.INPUTS_UNUSABLE: _records_inputs_unusable,
-    seat_view.LISTING_INCOMPLETE: _listing_incomplete,
-    seat_view.FOLDER_NOT_LISTED: _folder_not_listed,
-    matter_mod.NUMBER_AMBIGUOUS: _number_ambiguous,
-}
+#: What each of the negotiation read's own refusals needs in the run's envelope.
+CASES = {"no_firm_domain": {"firm_domains": []}, "seed_unusable": {"seed_saved_before": "the day before"}}
 
 
 @pytest.mark.parametrize("code", list(CASES))
-def test_each_records_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypatch, capsys, code):
-    """FALSIFIER: raise any of these as a bare ``Refused`` (as before): the code is ``unlabelled``, not its own."""
+def test_each_lane_refusal_reaches_the_ending_as_its_own_code(tmp_path, monkeypatch, capsys, code):
+    """FALSIFIER: raise either of these as a bare ``Refused``: the code is ``unlabelled``, not its own."""
     seat = _seat(tmp_path, monkeypatch)
-    job = seat.submit(ASK, subject="Records please")
-    CASES[code](seat, monkeypatch)
-    got, _out, ending = _refusal(seat, job, capsys, tmp_path)
-    assert got == code
-    assert ending == f"plan_refused:{code}"
+    job = seat.submit()
+    path = seat.queue / f"{job}.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), **CASES[code]}))
+    rc = workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
+    line = capsys.readouterr().out.strip().splitlines()[-1]
+    assert rc == workspace_plan.REFUSED
+    assert json.loads(line) == {"ok": False, "refused": code, "code": code}  # the code alone crosses
+    assert _ending(job, rc, line) == ({"ok": False, "error": f"refused:{code}"}, f"plan_refused:{code}")
 
 
-def test_a_thread_bound_to_two_matters_is_its_own_code_unseen(tmp_path, monkeypatch):
-    """The variation the fix was not built from: the THREAD's two matters (``matter.from_thread``), not one
-    number naming two open matters, reach the read as their own code, never the other's and never words."""
-    rows = [{"id": M1, "number": NUMBER}, {"id": M2, "number": "24-0999"}]
-    monkeypatch.setattr(seat_view.thread_mod, "matters", lambda env: [NUMBER, "24-0999"])
-    with pytest.raises(workspace_plan.PlanRefused) as caught:
-        seat_view._from_thread({}, rows)
-    assert caught.value.code == matter_mod.THREAD_MANY_MATTERS
-    line = workspace_plan.refusal_line(caught.value)
-    assert NUMBER not in line and "24-0999" not in line and "thread is bound" not in line
+def test_every_code_of_the_lane_has_a_case():
+    assert set(CASES) == plan_refusals.NEGOTIATION
 
 
 @pytest.mark.parametrize(
@@ -144,7 +93,7 @@ def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path
     """An unexpected error is its kind's fixed code (never one built from its class name), a bare ``Refused`` is ``unlabelled``: never the old ``refused``,
     which could not be told from a lane's correct "no". Its words never cross."""
     seat = _seat(tmp_path, monkeypatch)
-    job = seat.submit(ASK, subject="Records please")
+    job = seat.submit()
 
     def boom(lane, job_id, env):
         raise exc
@@ -154,8 +103,8 @@ def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path
     )
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert rc == workspace_plan.REFUSED and json.loads(line)["code"] == code and str(exc) not in line
-    got, ending = _ending(tmp_path, job, rc, line)
-    assert got["error"] == f"plan_refused:{code}" and ending == f"plan_refused:{code}"
+    got, ending = _ending(job, rc, line)
+    assert got["error"] == f"refused:{code}" and ending == f"plan_refused:{code}"
 
 
 def test_an_unregistered_code_at_the_raise_site_fails():
@@ -169,12 +118,12 @@ def test_an_unregistered_code_at_the_raise_site_fails():
 
 
 @pytest.mark.parametrize("sent", ["matter_24_0417_has_two_files", "refused", "Not A Code", 7, None])
-def test_an_unknown_code_from_a_seat_reads_as_unlabelled(tmp_path, sent):
+def test_an_unknown_code_from_a_seat_reads_as_unlabelled(sent):
     """The workspace's end of the closed set: a code the registry lacks (built from data, an older seat's
     catch-all, not a code at all) is never passed through: it reads as ``unlabelled``."""
     line = json.dumps({"ok": False, "refused": "words of the refusal", "code": sent})
-    got, ending = _ending(tmp_path, "01HZZZZZZZZZZZZZZZZZZZZZZZ", workspace_plan.REFUSED, line)
-    assert got == {"ok": False, "error": "plan_refused:unlabelled"} and ending == "plan_refused:unlabelled"
+    got, ending = _ending("01HZZZZZZZZZZZZZZZZZZZZZZZ", workspace_plan.REFUSED, line)
+    assert got == {"ok": False, "error": "refused:unlabelled"} and ending == "plan_refused:unlabelled"
 
 
 def test_every_registered_code_fits_the_ledgers_could_not_code():
@@ -188,8 +137,6 @@ def test_every_registered_code_fits_the_ledgers_could_not_code():
 #: them must be a ``PlanRefused`` with a code (a literal from the registry, a constant, or ``exc.code``).
 PLAN_READ_MODULES = (
     "workspace_plan.py",
-    "records/plan_by_workspace.py",
-    "records/seat_view.py",
     "negotiation/plan_by_workspace.py",
 )
 
@@ -220,7 +167,7 @@ def _bare_refusals(path: Path) -> list[str]:
 
 
 def test_no_plan_read_module_raises_a_refusal_without_a_code():
-    """FALSIFIER: put back ``raise Refused("the matter's listing did not end")`` in seat_view: this fails."""
+    """FALSIFIER: put back ``raise Refused("...")`` in workspace_plan ``gate``: this fails."""
     bad = [b for rel in PLAN_READ_MODULES for b in _bare_refusals(JOBS / rel)]
     assert bad == []
 

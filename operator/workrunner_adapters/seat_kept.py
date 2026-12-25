@@ -329,7 +329,6 @@ REQUEST_WORD_READS = frozenset(
         "envelope",
         "chron_envelope",
         "demand_envelope",
-        "records_envelope",
         "negotiation_envelope",
         "litigation_envelope",
         "kept_envelope",

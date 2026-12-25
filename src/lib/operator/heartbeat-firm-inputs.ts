@@ -49,7 +49,7 @@ function parseEntry(raw: unknown): Entry | null {
 }
 
 /**
- * `{"records": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "<ISO>"}}`,
+ * `{"litigation": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "<ISO>"}}`,
  * with `rejected_etag8` on a `rejected` lane, as canonical JSON text (keys
  * sorted), or NULL. Validated whole, like `bundles`: one bad entry stores NULL
  * (unknown) rather than a partial map `fleet status` would misreport. etag8

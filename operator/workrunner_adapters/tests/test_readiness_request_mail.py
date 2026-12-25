@@ -1,7 +1,7 @@
-"""A past demand or records request's words, once the seat's request index has let them go, are read from the
+"""A past demand's words, once the seat's request index has let them go, are read from the
 request email itself (readiness_rebuild ``_index``, seat_answers ``op_request_mail``). Invented ids and words.
 
-WHY (2026-12-14): every past demand row and 5 of 6 records rows skipped ``envelope_no_request_words``. The index
+WHY (2026-12-14): every past demand row skipped ``envelope_no_request_words``. The index
 nulls a request's words 7 days after it came, and only the drafting ledger keeps a copy (``request_words``).
 """
 
@@ -21,7 +21,7 @@ class Seat:
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.asked.append(op)
-        if op in ("demand_envelope", "records_envelope", "kept_envelope"):
+        if op in ("demand_envelope", "kept_envelope"):
             return {"ok": False, "error": "not_queued"}
         if op == "ledger_row":
             return {"ok": True, "job_id": JOB, "matter_id": "11111111-2222-3333-4444-555555555555",
@@ -46,12 +46,6 @@ def test_a_demand_whose_index_words_are_gone_is_rebuilt_from_the_request_email()
     got = door(readiness_rebuild.lanes()["demand"].op, {"job": JOB})
     assert door.rebuilt == "from_record" and got["job"]["request_text"] == WORDS
     assert seat.asked.count("request_mail") == 1  # read once, by the request's own reference
-
-
-def test_a_records_request_gets_its_words_and_its_subject_from_the_request_email() -> None:
-    door = _door(Seat(), "records")
-    got = door(readiness_rebuild.lanes()["records"].op, {"job": JOB})
-    assert got["job"]["request_text"] == WORDS and got["job"]["subject"] == "Demand (invented)"
 
 
 def test_the_index_is_read_first_and_the_mailbox_only_when_it_has_no_words() -> None:

@@ -298,7 +298,7 @@ def test_end_to_end_the_real_intake_withdraws_only_the_stated_rule_and_refuses_a
 # -- what the root's store can hold, failed installs, an unread log (rev-4, 2026-12-22) -----------------------
 
 
-@pytest.mark.parametrize("kind", ["medical_chronology", "discovery_responses", "matter_documents"])
+@pytest.mark.parametrize("kind", ["medical_chronology", "discovery_responses"])
 def test_a_kind_the_roots_store_cannot_hold_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
     """FALSIFIER: a slug-shaped kind passed the broker, showed its feed line, and the root then refused the install."""
     from shared import wording_rules_store

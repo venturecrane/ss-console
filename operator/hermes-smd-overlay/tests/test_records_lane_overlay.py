@@ -1,11 +1,9 @@
-"""The overlay's half of the matter-records lane (ADR 0102 amendment 4).
+"""The overlay's half of a request for papers from a matter's file (ADR 0102).
 
-* ``records_job_submit`` (hermes-smd-lanes/records.py) queues a job from the
-  email that opened the turn, and relays the broker's own sentence or nothing.
+* ``records_job_submit`` (hermes-smd-lanes/records.py) hands the request on from
+  the email that opened the turn, and the turn says nothing about it.
 * The in-turn stage tool is refused on every seat.
-* A review row the lane writes as root (``session_id`` ``records:<job_id>``,
-  built with the shared contract) is sent by the gateway's review sweeper
-  exactly as a turn's row is, with no hermes session behind it.
+* A held files reply is sent by the gateway's review sweeper once SMD releases it.
 """
 
 from __future__ import annotations
@@ -16,7 +14,7 @@ import pytest
 from records_contract import batches as contract_batches
 from records_contract import review_row
 
-from shared import capabilities, inbound, matter_gate, provenance
+from shared import capabilities, inbound, provenance
 from shared import matter_file_review as rev
 from shared.action_classes import ActionClass, classify_tool
 from tests.email_turn import email_arrived, open_email
@@ -31,7 +29,13 @@ from tests.test_matter_file_reply import (  # noqa: F401 - the fixtures and help
 GRAPH_ID = "AAMkGRAPH-records="
 IMID = "<CArecords@mail.firm.example>"
 SESSION = "mail-turn-records"
-ACK = "Received. We are gathering these records and will reply in this thread."
+#: The broker's answer to a request it passed to the firm's workspace (workspace_broker/job_intake.py).
+HANDED = {
+    "accepted": False,
+    "code": "handed_to_workspace",
+    "handed_to_workspace": True,
+    "smd_told": False,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -67,20 +71,20 @@ def records(monkeypatch):
     from tests.conftest import load_plugin
 
     mod = load_plugin("hermes-smd-lanes").records
-    client = _Client({"accepted": True, "job_id": "01JREC", "ack": ACK})
+    client = _Client(HANDED)
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
 
 
-def _arrive(text: str, subject: str = "records on 900201") -> None:
+def _arrive(text: str, subject: str = "records on 900201", internet_message_id: str = IMID) -> None:
     email_arrived(
         inbound.InboundOrigin(
             sender_address=STAFF,
             message_id=GRAPH_ID,
             inbox_id="op@x",
-            internet_message_id=IMID,
+            internet_message_id=internet_message_id,
             reply_text=text,
             subject=subject,
         ),
@@ -116,11 +120,10 @@ def _submit(mod, args=None) -> dict:
 # ---- the tool -------------------------------------------------------------
 
 
-def test_the_envelope_comes_from_the_email_and_the_ack_is_relayed_verbatim(records) -> None:
+def test_the_envelope_comes_from_the_email(records) -> None:
     mod, client = records
     _ask()
-    out = _submit(mod, {"matter_number": "900201"})
-    assert out == {"accepted": True, "job_id": "01JREC", "say": ACK}
+    _submit(mod, {"matter_number": "900201"})
     (env,) = client.envelopes
     assert env == {
         "trigger": "request",
@@ -129,13 +132,12 @@ def test_the_envelope_comes_from_the_email_and_the_ack_is_relayed_verbatim(recor
         "internet_message_id": IMID,
         "request_text": "Please send me the MRI report on 900201.",
         "subject": "records on 900201",
-        "ack": "turn",
         "matter_id": "900201",
     }
 
 
 def _broker_envelope(env: dict) -> dict:
-    """The envelope as the broker's own records ledger takes it (``validate_envelope``), the
+    """The envelope as the broker's own submit takes it (``validate_envelope``), the
     broker tree on sys.path for this call only."""
     import importlib
     import sys
@@ -145,36 +147,32 @@ def _broker_envelope(env: dict) -> dict:
     saved_path, saved_modules = list(sys.path), dict(sys.modules)
     sys.path.append(operator)
     try:
-        return importlib.import_module("workspace_broker.records_ledger").validate_envelope(env)
+        return importlib.import_module("workspace_broker.records_verbs").validate_envelope(env)
     finally:
         for name in set(sys.modules) - set(saved_modules):
             del sys.modules[name]
         sys.path[:] = saved_path
 
 
-def test_the_subject_reaches_the_seat_so_a_number_written_only_there_names_the_matter(
-    records,
-) -> None:
-    """Review item 1 (2026-12-09): the seat reads the matter number from the email's subject and its
-    own words (``jobs.records.matter.from_email``). A request whose number is only in its subject was
-    told "no matter number" because the submit never carried the subject. Through the real submit and
-    the broker's own envelope rule. FALSIFIER: drop ``subject`` from the envelope."""
-    from records_contract import matters
-
+def test_the_broker_takes_the_envelope_the_submit_writes(records) -> None:
+    """Through the real submit and the broker's own envelope rule. FALSIFIER: a key one side
+    does not know, or the RFC id the hand-over keys on dropped."""
     mod, client = records
     _ask(text="Please send the police report", subject="Records, 24-0417")
-    assert _submit(mod)["accepted"] is True
+    _submit(mod, {"matter_number": "24-0417"})
     (env,) = client.envelopes
     taken = _broker_envelope(env)
-    assert taken["subject"] == "Records, 24-0417"
-    assert matters.named(taken.get("subject") or "", taken["request_text"], ["24-0417"]) == [
-        "24-0417"
-    ]
+    assert env["subject"] == "Records, 24-0417"
+    assert taken == {
+        "requester": STAFF,
+        "message_ref": GRAPH_ID,
+        "rfc": IMID,
+        "matter": "24-0417",
+    }
 
 
 def test_the_matter_goes_as_the_number_the_email_wrote_never_a_smokeball_id(records) -> None:
-    """The acknowledgement names the matter back to the colleague, so it carries
-    the number in their terms; the runner resolves it. FALSIFIER: accept a uuid."""
+    """The tool takes the number the email wrote; the workspace resolves it. FALSIFIER: accept a uuid."""
     mod, client = records
     _ask()
     out = _submit(mod, {"matter_number": MATTER})
@@ -191,35 +189,44 @@ def test_no_matter_number_in_the_email_sends_no_matter(records) -> None:
     assert "matter_id" not in client.envelopes[-1]
 
 
-@pytest.mark.parametrize("duplicate", ["already_queued", "already_done"])
-def test_an_email_that_already_has_a_job_replies_nothing(records, duplicate) -> None:
-    """The broker names a duplicate in ``duplicate``; its ``reason`` is a sentence.
-    FALSIFIER: key on ``reason`` and the turn relays that sentence as a reply."""
+def test_a_request_that_was_not_handed_over_is_smds_and_the_turn_says_nothing(records) -> None:
+    """The broker recorded it for SMD (workspace_broker/records_verbs.py ``with_smd``). FALSIFIER: read
+    it as a refusal and the asker is sent a sentence about it."""
     mod, client = records
-    client.answer = {
-        "accepted": False,
-        "reason": "that email is already queued as records job X; nothing new was queued",
-        "duplicate": duplicate,
-        "job_id": "01JREC",
-    }
+    client.answer = {"accepted": False, "code": "with_smd", "smd_told": True}
     _ask()
-    assert _submit(mod) == {"accepted": False, "reason": duplicate, "say": "none"}
+    out = _submit(mod, {"matter_number": "900201"})
+    assert (out["accepted"], out["reason"], out["say"]) == (False, "with_smd", "none")
+    assert "Say nothing about this request" in out["instruction"]
 
 
-#: The broker's answer to a request it passed to the firm's workspace (workspace_broker/job_intake.py).
-HANDED = {
-    "accepted": False,
-    "code": "handed_to_workspace",
-    "handed_to_workspace": True,
-    "smd_told": False,
-}
+@pytest.mark.parametrize("told", [{"smd_told": False}, {}, {"smd_told": "yes"}])
+def test_a_request_nobody_was_told_of_is_refused_as_a_failed_submit_is(records, told) -> None:
+    """Neither the workspace nor SMD has it. FALSIFIER: go silent on the code alone and it is lost."""
+    mod, client = records
+    client.answer = {"accepted": False, "code": "with_smd", **told}
+    _ask()
+    out = _submit(mod, {"matter_number": "900201"})
+    assert out == {
+        "accepted": False,
+        "reason": "the request was not taken; nothing was started",
+    }
+
+
+def test_an_email_with_no_rfc_id_is_still_submitted(records) -> None:
+    """It cannot be handed over; the broker records it for SMD under the transport's own id."""
+    mod, client = records
+    _ask(internet_message_id="")
+    _submit(mod)
+    (env,) = client.envelopes
+    assert env["internet_message_id"] == "" and env["message_ref"] == GRAPH_ID
 
 
 @pytest.mark.parametrize("whole", [False, True])
 def test_a_request_handed_to_the_workspace_says_nothing_to_the_asker(
     records, monkeypatch, whole
 ) -> None:
-    """FALSIFIER: drop ``handed`` from the submit and the turn relays "the request was not queued"."""
+    """FALSIFIER: drop ``handed`` from the submit and the turn relays "the request was not taken"."""
     from shared import whole_email
 
     mod, client = records
@@ -241,13 +248,6 @@ def test_a_refusal_is_relayed_as_its_reason(records) -> None:
     _ask()
     out = _submit(mod)
     assert out == {"accepted": False, "reason": "the requester is not firm staff"}
-
-
-def test_a_queued_job_with_no_sentence_says_nothing_rather_than_inventing_one(records) -> None:
-    mod, client = records
-    client.answer = {"accepted": True, "job_id": "01JREC"}
-    _ask()
-    assert _submit(mod)["say"] == "none"
 
 
 def test_a_turn_no_email_opened_submits_nothing(records) -> None:
@@ -294,7 +294,7 @@ def test_the_schema_has_no_requester_field_and_only_a_matter(records) -> None:
 EVERY_KIND_ASK = "Please send me every parent statement in the file, attached. Matter 900417."
 
 
-def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s_to_queue(records) -> None:
+def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s(records) -> None:
     """The model reads the tool's own description to decide whether this ask is
     its: it must claim asks for documents BY KIND and forbid searching or
     listing the files in the turn. FALSIFIER: the pre-2026-11-24 description
@@ -304,8 +304,8 @@ def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s_to_queue(reco
     assert "named or by kind (every parent statement" in description
     assert "Never search, list, read or name the matter's files in the turn" in description
     _ask(text=EVERY_KIND_ASK)
-    out = _submit(mod, {"matter_number": "900417"})
-    assert out == {"accepted": True, "job_id": "01JREC", "say": ACK}
+    assert "the request goes to the firm's own workspace" in description
+    assert _submit(mod, {"matter_number": "900417"})["say"] == "none"
     (env,) = client.envelopes
     assert env["request_text"] == EVERY_KIND_ASK and env["matter_id"] == "900417"
 
@@ -333,10 +333,10 @@ def test_the_stage_tool_is_refused_on_a_seat_and_stages_nothing(lane, monkeypatc
     assert sent == [] and rev.rows() == []
 
 
-# ---- a lane row through the review sweeper --------------------------------
+# ---- a held files reply through the review sweeper ------------------------
 
 
-def _lane_row(n_files: int, session_id: str = "records:abc") -> dict:
+def _held_reply(n_files: int, job: dict | None = None) -> dict:
     files = [
         {
             "file_id": f"f{i}",
@@ -350,31 +350,28 @@ def _lane_row(n_files: int, session_id: str = "records:abc") -> dict:
         for i in range(n_files)
     ]
     row = review_row.hold_row(
-        message_id="m-lane",
+        message_id="m-held",
         to=STAFF,
         text="Here are the records you asked for.",
         html="",
         batches=contract_batches.batches(files),
         matter_id=MATTER,
-        session_id=session_id,
+        session_id="s-held",
     )
+    if job:
+        row["job"] = job
     review_row.write_row(row)
     return row
 
 
-def test_a_lane_row_is_sent_by_the_sweeper_exactly_as_a_turn_row(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
+def test_a_held_reply_is_sent_by_the_sweeper_in_its_parts_once(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     mod, d1, sent, _spool, _b = lane
-
-    def no_session_lookup(*_a, **_k):
-        raise AssertionError("a lane row has no hermes session to ask")
-
-    monkeypatch.setattr(matter_gate, "matter_ref_for", no_session_lookup)
-    row = _lane_row(4)
+    row = _held_reply(4)
     mod._review_once()
     assert sent == []  # no decision yet
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
-    assert [s["message_id"] for s in sent] == ["m-lane", "m-lane"]
+    assert [s["message_id"] for s in sent] == ["m-held", "m-held"]
     assert [len(s["attachments"]) for s in sent] == [3, 1]
     assert sent[0]["comment"] == row["text"]
     held = [(f["handle"], f["sha256"]) for b in row["batches"] for f in b]
@@ -382,12 +379,10 @@ def test_a_lane_row_is_sent_by_the_sweeper_exactly_as_a_turn_row(lane, monkeypat
     assert went == held
     (done,) = rev.rows()
     assert done["status"] == rev.STATUS_SENT and done["text"] == ""
-    # Both REPLY_SENT rows name the row's own matter (the matter_ref column) and
-    # the lane job (session_id rides in metadata), with no session lookup.
-    sends = [p for _s, p in d1.calls if "REPLY_SENT" in p]
-    assert len(sends) == 2 and all(MATTER in p for p in sends)
-    meta = [m for kind, m in d1.events() if kind == "REPLY_SENT"]
-    assert [m.get("session_id") for m in meta] == ["records:abc", "records:abc"]
+    assert [m.get("session_id") for kind, m in d1.events() if kind == "REPLY_SENT"] == [
+        "s-held",
+        "s-held",
+    ]
     assert review_row.released_count() == 1
     mod._review_once()
     assert len(sent) == 2  # never twice
@@ -396,8 +391,7 @@ def test_a_lane_row_is_sent_by_the_sweeper_exactly_as_a_turn_row(lane, monkeypat
 def test_a_later_file_part_that_fails_leaves_the_row_failed_never_sent(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     """Review item 9 (2026-12-09): part 2 of a files reply failed quietly
     (``_send_file_continuations`` told and paged, then returned) and the row was
-    still marked sent, so the records lane's watch recorded the job delivered
-    with files missing. FALSIFIER: mark the row sent whatever the later parts did."""
+    still marked sent with files missing. FALSIFIER: mark the row sent whatever the later parts did."""
     mod, _d1, sent, _spool, _b = lane
     real = mod.msgraph_broker.send_reply
 
@@ -407,7 +401,7 @@ def test_a_later_file_part_that_fails_leaves_the_row_failed_never_sent(lane, mon
         return real(message_id, comment, **kw)
 
     monkeypatch.setattr(mod.msgraph_broker, "send_reply", second_fails)
-    _lane_row(4)
+    _held_reply(4)
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
     assert len(sent) == 1
@@ -417,29 +411,13 @@ def test_a_later_file_part_that_fails_leaves_the_row_failed_never_sent(lane, mon
     assert len(sent) == 1  # never resent
 
 
-def test_a_rejected_lane_row_sends_nothing(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
+def test_a_rejected_reply_sends_nothing(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     mod, _d1, sent, _spool, _b = lane
-    _lane_row(1)
+    _held_reply(1)
     monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")
     mod._review_once()
     (row,) = rev.rows()
     assert sent == [] and row["status"] == rev.STATUS_REJECTED
-
-
-LANE_JOB = "01KTJ0BX000000000000000042"
-
-
-def test_a_lane_row_release_names_its_records_job_to_the_broker(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
-    """2026-11-13: records and medchron had no reply-once mark; a reply could go
-    out twice. The release of a lane row names the job its ``session_id`` names,
-    so the broker takes that job's reply-once mark at the send. Only the first
-    part carries it: the later parts are plain replies in the same thread.
-    FALSIFIER: on the code before this change no part names a job."""
-    mod, _d1, sent, _spool, _b = lane
-    _lane_row(4, session_id=f"records:{LANE_JOB}")
-    monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
-    mod._review_once()
-    assert [s.get("for_job") for s in sent] == [{"kind": "records_job", "job_id": LANE_JOB}, None]
 
 
 def test_every_part_of_a_released_records_reply_goes_to_the_asker_alone(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
@@ -448,51 +426,7 @@ def test_every_part_of_a_released_records_reply_goes_to_the_asker_alone(lane, mo
     (``asker_only``); the broker also forces it on the part that names the job.
     FALSIFIER: send the parts without it and the request's copied staff are copied."""
     mod, _d1, sent, _spool, _b = lane
-    _lane_row(4, session_id=f"records:{LANE_JOB}")
+    _held_reply(4)
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
     assert len(sent) == 2 and all(s.get("asker_only") is True for s in sent)
-
-
-def test_a_row_whose_session_names_no_job_names_none(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
-    mod, _d1, sent, _spool, _b = lane
-    _lane_row(1, session_id="records:not-a-job-id")
-    monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
-    mod._review_once()
-    assert len(sent) == 1 and "for_job" not in sent[0]
-
-
-@pytest.mark.parametrize(
-    ("block", "reviewed"),
-    [
-        ({"review_first": 0}, False),
-        ({"review_first": 3}, True),  # invented count: any above 0 holds replies for review
-        ({"review": "smd"}, True),
-        ({"review": "smd", "review_first": 0}, True),
-        ({}, False),
-        (None, False),
-    ],
-)
-def test_the_records_submit_says_how_this_seat_sends_records(records, block, reviewed) -> None:
-    """The model is told SMD reviews the records only where the seat's files replies wait for review; elsewhere it
-    is told code checks the reply. Each case reads the seat's own matter_file_delivery, never a seat name."""
-    mod, _client = records
-    from shared import matter_file_reply
-
-    doc = {} if block is None else {matter_file_reply.CONFIG_BLOCK: block}
-    description = mod.for_seat(mod.TOOLS, doc)["records_job_submit"][0]
-    assert (mod.REVIEWED in description) is reviewed
-    assert (mod.CHECKED in description) is not reviewed
-    assert mod.for_seat({}, doc) == {}  # a seat without the records lane gets nothing added
-
-
-def test_a_seat_that_hands_requests_over_says_so_and_still_looks_nothing_up(
-    records, monkeypatch
-) -> None:
-    """FALSIFIER: leave the queued job's words in, or add demand's note, which has the turn resolve the matter."""
-    mod, _client = records
-    monkeypatch.setattr(mod.lane_proofs, "hands_over_requests", lambda: True)
-    description = mod.for_seat(mod.TOOLS, {})["records_job_submit"][0]
-    assert mod.TO_WORKSPACE in description and mod.QUEUED not in description
-    assert mod.REVIEWED not in description and mod.CHECKED not in description
-    assert "look nothing up" in description and "resolve the one matter" not in description

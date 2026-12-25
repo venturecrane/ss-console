@@ -179,7 +179,7 @@ def test_the_doorway_never_passes_a_write(tmp_path: Path) -> None:
         "ok": False,
         "error": "snapshot_write_refused",
     }
-    assert door("records_send", {"job": "j", "record": {}, "confirm": "abc"})["error"] == "snapshot_write_refused"
+    assert door("demand_deliver", {"job": "j", "record": {}, "confirm": "abc"})["error"] == "snapshot_write_refused"
     assert not (tmp_path / "calls.log").exists()
 
 

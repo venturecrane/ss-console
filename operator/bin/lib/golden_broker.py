@@ -26,7 +26,6 @@ SKILLS = (
     "document-drafter",
     "litigation-status",
     "negotiation-watch",
-    "matter-records",
 )
 
 
@@ -58,10 +57,6 @@ GATEWAY_PID = 999_999_999
 
 def queue_env(lane: str) -> str:
     """The variable ``Broker.__init__`` reads a lane's queue dir from."""
-    if lane == "records":
-        from workspace_broker.records_store import QUEUE_DIR_ENV
-
-        return QUEUE_DIR_ENV
     return f"SMD_{lane.upper()}_QUEUE_DIR"
 
 

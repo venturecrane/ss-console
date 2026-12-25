@@ -54,7 +54,7 @@ def test_unauthored_or_invalid_means_the_code_default(doc: dict) -> None:
 
 
 def test_demand_value_reaches_every_lane_that_can_create_the_shared_cgroup() -> None:
-    # Drafting, litigation, negotiation and records each create the demand cgroup at
+    # Drafting, litigation and negotiation each create the demand cgroup at
     # THEIR OWN cap when they run before the demand lane; a demand-only export
     # would let a 1 GiB default land in a cgroup authored at 512 MiB.
     assert set(LANE_ENVS["demand"]) == {
@@ -62,8 +62,6 @@ def test_demand_value_reaches_every_lane_that_can_create_the_shared_cgroup() -> 
         drafting_lane.MEMORY_ENV,
         litigation_lane.MEMORY_ENV,
         negotiation_lane.MEMORY_ENV,
-        # And matter records (records_lane.MEMORY_ENV).
-        "SMD_RECORDS_MEMORY_MAX_BYTES",
     }
     assert LANE_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
     words = env_words(_doc({"demand": 512}))
@@ -78,7 +76,7 @@ def test_cli_prints_the_words_the_entrypoint_passes(tmp_path: Path) -> None:
     ).stdout.split()
     assert f"SMD_MEDCHRON_MEMORY_MAX_BYTES={1024 * MIB}" in out
     assert f"SMD_DEMAND_MEMORY_MAX_BYTES={512 * MIB}" in out
-    assert len(out) == 6
+    assert len(out) == 5
 
 
 def test_cli_prints_nothing_for_a_missing_file(tmp_path: Path) -> None:
@@ -149,15 +147,15 @@ def test_smoke_fails_an_authored_cap_that_does_not_fit(tmp_path: Path) -> None:
     assert done.returncode == 1 and "gateway reserve" in done.stderr
 
 
-def test_smoke_counts_the_shared_cgroup_when_only_records_is_staged(tmp_path: Path) -> None:
-    # FALSIFIER: the records lane writes the demand cgroup (records_lane.MEMORY_ENV
-    # is in LANE_ENVS["demand"]), so a seat staging only records-firm.yaml must
+def test_smoke_counts_the_shared_cgroup_when_only_litigation_is_staged(tmp_path: Path) -> None:
+    # FALSIFIER: the litigation lane writes the demand cgroup (litigation_lane.MEMORY_ENV
+    # is in LANE_ENVS["demand"]), so a seat staging only litigation-firm.yaml must
     # count the 1024 MiB default; 1024 - 512 leaves 512, so this exits non-zero.
     cfg = tmp_path / "var/lib/smd-config"
-    (cfg / "records").mkdir(parents=True)
+    (cfg / "litigation").mkdir(parents=True)
     (tmp_path / "sys/fs/cgroup").mkdir(parents=True)
     (cfg / "customer.yaml").write_text("machine:\n  memory_mb: 1024\n")
-    (cfg / "records" / "records-firm.yaml").write_text("{}\n")
+    (cfg / "litigation" / "litigation-firm.yaml").write_text("{}\n")
     env = {**os.environ, "SMD_SEAT_ROOT": str(tmp_path)}
     done = subprocess.run([sys.executable, str(_PROBE)], capture_output=True, text=True, env=env)  # noqa: S603 - repo-authored program
     assert done.returncode == 1 and "gateway reserve" in done.stderr

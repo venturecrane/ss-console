@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import readiness_entries, readiness_pick, readiness_quick, readiness_rebuild, readiness_replay
+from workrunner_adapters import readiness_entries, readiness_pick, readiness_quick, readiness_replay
 from workrunner_adapters import readiness_sweep, seat_job
 from workrunner_adapters.readiness_disk import DISK_LOW
 from workrunner_adapters.readiness_finder import Saved, rows_of
@@ -75,34 +75,10 @@ def test_a_sitting_replay_copies_no_saved_inputs_only_the_kept_envelope(tmp_path
     (saved / "inputs" / "base").mkdir(parents=True)
     (saved / "inputs" / "base" / "old.docx").write_bytes(SAVED_BASE)
     (saved / "inputs" / ".ready").write_text("ready\n")
-    (saved / "records-envelope.json").write_text("{}")
+    (saved / "demand-envelope.json").write_text("{}")
     readiness_replay.fresh_home(saved, home)
     assert not (home / "inputs").exists()  # the lane lays its inputs out again, the library with them
-    assert (home / "records-envelope.json").is_file()
-
-
-def test_a_rebuilt_records_envelope_reaches_the_seats_plan_read() -> None:
-    planned: list[dict[str, Any]] = []
-
-    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op in ("records_envelope", "kept_envelope"):
-            return {"ok": False, "error": "not_queued"}
-        if op == "ledger_row":
-            return {"ok": True, "job_id": "01JREC", "matter_id": None, "requester": "a@firm.example",
-                    "request_ref": "AAMkAGI2invented", "message_ref": "AAMkAGI2invented", "trigger": "request",
-                    "ack": "turn", "state": "delivered"}  # fmt: skip
-        if op == "request_text":
-            return {"ok": True, "text": "please send the intake form for matter 24-0001", "subject": "Intake form"}
-        if op == "records_plan":
-            planned.append(args)
-            return {"ok": True, "matter": {"id": "m-1", "number": "24-0001", "client": "Pat Example"}}
-        return {"ok": False, "error": "no_such_op"}
-
-    door = readiness_rebuild.RebuiltEnvelope(seat, "01JREC", {"job": "01JREC"}, "", revise=False, lane="records")
-    env = door("records_envelope", {"job": "01JREC"})["job"]
-    assert door.rebuilt == "from_record" and env["subject"] == "Intake form"
-    assert door("records_plan", {"job": "01JREC", "dry": True})["ok"]
-    assert planned == [{"job": "01JREC", "dry": True, "envelope": env}]
+    assert (home / "demand-envelope.json").is_file()
 
 
 def test_seat_ledger_rows_come_first_and_hand_work_never_outranks_one() -> None:

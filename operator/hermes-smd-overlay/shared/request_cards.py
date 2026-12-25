@@ -313,12 +313,8 @@ _JOB_SQL = {
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt, id"
         " FROM litigation_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
-    # A records job (ADR 0102 amendment 4) is one matter's records for one
-    # colleague; the ledger keys its id as job_id and its matter as matter_id.
-    # A job whose reply waits for SMD's review (state ``review``) is carded as
-    # held, with its reason, the moment it gets there: that card is SMD's
-    # prompt to review, and the delivered or failed card that follows closes it
-    # (the console's card kinds and job states, unchanged).
+    # The records jobs a seat ran before the firm's workspace took these requests (2026-12-25): the
+    # ledger is history, read so an email one of them answered is never alarmed as unanswered.
     "records": (
         "SELECT request_ref, CASE state WHEN 'review' THEN 'held' ELSE state END AS state,"
         " reason, matter_id AS matter_number, updated_at, attempt, job_id AS id"
@@ -391,11 +387,6 @@ _HOLD_SQL = {
     ),
     "negotiation": (
         "SELECT id, request_ref, reason, created_at, updated_at, NULL AS matter_number FROM negotiation_jobs"
-        " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
-    ),
-    # workspace_broker/records_store.py HOLD_SQL, the same statement.
-    "records": (
-        "SELECT job_id, request_ref, reason, created_at, updated_at, matter_id FROM records_jobs"
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
     ),
 }
@@ -679,6 +670,7 @@ def decide(
             and vid not in answered
             and job is None
             and handed_cards.holder_of(held_by, req) is None
+            and not handed_cards.with_smd(audit_conn, req)
             and no_reply_handover.due(req, now, replies)
             and card_key(vid, "no_reply") not in done
         ):

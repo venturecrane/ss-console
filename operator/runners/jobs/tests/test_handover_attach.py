@@ -19,7 +19,7 @@ from pypdf.generic import NameObject, StreamObject
 from records_testkit import MATTER, FakeSmokeball, fid, pdf
 
 from jobs import handover_attach, handover_seat
-from jobs.records import emails, rank
+from jobs.records import emails
 
 OWED = "01JHANDOVER000000000000000"
 ROW = {"ok": True, "row": {"id": OWED, "matter_id": MATTER}, "supports": ["message", "attach"]}
@@ -107,10 +107,9 @@ def test_a_large_paper_goes_to_the_spool_in_pieces(tmp_path, monkeypatch) -> Non
 
 
 def test_a_saved_email_goes_as_a_pdf_with_every_attachment_it_holds(tmp_path, monkeypatch) -> None:
-    """Only the ``.msg`` reader is stubbed; the PDF is the real render. FALSIFIER: pass ``rank.internal`` and each of
-    these, which its words name, is left out and the copy says so."""
+    """Only the ``.msg`` reader is stubbed; the PDF is the real render. Names like these were once left out by a
+    list of words. FALSIFIER: leave either out in ``emails`` and the copy has too few pages."""
     held = ["Draft visit summary.pdf", "Notes re intake.pdf"]
-    assert all(rank.internal(name, {}) for name in held)
     mail = {"subject": "Visit", "body": "Please see attached.", "attachments": [(n, pdf(2)) for n in held]}
     monkeypatch.setattr(emails, "read", lambda _raw: mail)
     seat = Seat()
@@ -345,14 +344,17 @@ def test_a_row_already_delivered_only_asks_for_its_reply_again(tmp_path) -> None
     assert seat.run(tmp_path, "attach", asks) == {"ok": False, "error": "already_delivered"}
 
 
-def test_the_new_path_never_loads_the_old_word_lists() -> None:
-    """The roles judge what goes: ``records.rank`` holds lists of words. FALSIFIER: import it at the top of
-    ``send_files`` again."""
+def test_the_roles_reply_needs_nothing_of_the_old_records_job() -> None:
+    """In a fresh process, from its own import on. FALSIFIER: import any module of the deleted job in one of these."""
     code = (
-        "import sys; from jobs import handover_attach, handover_seat; from jobs.records import send_files, emails;"
-        "print([m for m in sys.modules if m in ('jobs.records.rank', 'jobs.records.named')])"
+        "import pathlib, sys; from jobs import handover_attach, handover_seat, records;"
+        "from jobs.records import send_files, emails;"
+        "print(sorted(p.stem for p in pathlib.Path(records.__file__).parent.glob('*.py')),"
+        "sorted(m for m in sys.modules if m.startswith('jobs.records')))"
     )
     out = subprocess.run(  # noqa: S603 - this interpreter and the fixed words above
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
-    assert out.stdout.strip() == "[]"
+    names, loaded = out.stdout.strip().split("] [")
+    assert names == "['__init__', 'emails', 'send_files'"
+    assert loaded == "'jobs.records', 'jobs.records.emails', 'jobs.records.send_files']"

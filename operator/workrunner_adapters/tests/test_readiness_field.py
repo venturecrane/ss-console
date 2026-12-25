@@ -92,9 +92,9 @@ def test_a_past_requests_lane_reads_are_dry_reads(tmp_path: Path) -> None:
         return {"ok": False, "error": "inputs_refused:not_waiting"}
 
     dry = dry_sitting.DrySeat(seat, tmp_path)
-    for op in ("demand_inputs", "records_plan", "negotiation_plan"):
+    for op in ("demand_inputs", "negotiation_plan"):
         dry(op, {"job": "01JX"})
-    assert [a.get("dry") for _op, a in seen] == [True, True, True]
+    assert [a.get("dry") for _op, a in seen] == [True, True]
     assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
 
 

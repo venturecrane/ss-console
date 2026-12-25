@@ -123,7 +123,7 @@ describe('touch map: single paths', () => {
     ['operator/hermes-smd-overlay/spec_applier/applier.py', 'seat'],
     ['operator/customers/pilot-smokeball/customer.yaml', 'seat'],
     ['operator/bin/provision-customer.sh', 'seat'],
-    ['operator/bin/lib/stage-records-inputs.sh', 'seat'],
+    ['operator/bin/lib/stage-litigation-inputs.sh', 'seat'],
     ['operator/customers/_template/customer.yaml', 'none'],
     ['operator/bin/lib/fleet/build.py', 'none'],
     ['operator/runners/medchron/tests/test_records_run.py', 'none'],

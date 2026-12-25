@@ -97,17 +97,6 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
     # jobs runner's own code (negotiation_sitting.py).
     "negotiation": COMMON,
-    # Documents from one matter's file: the kind is the records contract's rules and nothing else
-    # (packs/law_ca/matter_documents/job.py); its sitting fetches the files the runs open through the seat's
-    # own pull, the jobs runner's code (records_sitting.py, seat_calls ``pull_files``).
-    "records": (
-        *COMMON,
-        "records_contract",
-        "records_contract.internal",
-        "records_contract.matters",
-        "records_contract.picks",
-        "records_contract.relate",
-    ),
     # The litigation status list and its reports: the jobs runner's own litigation job, run unchanged in a child
     # (litigation_sitting.py): its workbook, its PDF reads and its model doorway.
     "litigation_list": (*COMMON, "openpyxl", "pymupdf", "yaml", "anthropic", "httpx"),
@@ -120,7 +109,6 @@ LANE_OF_KIND = {
     "medical_chronology": "chron",
     "revise_medical_chronology": "chron",
     "negotiation_offers": "negotiation",
-    "matter_documents": "records",
     "litigation_status": "litigation_list",
     "as_asked": "handover",
     "work_order": "drafting",

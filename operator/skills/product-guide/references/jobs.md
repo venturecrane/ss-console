@@ -18,12 +18,11 @@ The runner handles one queue per kind of queued job and runs one job at a time f
 
 ## Kinds of job
 
-There are 6 kinds of queued job.
+There are 5 kinds of queued job.
 
-- One is general in shape: a staff request for documents from a matter's file, named or by kind, answered with files, with an optional SMD review hold.
-- Five serve the law-firm industry pack: a medical chronology, a demand, document drafting, a litigation status report, and watching a negotiation.
+All of them serve the law-firm industry pack: a medical chronology, a demand, document drafting, a litigation status report, and watching a negotiation.
 
-A further kind of work runs through the same broker without a queue: a note that SMD approves and that is sent as part of a digest.
+Two further kinds of work run without a queue. A note that SMD approves is sent as part of a digest. A staff request for documents from a matter's file, named or by kind, goes to the client's own workspace, which sends one reply with the documents attached.
 
 Any other kind of long or costly work a client needs becomes a new kind of queued job, configured per engagement on the same stages. A separate, more general engine for long-running agent work is also built, set up per client.
 
@@ -69,7 +68,7 @@ The one exception is a held demand: the requester is told it has not been drafte
 
 If a person writes again in the thread of a held job, SMD receives a request notice with their words, because the Operator cannot record a decision on a held job itself.
 
-An hourly health check watches job outcomes and flags runs that failed, were held or stalled. It covers all seven kinds of queued job. A job waiting in its queue behind another kind of job that must finish first is waiting, not stalled.
+An hourly health check watches job outcomes and flags runs that failed, were held or stalled. It covers all five kinds of queued job. A job waiting in its queue behind another kind of job that must finish first is waiting, not stalled.
 
 ## Rehearsals and proof runs
 

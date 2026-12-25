@@ -14,6 +14,12 @@ enforced_by:
   - operator/hermes-smd-overlay/tests/test_review_job.py
   - operator/workspace_broker/tests/test_hand_reply_is_the_jobs_reply.py
   - tests/matter-records-procedure.test.ts
+  - operator/workspace_broker/tests/test_records_verbs.py
+  - operator/workspace_broker/tests/test_handover_stage.py
+  - operator/workspace_broker/tests/test_handover_attach_reply.py
+  - operator/runners/jobs/tests/test_handover_attach.py
+  - operator/eight/tests/test_attach.py
+  - operator/hermes-smd-overlay/tests/test_handed_cards.py
 ---
 
 # ADR 0102: Matter files on a staff reply
@@ -64,6 +70,21 @@ Of the five records most were scans (image-only, or a garbled text layer), one w
 ## Amendment 5 (2026-11-06): the page index lives under the jobs tree
 
 [ADR 0103](./0103-the-jobs-runner.md) renamed the runner and moved the seat volume's job tree. The page index of amendment 4 is now `/opt/data/jobs/page-index/` (`SMOKEBALL_PAGE_INDEX_DIR`, set by `entrypoint-records.sh` from the jobs data dir); its contents and the purge command are unchanged.
+
+## Amendment 6 (2026-12-25): the workspace's one reply carries the files
+
+A colleague's request for papers from a matter's file is handed at intake to the firm's workspace, like a request for a document ([ADR 0108](./0108-the-work-runner.md)). No records job is queued and no acknowledgement is sent. The workspace's roles find the papers, and their one reply carries them. The queued `records` job of amendment 4 is deleted, with its queue, its runs on the seat and on the workspace, its per-job cap and its monthly budget. The roles' own limit of $200 a request holds (Captain, 2026-12-25: "Yes, the old records caps go, the roles' $200 limit holds").
+
+- **Who chooses.** The Worker names each paper by its file id, with the pages if only some were asked for (`operator/eight/pages/worker.md`, `operator/eight/attach.py`). No code list decides which papers go.
+- **What the seat checks, twice.** Once before the reply is kept and again at the send, `operator/runners/jobs/jobs/handover_attach.py` fetches each paper by its id and refuses one that is not on the request's matter, is not the bytes the Worker read, is not a PDF or a saved email, or is locked or carries active content. It cuts the pages itself. A refusal before the reply is kept goes back to the Worker once, as one plain sentence.
+- **One message.** At most three papers (a page range counts as one) and 25 MB in all. A set that needs a second message is refused, so decision 6's further replies do not apply on this path.
+- **To the asker alone.** The people decision 4 allows are unchanged, and nobody copied on the email receives the papers. When a later email was added to the same request, the reply cannot carry papers.
+- **The words and the papers go together.** The broker sends both from one record, with a closing line written by code, "Attached: " and the names (`operator/workspace_broker/handover_settle.py`). The audit row keeps each file's sha256.
+- **No SMD read first.** This path does not use the review of decision 8.
+
+The facts block of decision 11 and amendment 4 is not written on this path: when more papers match than one reply can carry, or one is too large or of a kind that cannot go, the Worker's own words say how many matched, how many one reply can carry, and the name and folder of each one left out, and the Checker reads them against the file.
+
+A request the workspace does not take (the switch is off, or its row could not be written) is one item for SMD (`operator/workspace_broker/records_owed.py`), and the asker is told nothing.
 
 ## Rejected
 

@@ -105,9 +105,11 @@ def test_a_lane_table_entry_moves_only_its_lane(base, tmp_path: Path) -> None:
     shutil.copytree(tree, copy)
     table = copy / lf.LANE_TABLE
     text = table.read_text(encoding="utf-8")
-    table.write_text(text.replace("    child_pid: records-child.pid\n", "    child_pid: records-child.pid\n    # x\n"))
+    table.write_text(
+        text.replace("    child_pid: litigation-child.pid\n", "    child_pid: litigation-child.pid\n    # x\n")
+    )
     after = lf.compute(copy)[0]
-    assert {lane for lane in before if before[lane] != after[lane]} == {"records"}
+    assert {lane for lane in before if before[lane] != after[lane]} == {"litigation"}
 
 
 def test_the_map_is_deterministic_and_independent_of_file_order(base, tmp_path: Path) -> None:
@@ -133,7 +135,7 @@ def test_the_keys_are_the_daemon_lane_names(base) -> None:
     for lane in before:
         source = index[lf.lane_root(lane, index)].read_text(encoding="utf-8")
         assert f'    LANE = "{lane}"' in source, lane
-    assert {"medchron", "drafting", "records"} <= set(before)
+    assert {"medchron", "drafting", "litigation"} <= set(before)
 
 
 def test_every_lane_that_runs_a_child_has_a_fingerprint(base) -> None:

@@ -102,29 +102,6 @@ _LITIGATION = {
     "list_allowance": (SMD_FINISHING, "limit_held"),
 }
 
-#: Matter records (lane ``records``, ADR 0102 amendment 4). Every records reply
-#: waits in an SMD review row, so the firm hears nothing from a hold directly;
-#: each one pages. A delivered reply waiting for SMD's release is
-#: ``matter_files_review`` (``records_contract.review_row.HOLD_REASON``).
-_RECORDS = {
-    "matter_files_review": (SMD_FINISHING, "review_held"),
-    "per_job_cap_usd": (SMD_FINISHING, "limit_held"),
-    "monthly_budget_usd": (SMD_FINISHING, "limit_held"),
-    "finder_failed": (SMD_FINISHING, "gate_held"),
-    "cut_refused": (SMD_FINISHING, "gate_held"),
-    "scope_unresolved": (SMD_FINISHING, "gate_held"),
-    "match_unsettled": (SMD_FINISHING, "gate_held"),
-    "for_another_person": (ANOTHER_PERSON, "gate_held"),
-    # 2026-12-09, the firm's workspace route (jobs/records/send_plan.py): a whole request that could not be
-    # looked for, whose reply already told the asker why and what to send (records_contract.replies.WHOLE).
-    # The firm was told; nothing of ours is broken, so nothing pages. Such a job never rests held (its reply
-    # goes, and the review watch ends it failed with this code), so its class is never shown to anyone.
-    "no_matter": (NOTHING_IN_SCOPE, None),
-    "not_open": (NOTHING_IN_SCOPE, None),
-    "one_matter": (NOTHING_IN_SCOPE, None),
-    "not_told": (NOTHING_IN_SCOPE, None),
-}
-
 
 def _code(reason: str) -> str:
     return reason.split(":", 1)[0].strip()
@@ -161,7 +138,7 @@ def _medchron(reason: str) -> tuple[str, str | None]:
 def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
     """``(hold class, page code or None)`` for a HELD job's reason.
 
-    On the chronology, litigation and records lanes a reason this module does not know
+    On the chronology and litigation lanes a reason this module does not know
     is ours (``smd_finishing``) and pages: an unrecognised hold must never reach
     the firm as a question, and never go unseen by SMD."""
     text = str(reason or "").strip()
@@ -169,8 +146,6 @@ def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
         return SMD_FINISHING, None  # watch.settle pages these under their own code
     if lane == "litigation":
         return _LITIGATION.get(_code(text), (SMD_FINISHING, "gate_held"))
-    if lane == "records":
-        return _RECORDS.get(_code(text), (SMD_FINISHING, "gate_held"))
     if lane == "medchron":
         return _medchron(text)
     # Demand, drafting, negotiation and note holds are not classified here yet:

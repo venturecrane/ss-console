@@ -1,7 +1,7 @@
 """Every paid step of every kind under operator/packs (both packs, and any kind added later) runs on a named model.
 
 Until 2026-12-13 a paid step that named none ran on the agent program's own default for whatever credential it
-had: as_asked, demand_letter, matter_documents, negotiation_offers, work_order and discovery_set's order step.
+had: as_asked, demand_letter, negotiation_offers, work_order and discovery_set's order step.
 The runner now refuses such a kind when it loads it (declaration.check_paid_steps_name_a_model) and hands a
 step's model to every run that names none (core/work.py). This walks the packs themselves, so a new kind, or
 a new paid step, cannot ship without one. A drafting run's own model (documents/models.toml) is checked too:
@@ -26,7 +26,7 @@ KINDS = sorted(PACKS.glob("*/kinds/*/kind.toml"))
 
 def test_the_walk_finds_both_packs() -> None:
     assert {p.parents[2].name for p in KINDS} >= {"law_ca", "general"}
-    assert len(KINDS) >= 13
+    assert len(KINDS) >= 12
 
 
 @pytest.mark.parametrize("path", KINDS, ids=lambda p: f"{p.parents[2].name}/{p.parent.name}")

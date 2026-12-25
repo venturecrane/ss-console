@@ -157,7 +157,6 @@ def test_no_queue_env_no_lane(monkeypatch, tmp_path):
 
 def test_the_daemon_starts_the_drafting_lane_beside_the_demand_lane_and_survives_its_failure(monkeypatch):
     from jobs import demand_lane, drafting_lane, lanes, litigation_lane, negotiation_lane
-    from jobs import records_lane
     from jobs.medchron import lane as medchron_lane
 
     assert lanes.LANES == (
@@ -165,11 +164,9 @@ def test_the_daemon_starts_the_drafting_lane_beside_the_demand_lane_and_survives
         "drafting_lane",
         "litigation_lane",
         "negotiation_lane",
-        "records_lane",
         "medchron",
     )
     assert lanes._module("demand_lane") is demand_lane and lanes._module("medchron") is medchron_lane
-    assert lanes._module("records_lane") is records_lane
     assert lanes._module("drafting_lane") is drafting_lane and lanes._module("negotiation_lane") is negotiation_lane
     assert lanes._module("litigation_lane") is litigation_lane
     started: list[str] = []
@@ -181,11 +178,10 @@ def test_the_daemon_starts_the_drafting_lane_beside_the_demand_lane_and_survives
     monkeypatch.setattr(drafting_lane, "start_lane", boom)
     monkeypatch.setattr(litigation_lane, "start_lane", lambda *_a, **_k: started.append("litigation"))
     monkeypatch.setattr(negotiation_lane, "start_lane", lambda *_a, **_k: started.append("negotiation"))
-    monkeypatch.setattr(records_lane, "start_lane", lambda *_a, **_k: started.append("records"))
     monkeypatch.setattr(medchron_lane, "start_lane", lambda *_a, **_k: started.append("medchron"))
     lanes.start_lanes(object(), stop=lambda: True, poll_seconds=1.0)
     # one lane failing to start stops none of the others
-    assert started == ["demand", "litigation", "negotiation", "records", "medchron"]
+    assert started == ["demand", "litigation", "negotiation", "medchron"]
 
 
 def test_unusable_inputs_defer_once_then_fail_with_config_missing(tmp_path):

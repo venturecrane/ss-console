@@ -197,6 +197,7 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
+    # History: no records job is written since 2026-12-25; what one sent in a thread stays readable there.
     (
         "records_jobs",
         "documents from the matter's file",

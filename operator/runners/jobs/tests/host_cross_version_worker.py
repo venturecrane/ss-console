@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -54,8 +53,7 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
     launches = Launches()
     mp = pytest.MonkeyPatch()
     install_child(mp, launches, seat)
-    # The records lane draws its review row's id in this process: the same
-    # fixed sequence the matrix uses, restarted with each worker.
+    # The same fixed sequence of ids the matrix uses, restarted with each worker.
     seed_random(mp)
     handler = _Lines()
     logging.getLogger("jobs").addHandler(handler)
@@ -74,9 +72,6 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
     lane.child_uid = None
     lane.drain_seconds = 0.0
     lane.heartbeat_seconds = 3600.0
-    if init["lane"] == "records":
-        lane.chown = lambda *a: None
-        lane.gateway_ids = lambda: (os.getuid(), os.getgid())
     return lane, launches, handler
 
 

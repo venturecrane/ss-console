@@ -12,22 +12,22 @@ SMD_LANE_SKILL_KEYS='medchron demand drafting litigation negotiation note record
 smd_lane_job_kind() { case "$1" in medchron) echo 'medchron_job' ;; demand) echo 'demand_job' ;; drafting) echo 'drafting_job' ;; litigation) echo 'litigation_job' ;; negotiation) echo 'negotiation_job' ;; note) echo 'note_job' ;; records) echo 'records_job' ;; *) return 1 ;; esac; }
 SMD_LANE_JOB_KIND_KEYS='medchron demand drafting litigation negotiation note records'
 # Lanes whose jobs the runner takes from a queue under the run dir.
-SMD_QUEUED_LANES='medchron demand drafting litigation negotiation records'
+SMD_QUEUED_LANES='medchron demand drafting litigation negotiation'
 # Queued lane -> its queue under the run dir.
-smd_lane_queue_dir() { case "$1" in medchron) echo 'queue' ;; demand) echo 'demand-queue' ;; drafting) echo 'drafting-queue' ;; litigation) echo 'litigation-queue' ;; negotiation) echo 'negotiation-queue' ;; records) echo 'records-queue' ;; *) return 1 ;; esac; }
-SMD_LANE_QUEUE_DIR_KEYS='medchron demand drafting litigation negotiation records'
+smd_lane_queue_dir() { case "$1" in medchron) echo 'queue' ;; demand) echo 'demand-queue' ;; drafting) echo 'drafting-queue' ;; litigation) echo 'litigation-queue' ;; negotiation) echo 'negotiation-queue' ;; *) return 1 ;; esac; }
+SMD_LANE_QUEUE_DIR_KEYS='medchron demand drafting litigation negotiation'
 # Queued lane -> its job dirs under the run dir.
-smd_lane_jobs_dir() { case "$1" in medchron) echo 'jobs' ;; demand) echo 'demand-jobs' ;; drafting) echo 'drafting-jobs' ;; litigation) echo 'litigation-jobs' ;; negotiation) echo 'negotiation-jobs' ;; records) echo 'records-jobs' ;; *) return 1 ;; esac; }
-SMD_LANE_JOBS_DIR_KEYS='medchron demand drafting litigation negotiation records'
+smd_lane_jobs_dir() { case "$1" in medchron) echo 'jobs' ;; demand) echo 'demand-jobs' ;; drafting) echo 'drafting-jobs' ;; litigation) echo 'litigation-jobs' ;; negotiation) echo 'negotiation-jobs' ;; *) return 1 ;; esac; }
+SMD_LANE_JOBS_DIR_KEYS='medchron demand drafting litigation negotiation'
 # Queued lane -> its child pid file under the run dir.
-smd_lane_child_pid() { case "$1" in medchron) echo 'child.pid' ;; demand) echo 'demand-child.pid' ;; drafting) echo 'drafting-child.pid' ;; litigation) echo 'litigation-child.pid' ;; negotiation) echo 'negotiation-child.pid' ;; records) echo 'records-child.pid' ;; *) return 1 ;; esac; }
-SMD_LANE_CHILD_PID_KEYS='medchron demand drafting litigation negotiation records'
+smd_lane_child_pid() { case "$1" in medchron) echo 'child.pid' ;; demand) echo 'demand-child.pid' ;; drafting) echo 'drafting-child.pid' ;; litigation) echo 'litigation-child.pid' ;; negotiation) echo 'negotiation-child.pid' ;; *) return 1 ;; esac; }
+SMD_LANE_CHILD_PID_KEYS='medchron demand drafting litigation negotiation'
 # The word a completion wake uses -> the job kind it names.
 smd_wake_word_job_kind() { case "$1" in chronology) echo 'medchron_job' ;; demand) echo 'demand_job' ;; drafting) echo 'drafting_job' ;; litigation) echo 'litigation_job' ;; negotiation) echo 'negotiation_job' ;; note) echo 'note_job' ;; *) return 1 ;; esac; }
 SMD_WAKE_WORD_JOB_KIND_KEYS='chronology demand drafting litigation negotiation note'
 # Queued lane -> the lanes whose running child keeps its next job from starting.
-smd_lane_waits_for() { case "$1" in litigation) echo 'demand drafting records' ;; negotiation) echo 'demand drafting records' ;; records) echo 'demand drafting medchron litigation' ;; *) return 1 ;; esac; }
-SMD_LANE_WAITS_FOR_KEYS='litigation negotiation records'
+smd_lane_waits_for() { case "$1" in litigation) echo 'demand drafting' ;; negotiation) echo 'demand drafting' ;; *) return 1 ;; esac; }
+SMD_LANE_WAITS_FOR_KEYS='litigation negotiation'
 # Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
 smd_lane_revise_max_units() { case "$1" in drafting) echo '30' ;; *) return 1 ;; esac; }
 SMD_LANE_REVISE_MAX_UNITS_KEYS='drafting'
@@ -43,18 +43,18 @@ SMD_REQUEST_CARD_LANES='medchron demand drafting litigation records'
 smd_lane_email_label() { case "$1" in medchron) echo 'chronology' ;; demand) echo 'demand' ;; drafting) echo 'drafting' ;; litigation) echo 'litigation list' ;; negotiation) echo 'negotiation' ;; *) return 1 ;; esac; }
 SMD_LANE_EMAIL_LABEL_KEYS='medchron demand drafting litigation negotiation'
 # Audit action_type prefix the broker writes -> its lane.
-smd_audit_prefix_lane() { case "$1" in MEDCHRON) echo 'medchron' ;; DEMAND) echo 'demand' ;; DRAFTING) echo 'drafting' ;; LITIGATION) echo 'litigation' ;; NEGOTIATION) echo 'negotiation' ;; RECORDS) echo 'records' ;; *) return 1 ;; esac; }
-SMD_AUDIT_PREFIX_LANE_KEYS='MEDCHRON DEMAND DRAFTING LITIGATION NEGOTIATION RECORDS'
+smd_audit_prefix_lane() { case "$1" in MEDCHRON) echo 'medchron' ;; DEMAND) echo 'demand' ;; DRAFTING) echo 'drafting' ;; LITIGATION) echo 'litigation' ;; NEGOTIATION) echo 'negotiation' ;; *) return 1 ;; esac; }
+SMD_AUDIT_PREFIX_LANE_KEYS='MEDCHRON DEMAND DRAFTING LITIGATION NEGOTIATION'
 # Lanes with firm inputs in the vault.
-SMD_FIRM_INPUT_LANES='medchron demand drafting litigation records'
+SMD_FIRM_INPUT_LANES='medchron demand drafting litigation'
 # Firm-input lanes whose inputs are one file, <lane>-firm.yaml.
 SMD_FIRM_INPUT_FILE_LANES='medchron'
 # Firm-input lanes whose inputs are a directory, <lane>/.
-SMD_FIRM_INPUT_DIR_LANES='demand drafting litigation records'
+SMD_FIRM_INPUT_DIR_LANES='demand drafting litigation'
 # Firm-input lane -> the runner module whose validate() judges its inputs.
-smd_lane_firm_module() { case "$1" in medchron) echo 'jobs.medchron.config' ;; demand) echo 'jobs.demand.firm' ;; drafting) echo 'jobs.drafting.firm' ;; litigation) echo 'jobs.litigation.firm' ;; records) echo 'jobs.records.firm' ;; *) return 1 ;; esac; }
-SMD_LANE_FIRM_MODULE_KEYS='medchron demand drafting litigation records'
+smd_lane_firm_module() { case "$1" in medchron) echo 'jobs.medchron.config' ;; demand) echo 'jobs.demand.firm' ;; drafting) echo 'jobs.drafting.firm' ;; litigation) echo 'jobs.litigation.firm' ;; *) return 1 ;; esac; }
+SMD_LANE_FIRM_MODULE_KEYS='medchron demand drafting litigation'
 # Lanes whose firm inputs the applier also copies for the broker.
-SMD_BROKER_FIRM_COPY_LANES='litigation records'
+SMD_BROKER_FIRM_COPY_LANES='litigation'
 # Firm inputs that are not job lanes.
 SMD_FIRM_INPUT_EXTRAS='attorneys'

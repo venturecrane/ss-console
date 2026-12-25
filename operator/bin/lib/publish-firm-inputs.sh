@@ -106,7 +106,6 @@ FILTERS=()
 case "${LANE}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
   litigation) FILTERS=(--exclude "eval/*" --exclude "*.md") ;;
-  records) FILTERS=(--exclude "*" --include "records-firm.yaml") ;;
   attorneys) FILTERS=(--exclude "*" --include "attorneys.json") ;;
 esac
 
@@ -127,7 +126,7 @@ if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
   PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
   # Every other root the seat's jobs venv installs (operator/runners/jobs/import-roots):
   # a lane module that imports one must import here too, or a valid input is refused
-  # as "does not validate" (records, after #4508 imported records_contract).
+  # as "does not validate" (after #4508 imported records_contract).
   if [ -f "${RUNNER}/operator/runners/jobs/import-roots" ]; then
     while IFS= read -r root; do
       case "${root}" in '' | '#'* | operator/runners/jobs) continue ;; esac

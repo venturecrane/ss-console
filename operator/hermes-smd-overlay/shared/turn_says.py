@@ -172,8 +172,8 @@ def from_html(markup: str) -> str:
 #: "this seat" (the escalation digest's own "on this seat"); "drafting job"
 #: (the drafting lane's own status and tool text, which the model reads and may
 #: relay; it stays in the say-turn tier); "this turn" and
-#: "an email turn" (refusal reasons the records lane relays as they come back:
-#: "nothing was queued on this turn", "submitted from an email turn"); and
+#: "an email turn" (refusal reasons a submit tool gives and the turn relays as they come back:
+#: "was not opened by one", "submitted from an email turn"); and
 #: "[rule", which the administrators' request email and its ask-notes still
 #: carry (a rule waiting on an administrator, and an act, keep their tags). A
 #: person's OWN rule is read back with no id since 2026-11-20, so "rule id"

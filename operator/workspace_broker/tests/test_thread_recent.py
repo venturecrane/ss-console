@@ -353,16 +353,18 @@ def test_a_requesters_own_cases_name_the_requester(tmp_path: Path) -> None:
 
 
 def _records_row(db: str, ref: str, matter: str, delivery: dict) -> None:
-    from workspace_broker import records_ledger
-
+    """A row of the records job deleted on 2026-12-25; a seat that ran it keeps the table as history."""
     conn = sqlite3.connect(db)
     try:
-        conn.execute(records_ledger.CREATE_SQL)
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT, message_ref TEXT, "
+            "matter_id TEXT, requester TEXT, state TEXT, created_at TEXT, updated_at TEXT, delivery_json TEXT)"
+        )
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         conn.execute(
             "INSERT INTO records_jobs (job_id, request_ref, message_ref, matter_id, requester, state, created_at, "
-            "updated_at, trigger, ack, envelope_digest, delivery_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            ("R1", ref, "g", matter, rb.ADMIN, "delivered", now, now, "request", "turn", "d", json.dumps(delivery)),
+            "updated_at, delivery_json) VALUES (?,?,?,?,?,?,?,?,?)",
+            ("R1", ref, "g", matter, rb.ADMIN, "delivered", now, now, json.dumps(delivery)),
         )
         conn.commit()
     finally:
