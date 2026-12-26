@@ -25,6 +25,8 @@ import json
 from string import Formatter
 from typing import Any
 
+from . import job_lanes
+
 OUTSIDE = "Nothing has been sent to anyone outside the firm."
 
 #: (count key, the exact label). The deadlines report's labels are the skill's
@@ -199,6 +201,16 @@ def handed_counts(row: dict[str, Any]) -> str:
     """What the seat adds to the workspace's reply for one list: its counts, and the deadlines report's caution."""
     caution = _lit("deadlines_unfiled") if row.get("report") == "deadlines" else None
     return compose(litigation_counts(row), caution or "")
+
+
+#: What the firm calls each report beside the litigation list (``litigation_report.REPORTS``).
+REPORT_CALLED = {"deadlines": "deadlines report", "discovery12": "discovery breakdown"}
+
+
+def not_made(task: dict[str, Any]) -> str:
+    """The reply's line for a task a program makes from its checked envelope, when it was not made."""
+    called = REPORT_CALLED.get(task["envelope"].get("report")) or job_lanes.LANE_EMAIL_LABEL[task["lane"]]
+    return f"Not made: the {called}."
 
 
 def _status_list(row: dict[str, Any], folder: str | None) -> str:

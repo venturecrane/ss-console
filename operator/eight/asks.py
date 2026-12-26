@@ -16,22 +16,24 @@ LEAD: NOTHING ASKED
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>
 LEAD: CANNOT TELL THE MATTER"""
 AGAIN = """
-The work you planned is done, but the client has written again, or a reply has gone out, since: read the thread.
+The work you planned is done, but since then the client wrote again, a task was added or a reply went out: read the thread.
 End with one last line, exactly one of:
-LEAD: NO CHANGE (the new email changes nothing about what was asked: a thanks, or something the plan already covers)
+LEAD: NO CHANGE (nothing new is asked: a thanks, or something the plan already covers)
 LEAD: PLAN (it does: write the whole plan again, with what is new in it)
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>"""
 WORKER = (
     """
 Leave the documents in {work}/, your note of where each fact came from in {work}/sources.md, and the hand-back in
 {work}/result.json:
-  {{"form": "new_document", "files": [{{"path": "<full path>", "name": "<name to save it under>", "folder_name": "<folder>"}}], "message": "<the reply>"}}
+  {{"form": "new_document", "files": [{{"path": "<full path>", "name": "<name to save it under>", "folder_name": "<folder>", "task": "<its id>"}}], "message": "<the reply>"}}
 A new version of a document already on the matter is "form": "revision" and its file {{"path": "<full path>", "file_id":
-"<its id>"}}, made from the copy `fetch` gave you. A reply with no new document is "form": "answer" and no files.
-Work you could not make is new_document with no files, never answer. The reply is plain text with no sign-off and names
+"<its id>", "task": "<its id>"}}, made from the copy `fetch` gave you. A reply with no new document is "form": "answer" and no files.
+`thread` lists the request's tasks: every file and attached paper names the one it is for, where it lists any. What the
+email asks for and you could not make is said in the reply, and named in "left": "<in plain words>". Nothing
+made at all is new_document with no files, never answer. The reply is plain text with no sign-off and names
 every document by the name it is saved under. Code saves and sends it. Papers of the matter's file that the reply is
 to carry go in beside these, "pages" like 3-11,15 or 12-end, or "" for the whole paper:
-  "attach": [{{"file_id": "<its id>", "pages": "<pages>"}}]
+  "attach": [{{"file_id": "<its id>", "pages": "<pages>", "task": "<its id>"}}]
 """
     + _CAN_GO
     + """Lasting preferences go in too, five at most:

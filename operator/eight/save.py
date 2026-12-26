@@ -1,10 +1,10 @@
-"""The finished work saved on the request's matter, each file once: a new file in its folder, or a new version of the
+"""The finished work saved on its matter, each file once: a new file in its folder, or a new version of the
 client's own file.
 
 One rule for each thing that must never happen:
   saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
                   by its bytes, later too, and never sent again.
-  wrong matter    only the plan's matter is written to, and the plan takes it from the row once the row is staged.
+  wrong matter    each file goes to the matter of the task it is for, which the plan takes from the seat's row alone.
   client's edit   a new version goes only over the bytes the work was made from.
 Everything kept is in ``<home>/saves``: the plan, the receipts and the record sent. Once a receipt is there the plan is
 fixed, and nothing reopens the work.
@@ -98,22 +98,23 @@ def _once(at: Path, got: Answer) -> None:
 
 
 def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
-    """Every file of the plan on its matter and read back; what the reply's record says of each. Safe to ask again.
+    """Every file of the plan on its own matter and read back; what the reply's record says of each. Safe to ask again.
     All are looked at before the first is sent, so no set is left half saved for something that could be seen."""
-    matter, files = plan["matter_id"], plan["files"]
-    if files and not began(home):
+    files = [{"matter_id": plan.get("matter_id"), **f} for f in plan["files"]]  # one for all: a plan kept before tasks
+    if not began(home):
         for f in files:
             if f["file_id"]:
-                _unchanged(home, seat, matter, f, files)
-        if new := [f["folder_name"] for f in files if not f["file_id"]]:
+                _unchanged(home, seat, f["matter_id"], f, files)
+        for matter in dict.fromkeys(f["matter_id"] for f in files if not f["file_id"]):
             got = asked(ops.matter_folders(seat, matter_id=matter))
-            for name in new:
-                _find(got, _parts(name))
+            for f in files:
+                if not f["file_id"] and f["matter_id"] == matter:
+                    _find(got, _parts(f["folder_name"]))
     out = []
     for n, f in enumerate(files):
         send = _new_version if f["file_id"] else _new_file
-        fid = send(home, seat, matter, f, receipt(home, f"file-{n}"))
-        said = {"file_id": fid, **{k: f[k] for k in ("name", "bytes", "sha256")}}
+        fid = send(home, seat, f["matter_id"], f, receipt(home, f"file-{n}"))
+        said = {"file_id": fid, **{k: f[k] for k in ("name", "bytes", "sha256", "task") if k in f}}
         out.append(said | ({"revises": fid} if f["file_id"] else {}))
     return out
 

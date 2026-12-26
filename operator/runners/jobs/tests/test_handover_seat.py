@@ -144,7 +144,60 @@ def test_asking_whether_a_reply_went_out_after_the_claim_is_one_verb_and_reclaim
 def test_staging_a_row_is_one_verb(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["stage", OWED], request)
-    assert calls == [{"action": "handover_stage", "owed_id": OWED}]
+    handover_seat.run(["stage", OWED, "T-1", "T-2"], request)
+    assert calls == [{"action": "handover_stage", "owed_id": OWED, "tasks": t} for t in ([], ["T-1", "T-2"])]
+
+
+TASKS = [{"id": "T-1", "lane": "drafting", "matter_id": "m-1"}, {"id": "T-2", "lane": "records", "matter_id": "m-2"}]
+
+
+@pytest.mark.parametrize(
+    ("task", "matters", "read_on"),
+    [
+        ("T-1", ("m-1", "m-2"), "m-1"),
+        ("T-2", ("m-1", "m-2"), "m-2"),
+        ("T-9", ("m-1", "m-2"), None),  # not on the row
+        (None, ("m-1", "m-2"), None),  # which matter was it for?
+        (None, ("m-1", "m-1"), "m-1"),
+        ("T-2", ("m-1", None), None),  # its matter was never set
+    ],
+)
+def test_a_file_is_read_back_on_its_own_tasks_matter(tmp_path, task, matters, read_on) -> None:
+    """The matter is the seat's row's, whatever the delivery says it is."""
+    tasks = [{**t, "matter_id": m} for t, m in zip(TASKS, matters, strict=True)]
+    row = {"ok": True, "row": {"id": OWED, "matter_id": "m-1", "tasks": tasks, "envelope": {"tasks": tasks}}}
+    request, calls = _broker({"handover_row": row, "job_note_send": {"outcome": "sent"}})
+    read: list[str] = []
+    file = {**FILE, "matter_id": "m-9", **({"task": task} if task else {})}
+    out = handover_seat.run(
+        ["deliver", _record(tmp_path, [file])], request, lambda: lambda m, _f: read.append(m) or "b" * 64
+    )
+    acts = [c["action"] for c in calls]
+    if read_on is None:
+        assert out == {"ok": False, "error": "unproven_on_matter"} and read == []
+        assert acts == ["handover_row", "handover_end"] and calls[1]["code"] == "work_not_finished"
+    else:
+        assert out["ok"] is True and read == [read_on] and calls[1]["files"][0].get("task") == task
+
+
+@pytest.mark.parametrize("task", ["T-1", "T-2", None])
+def test_a_file_of_a_row_from_before_tasks_is_read_back_on_the_rows_matter(tmp_path, task) -> None:
+    """Two lists on one old row: the seat reads them as two tasks, and only the first may show the row's matter."""
+    tasks = [{**TASKS[0], "matter_id": "m-1"}, {**TASKS[1], "matter_id": None}]
+    row = {"id": OWED, "matter_id": "m-1", "tasks": tasks, "envelope": {"submitted": []}}
+    request, _calls = _broker({"handover_row": {"ok": True, "row": row}, "job_note_send": {"outcome": "sent"}})
+    path, read = _record(tmp_path, [{**FILE, **({"task": task} if task else {})}]), []
+    out = handover_seat.run(["deliver", path], request, lambda: lambda m, _f: read.append(m) or "b" * 64)
+    assert out["ok"] is True and read == ["m-1"]
+
+
+def test_a_file_on_another_tasks_matter_is_never_delivered(tmp_path) -> None:
+    held = {"m-1": "b" * 64}  # the bytes are on the first task's matter; the file says it is the second's
+    row = {"ok": True, "row": {"id": OWED, "matter_id": "m-1", "tasks": TASKS, "envelope": {"tasks": TASKS}}}
+    request, calls = _broker({"handover_row": row})
+    path = _record(tmp_path, [{**FILE, "task": "T-2"}])
+    out = handover_seat.run(["deliver", path], request, lambda: lambda m, _f: held.get(m))
+    assert out["ok"] is False and [c["action"] for c in calls] == ["handover_row", "handover_end"]
 
 
 def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
@@ -218,14 +271,15 @@ def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> 
 def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_request_is_todays(tmp_path) -> None:
     sent = {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
     path = tmp_path / "d.json"
-    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "message": "It is due March 3."}))
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "message": "It is due March 3.",
+                                "left": "the memo"}))  # fmt: skip
     request, calls = _broker(sent)
     assert handover_seat.run(["deliver", str(path)], request)["reply"] == "sent"
-    assert calls[0]["message"] == "It is due March 3."
+    assert calls[0]["message"] == "It is due March 3." and calls[0]["left"] == "the memo"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
     request, calls = _broker(sent)
     handover_seat.run(["deliver", str(path)], request)
-    assert "message" not in calls[0]
+    assert not {"message", "left"} & set(calls[0])
 
 
 @pytest.mark.parametrize("form", ["already_answered", "nothing_asked"])

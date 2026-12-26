@@ -379,7 +379,7 @@ HANDOVER_REASONS = frozenset(
 )
 #: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
 HANDOVER_OPTIONS_KEY = "handover_options"
-HANDOVER_OPTIONS = frozenset({"whole_email"})
+HANDOVER_OPTIONS = frozenset({"whole_email", "tasks"})
 #: The reasons ``whole_email`` needs beside it (handover.py ``WHOLE_EMAIL_NEEDS``, kept in step the same way):
 #: without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
 #: does the email too; without ``no_reply`` the bound has no row to open.

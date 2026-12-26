@@ -23,7 +23,7 @@ from unittest import mock
 from eight.plumbing import OPS
 from jobs import handover_attach
 from jobs.records import send_files
-from workspace_broker import handover_settle
+from workspace_broker import handover, handover_settle, handover_tasks
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -85,7 +85,7 @@ def no(code: str) -> dict[str, Any]:
 
 
 #: What the seat passes on of a delivery record, with the one lane's block.
-RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach")
+RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach", "left")
 
 
 def _block_name() -> str:
@@ -118,6 +118,7 @@ class FakeSeat:
         self._sent_at_close: dict[str, int] = {}
         self.preferences: list[dict[str, Any]] = []
         self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
+        self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
         self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
         self.late_versions = self.late_files = self.late_folders = 0
         self._unlisted: dict[str, int] = {}  # a new file's or folder's id -> the listings it is still missing from
@@ -269,7 +270,27 @@ class FakeSeat:
             return no(row)
         row["claimed_at"] = row["claimed_at"] or CLAIMED
         shown = {k: v for k, v in row.items() if k not in ("closed", "taker", "staged_at")}
+        shown |= {"tasks": self._tasks(row)} if self.shows_tasks else {}
         return {"ok": True, "row": json.loads(json.dumps(shown)), "supports": [*self.supports]}
+
+    @staticmethod
+    def _tasks(row: dict[str, Any]) -> list[dict[str, Any]]:
+        """The seat's own reader over the row's envelope, its first task on the row's matter where it names none."""
+        first, *rest = handover.tasks_of(row["envelope"])
+        return [{**first, "matter_id": first["matter_id"] or row["matter_id"] or None}, *rest]
+
+    def ask(self, owed_id: str, task: str, matter_id: str = "", lane: str = "", **envelope: Any) -> None:
+        """One more thing asked for on the row, as a task of its own. The task the agents read is the first with no
+        accepted envelope, the kind the agents make; when every task has one, it is the first. It is kept ahead of the
+        rest, and the row is on its matter."""
+        row = self.rows[owed_id]
+        new = {"id": task, "lane": lane, "matter_id": matter_id or None, "envelope": envelope}
+        held = row["envelope"].get("tasks") or []
+        if handover_tasks.read([*held, new]) is new:
+            row["matter_id"], held = matter_id, [new, *held]
+        else:
+            held = [*held, new]
+        row["envelope"]["tasks"] = held
 
     def _op_handover_mail(self, owed_id: str) -> dict[str, Any]:
         row = self._open(owed_id)
@@ -315,14 +336,20 @@ class FakeSeat:
         if row["staged_at"] or found != id:
             return no("staged" if row["staged_at"] else "matter_mismatch" if found else "matter_not_found")
         row["matter_id"], row["matter_number"] = id, number
+        for t in row["envelope"].get("tasks") or []:
+            if t.get("matter_number", number) == number:
+                t["matter_id"] = t["matter_id"] or id
         self._did(matter_id=id)
         return {"ok": True, "set": True, "matter_id": id}
 
-    def _op_handover_stage(self, owed_id: str) -> dict[str, Any]:
+    def _op_handover_stage(self, owed_id: str, tasks: list[str] | None = None) -> dict[str, Any]:
         row = self._open(owed_id)
         if isinstance(row, str):
             return no(row)
+        assert self.shows_tasks or not tasks, "an older seat takes no task ids here"
         first = not row["staged_at"]
+        if first and {t["id"] for t in row["envelope"].get("tasks") or []} - set(tasks or []):
+            return no("new_task")
         if first:
             row["staged_at"], row["deadline_at"] = "2026-01-05T12:00:00.000Z", "2026-01-08T12:00:00.000Z"
             self._did(staged=True)
@@ -480,7 +507,8 @@ class FakeSeat:
         if row["taker"] != "workspace":
             return "row_not_the_workspaces"
         for f in files:
-            data = self._shown(row["matter_id"], str(f.get("file_id"))) if row["matter_id"] else None
+            matter = handover_attach.matter_of({**row, "tasks": self._tasks(row)}, f)
+            data = self._shown(matter, str(f.get("file_id"))) if matter else None
             if data is None or sha(data) != f.get("sha256"):
                 row["taker"] = "smd"
                 self._did(ended="work_not_finished")
@@ -502,15 +530,20 @@ class FakeSeat:
             return self.quiet_refusal or ("not_answered" if unnamed else "")
         if not words and not (form == "answer" and record.get("answer")):
             return "empty_message"
+        if (tasks := row["envelope"].get("tasks")) and any(
+            f.get("task") not in {t["id"] for t in tasks} for f in [*files, *(record.get("attach") or [])]
+        ):
+            return "unknown_task"
         return "seat_turn_open" if row["seat_turn_open"] else self._unfit_block(row, record)
 
-    @staticmethod
-    def _unfit_block(row: dict[str, Any], record: dict[str, Any]) -> str:
+    def _unfit_block(self, row: dict[str, Any], record: dict[str, Any]) -> str:
         """One lane's documents need a block of their own in the record, and the seat says so only here: AFTER the
         files were saved. The seat's own check, lane and name for it, so that none is written twice."""
         from workspace_broker import handover_chron as own
 
-        if record["form"] == "answer" or row["envelope"].get("lane") != own.LANE:
+        tasks = self._tasks(row)
+        made = {f.get("task") or tasks[0]["id"] for f in record.get("files") or []}
+        if record["form"] == "answer" or not any(t["lane"] == own.LANE and t["id"] in made for t in tasks):
             return ""
         try:
             own.pages(record.get(_block_name()))

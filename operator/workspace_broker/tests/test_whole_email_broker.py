@@ -146,7 +146,7 @@ def test_the_validator_takes_the_option_and_refuses_an_unknown_one(tmp_path) -> 
     assert lane_proof.validate(good) == []
     bad = tmp_path / "bad.yaml"
     bad.write_text("schema: 1\nlanes: {}\nrevoked: []\nhandover_options:\n  - every_email\n", encoding="utf-8")
-    assert lane_proof.validate(bad) == ["handover_options must be a list of ['whole_email']"]
+    assert lane_proof.validate(bad) == ["handover_options must be a list of ['tasks', 'whole_email']"]
 
 
 # --- the seat's turn still open --------------------------------------------------------------------------------------

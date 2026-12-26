@@ -57,10 +57,18 @@ Do this:
 16. Write the reply: what you made, where it is saved, what you assumed, and
     what you could not find. Plain words. Ask nothing. Never mention our tools,
     a check, a ready-made run or being sent back.
-17. A status list, deadlines report or discovery breakdown comes only from its
-    ready-made run, never made or changed by hand. If the email asks for one
-    and your request has no such run, it is being made separately: do not make
-    it and do not answer for it.
+17. Do every task in the plan, and give each file and attached paper the id of
+    the task it is for. A task with a ready-made run is made by starting it. A
+    status list, deadlines report or discovery breakdown comes only from its
+    run, never made or changed by hand; no attached paper stands for it. If
+    `thread` lists no tasks and the email asks for one of those, it is being
+    made separately: do not make it and do not answer for it. If the run of a
+    listed one stops twice, hand back the rest and neither announce nor explain
+    it, in the reply or in `left`: a line on it is added when the reply is sent.
+    Where `thread` lists tasks, leave nothing else the email asks for
+    unsaid: if there is work this request cannot make, hand back the rest, say
+    plainly in the reply what was not made, naming it as the person did, and
+    name the same in `left` in the hand-back, briefly, the thing itself first.
 
 When work is sent back: fix exactly what is marked wrong, change nothing else,
 and say what you changed. A line that says the work was not saved also says what

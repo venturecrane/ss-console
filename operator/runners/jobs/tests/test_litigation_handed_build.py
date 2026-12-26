@@ -22,7 +22,7 @@ from test_litigation_workspace import _handed, seat  # noqa: F401 - pytest finds
 import test_litigation_deadlines as deadlines
 import test_litigation_discovery12 as discovery12
 from litigation_testkit import LIBRARY, M1, LitSeat
-from workspace_broker import handover, handover_return
+from workspace_broker import handover, handover_return, job_intake, lane_takers
 from workspace_broker.tests import test_litigation_handed as handed, test_litigation_verbs as lv
 
 from jobs import seat as seat_mod
@@ -223,10 +223,96 @@ def test_two_lists_one_email_asks_for_are_each_built_and_recorded_and_saved_toge
     )
     assert code == 0, line
     built = json.loads((home / ls.BUILT).read_text())
-    files = [{"path": f["path"], "folder_name": f["folder_name"]} for b in blocks for f in built[b["id"]]["files"]]
+    keys = ("path", "folder_name", "task")
+    files = [{k: f[k] for k in keys} for b in blocks for f in built[b["id"]]["files"]]
     asked = handover_return.read_row(db, row["id"])  # as the seat gives it, on the matter it opened it on
     assert litigation_accept.judge(home, asked, {"files": files}) == (0, "{}")
     assert litigation_accept.judge(home, asked, {"files": files[:2]})[0] == 1  # one list of the two
     kept = [broker.litigation._db.read(b["id"]) for b in blocks]
     assert [(k["report"], k["state"], k["stage"]) for k in kept] == [(r, "running", "built") for r in reports]
     assert no_network == []
+
+
+@pytest.mark.parametrize("joins", ["before", "while", "after"])
+def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requests_matter(
+    seat, tmp_path, monkeypatch, pricing_path, no_network, joins
+) -> None:
+    """The seat's own row, the real run and the real judgment: the request opens as the list's, and is the memo's once
+    it joins, before the list is begun, while it is being made, or when it is done."""
+    (tmp_path / "customer.yaml").write_text(handed._yaml())
+    broker, lane, db = seat
+    broker.audit_db_path = db
+    monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    ref, far = "<both@mail.firm.example>", "0a1b2c3d-1111-4222-8333-444455556666"
+    assert lv.submit(broker, message_ref=ref, request_text=handed.ASKS["deadlines"])["handed_to_workspace"] is True
+    (owed,) = [r["id"] for r in handed._rows(db) if r["request_ref"] == ref]
+    listed = handover_return.read_row(db, owed)
+
+    def memo() -> None:
+        sent = {"request_ref": ref, "requested_by": lv.ADMIN, "request_text": "And a memo."}
+        sent["matter"] = {"id": far, "number": "24-0117"}
+        assert job_intake.hand(broker, "drafting_job_submit", {"envelope": sent})["handed_to_workspace"] is True
+
+    if joins == "before":
+        memo()
+    child = _firms_child(_due(), tmp_path, monkeypatch, pricing_path)
+
+    def run(argv: list[str], **kw: Any) -> Any:
+        if joins == "while":
+            memo()
+        return child(argv, **kw)
+
+    home = tmp_path / "out" / "home" / owed
+    blocks = ls.lists_of(handover_return.read_row(db, owed))
+    code, line = ls.build(blocks, home=home, seat=_Seat(lane, tmp_path / "out", None), run=run)
+    assert code == 0, line
+    if joins == "after":
+        memo()
+    row = handover_return.read_row(db, owed)
+    first, second = row["tasks"]
+    assert (row["matter_id"], first["matter_id"], second["id"]) == (far, far, blocks[0]["id"])
+    assert listed["matter_id"] == second["matter_id"] != far
+    draft = tmp_path / "memo.docx"
+    draft.write_bytes(b"a memo")
+    files = [
+        {k: f[k] for k in ("path", "folder_name", "task")}
+        for f in json.loads((home / ls.BUILT).read_text())[second["id"]]["files"]
+    ]
+    result = {"files": [{"path": str(draft), "folder_name": "Memos", "task": first["id"]}, *files]}
+    assert litigation_accept.judge(home, row, result) == (0, json.dumps({"built": [second["id"]]}))
+    assert no_network == []
+
+
+@pytest.mark.parametrize("report", ["deadlines", "discovery12"])
+def test_a_list_whose_run_stopped_beside_a_delivered_memo_is_one_line_of_the_reply(
+    seat, tmp_path, monkeypatch, report
+) -> None:
+    """The real judgment passes the memo alone, and the real seat says the list was not made, once."""
+    (tmp_path / "customer.yaml").write_text(handed._yaml())
+    broker, _lane, db = seat
+    broker.audit_db_path = db
+    monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    ref = "<both@mail.firm.example>"
+    assert lv.submit(broker, message_ref=ref, request_text=handed.ASKS[report])["handed_to_workspace"] is True
+    sent = {"request_ref": ref, "requested_by": lv.ADMIN, "request_text": "And a memo."}
+    sent["matter"] = {"id": "0a1b2c3d-1111-4222-8333-444455556666", "number": "24-0117"}
+    assert job_intake.hand(broker, "drafting_job_submit", {"envelope": sent})["handed_to_workspace"] is True
+    (owed,) = [r["id"] for r in handed._rows(db) if r["request_ref"] == ref]
+    row = handover_return.read_row(db, owed)
+    memo = next(t["id"] for t in row["tasks"] if t["lane"] == "drafting")
+    draft = tmp_path / "memo.docx"
+    draft.write_bytes(b"a memo")
+    result = {"files": [{"path": str(draft), "folder_name": "Memos", "task": memo}]}
+    home, (listed,) = tmp_path / "home", ls.lists_of(row)
+    home.mkdir()
+    assert litigation_accept.judge(home, row, result)[0] == 1  # its run was never started
+    stopped = {"ended": "stopped", "say": "It stopped.", "files": []}
+    (home / ls.BUILT).write_text(json.dumps({listed["id"]: stopped}))
+    assert litigation_accept.judge(home, row, result) == (0, json.dumps({"built": []}))
+    filed = {"file_id": "F-1", "name": "memo.docx", "bytes": 6, "sha256": "e" * 64, "task": memo}
+    out = handover_return.deliver(db, None, owed, "new_document", [filed], [], None, "The memo is saved.")
+    assert out["delivered"] is True
+    said = handed._reply(db, owed)
+    assert said.startswith("The memo is saved.") and said.count("Not made") == 1

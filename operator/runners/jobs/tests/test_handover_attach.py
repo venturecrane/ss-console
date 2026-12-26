@@ -82,7 +82,7 @@ def test_a_check_names_each_paper_and_spools_and_sends_nothing(tmp_path) -> None
         (fid(2), "3-4"),
         (fid(2), "9-9"),
     ]
-    assert set(out["files"][0]) == {"file_id", "name", "pages", "size"}
+    assert set(out["files"][0]) == {"file_id", "name", "pages", "size", "task"}
     assert len({f["name"] for f in out["files"]}) == 3 and all(f["name"].endswith(".pdf") for f in out["files"])
     assert "Clinic visit" in out["files"][0]["name"] and out["files"][0]["size"] == len(pdf(2))
     assert seat.acts() == ["handover_row"]
@@ -269,7 +269,7 @@ def test_a_person_who_may_not_be_sent_papers_or_a_row_with_no_matter_is_said_pla
     no = Seat(handover_row={**ROW, "supports": ["message"]})
     assert _codes(no.run(tmp_path, "attach", ask)) == [("", "asker_may_not_receive")]
     guess = Seat(handover_row={**ROW, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": MATTER}})
-    assert _codes(guess.run(tmp_path, "attach", ask)) == [("", "no_matter")]
+    assert _codes(guess.run(tmp_path, "attach", ask)) == [(fid(1), "no_matter")] and guess.box.downloads == []
 
 
 def test_a_refused_set_never_goes_out_as_words_alone(tmp_path) -> None:
@@ -358,3 +358,23 @@ def test_the_roles_reply_needs_nothing_of_the_old_records_job() -> None:
     names, loaded = out.stdout.strip().split("] [")
     assert names == "['__init__', 'emails', 'send_files'"
     assert loaded == "'jobs.records', 'jobs.records.emails', 'jobs.records.send_files']"
+
+
+def test_a_paper_goes_from_its_own_tasks_matter(tmp_path) -> None:
+    """The email's first ask is on another matter. FALSIFIER: read the row's matter and the paper is not found."""
+    tasks = [
+        {"id": "T-1", "matter_id": "m-library"},
+        {"id": "T-2", "matter_id": MATTER},
+        {"id": "T-3", "matter_id": None},
+    ]
+    seat = Seat(
+        handover_row={
+            **ROW,
+            "row": {"id": OWED, "matter_id": "m-library", "tasks": tasks, "envelope": {"tasks": tasks}},
+        }
+    )
+    ask = seat.paper(1, "A", pdf(1))
+    assert seat.deliver(tmp_path, [{**ask, "task": "T-2"}])["reply"] == "sent"
+    assert next(c for c in seat.calls if c["action"] == "handover_deliver")["attach"][0]["task"] == "T-2"
+    for task in ("T-3", "T-9", ""):
+        assert _codes(seat.run(tmp_path, "attach", [{**ask, "task": task}])) == [(fid(1), "no_matter")]

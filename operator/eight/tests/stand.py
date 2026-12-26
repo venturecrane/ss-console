@@ -71,6 +71,8 @@ class Wire:
             return self.seat.call("handover_attach", **json.loads(self.placed[given[0]]))
         if verb == "deliver":
             return self.seat.call("handover_deliver", record=json.loads(self.placed[given[0]]))
+        if verb == "stage":
+            return self.seat.call("handover_stage", owed_id=given[0], **({"tasks": given[1:]} if given[1:] else {}))
         op, takes = VERBS[verb]
         return self.seat.call(op, **{k: v == "reclaim" or v for k, v in zip(takes.split(), given, strict=False)})
 

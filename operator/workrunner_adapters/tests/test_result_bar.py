@@ -271,8 +271,8 @@ def test_a_chronology_written_into_the_reply_is_refused_and_a_question_back_is_n
 
 def program(home: Path, r: dict[str, Any], result: dict[str, Any], monkeypatch, capsys, base: str = "") -> Any:
     """(its exit, the lines it printed)."""
-    files = [{"path": f["path"], "name": f["name"], "file_id": "f-1" if base else "", "base": base}
-             for f in result["files"]]  # fmt: skip
+    files = [{"path": f["path"], "name": f["name"], "file_id": "f-1" if base else "", "base": base,
+              "task": f.get("task", "")} for f in result["files"]]  # fmt: skip
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"row": r, "result": result, "files": files})))
     capsys.readouterr()
     return result_bar.main([str(home)]), capsys.readouterr().out.splitlines()
@@ -320,3 +320,71 @@ def test_a_program_that_breaks_prints_no_judgment(tmp_path, monkeypatch, capsys)
     with pytest.raises(FileNotFoundError):
         program(home_of(tmp_path), row(), result, monkeypatch, capsys)
     assert capsys.readouterr().out == ""
+
+
+# -- a chronology among several tasks ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("order", [("memo", "chron"), ("chron", "memo")])
+def test_each_file_is_held_to_its_own_task_whatever_opened_the_request(tmp_path, monkeypatch, capsys, order) -> None:
+    """FALSIFIER: go by the row's one kind: a memo handed back alone is refused, or a chronology that joined a memo's
+    request goes out with no debit. Or go by the task it names, and one named for the memo is never measured."""
+    home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    lanes = {"memo": "drafting", "chron": "medchron"}
+    r = row(lanes[order[0]])
+    r["tasks"] = [{"id": t, "lane": lanes[t], "matter_id": MATTER, "envelope": {}} for t in order]
+    measured, letter = chronology(MEASURED), LETTER
+
+    def asked(*files: tuple[str, bytes]) -> tuple[int, str]:
+        result = staged(tmp_path, *(data for _task, data in files))
+        for f, (task, _data) in zip(result["files"], files, strict=True):
+            f["task"] = task
+        code, out = program(home, r, result, monkeypatch, capsys)
+        return code, " ".join(out)
+
+    recipe(home, 1, "failed:deadline")
+    assert asked(("memo", letter)) == (0, "{}")  # the memo alone: the seat tells of the chronology not made
+    assert asked(("memo", letter), ("chron", letter))[0] == 1  # a letter is no chronology
+    assert asked(("chron", chronology(entries(12, first=60))), ("memo", letter))[0] == 1  # nor one made by hand
+    recipe(home, 2, "", measured)
+    assert asked(("memo", letter), ("chron", measured)) == (0, json.dumps({"chronology": debit}))
+    assert asked(("memo", measured)) == (
+        0,
+        json.dumps({"chronology": debit}),
+    )  # its pages count, whoever it is named for
+    assert asked(("memo", chronology(entries(12, first=60))))[0] == 1  # and it is held to the run all the same
+
+
+@pytest.mark.parametrize("beside", [[], ["drafting"]])
+@pytest.mark.parametrize("named", ["", "another"])
+def test_a_file_that_names_no_task_is_held_and_debited_as_the_chronologys(
+    tmp_path, monkeypatch, capsys, beside, named
+) -> None:
+    """The seat gives every row a task with an id, and SMD's own hand finish names none on its file. FALSIFIER: look the
+    file's task up and it breaks; pass over one not found and a letter ends a chronology's request, unmeasured."""
+    home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+
+    def asked(lanes: list[str], data: bytes) -> tuple[int, str]:
+        r = row(lanes[0])
+        r["tasks"] = [{"id": f"t-{n}", "lane": x, "matter_id": MATTER, "envelope": {}} for n, x in enumerate(lanes)]
+        result = staged(tmp_path, data)
+        result["files"][0]["task"] = named
+        code, out = program(home, r, result, monkeypatch, capsys)
+        return code, " ".join(out)
+
+    recipe(home, 1, "failed:deadline")
+    assert asked(["medchron", *beside], LETTER)[0] == 1
+    assert asked(["drafting", *beside], LETTER) == (0, "{}")
+    recipe(home, 2, "", chronology(MEASURED))
+    assert asked(["medchron", *beside], chronology(MEASURED)) == (0, json.dumps({"chronology": debit}))
+
+
+def test_a_small_correction_that_names_no_task_is_debited_too(tmp_path, monkeypatch, capsys) -> None:
+    home, base, debit = home_of(tmp_path), tmp_path / "theirs.docx", {"covered": {}, "read": []}
+    base.write_bytes(chronology(MEASURED))
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
+    r = {**row(), "tasks": [{"id": "t-1", "lane": "medchron", "matter_id": MATTER, "envelope": {}}]}
+    assert program(home, r, result, monkeypatch, capsys, str(base)) == (0, [json.dumps({"chronology": debit})])

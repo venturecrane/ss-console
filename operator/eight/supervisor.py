@@ -59,9 +59,8 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
     message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
-        agents.launch(
-            place, Route.agent_settings(place.repo), message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S
-        )
+        settings = Route.agent_settings(place.repo)
+        agents.launch(place, settings, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
         said = agents.words(agents.answer(out))
     except (agents.Stopped, agents.CostLimit):
         return {}

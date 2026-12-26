@@ -18,13 +18,12 @@ from jobs.attorneys import roster
 from records_contract import first_copy
 
 from eight import attach, drafts, reply, save, strip
-from eight.plumbing import AFTER_CLAIM, CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
+from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
 from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
 
-#: The two the Coordinator sends the Lead back for: nothing is saved yet.
-NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"
+NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"  # back to the Lead: nothing is saved yet
 HELD = "finish_held_by_person"
 SAID, FOR_SMD = "saves/refused.txt", "saves/refused-for-smd.txt"  # why the last try saved nothing: the Worker's, SMD's
 FORMS = ("new_document", "revision", "answer")
@@ -85,14 +84,14 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         return "ok"
 
     def lay(self, step: str) -> str:
-        """Before every Lead's step, and never again for one whose run was started: an email laid out since would pass
-        for one it had read."""
+        """Before every Lead's step, never again for one whose run was started: a later email would pass for one read."""
         if (self.rec.state.get("run") or {}).get("step") == step:
             return "ok"
         try:
             row = self._row()
         except Stop as why:
             return why.code
+        self.rec.save(tasks=[t["id"] for t in row.raw["tasks"]])  # the Lead's: no `thread` of another agent adds to it
         return "ok" if thread.lay(self.seat, self.rec.home, row, lambda _line: None) else "mailbox_unread"
 
     def busy(self) -> bool:
@@ -152,8 +151,11 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         else:
             self._nothing_new(row)
             plan = self._readied(row)
-            asked(ops.handover_stage(self.seat, owed_id=owed))  # from here the seat lets nobody set another matter
-            if self._row().matter_id != plan["matter_id"]:
+            ids = self.rec.state.get("tasks", []) if "tasks" in row.supports else []
+            if (got := ops.handover_stage(self.seat, owed_id=owed, tasks=ids)).get("error") == "new_task":
+                raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
+            asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
+            if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
                 raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
@@ -164,10 +166,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """No email, and no reply of ours, that the Lead has not read. A reply it has read is no bar to this one: the
         seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now. One the
         Lead was never shown, Sent Items unread as its step began, goes back to it."""
-        try:
-            read = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise Stop("mailbox_unread") from None
+        if not (read := thread._after(self.rec.home)):
+            raise Stop("mailbox_unread")
         got = asked(ops.answer_thread(self.seat, request_ref=row.request_ref, since=read["read_to"]))
         if any(m.get("queued") is not True for m in got["messages"]):
             raise Stop(NEW_EMAIL)
@@ -188,19 +188,18 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             form, message, given = result["form"], str(result.get("message") or "").strip(), result.get("files") or []
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise Stop("result_unreadable") from None
-        wrong = [] if message else ["the reply is empty."]
-        wrong += [f"the reply {strip.SAY['ssn']}"] if strip.has_ssn(message) else []
+        wrong, left = [] if message else ["the reply is empty."], str(result.get("left") or "").strip()
+        wrong += [f"the reply {strip.SAY['ssn']}"] if strip.has_ssn(f"{message}\n{left}") else []
         if form not in FORMS or bool(given) == (form == "answer"):
             wrong.append(f"the form is one of {', '.join(FORMS)}: an answer has no files, and the others have some.")
-        if given and not row.matter_id:
-            wrong.append("no matter is set: find it with `cases`, then set it with `matter`.")
         held = self.rec.home / STAGED / "filed"
         shutil.rmtree(held, ignore_errors=True)
-        out = [self._file(n, f, held, wrong) for n, f in enumerate(given)]
+        on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
+        out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
         if wrong:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
-        shown = [{k: f[k] for k in ("path", "name", "file_id", "base")} for f in out]
+        shown = [{k: f[k] for k in ("path", "name", "file_id", "base", "task")} for f in out]
         try:
             accepted = ready_made.accept(self.rec.home, row.raw, result, shown, self.settings)
         except ready_made.Refused as no:
@@ -208,10 +207,14 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 raise Stop(f"seat_error_{no.name}_gave_no_judgment") from None  # a code the Coordinator asks again on
             said = "\n".join(no.lines)
             raise Stop(f"not_accepted_by_{no.name}", said if no.fix else "", smd=said) from None
-        accepted |= {"attach": papers} if papers else {}  # beside it in the reply's record
-        return {"form": form, "message": message, "matter_id": row.matter_id, "files": out, "accepted": accepted}
+        built = accepted.pop("built", [])  # the tasks whose files a ready-made run made, as its ``accept`` found them
+        if far := [f["name"] for f in out if f["matter_id"] != row.matter_id and f["task"] not in built]:
+            raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
+                       "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
+        accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
+        return {"form": form, "message": message, "files": out, "accepted": accepted}
 
-    def _file(self, n: int, f: dict[str, Any], held: Path, wrong: list[str]) -> dict[str, Any]:
+    def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
         own folders: one named from another request's would put that client's words on this matter."""
         path, fid = Path(str(f.get("path") or "")).resolve(), str(f.get("file_id") or "")
@@ -220,9 +223,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             wrong.append(f"there is no document at {f.get('path')}.")
             return {}
         name = thread.fitted(str(f.get("name") or path.name).replace("/", "-"))
-        base, first = files.fetched(self.rec.home, fid), ""
+        base, first = files.fetched(self.rec.home, fid), first_copy.sha(self.rec.home, fid) if fid else ""
         if fid:
-            first = first_copy.sha(self.rec.home, fid)
             if not base or not first:
                 wrong.append(f"{path.name} is a new version of {fid}: `fetch` that file and make your changes in it.")
                 return {}
@@ -240,7 +242,9 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
+        task = attach.task_of(on, f, name, wrong)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
+        at |= {"task": task, "matter_id": on.get(task, "")}
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:
@@ -259,7 +263,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         listed = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8")).get("preferences") or []
         if not listed:
             return
-        asker = json.loads((self.rec.home / AFTER_CLAIM).read_text(encoding="utf-8"))["requester"]
+        asker = thread._after(self.rec.home)["requester"]
         text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
         who = roster.parse(text or "").by_email(parseaddr(asker)[1])
         for p in listed[:5] if who else []:
