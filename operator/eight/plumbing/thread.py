@@ -70,8 +70,7 @@ def again(say: Say, what: str, code: object) -> bool:
 
 
 def held_by_person(home: Path) -> bool:
-    """A person at SMD has taken this row: a hand task names it and has not ended, or its hand folder exists. A task
-    that cannot be read may name it, so it holds."""
+    """A person at SMD has taken this row: an open hand task names it, or cannot be read, or its hand folder exists."""
     ops_home, row = home.parent.parent, home.name
     for task in (ops_home / "inbox").glob("task-*.md"):
         if task.name.startswith("task-monitor-") or (ops_home / "outbox" / task.name).is_file():
@@ -110,8 +109,7 @@ def _after(home: Path) -> dict[str, Any]:
 
 def read_to(home: Path) -> str:
     """Up to when the agents have the conversation, on the seat's own clock: the newest email laid out, or the claim as
-    it was at that reading if later. "" when none was ever laid out whole. Never today's claim: once that is moved, mail
-    and replies from before it are still unread, and going by it would lose them."""
+    it was at that reading if later. "" when none was. Never today's claim: once moved, what came before it would be lost."""
     return str(_after(home).get("read_to") or "")
 
 
@@ -176,8 +174,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
     """What the row itself holds beside its emails."""
     envelope, stop = row.raw.get("envelope") or {}, row.raw.get("refusal_code")
     for t in row.raw["tasks"] if "tasks" in row.supports else []:
-        far = ". Your tools do not read it: " if t["matter_id"] not in (None, row.matter_id or t["matter_id"]) else ""
-        far += far and ("its ready-made run does" if t["envelope"] else "this request cannot make it, so it is `left`")
+        far = "" if t["matter_id"] in (None, row.matter_id) else f". Your tools read that one with `--task {t['id']}`"
         what = t["lane"].replace("_", " ") or "what the email asks"
         say(f"TASK {t['id']}: {what}, on matter {t['matter_id'] or 'not set yet'}{far}")
     if stop:
@@ -210,8 +207,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
 
 def _say_emails(emails: list[dict[str, Any]], say: Say) -> None:
     """One line an email, oldest first, each once: its id is what an "already answered" ending names."""
-    seen: set[str] = set()
-    marks: set[str] = set()
+    seen, marks = set[str](), set[str]()
     for m in sorted(emails, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
         if not mid or mid in seen:
@@ -275,8 +271,8 @@ def related(home: Path, say: Say) -> bool:
     if not who:
         say("Run `thread` first: it finds who is asking.")
         return False
-    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name)]
-    same = [h for h in same if parseaddr(str(_after(h).get("requester") or ""))[1].lower() == who]
+    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name)
+            and parseaddr(str(_after(h).get("requester") or ""))[1].lower() == who]  # fmt: skip
     same.sort(key=lambda h: (h / AFTER_CLAIM).stat().st_mtime, reverse=True)
     for h in same[:20]:
         outs = (home.parent.parent / "outbox").glob(f"task-monitor-*-{h.name}.md")

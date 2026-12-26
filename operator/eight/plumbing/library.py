@@ -16,7 +16,7 @@ from typing import Any
 
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
-from eight.plumbing import CUT_OFF, LATER, LIBRARY, NOTHING_SENT, REQUEST_DIR, RULES, UNREACHABLE, Row, Seat, ops
+from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, files, later, ops
 
 SETTING, SPECS, ROSTER = "firm_standard_attorney", "specs/", f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"
 WORDING, LAYOUT = (f"{SPECS}classes/work_product/{n}.json" for n in ("wording", "layout"))
@@ -38,8 +38,7 @@ class _NotRead(OSError):
 def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]:
     """The answer, or :class:`_NotRead`; with ``always`` off, a plain refusal by the Operator is given back."""
     code = "" if got["ok"] else str(got["error"])
-    again = code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
-    if code and (again or always):
+    if code and ((again := later(code)) or always):
         raise _NotRead(f"{what} COULD NOT BE READ ({code}): {'ask again' if again else 'it is not known to be empty'}")
     return got
 
@@ -255,7 +254,7 @@ def lay(seat: Seat, home: Path, row: Row, kind: str = "", who: str = "", *, sett
     """(whether it was laid, the lines the tool prints). With no ``kind``, the kinds there are. A kind's folder is
     emptied first, so nothing chosen for somebody else is read as this answer's. ``settings``: this firm's own entry."""
     kind = "_".join(re.findall(r"[a-z0-9.]+", kind.casefold())).strip(".")  # so never a path out of the row's folder
-    folder = home / LIBRARY / (kind or "none")
+    folder = files.at(home, row.raw, row.matter_id) / LIBRARY / (kind or "none")  # two matters can have two signers
     shutil.rmtree(folder, ignore_errors=True)
     try:
         with tempfile.TemporaryDirectory(dir=home) as data:

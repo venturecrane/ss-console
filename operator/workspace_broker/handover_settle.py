@@ -340,11 +340,59 @@ def claim(db_path: str, owed_id: str) -> None:
         conn.close()
 
 
-def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[str, Any]:
+def _takers(tasks: list[dict[str, Any]], number: str, task: str) -> tuple[set[str], bool]:
+    """The ids of the tasks beside the first that take the matter ``number``, and whether one waits for that very number
+    (a matter looked up for it corrects no other). A task the workspace set moves again; one the ask named never does.
+    ``task``: that one alone."""
+    from . import smd_owed
+
+    asked = not task and any(not t["matter_id"] and t.get("matter_number") == number for t in tasks[1:])
+    ids = set()
+    for t in tasks[1:]:
+        moves = t.get(smd_owed.SET_BY) == WORKSPACE and not asked
+        if task in ("", t["id"]) and (moves if t["matter_id"] else t.get("matter_number", number) == number):
+            ids.add(t["id"])
+    return ids, asked
+
+
+def _row_settled(
+    row: sqlite3.Row, env: dict[str, Any], current: str, pair: tuple[Any, str], task: str
+) -> tuple[set[str], bool] | None:
+    """``(ids, settled)``: the tasks that take the matter ``pair`` and whether the row's own stays, or None when all it
+    is for is on it already. Raises ``Refused`` ``unknown_task`` and ``operator_matter``."""
+    from . import smd_owed
+    from .handover_return import Refused
+
+    (matter_id, number), tasks = pair, handover.tasks_of(env)
+    held = {t["id"]: t["matter_id"] for t in tasks}
+    if task and task not in held:
+        raise Refused("unknown_task", "the request holds no task with that id")
+    ids, asked = _takers(tasks, number, task)
+    if task not in ("", tasks[0]["id"]):
+        current, settled = held[task] or "", True
+    elif env.get(smd_owed.SET_BY) in (WORKSPACE, smd_owed.INFERRED):
+        return ids, bool(current) and asked
+    else:
+        # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
+        named = " ".join(str(row["matter_number"] or "").split())
+        settled = bool(current) or bool(named and named != number)
+    if settled and not ids:
+        if current == matter_id:
+            return None
+        raise Refused("operator_matter", "another matter was settled here, by the Operator or by the ask itself")
+    return ids, settled
+
+
+def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any, task: str = "") -> dict[str, Any]:
     """The workspace's matter on the open row, by the connector's own id and number. Raises ``Refused``:
     ``bad_matter`` (not an id and a number), ``staged`` (the result is already staged),
     ``operator_matter`` (the row already has a matter the Operator set, and it is another). A task that joined with no
-    matter of its own takes this one, unless it names another number: on a settled row, that alone is set."""
+    matter of its own takes this one, unless it names another number: on a settled row, that alone is set. One that named
+    no number keeps the workspace's stamp, and moves with the workspace's next matter; one the seat's checks named never
+    does. A matter a waiting task asked for by its number is for that task: it corrects no other.
+
+    ``task``: that one alone is set or corrected (``unknown_task`` when the row holds no such), and the row with it only
+    when it is the first, the row's own ask."""
     from . import smd_owed
     from .handover_return import Refused, _envelope, _matter_id, read_open
 
@@ -357,26 +405,13 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
         raise Refused("staged", "the row's result is staged; its matter is settled")
     env = _envelope(row["envelope_json"])
     current = _matter_id(db_path, env)
-    named = " ".join(str(row["matter_number"] or "").split())
-    by = env.get(smd_owed.SET_BY)
-    number = fields["matter_number"]
-
-    def lacks(t: dict[str, Any]) -> bool:
-        return not t["matter_id"] and t.get("matter_number", number) == number
-
-    joined = any(lacks(t) for t in handover.tasks_of(env)[1:])
-    settled = False
-    if by not in (WORKSPACE, smd_owed.INFERRED):
-        # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
-        settled = bool(current and current != matter_id) or bool(not current and named and named != number)
-        if settled and not joined:
-            raise Refused("operator_matter", "the Operator settled another matter for this row")
-        if current and not joined:
-            return {"ok": True, "set": False, "matter_id": current}
-        settled = settled or bool(current)
+    by, number = env.get(smd_owed.SET_BY), fields["matter_number"]
+    if (moves := _row_settled(row, env, current, (matter_id, number), task)) is None:
+        return {"ok": True, "set": False, "matter_id": matter_id}
+    ids, settled = moves
     # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
     # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
-    stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
+    stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or row["matter_number"].strip()) else by
     conn = smd_owed._connect(db_path)
     try:
         # Re-read inside the write: a seat note or an added email landing since the read above stays.
@@ -385,7 +420,9 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
         was, env = env, _envelope(now["envelope_json"]) if now is not None else {}
         same = now is not None and all(env.get(k) == was.get(k) for k in (smd_owed.SET_BY, "matter"))
         for n, t in enumerate(env.get(handover.TASKS) or []):
-            if lacks(t) or (n == 0 and not settled):  # the first is the row's own ask: it is on the row's matter
+            if t["id"] in ids or (n == 0 and not settled):  # the first is the row's own ask: it is on the row's matter
+                if "matter_number" not in t:
+                    t[smd_owed.SET_BY] = WORKSPACE
                 t.update(matter_id=matter_id, matter_number=number)
         if same and not settled:
             env.update(fields["envelope"])
@@ -415,16 +452,15 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """``handover_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``jobs.handover_seat`` read
+    """``handover_matter`` (root only): ``{owed_id, id, number[, task]}``, the pair root's ``jobs.handover_seat`` read
     from the seat's connector."""
     from .handover_return import _answer, _db, _owed_id
 
     if action != "handover_matter":
         raise ValueError(f"unknown hand-over verb {action}")
     db = _db(broker)
-    return _answer(
-        lambda: set_matter(db, _owed_id(request.get("owed_id")), request.get("id"), request.get("number") or "")
-    )
+    pair = request.get("id"), request.get("number") or ""
+    return _answer(lambda: set_matter(db, _owed_id(request.get("owed_id")), *pair, str(request.get("task") or "")))
 
 
 __all__ = [

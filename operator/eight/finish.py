@@ -18,8 +18,7 @@ from jobs.attorneys import roster
 from records_contract import first_copy
 
 from eight import attach, drafts, reply, save, strip
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
+from eight.plumbing import STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
 
@@ -32,11 +31,7 @@ FORMS = ("new_document", "revision", "answer")
 def not_yet(code: str) -> bool:
     """A code the Coordinator asks again on: the seat out of reach, a send not seen yet, the reply not out yet, or a
     person holding the request. Nothing is done twice for it."""
-    return code.startswith(("seat_error_", "reply_")) or code == HELD or _later(code)
-
-
-def _later(code: str) -> bool:
-    return code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+    return code.startswith(("seat_error_", "reply_")) or code == HELD or later(code)
 
 
 class Route:
@@ -72,7 +67,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             return row
         if row == "held_by_person":
             raise Stop(HELD)
-        if _later(row):
+        if later(row):
             raise Stop(f"seat_error_{row}")
         raise Stop(f"handover_row_{'not_the_workspaces' if row == 'not_here' else row}")
 
@@ -194,8 +189,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             wrong.append(f"the form is one of {', '.join(FORMS)}: an answer has no files, and the others have some.")
         held = self.rec.home / STAGED / "filed"
         shutil.rmtree(held, ignore_errors=True)
-        on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
-        out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
+        out = [self._file(n, f, held, row, wrong) for n, f in enumerate(given)]
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
         if wrong:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
@@ -207,14 +201,10 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 raise Stop(f"seat_error_{no.name}_gave_no_judgment") from None  # a code the Coordinator asks again on
             said = "\n".join(no.lines)
             raise Stop(f"not_accepted_by_{no.name}", said if no.fix else "", smd=said) from None
-        built = accepted.pop("built", [])  # the tasks whose files a ready-made run made, as its ``accept`` found them
-        if far := [f["name"] for f in out if f["matter_id"] != row.matter_id and f["task"] not in built]:
-            raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
-                       "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
         accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
         return {"form": form, "message": message, "files": out, "accepted": accepted}
 
-    def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
+    def _file(self, n: int, f: dict[str, Any], held: Path, row: Row, wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
         own folders: one named from another request's would put that client's words on this matter."""
         path, fid = Path(str(f.get("path") or "")).resolve(), str(f.get("file_id") or "")
@@ -223,10 +213,15 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             wrong.append(f"there is no document at {f.get('path')}.")
             return {}
         name = thread.fitted(str(f.get("name") or path.name).replace("/", "-"))
-        base, first = files.fetched(self.rec.home, fid), first_copy.sha(self.rec.home, fid) if fid else ""
+        task = attach.task_of(row, f, name, wrong)
+        if files.of_another(self.rec.home, task["matter_id"], path):
+            wrong.append(f"{name} was read of another matter: nothing of one is saved on another.")
+            return {}
+        here = files.at(self.rec.home, row.raw, task["matter_id"])
+        base, first = files.fetched(here, fid), first_copy.sha(self.rec.home, fid) if fid else ""
         if fid:
             if not base or not first:
-                wrong.append(f"{path.name} is a new version of {fid}: `fetch` that file and make your changes in it.")
+                wrong.append(f"{path.name} is a new version of {fid}: `fetch` that file for its task and change it.")
                 return {}
             name = base.name.partition(" ")[2]
             if Path(name).suffix.lower() not in ("", path.suffix.lower()):
@@ -235,17 +230,16 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
-        if not fid and (of := drafts.revises(self.rec.home, name)):
+        if not fid and (of := drafts.revises(here, name)):
             wrong.append(f"{name} is a later draft of {of[1]}, which is on the matter: `fetch` {of[0]}, put this work in "
                          "that copy, and hand it back with that file_id, as a revision.")  # fmt: skip
         data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
-        task = attach.task_of(on, f, name, wrong)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
-        at |= {"task": task, "matter_id": on.get(task, "")}
-        return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
+        at |= {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
+        return at | task
 
     def _delivered(self) -> None:
         """Marked as delivered, for the daily sweep and the Coordinator; then what the client's emails taught us."""

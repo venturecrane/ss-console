@@ -14,6 +14,7 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
   share_of_limit    the part of what is left of the request's cost limit that one run is given,
                     and never more than cost.py ``beside``
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
+  own_matter        true when it reads the request's own matter alone: a task on another never counts for its limit
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
   routine           the kind of scheduled run it is for: the Coordinator alone starts it, never an agent, and no request
                     pays for it. Its ``status`` prints one word, the seat's: queued, running, delivered or failed
@@ -100,8 +101,7 @@ def awaited(home: Path, settings: dict[str, Any]) -> bool:
 
 
 def _begun(home: Path) -> list[dict[str, Any]]:
-    """Every run started on the request, oldest first, each with its ``run`` and whether it ``worked`` (None: it was
-    cut short, or is still going)."""
+    """Every run started on the request, oldest first, with its ``run`` and whether it ``worked`` (None: cut short, or going)."""
     out = []
     for path in (home / FOLDER).glob("*.run"):
         end = path.with_suffix(".end")
@@ -196,9 +196,7 @@ def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[
            settings: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
     """What every ``accept`` declared adds to the reply's record, once all have passed the work; else :class:`Refused`."""
     out: dict[str, Any] = {}
-    for name, entry in declared(settings).items():
-        if "accept" not in entry:
-            continue
+    for name, entry in ((n, e) for n, e in declared(settings).items() if "accept" in e):
         got = _ask(entry["accept"], home, settings, json.dumps({"row": raw, "result": result, "files": files}))
         lines = [line.strip() for line in got.stdout.splitlines() if line.strip()]
         try:
@@ -206,8 +204,7 @@ def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[
         except ValueError:
             added = None
         if got.returncode != 0 or not isinstance(added, dict):
-            judged = lines if got.returncode in (1, 3) else []
-            raise Refused(name, judged, fix=got.returncode == 1)
+            raise Refused(name, lines if got.returncode in (1, 3) else [], fix=got.returncode == 1)
         out |= added
     return out
 

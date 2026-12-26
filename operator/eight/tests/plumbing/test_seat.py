@@ -113,6 +113,15 @@ def test_the_brokers_calls_are_todays_to_the_letter(op: str, wire: Wire, seat: r
     assert all("smd-workspace-call:workspace:" in argv[-1] for argv, _i, _e in wire.calls)
 
 
+@pytest.mark.parametrize("more", [{}, {"task": "01A"}])
+def test_the_task_a_matter_is_for_is_sent_only_when_one_is_named(
+    more: dict[str, str], wire: Wire, seat: real.RealSeat
+) -> None:
+    assert seat.call("handover_matter", **SET, **more) == {"ok": True}
+    sent = [json.loads(put) for _argv, put, _env in wire.calls if put]
+    assert sent == [SET | more]
+
+
 def test_the_tasks_planned_for_go_to_the_stage_each_as_a_word(wire: Wire, seat: real.RealSeat) -> None:
     assert seat.call("handover_stage", owed_id=ROW, tasks=["01A", "01B"]) == {"ok": True}
     assert f"stage {ROW} 01A 01B" in wire.lines()[-1]

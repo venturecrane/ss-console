@@ -6,9 +6,9 @@ are not judged here, and a list that stopped holds none of them back.
     python -m workrunner_adapters.litigation_accept <the request's folder>
 
 The ``accept`` of the run that builds the list (eight/plumbing/ready_made.py): asked on every save and reply, with
-``{row, result, files}`` on its stdin. Exit 0: passed, with ``built`` naming the tasks whose files are the run's own, which
-alone may go to a matter the agents do not read (eight/finish.py). 1: the Worker puts right what is printed. 3: it is SMD's: the run stopped, on its own checks or on a
-limit, and nothing made without it may go out as the list; among tasks, only when there is no other to answer.
+``{row, result, files}`` on its stdin. Exit 0: passed. 1: the Worker puts right what is printed. 3: it is SMD's:
+the run stopped, on its own checks or on a limit, and nothing made without it may go out as the list; among tasks, only
+when there is no other to answer.
 
 It judges the files the Worker named (``result``), byte for byte as the run left them. ``files`` holds copies made for
 the save, out of which hidden data was already taken, so their bytes may differ.
@@ -72,7 +72,7 @@ def _among_tasks(home: Path, tasks: list[dict[str, Any]], result: dict[str, Any]
         return 1, f"WRONG: not saved: a list is handed back only as its run made it, all of it. {said}"
     if any((a.get("task") or alone) in ended for a in result.get("attach") or []):
         return 1, "WRONG: not saved: a paper is never a litigation list: give it the task that asks for papers."
-    return 0, json.dumps({"built": list(made)})
+    return 0, "{}"
 
 
 def _folder(f: dict[str, Any]) -> tuple[str, ...]:

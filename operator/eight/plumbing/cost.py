@@ -27,26 +27,35 @@ OPERATOR = Path(__file__).resolve().parents[2]
 PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 
-def settings(repo: Path, seat_app: str) -> dict[str, Any]:
-    """This firm's ``eight`` block of workspaces.json, with the checkout and the seat its programs are started with."""
+def workspace(repo: Path, seat_app: str) -> dict[str, Any]:
+    """This firm's own entry of workspaces.json; empty for a seat it does not name."""
     path = repo / "operator" / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-    own = next((w.get("eight") or {} for w in spaces if w.get("seat_app") == seat_app), {})
-    return {**own, "repo": str(repo), "seat_app": seat_app}
+    return next((w for w in spaces if w.get("seat_app") == seat_app), {})
+
+
+def settings(repo: Path, seat_app: str) -> dict[str, Any]:
+    """Its ``eight`` block, with the checkout and the seat its programs are started with."""
+    return {**(workspace(repo, seat_app).get("eight") or {}), "repo": str(repo), "seat_app": seat_app}
 
 
 def limit(settings: dict[str, Any], raw: dict[str, Any]) -> float:
-    """What this request may cost: the firm's one number, or a ready-made run's own where that is higher and, for a task,
-    a field is as its ``limit_for`` says ({field: the values that count}) and none as its ``limit_not_for`` says: the
-    largest, never a sum, and none for an agent's task on a matter its tools do not read. No agent can raise it."""
-    most, on = _usd(settings.get("limit_usd", DEFAULT_LIMIT_USD)), raw.get("matter_id")
-    can = [t for t in raw.get("tasks") or [] if t["envelope"] or not on or t["matter_id"] in (None, on)]
+    """What this request may cost: the firm's one number, or a ready-made run's own where that is higher and a task has a
+    field as its ``limit_for`` says ({field: values}) and none as its ``limit_not_for``: the largest, never a sum."""
+    most, far = _usd(settings.get("limit_usd", DEFAULT_LIMIT_USD)), elsewhere(raw)
     for run in settings.get("ready_made") or []:
         if "limit_usd" in run:
             named, never = run["limit_for"], run.get("limit_not_for") or {}
-            if any(is_named(r, named) and not is_named(r, never) for r in by_task({**raw, "tasks": can}).values()):
+            can = [r for t, r in by_task(raw).items() if t not in far or not run.get("own_matter")]
+            if any(is_named(r, named) and not is_named(r, never) for r in can):
                 most = max(most, _usd(run["limit_usd"]))
     return most
+
+
+def elsewhere(raw: dict[str, Any]) -> set[str]:
+    """The tasks on another matter than the request's own, which no run marked ``own_matter`` can do anything for."""
+    own = raw.get("matter_id")
+    return {t["id"] for t in raw.get("tasks") or [] if own and (t.get("matter_id") or own) != own}
 
 
 def by_task(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:

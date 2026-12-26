@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from eight import save
-from eight.plumbing import ready_made, take
+from eight.plumbing import cost, ready_made, take
 from eight.plumbing.thread import whole
 
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}$")
@@ -44,13 +44,9 @@ class Place:
     home: Path = field(default_factory=Path.home)
 
     def switch(self) -> bool:
-        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``: any other word is off, and
-        then nothing is started: a Coordinator already running goes on, one that stopped is not started again, and the
-        hourly health check says so once its request has not moved for two hours."""
-        path = self.repo / "operator" / "ops-machine" / "workspaces.json"
-        spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-        said = [w.get("monitor", {}).get("eight") for w in spaces if w.get("seat_app") == self.seat_app]
-        return said[:1] == [take.STANDALONE]
+        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``. Any other word starts nothing:
+        a Coordinator already running goes on, and one that stopped is told by the hourly check after two hours."""
+        return cost.workspace(self.repo, self.seat_app).get("monitor", {}).get("eight") == take.STANDALONE
 
     def tasks(self) -> list[tuple[str, Path]]:
         """Every open request's id and its task, oldest first."""

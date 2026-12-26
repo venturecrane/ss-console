@@ -178,8 +178,7 @@ def read_sha(seat: RealSeat, matter_id: str, file_id: str) -> Answer:
 
 
 def pull_files(seat: RealSeat, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:
-    """Each by its own id, never through a listing. One that did not come is named with why; without ``partial`` that is
-    an error."""
+    """Each by its own id, never through a listing. One that did not come is named with why: an error, but for ``partial``."""
     if len({Path(n).name.casefold() for n in files.values()}) != len(files):
         return {"ok": False, "error": "ambiguous_delivery"}  # two files, one name: never one over the other
     rows = _details(seat, matter_id, list(files))

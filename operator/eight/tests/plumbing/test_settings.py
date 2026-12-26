@@ -20,14 +20,14 @@ TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "y
 KEYS = {
     **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND, "accept": COMMAND},
     **{"routine": TEXT},
-    **{"share_of_limit": SHARE, "work_waits": YES_NO},
+    **{"share_of_limit": SHARE, "work_waits": YES_NO, "own_matter": YES_NO},
     **{"limit_usd": USD, "limit_for": WHICH, "limit_not_for": WHICH},
 }
 ALWAYS = {"name", "describe", "start", "share_of_limit", "work_waits"}
 #: A scheduled run's entry (``routine``): what it needs, and what is a request's alone. The firm's own cap for such a
 #: run binds on the seat, and nothing of it is saved or replied to here.
 ROUTINE = {"name", "routine", "start", "status"}
-NEVER = {"share_of_limit", "accept", "limit_usd", "limit_for", "limit_not_for"}
+NEVER = {"own_matter", "share_of_limit", "accept", "limit_usd", "limit_for", "limit_not_for"}
 #: A key -> what means nothing, or stops a request, without it.
 NEEDS = {
     "limit_usd": {"limit_for"},

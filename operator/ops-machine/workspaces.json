@@ -57,7 +57,7 @@
         "ready_made": [
           {
             "name": "recipe",
-            "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. A chronology is handed back only from its file: correct an entry in place, keep every entry, and change at most a tenth of it.",
+            "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. It reads only the request's own matter: a new chronology on another matter cannot be made here, so plan it as not made. A small correction to one the client already has needs no run. A chronology is handed back only from its file: correct an entry in place, keep every entry, and change at most a tenth of it.",
             "start": [
               "{python}",
               "-m",
@@ -97,11 +97,12 @@
             "limit_not_for": {
               "envelope.lane": ["demand"]
             },
-            "work_waits": true
+            "work_waits": true,
+            "own_matter": true
           },
           {
             "name": "prepare",
-            "describe": "Reads the whole of the matter's file, every page, for work that needs all of it. What it read is listed in prepared/index.json in the request's folder.",
+            "describe": "Reads every page of the file of the request's own matter, and of no other, for work that needs all of it. What it read is listed in prepared/index.json in the request's folder.",
             "start": [
               "{python}",
               "-m",
@@ -116,7 +117,8 @@
               "{row}"
             ],
             "share_of_limit": 0.5,
-            "work_waits": false
+            "work_waits": false,
+            "own_matter": true
           },
           {
             "name": "negotiation",

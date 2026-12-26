@@ -4,14 +4,15 @@ This is the whole design. If something is not on these pages, it is not built.
 No page names a kind of document, a trade, or a client.
 
 A request is one email from a person at the client. Each thing it asks for is a
-task of it, with an id and the matter that was named for it. The request passes
+task of it, with an id and the matter that was named for it, or, where none was,
+the one the agents set for that task alone. The request passes
 through the components in this order and comes back as one reply in the same
 conversation, with every document already saved, each on its own task's matter.
 A task added once the work is planned sends the request back to the Lead, until
 saving begins. Whatever the email asked for that was not made, the reply says so
 in the Worker's words, or in the seat's own line for what a ready-made run was to
-make, and SMD is told by the seat. The agents read one matter: a
-file for a task on another is saved only when a ready-made run made it.
+make, and SMD is told by the seat. Each task is read, made and checked on its own
+matter, and what is read of one matter is kept apart from every other's.
 
 ## 1. The Operator
 

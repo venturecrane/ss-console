@@ -93,7 +93,7 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
 
 def test_every_call_has_one_way_to_the_seat() -> None:
     own = {n for n, f in vars(ops).items() if inspect.isfunction(f) and not n.startswith("_")}
-    assert own == set(OPS) == set(ops.SHAPES)
+    assert own == set(OPS)
     told = {
         n
         for n, f in vars(reads).items()
@@ -149,7 +149,7 @@ def test_todays_door_takes_what_the_contract_says() -> None:
     held = {
         op: o
         for op, o in OPS.items()
-        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage"}
+        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage", "handover_matter"}
     }
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
     assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}
@@ -200,6 +200,7 @@ def test_a_lost_answer_happened_and_a_call_that_never_arrived_did_not(seat: Fake
 
 
 def test_a_death_is_raised_past_every_handler(seat: FakeSeat) -> None:
+    seat.rows[ROW]["matter_id"] = ""
     seat.fail(AFTER)
     with pytest.raises(Killed):
         try:
@@ -297,6 +298,7 @@ def test_a_reply_waits_for_a_mailbox_that_cannot_be_reached(seat: FakeSeat) -> N
 def test_a_matter_changed_after_the_save_ends_the_row_at_the_delivery(seat: FakeSeat) -> None:
     what = record(seat)
     seat.add_matter("matter-2", "1002", "Invented Two")
+    seat.rows[ROW]["envelope"]["matter_set_by"] = "workspace"  # else it stays
     assert seat.call("handover_matter", owed_id=ROW, number="1002", id="matter-2")["set"]
     assert deliver(seat, what)["error"] == "unproven_on_matter" and not seat.replies
 

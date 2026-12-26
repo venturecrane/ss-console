@@ -299,7 +299,7 @@ def test_the_stop_before_filing_is_no_ending_of_a_run_the_seat_queued(tmp_path: 
 # -- what may be saved -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("held", "ok"), [("submitted", (0, "{}")), ("tasks", (0, json.dumps({"built": [ROW]})))])
+@pytest.mark.parametrize(("held", "ok"), [("submitted", (0, "{}")), ("tasks", (0, "{}"))])
 def test_only_the_runs_own_files_all_of_them_and_as_they_are_may_be_saved(home: Path, held: str, ok: Any) -> None:
     assert build(home, GOOD)[0] == 0
     good, env = handed(home), {held: block(ROW)}
@@ -403,7 +403,7 @@ def test_every_list_asked_for_is_handed_back_and_other_work_beside_it_is_not_jud
     """FALSIFIER: judge the first list alone, and the second is never missed; or refuse the memo beside them."""
     _code, _line, env = two(home, GOOD, GOOD)
     files = both(home)
-    ok = (0, json.dumps({"built": [ROW, TWO]}))
+    ok = (0, "{}")
     assert judged(home, files, env) == ok
     for wrong in (files[:3], files[3:], [], files[:5], [*files, {**files[0], "task": TWO}]):
         assert judged(home, wrong, env)[0] == 1
@@ -425,12 +425,12 @@ def test_a_list_that_stopped_holds_back_no_other_work_and_nothing_goes_out_as_it
     good, held = (TWO, ROW) if ends[0] is HELD else (ROW, TWO)
     assert code == 1 and "never read" in line and len(both(home)) == 3
     for files, envelope in ((both(home), env), ([memo_for(home), *both(home)], beside_a_memo(*env["tasks"]))):
-        assert judged(home, files, envelope) == (0, json.dumps({"built": [good]}))
+        assert judged(home, files, envelope) == (0, "{}")
         code, said = judged(home, [*files, {**both(home)[0], "task": held}], envelope)
         assert code == 1 and f"Task {held}: Stopped" in said
     alone = beside_a_memo(*(t for t in env["tasks"] if t["id"] == held))
     for files in ([memo_for(home)], []):  # the memo, or a reply in words, which says the list was not made
-        assert judged(home, files, alone) == (0, json.dumps({"built": []}))
+        assert judged(home, files, alone) == (0, "{}")
 
 
 @pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, GOOD), (HELD, HELD)])

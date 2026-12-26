@@ -13,6 +13,7 @@ THE MATTER
   fetch <request> <file id> ...             those files, as the client has them now.
   read <request> <file id> <pages: 3-5,9>   those pages as text. It says plainly which are unread.
   save <request> <file id> <page> <file>    keeps your own reading of a page you opened, written in <file>.
+  With several tasks, `matter`, `list`, `fetch`, `read`, `save` and `library` take `--task <id>`: that task's matter.
 HOW THIS CLIENT WANTS IT
   library <request>                         the kinds of paper the Library holds.
   library <request> <kind> [--for "<name>"] that kind's papers, rules and wording, for the person who signs.
@@ -28,14 +29,13 @@ lays out is for reading: write only in your work folder. It saves nothing on the
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
+import traceback
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, REQUEST_DIR, SEAT_APP, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, library, ready_made, thread
+from eight.plumbing import REQUEST_DIR, SEAT_APP, Row, Seat, cost, files, later, library, ready_made, thread
 from eight.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
@@ -43,6 +43,9 @@ VERBS: dict[str, tuple[int, int | None]] = {
     **{"thread": (0, 0), "new": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
+BY_TASK = ("list", "fetch", "read", "save", "library")  # those that go by a matter
+_READY = (" A run works for the whole request, and what it says of itself tells which matter it reads. For a task on "
+          "another matter, read that matter's pages yourself.")  # fmt: skip
 STOP = {
     "not_here": "This workspace has no open request by that name. Use the one in your instructions, copied exactly.",
     "held_by_person": "A person at SMD has taken this request over. Do nothing more on it: finish by saying so.",
@@ -55,7 +58,7 @@ def stopped(code: str) -> str:
     """Why nothing may be done on the request now, and what to do about it."""
     if code in STOP:
         return STOP[code]
-    if code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER:
+    if later(code):
         return f"The Operator could not be reached ({code}). Nothing was changed. Wait a few minutes and run it again."
     return f"The Operator would not give this request ({code}). Nothing was changed. Run it once more, then say so."
 
@@ -76,15 +79,8 @@ def new(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     return True
 
 
-def firm(repo: Path, seat_app: str) -> dict[str, Any]:
-    """What this firm's workspace has set for the work (workspaces.json); empty for a seat it does not name."""
-    path = repo / "operator" / "ops-machine" / "workspaces.json"
-    spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-    return next((w.get("workrunner") or {} for w in spaces if w.get("seat_app") == seat_app), {})
-
-
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",
-        settings: dict[str, Any] | None = None) -> bool:  # fmt: skip
+        settings: dict[str, Any] | None = None, task: str = "") -> bool:  # fmt: skip
     """One verb, once the request is seen to be still ours. True when all that was asked was done."""
     least, most = VERBS[verb]
     if len(rest) < least or (most is not None and len(rest) > most):
@@ -94,20 +90,26 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
     if isinstance(row, str):
         say(stopped(row))
         return False
+    if stray := "--task" * bool(task and verb not in (*BY_TASK, "matter")) or "--for" * bool(
+        signer and verb != "library"
+    ):
+        say(f"`{verb}` takes no `{stray}`: nothing was done." + _READY * (verb == "ready"))
+        return False
+    if verb in BY_TASK and (row := files.of_task(row, task, say)) is None:
+        return False
     if verb == "library":
         if not (home / REQUEST_DIR / thread.REQUEST).is_file():
             say("Run `thread` first: whose papers to take is read from the request.")
             return False
         ok, lines = library.lay(seat, home, row, " ".join(rest), signer, settings=settings or {})
-        for line in lines:
-            say(line)
+        say("\n".join(lines))
         return ok
     return {
         "thread": lambda: thread.lay(seat, home, row, say),
         "new": lambda: new(seat, home, row, say),
         "related": lambda: thread.related(home, say),
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
-        "matter": lambda: files.set_matter(seat, home, row, rest[0], rest[1], say),
+        "matter": lambda: files.set_matter(seat, row, rest[0], rest[1], say, task),
         "list": lambda: files.listing(seat, home, row, say),
         "fetch": lambda: files.fetch(seat, home, row, rest, say),
         "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
@@ -127,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("request")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--for", dest="signer", default="", help="library: the person who signs")
+    ap.add_argument("--task", default="", help="the task it is for, where the request has several")
     ap.add_argument("--seat-app", default=os.environ.get(SEAT_APP, ""), help=argparse.SUPPRESS)
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]), help=argparse.SUPPRESS)
     ap.add_argument("--home", default=str(Path.home() / "workrunner"), help=argparse.SUPPRESS)
@@ -138,15 +141,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from eight.plumbing.seat import open_seat
 
-        own = {"library": firm, "ready": cost.settings}.get(a.what)
-        settings = own(Path(a.repo), a.seat_app) if own else {}
+        firm = (cost.workspace(Path(a.repo), a.seat_app).get("workrunner") or {}) if a.what == "library" else {}
+        settings = cost.settings(Path(a.repo), a.seat_app) if a.what == "ready" else firm
         seat = open_seat(a.seat_app, Path(a.repo), home)
-        return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings) else 1
+        return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings, a.task) else 1
     except Exception as exc:  # noqa: BLE001 - whatever broke, the agent is told in words what to do next
-        at = exc.__traceback__
-        while at is not None and at.tb_next is not None:
-            at = at.tb_next
-        where = f"{Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}" if at is not None else "-"
+        at = traceback.extract_tb(exc.__traceback__)[-1]
+        where = f"{Path(at.filename).name}:{at.lineno}"
         # Its own words may be the client's.
         print(f"eight.tool {a.what} {a.request} {type(exc).__name__} {where}", file=sys.stderr)
         _say(f"This command broke ({type(exc).__name__}). Run it once more. If it breaks again, go on without it where "

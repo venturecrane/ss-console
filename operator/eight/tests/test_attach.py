@@ -151,7 +151,7 @@ def test_a_seat_that_takes_no_papers_is_never_asked_and_the_worker_is_told(own: 
 def test_a_paper_never_fetched_or_named_as_none_is_goes_back_and_breaks_nothing(own: Stand, given: Any) -> None:
     own.does["worker"] = lambda: own.back("answer", WORDS, attach=given)
     own.does["fix refused"] = lambda: own.back("answer", "It is in Work.")
-    assert own.go() == "filed" and "cannot be attached: `fetch` it first" in told(own)
+    assert own.go() == "filed" and "cannot be attached: `fetch` it for its task" in told(own)
     assert not asked(own, "handover_attach")
 
 

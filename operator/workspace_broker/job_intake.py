@@ -302,7 +302,8 @@ def _add_task(conn: sqlite3.Connection, row: sqlite3.Row, ref: str, task: dict[s
         return False
     tasks = [*held, task]
     if handover_tasks.read(tasks) is task:
-        tasks, env = [task, *held], {**{k: v for k, v in env.items() if k != "matter"}, **kept}
+        own = {k: v for k, v in env.items() if k not in ("matter", smd_owed.SET_BY)}  # the last first task's matter
+        tasks, env = [task, *held], {**own, **kept}
         conn.execute(
             "UPDATE smd_owed SET matter_number = ?, document_class = ? WHERE id = ?",
             (task.get("matter_number", ""), task.get("document_class", ""), row["id"]),

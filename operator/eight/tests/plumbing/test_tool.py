@@ -148,7 +148,7 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
         return bool(args[3]), ["line one", "line two"]
 
     monkeypatch.setattr(library, "lay", lay)
-    monkeypatch.setattr(tool, "firm", lambda repo, app: {"app": app})
+    monkeypatch.setattr(cost, "workspace", lambda repo, app: {"workrunner": {"app": app}})
     assert command(home, "library") == 1 and "Run `thread` first" in capsys.readouterr().out
     command(home, "thread")
     capsys.readouterr()
@@ -161,8 +161,8 @@ def test_the_library_is_asked_only_once_the_request_is_laid_out(
 def test_a_firms_own_settings_are_found_by_its_seat(tmp_path: Path) -> None:
     held = {"workspaces": {"one": {"seat_app": "seat-one", "workrunner": {"x": 1}}, "two": {"seat_app": "seat-two"}}}
     thread.whole(tmp_path / "operator" / "ops-machine" / "workspaces.json", json.dumps(held))
-    assert tool.firm(tmp_path, "seat-one") == {"x": 1}
-    assert tool.firm(tmp_path, "seat-two") == {} == tool.firm(tmp_path, "")
+    assert cost.workspace(tmp_path, "seat-one")["workrunner"] == {"x": 1}
+    assert cost.workspace(tmp_path, "seat-two") == {"seat_app": "seat-two"} and cost.workspace(tmp_path, "") == {}
 
 
 def test_a_command_that_breaks_says_what_to_do_and_logs_no_words_of_the_client(
@@ -239,3 +239,15 @@ def test_the_agents_read_the_rows_folders_and_write_only_their_work() -> None:
         assert {f"{act}({root}/work/**)" for act in ("Read", "Edit", "Write")} <= set(allow)
         assert f"Read({root}/workrunner/**)" in allow and f"Read({root}/.ops-secrets)" in deny
     assert SETTINGS["disableAllHooks"] is True
+
+
+def test_the_command_hands_on_the_task_it_is_given(
+    seat: FakeSeat, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: take the option and drop it: the agents are asked for it for ever."""
+    seat.add_matter("matter-2", "1002", "Invented Two")
+    seat.ask(ROW, "01A", MATTER)
+    seat.ask(ROW, "01B", "matter-2")
+    assert command(home, "list") == 1 and "Add `--task`" in capsys.readouterr().out
+    assert command(home, "list", "--task", "01B") == 0
+    assert [c.args["matter_id"] for c in seat.calls if c.op == "matter_listing"] == ["matter-2"]

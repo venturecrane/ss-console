@@ -10,10 +10,12 @@ Break it with :meth:`FakeSeat.fail`; run a function through a kill at every call
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import inspect
 import json
 import re
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +25,7 @@ from unittest import mock
 from eight.plumbing import OPS
 from jobs import handover_attach
 from jobs.records import send_files
-from workspace_broker import handover, handover_settle, handover_tasks
+from workspace_broker import handover, handover_return, handover_settle, handover_tasks, smd_owed
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -285,9 +287,12 @@ class FakeSeat:
         rest, and the row is on its matter."""
         row = self.rows[owed_id]
         new = {"id": task, "lane": lane, "matter_id": matter_id or None, "envelope": envelope}
+        number = self.matters[matter_id]["about"]["number"] if matter_id else ""
+        new |= {"matter_number": number} if number else {}
         held = row["envelope"].get("tasks") or []
         if handover_tasks.read([*held, new]) is new:
-            row["matter_id"], held = matter_id, [new, *held]
+            row["matter_id"], row["matter_number"], held = matter_id, number, [new, *held]
+            row["envelope"].pop(smd_owed.SET_BY, None)  # it told of the last first task's matter
         else:
             held = [*held, new]
         row["envelope"]["tasks"] = held
@@ -328,19 +333,50 @@ class FakeSeat:
             return no("mailbox_unread")
         return {"ok": True, "answered": any(m["received_at"] > row["claimed_at"] for m in self.sent)}
 
-    def _op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
+    def _op_handover_matter(self, owed_id: str, number: str, id: str, task: str = "") -> dict[str, Any]:
+        """The number is checked against the id as root does it. What the matter then moves is the seat's own rule."""
         row = self._open(owed_id)
         if isinstance(row, str):
             return no(row)
         found = next((m for m, held in self.matters.items() if held["about"]["number"] == number), "")
-        if row["staged_at"] or found != id:
-            return no("staged" if row["staged_at"] else "matter_mismatch" if found else "matter_not_found")
-        row["matter_id"], row["matter_number"] = id, number
-        for t in row["envelope"].get("tasks") or []:
-            if t.get("matter_number", number) == number:
-                t["matter_id"] = t["matter_id"] or id
-        self._did(matter_id=id)
-        return {"ok": True, "set": True, "matter_id": id}
+        if found != id:
+            return no("matter_mismatch" if found else "matter_not_found")
+        try:
+            got = self._settled(row, id, number, task)
+        except handover_return.Refused as exc:
+            return no(exc.code)
+        if got["set"]:
+            self._did(matter_id=id)
+        return got
+
+    @staticmethod
+    def _settled(row: dict[str, Any], matter_id: str, number: str, task: str) -> dict[str, Any]:
+        """``handover_settle.set_matter`` itself, over this row put in a table of the seat's own."""
+        env = {k: v for k, v in row["envelope"].items() if k != "matter"}
+        if row["matter_id"]:
+            env["matter"] = {"id": row["matter_id"], "number": row["matter_number"]}
+        elif row["inferred_matter_id"]:
+            env["matter"] = {"id": row["inferred_matter_id"], "number": row["inferred_matter_number"]}
+            env[smd_owed.SET_BY] = smd_owed.INFERRED
+        held = {k: row[k] for k in ("id", "kind", "reason", "request_ref", "matter_number", "taker", "staged_at")}
+        held |= {"created_at": CLAIMED, "envelope_json": json.dumps(env)}
+        with tempfile.TemporaryDirectory() as folder:
+            db = f"{folder}/seat.db"
+            with contextlib.closing(smd_owed._connect(db)) as conn, conn:
+                conn.execute(
+                    "INSERT INTO smd_owed (id, created_at, kind, reason, request_ref, matter_number, taker, staged_at, "
+                    "envelope_json) VALUES (:id, :created_at, :kind, :reason, :request_ref, :matter_number, :taker, "
+                    ":staged_at, :envelope_json)",
+                    held,
+                )
+            got = handover_settle.set_matter(db, row["id"], matter_id, number, task)
+            with contextlib.closing(smd_owed._connect(db)) as conn:
+                now = conn.execute("SELECT * FROM smd_owed").fetchone()
+        env = json.loads(now["envelope_json"])
+        if env.get(smd_owed.SET_BY) != smd_owed.INFERRED:
+            row["matter_id"] = (env.pop("matter", None) or {}).get("id") or ""
+        row["envelope"], row["matter_number"] = env, now["matter_number"]
+        return got
 
     def _op_handover_stage(self, owed_id: str, tasks: list[str] | None = None) -> dict[str, Any]:
         row = self._open(owed_id)

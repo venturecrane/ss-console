@@ -24,7 +24,7 @@ from jobs.filing import full_name
 from jobs.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Seat, ops
+from eight.plumbing import NOTHING_SENT, Seat, later, ops
 
 Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
@@ -38,8 +38,7 @@ _LOOKS = str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u00a0", "''\"
 
 
 class Stop(Exception):
-    """Not saved, or not yet: the code, what the Worker is told to fix ("": it is not the Worker's), and what SMD is told
-    where that is something else."""
+    """Not saved, or not yet: the code, what the Worker is told to fix ("": not the Worker's), and SMD, if something else."""
 
     def __init__(self, code: str, say: str = "", smd: str = "") -> None:
         super().__init__(code)
@@ -51,8 +50,7 @@ def asked(got: Answer) -> Answer:
     if got["ok"]:
         return got
     code = str(got["error"])
-    now = code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
-    raise Stop(f"seat_error_{code}" if now else f"save_refused_{code}")
+    raise Stop(f"seat_error_{code}" if later(code) else f"save_refused_{code}")
 
 
 def keep(path: Path, held: Answer | bytes) -> None:

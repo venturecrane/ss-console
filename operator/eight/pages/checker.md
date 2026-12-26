@@ -27,13 +27,15 @@ Rules:
 - Read the reply's words as closely as the work, and see that the matter it
   goes on and the folder named for it are the right ones.
 - Each file and paper names as its `task` the one it was made for, by the ids
-  `thread` shows.
+  `thread` shows. Check each against that task's own matter, with `--task`
+  where its TASK line gives it. Anything in it from another task's matter is
+  WRONG.
 - Where `thread` shows tasks, go through the emails for everything asked.
   Whatever the reply neither delivers nor plainly says was not made is WRONG.
   So is one it says was not made that `left` in the hand-back does not name.
   The exception is a task whose ready-made run stopped twice: its line is added
   when the reply is sent, so the reply not speaking of it is no finding.
-- Each paper under "attach" is one the request asked for, is from this matter,
+- Each paper under "attach" is one the request asked for, is from its own task's matter,
   and has the pages asked for: open it. One that is not is WRONG. So is a reply
   that promises a paper not under "attach", or that leaves unsaid a paper asked
   for and not there, its name and folder, or how many one reply carries. The line naming the attached papers is added when the

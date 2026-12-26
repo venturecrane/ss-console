@@ -26,6 +26,13 @@ paragraphs, at most :data:`SHARE` of the run's, go through result_check's sweep 
 file as their base; a paragraph of the run's file left out is refused. One run per file: a joint matter needs one
 finished, measured run per client's file.
 
+ANOTHER MATTER. A recipe run reads the row's own matter alone (eight/plumbing/cost.py ``elsewhere``). So a chronology for
+a task on another matter, and anything else handed back for a chronology's task there, is refused
+(``chronology_other_matter``): it is left out, and the reply says so. Without this a run's file of one client's records
+could be saved on another's matter. A small correction of a chronology there needs no run and passes, its pages charged
+to that matter from what was read of it; but one delivery charges one matter, so it is refused beside a chronology's
+work on a different one.
+
 FINDINGS. ``chronology_not_measured`` (no measured run left for the file; the lead cannot fix it when no recipe run
 is running and the recipe has failed again after the one retry the brief gives it, or a run on the row ended cleared
 or not met), ``chronology_not_the_measured`` (the file is not a measured run's output, or changes more than
@@ -44,17 +51,18 @@ from pathlib import Path
 from collections.abc import Sequence
 from typing import Any, Protocol
 
-from eight.plumbing.cost import by_task
+from eight.plumbing.cost import by_task, elsewhere
 from packs.law_ca.chronology import short_form
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_drafts import word
 
-NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED = (
+NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED, OTHER_MATTER = (
     "chronology_not_measured",
     "chronology_not_the_measured",
     "chronology_entry_removed",
+    "chronology_other_matter",
 )
-CODES = (NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED)
+CODES = (NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED, OTHER_MATTER)
 #: The kind a medical chronology row is (handover_job ``LANE_KINDS``, chron_layout ``LIBRARY_KIND``).
 CHRONOLOGY_KIND = "medical_chronology"
 #: The share of a measured file's paragraphs a lead may change or add; a revision of a delivered chronology within it
@@ -66,6 +74,8 @@ SAY = {
     NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections, at most a tenth of "
     "its paragraphs changed or added; a chronology written another way is not measured.",
     ENTRY_REMOVED: "Keep every paragraph of the recipe's file: correct an entry in place, never leave one out.",
+    OTHER_MATTER: "The ready-made run reads only the request's own matter, and one reply can carry the "
+    "chronology of one matter. Leave this file out, say plainly in the reply that it was not made, and name it in `left`.",
 }
 
 
@@ -208,16 +218,33 @@ def check(
     done = runs(home)
     measured = [r for r in done if r.met]
     out: list[dict[str, Any]] = []
-    passed, held = False, []
-    for f in (f for f in files if word(f.name)):
-        if _small_revision(f):
-            passed = True
+    passed, held, far = False, [], elsewhere(row)
+    corrected: list[Staged] = []  # chronologies on another matter
+    for f in files:
+        theirs = f.task in far and kinds[f.task] == CHRONOLOGY_KIND
+        if word(f.name) and _small_revision(f):
+            passed = passed or f.task not in far
+            corrected += [f] if theirs else []
+            continue
+        if theirs:
+            out.append({"code": OTHER_MATTER, "file": f.name})
+            continue
+        if not word(f.name):
             continue
         best = _best(f, done)
         # A chronology by its shape, or a file made from a run's (half its paragraphs kept); any other Word file
         # (a cover letter beside the chronology) is left to the ordinary checks.
         if short(f.data) or (on_row and best is not None and best[1] * 2 >= len(_flat_paras(best[0].data))):
-            held.append(f)
+            if f.task in far:
+                out.append({"code": OTHER_MATTER, "file": f.name})
+            else:
+                held.append(f)
+    # The seat charges a delivery's pages to one matter: this one's when any of its own chronology is here.
+    here = any(kinds.get(f.task, CHRONOLOGY_KIND) == CHRONOLOGY_KIND and f.task not in far for f in files)
+    on = {t["id"]: t.get("matter_id") for t in row.get("tasks") or []}
+    out += [
+        {"code": OTHER_MATTER, "file": f.name} for f in corrected if held or here or on[f.task] != on[corrected[0].task]
+    ]
     used: set[str] = set()
     bases: dict[str, bytes] = {}
     for f in held:
@@ -240,12 +267,8 @@ def check(
     # answer with no file (which client, or that it could not be finished) delivers none and passes, and so does
     # other tasks' work alone.
     gave_up = not files and result.get("form") == "new_document"
-    delivers = (
-        # A file that names no task of the row's (SMD's own hand finish) may be the chronology's, and is held to it.
-        any(kinds.get(f.task, CHRONOLOGY_KIND) == CHRONOLOGY_KIND for f in files)
-        or gave_up
-        or _in_reply(str(result.get("message") or ""))
-    )
+    # ``here``: a file that names no task of the row's (SMD's own hand finish) may be the chronology's, and is held to it.
+    delivers = here or gave_up or _in_reply(str(result.get("message") or ""))
     if on_row and delivers and not passed and not out:
         out.append({"code": NOT_MEASURED})
     # A new_document with no file is the lead's own word that it cannot finish (the brief's ending): SMD's at once.
@@ -260,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     """The bar as a program, for a save that is not result_check's (eight/plumbing/ready_made.py ``accept``): the row's
     home as its argument, ``{row, result, files}`` on its stdin. Exit 0: passed, the chronology's debit printed as JSON.
     1: the lead fixes what is printed; 3: it is SMD's. A crash prints nothing, which is no judgment."""
+    from eight.plumbing.files import at
     from workrunner_adapters.handover_job import chronology_record
     from workrunner_adapters.result_check import File
 
@@ -272,9 +296,12 @@ def main(argv: list[str] | None = None) -> int:
     ]  # fmt: skip
     found, _notes, bases, _skipped = check(home, row, asked["result"], files)
     # A run's own file is debited whichever task it was handed back for, and a file that names none is any task's.
-    alone_of, named = by_task(row), {f.task for f in files}
-    filed = [alone for t, alone in alone_of.items() if bases or t in named or named - set(alone_of)]
-    debit = {} if found else next((d for alone in filed if (d := chronology_record(home, alone))), {})
+    # One corrected on another matter is debited from what was read of that matter.
+    alone_of, named, far = by_task(row), {f.task for f in files}, elsewhere(row)
+    on = {t["id"]: at(home, row, t.get("matter_id") or "") for t in row.get("tasks") or []}
+    any_of = bases or named - set(alone_of)
+    filed = [(on.get(t, home), a) for t, a in alone_of.items() if t in named or (any_of and t not in far)]
+    debit = {} if found else next((d for where, a in filed if (d := chronology_record(where, a))), {})
     if isinstance(debit, str):
         found = [{"code": debit, "say": "the pages read of the matter could not be told.", "fixable": False}]
     for f in found:

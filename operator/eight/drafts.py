@@ -27,8 +27,7 @@ def key(name: str) -> tuple[str, bool]:
 
 
 def revises(home: Path, name: str) -> tuple[str, str] | None:
-    """(id, name) of the newest file on the matter that ``name`` is a later draft of. What is on it: the matter's list as
-    last laid out, and the files fetched."""
+    """(id, name) of the newest file on the matter that ``name`` is a later draft of. On it: those last listed or fetched."""
     same, marked = key(name)
     if not (_word(name) and same and marked):
         return None

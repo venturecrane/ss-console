@@ -9,7 +9,7 @@ Only these types can go: {", ".join(sorted(limits.SENDABLE))}. Leave out the res
 """
 
 LEAD = """
-Find the matter with `cases` and, when the request names none, set it with `matter`.
+Find the matter with `cases` and, for each task that names none, set it with `matter`.
 End with one last line, exactly one of:
 LEAD: PLAN
 LEAD: NOTHING ASKED

@@ -58,11 +58,11 @@ def test_a_claim_moved_says_when_and_nothing_else() -> None:
     assert ops.handover_answered(Says({"ok": True}), owed_id=ROW, reclaim=True)["malformed"] == ["claimed_at"]
 
 
-@pytest.mark.parametrize("op", sorted(ops.SHAPES))
+@pytest.mark.parametrize("op", sorted(OPS))
 def test_a_good_answer_with_a_part_missing_or_wrong_is_no_answer(op: str) -> None:
-    whole = {"ok": True, **{k: kind() for k, kind in ops.SHAPES[op].items()}}
+    whole = {"ok": True, **{k: kind() for k, kind in OPS[op].shape.items()}}
     assert getattr(ops, op)(Says(whole), **needed(op)) == whole
-    for key in ops.SHAPES[op]:
+    for key in OPS[op].shape:
         for bad in ({k: v for k, v in whole.items() if k != key}, {**whole, key: None}):
             got = getattr(ops, op)(Says(bad), **needed(op))
             assert got == {"ok": False, "error": "no_payload", "malformed": [key]}

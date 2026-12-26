@@ -34,7 +34,7 @@ layout). Each subcommand is one broker verb of
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
-* ``matter``: ``{"owed_id", "number", "id"}``, the workspace's matter for a row with none: the number is looked
+* ``matter``: ``{"owed_id", "number", "id"[, "task"]}``, the workspace's matter for a row with none: the number is looked
   up through the seat's own connector (:func:`matter_lookup`) and an id that is not that number's is refused
   (``matter_mismatch``) before the broker is asked (``handover_matter``);
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
@@ -199,7 +199,8 @@ def _matter(
         return {"ok": False, "error": "matter_not_found"}
     if found != claimed:
         return {"ok": False, "error": "matter_mismatch"}
-    return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
+    one = {"task": args["task"]} if args.get("task") else {}
+    return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number, **one})
 
 
 #: What every delivery names to the broker (a ``chronology``: its debit, handover_return).

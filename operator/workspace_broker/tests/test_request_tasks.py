@@ -602,3 +602,154 @@ def test_the_agents_read_the_first_ask_they_make_in_every_order(on, order) -> No
         assert handover_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
     row = _row(db)
     assert (row["matter_id"], row["matter_number"], row["envelope"]["lane"]) == (HARLAN, NUMBER[HARLAN], "drafting")
+
+
+THIRD = "0a1b2c3d-2222-4333-8444-ddddeeeeffff"
+NUMBER[THIRD] = "24-0345"
+
+
+def _set(db: str, *matters: str) -> list:
+    """The matters of the row's tasks after each of the workspace's calls."""
+    seen = []
+    for m in matters:
+        handover_settle.set_matter(db, _held(db)[0]["id"], m, NUMBER[m])
+        seen.append({t["lane"]: t["matter_id"] for t in _row(db)["tasks"]})
+    return seen
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(["drafting", "records", "demand"])))
+def test_a_corrected_matter_moves_every_task_that_took_it_and_none_the_ask_named(on, order) -> None:
+    """The demand names its matter, the other two none. FALSIFIER: move the first task alone, and the other's work is
+    saved on the wrong client's matter."""
+    broker, db, _o = on
+    for lane in order:
+        _again(broker, lane, OTHER if lane == "demand" else {})
+    first, second, third = _set(db, ORTEGA, HARLAN, THIRD)
+    assert first == {"drafting": ORTEGA, "records": ORTEGA, "demand": ORTEGA}
+    assert second == {"drafting": HARLAN, "records": HARLAN, "demand": ORTEGA}
+    assert third == {"drafting": THIRD, "records": THIRD, "demand": ORTEGA}  # corrected again
+    assert _row(db)["matter_id"] == _row(db)["tasks"][0]["matter_id"]
+    handover_settle.stage(db, _held(db)[0]["id"])
+    with pytest.raises(Refused, match="staged"):
+        _set(db, HARLAN)
+
+
+@pytest.mark.parametrize("first", ["drafting", "demand"])
+def test_a_matter_a_waiting_ask_named_by_number_is_no_correction_of_another(on, first) -> None:
+    """The papers' ask gives only a number: looking it up must not move work already on its own matter."""
+    broker, db, _o = on
+    _again(broker, first, {})
+    _set(db, HARLAN)
+    _again(broker, "medchron", {})
+    _set(db, HARLAN)
+    ASK["papers"](broker)
+    own = {first: HARLAN, "medchron": HARLAN}
+    looked_up, corrected = _set(db, ORTEGA, THIRD)
+    assert looked_up == {**own, "records": ORTEGA}
+    assert corrected == {first: THIRD, "medchron": THIRD, "records": ORTEGA}  # the number was the ask's own
+    assert _row(db)["matter_id"] == THIRD and _held(db)[0]["matter_number"] == NUMBER[THIRD]
+
+
+def test_a_correction_moves_an_ask_that_joined_a_row_on_its_own_matter(on) -> None:
+    broker, db, _o = on
+    _again(broker, "drafting", BOTH)
+    _again(broker, "records", {})
+    assert [s["records"] for s in _set(db, ORTEGA, THIRD, HARLAN)] == [ORTEGA, THIRD, HARLAN]
+    assert _row(db)["matter_id"] == HARLAN and _held(db)[0]["matter_number"] == NUMBER[HARLAN]
+
+
+def _matters(db: str) -> list:
+    return [t["matter_id"] for t in _row(db)["tasks"]]
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_two_asks_with_no_matter_are_each_set_and_corrected_alone(on, order) -> None:
+    """Through the verb, by the field the workspace sends. FALSIFIER: move every task the workspace set."""
+    broker, db, _o = on
+    _again(broker, "drafting", {})
+    _again(broker, "records", {})
+    row, want = _row(db), [None, None]
+    ids = [t["id"] for t in row["tasks"]]
+    for n, matter in [*zip(order, (HARLAN, ORTEGA), strict=True), *zip(order, (THIRD, HARLAN), strict=True)]:
+        sent = {"owed_id": row["id"], "id": matter, "number": NUMBER[matter], "task": ids[n]}
+        assert handover_settle.verb(broker, "handover_matter", sent, 0, None)["set"] is True
+        want[n] = matter
+        assert _matters(db) == want and _row(db)["matter_id"] == (want[0] or "")
+        assert _held(db)[0]["matter_number"] == NUMBER.get(want[0], "")
+
+
+@pytest.mark.parametrize("first", ["named", "matterless"])
+def test_a_named_tasks_matter_is_never_set_by_its_id(on, first) -> None:
+    broker, db, _o = on
+    asks = [("drafting", BOTH), ("records", {})]
+    for lane, named in asks if first == "named" else asks[::-1]:
+        _again(broker, lane, named)
+    ASK["papers"](broker)  # by number alone
+    row = _row(db)
+    by = {(t["lane"], t.get("matter_number")): t["id"] for t in row["tasks"]}
+    memo, papers = by["drafting", NUMBER[HARLAN]], by["records", NUMBER[ORTEGA]]
+
+    def one(matter: str, task: str) -> dict:
+        return handover_settle.set_matter(db, row["id"], matter, NUMBER[matter], task)
+
+    before = _matters(db)
+    for task in (memo, papers):
+        with pytest.raises(Refused, match="operator_matter"):
+            one(THIRD, task)
+    with pytest.raises(Refused, match="unknown_task"):
+        one(THIRD, "T-9")
+    assert one(HARLAN, memo)["set"] is False and _matters(db) == before
+    assert one(THIRD, by["records", None])["set"] is True and one(ORTEGA, papers)["set"] is True
+    assert {t["id"]: t["matter_id"] for t in _row(db)["tasks"]} == {
+        memo: HARLAN,
+        papers: ORTEGA,
+        by["records", None]: THIRD,
+    }
+    with pytest.raises(Refused, match="operator_matter"):
+        one(THIRD, papers)
+    handover_settle.stage(db, row["id"])
+    with pytest.raises(Refused, match="staged"):
+        one(HARLAN, by["records", None])
+
+
+@pytest.mark.parametrize("n", [0, 1])
+def test_one_task_is_corrected_to_a_matter_another_still_waits_for(on, n) -> None:
+    broker, db, _o = on
+    _again(broker, "drafting", {})
+    _again(broker, "demand", {})
+    _set(db, HARLAN)
+    ASK["papers"](broker)
+    row = _row(db)
+    handover_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA], row["tasks"][n]["id"])
+    assert _matters(db) == [ORTEGA if n == at else HARLAN for at in (0, 1)] + [None]
+
+
+@pytest.mark.parametrize("stamp", [handover_settle.WORKSPACE, smd_owed.INFERRED])
+@pytest.mark.parametrize("by_id", [True, False])
+@pytest.mark.parametrize("named", [BOTH, NUM, {}])
+def test_an_ask_that_goes_first_never_takes_the_stamp_of_the_matter_before_it(on, stamp, by_id, named) -> None:
+    """The row's matter was the workspace's, or the seat's guess; the ask that goes first has its own, or none yet.
+    FALSIFIER: keep the stamp, and the workspace moves a matter the ask itself named."""
+    broker, db, _o = on
+    ASK["list"](broker)
+    held = _held(db)[0]
+    env = {**json.loads(held["envelope_json"]), smd_owed.SET_BY: stamp}
+    conn = smd_owed._connect(db)
+    job_intake._write(conn, held["id"], env)
+    conn.commit()
+    conn.close()
+    _again(broker, "drafting", named)
+    row = _row(db)
+    assert smd_owed.SET_BY not in row["envelope"] and row["matter_id"] == (HARLAN if named is BOTH else "")
+    task = row["tasks"][0]["id"] if by_id else ""
+
+    def put(matter: str) -> dict:
+        return handover_settle.set_matter(db, row["id"], matter, NUMBER[matter], task)
+
+    if named:
+        with pytest.raises(Refused, match="operator_matter"):
+            put(ORTEGA)
+        put(HARLAN)
+    else:
+        assert put(ORTEGA)["set"] is True and put(HARLAN)["set"] is True  # the workspace's own, so it is corrected
+    assert _matters(db) == [HARLAN, lv.LIBRARY] and _row(db)["matter_id"] == HARLAN

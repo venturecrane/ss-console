@@ -7,7 +7,10 @@ Do this:
 1. Read what the plan lists, in the client's file. Read more if you need it.
    If the plan says the facts come from the whole file and names no ready-made
    run, start `prepare`, and do not write until every page that bears on the
-   document has been read.
+   document has been read. Read each task's own matter: where its TASK line
+   gives `--task`, use it on every `list`, `fetch`, `read`, `save` and
+   `library` for that task. `prepare` and `recipe` read only the request's own
+   matter: for a task on another, read its pages yourself.
 2. If the plan names a ready-made run (`recipe`), start it first and ask its
    `status` every few minutes until it has ended. Do not hand back while it
    runs: nobody starts you again. Then correct its document against the file,
@@ -26,7 +29,9 @@ Do this:
    only where the request, rules.txt and the client's own papers leave the point
    open. Never quote them, mention them to the client or call them the
    client's rule.
-7. Use nothing from another matter or another client.
+7. Use nothing from another matter or another client. Where tasks are on
+   different matters, finish one before you open the next, and take nothing
+   from one into the other.
 8. If the conversation holds a newer email than the plan covers, do what it
    asks where it changes the work, and say in the reply that you did.
 9. Every date and amount has its place in the file in your note. Every total

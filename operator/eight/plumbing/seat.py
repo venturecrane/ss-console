@@ -47,13 +47,12 @@ SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat ca
 MOST_BYTES = 25 * 1024 * 1024
 CRASHED = b"Traceback (most recent call last)"
 
-#: op -> its way in, the broker's verb or the program in ``scripts.py``, and the arguments it takes, in order. An op not
-#: here is a function of ``reads.py``.
+#: op -> its way in, the broker's verb or the program in ``scripts.py``, and the arguments it takes, in order. Others: ``reads.py``.
 WAYS: dict[str, tuple[str, str, str]] = {
     "handover_row": ("broker", "row", "owed_id"),
     "handover_mail": ("broker", "mail", "owed_id"),
     "answer_thread": ("broker", "answers", "request_ref since"),
-    "handover_matter": ("record", "matter", "owed_id number id"),
+    "handover_matter": ("record", "matter", "owed_id number id task"),
     "handover_answered": ("broker", "answered", "owed_id reclaim"),
     "handover_stage": ("broker", "stage", "owed_id tasks"),
     "handover_attach": ("record", "attach", "owed_id attach"),
@@ -105,8 +104,7 @@ def seat_token(secrets: Path) -> None:
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:
-    """The seat for one request. An agent's shell is kept without the seat token, so its command reads it here. A
-    rehearsal never reaches a live seat."""
+    """The seat for one request. An agent's shell has no seat token, so it is read here. A rehearsal reaches no live seat."""
     marked = [p for at in (home.resolve(), Path.cwd()) for p in (at, *at.parents) if (p / "REHEARSAL").is_file()]
     if marked or os.environ.get("OPS_REHEARSAL_CASE"):
         raise RuntimeError("a rehearsal: no live seat is opened")

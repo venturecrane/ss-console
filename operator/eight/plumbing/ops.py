@@ -10,36 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from eight.plumbing import Seat
+from eight.plumbing import OPS, Seat
 
 Answer = dict[str, Any]
-
-#: What a good answer must hold for the caller to work from it.
-SHAPES: dict[str, dict[str, type]] = {
-    "handover_row": {"row": dict},
-    "handover_mail": {"request": dict, "thread": list},
-    "answer_thread": {"requester": str, "messages": list},
-    "answer_file": {"name": str, "sha256": str, "bytes": int},
-    "handover_matter": {"matter_id": str},
-    "handover_answered": {"answered": bool},
-    "handover_stage": {"staged": bool},
-    "handover_attach": {"files": list},
-    "handover_deliver": {"delivered": bool, "already": bool, "reply": str},
-    "handover_prefer": {"accepted": bool},
-    "cases": {"more": bool, "matters": list},
-    "matter_listing": {"files": list},
-    "pull_files": {"sha256": dict, "created": dict, "failed": dict},
-    "matter_folders": {"folders": list, "files": list},
-    "read_sha": {"version": str, "folder_id": str, "name": str, "sha256": str},
-    "make_folder": {"folder_id": str},
-    "send_file": {"folder_id": str},
-    "send_version": {},
-    "page_readings": {"pages": dict},
-    "library": {"files": list, "kinds": list, "attorneys": list},
-    "firm_files": {"files": dict},
-    "responsible_attorney": {"name": str},
-    "working_notes": {"notes": dict},
-}
 
 
 def _ask(seat: Seat, op: str, **args: Any) -> Answer:
@@ -49,7 +22,7 @@ def _ask(seat: Seat, op: str, **args: Any) -> Answer:
     if not got["ok"]:
         said = isinstance(got.get("error"), str) and got["error"]
         return got if said else {**got, "error": "no_payload", "malformed": ["error"]}
-    shape = {"claimed_at": str} if args.get("reclaim") else SHAPES[op]
+    shape = {"claimed_at": str} if args.get("reclaim") else OPS[op].shape
     wrong = [k for k, kind in shape.items() if type(got.get(k)) is not kind]
     return {"ok": False, "error": "no_payload", "malformed": wrong} if wrong else got
 
@@ -78,8 +51,8 @@ def answer_file(seat: Seat, *, graph_message_id: str, attachment_id: str, dest: 
     return _ask(seat, "answer_file", graph_message_id=graph_message_id, attachment_id=attachment_id, dest=dest)
 
 
-def handover_matter(seat: Seat, *, owed_id: str, number: str, id: str) -> Answer:
-    return _ask(seat, "handover_matter", owed_id=owed_id, number=number, id=id)
+def handover_matter(seat: Seat, *, owed_id: str, number: str, id: str, task: str = "") -> Answer:
+    return _ask(seat, "handover_matter", owed_id=owed_id, number=number, id=id, **({"task": task} if task else {}))
 
 
 def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Answer:

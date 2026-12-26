@@ -31,12 +31,13 @@ def home(tmp_path: Path) -> Path:
 def seat() -> FakeSeat:
     made = FakeSeat()
     made.add_matter(ELSEWHERE, "2002", "Invented Two")
+    made.rows[ROW]["envelope"]["matter_set_by"] = "workspace"  # so it may be set again
     return made
 
 
 def row_of(seat: FakeSeat) -> Row:
     raw = ops.handover_row(seat, owed_id=ROW)["row"]
-    return Row(ROW, raw["request_ref"], raw["conversation_id"], raw["claimed_at"], raw["matter_id"])
+    return Row(ROW, raw["request_ref"], raw["conversation_id"], raw["claimed_at"], raw["matter_id"], raw=raw)
 
 
 def said(run: Callable[[list[str]], bool]) -> tuple[bool, str]:
@@ -73,7 +74,7 @@ def test_matters_are_found_into_a_file_and_none_found_says_what_to_try(seat: Fak
 
 
 def set_matter(seat: FakeSeat, home: Path, number: str, matter: str) -> tuple[bool, str]:
-    return said(lambda out: files.set_matter(seat, home, row_of(seat), number, matter, out.append))
+    return said(lambda out: files.set_matter(seat, row_of(seat), number, matter, out.append))
 
 
 def test_a_matter_is_set_once_and_a_refusal_is_said_plainly(seat: FakeSeat, home: Path) -> None:
@@ -100,6 +101,7 @@ def test_a_death_anywhere_sets_the_matter_once(tmp_path: Path) -> None:
     def make() -> FakeSeat:
         made = FakeSeat()
         made.add_matter(ELSEWHERE, "2002", "Invented Two")
+        made.rows[ROW]["envelope"]["matter_set_by"] = "workspace"
         return made
 
     def check(seat: FakeSeat) -> None:
@@ -109,8 +111,8 @@ def test_a_death_anywhere_sets_the_matter_once(tmp_path: Path) -> None:
     def run(seat: FakeSeat) -> None:
         got = ops.handover_row(seat, owed_id=ROW)
         if got["ok"]:  # the gate: a row that cannot be read stops the command
-            row = Row(ROW, "", "", "", got["row"]["matter_id"])
-            files.set_matter(seat, tmp_path, row, "2002", ELSEWHERE, lambda _: None)
+            row = Row(ROW, "", "", "", got["row"]["matter_id"], raw=got["row"])
+            files.set_matter(seat, row, "2002", ELSEWHERE, lambda _: None)
 
     assert killed_everywhere(make, run, check=check) >= 8
 
@@ -234,12 +236,6 @@ def test_a_name_no_disk_takes_is_made_one_it_does(home: Path) -> None:
     shown = files._shown(home, "f-1")
     assert shown.startswith("f-1 bnn") and shown.endswith("n.pdf") and len(shown.encode()) == 200
     assert files._shown(home, "f-2") == "f-2 f-2"
-
-
-def test_nothing_is_fetched_or_listed_with_no_matter(seat: FakeSeat, home: Path) -> None:
-    seat.rows[ROW]["matter_id"] = ""
-    assert fetch(seat, home, "file-1") == (False, files.NO_MATTER)
-    assert said(lambda out: files.listing(seat, home, row_of(seat), out.append)) == (False, files.NO_MATTER)
 
 
 def test_a_file_of_the_matter_set_before_is_never_left_to_be_used(seat: FakeSeat, home: Path) -> None:

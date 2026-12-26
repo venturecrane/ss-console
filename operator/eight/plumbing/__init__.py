@@ -14,7 +14,7 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   handover_row [READ]       owed_id -> row, supports. The first read is the claim, made once.
       row: id kind reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id
       inferred_matter_number deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open
-      tasks: each ask the seat accepted (id lane matter_id envelope). matter_id is the one the agents' tools read
+      tasks: each ask the seat accepted (id lane matter_id envelope [matter_set_by]). matter_id: where its work is saved
       refuses: already_delivered (closed), not_the_workspaces (ended or gone to SMD), no_such_row, bad_id
   handover_mail [READ]      owed_id -> request, thread. The conversation up to the claim. Each message:
       graph_message_id internet_message_id sender received_at ours subject text, and attachments (attachment_id name
@@ -22,8 +22,8 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   answer_thread [READ]      request_ref since -> requester, messages, [sent]. Mail after ``since`` (use claimed_at):
       messages are received mail only, each with ``queued``. ``sent`` ABSENT means Sent Items was not read.
   answer_file [READ]        graph_message_id attachment_id dest -> name sha256 bytes. The file is written whole to dest
-  handover_matter [ONCE]    owed_id number id -> set matter_id. The seat checks number against id; the same pair again
-      is harmless. Refuses: staged, matter_mismatch, matter_not_found, no_matter_read, operator_matter
+  handover_matter [ONCE]    owed_id number id [task] -> set matter_id. That task's alone; the same again is harmless. Refuses:
+      staged, matter_mismatch, matter_not_found, no_matter_read, unknown_task, operator_matter (the ask named another)
   handover_answered [ONCE]  owed_id [reclaim] -> answered: a reply went out in the thread since the claim. With
       reclaim, claimed_at instead: the claim is moved to now
   handover_stage [ONCE]     owed_id tasks? -> staged. The tasks and matters are fixed from here; harmless again. tasks:
@@ -80,37 +80,39 @@ class Seat(Protocol):
 
 
 class Op(NamedTuple):
-    """One entry point: its arguments (``?`` marks an optional one) and whether it may be asked again."""
+    """One entry point: its arguments (``?`` marks an optional one), whether it may be asked again, and what a good
+    answer must hold for the caller to work from it."""
 
     args: str
     read: bool
+    shape: dict[str, type]
 
 
 READ, ONCE = True, False
 OPS: dict[str, Op] = {
-    "handover_row": Op("owed_id", READ),
-    "handover_mail": Op("owed_id", READ),
-    "answer_thread": Op("request_ref since", READ),
-    "answer_file": Op("graph_message_id attachment_id dest", READ),
-    "handover_matter": Op("owed_id number id", ONCE),
-    "handover_answered": Op("owed_id reclaim?", ONCE),
-    "handover_stage": Op("owed_id tasks?", ONCE),
-    "handover_attach": Op("owed_id attach", READ),
-    "handover_deliver": Op("record", ONCE),
-    "handover_prefer": Op("owed_id quote kind signer about?", ONCE),
-    "cases": Op("words", READ),
-    "matter_listing": Op("matter_id", READ),
-    "pull_files": Op("matter_id files dest partial?", READ),
-    "matter_folders": Op("matter_id", READ),
-    "read_sha": Op("matter_id file_id", READ),
-    "make_folder": Op("matter_id name parent_id?", ONCE),
-    "send_file": Op("matter_id folder_id folder_name name path", ONCE),
-    "send_version": Op("matter_id file_id version folder_id name path", ONCE),
-    "page_readings": Op("sha256 pages", READ),
-    "library": Op("kind dest", READ),
-    "firm_files": Op("names", READ),
-    "responsible_attorney": Op("matter_id", READ),
-    "working_notes": Op("names", READ),
+    "handover_row": Op("owed_id", READ, {"row": dict}),
+    "handover_mail": Op("owed_id", READ, {"request": dict, "thread": list}),
+    "answer_thread": Op("request_ref since", READ, {"requester": str, "messages": list}),
+    "answer_file": Op("graph_message_id attachment_id dest", READ, {"name": str, "sha256": str, "bytes": int}),
+    "handover_matter": Op("owed_id number id task?", ONCE, {"matter_id": str}),
+    "handover_answered": Op("owed_id reclaim?", ONCE, {"answered": bool}),
+    "handover_stage": Op("owed_id tasks?", ONCE, {"staged": bool}),
+    "handover_attach": Op("owed_id attach", READ, {"files": list}),
+    "handover_deliver": Op("record", ONCE, {"delivered": bool, "already": bool, "reply": str}),
+    "handover_prefer": Op("owed_id quote kind signer about?", ONCE, {"accepted": bool}),
+    "cases": Op("words", READ, {"more": bool, "matters": list}),
+    "matter_listing": Op("matter_id", READ, {"files": list}),
+    "pull_files": Op("matter_id files dest partial?", READ, {"sha256": dict, "created": dict, "failed": dict}),
+    "matter_folders": Op("matter_id", READ, {"folders": list, "files": list}),
+    "read_sha": Op("matter_id file_id", READ, {"version": str, "folder_id": str, "name": str, "sha256": str}),
+    "make_folder": Op("matter_id name parent_id?", ONCE, {"folder_id": str}),
+    "send_file": Op("matter_id folder_id folder_name name path", ONCE, {"folder_id": str}),
+    "send_version": Op("matter_id file_id version folder_id name path", ONCE, {}),
+    "page_readings": Op("sha256 pages", READ, {"pages": dict}),
+    "library": Op("kind dest", READ, {"files": list, "kinds": list, "attorneys": list}),
+    "firm_files": Op("names", READ, {"files": dict}),
+    "responsible_attorney": Op("matter_id", READ, {"name": str}),
+    "working_notes": Op("names", READ, {"notes": dict}),
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
@@ -126,6 +128,12 @@ UNREACHABLE = frozenset(
 CUT_OFF = frozenset({"timeout_expired", "timeout_error", "no_payload", "os_error"})
 #: The seat answered, and it is not the time: ask again later, nothing is wrong and nothing is ended.
 LATER = frozenset({"seat_turn_open", "matter_unread", "mailbox_unread", "no_mailbox", "no_matter_read"})
+
+
+def later(code: str) -> bool:
+    """Whether to ask again later: no refusal."""
+    return code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+
 
 SEAT_APP = "EIGHT_SEAT_APP"  # the variable that names an agent's seat to its tool, set by agents.py alone
 

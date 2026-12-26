@@ -388,3 +388,114 @@ def test_a_small_correction_that_names_no_task_is_debited_too(tmp_path, monkeypa
     result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
     r = {**row(), "tasks": [{"id": "t-1", "lane": "medchron", "matter_id": MATTER, "envelope": {}}]}
     assert program(home, r, result, monkeypatch, capsys, str(base)) == (0, [json.dumps({"chronology": debit})])
+
+
+FAR = "another-matter"
+
+
+@pytest.mark.parametrize("lane", ["medchron", "drafting"])
+def test_a_chronology_for_another_matter_is_never_the_runs_and_is_left_out(tmp_path, monkeypatch, capsys, lane) -> None:
+    """A run reads the row's own matter. FALSIFIER: judge the file by its words alone, and one client's chronology is
+    saved on another's matter, whichever kind its task there says."""
+    home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    r = row()
+    r["tasks"] = [{"id": "near", "lane": "medchron", "matter_id": MATTER, "envelope": {}},
+                  {"id": "far", "lane": lane, "matter_id": FAR, "envelope": {}}]  # fmt: skip
+    recipe(home, 1, "", chronology(MEASURED))
+
+    def asked(*files: tuple[str, bytes]) -> tuple[int, str]:
+        result = staged(tmp_path, *(data for _task, data in files))
+        for f, (task, _data) in zip(result["files"], files, strict=True):
+            f["task"] = task
+        code, out = program(home, r, result, monkeypatch, capsys)
+        return code, " ".join(out)
+
+    ok = (0, json.dumps({"chronology": debit}))
+    assert asked(("near", chronology(MEASURED))) == ok
+    for other in (MEASURED, entries(12, first=60)):
+        code, said = asked(("near", chronology(MEASURED)), ("far", chronology(other)))
+        assert code == 1 and "chronology_other_matter" in said and "name it in `left`" in said
+        assert "start it with" not in said
+    code, said = asked(("near", chronology(MEASURED)), ("far", LETTER))
+    assert (code, "chronology_other_matter" in said) == ((1, True) if lane == "medchron" else (0, False))
+
+
+def test_other_work_on_another_matter_beside_a_chronology_there_goes(tmp_path, monkeypatch, capsys) -> None:
+    home, r = home_of(tmp_path), row("drafting")
+    r["tasks"] = [{"id": "memo", "lane": "drafting", "matter_id": MATTER, "envelope": {}},
+                  {"id": "far", "lane": "medchron", "matter_id": FAR, "envelope": {}}]  # fmt: skip
+    result = staged(tmp_path, LETTER)
+    result["files"][0]["task"] = "memo"
+    assert program(home, r, result, monkeypatch, capsys) == (0, ["{}"])
+
+
+def test_a_small_correction_on_another_matter_goes_and_never_stands_for_the_run(tmp_path, monkeypatch, capsys) -> None:
+    """FALSIFIER: count it as the chronology asked for here, and a letter goes out in its place."""
+    home, r, base = home_of(tmp_path), row(), tmp_path / "theirs.docx"
+    base.write_bytes(chronology(MEASURED))
+    r["tasks"] = [{"id": "near", "lane": "medchron", "matter_id": MATTER, "envelope": {}},
+                  {"id": "far", "lane": "drafting", "matter_id": FAR, "envelope": {}}]  # fmt: skip
+    result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
+    result["files"][0]["task"] = "far"
+    assert program(home, r, result, monkeypatch, capsys, str(base)) == (0, ["{}"])
+    letter = Path(result["files"][0]["path"]).with_name("Letter.docx")
+    letter.write_bytes(LETTER)
+    result["files"].append({"path": str(letter), "name": "Letter.docx", "task": "near"})
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: {"covered": {}, "read": []})
+    code, said = program(home, r, result, monkeypatch, capsys, str(base))
+    assert code == 1 and "chronology_not_measured" in " ".join(said)
+
+
+def corrected() -> bytes:
+    return chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]])
+
+
+def theirs(tmp_path: Path) -> str:
+    base = tmp_path / "theirs.docx"
+    base.write_bytes(chronology(MEASURED))
+    return str(base)
+
+
+@pytest.mark.parametrize("small", [True, False])
+@pytest.mark.parametrize("beside", [True, False])
+def test_a_small_correction_of_another_matters_chronology_goes_and_is_charged_there(
+    tmp_path, monkeypatch, capsys, small, beside
+) -> None:
+    """FALSIFIER: ask which matter before how much changed, and one date cannot be put right; or charge the request's own
+    matter for pages read of another."""
+    home, r, looked = home_of(tmp_path), row(""), []
+
+    def read_of(where: Path) -> dict[str, Any]:
+        looked.append(where)
+        return {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
+
+    monkeypatch.setattr(handover_job, "chronology_now", read_of)
+    r["tasks"] = [{"id": "near", "lane": "drafting", "matter_id": MATTER, "envelope": {}},
+                  {"id": "far", "lane": "medchron", "matter_id": FAR, "envelope": {}}]  # fmt: skip
+    now = corrected() if small else chronology(entries(20, first=60))
+    result = staged(tmp_path, now, form="revision")
+    result["files"][0]["task"] = "far"
+    if beside:  # a memo of the request's own matter in the same reply changes nothing
+        letter = tmp_path / "work" / "Letter.docx"
+        letter.write_bytes(LETTER)
+        result["files"].append({"path": str(letter), "name": "Letter.docx", "task": "near"})
+    code, said = program(home, r, result, monkeypatch, capsys, theirs(tmp_path))
+    if small:
+        assert code == 0 and "chronology" in json.loads(said[-1]) and looked == [home / "matters" / FAR]
+    else:
+        assert code == 1 and "chronology_other_matter" in " ".join(said) and looked == []
+
+
+@pytest.mark.parametrize("other", [MATTER, "third-matter", FAR])
+def test_one_reply_carries_the_chronology_work_of_one_matter(tmp_path, monkeypatch, capsys, other) -> None:
+    """The seat charges a delivery to one matter. FALSIFIER: let both go, and one matter's pages are never charged."""
+    home, r = home_of(tmp_path), row()
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: {"covered": {}, "read": []})
+    r["tasks"] = [{"id": "one", "lane": "medchron", "matter_id": FAR, "envelope": {}},
+                  {"id": "two", "lane": "medchron", "matter_id": other, "envelope": {}}]  # fmt: skip
+    result = staged(tmp_path, corrected(), corrected(), form="revision")
+    for f, task in zip(result["files"], ("one", "two"), strict=True):
+        f["task"] = task
+    code, said = program(home, r, result, monkeypatch, capsys, theirs(tmp_path))
+    assert (code, "chronology_other_matter" in " ".join(said)) == ((0, False) if other == FAR else (1, True))

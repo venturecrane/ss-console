@@ -280,7 +280,7 @@ def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requ
         for f in json.loads((home / ls.BUILT).read_text())[second["id"]]["files"]
     ]
     result = {"files": [{"path": str(draft), "folder_name": "Memos", "task": first["id"]}, *files]}
-    assert litigation_accept.judge(home, row, result) == (0, json.dumps({"built": [second["id"]]}))
+    assert litigation_accept.judge(home, row, result) == (0, "{}")
     assert no_network == []
 
 
@@ -310,7 +310,7 @@ def test_a_list_whose_run_stopped_beside_a_delivered_memo_is_one_line_of_the_rep
     assert litigation_accept.judge(home, row, result)[0] == 1  # its run was never started
     stopped = {"ended": "stopped", "say": "It stopped.", "files": []}
     (home / ls.BUILT).write_text(json.dumps({listed["id"]: stopped}))
-    assert litigation_accept.judge(home, row, result) == (0, json.dumps({"built": []}))
+    assert litigation_accept.judge(home, row, result) == (0, "{}")
     filed = {"file_id": "F-1", "name": "memo.docx", "bytes": 6, "sha256": "e" * 64, "task": memo}
     out = handover_return.deliver(db, None, owed, "new_document", [filed], [], None, "The memo is saved.")
     assert out["delivered"] is True

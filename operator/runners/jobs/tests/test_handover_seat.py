@@ -307,7 +307,12 @@ def test_the_matter_is_set_only_as_the_seats_connector_reads_the_number(tmp_path
     request, calls = _broker({"handover_matter": {"ok": True, "set": True, "matter_id": "mat-42"}})
     out = handover_seat.run(["matter", _matter_request(tmp_path, " 31-0042 ", "mat-42")], request, matter_of=lookup)
     assert out["set"] is True
-    assert calls == [{"action": "handover_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}]
+    sent = {"action": "handover_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}
+    assert calls == [sent]
+    path = tmp_path / "one.json"
+    path.write_text(json.dumps({"owed_id": OWED, "number": "31-0042", "id": "mat-42", "task": "T-2"}))
+    handover_seat.run(["matter", str(path)], request, matter_of=lookup)
+    assert calls[1:] == [{**sent, "task": "T-2"}]
     for number, mid, code in (
         ("31-0042", "mat-77", "matter_mismatch"),
         ("31-9999", "mat-42", "matter_not_found"),
