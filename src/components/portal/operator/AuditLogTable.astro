@@ -57,7 +57,7 @@ const rangeStart = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
 const rangeEnd = Math.min(page * pageSize, totalCount)
 ---
 
-<section aria-label="Audit log">
+<section aria-label="Record">
   <div class="border-[3px] border-[color:var(--ss-color-text-primary)]">
     {
       rows
@@ -69,7 +69,7 @@ const rangeEnd = Math.min(page * pageSize, totalCount)
   {
     pageCount > 1 && (
       <nav
-        aria-label="Audit log pagination"
+        aria-label="Record pagination"
         class="mt-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3"
       >
         <p class="font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-secondary)]">

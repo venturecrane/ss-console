@@ -58,6 +58,7 @@ import {
   isRuntimeReadConfigured,
   type RuntimeReadEnv,
 } from '../../operator/runtime-read-transport'
+import { CLIENT_CEILING_SENTENCE } from './tier-language'
 
 /** Overlay `shared/runtime_read.py` clamps `limit` to this (MAX_LIMIT). */
 const MACHINE_PAGE_LIMIT = 200
@@ -183,6 +184,11 @@ export function authorizationOf(row: ObjectAuditRow): AuthorizationBasis {
   return { basis: 'unattributed', ceiling }
 }
 
+/** The stored level in the shared client wording; a value the map lacks shows as recorded. */
+function clientCeilingPhrase(stored: string): string {
+  return (CLIENT_CEILING_SENTENCE as Readonly<Record<string, string>>)[stored] ?? stored
+}
+
 /**
  * One line of plain language for the authorization column. Written for a
  * reader who is not technical, per the evidence-packet design constraint.
@@ -192,7 +198,7 @@ export function describeAuthorization(basis: AuthorizationBasis): string {
   const ceiling =
     basis.ceiling === null || basis.ceiling === ''
       ? 'no permission level recorded'
-      : `permission level: ${basis.ceiling}`
+      : `permission level: ${clientCeilingPhrase(basis.ceiling)}`
   if (basis.basis === 'routine') {
     return `Scheduled routine "${basis.routine}" (${ceiling})`
   }

@@ -20,21 +20,21 @@ export type Banner = { text: string; tone: 'success' | 'error' | 'info' }
 // generic retry message rather than leaking a raw reason code to the client.
 const FAILED_REASONS: Record<string, string> = {
   missing_refresh_token:
-    'The connection completed but did not return offline access. Remove the connection and reconnect, approving offline access when prompted.',
+    'The client system connected but did not return offline access. Remove the client system and reconnect, approving offline access when prompted.',
   denied: 'The permission request was declined. Reconnect and approve access to finish.',
   scope_mismatch:
-    'The permissions granted did not match what the connection needs. Reconnect and approve the full set.',
+    'The permissions granted did not match what the client system needs. Reconnect and approve the full set.',
 }
 
 function resolveBanner(status: string | null, reason: string | null): Banner | null {
   if (!status) return null
-  if (status === 'connected') return { text: 'System connected.', tone: 'success' }
+  if (status === 'connected') return { text: 'Client system connected.', tone: 'success' }
   if (status === 'failed') {
     const specific = reason ? FAILED_REASONS[reason] : null
     return {
       text:
         specific ??
-        'We could not complete the connection. Try again, or contact us if the problem persists.',
+        'We could not connect the client system. Try again, or contact us if the problem persists.',
       tone: 'error',
     }
   }
@@ -107,9 +107,9 @@ export function settingsLinks(
   return [
     {
       href: `${operatorBase}/connections`,
-      label: 'Connections',
+      label: 'Client systems',
       description:
-        'The systems your Operator works with. Connect a new one or review what is linked.',
+        'The client systems your Operator works with. Connect a new one or review what is linked.',
     },
     {
       href: `${operatorBase}/settings/users`,

@@ -162,11 +162,11 @@ const rowErrors = errors.filter((e) => e.path === prefix || e.path.startsWith(`$
     persona.skills.length > 0 && (
       <fieldset class="border-[3px] border-[color:var(--ss-color-text-primary)] p-4">
         <legend class="px-2 font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-secondary)]">
-          Skill trust ceilings
+          Skill permissions
         </legend>
         <p class="mt-2 mb-4 text-xs text-[color:var(--ss-color-text-muted)]">
-          Editor cannot add or remove skills; Captain controls the catalog. Trust ceiling may not
-          exceed the SKILL.md authored ceiling.
+          Editor cannot add or remove skills; Captain controls the catalog. Permissions may not
+          exceed the SKILL.md authored permissions.
         </p>
         <div class="space-y-3">
           {persona.skills.map((skill, skillIdx) => (

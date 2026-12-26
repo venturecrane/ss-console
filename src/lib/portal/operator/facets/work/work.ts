@@ -34,14 +34,17 @@ import type { RoutineGridRow, RoutineTier } from '../../../../operator/routine-g
 import {
   ACCEPTED_ACTION_CLASSES,
   type AuthoredExposureActionClass,
-  type ExposureCeiling,
 } from '../../../../operator/customer-yaml/types'
 import { humanizeSkillName, resolveOperatorSkills, type OperatorSkillView } from '../skills/skills'
 import { scheduleDetailBySkill } from '../schedule/schedule'
 import { SKILL_SUMMARIES } from '../skills/skill-summaries'
 import { ROUTINE_TIERS } from '../../../../operator/routine-grid'
 import { resolveLiveTier } from '../../../../operator/entitlement-compiler'
-import { AGREEMENT_TIER_NAME, CLIENT_TIER_SENTENCE } from '../../tier-language'
+import {
+  AGREEMENT_TIER_NAME,
+  CLIENT_CEILING_SENTENCE,
+  CLIENT_TIER_SENTENCE,
+} from '../../tier-language'
 
 /**
  * THE AUTHORITY VIEW (console blueprint §4 — the "entitlements as one honest
@@ -49,8 +52,9 @@ import { AGREEMENT_TIER_NAME, CLIENT_TIER_SENTENCE } from '../../tier-language'
  * one block: each authored action class in plain language with its ceiling as
  * a plain sentence. Sparse by design — an UNAUTHORED class fails closed at
  * runtime (ADR 0035) and renders only through the fixed footer sentence in the
- * viewer, never as an invented row. Both display maps are closed and
- * display-only; the authored tokens never reach the page.
+ * viewer, never as an invented row. Both display maps (the labels here, the
+ * sentences in tier-language.ts) are closed and display-only; the authored
+ * tokens never reach the page.
  */
 const AUTHORITY_CLASS_LABEL: Record<AuthoredExposureActionClass, string> = {
   internal_write: 'Writing inside your systems',
@@ -62,13 +66,6 @@ const AUTHORITY_CLASS_LABEL: Record<AuthoredExposureActionClass, string> = {
   commitment: 'Making commitments for the firm',
   destructive: 'Deleting or changing records',
   code_execution: 'Running code',
-}
-
-const CEILING_SENTENCE: Record<ExposureCeiling, string> = {
-  autonomous: 'Handles it on its own',
-  confirm: 'Asks first',
-  draft_for_review: 'Prepares it for a person',
-  refused: 'Never',
 }
 
 /** One authority row: an authored exposure ceiling in plain language. */
@@ -92,7 +89,7 @@ function resolveAuthority(config: CustomerConfigRow | null): WorkAuthorityRow[] 
     if (ac === 'read') continue
     const ceiling = exposure[ac]
     if (!ceiling) continue
-    rows.push({ label: AUTHORITY_CLASS_LABEL[ac], sentence: CEILING_SENTENCE[ceiling] })
+    rows.push({ label: AUTHORITY_CLASS_LABEL[ac], sentence: CLIENT_CEILING_SENTENCE[ceiling] })
   }
   return rows
 }

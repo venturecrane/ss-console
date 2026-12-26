@@ -56,7 +56,7 @@ export const INVOICE_TYPES: { value: InvoiceType; label: string }[] = [
   { value: 'milestone', label: 'Milestone' },
   { value: 'assessment', label: 'Assessment' },
   { value: 'retainer', label: 'Retainer' },
-  { value: 'implementation', label: 'Implementation' },
+  { value: 'implementation', label: 'Onboarding' },
 ]
 
 export function isInvoiceType(value: unknown): value is InvoiceType {
