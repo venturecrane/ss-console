@@ -151,12 +151,10 @@ def settle(result: Path, usd: float) -> None:
     whole(result, json.dumps({"total_cost_usd": round(usd, 6)}) + "\n")
 
 
-def settle_agent(result: Path, session: str, reported: float | None = None, projects: Path | None = None) -> None:
-    """An agent's run settled from its transcript, never from its words. ``reported`` is the total its program printed
-    on ending: the higher of the two counts. With neither, the run stays counted at all it was given."""
-    known = [x for x in (transcript_usd(session, projects), reported) if x is not None and 0 <= x < math.inf]
-    if known:
-        settle(result, max(known))
+def settle_agent(result: Path, session: str, projects: Path | None = None) -> None:
+    """A killed agent's run settled from its transcript; with none it stays counted at all it was given."""
+    if (usd := transcript_usd(session, projects)) is not None and 0 <= usd < math.inf:
+        settle(result, usd)
 
 
 def transcript_usd(session: str, projects: Path | None = None) -> float | None:

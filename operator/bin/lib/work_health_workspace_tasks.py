@@ -250,7 +250,7 @@ def check(repo: Path, now: datetime, out: list[wh.Item], gaps: dict[str, list[st
         gaps.setdefault("ops workspaces", []).append("hand-work tasks not checked: no fly CLI on this host.")
         return
     found, found_gaps = items(repo, now, default_cache())
-    out += found
+    out[:] = eight.once(out + found)
     for seat, lines in found_gaps.items():
         gaps.setdefault(seat, []).extend(lines)
 

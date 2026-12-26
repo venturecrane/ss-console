@@ -21,7 +21,7 @@ by `files.py`, files are saved by `eight/save.py`, the reply and the endings are
 | `files.py`      | the matter found and set, its files listed and fetched, and their pages as text              |
 | `library.py`    | the firm's own papers, rules and wording, the User Profile and SMD's notes, laid out         |
 | `cost.py`       | the spend set aside, settled and left                                                        |
-| `take.py`       | a new request made into a record                                                             |
+| `take.py`       | a new request, or a scheduled run, made into a record                                        |
 | `ready_made.py` | a program named in the settings started, one at a time, looked at, and asked to judge a save |
 
 The agents' own command, `tool.py`, sits one folder up. It saves nothing on the client's file and sends nothing.
@@ -34,7 +34,7 @@ The agents' own command, `tool.py`, sits one folder up. It saves nothing on the 
 3. A read may be asked again. A write is asked once; after a lost answer, look whether it happened.
 4. The first copy of a file fetched is on record before anyone can work from it. The finish
    goes by its sha256, so that work made from an older copy never goes over the client's newer words.
-5. A request taken here is finished here, whichever way the switch moves since. One begun before is never worked on.
+5. A request taken here is finished here, whichever way the switch moves since.
 6. A module is at most 300 lines, and the whole of `operator/eight`, tests apart, at most the total in
    `tests/plumbing/test_size.py`, never raised.
 

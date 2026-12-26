@@ -1,6 +1,6 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
 
-A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``, ``settle``).
+A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``).
 Each may spend half of what is left, so it and the paid runs it starts never pass the limit together.
 """
 
@@ -11,12 +11,11 @@ import json
 import os
 import signal
 import subprocess
-import time
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from eight.plumbing import SEAT_APP
+from eight.plumbing import SEAT_APP, cost
 from eight.plumbing.seat import SEAT_TOKEN
 from eight.record import Place, Record
 
@@ -81,15 +80,14 @@ def run(rec: Record, route: Route, step: str, message: str) -> str:
     if last.get("step") == step and not last.get("taken"):
         out = Path(last["out"])
         if (got := answer(out)) is None:
-            route.settle(out, last["sid"], last["since"])
+            cost.settle_agent(out, last["sid"])
         rec.save(run={**last, "taken": True})
         with contextlib.suppress(Stopped):
             return words(got)
     if (money := route.reserve(LEAST_USD)) is None:
         raise CostLimit
     (out, limit), sid = money, str(uuid.uuid4())
-    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    rec.save(run={"step": step, "sid": sid, "since": since, "out": str(out)})
+    rec.save(run={"step": step, "sid": sid, "out": str(out)})
     launch(rec.place, route.agent_settings(rec.place.repo), message, limit, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})

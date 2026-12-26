@@ -136,6 +136,9 @@ _WHAT = {
         "A colleague asked for papers from a matter's file at {at} and the request did not go to the firm's "
         "workspace, so nothing is working on it and they were told nothing ({detail}). Request email {ref}."
     ),
+    "negotiation_run_stuck": (
+        "The negotiation watch did not finish a run, seen at {at}: {detail}. The firm was told nothing."
+    ),
     "drafting_job_stopped": (
         "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
         "told it is in hand, so the document is owed. Request email {ref}."
@@ -238,6 +241,12 @@ _TODO = {
         "Answer in that thread with the papers they asked for, then close it in work-health-closed.yaml "
         "(job: {owed}). Then fix why it was not handed over: the seat's handover_reasons switch in "
         "lane-proofs.yaml, or an email that carries no internet message id."
+    ),
+    "negotiation_run_stuck": (
+        "A run that was ended needs only its cause found, on the firm's workspace. A run that began entering its "
+        "offers is finished by the seat itself when a later run comes, its entry and its emails once: if it is still "
+        "running after one, find why the seat could not write to the firm's system. Then close it in "
+        "work-health-closed.yaml (job: {owed})."
     ),
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "

@@ -101,9 +101,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def reserve(self, least: float) -> tuple[Path, float] | None:
         return cost.reserve(self.rec.home, "eight", 0.5, least=least)
 
-    def settle(self, out: Path, session: str, begun: str) -> None:
-        cost.settle_agent(out, session)
-
     # -- the endings that send nothing ---------------------------------------------------------------------------------
 
     def quiet(self, answered_by: str = "") -> str:

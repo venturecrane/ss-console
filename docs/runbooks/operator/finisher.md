@@ -90,8 +90,8 @@ workspace lists either yet.
   `workrunner: taken by the firm's workspace (<lane key>)`.
 - **One at a time.** A kind in one of the claim's one-at-a-time groups
   (`ONE_AT_A_TIME` in `ops-finisher-claim`, the one place a group is written;
-  two groups: `chronology`, the two chronology kinds, and `negotiation`, the
-  negotiation watch's slot) runs one claim at a time per workspace: for a
+  among them `chronology`, the two chronology kinds, and `negotiation`, the
+  negotiation watch's slot, whose claim covers only its taking) runs one claim at a time per workspace: for a
   second, `ops-finisher-claim start` answers `WAIT <job> <group> <other job>`
   (for a chronology, `WAIT <job> chronology <other job>`) while another of its
   group has a live
@@ -280,24 +280,53 @@ revoked for the work runner in `lane-proofs.yaml`.
 - **A slot.** Three independent reads only name the message that makes each
   offer, demand, counter or acceptance; the kind stages them, and the seat's
   writer (`enter_by_workspace`) decides on the seat what is entered
-  (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
-  stop (a read that did not finish) ends the slot failed on the seat and its
-  claim held, mailed once; the next slot reads the same documents again.
-  A slot whose plan read fails is never given back to wait (a waiting slot
-  refuses every later one, "already underway"): its seat row ends failed.
-  A plan read that only timed out ends `next_slot:plan_timeout_expired`,
-  done and not mailed; the claim is held only when the lane's last three
-  slots all ended that way (`ops-finisher-claim`, counted from the claim
-  records). A refused plan read ends with its fixed reason,
-  `could_not_plan_refused:<code>` (the shared `bad_by`, `no_lane`, `no_job`,
-  `not_waiting`, `no_envelope`; the lane read's own, such as
-  `no_firm_domain` or `seed_unusable`; `error_broker`, `error_os` or
-  `error_value` for an error no read raises on purpose; `unlabelled` for a
-  refusal raised without a code or a code outside the one registry,
-  `records_contract/plan_refusals.py`, which is ours to fix), held and
-  mailed. Any other job
-  whose read of the seat timed out with nothing changed ends `continue:`
-  and is offered again, held on the third time running.
+  (`jobs/negotiation/decide.py`), enters it and emails the firm.
+- **Who runs it.** The slot is a Routine: the seat queues it on its schedule,
+  nobody asked for it, and there is no reply to send. The workspace's settings
+  name the kind (`workspaces.json`, the entry of `eight.ready_made` with
+  `routine`), so `ops-workrunner-run` starts nothing itself: it takes the slot
+  for the workspace's roles (`eight.plumbing.take --routine`), leaves
+  `~/inbox/monitor-<stamp>-<job id>.md` and ends its claim `done to_monitor`.
+  The next `bin/ops-monitor` look (every 5 minutes) starts a Coordinator, which
+  starts the watch's program (`workrunner_adapters.seat_job`), waits for it and
+  asks the seat how the slot stands (`seat_negotiation state`). There is no
+  Lead, Worker or Checker. A kind with no such entry runs under its claim, as
+  the chronology and drafting kinds above do.
+- **How it ends.** The slot is over when the seat says `delivered` or `failed`,
+  and its record then says `closed:routine_done`. A failed slot is not made again: the
+  next one reads the same documents. If the program stops with the seat's row
+  still open, the Supervisor has it started again; after three starts SMD is
+  told once (`routine_unfinished`) and the record is closed.
+- **When the next slot comes first.** SMD gets one item of kind
+  `negotiation_run_stuck` per such run, paged once, and the firm is told
+  nothing. It says one of two things. A run still queued or running was ended
+  failed and the next one runs: only its cause is left to find, on the
+  workspace. A run that had begun entering its offers never gives way: the next
+  slot is refused, and within seconds the seat's own negotiation lane finishes
+  that run from its saved plan, its entries and its emails once, then submits
+  the slot again (`jobs/negotiation_lane.py` `_finish`). If the client's system
+  is still down, the run stays as it was, no later run starts, and the seat
+  tries once more at each later slot. A person is needed only when it is still
+  entering after the next slot: find why the seat cannot write to the client's
+  system. Close the item in `operator/contracts/work-health-closed.yaml`.
+- **When direct model calls are unavailable.** The watch's reads would then run
+  as walled agents, so the program first asks whether the walled agent's canary
+  has passed on this image. If not, it starts none and the slot ends failed,
+  `workrunner_canary_not_passed`; the next slot tries again.
+- **What the health check shows.** The seat lists a slot running past the
+  lane's limit (`operator/contracts/work-health.yaml`), and the workspace lists
+  a record that has not moved for two hours or was given to SMD. A slot both
+  list is one line, the workspace's.
+- **How a plan read fails.** The slot's seat row ends failed; it is never given
+  back to wait, because a waiting slot refuses every later one ("already
+  underway"). The program's log, `~/workrunner/<job id>/ready/<run>.out`, holds
+  its ending: `next_slot:plan_timeout_expired` for a read that only timed out,
+  or `could_not_plan_refused:<code>` (the shared `bad_by`, `no_lane`, `no_job`,
+  `not_waiting`, `no_envelope`; the lane read's own, such as `no_firm_domain`
+  or `seed_unusable`; `error_broker`, `error_os` or `error_value` for an error
+  no read raises on purpose; `unlabelled` for a refusal raised without a code
+  or a code outside the one registry, `records_contract/plan_refusals.py`,
+  which is ours to fix).
 - **The hold-and-check.** Run
   `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   It first reads the held set as ids alone (`plan_by_workspace --held
@@ -549,7 +578,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 - **The save and the reply.** Each document is saved once on the matter, a receipt on the disk before every send (`~/workrunner/<row>/saves/`), and read back; then one reply (`save.py`, `reply.py`). A send that got no answer is looked for by its bytes and never made again. A new version goes only over the bytes the work was made from, so a client's own edit is never overwritten. A document over 25 MiB goes by the large-file path (`plumbing/seat.py`).
 - **No reply to send.** An email that asks for nothing, and one a sent message already answered, close the row on the seat with no reply and no page.
 - **The seat out of reach.** The Coordinator asks again each minute for half an hour, then stops; the Supervisor starts a stopped step again, once.
-- **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, a save or reply that did not go through, and a request the code before this began. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").
+- **What comes to SMD.** The runaway stop ($200 a request, $450 for a chronology, set in workspaces.json `eight`; every paid run is counted, one that left no cost at all it was given), a step that stopped twice, a matter the Lead cannot tell, work still wrong after its fix, and a save or reply that did not go through. SMD is paged once with the code, and a task is left in `~/inbox/pending-<stamp>-<row>-person.md` with the ending, the record, the work and the documents, each marked where it may already be saved. The row stays open on the seat, so SMD can still save and answer it through the Operator (above, "Finishing a request by hand").
 - **A row a person holds** (an ops-handoff task naming it, or `~/work/<slug>/seat/<row>/`) is left alone: nothing is started, saved or sent.
 - **Where every request stands**, from the checkout's `operator` folder: `PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.record --seat-app hermes-<slug>`. The hourly health check reads the same list (`docs/handbook/work-health.md`).
 
