@@ -100,8 +100,8 @@ def again(rec: Record, name: str) -> None:
         return start(rec.place, rec.row)
     if not rec.state["told"]:
         line = f"The scheduled {name} run {rec.row} did not finish after {STARTS} starts ({rec.state['stopped'] or 'killed'}). "
-        line += "If it had begun its entries, the seat finishes them when the next scheduled run comes; "
-        rec.tell_smd(UNFINISHED, line + "otherwise the next scheduled run takes over.")
+        line += "If it had begun its entries, the seat finishes them when the next run comes."
+        rec.tell_smd(UNFINISHED, line)
         rec.save(told=UNFINISHED)
     rec.close(f"person:{UNFINISHED}")
 

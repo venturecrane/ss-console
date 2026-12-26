@@ -189,6 +189,13 @@ def holder_of(held: dict[str, dict], req: dict) -> dict | None:
     return held.get(ref) if isinstance(ref, str) and ref else None
 
 
+def seat_jobs(jobs: dict[str, dict], held: dict[str, dict]) -> dict[str, dict]:
+    """``jobs`` without those kept under their own hand-over row's id: that is the workspace's work, whose
+    cost the lane's ledger holds (``workspace_broker/litigation_handed.py``), and the row's card says how it ended."""
+    theirs = {row["id"] for row in held.values()}
+    return {ref: job for ref, job in jobs.items() if job["id"] not in theirs}
+
+
 def with_smd(conn: sqlite3.Connection, req: dict) -> bool:
     """Whether SMD already owes this email's papers by hand (``workspace_broker/smd_owed.py``
     ``KIND_RECORDS``, open): recording it paged SMD and the turn said nothing, so a NO REPLY card would

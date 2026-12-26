@@ -57,7 +57,7 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
     assert drafting.refusal_say("handed_to_workspace", "memo", "9999-INV") == drafting.SAY_NONE
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
 def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
     """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
     relays a reason to the asker (records, until 2026-12-25)."""
@@ -69,11 +69,11 @@ def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatc
         "C",
         (),
         dict.fromkeys(
-            ("submit", "demand_submit", "drafting_submit", "records_submit"),
+            ("submit", "demand_submit", "drafting_submit", "records_submit", "litigation_submit"),
             lambda _self, _envelope: dict(HANDED),
         ),
     )()
-    for mod in (plugin, plugin.demand, plugin.drafting, plugin.records):
+    for mod in (plugin, plugin.demand, plugin.drafting, plugin.records, plugin.litigation):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *_a, **_k: ORIGIN, raising=False)
     out = json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))

@@ -20,9 +20,9 @@ ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-own
 path exactly.
 
 Only a submit from the GATEWAY (the model turn of the email that asked) is passed on. Root's submits (SMD on
-the seat, the firm's workspace) and the scheduled lanes (the negotiation check and the litigation list, which
-are not listed in :data:`LANES`) are untouched. A plain question the Operator answers itself never calls a
-submit, so it never reaches here.
+the seat, the firm's workspace) and scheduled submits (never the gateway's) are untouched, and so is a litigation
+request that acts on the firm's records (``litigation_report.ACTS``), whose ledger never calls :func:`at_create`.
+A plain question the Operator answers itself never calls a submit, so it never reaches here.
 
 The answer the lane's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
 ``smd_told`` false, and ``whole_email`` true where the seat's ``handover_options`` holds it
@@ -48,13 +48,10 @@ from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
 
-#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card and
-#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``).
-LANES: dict[str, str] = {
-    f"{lane}_job_submit": lane
-    for lane in job_lanes.REQUEST_CARD_LANES
-    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS
-}
+#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
+#: (operator/contracts/job-lanes.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
+#: scheduled submit is never the gateway's.
+LANES: dict[str, str] = {f"{lane}_job_submit": lane for lane in job_lanes.REQUEST_CARD_LANES}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
@@ -66,11 +63,17 @@ _HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("job_intake_hand
 class Handed(Exception):
     """A lane's ledger reached its job's write with every check passed: the request goes to the workspace.
     ``found``: what the lane's own request parsing settled that the row keeps (a revision's ``revise_of``, the
-    delivered job its routing found), ids only."""
+    delivered job its routing found), ids only. ``submitted``: the whole envelope the lane's checks accepted, for a
+    lane whose program the workspace runs from it."""
 
-    def __init__(self, found: dict[str, str] | None = None) -> None:
+    def __init__(self, found: dict[str, str] | None = None, submitted: dict[str, Any] | None = None) -> None:
         super().__init__("handed")
         self.found = dict(found or {})
+        self.submitted = submitted
+
+
+#: Where a row's envelope keeps ``Handed.submitted``, one block, as the lane's own check returned it.
+SUBMITTED = "submitted"
 
 
 #: What a lane may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
@@ -99,24 +102,29 @@ def routing(answer: Any, refusal: type) -> Any:
     return None if handing() and isinstance(answer, refusal) else answer
 
 
-def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | None = None) -> None:
+def at_create(
+    conn: sqlite3.Connection | None = None,
+    found: dict[str, Any] | None = None,
+    submitted: dict[str, Any] | None = None,
+) -> None:
     """Called by each request lane's ledger at the one point it writes its job. Under a gateway's submit with
     ``request`` on, the write is rolled back and :class:`Handed` raised, carrying ``found`` (a revision's
-    ``revise_of``); anywhere else, nothing."""
+    ``revise_of``) and ``submitted``; anywhere else, nothing."""
     if not _HANDING.get():
         return
     if conn is not None:
         conn.rollback()
     kept = {k: str(v) for k, v in (found or {}).items() if k in FOUND_KEYS and FOUND_KEYS[k].match(str(v or ""))}
-    raise Handed(kept)
+    raise Handed(kept, submitted)
 
 
 #: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
 #: tools write the same facts under two spellings: the records tool (hermes-smd-lanes/records.py) as
-#: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), every other lane's
+#: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), the litigation tool
+#: as ``message_ref`` (read last: the records tool's own ``message_ref`` is the mailbox's id), every other lane's
 #: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every lane (the
 #: 12-15 miss: a records request was read as having no email id, so it took the seat's own route).
-REF_KEYS = ("request_ref", "internet_message_id")
+REF_KEYS = ("request_ref", "internet_message_id", "message_ref")
 SENDER_KEYS = ("requested_by", "requester")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
@@ -179,10 +187,15 @@ def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pi
 
 
 def hand(
-    broker: BrokerContext, action: str, request: dict[str, Any], found: dict[str, str] | None = None
+    broker: BrokerContext,
+    action: str,
+    request: dict[str, Any],
+    found: dict[str, str] | None = None,
+    submitted: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """The hand-over row opened for a submit :func:`_passes` let through, its lane having passed every check:
-    the answer, or None (not opened). ``found``: what the lane's routing settled (``Handed.found``)."""
+    the answer, or None (not opened). ``found``: what the lane's routing settled (``Handed.found``);
+    ``submitted``: ``Handed.submitted``."""
     lane, got = LANES[action], asked(request["envelope"])
     ref = got.ref
     detail = f"a firm person's {lane} request, passed to the workspace at intake"
@@ -193,8 +206,12 @@ def hand(
     checked_id = found.pop("matter_id", "")
     kept: dict[str, Any] = {"lane": lane, **found}
     mid = got.matter_id or checked_id
-    if mid or got.matter_number:
-        kept["matter"] = {"id": mid, "number": got.matter_number}
+    # A list spans the firm's matters: its row is on the matter its checks file it to.
+    number = got.matter_number or str((submitted or {}).get("file_to_matter_number") or "")
+    if mid or number:
+        kept["matter"] = {"id": mid, "number": number}
+    if submitted is not None:
+        kept[SUBMITTED] = submitted
     if got.words.strip():
         kept["request_text"] = got.words
     if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
@@ -217,7 +234,7 @@ def hand(
         page=False,
         close_first=(lane, got.document_class, str(matter.get("number") or "")),
         document_class=got.document_class,
-        matter_number=got.matter_number,
+        matter_number=number,
         envelope=kept,
     )
     if not opened:
@@ -355,14 +372,13 @@ def straight_to_workspace(handler: Handler) -> Handler:
     ) -> dict[str, Any]:
         if _passes(broker, action, request, peer_pid):
             token = _HANDING.set(True)
-            found: dict[str, str] = {}
             try:
                 return handler(broker, action, request, peer_pid, peer_uid)  # a refusal or underway: the lane's
-            except Handed as handed:
-                found = handed.found
+            except Handed as reached:
+                passed = reached
             finally:
                 _HANDING.reset(token)
-            out = hand(broker, action, request, found)
+            out = hand(broker, action, request, passed.found, passed.submitted)
             if out is not None:
                 return out
         # Not passed on, or the row could not be opened: today's path, so a request is never dropped.

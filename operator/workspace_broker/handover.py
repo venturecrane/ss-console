@@ -76,7 +76,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import lane_takers, stop_owners
+from . import lane_takers, litigation_handed, stop_owners
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -372,6 +372,8 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
                 ).rowcount
                 == 1
             )
+            if moved:
+                litigation_handed.end(conn, owed_id, stamp(datetime.now(timezone.utc)), delivered=False)
     finally:
         conn.close()
     if not moved:
@@ -394,6 +396,7 @@ def _put_back(db_path: str, owed_id: str) -> None:
     try:
         with conn:
             conn.execute("UPDATE smd_owed SET taker=? WHERE id=? AND taker=?", (TAKER_WORKSPACE, owed_id, TAKER_SMD))
+            litigation_handed.reopen(conn, owed_id)
     finally:
         conn.close()
 

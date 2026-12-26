@@ -646,11 +646,11 @@ def decide(
         {r["internet_message_id"] for r in requests if r.get("internet_message_id")}
         | {r["vendor_message_id"] for r in requests}
     )
-    jobs = _job_rows(audit_conn, refs, horizon)
     # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
     # it has no lane job and, with whole_email on, no reply of the seat's own.
     handed = handed_cards.rows(audit_conn, now)
     held_by = handed_cards.holders(handed)
+    jobs = handed_cards.seat_jobs(_job_rows(audit_conn, refs, horizon), held_by)
 
     cards: list[dict] = []
     for req in requests:

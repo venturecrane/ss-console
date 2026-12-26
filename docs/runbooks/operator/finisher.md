@@ -281,8 +281,8 @@ revoked for the work runner in `lane-proofs.yaml`.
   offer, demand, counter or acceptance; the kind stages them, and the seat's
   writer (`enter_by_workspace`) decides on the seat what is entered
   (`jobs/negotiation/decide.py`), enters it and emails the firm.
-- **Who runs it.** The slot is a Routine: the seat queues it on its schedule,
-  nobody asked for it, and there is no reply to send. The workspace's settings
+- **Who runs it.** The slot is a Routine: the seat queues it, and the seat
+  replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
   `routine`), so `ops-workrunner-run` starts nothing itself: it takes the slot
   for the workspace's roles (`eight.plumbing.take --routine`), leaves

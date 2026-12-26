@@ -40,9 +40,10 @@ def _firms(**by_seat: object) -> str:
     )
 
 
-def test_a_routine_is_taken_for_the_roles_and_its_task_says_nobody_asked(tmp_path: Path) -> None:
+def test_a_routine_is_taken_for_the_roles_and_its_task_says_the_seat_queued_it_and_replies(tmp_path: Path) -> None:
     """FALSIFIER: start it by its own program here, and no role watches it; keep a request's words in its task, and
-    whoever reads it looks for an email that does not exist."""
+    whoever reads it looks for an email that is not here. One somebody did ask for comes this way too: a task that says
+    nobody did is untrue of it."""
     _settings(tmp_path, _firms(x=MINE))
     home = tmp_path / "home" / "workrunner" / ROW
     home.mkdir(parents=True)
@@ -53,7 +54,8 @@ def test_a_routine_is_taken_for_the_roles_and_its_task_says_nobody_asked(tmp_pat
     (task,) = _tasks(tmp_path)
     assert re.fullmatch(rf"monitor-[0-9]{{8}}T[0-9]{{6}}-{ROW}\.md", task.name)
     text = task.read_text()
-    assert "nobody asked for it, and there is no reply to send" in text and ENTRY in text and ROW in text
+    assert "The seat replies if anyone is owed a reply: there is none to send from here" in text
+    assert ENTRY in text and ROW in text and "nobody asked" not in text and "next scheduled run" not in text
     assert not re.search(r"M-7|firm person|Matter|cost limit|answered in its thread", text)
     _run(tmp_path, KIND, "to_monitor")
     assert _tasks(tmp_path) == [task]  # one task, however often it is taken

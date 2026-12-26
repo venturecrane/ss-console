@@ -360,7 +360,8 @@ def test_measured_work_is_saved_by_the_firms_own_settings_and_work_with_no_run_b
     """The entry is the one in workspaces.json, ``accept`` and all; only what it starts is a stand-in. FALSIFIER: take
     ``accept`` from that entry, and the work nobody measured is saved."""
     spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text())["workspaces"].values()
-    (entry,) = [e for w in spaces for e in w.get("eight", {}).get("ready_made", []) if "accept" in e]
+    declared = [e for w in spaces for e in w.get("eight", {}).get("ready_made", [])]
+    (entry,) = [e for e in declared if "workrunner_adapters.result_bar" in e.get("accept", [])]
     made = tmp_path / "made"
     covered = {"covered": {"covered": ["f-1"], "uncovered": []}, "read": [{"file_id": "f-1", "pages": [1]}]}
     bar.recipe(made, 1, "", bar.chronology(bar.MEASURED), record=covered)

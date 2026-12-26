@@ -146,6 +146,60 @@
               "--home",
               "{home_root}"
             ]
+          },
+          {
+            "name": "litigation",
+            "describe": "Makes the litigation list this request asked for: the status list, the deadlines report or the discovery breakdown, for the cases the seat settled from the request. It reads the cases itself, checks its own work and can run for hours. The list is handed back only as the files it names at its end, all of them and unchanged, each in the folder it names; the reply gives no counts, the seat adds them. Where it stops, read why, then start it once more; if it stops again, hand back that the list could not be made.",
+            "start": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.litigation_sitting",
+              "build",
+              "{row}",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}"
+            ],
+            "accept": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.litigation_accept",
+              "{home_root}/{row}"
+            ],
+            "share_of_limit": 0.5,
+            "work_waits": true
+          },
+          {
+            "name": "litigation_queue",
+            "routine": "litigation_status",
+            "start": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.seat_job",
+              "{row}",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}"
+            ],
+            "status": [
+              "{python}",
+              "-m",
+              "workrunner_adapters.seat_litigation",
+              "state",
+              "{row}",
+              "--seat-app",
+              "{seat_app}",
+              "--repo",
+              "{repo}",
+              "--home",
+              "{home_root}"
+            ]
           }
         ]
       }

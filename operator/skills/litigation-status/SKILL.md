@@ -217,7 +217,10 @@ runs only when the firm has switched it on for this seat; one runs at a time.
    request: submit it. You do not pass who asked, the
    email's id, or the request's words: the tool takes all three from the email that
    opened this turn.
-3. **Reply once in the thread**, in one or two sentences, with only true statements:
+3. **When the answer's `say` is `none`, say nothing about that request**: not that it was
+   received, is being prepared or was refused. Follow the answer's `instruction` when it
+   has one, and answer the rest of the email. Any other answer: **reply once in the
+   thread**, in one or two sentences, with only true statements:
    - accepted: "Received. A fresh litigation status list is being prepared; I'll reply
      in this thread when it's filed." No timing of any kind, no estimate, no "shortly".
    - accepted, the deadlines report (the email's words name deadlines, upcoming

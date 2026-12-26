@@ -39,6 +39,11 @@ def lifted(job_dir: Path) -> bool:
         env = json.loads((job_dir / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    return lifts(env)
+
+
+def lifts(env: Any) -> bool:
+    """True when an envelope itself carries the seat's ``limits: proceed``."""
     return isinstance(env, dict) and env.get(STAMP_KEY) == limits_mod.LIFT
 
 

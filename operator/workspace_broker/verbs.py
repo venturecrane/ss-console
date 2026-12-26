@@ -324,7 +324,11 @@ VERBS: tuple[Verb, ...] = (
     # scheduled run from the cron pre_run's agent uid or root, never the
     # gateway). No allowance verb: the lane is metered by the firm's monthly
     # budget, read on root's status. Resume and close have no agent tool.
-    Verb("litigation_job_submit", GATEWAY_ROOT_OR_AGENT, litigation_verbs.litigation_dispatch),
+    Verb(
+        "litigation_job_submit",
+        GATEWAY_ROOT_OR_AGENT,
+        job_intake.straight_to_workspace(litigation_verbs.litigation_dispatch),
+    ),
     Verb("litigation_job_status", GATEWAY_ROOT_OR_AGENT, _litigation_status),
     Verb("litigation_job_record", _only(ROOT), litigation_verbs.litigation_dispatch),
     Verb("litigation_job_resume", _only(ROOT), litigation_verbs.litigation_dispatch),

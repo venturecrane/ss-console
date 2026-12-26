@@ -180,6 +180,21 @@ def _lit(key: str, **values: Any) -> str | None:
     return fill(SENTENCES, "litigation", key, **values)
 
 
+def litigation_counts(row: dict[str, Any]) -> str:
+    """What the run counted, one paragraph, from the row's own report and counts; "" when it counted nothing."""
+    report, counts = row.get("report") or "status", obj(row, "counts_json")
+    if report == "deadlines":
+        return lines(*(_lit("deadlines_count", label=la, n=positive(counts.get(k))) for k, la in DEADLINE_LABELS))
+    total = _lit("status_total", n=positive(row.get("matters_total")))
+    if report == "discovery12":
+        return paragraph(total, _lit("d12_declined", n=positive(counts.get("d12_declined"))))
+    return paragraph(
+        total,
+        _lit("status_reread", n=positive(row.get("matters_reread"))),
+        _lit("status_flags", n=positive(row.get("flags_new"))),
+    )
+
+
 def _status_list(row: dict[str, Any], folder: str | None) -> str:
     files = files_of(row)
     book = name(files, "workbook")
@@ -195,11 +210,7 @@ def _status_list(row: dict[str, Any], folder: str | None) -> str:
             _lit("status_per_case", per_case=name(files, "per_case_workbook")),
             _lit("status_printout", printout=name(files, "printout_pdf")),
         ),
-        paragraph(
-            _lit("status_total", n=positive(row.get("matters_total"))),
-            _lit("status_reread", n=positive(row.get("matters_reread"))),
-            _lit("status_flags", n=positive(row.get("flags_new"))),
-        ),
+        litigation_counts(row),
         _lit("outside") or "",
     )
 
@@ -207,7 +218,6 @@ def _status_list(row: dict[str, Any], folder: str | None) -> str:
 def _discovery12(row: dict[str, Any], folder: str | None) -> str:
     files = files_of(row)
     book = name(files, "discovery_workbook")
-    counts = obj(row, "counts_json")
     lead = first(
         _lit("d12_lead_folder", folder=folder, workbook=book),
         _lit("d12_lead", workbook=book),
@@ -216,10 +226,7 @@ def _discovery12(row: dict[str, Any], folder: str | None) -> str:
     )
     return compose(
         paragraph(lead, _lit("d12_printout", printout=name(files, "printout_pdf"))),
-        paragraph(
-            _lit("status_total", n=positive(row.get("matters_total"))),
-            _lit("d12_declined", n=positive(counts.get("d12_declined"))),
-        ),
+        litigation_counts(row),
         _lit("outside") or "",
     )
 
@@ -227,7 +234,6 @@ def _discovery12(row: dict[str, Any], folder: str | None) -> str:
 def _deadlines(row: dict[str, Any], folder: str | None) -> str:
     filed = [f'"{n}"' for n in names(files_of(row), "workbook", "deadlines", "statute")]
     listed = and_list(filed) or None
-    counts = obj(row, "counts_json")
     return compose(
         first(
             _lit("deadlines_lead_folder", folder=folder, files=listed),
@@ -236,7 +242,7 @@ def _deadlines(row: dict[str, Any], folder: str | None) -> str:
             _lit("deadlines_lead_bare"),
         )
         or "",
-        lines(*(_lit("deadlines_count", label=label, n=positive(counts.get(key))) for key, label in DEADLINE_LABELS)),
+        litigation_counts(row),
         paragraph(_lit("deadlines_unfiled"), _lit("outside")),
     )
 

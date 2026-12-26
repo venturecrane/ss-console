@@ -47,7 +47,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import answered_since, handover, handover_chron, handover_settle, seat_note, smd_owed
+from . import answered_since, handover, handover_chron, handover_settle, litigation_handed, seat_note, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -409,6 +409,9 @@ def deliver(
             conn.rollback()
             raise Refused("not_the_workspaces", "the row went back to SMD")
         now = _iso_utc()
+        # A list the workspace built ends with its request, and code adds what the run counted to its one reply.
+        counted = litigation_handed.end(conn, owed_id, now, delivered=bool(proven))
+        text = "\n\n".join(filter(None, (text, counted)))
         conn.execute(
             "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
             "VALUES (?,?,?,?,?,?)",
