@@ -10,7 +10,7 @@ related-doc: docs/archive/specs/competitive-landscape.md
 
 # ADR 0040 — Operator Positioning & Why-Us (Law-First GTM)
 
-**Status:** Accepted (Captain decision, 2026-06-07).
+**Status:** Accepted (Captain decision, 2026-06-07). **Amended 2026-12-26:** the rule against opening with "AI employee" is withdrawn; see [the amendment](#amendment-2026-12-26-the-operator-is-an-ai-employee).
 
 **Purpose.** The citable answer to _how we position the Operator and answer a buyer's "why you, why this,"_ law-first. It derives from [ADR 0037](./0037-operator-thesis.md) (the thesis) and turns it into the words we use in market. All downstream collateral — the sales talk-track + objection responses, and the marketing pages (`src/pages/operator.astro`, `src/pages/packs/law-firm.astro`) — derives from this ADR; it is not authored independently. The evidence behind the competitive posture lives in the [competitive landscape reference](../archive/specs/competitive-landscape.md).
 
@@ -79,6 +79,10 @@ Captain decision, 2026-07-04 (issue [#1685](https://github.com/venturecrane/ss-c
 **Where this lives (naming posture):** competitors are never named on public pages. The frame lives here and in the derived talk-track objection block (`docs/collateral/operator-law-talk-track.md`), used when a prospect raises them. The law pack page already carries the custody frame implicitly and stays as-is until the A&P proof lands — proven copy is not reworked ahead of proof.
 
 **Tripwire:** EvenUp expanding beyond pre-lit into general firm operations triggers an out-of-cycle competitive note and a re-read of this frame. The §Competitive posture watch-list is extended accordingly.
+
+## Amendment (2026-12-26): the Operator is an AI employee
+
+The Captain's vocabulary page of 2026-12-26 defines the product: "The SMD Operator is an AI employee, positioned like a remote employee." The rule against opening with "AI employee" (the bullet in "The rip" above, and the same words under "Why this exists" and "Verification") is withdrawn. The rest of this ADR stands.
 
 ## GTM (parked here for continuity, not decided here)
 

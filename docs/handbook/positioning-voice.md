@@ -55,7 +55,7 @@ From `CLAUDE.md`, Tone & Positioning Standard.
 
 - **The identity-marker rule (2026-05-03).** Words that describe a quality we aspire to ("magic," "artist," "creative") shape the voice but are never stated on the page. Show the work instead.
 - **Never disparage people or software.** Both are capable; the problem is the gap between them. No "off the shelf," no AI-versus-human comparison (`docs/marketing/positioning-spine.md`, voice laws).
-- **For the Operator with law firms:** it does paralegal and coordinator work, never independent legal judgment; never say "we don't do legal work"; do not open with "AI employee" (ADR 0040).
+- **For the Operator with law firms:** it does paralegal and coordinator work, never independent legal judgment; never say "we don't do legal work". It is an AI employee, positioned like a remote employee (ADR 0040, amended 2026-12-26).
 - **House style:** no em dashes; no "coming soon" on prospect or client pages (`CLAUDE.md`).
 - **Nothing invented.** Any timeline, price, deliverable, name or promise shown to a client must come from something authored for that client. If it is missing, show nothing or "TBD in SOW." This is the no-fabrication policy, a P0 rule; see [Security & Trust](/admin/playbook/security-trust).
 
