@@ -3,9 +3,15 @@
 This is the whole design. If something is not on these pages, it is not built.
 No page names a kind of document, a trade, or a client.
 
-A request is one thing a person at the client asked for by email. It passes
-through the components in this order and comes back as a reply in the same
-conversation, with any document already saved in the client's system.
+A request is one email from a person at the client. Each thing it asks for is a
+task of it, with an id and the matter that was named for it. The request passes
+through the components in this order and comes back as one reply in the same
+conversation, with every document already saved, each on its own task's matter.
+A task added once the work is planned sends the request back to the Lead, until
+saving begins. Whatever the email asked for that was not made, the reply says so
+in the Worker's words, or in the seat's own line for what a ready-made run was to
+make, and SMD is told by the seat. The agents read one matter: a
+file for a task on another is saved only when a ready-made run made it.
 
 ## 1. The Operator
 
@@ -116,7 +122,8 @@ Two things are accepted as they are:
 
 - A Worker or a Checker that reads the conversation again moves the mark of what
   has been read. An email that came just before counts as read, though the Lead
-  has not seen it. The Worker's page tells it what to do then.
+  has not seen it. The Worker's page tells it what to do then. This is so of an
+  email alone: a task the Lead was not shown always sends the request back.
 - A lasting preference stated by someone who is not the signer is recorded under
   the name of the person who made the request.
 

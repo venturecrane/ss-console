@@ -44,10 +44,18 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import answered_since, handover, handover_chron, handover_settle, litigation_handed, seat_note, smd_owed
+from . import (
+    answered_since,
+    handover,
+    handover_chron,
+    handover_settle,
+    handover_tasks,
+    litigation_handed,
+    seat_note,
+    smd_owed,
+)
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -58,7 +66,6 @@ CREATE_SQL = (
 )
 ADD_ATTACH = "ALTER TABLE handover_deliveries ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]'"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-_SHA = re.compile(r"^[0-9a-f]{64}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 VERBS: tuple[str, ...] = (
     "handover_row",
@@ -142,15 +149,16 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
 
 
 def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
-    """Every document an earlier hand-over of the same lane and document class (``klass`` None: of any class) delivered on ``matter``, newest first, each ``{role, file_id, name, size, sha256}`` as its delivery read it
-    back; [] when none or unread."""
+    """Every document an earlier hand-over made for a task of the same lane and matter, newest first, of the same document
+    class (``klass`` None: of any; a task's own, or its row's from before tasks), each
+    ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
     conn = _connect(db_path)
     try:
         rows = conn.execute(
             "SELECT o.envelope_json, o.document_class, d.files_json FROM handover_deliveries d "
-            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? AND (? IS NULL OR o.document_class = ?) "
+            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? "
             "ORDER BY d.delivered_at DESC",
-            (owed_id, klass, klass),
+            (owed_id,),
         ).fetchall()
     except sqlite3.Error:
         return []  # no hand-over delivered yet on this seat: its table is not there
@@ -159,9 +167,13 @@ def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, o
     out = []
     for r in rows:
         env = _envelope(r["envelope_json"])
-        if str(env.get("lane") or "") != lane or _matter_id(db_path, env) != matter:
-            continue
+        tasks = {t["id"]: t for t in _tasks(db_path, env)}
+        first = next(iter(tasks.values()))
         for f in json.loads(r["files_json"] or "[]"):
+            t = tasks.get(f.get("task"), first) if isinstance(f, dict) else first
+            of = t.get("document_class", "") if handover.TASKS in env else r["document_class"]
+            if t["lane"] != lane or t["matter_id"] != matter or klass not in (None, of):
+                continue
             if isinstance(f, dict) and f.get("file_id") and f.get("name"):
                 out.append({"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
                             "size": f.get("bytes"), "sha256": f.get("sha256")})  # fmt: skip
@@ -189,6 +201,22 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
         return str((_lane_row(db_path, job, MATTER_LOOKUP) or ("",))[0] or "")
     except sqlite3.Error:
         return ""  # unread: the row is answered, never filed to (the design's section 2)
+
+
+def _tasks(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
+    """The row's tasks, its first on the row's own matter wherever that is read from (:func:`_matter_id`)."""
+    first, *rest = handover.tasks_of(env)
+    return [{**first, "matter_id": first["matter_id"] or _matter_id(db_path, env) or None}, *rest]
+
+
+def _delivered(db_path: str, row: sqlite3.Row, env: dict[str, Any], tasks: list[dict[str, Any]]) -> list[Any]:
+    """:func:`_delivered_files` of every task of the row, one file once."""
+    owed_id = str(row["id"])
+    found = _delivered_files(db_path, env, str(row["document_class"] or ""), owed_id)
+    for t in tasks[1:]:
+        on = {"lane": t["lane"], "matter": {"id": t["matter_id"]}}
+        found += _delivered_files(db_path, on, t.get("document_class", ""), owed_id)
+    return list({f["file_id"]: f for f in reversed(found)}.values())[::-1]
 
 
 #: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (a litigation
@@ -240,6 +268,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     env = _envelope(row["envelope_json"])
     guess = env.pop("matter", {}) if _inferred(env) else {}
     guessed = guess if isinstance(guess, dict) else {}
+    tasks = _tasks(db_path, env)
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -253,12 +282,13 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "conversation_id": row["conversation_id"],
         "claimed_at": row["claimed_at"],
         "envelope": env,
+        "tasks": tasks,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
         # The seat's guess, apart: the workspace confirms it, or another, through ``handover_matter``.
         "inferred_matter_id": str(guessed.get("id") or ""),
         "inferred_matter_number": str(guessed.get("number") or ""),
-        "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
+        "delivered": _delivered(db_path, row, env, tasks),
         "seat_turn_open": seat_note.still_open(env),  # the seat's turn on one of its emails still runs
     }
 
@@ -291,49 +321,6 @@ def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None)
         conn.close()
 
 
-def stage(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The open row marked staged for SMD's check, once, its deadline moved to the staged one. Raises Refused."""
-    row = read_open(db_path, owed_id)
-    if row["staged_at"]:
-        return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
-    now = handover.stamp(datetime.now(timezone.utc))
-    due = handover.stamp(datetime.now(timezone.utc) + handover.STAGED_DEADLINE)
-    conn = _connect(db_path)
-    try:
-        with conn:
-            conn.execute(
-                "UPDATE smd_owed SET staged_at = ?, deadline_at = ? WHERE id = ? AND staged_at = '' "
-                "AND closed_at IS NULL AND taker = ?",
-                (now, due, row["id"], handover.TAKER_WORKSPACE),
-            )
-    finally:
-        conn.close()
-    return {"ok": True, "staged": True, "staged_at": now, "deadline_at": due}
-
-
-def _files(raw: Any) -> list[dict[str, Any]]:
-    out = []
-    for f in raw if isinstance(raw, list) else []:
-        if not isinstance(f, dict) or not str(f.get("file_id") or "").strip():
-            raise Refused("unproven_filing", "every filed document carries the file id it was read back under")
-        size = f.get("bytes")
-        if not isinstance(size, int) or isinstance(size, bool) or size <= 0 or not _SHA.match(str(f.get("sha256"))):
-            raise Refused("unproven_filing", "every filed document carries its read-back size and sha256")
-        out.append(
-            {
-                "file_id": str(f["file_id"]),
-                "name": str(f.get("name") or ""),
-                "bytes": size,
-                "sha256": str(f["sha256"]),
-                **({"revises": str(f["revises"])} if f.get("revises") else {}),
-            }
-        )
-    return out
-
-
-CHRONOLOGY_LANE = handover_chron.LANE
-
-
 def _chron(fn: Callable[..., Any], *args: Any) -> Any:
     try:
         return fn(*args)
@@ -353,6 +340,7 @@ def deliver(
     ops: Any = None,
     answered_by: Any = None,
     attach: Any = None,
+    left: Any = None,
 ) -> dict[str, Any]:
     """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
     ``message``: the workspace's own reply text (``handover_settle.reply_text``); the quiet ending
@@ -362,9 +350,11 @@ def deliver(
     ``attach``: the papers of the matter's file the one reply carries (``handover_settle.papers``), held to what the
     send will hold them to before anything is written, so a refused set never goes out as words alone.
 
-    A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
-    debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
-    anything is written, so no chronology reaches the firm off the page allowance.
+    Each file and paper names its task. A list not made is told to SMD and said in the reply, and ``left``, the
+    workspace's words for what else it could not make, is told to SMD (handover_tasks). A chronology's document
+    delivery (its file's task) also records the chronology's page debit and covered set (handover_chron ``debit``) in
+    the same transaction; one without them is refused before anything is written, so no chronology reaches the firm
+    off the page allowance.
 
     A delivery closes its own row and no other. Another row of the conversation still open is offered next
     (finisher/candidates.py) and ends by its own delivery, or by its own quiet ending naming this reply
@@ -373,10 +363,9 @@ def deliver(
     with it held that email and the reply answered it; no lead had been given that row, and a request was closed
     unanswered."""
     owed_id = _owed_id(owed_id)
-    proven = _files(files)
+    proven = handover_settle.files(files)
     papers = handover_settle.papers(attach)
     text = handover_settle.reply_text(form, proven, answer, message, bool(papers))
-    debits = False
     conn = _connect(db_path)
     try:
         lane = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
@@ -385,13 +374,14 @@ def deliver(
         conn.close()
     handover_settle.vet(ops, lane, papers)
     seat_note.hold_reply(lane, form)  # refused while the seat's own turn on the email runs
-    chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
-    if chronology_lane and form not in ("answer", *handover_settle.QUIETS):
+    env = _envelope(lane["envelope_json"]) if lane is not None else {}
+    filed = handover_tasks.filed(env, proven, papers)
+    charged = _chron(handover_chron.task, _tasks(db_path, env), filed)
+    if charged:
         _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed
         from .medchron_ledger import MedchronLedger
 
         MedchronLedger(db_path)  # its table and columns, before the transaction that writes the debit
-        debits = True
     conn = _connect(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -410,8 +400,9 @@ def deliver(
             raise Refused("not_the_workspaces", "the row went back to SMD")
         now = _iso_utc()
         # A list the workspace built ends with its request, and code adds what the run counted to its one reply.
-        counted = litigation_handed.end(conn, owed_id, now, delivered=bool(proven))
-        text = "\n\n".join(filter(None, (text, counted)))
+        counted = litigation_handed.end(conn, owed_id, now, filed)
+        said = handover_tasks.owe(conn, now, row, filed, left)
+        text = "" if form in handover_settle.QUIETS else "\n\n".join(filter(None, (text, counted, said)))
         conn.execute(
             "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
             "VALUES (?,?,?,?,?,?)",
@@ -419,9 +410,9 @@ def deliver(
         )
         why = handover_settle.closed_why(form)
         conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, why, owed_id))
-        if debits:
-            matter = _matter_id(db_path, _envelope(row["envelope_json"]))
-            _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
+        if charged:
+            on = {**dict(row), "matter_number": charged.get("matter_number") or row["matter_number"]}
+            _chron(handover_chron.debit, conn, db_path, on, owed_id, now, chronology, charged["matter_id"] or "")
         conn.commit()
     finally:
         conn.close()
@@ -638,6 +629,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                     broker.msgraph,
                     request.get("answered_by"),
                     attach,
+                    request.get("left"),
                 )
             ),
         )
@@ -652,7 +644,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             }
         )
     if action == "handover_stage":
-        return _answer(lambda: stage(db, str(request.get("owed_id") or "")))
+        return _answer(lambda: handover_settle.stage(db, str(request.get("owed_id") or ""), request.get("tasks")))
     if action == "handover_answered":
         owed, reclaim = str(request.get("owed_id") or ""), request.get("reclaim") is True
         return _answer(lambda: answered(db, owed, reclaim, broker.msgraph))
@@ -678,6 +670,5 @@ __all__ = [
     "open_stop",
     "read_open",
     "read_row",
-    "stage",
     "verb",
 ]

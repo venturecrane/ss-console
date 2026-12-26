@@ -155,7 +155,7 @@ DEADLINE = timedelta(hours=3)
 #: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.
 REQUEST_DEADLINE = timedelta(hours=12)
 #: A row the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py): its deadline
-#: moves to this long from the staging (``handover_return.stage``), so the 3-hour clock never ends a result that
+#: moves to this long from the staging (``handover_settle.stage``), so the 3-hour clock never ends a result that
 #: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
 STAGED_DEADLINE = timedelta(hours=72)
 #: The codes a hand-over ends could-not with: the workspace's closed list, and the seat's deadline.
@@ -182,7 +182,11 @@ SWITCH_KEY = "handover_reasons"
 #: How a hand-over is made, beside the reasons (``jobs.lane_proof.HANDOVER_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handover_options"
 WHOLE_EMAIL = "whole_email"
-OPTIONS = frozenset({WHOLE_EMAIL})
+#: A request keeps every ask of its email as a task of its own (:func:`tasks_of`; ``job_intake.hand`` writes them).
+TASKS = "tasks"
+OPTIONS = frozenset({WHOLE_EMAIL, TASKS})
+#: The one task of a row that holds none of its own, by the id the workspace gives it too.
+FIRST_TASK = "first"
 #: The reasons the whole email needs on beside it (``jobs.lane_proof.WHOLE_EMAIL_NEEDS``, which refuses a file
 #: without them): a hand-edited file with either missing reads as the option off.
 WHOLE_EMAIL_NEEDS = frozenset({REQUEST, NO_REPLY})
@@ -197,7 +201,7 @@ COLUMNS = {
     "conversation_id": "ALTER TABLE smd_owed ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''",
     # When the workspace first read the row (its claim): the thread it works from ends there.
     "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
-    # When the workspace staged its finished result for SMD's check (``handover_return.stage``).
+    # When the workspace staged its finished result for SMD's check (``handover_settle.stage``).
     "staged_at": "ALTER TABLE smd_owed ADD COLUMN staged_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
@@ -225,6 +229,27 @@ def whole_email_on() -> bool:
     """Whether this seat hands over the whole email (see the module); off when absent, unreadable, or without
     both reasons it needs (:data:`WHOLE_EMAIL_NEEDS`) switched on."""
     return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
+
+
+def tasks_on() -> bool:
+    """Whether this seat keeps every ask of an email on its row; off, it holds one kind of work, as before."""
+    return TASKS in lane_takers.authored_list(OPTIONS_KEY)
+
+
+def tasks_of(env: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """THE ONE READER of a row's tasks, each an ask the seat's own checks accepted: ``{"id", "lane", "matter_id",
+    "envelope"}``, with ``matter_number`` where the ask gave one. A row written before tasks holds one for each
+    envelope its checks accepted, or one for the whole row, on the row's matter (never the seat's guess at it)."""
+    from . import smd_owed
+
+    if TASKS in env:
+        return list(env[TASKS])
+    matter = env.get("matter") if env.get(smd_owed.SET_BY) != smd_owed.INFERRED else None
+    matter = matter if isinstance(matter, dict) else {}
+    on = {"lane": str(env.get("lane") or ""), "matter_id": str(matter.get("id") or "") or None}
+    if matter.get("number"):
+        on["matter_number"] = str(matter["number"])
+    return [{**on, **block} for block in env.get("submitted") or [{"id": FIRST_TASK, "envelope": {}}]]
 
 
 #: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
@@ -374,7 +399,7 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
                 == 1
             )
             if moved:
-                litigation_handed.end(conn, owed_id, stamp(datetime.now(timezone.utc)), delivered=False)
+                litigation_handed.end(conn, owed_id, stamp(datetime.now(timezone.utc)), ())
     finally:
         conn.close()
     if not moved:
@@ -493,7 +518,10 @@ __all__ = [
     "row_values",
     "switched_on",
     "sweep",
+    "TASKS",
     "WHOLE_EMAIL",
+    "tasks_of",
+    "tasks_on",
     "whole_email_on",
     "admitted",
     "hands_over",

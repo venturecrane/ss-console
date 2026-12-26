@@ -40,17 +40,8 @@ from eight.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
-    "thread": (0, 0),
-    "new": (0, 0),
-    "related": (0, 0),
-    "cases": (1, None),
-    "matter": (2, 2),
-    "list": (0, 0),
-    "fetch": (1, None),
-    "read": (2, 2),
-    "save": (3, 3),
-    "library": (0, None),
-    "ready": (0, None),
+    **{"thread": (0, 0), "new": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
+    **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 STOP = {
     "not_here": "This workspace has no open request by that name. Use the one in your instructions, copied exactly.",
@@ -156,9 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         while at is not None and at.tb_next is not None:
             at = at.tb_next
         where = f"{Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}" if at is not None else "-"
-        print(
-            f"eight.tool {a.what} {a.request} {type(exc).__name__} {where}", file=sys.stderr
-        )  # its words may be theirs
+        # Its own words may be the client's.
+        print(f"eight.tool {a.what} {a.request} {type(exc).__name__} {where}", file=sys.stderr)
         _say(f"This command broke ({type(exc).__name__}). Run it once more. If it breaks again, go on without it where "
              "you can, and say what you could not reach.")  # fmt: skip
         return 1

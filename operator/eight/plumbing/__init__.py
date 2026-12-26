@@ -14,6 +14,7 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   handover_row [READ]       owed_id -> row, supports. The first read is the claim, made once.
       row: id kind reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id
       inferred_matter_number deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open
+      tasks: each ask the seat accepted (id lane matter_id envelope). matter_id is the one the agents' tools read
       refuses: already_delivered (closed), not_the_workspaces (ended or gone to SMD), no_such_row, bad_id
   handover_mail [READ]      owed_id -> request, thread. The conversation up to the claim. Each message:
       graph_message_id internet_message_id sender received_at ours subject text, and attachments (attachment_id name
@@ -25,13 +26,14 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
       is harmless. Refuses: staged, matter_mismatch, matter_not_found, no_matter_read, operator_matter
   handover_answered [ONCE]  owed_id [reclaim] -> answered: a reply went out in the thread since the claim. With
       reclaim, claimed_at instead: the claim is moved to now
-  handover_stage [ONCE]     owed_id -> staged. The matter is fixed from here and the deadline is longer; harmless again
+  handover_stage [ONCE]     owed_id tasks? -> staged. The tasks and matters are fixed from here; harmless again. tasks:
+      the ids planned for. Refuses: new_task, when the row holds another
   handover_attach [READ]    owed_id attach -> files (file_id name pages size). Whether the reply can carry these papers of
-      the matter's file (file_id pages sha256), nothing sent. Refuses: attach_refused, refused (file_id code say)
+      the matter's file (file_id pages sha256 task), nothing sent. Refuses: attach_refused, refused (file_id code say)
   handover_deliver [ONCE]   record -> delivered already reply. THE ONE REPLY, once a row on the seat's side: the same
-      record again is safe. record: owed_id form files (file_id name bytes sha256 [revises]) answer message [attach], and what
+      record again is safe. record: owed_id form files (file_id name bytes sha256 task [revises]) answer message [attach left], and what
       ``ready_made.accept`` gave. reply: sent, already_sent; failed, unknown (ask again); refused, not_owed (never).
-      A file that is not on the matter at its sha256 ENDS the row
+      A file that is not on its task's matter at its sha256 ENDS the row
   handover_prefer [ONCE]    owed_id quote kind signer [about] -> accepted. After the reply only
 
 THE CLIENT'S SYSTEM, READ
@@ -52,8 +54,7 @@ THE CLIENT'S SYSTEM, WRITTEN. Asked twice, each is there twice: a receipt goes b
   send_version [ONCE]       matter_id file_id version folder_id name path -> (ok). Refuses version_refused, nothing
       sent, when the file is no longer at that version, folder and name
 
-THE FIRM'S LIBRARY AND RULES, READ RAW. NEW SHAPES: today's ops of this part also choose and lay out; that is
-library.py's work, alone in asking for these.
+THE FIRM'S LIBRARY AND RULES, READ RAW: library.py, alone in asking for these, chooses and lays out.
   library [READ]            kind dest -> files (role "base" or "examples", attorney set_type file_id sha256
       accepted_at), kinds, attorneys. In the order accepted. attorney is the folded name ("avery quill"), null for the
       firm's own. Each file's bytes are written to dest/<sha256>.docx. kind "" -> files []; kinds and attorneys are
@@ -64,9 +65,6 @@ library.py's work, alone in asking for these.
   responsible_attorney [READ]  matter_id -> name ("" for none)
   working_notes [READ]      names -> notes{name: [state, text]}. SMD's own. state: the note's sha256, "none", or why it
       was not taken (text "" then). A name has no ".txt".
-
-VERIFIED against the code on 2026-12-24 by reading it, never by a call to a seat (names and arguments also by
-``test_contract.py``, against today's door).
 """
 
 from __future__ import annotations
@@ -96,7 +94,7 @@ OPS: dict[str, Op] = {
     "answer_file": Op("graph_message_id attachment_id dest", READ),
     "handover_matter": Op("owed_id number id", ONCE),
     "handover_answered": Op("owed_id reclaim?", ONCE),
-    "handover_stage": Op("owed_id", ONCE),
+    "handover_stage": Op("owed_id tasks?", ONCE),
     "handover_attach": Op("owed_id attach", READ),
     "handover_deliver": Op("record", ONCE),
     "handover_prefer": Op("owed_id quote kind signer about?", ONCE),

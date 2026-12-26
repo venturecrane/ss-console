@@ -36,15 +36,25 @@ def settings(repo: Path, seat_app: str) -> dict[str, Any]:
 
 
 def limit(settings: dict[str, Any], raw: dict[str, Any]) -> float:
-    """What this request may cost: the firm's one number, or a ready-made run's own where that is higher, one field of
-    the request is as its ``limit_for`` says ({field: the values that count}) and none is as its ``limit_not_for``
-    says. Settled from the request alone, so no agent raises it by starting something."""
-    most = _usd(settings.get("limit_usd", DEFAULT_LIMIT_USD))
+    """What this request may cost: the firm's one number, or a ready-made run's own where that is higher and, for a task,
+    a field is as its ``limit_for`` says ({field: the values that count}) and none as its ``limit_not_for`` says: the
+    largest, never a sum, and none for an agent's task on a matter its tools do not read. No agent can raise it."""
+    most, on = _usd(settings.get("limit_usd", DEFAULT_LIMIT_USD)), raw.get("matter_id")
+    can = [t for t in raw.get("tasks") or [] if t["envelope"] or not on or t["matter_id"] in (None, on)]
     for run in settings.get("ready_made") or []:
         if "limit_usd" in run:
-            if is_named(raw, run["limit_for"]) and not is_named(raw, run.get("limit_not_for") or {}):
+            named, never = run["limit_for"], run.get("limit_not_for") or {}
+            if any(is_named(r, named) and not is_named(r, never) for r in by_task({**raw, "tasks": can}).values()):
                 most = max(most, _usd(run["limit_usd"]))
     return most
+
+
+def by_task(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The request as each of its tasks alone would be, by the task's id. The row's document class is its first's."""
+    env, first = raw.get("envelope") or {}, raw.get("document_class")
+    tasks = raw.get("tasks") or [{"id": "", "lane": env.get("lane")}]
+    return {t["id"]: {**raw, "envelope": {**env, "lane": t["lane"]}, "document_class": "" if n else first}
+            for n, t in enumerate(tasks)}  # fmt: skip
 
 
 def is_named(raw: dict[str, Any], named: dict[str, list[str]]) -> bool:

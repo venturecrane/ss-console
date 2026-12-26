@@ -44,6 +44,7 @@ Ids and codes only in every audit row (Law 15).
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -64,6 +65,7 @@ SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothin
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
 VERBS: tuple[str, ...] = ("handover_matter",)
+_SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
 def kept_reply(words: str, attach: list[dict[str, str]]) -> tuple[str, str]:
@@ -136,8 +138,61 @@ def _may_receive(ops: Any, request_ref: str) -> bool:
     return msgraph_reply_files.may_receive(path, authored_policy(path), sender)
 
 
+def stage(db_path: str, owed_id: str, tasks: Any = None) -> dict[str, Any]:
+    """The open row marked staged for SMD's check, once, its deadline moved to the staged one. ``tasks``: the ids of the
+    tasks the result was planned from. Raises Refused: ``new_task``, looked at under the write itself, when the row
+    holds another, asked for since; the work is planned again with it."""
+    from .handover_return import Refused, _connect, _envelope, read_open
+
+    row = read_open(db_path, owed_id)
+    if row["staged_at"]:
+        return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
+    now = handover.stamp(datetime.now(timezone.utc))
+    due = handover.stamp(datetime.now(timezone.utc) + handover.STAGED_DEADLINE)
+    planned = set(tasks) if isinstance(tasks, list) else set()  # none: a caller that keeps no plan of tasks
+    conn = _connect(db_path)
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            kept = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (row["id"],)).fetchone()
+            held = _envelope(kept["envelope_json"]).get(handover.TASKS) or []
+            if planned and any(t["id"] not in planned for t in held):
+                raise Refused("new_task", "the row holds a task the result was not planned from; read the row again")
+            conn.execute(
+                "UPDATE smd_owed SET staged_at = ?, deadline_at = ? WHERE id = ? AND staged_at = '' "
+                "AND closed_at IS NULL AND taker = ?",
+                (now, due, row["id"], handover.TAKER_WORKSPACE),
+            )
+    finally:
+        conn.close()
+    return {"ok": True, "staged": True, "staged_at": now, "deadline_at": due}
+
+
+def files(raw: Any) -> list[dict[str, Any]]:
+    """The delivery's documents as the row keeps them, each with the task it was made for."""
+    from .handover_return import Refused
+
+    out = []
+    for f in raw if isinstance(raw, list) else []:
+        if not isinstance(f, dict) or not str(f.get("file_id") or "").strip():
+            raise Refused("unproven_filing", "every filed document carries the file id it was read back under")
+        size = f.get("bytes")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0 or not _SHA.match(str(f.get("sha256"))):
+            raise Refused("unproven_filing", "every filed document carries its read-back size and sha256")
+        out.append(
+            {
+                "file_id": str(f["file_id"]),
+                "name": str(f.get("name") or ""),
+                "bytes": size,
+                "sha256": str(f["sha256"]),
+                **{k: str(f[k]) for k in ("revises", "task") if f.get(k)},
+            }
+        )
+    return out
+
+
 def papers(raw: Any) -> list[dict[str, str]]:
-    """The delivery's ``attach`` as the row keeps it, each ``{file_id, name, handle, sha256}``."""
+    """The delivery's ``attach`` as the row keeps it, each ``{file_id, name, handle, sha256}`` and the task it is for."""
     from .handover_return import Refused
 
     out = []
@@ -145,7 +200,7 @@ def papers(raw: Any) -> list[dict[str, str]]:
         kept = {k: item.get(k) for k in ("file_id", "name", "handle", "sha256")} if isinstance(item, dict) else {}
         if not kept or not all(isinstance(v, str) and v for v in kept.values()):
             raise Refused("bad_attach", "each paper carries its file id, name, handle and sha256")
-        out.append(kept)
+        out.append({**kept, **({"task": str(item["task"])} if item.get("task") else {})})
     return out
 
 
@@ -288,7 +343,8 @@ def claim(db_path: str, owed_id: str) -> None:
 def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[str, Any]:
     """The workspace's matter on the open row, by the connector's own id and number. Raises ``Refused``:
     ``bad_matter`` (not an id and a number), ``staged`` (the result is already staged),
-    ``operator_matter`` (the row already has a matter the Operator set, and it is another)."""
+    ``operator_matter`` (the row already has a matter the Operator set, and it is another). A task that joined with no
+    matter of its own takes this one, unless it names another number: on a settled row, that alone is set."""
     from . import smd_owed
     from .handover_return import Refused, _envelope, _matter_id, read_open
 
@@ -303,12 +359,21 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
     current = _matter_id(db_path, env)
     named = " ".join(str(row["matter_number"] or "").split())
     by = env.get(smd_owed.SET_BY)
+    number = fields["matter_number"]
+
+    def lacks(t: dict[str, Any]) -> bool:
+        return not t["matter_id"] and t.get("matter_number", number) == number
+
+    joined = any(lacks(t) for t in handover.tasks_of(env)[1:])
+    settled = False
     if by not in (WORKSPACE, smd_owed.INFERRED):
         # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
-        if (current and current != matter_id) or (not current and named and named != fields["matter_number"]):
+        settled = bool(current and current != matter_id) or bool(not current and named and named != number)
+        if settled and not joined:
             raise Refused("operator_matter", "the Operator settled another matter for this row")
-        if current:
+        if current and not joined:
             return {"ok": True, "set": False, "matter_id": current}
+        settled = settled or bool(current)
     # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
     # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
     stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
@@ -319,7 +384,10 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
         now = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (row["id"],)).fetchone()
         was, env = env, _envelope(now["envelope_json"]) if now is not None else {}
         same = now is not None and all(env.get(k) == was.get(k) for k in (smd_owed.SET_BY, "matter"))
-        if same:
+        for n, t in enumerate(env.get(handover.TASKS) or []):
+            if lacks(t) or (n == 0 and not settled):  # the first is the row's own ask: it is on the row's matter
+                t.update(matter_id=matter_id, matter_number=number)
+        if same and not settled:
             env.update(fields["envelope"])
             env.pop(smd_owed.SET_BY, None)
             if stamp:
@@ -327,7 +395,13 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
         done = conn.execute(
             "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
             "AND taker = ? AND staged_at = '' AND ?",
-            (json.dumps(env, sort_keys=True), fields["matter_number"], row["id"], handover.TAKER_WORKSPACE, same),
+            (
+                json.dumps(env, sort_keys=True),
+                row["matter_number"] if settled else number,
+                row["id"],
+                handover.TAKER_WORKSPACE,
+                same,
+            ),
         ).rowcount
         conn.commit()
     except sqlite3.Error:
@@ -354,6 +428,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
 
 __all__ = [
-    "QUIET", "QUIETS", "SUPPORTS", "VERBS", "attachments", "claim", "discard", "hashes", "or_discard",
-    "papers", "papers_refused", "quiet_ok", "reply_files", "reply_text", "row_answer", "set_matter", "supports", "verb", "vet",
+    "QUIET", "QUIETS", "SUPPORTS", "VERBS", "attachments", "claim", "discard", "files", "hashes", "or_discard",
+    "papers", "papers_refused", "quiet_ok", "reply_files", "reply_text", "row_answer", "set_matter", "stage", "supports", "verb", "vet",
 ]  # fmt: skip

@@ -113,6 +113,12 @@ def test_the_brokers_calls_are_todays_to_the_letter(op: str, wire: Wire, seat: r
     assert all("smd-workspace-call:workspace:" in argv[-1] for argv, _i, _e in wire.calls)
 
 
+def test_the_tasks_planned_for_go_to_the_stage_each_as_a_word(wire: Wire, seat: real.RealSeat) -> None:
+    assert seat.call("handover_stage", owed_id=ROW, tasks=["01A", "01B"]) == {"ok": True}
+    assert f"stage {ROW} 01A 01B" in wire.lines()[-1]
+    assert seat.call("handover_stage", owed_id=ROW, tasks=["01A", ""])["error"] == "bad_ref"
+
+
 def test_the_claim_is_moved_and_a_record_given_as_today(wire: Wire, seat: real.RealSeat) -> None:
     """But for the name a record has in the seat's /tmp, which only this side reads."""
     record = {"owed_id": ROW, "form": "answer", "message": "Four."}

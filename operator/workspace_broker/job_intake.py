@@ -14,9 +14,9 @@ takes the row from there: the work runner claims it and leaves one task for the 
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
 (:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
-A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter. A
-row holds one kind of work: a list asked for in an email that has another kind's row, or whose lists are begun, is not
-passed on (:func:`_keep_block`), and other work asked for beside a list is :func:`_beside_lists`.
+A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter.
+AN EMAIL IS ONE REQUEST: with ``tasks`` in the seat's ``handover_options`` its row keeps every ask its checks accepted as
+a task, whatever its kind or matter (:func:`_add_task`). Off, a row holds one kind of work (:func:`_join`).
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
@@ -46,7 +46,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import handover, job_lanes, records_owed, smd_owed
+from . import handover, handover_tasks, job_lanes, records_owed, smd_owed
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -217,9 +217,13 @@ def hand(
         kept["request_text"] = got.words
     if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
         kept["not_switched_on"] = off  # this email's listed kinds refused as switched off: not for this row
-    if submitted is not None:
-        kept[SUBMITTED] = [_block(submitted)]
-    on = _join(broker.audit_db_path, ref, submitted)
+    task = {**_block(submitted or {}), "lane": lane, "matter_id": mid or None}
+    task.update({k: v for k, v in (("matter_number", number), ("document_class", got.document_class)) if v})
+    if handover.tasks_on():
+        kept[handover.TASKS] = [task]
+    elif submitted is not None:
+        kept[SUBMITTED] = [{k: task[k] for k in ("id", "envelope")}]
+    on = _join(broker.audit_db_path, ref, submitted, task, kept)
     if on is None and submitted is None and attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         on = True
 
@@ -240,7 +244,8 @@ def hand(
         matter_number=number,
         envelope=kept,
     ):
-        on = _join(broker.audit_db_path, ref, submitted)  # another call may have opened the email's row meanwhile
+        # Another call may have opened the email's row meanwhile.
+        on = _join(broker.audit_db_path, ref, submitted, task, kept)
     if not on:
         return _smds(broker, lane, got)
     logger.info("job_intake: %s for %s handed to the workspace", lane, ref[-16:])
@@ -264,15 +269,62 @@ def _ask(envelope: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def blocks(envelope: dict[str, Any]) -> list[dict[str, Any]]:
-    """A row's accepted envelopes (:data:`SUBMITTED`)."""
-    return list(envelope.get(SUBMITTED) or [])
+    """The tasks of a row whose checks accepted a whole envelope, for a program the workspace runs from it."""
+    return [t for t in handover.tasks_of(envelope) if t["envelope"]]
 
 
-def _join(db_path: str | None, ref: str, submitted: dict[str, Any] | None) -> bool | None:
+def _same(held: dict[str, Any], task: dict[str, Any]) -> bool:
+    """Whether a task already held is this ask: its kind, its document class, the envelope accepted for it, and its
+    matter, an id against an id or a number against a number. Any doubt is a new task."""
+    one, other = ((t["matter_id"], t.get("matter_number")) for t in (held, task))
+    on_it = one == other or any(a and a == b for a, b in zip(one, other, strict=True))
+    ask, new = ((t["lane"], t.get("document_class"), _ask(t["envelope"])) for t in (held, task))
+    return on_it and ask == new
+
+
+def _add_task(conn: sqlite3.Connection, row: sqlite3.Row, ref: str, task: dict[str, Any], kept: dict[str, Any]) -> bool:
+    """One more task on the row, unless it has it already; False when the row takes no more (its result is staged, it
+    ended, or a person has it), or answers another email while this kind of work goes to its asker alone.
+
+    One that is now the task the agents read (``handover_tasks.read``) goes ahead of the rest, and the row takes its kind
+    and matter (``kept``, as its own row would hold)."""
+    env = _json(row["envelope_json"])
+    held = handover.tasks_of(env)
+    if not task["matter_id"] and (number := task.get("matter_number")):  # a number another ask gave with its id
+        task["matter_id"] = next(
+            (t["matter_id"] for t in held if t["matter_id"] and t.get("matter_number") == number), None
+        )
+    if any(_same(t, task) for t in held):
+        return True
+    if row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["staged_at"]:
+        return False
+    if row["request_ref"] != ref and task["lane"] in job_lanes.REPLY_TO_ASKER_ONLY_LANES:
+        return False
+    tasks = [*held, task]
+    if handover_tasks.read(tasks) is task:
+        tasks, env = [task, *held], {**{k: v for k, v in env.items() if k != "matter"}, **kept}
+        conn.execute(
+            "UPDATE smd_owed SET matter_number = ?, document_class = ? WHERE id = ?",
+            (task.get("matter_number", ""), task.get("document_class", ""), row["id"]),
+        )
+    _write(conn, row["id"], {**env, handover.TASKS: tasks})
+    conn.commit()
+    return True
+
+
+def _join(
+    db_path: str | None,
+    ref: str,
+    submitted: dict[str, Any] | None,
+    task: dict[str, Any] | None = None,
+    kept: dict[str, Any] | None = None,
+) -> bool | None:
     """Whether the email's hand-over row holds this submit; None when the email has no row. A row's agent reads its
     whole email, so other work is on it already (one email lives in exactly one row, 2026-12-15), except on a row of
     lists, which is on the Operator's own matter and made from its accepted envelopes alone. A list (``submitted``)
-    is put on such a row while the workspace has yet to claim it; the same ask twice is there once."""
+    is put on such a row while the workspace has yet to claim it; the same ask twice is there once.
+
+    With the seat's ``tasks`` option on, none of that: ``task`` is one more on the row (:func:`_add_task`)."""
     if not db_path:
         return None
     try:
@@ -287,6 +339,8 @@ def _join(db_path: str | None, ref: str, submitted: dict[str, Any] | None) -> bo
             row = next((r for r in rows if _holds(r, ref)), None)
             if row is None:
                 return None
+            if task and handover.tasks_on():
+                return _add_task(conn, row, ref, task, kept or {})
             env = _json(row["envelope_json"])
             lists = blocks(env)
             if submitted is None:
@@ -295,6 +349,8 @@ def _join(db_path: str | None, ref: str, submitted: dict[str, Any] | None) -> bo
                 return True
             if not lists or row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["claimed_at"]:
                 return False
+            if handover.TASKS in env:
+                return False  # written before the option went off
             env[SUBMITTED] = [*lists, _block(submitted)]
             _write(conn, row["id"], env)
             conn.commit()
@@ -371,6 +427,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
             or r["kind"] != handover.KIND_JOB_REQUEST
             or r["document_class"] != got.document_class
             or env.get("lane") != lane
+            or any(t["lane"] in job_lanes.REPLY_TO_ASKER_ONLY_LANES for t in handover.tasks_of(env))
             or not (isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or "")))
         ):
             continue

@@ -55,11 +55,13 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from eight import save
 from workrunner.ports.worker import Worker
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.sitting_end import read_ending
+from workspace_broker import handover
 
 ENVELOPE = "litigation-envelope.json"
 #: The job dir the child runs in, under the job's home (``job.json``, ``envelope.json``, ``data/``).
@@ -383,10 +385,9 @@ class Stopped(Exception):
 
 
 def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run = subprocess.run) -> tuple[int, str]:
-    """The lists a request asked for, each built and checked in turn, nothing saved or marked: (0, what to hand back) or
-    (1, why there is nothing to), one line either way: an agent is shown a run's last line only. ``blocks``: what the
-    seat settled, each ``{"id": its own row in the lane's ledger, "envelope": ...}``. One that stops keeps no other
-    from being built. Started again after a stop, each goes on from its own staged state."""
+    """The lists a request asked for (``blocks``, :func:`lists_of`), each built and checked in turn, nothing saved or
+    marked: (0, what to hand back) or (1, why there is nothing to), one line either way: an agent is shown a run's last
+    line only. One that stops keeps no other from being built. Started again after a stop, each goes on from its own staged state."""
     home.mkdir(parents=True, exist_ok=True)
     lay_scratch(seat, home)
     with alone(home):
@@ -399,7 +400,8 @@ def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run 
             now = kept[b["id"]]
             try:
                 made = _built(b["id"], b["envelope"], home, seat, run, spent)
-                now |= {**made, "ended": "finished", "say": _hand_back(made)}
+                made["files"] = [{**f, "task": b["id"]} for f in made["files"]]
+                now |= {**made, "ended": "finished", "say": _hand_back(made, b["id"])}
             except Stopped as why:
                 now["say"] = f"Stopped, and nothing may be handed back: {' '.join(str(why).split())}"
                 # The last word on the list's own record: it holds no place in the month's allowance.
@@ -409,6 +411,13 @@ def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run 
             write_whole(home / BUILT, json.dumps(kept))
         ends = kept.values()
         return int(any(k["ended"] != "finished" for k in ends)), " ".join(k["say"] for k in ends)
+
+
+def lists_of(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """The lists among a request's tasks, each ``{"id": its own row in the lane's ledger, "envelope": what the seat
+    settled, ...}``."""
+    tasks = row.get("tasks") or handover.tasks_of(row.get("envelope") or {})  # the second: a seat not updated yet
+    return [t for t in tasks if t["lane"] == LANE.lane]
 
 
 def built(home: Path) -> dict[str, dict[str, Any]]:
@@ -462,10 +471,11 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _hand_back(made: dict[str, Any]) -> str:
+def _hand_back(made: dict[str, Any], task: str) -> str:
     files = "; ".join(f'{f["path"]} in the folder "{f["folder_name"]}" (sha256 {f["sha256"]})' for f in made["files"])
     counts = ", ".join(f"{k} {n}" for k, n in sorted(made["counts"].items()))
-    return f"Built and checked. Hand back all of these as they are, each as a new file: {files}. Counts: {counts}."
+    how = f'Hand back all of these as they are, each a new file with "task": "{task}"'
+    return f"Built and checked. {how}: {files}. Counts: {counts}."
 
 
 def _cents(jd: Path, reported: Any) -> int:
@@ -489,15 +499,24 @@ def commit(home_root: Path) -> None:
     built = [(one["at"], n, name, kept, p) for kept, p in done for n, (name, one) in enumerate(kept.items())]
     for _at, _n, name, kept, path in sorted(built, key=lambda b: b[:3]):
         home = path.parent
-        if kept[name]["ended"] != "finished" or kept[name].get("marked") or not (home / DELIVERED).is_file():
+        if kept[name]["ended"] != "finished" or kept[name].get("marked"):
             continue
         try:
+            if not _delivered(home, name):
+                continue
             _mark(home, home / JOB / name)
         except Exception as exc:  # noqa: BLE001 - said, and tried again; the list that waits is not this one
             print(f"{name}: its delivered list was not marked: {type(exc).__name__}: {exc}", file=sys.stderr)
             continue
         kept[name]["marked"] = True
         write_whole(path, json.dumps(kept))
+
+
+def _delivered(home: Path, task: str) -> bool:
+    """Whether the request's one reply went with this list's files: one built and not handed back was never the firm's."""
+    record = save.load(home / save.SENT)
+    for_tasks = {f.get("task") or "" for f in record.get("files") or []} if record else {""}
+    return (home / DELIVERED).is_file() and bool(for_tasks & {task, ""})  # "": a request kept as one piece of work
 
 
 def _mark(home: Path, jd: Path) -> None:
@@ -568,7 +587,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(counts, sort_keys=True))
         return code
     got = seat("handover_row", {"owed_id": a.row})
-    blocks = ((got.get("row") or {}).get("envelope") or {}).get("submitted")
+    blocks = [t for t in lists_of(got.get("row") or {}) if t["envelope"]]
     if not blocks:
         print(f"Nothing was started: {got.get('error') or 'the seat settled no list for this request'}.")
         return 1

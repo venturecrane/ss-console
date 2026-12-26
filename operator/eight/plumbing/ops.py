@@ -55,7 +55,15 @@ def _ask(seat: Seat, op: str, **args: Any) -> Answer:
 
 
 def handover_row(seat: Seat, *, owed_id: str) -> Answer:
-    return _ask(seat, "handover_row", owed_id=owed_id)
+    got = _ask(seat, "handover_row", owed_id=owed_id)
+    if not got["ok"]:
+        return got
+    row, env = got["row"], got["row"].get("envelope") or {}
+    if env.get("tasks") and "tasks" in row:  # it takes their ids at the stage too, as a seat not updated yet does not
+        return got | {"supports": [*(got.get("supports") or []), "tasks"]}
+    whole = {"id": "", "lane": env.get("lane") or "", "matter_id": row.get("matter_id"), "envelope": {}}
+    row["tasks"] = env.get("tasks") or [whole]  # it keeps the request as one piece of work, and nothing names a task
+    return got
 
 
 def handover_mail(seat: Seat, *, owed_id: str) -> Answer:
@@ -78,8 +86,8 @@ def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Ans
     return _ask(seat, "handover_answered", owed_id=owed_id, **({"reclaim": True} if reclaim else {}))
 
 
-def handover_stage(seat: Seat, *, owed_id: str) -> Answer:
-    return _ask(seat, "handover_stage", owed_id=owed_id)
+def handover_stage(seat: Seat, *, owed_id: str, tasks: list[str] | None = None) -> Answer:
+    return _ask(seat, "handover_stage", owed_id=owed_id, **({"tasks": tasks} if tasks else {}))
 
 
 def handover_attach(seat: Seat, *, owed_id: str, attach: list[Answer]) -> Answer:
@@ -103,9 +111,8 @@ def matter_listing(seat: Seat, *, matter_id: str) -> Answer:
 
 
 def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:
-    return _ask(
-        seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **({"partial": True} if partial else {})
-    )
+    more = {"partial": True} if partial else {}
+    return _ask(seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **more)
 
 
 def matter_folders(seat: Seat, *, matter_id: str) -> Answer:

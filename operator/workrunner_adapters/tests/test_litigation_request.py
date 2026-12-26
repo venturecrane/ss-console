@@ -112,7 +112,14 @@ def build(home: Path, *ends: Any, seat: Seat | None = None) -> tuple[int, str]:
 
 
 def block(*ids: str, **over: Any) -> list[dict[str, Any]]:
-    return [{"id": i, "envelope": {**ASK, **over}} for i in ids]
+    return [task(i, **over) for i in ids]
+
+
+def task(
+    name: str, lane: str = "litigation", matter: str = MATTER, envelope: Any = None, **over: Any
+) -> dict[str, Any]:
+    env = {**ASK, **over} if envelope is None else envelope
+    return {"id": name, "lane": lane, "matter_id": matter, "envelope": env}
 
 
 def kept(home: Path, name: str = "") -> dict[str, Any]:
@@ -124,9 +131,12 @@ def handed(home: Path) -> list[dict[str, Any]]:
     return [{"path": f["path"], "folder_name": f["folder_name"]} for f in kept(home)["files"]]
 
 
-def judged(home: Path, files: list[dict[str, Any]], envelope: Any = None, matter: str = MATTER) -> tuple[int, str]:
+def judged(
+    home: Path, files: list[dict[str, Any]], envelope: Any = None, matter: str = MATTER, **more: Any
+) -> tuple[int, str]:
+    """On a request kept as one piece of work, where ``envelope`` holds no tasks."""
     row = {"matter_id": matter, "envelope": {"submitted": block(home.name)} if envelope is None else envelope}
-    return litigation_accept.judge(home, row, {"form": "new_document", "message": "Here.", "files": files})
+    return litigation_accept.judge(home, row, {"form": "new_document", "message": "Here.", "files": files, **more})
 
 
 @pytest.fixture
@@ -289,14 +299,15 @@ def test_the_stop_before_filing_is_no_ending_of_a_run_the_seat_queued(tmp_path: 
 # -- what may be saved -------------------------------------------------------------------------------------------------
 
 
-def test_only_the_runs_own_files_all_of_them_and_as_they_are_may_be_saved(home: Path) -> None:
+@pytest.mark.parametrize(("held", "ok"), [("submitted", (0, "{}")), ("tasks", (0, json.dumps({"built": [ROW]})))])
+def test_only_the_runs_own_files_all_of_them_and_as_they_are_may_be_saved(home: Path, held: str, ok: Any) -> None:
     assert build(home, GOOD)[0] == 0
-    good = handed(home)
-    assert judged(home, good) == (0, "{}") and judged(home, good[::-1]) == (0, "{}")
+    good, env = handed(home), {held: block(ROW)}
+    assert judged(home, good, env) == ok and judged(home, good[::-1], env) == ok
     copy = home / "work" / Path(good[0]["path"]).name
     copy.parent.mkdir()
     copy.write_bytes(Path(good[0]["path"]).read_bytes())
-    assert judged(home, [{**good[0], "path": str(copy)}, *good[1:]]) == (0, "{}")  # the same bytes from its own folder
+    assert judged(home, [{**good[0], "path": str(copy)}, *good[1:]], env) == ok  # the same bytes from its own folder
     copy.write_bytes(book("one cell changed"))
     for wrong in (
         [{**good[0], "path": str(copy)}, *good[1:]],  # edited
@@ -307,7 +318,7 @@ def test_only_the_runs_own_files_all_of_them_and_as_they_are_may_be_saved(home: 
         [{**good[0], "name": "Mine.xlsx"}, *good[1:]],
         [{**good[0], "file_id": "f-1"}, *good[1:]],  # over a file of the client's
     ):
-        code, said = judged(home, wrong)
+        code, said = judged(home, wrong, env)
         assert code == 1 and said.startswith("WRONG: not saved") and good[0]["path"] in said
 
 
@@ -327,11 +338,12 @@ def two(home: Path, *ends: Any, seat: Seat | None = None) -> tuple[int, str, dic
     """One email that asked for two lists, in two folders."""
     asked = [*block(ROW), *block(TWO, folder_name="Dates")]
     code, line = ls.build(asked, home=home, seat=seat or Seat(), run=Job(*ends))
-    return code, line, {"lane": "litigation", "submitted": asked}
+    return code, line, {"lane": "litigation", "tasks": asked}
 
 
 def both(home: Path) -> list[dict[str, Any]]:
-    return [{"path": f["path"], "folder_name": f["folder_name"]} for i in (ROW, TWO) for f in kept(home, i)["files"]]
+    keys = ("path", "folder_name", "task")
+    return [{k: f[k] for k in keys} for i in (ROW, TWO) for f in kept(home, i)["files"]]
 
 
 def test_each_list_of_one_email_is_built_once_and_tells_its_own_cost_and_counts(
@@ -351,35 +363,93 @@ def test_each_list_of_one_email_is_built_once_and_tells_its_own_cost_and_counts(
     assert own == {"total_cost_usd": 7.9}  # the request pays for both
 
 
-def test_every_list_asked_for_is_handed_back_and_nothing_else(home: Path) -> None:
+def memo_for(home: Path, task: str = "MEMO") -> dict[str, Any]:
+    path = home / "memo.docx"
+    path.write_bytes(b"a memo asked for in the same email")
+    return {"path": str(path), "folder_name": "Memos", "task": task}
+
+
+def beside_a_memo(*lists: dict[str, Any]) -> dict[str, Any]:
+    return {"lane": "", "tasks": [task("MEMO", "", "matter-2", {}), *lists]}
+
+
+def test_a_request_kept_as_one_piece_of_work_is_its_lists_and_nothing_else(home: Path) -> None:
     """FALSIFIER: judge the first list alone, and the second is never missed; or let a memo through, onto the matter the
     lists are kept on."""
-    _code, _line, env = two(home, GOOD, GOOD)
-    files = both(home)
-    memo = home / "memo.docx"
-    memo.write_bytes(b"a memo asked for in the same email")
-    beside = {"path": str(memo), "folder_name": "Memos"}
+    env = {"lane": "litigation", "submitted": two(home, GOOD, GOOD)[2]["tasks"]}
+    files, memo = both(home), memo_for(home)
     assert judged(home, files, env) == (0, "{}")
-    for wrong in (files[:3], files[3:], [beside], [], files[:5], [*files, beside]):
+    for wrong in (files[:3], files[3:], [memo], [], files[:5], [*files, memo]):
         code, said = judged(home, wrong, env)
         assert code == 1 and all(f["path"] in said for f in files)
     assert judged(home, files, {"submitted": [*env["submitted"], *block("UNBUILT")]})[0] == 1  # one never built
-
-
-def test_a_list_is_never_saved_on_another_matter_than_its_own(home: Path) -> None:
-    assert build(home, GOOD)[0] == 0
     for matter in ("matter-2", ""):
-        code, said = judged(home, handed(home), matter=matter)
+        code, said = judged(home, files, env, matter=matter)
         assert code == 3 and "another matter" in said
 
 
-@pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, HELD)])
-def test_one_list_that_stopped_stops_the_whole_reply_and_not_the_other_list(home: Path, ends: tuple[Any, Any]) -> None:
-    code, line, env = two(home, *ends)
-    assert code == 1 and "never read" in line and len(both(home)) == 3
-    for files in (both(home), []):
-        code, said = judged(home, files, env)
+@pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, HELD), (HELD, HELD)])
+def test_there_one_list_that_stopped_is_smds_whatever_is_handed_back(home: Path, ends: tuple[Any, Any]) -> None:
+    """The seat keeps no word of which list was made, so nobody would be told of the other. FALSIFIER: pass the list that
+    finished, or a paper beside the one that stopped."""
+    env = {"lane": "litigation", "submitted": two(home, *ends)[2]["tasks"]}
+    paper = {"attach": [{"file_id": "f-1", "task": ROW}]}
+    for files, more in ((both(home), {}), ([], {}), ([], paper), (both(home), paper), ([memo_for(home)], {})):
+        code, said = judged(home, files, env, **more)
         assert code == 3 and "never read" in said and "Built and checked" not in said
+
+
+def test_every_list_asked_for_is_handed_back_and_other_work_beside_it_is_not_judged_here(home: Path) -> None:
+    """FALSIFIER: judge the first list alone, and the second is never missed; or refuse the memo beside them."""
+    _code, _line, env = two(home, GOOD, GOOD)
+    files = both(home)
+    ok = (0, json.dumps({"built": [ROW, TWO]}))
+    assert judged(home, files, env) == ok
+    for wrong in (files[:3], files[3:], [], files[:5], [*files, {**files[0], "task": TWO}]):
+        assert judged(home, wrong, env)[0] == 1
+    env = beside_a_memo(*env["tasks"])
+    memo = memo_for(home)
+    assert judged(home, [memo, *files], env) == ok and judged(home, [*files, memo], env, matter="matter-2") == ok
+    for wrong in ([memo], [memo, *files[:5]], [{**memo, "task": TWO}, *files]):  # a list left out, short, or added to
+        code, said = judged(home, wrong, env)
+        assert code == 1 and files[3]["path"] in said
+    env["tasks"].append(task("UNBUILT"))
+    assert "start it" in judged(home, [memo, *files], env)[1]  # one never built
+
+
+@pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, HELD)])
+def test_a_list_that_stopped_holds_back_no_other_work_and_nothing_goes_out_as_it(
+    home: Path, ends: tuple[Any, Any]
+) -> None:
+    code, line, env = two(home, *ends)
+    good, held = (TWO, ROW) if ends[0] is HELD else (ROW, TWO)
+    assert code == 1 and "never read" in line and len(both(home)) == 3
+    for files, envelope in ((both(home), env), ([memo_for(home), *both(home)], beside_a_memo(*env["tasks"]))):
+        assert judged(home, files, envelope) == (0, json.dumps({"built": [good]}))
+        code, said = judged(home, [*files, {**both(home)[0], "task": held}], envelope)
+        assert code == 1 and f"Task {held}: Stopped" in said
+    alone = beside_a_memo(*(t for t in env["tasks"] if t["id"] == held))
+    for files in ([memo_for(home)], []):  # the memo, or a reply in words, which says the list was not made
+        assert judged(home, files, alone) == (0, json.dumps({"built": []}))
+
+
+@pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, GOOD), (HELD, HELD)])
+def test_a_paper_never_stands_for_a_list(home: Path, ends: tuple[Any, Any]) -> None:
+    """FALSIFIER: look at files alone, and the seat takes a paper named for a stopped list as the list."""
+    env, files = beside_a_memo(*two(home, *ends)[2]["tasks"]), both(home)
+    for named in (ROW, TWO):
+        code, said = judged(home, files, env, attach=[{"file_id": "f-1", "task": named}])
+        assert code == 1 and "a paper is never a litigation list" in said
+    assert judged(home, files, env, attach=[{"file_id": "f-1", "task": "MEMO"}])[0] == 0
+
+
+@pytest.mark.parametrize("more", [{}, {"attach": [{"file_id": "f-1"}]}, {"form": "answer"}])
+def test_a_request_for_lists_alone_that_all_stopped_is_smds(home: Path, more: dict[str, Any]) -> None:
+    env = two(home, HELD, HELD)[2]
+    code, said = judged(home, [], env, **more)
+    assert code == 3 and said.count("never read") == 2
+    code, said = judged(home, [], {"tasks": env["tasks"][:1]}, **more)
+    assert code == 3 and said.count("never read") == 1
 
 
 def test_each_list_of_one_email_is_marked_and_one_that_failed_is_tried_again_alone(
@@ -430,6 +500,25 @@ def test_a_list_is_marked_once_and_only_after_the_roles_saved_it(home: Path, mon
     assert build(root / "third", GOOD)[0] == 0 and marked == ["second", ROW]
 
 
+@pytest.mark.parametrize(
+    ("files", "marks"),
+    [([{"task": ROW}], [ROW]), ([{"task": "MEMO"}], []), ([], []), ([{"task": "MEMO"}, {"task": TWO}], [TWO]),
+     ([{"name": "saved before files named their task"}], [ROW, TWO])],
+)  # fmt: skip
+def test_a_list_built_and_not_handed_back_is_not_what_the_next_one_is_compared_with(
+    home: Path, monkeypatch: pytest.MonkeyPatch, files: list[dict[str, Any]], marks: list[str]
+) -> None:
+    """FALSIFIER: mark every finished list of a request that was delivered."""
+    marked: list[str] = []
+    monkeypatch.setattr(ls, "_mark", lambda _home, jd: marked.append(jd.name))
+    assert two(home, GOOD, GOOD)[0] == 0
+    (home / ls.save.SENT).parent.mkdir(parents=True, exist_ok=True)
+    (home / ls.save.SENT).write_text(json.dumps({"owed_id": ROW, "files": files}))
+    (home / ls.DELIVERED).write_text("{}")
+    ls.commit(home.parent)
+    assert marked == marks
+
+
 def test_one_that_cannot_be_marked_stops_no_list_and_is_tried_again_at_the_next(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -457,7 +546,9 @@ def entry(name: str) -> dict[str, Any]:
     return got
 
 
-@pytest.mark.parametrize("envelope", [{"submitted": block(ROW, "B")}, {"lane": "letters"}, None])
+@pytest.mark.parametrize(
+    "envelope", [{"submitted": block(ROW, "B")}, {"tasks": block(ROW, "B")}, {"lane": "letters"}, None]
+)
 def test_the_command_builds_from_the_envelopes_the_seat_settled_and_from_nothing_else(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], envelope: Any
 ) -> None:
@@ -474,8 +565,8 @@ def test_the_command_builds_from_the_envelopes_the_seat_settled_and_from_nothing
     words = entry("litigation")["start"][3:]
     fill = {"row": ROW, "seat_app": "hermes-example", "repo": str(OPERATOR.parent), "home_root": str(home.parent)}
     code = ls.main([w.format(**fill) for w in words])
-    if envelope and "submitted" in envelope:
-        assert code == 0 and given == [(envelope["submitted"], home)] and capsys.readouterr().out == "made\n"
+    if asked := (envelope or {}).get("tasks") or (envelope or {}).get("submitted"):
+        assert code == 0 and given == [(asked, home)] and capsys.readouterr().out == "made\n"
     else:
         assert code == 1 and not given and "Nothing was started" in capsys.readouterr().out
 
