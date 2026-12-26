@@ -225,41 +225,6 @@ def cheapest_first(plan: list[dict[str, Any]], est: dict[str, Any]) -> list[dict
     return sorted(plan, key=lambda p: cost.get(p["key"], 0.0))
 
 
-def scope_and_estimate(
-    data: Path,
-    firm_data: dict[str, Any],
-    pricing: Any,
-    plan: list[dict[str, Any]],
-    facts: dict[str, Any],
-    model: str,
-    log: Callable[[str], None] = print,
-    now: float | None = None,
-) -> dict[str, Any]:
-    """The scope step and the estimate over it, written to ``FILE``: what
-    ``run.py``'s scope stage calls. Returns the estimate with its finish time."""
-    providers = scope_mod.providers_of(facts)
-    rec = scope_mod.scope(data, firm_data, plan, providers)
-    rows = scope_mod.corpus_rows(data)
-    est = project(
-        rows,
-        scope_mod.categories(data),
-        plan,
-        firm_data,
-        pricing,
-        stored_pages=stored_pages(rows, model, log),
-        request_counts=request_counts(data, plan),
-    )
-    est["scope"] = {k: rec[k] for k in ("unread", "scan_pages_unread_files", "scan_pages_untranscribed")}
-    est["expected_finish"] = expected_finish(est["minutes"]["total"], now)
-    (data / FILE).write_text(json.dumps(est, indent=1), encoding="utf-8")
-    log(
-        f"scope: {rec['unread']} file(s) not read, {rec['scan_pages_untranscribed']} scanned page(s) left "
-        f"untranscribed; estimate {est['usd']:.2f} USD ({est['parts']['transcription']:.2f} transcription, "
-        f"{est['transcription_pages']} pages), finish by {est['expected_finish']['at']}"
-    )
-    return est
-
-
 def add_exhibits(
     data: Path, priced: dict[str, Any], log: Callable[[str], None] = print, cap: float | None = None
 ) -> dict[str, Any]:

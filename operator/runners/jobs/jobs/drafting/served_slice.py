@@ -145,17 +145,6 @@ def _body(pages: dict[int, str]) -> tuple[str, re.Match[str] | None]:
     return body, _END.search(body)
 
 
-def run_ends(pages: dict[int, str], next_number: int) -> bool:
-    """The requests provably end where the slice ends them: a "Dated" line or a
-    proof of service follows them, and after it no labelled request and no
-    request numbered ``next_number`` (the one after the run's last) appears."""
-    body, end = _body(pages)
-    if end is None:
-        return False
-    tail = body[end.start() :]
-    return not _LABELLED.search(tail) and all(int(m.group(1)) != next_number for m in _BARE.finditer(tail))
-
-
 def slice_requests(pages: dict[int, str], kind: str) -> tuple[str, str]:
     """(the requests as ``served.numbering`` reads them, ``labelled`` | ``bare`` | ``LOCATED`` | "").
 

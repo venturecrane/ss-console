@@ -407,21 +407,6 @@ def client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
     return str(caption_mod.client_side(fields, record) or "")
 
 
-def named_client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
-    """The caption side that prints our client: one of its names is the same
-    person as a client name (``same``) and no name on the other side is; ""
-    otherwise. Never a likeness score: "MARK LOPER" is not "MARIA LOPEZ"."""
-    fields = cap.get("fields") or {}
-    rows = [p for p in cap.get("parties") or [] if isinstance(p, dict) and p.get("side") == "client"]
-    ours = [str(p.get("name") or "") for p in rows] or [str(n) for n in facts.get("client_names") or []]
-    hit = [
-        side
-        for side in ("plaintiffs", "defendants")
-        if any(same(str(v.get("value") or ""), c) for v in fields.get(side) or [] if isinstance(v, dict) for c in ours)
-    ]
-    return hit[0] if len(hit) == 1 else ""
-
-
 def other_values(cap: dict[str, Any], facts: dict[str, Any]) -> list[str]:
     """The other side's party values as the court's caption prints them (the
     side that is not the client's); the matter record's names when the caption
@@ -696,21 +681,6 @@ def bound(doc: str, party: str | None, label: str, data: Path, job_dir: Path, re
     if problems:
         raise DraftingFailed(f"party_mismatch: {label}: " + "; ".join(problems))
     return doc, notes
-
-
-def keep_terms(canon_party: str | None, party: str | None) -> frozenset[str]:
-    """The terms a set keeps when aligned to another: its own YOU when the
-    other is served on someone else."""
-    return PARTY_TERMS if canon_party != party else frozenset()
-
-
-def shared_front(front: str, canon_party: str | None, party: str | None) -> tuple[str, str]:
-    """Another set's front matter as this set's compose is told it, and the
-    sentence saying whom each is served on when they differ."""
-    if canon_party == party:
-        return front, ""
-    said = f' That set is served on {canon_party}; this one is served on {party}, and "YOU" means {party}.'
-    return drop_party_terms(front), said
 
 
 def drop_party_terms(front: str) -> str:

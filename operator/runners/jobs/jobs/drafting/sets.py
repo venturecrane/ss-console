@@ -100,10 +100,6 @@ _ANY_SET = re.compile(
     r"|\brequests?\s+to\s+produce\b|\bdemands?\s+for\s+(?:production|inspection)\b|\brf[ap]d?s?\b|\brpds?\b"
     r"|\bdocument\s+requests?\b"
 )
-#: "RFAs and the usual": the request asks for the firm's default sets as well.
-_USUAL = re.compile(
-    r"(?i)\b(?:the\s+usual(?:\s+sets)?|(?:our|the)\s+(?:usual|standard)\s+(?:sets|discovery)|standard\s+sets)\b"
-)
 #: ``drafting-firm.yaml``'s section naming the sets a request that names none
 #: means: ``discovery_defaults: {sets: [<variant key>, ...]}``. The firm's
 #: input, never a constant here; absent, such a request drafts the one set it
@@ -114,11 +110,6 @@ DEFAULTS_KEY = "discovery_defaults"
 def names_any_set(request: str) -> bool:
     """The request names a kind of set, one ``variants`` reads or another."""
     return bool(variants(request)) or bool(_ANY_SET.search(request or ""))
-
-
-def wants_defaults(request: str) -> bool:
-    """The request asks for the firm's usual sets ("the usual", "our standard sets")."""
-    return bool(_USUAL.search(request or ""))
 
 
 def validate_defaults(body: object) -> list[str]:

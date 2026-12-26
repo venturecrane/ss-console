@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # (shared/action_classes.py). REFUSED is deliberately excluded — it is the
 # fail-closed sentinel for an *un*classified tool, never a class a connector may
 # declare. A PR-2 conformance test asserts this set equals the overlay enum
-# (minus REFUSED), the same way capability_contract.py mirrors the TS union.
+# (minus REFUSED).
 ACTION_CLASSES: frozenset[str] = frozenset(
     {
         "read",

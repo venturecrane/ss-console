@@ -15,8 +15,8 @@
 # The per-customer-D1 write path (and its CF_ACCOUNT_ID / CF_D1_API_TOKEN
 # secrets) is retired: those databases were never provisioned (ADR 0062).
 #
-# Cloudflare D1/R2/Vectorize metering is deferred to phase 2 per the
-# validation-spike result documented in operator/adapter/cost_ingest.py.
+# Cloudflare D1/R2/Vectorize metering is deferred to phase 2, for the
+# reason given in src/index.ts.
 # Token cost dominates the COGS surface; the missing source does not
 # block the §17.1 COGS/MRR kill criterion in v1.
 

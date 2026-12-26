@@ -39,15 +39,6 @@ _FOLD = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "
 _LETTERS = r"[a-z]{1,2}(?:(?:,\s*(?:and\s+)?|\s+and\s+)[a-z]{1,2})*"
 _SLOT = re.compile(r"(\{item\}|\{exhibit\})")
 
-#: The one table of an objection ground's names, compared as folded words: a
-#: rule, a marker or a book entry that names any of a group's words names that
-#: ground (2026-11-25: a rule saying "Privilege" allowed no entry, because the
-#: firm's attorney-client entries are named "attorney-client").
-GROUNDS: dict[str, tuple[str, ...]] = {
-    "attorney_client": ("privilege", "privileged", "attorney client", "attorney-client", "attorney client privilege"),
-    "work_product": ("work product", "work-product", "attorney work product", "work product doctrine"),
-}
-
 
 _SLOT_START = re.compile(r"(?:^|[.!?:]\s+)$")
 _COUNT = re.compile(
@@ -85,26 +76,6 @@ def fill_item(text: str, word: str) -> str:
         out.append(word[:1].upper() + word[1:].lower() if starts else word.lower())
         at = m.end()
     return "".join(out) + text[at:]
-
-
-def _bare_words(text: str) -> str:
-    return " ".join(re.findall(r"\w+", fold(text)))
-
-
-def ground_groups(text: str) -> set[str]:
-    """The grounds of :data:`GROUNDS` that ``text`` names by any of their words."""
-    hay = f" {_bare_words(text)} "
-    return {g for g, names in GROUNDS.items() if any(f" {_bare_words(n)} " in hay for n in names)}
-
-
-def entry_groups(entry: Entry) -> set[str]:
-    """The grounds of :data:`GROUNDS` an entry is, by its short names. A work
-    product entry named "work product privilege" is not an attorney-client one."""
-    groups: set[str] = set().union(*(ground_groups(n) for n in entry.names)) if entry.names else set()
-    explicit = any(" attorney client " in f" {_bare_words(n).replace('_', ' ')} " for n in entry.names)
-    if "work_product" in groups and not explicit:
-        groups.discard("attorney_client")
-    return groups
 
 
 def norm(text: str) -> str:

@@ -143,23 +143,6 @@ def plan_counts_total(decision: Any) -> dict:
     return {"plans_total": len(decision.plans)}
 
 
-def plan_counts_capped(decision: Any, max_serialized: int) -> dict:
-    """The cap's own accounting, computed the one way the wake line computes it.
-
-    Duplicating the slice in the audit path would let the row and the wake line
-    disagree about how much was handed over, a discrepancy nobody would look
-    for, in the one record kept to catch discrepancies.
-    """
-    if not decision.plans:
-        return {}
-    emitted = len(decision.plans[:max_serialized])
-    return {
-        "plans_total": len(decision.plans),
-        "plans_emitted": emitted,
-        "plans_truncated": emitted < len(decision.plans),
-    }
-
-
 def pos_int(value: Any, fallback: int) -> int:
     if isinstance(value, bool):
         return fallback

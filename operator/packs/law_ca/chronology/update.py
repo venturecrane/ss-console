@@ -30,23 +30,6 @@ def _sorted(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: (r["date"] is None, r["date"] or ""))  # an undated entry last
 
 
-def render_new(docx: bytes, columns: list[str], rows: list[dict[str, Any]]) -> bytes:
-    """The writer's document with its table's rows under the header replaced by the checked ``rows``."""
-    xml = table.read_xml(docx)
-    found = table.find(xml, columns)
-    data = found.data()
-    if not data:
-        raise table.TableError("the chronology's table has no row under its header to shape new rows on")
-    made = [table.make_row(data[0], r["cells"]) for r in _sorted(rows)]
-    return table.with_xml(docx, table.replace_data(found, made))
-
-
-def existing_rows(docx: bytes, columns: list[str]) -> list[list[str]]:
-    """Every row under the chronology's header, cell by cell, as the document stands."""
-    found = table.find(table.read_xml(docx), columns)
-    return [table.cells_of(r) for r in found.data()]
-
-
 def _placed(old: list[tuple[R, str | None]], new: list[tuple[R, str]]) -> list[tuple[R, bool]]:
     """The rows in their new order: each new row after the last row dated on or before it (a row is its
     bytes here, its cells in compose_check)."""
