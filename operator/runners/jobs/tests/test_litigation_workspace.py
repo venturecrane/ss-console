@@ -18,6 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from workspace_broker import handover
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.litigation_ledger import LitigationLedger
 from workspace_broker.litigation_verbs import LitigationVerbs
@@ -254,3 +255,63 @@ def test_a_held_list_whose_queue_copy_survived_is_set_aside_by_the_claim(seat, t
     assert not (lane.queue / f"{jid}.json").exists()
     assert lane._daemon_state(jid)["state"] == "held"
     assert broker.litigation._db.read(jid)["reason"] == reason
+
+
+def _handed(seat, monkeypatch, n: int = 1) -> tuple[str, dict]:
+    """A list request handed to the workspace: the id its hand-over row keeps the list under, and the envelope."""
+    broker, _lane, db = seat
+    broker.audit_db_path = db
+    with monkeypatch.context() as m:
+        m.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+        out = lv.submit(broker, message_ref=f"<handed-{n}@mail.firm.example>")
+    assert out.get("handed_to_workspace") is True, out
+    conn = sqlite3.connect(db)
+    try:
+        (kept,), *_ = conn.execute("SELECT envelope_json FROM smd_owed ORDER BY rowid DESC").fetchall()
+    finally:
+        conn.close()
+    (block,) = json.loads(kept)["submitted"]
+    return block["id"], block["envelope"]
+
+
+def test_a_handed_requests_build_notes_its_cost_with_no_take_and_reads_its_inputs(seat, monkeypatch) -> None:
+    broker, lane, db = seat
+    owed, block = _handed(seat, monkeypatch)
+    before = _types(db)
+    with pytest.raises(Refused, match="there is no litigation job"):
+        wj.inputs(lane, owed, by="workrunner", dry=True, envelope=block)  # no build begun yet
+    with pytest.raises(Refused):
+        wj.progress(lane, owed, by="someone", marker="build")
+    wj.progress(lane, owed, by="workrunner", marker="build")
+    got = wj.inputs(lane, owed, by="workrunner", dry=True, envelope=block)
+    assert got["allowance"] is None and got["job"]["scope"] == block["scope"] and got["job"]["job_id"] == owed
+    counts = {"matters_total": 12, "matters_reread": 3, "flags_new": 1}
+    wj.progress(lane, owed, by="workrunner", marker="built", cents=700, counts=counts)
+    wj.progress(lane, owed, by="workrunner", marker="built", cents=400)  # a stale total never lowers it
+    row = broker.litigation._db.read(owed)
+    assert (row["state"], row["cents"], row["matters_total"], row["handed"]) == ("running", 700, 12, 1)
+    assert _types(db) == before  # no job audit row: the pickup and work-health never read it as a seat job
+    assert lv.queued(lane.queue) == []
+
+
+def test_counts_are_a_handed_requests_only(seat) -> None:
+    _broker, lane, _db = seat
+    jid = _waiting(seat)
+    wj.take(lane, jid, by="workrunner")
+    with pytest.raises(Refused, match="handed request"):
+        wj.progress(lane, jid, by="workrunner", marker="built", counts={"matters_total": 1})
+    with pytest.raises(ValueError):
+        wj._counts("[1]")
+
+
+@pytest.mark.parametrize("lifted", [False, True])
+def test_a_handed_list_past_the_allowance_stops_unless_its_envelope_lifts_limits(seat, monkeypatch, lifted) -> None:
+    """The lift is read from the envelope given, never from a job dir a handed list does not have."""
+    _broker, lane, _db = seat
+    owed, block = _handed(seat, monkeypatch)
+    wj.progress(lane, owed, by="workrunner", marker="build")
+    spent = {"authored": True, "readable": True, "used": 40, "allowance": 40, "cycle": "this cycle"}
+    monkeypatch.setattr(lane.broker, "list_allowance", lambda _job: spent)
+    env = {**block, **({"limits": "proceed"} if lifted else {})}
+    why = wj.inputs(lane, owed, by="workrunner", dry=True, envelope=env)["allowance"]
+    assert why is None if lifted else str(why).startswith("list_allowance: 40 of the 40")

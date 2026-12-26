@@ -27,8 +27,7 @@ from .litigation_intake import initiation_allows
 VERBS = ("records_job_submit",)
 SKILL_NAME = "matter-records"
 CONFIG_BLOCK = "matter_file_delivery"
-#: The answer's code when the request was not handed to the workspace: SMD has it, and the turn says nothing.
-WITH_SMD = "with_smd"
+WITH_SMD = records_owed.WITH_SMD
 NOT_ENABLED = "matter records requests are not enabled on this seat; nothing was started"
 NOT_BY_REQUEST = "matter records requests are not switched on by request for this seat; nothing was started"
 NOT_STAFF = "records requests come from the firm's staff addresses; nothing was started"

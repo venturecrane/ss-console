@@ -217,7 +217,7 @@ class LitigationLane(DraftingLane):
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
         job_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row
-        if used < allowance or job_measures.lifted(self.job_dir(job_id)):
+        if used < allowance or job_measures.lifts(env):
             return None  # within the count, or the seat's limits.mode: proceed
         return (
             f"list_allowance: {used} of the {allowance} status lists included in {state.get('cycle') or 'this cycle'} "

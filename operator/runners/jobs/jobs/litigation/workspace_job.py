@@ -2,6 +2,7 @@
 
     python -m jobs.litigation.workspace_job take <job_id> --by workrunner
     python -m jobs.litigation.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
+        [--counts JSON]
     python -m jobs.litigation.workspace_job release <job_id> --by workrunner
     python -m jobs.litigation.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
     python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state] [--dry]   (read only)
@@ -98,8 +99,30 @@ def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     return wt.take(d, job_id, by=by, b=BINDING)
 
 
-def progress(d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+def progress(
+    d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """A taken job's stage note and cost; or, for a list the workspace was handed (``job_id`` is its own id on the
+    request's hand-over row, nothing to take), its build's: the first opens its ledger row, ``cents`` is the list's
+    total so far (all that a note after the request ended adds), ``counts`` what a finished build counted."""
+    row = d.broker.status(job_id)
+    if row is not None and not (row.get("row") or {}).get("handed"):
+        if counts is not None:
+            raise Refused("--counts is a handed request's only; a taken job's delivery carries its counts")
+        return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+    if by != PREFIX or not BINDING.marker().match(marker):
+        raise Refused(f"a handed request's note is the workspace's ({PREFIX}), with a plain marker")
+    wt.cents_ok(cents)
+    spent = {"cents": cents} if cents is not None else {}
+    d.broker.record(job_id, "running", {**(counts or {}), "stage": marker, **spent})
+    return {"ok": True, "job_id": job_id, "marker": marker, **spent}
+
+
+def _counts(raw: str) -> dict[str, Any]:
+    got = json.loads(raw)
+    if not isinstance(got, dict):
+        raise ValueError("--counts must be one JSON object")
+    return got
 
 
 def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
@@ -298,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     for verb in ("inputs", "state", "textcache"):
         verbs[verb].add_argument("--dry", action="store_true", help="a dry sitting's read: any job, never taken")
     verbs["deliver"].add_argument("verdict")
+    verbs["progress"].add_argument("--counts", type=_counts, help="a handed request's finished build: its counts")
     a = ap.parse_args(argv)
     by = a.by.strip()
     if a.verb == "textcache":  # the stream is the whole of stdout: no JSON line after it; the count on stderr
@@ -316,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         return DONE
     acts = {
         **wt.acts(a, BINDING),
+        "progress": lambda d: progress(d, a.job_id, by=by, marker=a.marker, cents=a.cents, counts=a.counts),
         "inputs": lambda d: inputs(
             d,
             a.job_id,

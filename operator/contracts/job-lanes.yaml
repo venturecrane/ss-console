@@ -129,6 +129,7 @@ lanes:
     wake_word: litigation
     scheduled: true
     request_card: true
+    reply_to_asker_only: true
     email_label: litigation list
     audit_prefix: LITIGATION
     firm_inputs: dir

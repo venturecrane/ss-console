@@ -281,8 +281,8 @@ revoked for the work runner in `lane-proofs.yaml`.
   offer, demand, counter or acceptance; the kind stages them, and the seat's
   writer (`enter_by_workspace`) decides on the seat what is entered
   (`jobs/negotiation/decide.py`), enters it and emails the firm.
-- **Who runs it.** The slot is a Routine: the seat queues it on its schedule,
-  nobody asked for it, and there is no reply to send. The workspace's settings
+- **Who runs it.** The slot is a Routine: the seat queues it, and the seat
+  replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
   `routine`), so `ops-workrunner-run` starts nothing itself: it takes the slot
   for the workspace's roles (`eight.plumbing.take --routine`), leaves
@@ -781,7 +781,9 @@ request" message: the first thing they get is the one reply, with the papers att
 - **Its limit** is the roles' own, $200 a request. There is no other cap and no monthly budget for this kind.
 - **Not handed over** (the switch is off, or the hand-over row could not be written): SMD gets one item
   for it (kind `records_not_handed`, `operator/workspace_broker/records_owed.py`), the asker is told nothing, and SMD
-  finishes it by hand.
+  finishes it by hand. The same item, once, covers any kind of work an email asks for that its request on the
+  workspace cannot hold (a memo asked beside an already-claimed litigation list, a list the seat's ledger
+  refuses): the submit answers `with_smd` and nothing is queued on the seat (`operator/workspace_broker/job_intake.py`).
 
 The older route, a records job queued on the seat and finished here as the kind `matter_documents`, was deleted on
 2026-12-25 with its cost cap, its monthly budget and its review row.

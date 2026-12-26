@@ -28,11 +28,12 @@ and passes work from each agent to the next in the order below. Holds the cost
 limit. Gives the finished work back to the Operator. If the request cannot be
 finished it says so to SMD; it never leaves a request silent.
 
-It also starts the routines. A routine is work nobody asked for: a run the seat
-queues on a schedule, made whole by a program the client's settings name. It has
-no Lead, Worker or Checker and no reply. It is over when the seat says the run
-was delivered or failed. A failed one is not told to SMD: the next scheduled run
-reads the same things again.
+It also starts the routines. A routine is a run the seat queues, on a schedule or
+for something a person asked for that is done whole by a program the client's
+settings name. It has no Lead, Worker or Checker, and no reply from here: the
+seat replies if anyone is owed one. It is over when the seat says the run was
+delivered or failed. A failed one is not told to SMD from here: the seat has its
+ending.
 
 ## 3. Lead (pages/lead.md)
 
@@ -44,7 +45,8 @@ User Profile applies, and what the Worker must gather.
 
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
-starts from that. Fixes what the Checker sends back, once, and what the save
+starts from that. Some of those runs make the document whole: it is handed back
+as the run left it. Fixes what the Checker sends back, once, and what the save
 refuses, once.
 
 ## 5. Checker (pages/checker.md)
@@ -80,10 +82,11 @@ client's system, send one reply, strip hidden data from a file, stop at the cost
 limit. Everything else is the four pages of instructions.
 
 Before it saves, code also asks the system's own two stops: a full Social
-Security number in the work or the reply, and the measured accuracy a
-ready-made run is held to. What they refuse goes back to the Worker once, then
-to SMD. Work the Worker could not make goes to SMD at once. A lasting
-preference the signer stated is handed back with the work and, once the reply
+Security number in the work or the reply, and what a ready-made run asks of the
+work made with it: its measured accuracy, or that its files are handed back
+unchanged. What they refuse goes back to the Worker once, then to SMD, and to
+SMD at once where the run itself stopped. Work the Worker could not make goes to
+SMD at once. A lasting preference the signer stated is handed back with the work and, once the reply
 has gone, given to the seat, which keeps it only if it is their own sentence.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.

@@ -30,6 +30,7 @@ ASKER = "paralegal@firm.example"
 WORDS = "Invented words: please do this on matter 9999-INV."
 NUMBER = "9999-INV"
 GATEWAY = 4242
+LANES = ("medchron", "demand", "drafting", "records", "litigation")
 
 ORIGIN = inbound.InboundOrigin(
     sender_address=ASKER,
@@ -55,7 +56,7 @@ class _Capture:
             "handed_to_workspace": True,
         }
 
-    submit = demand_submit = drafting_submit = records_submit = _took
+    submit = demand_submit = drafting_submit = records_submit = litigation_submit = _took
 
 
 def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
@@ -73,6 +74,7 @@ def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
             {"document_class": "memo", "matter_number": NUMBER},
         ),
         "records": (lanes.records, "records_job_submit", {"matter_number": NUMBER}),
+        "litigation": (lanes.litigation, "litigation_job_submit", {"all": True}),
     }
 
 
@@ -81,7 +83,7 @@ def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
     lanes = load_plugin("hermes-smd-lanes")
     module, tool, args = _lanes(lanes)[lane]
     client = _Capture()
-    for mod in (lanes, lanes.demand, lanes.drafting, lanes.records):
+    for mod in (lanes, lanes.demand, lanes.drafting, lanes.records, lanes.litigation):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
     getattr(module, tool)(dict(args), session_id="mail-turn-intake")
@@ -102,7 +104,7 @@ def seat(tmp_path, monkeypatch):
     return str(tmp_path / "audit.db")
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
+@pytest.mark.parametrize("lane", LANES)
 def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
     """FALSIFIER: drop the lane from job_intake.LANES and its handler writes its job; no row opens."""
     envelope = _envelope(lane, monkeypatch)
@@ -126,18 +128,27 @@ def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatc
     finally:
         conn.close()
     assert row["request_ref"] == IMID and row["reason"] == handover.REQUEST
-    assert row["matter_number"] == NUMBER
     kept = json.loads(row["envelope_json"])
-    assert kept["lane"] == lane and kept["matter"]["number"] == NUMBER
+    number = (
+        "" if lane == "litigation" else NUMBER
+    )  # a list names no matter: the broker's own checks say it
+    assert row["matter_number"] == number and kept["lane"] == lane
+    assert (kept.get("matter") or {}).get("number", "") == number
     # The request's words, where the lane's tool sends them (the chronology tool sends none).
     assert kept.get("request_text", WORDS) == WORDS
 
 
 def test_the_one_reader_reads_the_same_request_from_every_lanes_envelope(monkeypatch) -> None:
     """Who asked, the email and the matter number come out the same from every lane's own envelope."""
-    for lane in ("medchron", "demand", "drafting", "records"):
+    for lane in LANES:
         got = job_intake.asked(_envelope(lane, monkeypatch))
-        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, NUMBER), lane
+        number = "" if lane == "litigation" else NUMBER
+        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), lane
+
+
+def test_every_lane_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
+    """The 12-15 miss, held for the next lane too: a lane added to the declaration and not driven here fails."""
+    assert set(LANES) == set(job_intake.LANES.values())
 
 
 def _broker(seat: str):

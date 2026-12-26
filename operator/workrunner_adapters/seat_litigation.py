@@ -11,7 +11,13 @@
   the first lists do not pay again to read what the firm already paid for;
 - ``litigation_allowance``: that stop recorded as the seat's route records it (held, SMD paged);
 - ``litigation_deliver``: the run's verdict handed to the lane's own report on the seat: the ending, SMD paged
-  on a hold or a failure, the DELIVER wake that replies to the firm.
+  on a hold or a failure, the DELIVER wake that replies to the firm;
+- ``litigation_row_state``: the row as the broker's ledger has it, read only (``litigation_job_status``).
+
+    python -m workrunner_adapters.seat_litigation state <row> --seat-app <app> --repo <checkout> --home <dir>
+
+prints one word (``queued``, ``running``, ``delivered`` or ``failed``) and exits 0; it exits 1, printing nothing, when
+the seat gives no answer or has no such row. A row the seat holds for SMD prints ``failed``: nobody starts it again.
 """
 
 from __future__ import annotations
@@ -20,11 +26,13 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
+from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_errors import run_call, seat_command
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, dry_unknown, take_argv
+from workrunner_adapters.seat_errors import SENTINEL, SeatUnreachable, run_call, seat_command
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, cents_args, dry_unknown, take_argv
 
 #: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 40
@@ -36,7 +44,20 @@ LITIGATION = Lane(
     job_dir="{JOBS_RUN}/litigation-jobs/{job}/envelope.json",
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"})
+LITIGATION_READS = frozenset(
+    {"litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state", "litigation_row_state"}
+)
+#: A row's state (workspace_broker/litigation_ledger.py ``STATES``) -> the word ``state`` prints.
+ROW_WORDS = {**{s: s for s in ("queued", "running", "delivered", "failed")}, "held": "failed"}
+#: The ledger asked by root, in the jobs venv: argv is the row.
+ROW_SCRIPT = f"""
+import json, os, sys
+from jobs.broker_client import BrokerClient
+from jobs.seat_env import SOCKET_ENV
+from jobs.litigation_lane import LitigationBroker
+row = LitigationBroker(BrokerClient(os.environ[SOCKET_ENV])).status(sys.argv[1]) or {{}}
+print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
+"""
 #: The prefix of every litigation seat op (``litigation_take``, ``litigation_inputs``, ...).
 LITIGATION_OPS = "litigation_"
 #: The reads a dry sitting makes of a job it never takes (``--dry``: any job, read only, the workspace's own).
@@ -62,8 +83,13 @@ class LitigationOps(TakeOps):
     def op_litigation_take(self, job: str) -> dict[str, Any]:
         return self.lane_take(LITIGATION, job)
 
-    def op_litigation_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-        return self.lane_progress(LITIGATION, job, marker, cents)
+    def op_litigation_progress(
+        self, job: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """``counts``: a finished build's, for the seat's own line in the reply to a request."""
+        if counts is None:
+            return self.lane_progress(LITIGATION, job, marker, cents)
+        return self.lane_call(LITIGATION, "progress", job, marker, *cents_args(cents), "--counts", json.dumps(counts))
 
     def op_litigation_release(self, job: str) -> dict[str, Any]:
         return self.lane_release(LITIGATION, job)
@@ -105,6 +131,15 @@ class LitigationOps(TakeOps):
             return {"ok": False, "error": f"state_{got.get('error') or done.returncode}"}
         return got
 
+    def op_litigation_row_state(self, job: str) -> dict[str, Any]:
+        env = ["env", self.broker_env()]  # type: ignore[attr-defined]
+        done = self._root([*env, self.layout["JOBS_PYTHON"], "-c", ROW_SCRIPT, job])  # type: ignore[attr-defined]
+        got = self._payload(done.stdout)  # type: ignore[attr-defined]
+        if not got.get("ok"):
+            raise SeatUnreachable("no litigation row from the seat")
+        word = ROW_WORDS.get(str(got.get("state")))
+        return {"ok": True, "state": word} if word else {"ok": False, "error": "no_such_row"}
+
     def op_litigation_textcache(self, job: str, dest: str, dry: bool = False) -> dict[str, Any]:
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
@@ -140,6 +175,24 @@ class LitigationOps(TakeOps):
         return got
 
 
+def main(argv: list[str] | None = None) -> int:
+    """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_job import build_parser
+
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] != ["state"]:
+        print("usage: seat_litigation state <row> --seat-app <app> --repo <checkout> --home <dir>", file=sys.stderr)
+        return 2
+    args = build_parser().parse_args(argv[1:])
+    seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr))
+    got = seat("litigation_row_state", {"job": args.job_id})
+    if not got.get("ok"):
+        return 1
+    print(got["state"])
+    return 0
+
+
 __all__ = [
     "LITIGATION",
     "LITIGATION_DRY_READS",
@@ -148,4 +201,9 @@ __all__ = [
     "MARKER_MOST",
     "LitigationOps",
     "litigation_argv",
+    "main",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

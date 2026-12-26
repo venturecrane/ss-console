@@ -425,12 +425,12 @@ def test_a_held_drafting_job_with_a_filed_document_opens_no_row(seat, proofs) ->
 
 def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
     """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every lane, with
-    every reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
+    every other reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
     for source in {src for src, _code in handover.ADMITS} | set(handover.JOB_KINDS.values()):
         assert handover.reason_for(source, "review_held") == ""
         assert (source, "review_held") not in handover.ADMITS
     broker, db, *_ = seat
-    proofs(*sorted(handover.REASONS))
+    proofs(*sorted(handover.REASONS - {handover.REQUEST}))  # a request handed at intake has no seat job to hold
     _job_ends(broker, "held", "review_held: held for a person to read before it is filed")
     assert smd_owed.open_items(db)["owed"] == []
 

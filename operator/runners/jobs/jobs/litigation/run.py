@@ -515,6 +515,7 @@ class LitigationRun(BookStages, RunBase):
                 return Verdict(
                     proof_mode.OUTCOME,
                     stage="file",
+                    flags_new=self._flags_new(),
                     files=[
                         {"role": role, "name": out.name, "size": out.stat().st_size}
                         for role, out in (

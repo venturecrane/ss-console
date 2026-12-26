@@ -17,6 +17,8 @@ not move (never a name or a date with them).
 - **Accepted, a staff reassignment.** "Received. I'm moving the cases from Pat
   Doe and Sam to Dana Roe, tasks and upcoming calendar events included; I'll
   reply in this thread when it's done." The names as the email gives them.
+- **Passed on, `say` is `none`.** Nothing is sent: the answer reaches the
+  requester in one reply, with the finished list.
 - **Refused by the broker.** The broker's sentence in plain words, then
   "Nothing was queued." Example: "A list for the same cases is already being
   prepared, so nothing new was queued."

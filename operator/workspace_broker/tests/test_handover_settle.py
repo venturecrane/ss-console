@@ -339,23 +339,51 @@ def test_a_real_delivery_leaves_an_unclaimed_sibling_open(tmp_path) -> None:
     assert _row(path, b)["closed_at"] is None
 
 
-# -- 5. the deadline: moved once, at the first claim ------------------------------------------------------
+# -- 5. the deadline: at the first claim, then kept ahead while the row is read ------------------------------------------------------
 
 
-def test_the_first_claim_gives_the_row_its_working_deadline_once(tmp_path) -> None:
+@pytest.mark.parametrize("lane", ["medchron", "litigation", "drafting"])
+def test_a_row_the_workspace_still_works_on_is_not_ended_by_the_clock(tmp_path, lane) -> None:
+    """The first read gives it the working deadline; every later one, whatever the work, three hours more at least."""
     path = str(tmp_path / "audit.db")
     owed = _open(path)
+    _set(path, owed, envelope_json=json.dumps({"lane": lane}))
     opened = _row(path, owed)["deadline_at"]
     handover_return.read_row(path, owed)
     claimed = _row(path, owed)["deadline_at"]
-    soon = handover.stamp(datetime.now(timezone.utc) + handover.REQUEST_DEADLINE - timedelta(minutes=1))
-    assert claimed > opened and claimed > soon
-    _set(path, owed, deadline_at=handover.stamp(datetime.now(timezone.utc) + timedelta(minutes=1)))
-    for _ in range(3):  # each retry reads the row first; none moves its deadline (the review's reproduction)
+    assert claimed > opened and claimed > _in(handover.REQUEST_DEADLINE - timedelta(minutes=1))
+    handover_return.read_row(path, owed)
+    assert _row(path, owed)["deadline_at"] == claimed  # never moved nearer
+    _set(path, owed, deadline_at=_in(timedelta(minutes=1)))  # many hours on, and it is still read
+    handover_return.read_row(path, owed)
+    now = datetime.now(timezone.utc)
+    assert handover.sweep(path, lambda r: "row", now + handover.DEADLINE - timedelta(minutes=1)) == []
+    assert handover.sweep(path, lambda r: "row", now + handover.DEADLINE + timedelta(minutes=1)) == [owed]  # unread
+
+
+def test_a_thirteen_hour_build_read_now_and_then_is_never_ended(tmp_path, monkeypatch) -> None:
+    """The Coordinator reads the row while it waits for a run (eight/coordinator.py ``step``)."""
+    path, start = str(tmp_path / "audit.db"), datetime.now(timezone.utc)
+    owed = _open(path)
+
+    class Clock(datetime):
+        at = start
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.at
+
+    monkeypatch.setattr(handover_settle, "datetime", Clock)
+    for tenth in range(13 * 6):
+        Clock.at = start + timedelta(minutes=10 * tenth)
         handover_return.read_row(path, owed)
-    handover_return.answered(path, owed, reclaim=True)
-    later = datetime.now(timezone.utc) + timedelta(hours=2)
-    assert handover.sweep(path, lambda r: "row", later) == [owed]
+        assert handover.sweep(path, lambda r: "row", Clock.at) == []
+    assert Clock.at - start > handover.REQUEST_DEADLINE
+    assert handover.sweep(path, lambda r: "row", Clock.at + handover.DEADLINE + timedelta(minutes=1)) == [owed]
+
+
+def _in(length: timedelta) -> str:
+    return handover.stamp(datetime.now(timezone.utc) + length)
 
 
 def test_a_row_past_its_deadline_is_never_revived_by_its_claim(tmp_path) -> None:

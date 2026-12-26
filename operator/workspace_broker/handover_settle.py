@@ -21,9 +21,9 @@ through the seat, each in one place here:
 * the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
   is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
   (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
-* the clock (:func:`claim`): the first claim moves the deadline once, to :data:`handover.REQUEST_DEADLINE` from
-  then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
-  and a row already past its deadline is never revived.
+* the clock (:func:`claim`): the first claim moves the deadline, to :data:`handover.REQUEST_DEADLINE` from
+  then, so a long job is not ended at the unclaimed row's three hours; each later read keeps it at least
+  :data:`handover.DEADLINE` away, and a row already past its deadline is never revived.
 
 * the papers (``attach``): papers of the matter's file that the one reply carries, made ready and spooled by root's
   ``jobs.handover_attach``. Before the row closes, :func:`vet` holds them to what the send itself will hold them to
@@ -265,18 +265,21 @@ def _nothing_asked_ok(row: Any, ops: Any) -> None:
 
 def claim(db_path: str, owed_id: str) -> None:
     """The workspace's first read is its claim: the thread it works from ends at this moment, and the deadline
-    moves once, to :data:`handover.REQUEST_DEADLINE` from now, unless it has already passed."""
+    moves to :data:`handover.REQUEST_DEADLINE` from now. Every read after it is the work still going, whatever its kind
+    (the agents' tool reads the row at every command, asking after a run that takes hours included): the deadline is
+    never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved."""
     from . import smd_owed
 
     now = datetime.now(timezone.utc)
-    due = handover.stamp(now + handover.REQUEST_DEADLINE)
+    first, later = (handover.stamp(now + d) for d in (handover.REQUEST_DEADLINE, handover.DEADLINE))
     conn = smd_owed._connect(db_path)
     try:
         with conn:
             conn.execute(
-                "UPDATE smd_owed SET claimed_at = ?, deadline_at = CASE WHEN deadline_at > ? AND deadline_at < ? "
-                "THEN ? ELSE deadline_at END WHERE id = ? AND claimed_at = ''",
-                (_iso_utc(), handover.stamp(now), due, due, owed_id),
+                "UPDATE smd_owed SET claimed_at = CASE claimed_at WHEN '' THEN ? ELSE claimed_at END, "
+                "deadline_at = CASE WHEN deadline_at > ? "
+                "THEN MAX(deadline_at, CASE claimed_at WHEN '' THEN ? ELSE ? END) ELSE deadline_at END WHERE id = ?",
+                (_iso_utc(), handover.stamp(now), first, later, owed_id),
             )
     finally:
         conn.close()
