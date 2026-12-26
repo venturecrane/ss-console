@@ -345,6 +345,25 @@ def test_only_the_rows_matter_is_written_to_and_one_set_meanwhile_is_taken_as_it
     assert {c.args["matter_id"] for c in own.seat.calls if c.op == "send_file"} == {"matter-2"}
 
 
+def test_a_long_wait_for_a_run_reads_the_request_every_ten_minutes(own: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The seat ends a request nobody has read for hours. FALSIFIER: wait without asking."""
+    own.makes()
+    waits, reads, asked = [0], list[int](), finish.Route.ours
+
+    def busy(_self: finish.Route) -> bool:
+        waits[0] += 1
+        return waits[0] <= 35
+
+    def ours(self: finish.Route) -> str:
+        reads.append(waits[0])
+        return asked(self)
+
+    monkeypatch.setattr(finish.Route, "busy", busy)
+    monkeypatch.setattr(finish.Route, "ours", ours)
+    assert own.go() == "filed"
+    assert [n for n in reads if n < 36] == [10, 20, 30]
+
+
 # -- our own replies, and what the emails taught -----------------------------------------------------------------------
 
 

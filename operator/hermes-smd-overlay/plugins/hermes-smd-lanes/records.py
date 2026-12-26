@@ -8,8 +8,8 @@ says nothing about it (``demand.handed``, every lane's one reader of that answer
 the first thing the asker gets is the reply with the papers.
 
 A request the broker could not pass on is SMD's to answer: the broker records it
-for SMD (``workspace_broker/records_verbs.py``, code :data:`WITH_SMD`) and the turn
-says nothing about it either. When that record could not be made (``smd_told`` is not true)
+for SMD (``workspace_broker/records_verbs.py``) and the turn says nothing about it either
+(``demand.handed`` again). When that record could not be made (``smd_told`` is not true)
 nobody has the request, so the turn relays a refusal, as for any submit that failed.
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY: ``requester``,
@@ -36,8 +36,6 @@ from .demand import STRING, _origin, _schema, handed
 MAX_MATTER_CHARS = 60
 #: The broker's limit on the request's subject (workspace_broker.records_verbs.MAX_SUBJECT).
 MAX_SUBJECT_CHARS = 998
-#: The broker's code for a request it recorded for SMD (workspace_broker.records_verbs.WITH_SMD).
-WITH_SMD = "with_smd"
 #: A Smokeball matter id. The tool takes the matter NUMBER the colleague wrote,
 #: and the workspace finds the matter from it.
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
@@ -104,19 +102,6 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
     passed = handed(resp, origin)
     if passed is not None:
         return passed
-    if resp.get("code") == WITH_SMD and resp.get("smd_told") is True:
-        return json.dumps(
-            {
-                "accepted": False,
-                "reason": WITH_SMD,
-                "say": "none",
-                "instruction": (
-                    "Say nothing about this request in your reply: do not acknowledge it, refuse it "
-                    "or explain it. Answer anything else the email asked."
-                ),
-            },
-            ensure_ascii=False,
-        )
     return _refuse(
         str(resp.get("reason") or "") or "the request was not taken; nothing was started"
     )
@@ -147,4 +132,4 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 
-__all__ = ["TOOLS", "WITH_SMD", "records_job_submit"]
+__all__ = ["TOOLS", "records_job_submit"]

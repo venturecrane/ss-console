@@ -76,8 +76,11 @@ class Coordinator:
     def step(self, name: str, page: str, own: str, *given: tuple[str, str]) -> str:
         said = self.rec.state["said"]
         if name not in said:
+            waits = 0
             while self.route.busy():  # left going, and the work needs it
                 self.sleep(WAIT_S)
+                if (waits := waits + 1) % 10 == 0:
+                    self.route.ours()  # read now and then, or the seat ends the request as one nobody works on
             self.rec.save(step=name, stopped="")
             code = self.settled(self.route.ours)
             if code != "ok":

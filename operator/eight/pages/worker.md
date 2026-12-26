@@ -57,6 +57,10 @@ Do this:
 16. Write the reply: what you made, where it is saved, what you assumed, and
     what you could not find. Plain words. Ask nothing. Never mention our tools,
     a check, a ready-made run or being sent back.
+17. A status list, deadlines report or discovery breakdown comes only from its
+    ready-made run, never made or changed by hand. If the email asks for one
+    and your request has no such run, it is being made separately: do not make
+    it and do not answer for it.
 
 When work is sent back: fix exactly what is marked wrong, change nothing else,
 and say what you changed. A line that says the work was not saved also says what

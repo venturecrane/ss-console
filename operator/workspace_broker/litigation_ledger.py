@@ -61,9 +61,10 @@ import re
 import sqlite3
 from typing import Any
 
+from . import job_intake, job_measures, litigation_handed
 from .audit_ledger import _iso_utc, _ulid
 from .litigation_scope import SCOPE_ID_KEYS, normalize as normalize_scope, scope_key
-from .litigation_report import EnvelopeError, counts as _counts, report_keys as _report_keys, writes as _writes
+from .litigation_report import ACTS, EnvelopeError, counts as _counts, report_keys as _report_keys, writes as _writes
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord
 from .lane_take import guard_release, release_table
 
@@ -132,7 +133,8 @@ CREATE_SQL = (
     "counts_json TEXT, "
     "reassign_json TEXT, "
     "over_allowance_ref TEXT, "
-    "folder_name TEXT"
+    "folder_name TEXT, "
+    "handed INTEGER"
     ")"
 )
 #: Columns added after the table first shipped: (name, type), added on upgrade.
@@ -143,7 +145,8 @@ CREATE_SQL = (
 #: submit only); the lane's allowance check lets that one job run.
 #: ``folder_name`` (2026-11-04): the authored folder the job was submitted to
 #: file into, so the delivered reply names the folder the job used, never one
-#: re-read from settings that may have changed since (fixed_wording).
+#: re-read from settings that may have changed since (fixed_wording). ``handed`` (2026-12-25): 1 on the row of a
+#: list the firm's workspace makes, whose request is its hand-over row's (litigation_handed.py).
 ADDED_COLUMNS = (
     ("close_reason", "TEXT"),
     ("close_ref", "TEXT"),
@@ -152,6 +155,7 @@ ADDED_COLUMNS = (
     ("reassign_json", "TEXT"),
     ("over_allowance_ref", "TEXT"),
     ("folder_name", "TEXT"),
+    ("handed", "INTEGER"),
 )
 # The ALTER TABLE below formats these into DDL (which takes no bound
 # parameters); this keeps them plain identifiers and types, so it stays safe.
@@ -253,6 +257,10 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     }
 
 
+def _key(env: dict[str, Any]) -> str:
+    return scope_key({**env["scope"], **({"report": env["report"]} if env.get("report") else {})})
+
+
 def queue_record(env: dict[str, Any], job_id: str) -> dict[str, Any]:
     """The runner's job file, from a validated envelope. Exactly these keys."""
     return {"kind": KIND, "job_id": job_id, **env}
@@ -332,13 +340,16 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         deadlines report or a staff reassignment: the allowance is for status
         lists. A rehearsal has no row here at all. Keyed on ``created_at``,
         the instant every other lane's cycle count keys on, so the cycle a list
-        belongs to is fixed when it is asked for."""
+        belongs to is fixed when it is asked for. A list the firm's workspace is making holds its place from
+        its first build until its request ends, so two lists are never both under; one whose last build stopped
+        holds none."""
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT COUNT(*) AS n FROM litigation_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
-                "AND state = 'delivered' AND COALESCE(report, 'status') = 'status'",
-                (start, end, exclude),
+                "AND COALESCE(report, 'status') = 'status' AND (state = 'delivered' OR "
+                "(state = 'running' AND handed = 1 AND COALESCE(stage, '') != ?))",
+                (start, end, exclude, litigation_handed.STOPPED),
             ).fetchone()
             return int(row["n"])
         finally:
@@ -379,7 +390,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         env = validate_envelope(envelope)
         if over_allowance_ref is not None and not CLOSE_REF.match(str(over_allowance_ref)):
             raise EnvelopeError("over_allowance_ref must be a crane_verify id (vfy_<ULID>) or an audit row id (ULID)")
-        key = scope_key({**env["scope"], **({"report": env["report"]} if env.get("report") else {})})
+        key = _key(env)
         job_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
@@ -394,6 +405,9 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 conn.rollback()
                 what = "today's scheduled run" if env["trigger"] == "scheduled" else "that request email"
                 raise SubmitRefused(f"{what} already queued litigation job {dup['id']}", dup["id"])
+            if env.get("report") not in ACTS:
+                stamp = job_measures.STAMP if job_measures.lifted() else {}
+                job_intake.at_create(conn, {"matter_id": env["file_to_matter_id"]}, {**env, **stamp})
             twin = conn.execute(
                 "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
                 "ORDER BY created_at DESC LIMIT 1",
@@ -405,33 +419,64 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     str(env.get("report")), "a status list"
                 )
                 raise SubmitRefused(f"{what} for the same scope is already underway as job {twin['id']}", twin["id"])
-            conn.execute(
-                "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
-                "scope_key, scope_json, file_to_matter_id, envelope_digest, report, reassign_json, "
-                "over_allowance_ref, folder_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    job_id,
-                    now,
-                    now,
-                    "queued",
-                    env["trigger"],
-                    env["requester"],
-                    env["message_ref"],
-                    key,
-                    json.dumps(env["scope"], sort_keys=True),
-                    env["file_to_matter_id"],
-                    digest(env),
-                    env.get("report") or "status",
-                    json.dumps(env["reassign"], sort_keys=True) if env.get("reassign") else None,
-                    over_allowance_ref,
-                    env["folder_name"],
-                ),
-            )
+            self._insert(conn, job_id, now, env, over_allowance_ref=over_allowance_ref)
             conn.commit()
         finally:
             conn.close()
         self._write_queue(job_id, queue_record(env, job_id))
         return job_id
+
+    @staticmethod
+    def _insert(
+        conn: sqlite3.Connection,
+        job_id: str,
+        created: str,
+        env: dict[str, Any],
+        *,
+        over_allowance_ref: str | None = None,
+        handed: bool = False,
+    ) -> None:
+        """The job's row from its validated envelope: ``queued``, or ``running`` when the workspace makes it."""
+        conn.execute(
+            "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+            "scope_key, scope_json, file_to_matter_id, envelope_digest, report, reassign_json, "
+            "over_allowance_ref, folder_name, handed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                job_id,
+                created,
+                created,
+                "running" if handed else "queued",
+                env["trigger"],
+                env["requester"],
+                litigation_handed.ref(job_id) if handed else env["message_ref"],
+                litigation_handed.ref(job_id) if handed else _key(env),
+                json.dumps(env["scope"], sort_keys=True),
+                env["file_to_matter_id"],
+                digest(env),
+                env.get("report") or "status",
+                json.dumps(env["reassign"], sort_keys=True) if env.get("reassign") else None,
+                over_allowance_ref,
+                env["folder_name"],
+                1 if handed else None,
+            ),
+        )
+
+    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+        """The first record of a list the firm's workspace builds opens its row (litigation_handed.py)."""
+        if state == "running" and self.read(job_id) is None:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                asked = litigation_handed.asked(conn, job_id)
+                if asked is not None:
+                    self._insert(conn, job_id, asked[0], validate_envelope(asked[1]), handed=True)
+                conn.commit()
+            finally:
+                conn.close()
+        return None
+
+    def _move(self, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return litigation_handed.note(cur, state, fields)
 
     @staticmethod
     def project(row: dict[str, Any]) -> dict[str, Any]:

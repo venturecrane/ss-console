@@ -103,7 +103,10 @@ SILENT_STOP_JOB_KINDS: tuple[str, ...] = (
 )
 
 #: The lanes whose reply goes to the person who asked alone: each email of one is its own request.
-REPLY_TO_ASKER_ONLY_LANES: tuple[str, ...] = ("records",)
+REPLY_TO_ASKER_ONLY_LANES: tuple[str, ...] = (
+    "litigation",
+    "records",
+)
 
 #: Job kinds whose wake may be a scheduled run's (no request email).
 SCHEDULED_JOB_KINDS: tuple[str, ...] = (

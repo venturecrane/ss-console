@@ -107,7 +107,8 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 KIND_NO_REPLY = handover.KIND_NO_REPLY
 #: A staff member's request for papers from a matter's file that was not handed to the firm's workspace
 #: (``records_verbs.py``): the seat has no other route for it and the turn says nothing, so SMD owes it.
-#: Once per email (``records_owed.owe``). The gateway's no-reply alarm leaves these emails alone, since this
+#: Work its email's hand-over row does not hold is the same item (``job_intake._smds``). Once per email and
+#: ask (``records_owed.owe``). The gateway's no-reply alarm leaves these emails alone, since this
 #: item already paged SMD (overlay ``shared/handed_cards.with_smd``, the same name).
 KIND_RECORDS = "records_not_handed"
 #: A negotiation watch run still running at a later slot, once per run (``negotiation_owed.tell``).

@@ -579,14 +579,14 @@ class LitigationVerbs:
         store, run = page_store_meta.take(fields), run_meta.take(fields)
         row = self._db.record(job_id, state, fields)
         # A same-state note writes no row but its own: the lane gate's wait, the workspace's progress, the lost
-        # wake; the release edge has its own (litigation_take.py).
-        action = litigation_take.audit_type(row, state, fields, AUDIT_TYPES, wake)
+        # wake; the release edge has its own (litigation_take.py). The row's own state: no record moves a handed list's (litigation_handed.note).
+        action = litigation_take.audit_type(row, row["state"], fields, AUDIT_TYPES, wake)
         if action is None:
             return {"ok": True, "job": LitigationLedger.project(row)}
         projected = LitigationLedger.project(row)
         meta: dict[str, Any] = {
             "job_id": job_id,
-            "state": state,
+            "state": row["state"],
             "trigger": row["trigger"],
             "cents": row["cents"],
             "stage": row["stage"],

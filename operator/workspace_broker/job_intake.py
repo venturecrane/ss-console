@@ -14,22 +14,25 @@ takes the row from there: the work runner claims it and leaves one task for the 
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
 (:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
+A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter. A
+row holds one kind of work: a list asked for in an email that has another kind's row, or whose lists are begun, is not
+passed on (:func:`_keep_block`), and other work asked for beside a list is :func:`_beside_lists`.
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
 path exactly.
 
 Only a submit from the GATEWAY (the model turn of the email that asked) is passed on. Root's submits (SMD on
-the seat, the firm's workspace) and the scheduled lanes (the negotiation check and the litigation list, which
-are not listed in :data:`LANES`) are untouched. A plain question the Operator answers itself never calls a
-submit, so it never reaches here.
+the seat, the firm's workspace) and scheduled submits (never the gateway's) are untouched, and so is a litigation
+request that acts on the firm's records (``litigation_report.ACTS``), whose ledger never calls :func:`at_create`.
+A plain question the Operator answers itself never calls a submit, so it never reaches here.
 
 The answer the lane's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
 ``smd_told`` false, and ``whole_email`` true where the seat's ``handover_options`` holds it
 (:func:`handed_answer`). Each lane's tool says nothing to the firm about the request on that answer (``say:
-"none"``): the first thing the firm receives is the result (silence reads as working). When the row cannot be
-opened (the switch off, SMD already owes the email by hand, the write failed), the lane's own handler runs
-again as today and writes its job, so a request is never dropped. Ids and codes only (Law 15).
+"none"``): the first thing the firm receives is the result (silence reads as working). A request that can neither
+open its email's row nor join it (:func:`_join`) is SMD's, once (:func:`_smds`), whatever it asks for. With the
+switch off, the lane's own handler writes its job as before. Ids and codes only (Law 15).
 """
 
 from __future__ import annotations
@@ -43,18 +46,15 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import handover, job_lanes, smd_owed
+from . import handover, job_lanes, records_owed, smd_owed
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
 
-#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card and
-#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``).
-LANES: dict[str, str] = {
-    f"{lane}_job_submit": lane
-    for lane in job_lanes.REQUEST_CARD_LANES
-    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS
-}
+#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
+#: (operator/contracts/job-lanes.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
+#: scheduled submit is never the gateway's.
+LANES: dict[str, str] = {f"{lane}_job_submit": lane for lane in job_lanes.REQUEST_CARD_LANES}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
@@ -66,11 +66,18 @@ _HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("job_intake_hand
 class Handed(Exception):
     """A lane's ledger reached its job's write with every check passed: the request goes to the workspace.
     ``found``: what the lane's own request parsing settled that the row keeps (a revision's ``revise_of``, the
-    delivered job its routing found), ids only."""
+    delivered job its routing found), ids only. ``submitted``: the whole envelope the lane's checks accepted, for a
+    lane whose program the workspace runs from it."""
 
-    def __init__(self, found: dict[str, str] | None = None) -> None:
+    def __init__(self, found: dict[str, str] | None = None, submitted: dict[str, Any] | None = None) -> None:
         super().__init__("handed")
         self.found = dict(found or {})
+        self.submitted = submitted
+
+
+#: Where a row's envelope keeps every ``Handed.submitted`` of its email, in the order accepted: ``{"id", "envelope"}``
+#: each, the id its own row's in the lane's ledger, the envelope as the lane's check returned it.
+SUBMITTED = "submitted"
 
 
 #: What a lane may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
@@ -99,24 +106,29 @@ def routing(answer: Any, refusal: type) -> Any:
     return None if handing() and isinstance(answer, refusal) else answer
 
 
-def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | None = None) -> None:
+def at_create(
+    conn: sqlite3.Connection | None = None,
+    found: dict[str, Any] | None = None,
+    submitted: dict[str, Any] | None = None,
+) -> None:
     """Called by each request lane's ledger at the one point it writes its job. Under a gateway's submit with
     ``request`` on, the write is rolled back and :class:`Handed` raised, carrying ``found`` (a revision's
-    ``revise_of``); anywhere else, nothing."""
+    ``revise_of``) and ``submitted``; anywhere else, nothing."""
     if not _HANDING.get():
         return
     if conn is not None:
         conn.rollback()
     kept = {k: str(v) for k, v in (found or {}).items() if k in FOUND_KEYS and FOUND_KEYS[k].match(str(v or ""))}
-    raise Handed(kept)
+    raise Handed(kept, submitted)
 
 
 #: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
 #: tools write the same facts under two spellings: the records tool (hermes-smd-lanes/records.py) as
-#: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), every other lane's
+#: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), the litigation tool
+#: as ``message_ref`` (read last: the records tool's own ``message_ref`` is the mailbox's id), every other lane's
 #: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every lane (the
 #: 12-15 miss: a records request was read as having no email id, so it took the seat's own route).
-REF_KEYS = ("request_ref", "internet_message_id")
+REF_KEYS = ("request_ref", "internet_message_id", "message_ref")
 SENDER_KEYS = ("requested_by", "requester")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
@@ -179,52 +191,123 @@ def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pi
 
 
 def hand(
-    broker: BrokerContext, action: str, request: dict[str, Any], found: dict[str, str] | None = None
-) -> dict[str, Any] | None:
-    """The hand-over row opened for a submit :func:`_passes` let through, its lane having passed every check:
-    the answer, or None (not opened). ``found``: what the lane's routing settled (``Handed.found``)."""
+    broker: BrokerContext,
+    action: str,
+    request: dict[str, Any],
+    found: dict[str, str] | None = None,
+    submitted: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The answer to a submit :func:`_passes` let through, its lane having passed every check: on its email's
+    hand-over row, opened or joined, or SMD's. ``found``: what the lane's routing settled (``Handed.found``);
+    ``submitted``: ``Handed.submitted``."""
     lane, got = LANES[action], asked(request["envelope"])
     ref = got.ref
-    detail = f"a firm person's {lane} request, passed to the workspace at intake"
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
     # the request's words should the mailbox not give them.
     found = dict(found or {})
     checked_id = found.pop("matter_id", "")
     kept: dict[str, Any] = {"lane": lane, **found}
-    mid = got.matter_id or checked_id
-    if mid or got.matter_number:
-        kept["matter"] = {"id": mid, "number": got.matter_number}
+    mid, number = got.matter_id or checked_id, got.matter_number
+    if submitted is not None:  # a list spans the firm's matters: its row is on the one its checks file it to
+        mid, number = submitted["file_to_matter_id"], submitted["file_to_matter_number"]
+    if mid or number:
+        kept["matter"] = {"id": mid, "number": number}
     if got.words.strip():
         kept["request_text"] = got.words
     if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
         kept["not_switched_on"] = off  # this email's listed kinds refused as switched off: not for this row
-    if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
-        logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
-        return handed_answer()
+    if submitted is not None:
+        kept[SUBMITTED] = [_block(submitted)]
+    on = _join(broker.audit_db_path, ref, submitted)
+    if on is None and submitted is None and attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
+        on = True
 
     # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
     # lane's own accept closes the items its job answers (smd_owed.close_for_job): the row closes the same ones,
     # in its own transaction, and only if it is written (``close_first``).
     envelope = request["envelope"]
     matter = envelope.get("matter") if isinstance(envelope.get("matter"), dict) else {}
-    opened = smd_owed.record(
+    if on is None and smd_owed.record(
         broker.audit_db_path,
         None,
         handover.KIND_JOB_REQUEST,
         ref,
-        detail,
+        f"a firm person's {lane} request, passed to the workspace at intake",
         page=False,
         close_first=(lane, got.document_class, str(matter.get("number") or "")),
         document_class=got.document_class,
-        matter_number=got.matter_number,
+        matter_number=number,
         envelope=kept,
-    )
-    if not opened:
-        logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])
-        return None
+    ):
+        on = _join(broker.audit_db_path, ref, submitted)  # another call may have opened the email's row meanwhile
+    if not on:
+        return _smds(broker, lane, got)
     logger.info("job_intake: %s for %s handed to the workspace", lane, ref[-16:])
     return handed_answer()
+
+
+def _smds(broker: BrokerContext, lane: str, got: Asked) -> dict[str, Any]:
+    """The one answer to work its email's row does not hold: SMD's item, once (``records_owed.owe``), and silence."""
+    append = broker.ledger.append if broker.ledger is not None else None
+    told = records_owed.owe(broker.audit_db_path, append, got.ref, "", got.matter_number, beside=f"{lane} work")
+    return {"ok": True, "accepted": False, "code": records_owed.WITH_SMD, "smd_told": told}
+
+
+def _block(envelope: dict[str, Any]) -> dict[str, Any]:
+    return {"id": smd_owed._ulid(), "envelope": envelope}
+
+
+def _ask(envelope: dict[str, Any]) -> tuple[Any, ...]:
+    """What tells one ask of an email from another: the report, its cases and its workbooks."""
+    return envelope.get("report"), envelope.get("scope"), envelope.get("workbooks")
+
+
+def blocks(envelope: dict[str, Any]) -> list[dict[str, Any]]:
+    """A row's accepted envelopes (:data:`SUBMITTED`)."""
+    return list(envelope.get(SUBMITTED) or [])
+
+
+def _join(db_path: str | None, ref: str, submitted: dict[str, Any] | None) -> bool | None:
+    """Whether the email's hand-over row holds this submit; None when the email has no row. A row's agent reads its
+    whole email, so other work is on it already (one email lives in exactly one row, 2026-12-15), except on a row of
+    lists, which is on the Operator's own matter and made from its accepted envelopes alone. A list (``submitted``)
+    is put on such a row while the workspace has yet to claim it; the same ask twice is there once."""
+    if not db_path:
+        return None
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                "SELECT * FROM smd_owed WHERE reason != '' AND (request_ref = ? OR (closed_at IS NULL AND taker = ?)) "
+                "ORDER BY request_ref != ?",
+                (ref, handover.TAKER_WORKSPACE, ref),
+            )
+            row = next((r for r in rows if _holds(r, ref)), None)
+            if row is None:
+                return None
+            env = _json(row["envelope_json"])
+            lists = blocks(env)
+            if submitted is None:
+                return not lists
+            if any(_ask(b["envelope"]) == _ask(submitted) for b in lists):
+                return True
+            if not lists or row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["claimed_at"]:
+                return False
+            env[SUBMITTED] = [*lists, _block(submitted)]
+            _write(conn, row["id"], env)
+            conn.commit()
+            return True
+        finally:
+            conn.close()  # what was not committed is rolled back
+    except sqlite3.Error:
+        logger.exception("job_intake: the row of %s could not be read", ref[-16:])
+        return None
+
+
+def _write(conn: sqlite3.Connection, owed_id: str, env: dict[str, Any]) -> None:
+    conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
 
 
 def handed_answer() -> dict[str, Any]:
@@ -261,11 +344,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
     before (no such row, no thread to compare, or the mailbox could not say). A lane whose reply goes to the person
     who asked alone (``REPLY_TO_ASKER_ONLY_LANES``) adds no other email: the papers one person asked for would go to
-    another, and the one who asked would get nothing.
-
-    One email lives in exactly one row (2026-12-15): an email already on ANY open request row, of any lane or
-    class, claimed or not, is already handed, so its second submit (a letter beside its memo) opens no second row
-    whose agent would read the same email and do its work twice. That row's agent reads the whole email."""
+    another, and the one who asked would get nothing. An email already on a row never reaches here (:func:`_join`)."""
     matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
     if not db_path:
         return False
@@ -281,8 +360,6 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
             conn.close()
     except sqlite3.Error:
         return False
-    if any(_holds(r, got.ref) for r in rows):  # this email is on a row already: that row's agent reads all of it
-        return True
     if lane in job_lanes.REPLY_TO_ASKER_ONLY_LANES or not matter or threads is None:
         return False
     mine: frozenset[str] | None = None
@@ -336,7 +413,7 @@ def _add(db_path: str, owed_id: str, got: Asked, kept: dict[str, Any]) -> bool:
             return False
         env = _json(row["envelope_json"])
         env[ALSO] = [*(env.get(ALSO) or []), {"request_ref": got.ref, "request_text": kept.get("request_text", "")}]
-        conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
+        _write(conn, owed_id, env)
         conn.commit()
         return True
     except sqlite3.Error:
@@ -353,26 +430,30 @@ def straight_to_workspace(handler: Handler) -> Handler:
     def wrapped(
         broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int, peer_uid: int | None
     ) -> dict[str, Any]:
-        if _passes(broker, action, request, peer_pid):
-            token = _HANDING.set(True)
-            found: dict[str, str] = {}
-            try:
-                return handler(broker, action, request, peer_pid, peer_uid)  # a refusal or underway: the lane's
-            except Handed as handed:
-                found = handed.found
-            finally:
-                _HANDING.reset(token)
-            out = hand(broker, action, request, found)
-            if out is not None:
-                return out
-        # Not passed on, or the row could not be opened: today's path, so a request is never dropped.
-        return handler(broker, action, request, peer_pid, peer_uid)
+        if not _passes(broker, action, request, peer_pid):
+            return handler(broker, action, request, peer_pid, peer_uid)
+        token = _HANDING.set(True)
+        passed = None
+        try:
+            out = handler(broker, action, request, peer_pid, peer_uid)
+        except Handed as reached:
+            passed = reached
+        finally:
+            _HANDING.reset(token)
+        if passed is not None:
+            return hand(broker, action, request, passed.found, passed.submitted)
+        got = asked(request["envelope"])
+        # A safeguard's refusal is the lane's own answer. One that names another job is its ledger's: beside a
+        # hand-over row nobody would be told of it.
+        if out.get("job_id") and not out["accepted"] and _join(broker.audit_db_path, got.ref, None) is not None:
+            return _smds(broker, LANES[action], got)
+        return out
 
     return wrapped
 
 
 __all__ = [
-    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "handed_answer", "handing",
-    "routing",
+    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "blocks", "hand", "handed_answer",
+    "handing", "routing",
     "straight_to_workspace",
 ]  # fmt: skip

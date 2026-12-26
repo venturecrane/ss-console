@@ -236,7 +236,11 @@ class StateRecord(LaneLedger):
         early = self._early(job_id, state, f)
         if early is not None:
             return early
-        return self._transition(job_id, lambda _cur: (state, f))
+        return self._transition(job_id, lambda cur: self._move(cur, state, f))
+
+    def _move(self, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """The move a record makes, from the row as it is inside the transaction."""
+        return state, fields
 
     def _check(self, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         """The record's fields as the transition uses them, checked before any

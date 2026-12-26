@@ -28,7 +28,7 @@ from typing import Any
 
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
-from .demand import STRING, _origin, _refuse, _schema
+from .demand import STRING, _origin, _refuse, _schema, handed
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +123,9 @@ def litigation_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
         resp = JobsBrokerClient().litigation_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
+    passed = handed(resp, origin)
+    if passed is not None:
+        return passed
     accepted = resp.get("accepted") if "accepted" in resp else bool(resp.get("job_id"))
     if not accepted:
         out = {"accepted": False, "reason": resp.get("reason")}

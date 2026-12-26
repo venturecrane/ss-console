@@ -19,6 +19,9 @@ from .litigation_reassign import validate as _reassign
 
 #: The report kinds, and the deadlines report's workbooks in filing order.
 REPORTS = ("status", "deadlines", "reassign", "discovery12")
+#: The reports that act on the firm's records instead of making a document: always the seat's own job, never handed
+#: to the firm's workspace.
+ACTS = ("reassign",)
 WORKBOOKS = ("deadlines", "statute")
 #: The named counts the deadlines runner reports (``deadlines/book.py``).
 DEADLINES_COUNTS = (

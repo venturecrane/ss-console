@@ -277,7 +277,7 @@ fi
 # 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
 # mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
 # logged and changes nothing else: SMD was paged on the seat already. A routine's task (to_monitor) says that
-# nobody asked and nothing is to be answered: whoever reads it must not look for a request.
+# the seat queued it and answers for it: whoever reads it must not look for a request here.
 hand_work_task() {
   local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter="" why="$1"
   local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept" prefix=pending
@@ -304,12 +304,12 @@ hand_work_task() {
 task_text() {
   if [ -n "$routine" ]; then
     cat <<TASK
-This is a scheduled run, the routine "$routine". The seat queued it on its schedule: nobody asked for it, and there is no reply to send. The workspace's roles start its program and watch it (operator/eight/README.md); it is never a person's to do by hand.
+This is a run the seat queued, the routine "$routine". The seat replies if anyone is owed a reply: there is none to send from here. The workspace's roles start its program and watch it (operator/eight/README.md); it is never a person's to do by hand.
 
-- Scheduled run: $job
+- Queued run: $job
 - Its work, kept here: $home; its log: $log
 
-It is over when the seat says the run is delivered or failed. A failed one needs nothing done over: the next scheduled run reads the same things again.
+It is over when the seat says the run is delivered or failed. A failed one needs nothing done from here: the seat has its ending.
 TASK
     return
   fi

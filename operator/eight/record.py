@@ -142,10 +142,8 @@ def listed(place: Place) -> list[str]:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             step, moved, how = "unreadable", None, "closed"
         if moved is None:  # taken, and not begun
-            moved = next(
-                (p.stat().st_mtime for p in (at / row / take.ROUTE, tasks.get(row), at / row) if p and p.exists()),
-                time.time(),  # its task was claimed as this was read
-            )
+            left = (at / row / take.ROUTE, tasks.get(row), at / row)  # none: its task was claimed as this was read
+            moved = next((p.stat().st_mtime for p in left if p and p.exists()), time.time())
         run = "run" if ready_made.running(place.home / "workrunner" / row) else "-"
         out.append(
             f"EIGHT {row} {step.replace(' ', '-')} {time.time() - moved:.0f} {'open' if row in tasks else how} {run}"

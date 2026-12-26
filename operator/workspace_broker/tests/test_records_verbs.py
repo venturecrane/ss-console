@@ -253,13 +253,6 @@ def test_an_open_hand_over_row_holds_the_email_and_a_closed_one_does_not(seat, m
     assert [r["kind"] for r in owed(seat["db"])][1:] == [smd_owed.KIND_RECORDS]
 
 
-def test_a_row_that_could_not_be_opened_is_smds(seat, monkeypatch):
-    from workspace_broker import job_intake
-
-    monkeypatch.setattr(job_intake, "hand", lambda *_a, **_k: None)
-    assert submit(seat["broker"])["code"] == "with_smd" and len(pages(seat["db"])) == 1
-
-
 def test_when_nothing_could_be_recorded_the_answer_says_so(seat, off):
     seat["broker"].ledger = None
     assert submit(seat["broker"]) == {"ok": True, "accepted": False, "code": "with_smd", "smd_told": False}
