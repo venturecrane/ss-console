@@ -65,8 +65,8 @@ def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatc
     assert out["accepted"] is False and out["say"] == "none", (lane, out)
 
 
-@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
-def test_work_the_broker_gave_smd_beside_a_list_is_never_said_refused(lane, monkeypatch) -> None:
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
+def test_work_the_broker_gave_smd_is_never_said_refused(lane, monkeypatch) -> None:
     """``with_smd``: silence, or drafting's own acknowledgment of work SMD owes. Not recorded, it is neither."""
     theirs = {"ok": True, "accepted": False, "code": "with_smd", "smd_told": True}
     out = _answered(lane, theirs, monkeypatch)

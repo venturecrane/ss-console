@@ -11,14 +11,10 @@ the hand-over row, ``delivered`` when documents were saved and ``failed`` any ot
 from __future__ import annotations
 
 import json
-import logging
 import sqlite3
 from typing import Any
 
 from . import delivered_wording, job_measures
-from .broker_context import BrokerContext
-
-logger = logging.getLogger(__name__)
 
 #: The marker a build that did not finish leaves (workrunner_adapters/litigation_sitting.py): it holds no place in the
 #: cycle's allowance.
@@ -26,7 +22,8 @@ STOPPED = "stopped"
 
 
 def ref(block_id: str) -> str:
-    """What such a row keeps as its request: the hand-over row holds the email, which may ask for several lists."""
+    """What such a row keeps as its request (the hand-over row holds the email, which may ask for several lists) and as
+    its scope, so that no other person's list is ever refused as already underway for it."""
     return f"handed:{block_id}"
 
 
@@ -58,22 +55,6 @@ def note(cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dic
     if cur["state"] != "running":
         fields = {k: v for k, v in fields.items() if k == "cents"}
     return str(cur["state"]), fields
-
-
-def queue(broker: BrokerContext, envelope: dict[str, Any]) -> bool:
-    """A list its checks accepted, given back unbegun (``job_intake._beside_lists``), queued as the seat's own job.
-    False when the ledger refuses it."""
-    verbs = broker.litigation
-    env = {k: v for k, v in envelope.items() if k not in job_measures.STAMP}
-    if verbs is None:
-        return False
-    try:
-        job_id = verbs._db.submit(env)
-    except (ValueError, RuntimeError, OSError, sqlite3.Error):
-        logger.exception("litigation_handed: a list given back unbegun was not queued")
-        return False
-    verbs._audit_submitted(job_id, env, verbs.month_cents()[1])
-    return True
 
 
 def _built(conn: sqlite3.Connection, owed_id: str) -> list[sqlite3.Row]:
@@ -110,4 +91,4 @@ def reopen(conn: sqlite3.Connection, owed_id: str) -> None:
         )
 
 
-__all__ = ["STOPPED", "asked", "end", "note", "queue", "ref", "reopen"]
+__all__ = ["STOPPED", "asked", "end", "note", "ref", "reopen"]

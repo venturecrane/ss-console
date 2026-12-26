@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import handover, handover_return, job_intake, job_measures, litigation_handed, seat_note, smd_owed
-from workspace_broker.litigation_ledger import SubmitRefused, validate_envelope
+from workspace_broker.litigation_ledger import validate_envelope
 from workspace_broker.litigation_report import ACTS, REPORTS
 from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests.test_litigation_verbs import seat  # noqa: F401 - the fixture is used by name
@@ -336,15 +336,19 @@ def _reports(db: str, owed: str) -> list[str]:
     return [b["envelope"].get("report", "status") for b in _lists(db, owed)]
 
 
-def _queued(broker, db: str, queue, n: int = 1, **over) -> None:
-    """The submit is the seat's own job, and no hand-over row holds a list for it."""
-    out = _ask(broker, n, **over)
-    assert out["accepted"] is True and "handed_to_workspace" not in out, out
-    assert [q["message_ref"] for q in _jobs(queue)] == [_ref(n)]
+def _smds(out: dict) -> None:
+    """The one answer to an ask its email's row does not hold."""
+    assert out == {"ok": True, "accepted": False, "code": "with_smd", "smd_told": True}
 
 
-def _jobs(queue) -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted(queue.glob("*.json"))]
+def _told(db: str, n: int = 1) -> list[str]:
+    """What SMD was told of, for one email."""
+    return [r["detail"].split(" was ")[0] for r in _rows(db)
+            if r["kind"] == smd_owed.KIND_RECORDS and r["request_ref"] == _ref(n)]  # fmt: skip
+
+
+def _held(db: str) -> list[dict]:
+    return [r for r in _rows(db) if r["reason"]]
 
 
 def test_an_email_that_asks_for_two_lists_keeps_both_each_with_its_own_cost_and_line(handing) -> None:
@@ -388,44 +392,39 @@ def test_both_lists_end_and_come_back_with_their_request(handing) -> None:
     assert {j["state"] for j in _rows(db, "litigation_jobs")} == {"failed"}
 
 
-@pytest.mark.parametrize("opened", ["memo", "no_reply", "read_bound"])
-def test_a_list_asked_in_an_email_that_has_another_kinds_row_is_the_seats_job(handing, monkeypatch, opened) -> None:
+@pytest.mark.parametrize("opened", ["memo", "no_reply", "read_bound", "added"])
+def test_a_list_whose_email_has_a_row_it_cannot_join_is_smds_once(handing, monkeypatch, opened) -> None:
     broker, db, _y, queue, _f, _on = handing
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.NO_REPLY}))
     if opened == "memo":
         assert _memo(broker)["handed_to_workspace"] is True
     elif opened == "no_reply":
         assert smd_owed.record(db, None, smd_owed.KIND_NO_REPLY, _ref(1), "nothing answered", page=False)
-    else:
+    elif opened == "read_bound":
         assert seat_note.offer(db, _ref(1))
-    before = _rows(db)
-    _queued(broker, db, queue)
-    assert _rows(db) == before
+    else:  # to another person's row, whose one reply is that person's
+        _memo(broker, 2)
+        got = job_intake.Asked(ref=_ref(1), sender="", words="", matter_id="", matter_number="", document_class="")
+        assert job_intake._add(db, _rows(db)[0]["id"], got, {"request_text": "The same memo, and a list."})
+    before = _held(db)
+    for _ in range(2):
+        _smds(_ask(broker))
+    assert _told(db) == ["litigation work"] and _held(db) == before and lv.queued(queue) == []
 
 
-def test_a_list_asked_in_an_email_added_to_another_persons_row_is_the_seats_job(handing) -> None:
-    """That row's one reply is the other person's."""
-    broker, db, _y, queue, _f, _on = handing
-    _memo(broker, 1)
-    (row,) = _rows(db)
-    got = job_intake.Asked(ref=_ref(2), sender="", words="", matter_id="", matter_number="", document_class="")
-    assert job_intake._add(db, row["id"], got, {"request_text": "The same memo, and a status list."})
-    _queued(broker, db, queue, 2)
-    assert _lists(db, row["id"]) == [] and len(_rows(db)) == 1
-
-
-def test_a_row_another_call_opened_meanwhile_leaves_the_list_to_the_seat(handing, monkeypatch) -> None:
+def test_a_row_another_call_opened_meanwhile_leaves_the_list_to_smd(handing, monkeypatch) -> None:
     broker, db, _y, queue, _f, _on = handing
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.NO_REPLY}))
     real = smd_owed.record
 
     def beaten(path, append, kind, ref, *a, **k):
-        real(path, None, smd_owed.KIND_NO_REPLY, ref, "nothing answered", page=False)
+        if kind == handover.KIND_JOB_REQUEST:
+            real(path, None, smd_owed.KIND_NO_REPLY, ref, "nothing answered", page=False)
         return real(path, append, kind, ref, *a, **k)
 
     monkeypatch.setattr(smd_owed, "record", beaten)
-    _queued(broker, db, queue)
-    assert [r["reason"] for r in _rows(db)] == [handover.NO_REPLY]
+    _smds(_ask(broker))
+    assert [r["reason"] for r in _held(db)] == [handover.NO_REPLY] and lv.queued(queue) == []
 
 
 def _claimed(db, owed) -> None:
@@ -440,81 +439,66 @@ def _answered(db, owed) -> None:
     handover_return.deliver(db, None, owed, "answer", [], [], message="Here is the answer.")
 
 
-BEGUN = pytest.mark.parametrize("begun", [_claimed, _over, _answered])
-
-
-@BEGUN
-def test_a_list_asked_once_the_workspace_has_begun_is_the_seats_job(handing, begun) -> None:
+@pytest.mark.parametrize("begun", [None, _claimed, _over, _answered])
+def test_what_a_row_of_lists_cannot_hold_is_smds_once(handing, begun) -> None:
+    """A memo never joins it; a further list does only before the workspace claims it."""
     broker, db, _y, queue, _f, _on = handing
     owed = _handed(broker, db)
-    _handed(broker, db, request_text=ASKS["discovery12"])
-    begun(db, owed)
-    before = _lists(db, owed)
-    _handed(broker, db)  # an ask the row holds is never made a second time
-    assert lv.queued(queue) == []
-    _queued(broker, db, queue, request_text=ASKS["deadlines"])
-    assert _lists(db, owed) == before and len(before) == 2
-
-
-def test_other_work_asked_beside_an_unbegun_list_takes_the_row_and_the_list_is_queued(handing) -> None:
-    """The row reads as the memo's submit alone would have opened it, with the turn's marks still on it."""
-    broker, db, _y, queue, _f, _on = handing
-    _memo(broker, 7)
-    (alone,) = _rows(db)
-    owed = _handed(broker, db)
-    assert seat_note._change(
-        db, _ref(1), lambda env, _row: env.update({seat_note.OPEN_KEY: {_ref(1): "t"}}) or True, switch=False
-    )
-    want = _lists(db, owed)[0]["envelope"]
-    assert _memo(broker)["handed_to_workspace"] is True
-    row = next(r for r in _rows(db) if r["id"] == owed)
-    kept = json.loads(row["envelope_json"])
-    assert kept.pop(seat_note.OPEN_KEY) == {_ref(1): "t"} and kept == json.loads(alone["envelope_json"])
-    same = ("document_class", "matter_number", "detail", "kind", "reason", "taker", "claimed_at", "closed_at")
-    assert {k: row[k] for k in same} == {k: alone[k] for k in same}
-    assert handover_return.read_row(db, owed)["matter_id"] == CLIENT
-    (job,) = _jobs(queue)
-    assert (job["message_ref"], job["requester"], job["scope"]) == (_ref(1), lv.ADMIN, want["scope"])
-    (counted,) = _rows(db, "litigation_jobs")
-    assert (counted["state"], counted["handed"], counted["request_ref"]) == ("queued", None, _ref(1))
-    again = _ask(broker)  # the same list asked again is the job already queued
-    assert again["accepted"] is False and len(_jobs(queue)) == 1
-
-
-def _owed_items(db: str) -> list[dict]:
-    return [r for r in _rows(db) if r["kind"] == smd_owed.KIND_RECORDS]
-
-
-@pytest.mark.parametrize("begun", [_claimed, _over, _answered, None])
-def test_other_work_that_cannot_take_the_lists_row_is_smds_once(handing, begun) -> None:
-    """``None``: two lists, of which the seat's queue takes one for an email."""
-    broker, db, _y, queue, _f, _on = handing
-    owed = _handed(broker, db)
-    if begun is None:
-        _handed(broker, db, request_text=ASKS["deadlines"])
-    else:
+    if begun is not None:
         begun(db, owed)
     before = _lists(db, owed)
     for _ in range(2):
-        out = _memo(broker)
-        assert (out["accepted"], out["code"], out["smd_told"]) == (False, "with_smd", True)
-        assert "handed_to_workspace" not in out
-    (item,) = _owed_items(db)
-    assert (item["request_ref"], item["matter_number"]) == (_ref(1), "2026-7") and "drafting" in item["detail"]
+        _smds(_memo(broker))
+        if begun is not None:
+            _smds(_ask(broker, request_text=ASKS["deadlines"]))
+        _handed(broker, db)  # an ask the row holds is never made, or told, a second time
+    assert _told(db) == ["drafting work"] + ["litigation work"] * (begun is not None)
     assert _lists(db, owed) == before and lv.queued(queue) == []
 
 
-def _refuses(_env) -> str:
-    raise SubmitRefused("underway")
+@pytest.mark.parametrize("order", ["list memo dates", "dates list memo", "memo dates list"])
+def test_three_asks_in_any_order_are_each_made_or_told(handing, order) -> None:
+    broker, db, _y, queue, _f, _on = handing
+    submit = {
+        "memo": lambda: _memo(broker),
+        "list": lambda: _ask(broker),
+        "dates": lambda: _ask(broker, request_text=ASKS["deadlines"]),
+    }
+    out = {name: submit[name]() for name in order.split()}
+    first = order.split()[0]
+    for name, answer in out.items():
+        if (name == "memo") == (first == "memo"):
+            assert answer["handed_to_workspace"] is True
+        else:
+            _smds(answer)
+    (row,) = _held(db)
+    assert len(_lists(db, row["id"])) == (0 if first == "memo" else 2)
+    assert _told(db) == ["litigation work" if first == "memo" else "drafting work"] and lv.queued(queue) == []
 
 
-def test_a_list_the_seat_cannot_queue_is_smds(handing, monkeypatch) -> None:
-    broker, db, *_ = handing
-    _handed(broker, db)
-    monkeypatch.setattr(broker.litigation._db, "submit", _refuses)
+def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
+    broker, db, _y, queue, _f, on = handing
+    on(False)
+    assert _ask(broker)["accepted"] is True
+    on(True)
+    assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own job answers it, as today
     assert _memo(broker)["handed_to_workspace"] is True
-    (item,) = _owed_items(db)
-    assert "list" in item["detail"] and item["closed_at"] is None
+    _smds(_ask(broker, request_text=ASKS["deadlines"]))
+    assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1
+
+
+def test_a_handed_list_has_a_scope_no_other_job_can_match(handing) -> None:
+    broker, db, _y, _q, _f, on = handing
+    job = _list(db, _handed(broker, db, 1))
+    _record(broker, job, stage="build")
+    on(False)
+    _ask(broker, 2, requester="second@firm.example")
+    keys = [r["scope_key"] for r in _rows(db, "litigation_jobs")]
+    assert keys[0] == f"handed:{job}" and not keys[1].startswith("handed:")
+
+
+def _audited(db: str) -> list[str]:
+    return [r["action_type"] for r in _rows(db, "audit_log") if r["action_type"].startswith("LITIGATION_")]
 
 
 def test_a_note_after_the_end_adds_its_cost_and_nothing_else(handing) -> None:
@@ -525,8 +509,10 @@ def test_a_note_after_the_end_adds_its_cost_and_nothing_else(handing) -> None:
     _record(broker, job, stage="running_1", cents=100)
     _over(db, owed)
     (was,) = _rows(db, "litigation_jobs")
+    audited = _audited(db)
     _record(broker, job, stage="built", cents=700, matters_total=9)
     _record(broker, job, stage="built", cents=400)
+    assert _audited(db) == audited  # its state did not move
     (now,) = _rows(db, "litigation_jobs")
     assert now == {**was, "cents": 700, "updated_at": now["updated_at"]} and was["state"] == "failed"
     assert _month(broker) == 700

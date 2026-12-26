@@ -327,7 +327,7 @@ def two(home: Path, *ends: Any, seat: Seat | None = None) -> tuple[int, str, dic
     """One email that asked for two lists, in two folders."""
     asked = [*block(ROW), *block(TWO, folder_name="Dates")]
     code, line = ls.build(asked, home=home, seat=seat or Seat(), run=Job(*ends))
-    return code, line, {"lane": "letters", "submitted": asked}
+    return code, line, {"lane": "litigation", "submitted": asked}
 
 
 def both(home: Path) -> list[dict[str, Any]]:
@@ -363,7 +363,7 @@ def test_every_list_asked_for_is_handed_back_and_nothing_else(home: Path) -> Non
     for wrong in (files[:3], files[3:], [beside], [], files[:5], [*files, beside]):
         code, said = judged(home, wrong, env)
         assert code == 1 and all(f["path"] in said for f in files)
-    assert judged(home, files, {"submitted": [*env["submitted"], *block("LATER")]})[0] == 1  # one never built
+    assert judged(home, files, {"submitted": [*env["submitted"], *block("UNBUILT")]})[0] == 1  # one never built
 
 
 def test_a_list_is_never_saved_on_another_matter_than_its_own(home: Path) -> None:

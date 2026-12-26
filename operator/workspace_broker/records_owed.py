@@ -1,5 +1,5 @@
 """The one item SMD gets for a request the firm's workspace did not take and the seat has no other route for: papers
-from a matter's file (``records_verbs.py``), or work asked for beside a litigation list (``job_intake._beside_lists``)."""
+from a matter's file (``records_verbs.py``), or work its email's hand-over row does not hold (``job_intake._smds``)."""
 
 from __future__ import annotations
 

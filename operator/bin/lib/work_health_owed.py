@@ -239,8 +239,8 @@ _TODO = {
     ),
     "records_not_handed": (
         "Answer in that thread with what they asked for, then close it in work-health-closed.yaml "
-        "(job: {owed}). Then see why it was not handed over: work asked for beside a litigation list cannot be; for "
-        "papers, the seat's handover_reasons switch in lane-proofs.yaml, or an email with no internet message id."
+        "(job: {owed}). Then see why it was not handed over: an email is one request, and work it cannot hold is not; "
+        "for papers, the seat's handover_reasons switch in lane-proofs.yaml, or an email with no internet message id."
     ),
     "negotiation_run_stuck": (
         "A run that was ended needs only its cause found, on the firm's workspace. A run that began entering its "

@@ -410,7 +410,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 job_intake.at_create(conn, {"matter_id": env["file_to_matter_id"]}, {**env, **stamp})
             twin = conn.execute(
                 "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
-                "AND handed IS NULL ORDER BY created_at DESC LIMIT 1",  # a handed one answers its own asker alone
+                "ORDER BY created_at DESC LIMIT 1",
                 (key,),
             ).fetchone()
             if twin is not None:
@@ -449,7 +449,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 env["trigger"],
                 env["requester"],
                 litigation_handed.ref(job_id) if handed else env["message_ref"],
-                _key(env),
+                litigation_handed.ref(job_id) if handed else _key(env),
                 json.dumps(env["scope"], sort_keys=True),
                 env["file_to_matter_id"],
                 digest(env),
