@@ -1,6 +1,6 @@
 # A chronology held by its own check
 
-A medical chronology made on the work runner measures itself against the bar before it files
+A medical chronology made on the Document Deliverables System measures itself against the bar before it files
 (`operator/packs/law_ca/chronology/measure.py`). Two separate readers read a sample of its visits against
 their pages. Code counts the facts the entries miss and the sentences no page supports, and runs one repair
 round through the reviser. The firm's review notes carry every count as found. Nothing is cited, cut, filed

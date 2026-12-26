@@ -10,6 +10,10 @@ they once started: the finisher is removed (seat half 2026-12-12, #4576;
 workspace half the same day), and its tick, claims and walled user now serve the
 work runner only.
 
+On this page "the work runner" is that one program, `bin/ops-workrunner-run`. It
+is one part of the Document Deliverables System, whose components are in
+`operator/eight/README.md`.
+
 Nothing starts until a kind is switched on for a workspace
 (`workrunner.enabled_kinds` in `operator/ops-machine/workspaces.json`, the
 handbook's "Client Ops Workspaces" page). Every kind is off by default.
@@ -40,7 +44,7 @@ on the encrypted volume. `ops-selftest` proves each wall as that user (its
 2. In a reviewed PR, add the kind to that workspace's `workrunner.enabled_kinds`
    in `operator/ops-machine/workspaces.json`, and revoke the seat's lane proof
    for it with `taken_by: workrunner`, so the seat holds the job for the workspace.
-3. After it merges, the next tick reads it (within ten minutes): each tick
+3. After it merges, the next tick reads it (within two minutes): each tick
    first brings smd-ops's checkout to main's newest. Off is the same edit with
    the kind removed.
 

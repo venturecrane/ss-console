@@ -35,7 +35,7 @@ Every term an agent's report or a Playbook page is likely to use, defined in pla
 
 ## How to use this page
 
-Definitions are short on purpose - one to three sentences each. Where a term carries more weight than a definition can hold, the entry points at the page or ADR that owns it. Terms are grouped: the business, running SMD day to day, the product and its architecture, governance, infrastructure, and tooling.
+Definitions are short on purpose - one to three sentences each. Where a term carries more weight than a definition can hold, the entry points at the page or ADR that owns it. Terms are grouped: the business, running SMD day to day, the Operator's vocabulary, the technology under it, governance, infrastructure, and the two-layer taxonomy.
 
 ## The business and the people
 
@@ -75,13 +75,11 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **triage agent.** The AI agent that runs every hour on `smd-ops`, investigates each new work-health item with read-only tools, and emails team@ only when something needs a person's decision. What it handled stays on `smd-ops`, and the fixes it proposes wait in `~/state/fixes/` for the next agent session, with no approval asked. It may not change code, restart anything or message a client (`operator/ops-machine/TRIAGE.md`; [Work Health](/admin/playbook/work-health)).
 
-**work health.** The hourly check of the work on every live seat: unanswered requests, stuck or held jobs, missed scheduled runs, dead sign-ins ([Work Health](/admin/playbook/work-health)).
+**work health.** The hourly check of the work on every live seat: unanswered requests, stuck or held tasks, missed scheduled runs, dead sign-ins ([Work Health](/admin/playbook/work-health)).
 
-**Urgent sign-in email.** An email sent every hour while a client sign-in is dead or a connection keeps failing, because that seat's work in that system has stopped until it is fixed ([Work Health](/admin/playbook/work-health)).
+**Urgent sign-in email.** An email sent every hour while a client sign-in is dead or a client system keeps failing to answer, because that seat's work in that client system has stopped until it is fixed ([Work Health](/admin/playbook/work-health)).
 
-**ops workspace.** A client's own locked-down machine in the cloud (`ops-<slug>`), the only place that client's documents are opened and worked on; never a laptop ([Client Ops Workspaces](/admin/playbook/ops-machine)).
-
-**smd-ops.** SMD's own operations machine. It runs the hourly triage agent, starts the work runner on a client's workspace every ten minutes when a job is waiting, and keeps archived agent transcripts for 30 days; it holds no client documents ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**smd-ops.** SMD's own operations machine. It runs the hourly triage agent, looks every two minutes for a client request handed to an ops workspace and wakes that workspace to take it (`operator/ops-machine/crontab`), and keeps archived agent transcripts for 30 days; it holds no client documents ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **break-glass.** Doing something the normal rules forbid because a client is waiting and the normal path is down, such as opening client documents on a laptop when the workspace is broken. It must name a reason, and it is recorded ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
@@ -91,21 +89,19 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 
-**lane.** A kind of job the Operator runs in the background, such as a medical chronology, a demand letter, or drafting one class of document. The lanes are declared once in `operator/contracts/job-lanes.yaml`, and which kinds are proven on a seat is in its `lane-proofs.yaml` (`docs/runbooks/operator/lane-proof.md`).
+**kind of work (stored as lane).** One sort of task the Operator has settings for, such as a medical chronology, a demand letter, or drafting one class of document. The code calls it a lane: the list is `operator/contracts/job-lanes.yaml`, and each seat's switches for them are in its `lane-proofs.yaml` (`docs/runbooks/operator/lane-proof.md`).
 
-**work runner (job runner).** The code that does a firm's document jobs in that firm's own ops workspace, from reading the matter to filing the document, with nobody at SMD involved. It takes only the kinds listed for that workspace in `operator/ops-machine/workspaces.json` ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**job runner, work runner.** Two old names for the **Document Deliverables System** (below). Code, file names and some alert emails still carry them; "the work runner" in an email subject means that system.
 
-**hand work.** Work on a client's request done by a person's Claude session in the client's ops workspace, because no job could finish it. It is a stopgap and a defect to close, never the normal way a request ends (CLAUDE.md).
+**hand work.** Work on a client's request done by a person's Claude session in the client's ops workspace, because the Operator could not finish it. It is a stopgap and a defect to close, never the normal way a request ends (CLAUDE.md).
 
-**hand-over.** A request the Operator could not finish by itself, passed to the firm's ops workspace to be done as a whole. Until the hand-over's own check is proven, its result is held for a person to read before anything is filed or sent ([Client Ops Workspaces](/admin/playbook/ops-machine)).
-
-**Document Library.** The folder of a firm's own forms, bases and finished examples, kept in its own matter system. Every document the Operator makes starts from it, in the firm's own format and voice (CLAUDE.md).
+**hand-over.** A request passed from the Operator Agent to the client's ops workspace, to be made there. Every request for a chronology, a demand, a drafted document, papers from a file or a litigation list goes this way as it arrives, on a seat switched for it; so does a request the seat has no recipe for or has not answered in 30 minutes. The work is checked, saved and answered from there with nobody at SMD reading it first; SMD is told when it cannot be finished ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **READY.** The word for a feature that is truly done: built and merged, rehearsed at no cost on real saved inputs, running on the seat, with every gate open for the client's request, and watched by the hourly triage. Merged or tested alone is not READY (CLAUDE.md, "Done means the client can do it").
 
-**NEW KIND OF ASK / proof run.** When a client asks for a job its seat has never done, the seat holds the job and emails team@ "NEW KIND OF ASK". An agent then does a proof run: the whole job on the client's real matter with nothing filed or sent, so you can read the result and accept it or say no before it runs for real (`docs/runbooks/operator/lane-proof.md`).
+**NEW KIND OF ASK / proof run.** The older route for a kind of work a seat has never done: the seat holds the task and emails team@ "NEW KIND OF ASK", an agent does the whole task on the client's real matter with nothing saved or sent, and you read the result before it runs for real. It now applies only to the few kinds still done on the seat itself. A request handed to the client's ops workspace never waits on a proof run, whatever kind it is (`docs/runbooks/operator/lane-proof.md`).
 
-**held job.** A job that stopped on purpose before delivering, usually because an independent review found something to fix or a check failed. Nothing was filed; a person decides whether to release, redo or explain ([Incident Response](/admin/playbook/incident-response), History).
+**held task (stored as a held job).** A task that stopped before delivering, because a check failed or it could not go on. SMD is told once, with the reason, and an agent finishes it or explains. For a request in the ops workspace, SMD is told by a page and a note in the workspace's inbox; for work still done the older way, by the "[SMD Ops] Finisher held" email ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **staged send.** A message SMD needs a client's seat to send with exact words and files SMD made. The Captain approves the words, recipient and files, and an agent sends it through the seat's own safety checks and record (`docs/runbooks/operator/staged-send.md`).
 
@@ -113,13 +109,13 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **change request.** A client's request to change their Operator, made with the **Request a change** button in their portal; it emails team@ and appears at `/admin/operator/requests` ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
-**pause.** Stopping a seat's Operator from working while keeping its machine running so an agent can look at it; an agent runs `operator/bin/pause-customer.sh`, and the same script resumes it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
+**Pause.** Stops the Operator. The seat's machine keeps running so an agent can look at it. Today Pause stops the seat; a request already in the ops workspace is not stopped by it. An agent runs `operator/bin/pause-customer.sh`, and the same script resumes it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
 **decommission.** Ending a client's seat for good with `operator/bin/decommission-customer.sh`, which also destroys its ops workspace. The Captain decides; an agent runs it ([Customer Lifecycle](/admin/playbook/customer-lifecycle)).
 
 **present vs send (invoice).** **Present** makes an invoice payable in the client's portal without emailing anyone. **Send** has Stripe email the invoice and the system send its own notice (`src/pages/api/admin/invoices/[id].ts`; [Money](/admin/playbook/money)).
 
-**stand-up fee.** The one-time fee for setting up a client's Operator, billed as its own implementation invoice, separate from the monthly retainer ([Money](/admin/playbook/money)).
+**onboarding fee (stand-up fee).** The one-time fee for **Onboarding** (below), billed as its own invoice (stored as type `implementation`), separate from the monthly retainer ([Money](/admin/playbook/money)).
 
 **ACH (bank debit).** Paying straight from a bank account. It is each seat's default payment method and carries no fee; a card adds a 3% processing fee ([Money](/admin/playbook/money)).
 
@@ -129,7 +125,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **pull request (PR) and required checks.** Every change to SMD's code and configuration is proposed as a pull request; it merges only when every required automated check passes, with no person's approval needed ([Who Does What](/admin/playbook/who-does-what)).
 
-**live-apply vs rebuild.** A merged change to a client's configuration either takes effect on the running seat within about 15 seconds (routine levels, permissions, who may email the Operator, and similar), or needs the seat rebuilt (connections, the AI model, memory and more), which an agent does and reports ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
+**live-apply vs rebuild.** A merged change to a client's configuration either takes effect on the running seat within about 15 seconds (routine levels, permissions, who may email the Operator, and similar), or needs the seat rebuilt (client systems and communication channels, the AI model, memory and more), which an agent does and reports ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
 **fleet release, skills release.** How a change to the Operator itself reaches the seats. A fleet release ships new Operator code ring by ring (see **ring** below) and rolls a seat back on its own if it fails its checks; a skills release ships new or changed skills with no restart ([Deployment & Release](/admin/playbook/deployment-release)).
 
@@ -139,9 +135,139 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **Max login.** The Captain's personal Claude subscription login. Agents, `smd-ops` and hand work on an ops workspace run Claude on it today, which is one of the single-person dependencies on [Continuity](/admin/playbook/continuity); everything code starts on a client's workspace runs on that client's own Anthropic key instead. He has three subscriptions (accounts A, B and C); the ops machines run on them through a long-lived token per account and move a session to the next account when one reaches its usage limit ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
-## The Operator and its architecture
+## The Operator's vocabulary
 
-**Operator.** SMD's productized monthly-retainer product: a configurable AI worker stood up per customer (ADR 0004, named in ADR 0034). It competes with a hire, not with software; incumbent systems are connection targets, not competitors (ADR 0037). Renamed from "AI employee"; never write "AI employee" as the product. See [The Operator Thesis](/admin/playbook/operator-thesis).
+The Captain set these words on 2026-12-26. Each definition says how the product should work; where the product does not do that yet, the entry says what it does today. Names stored in code, files, settings and databases are kept as they are and translated where a person reads them, so a file may still say `job`, `lane`, `entitlements` or `connectors`.
+
+### What it is and how it is built
+
+**The Operator.** Short for the SMD Operator. It always means the whole employee, never one part of it. The SMD Operator is an AI employee, positioned like a remote employee. It isn't specific to law firms, to email or to text. The part that thinks and talks with people is the Operator Agent, always both words. SMD trains the Operator, and the client directs its work. When a new kind of request comes in, SMD helps fulfil it by hand, then trains the Operator to do it alone. It competes with a hire, not with software (ADR 0037). See [The Operator Thesis](/admin/playbook/operator-thesis).
+
+**Workspace.** A place where work is done. There are two today, and there could be more: the seat workspace and the ops workspace. Not Google Workspace, which is always written with "Google".
+
+**seat workspace (the seat).** The client's own machine, where the Operator deals with people and does smaller tasks. "The seat" for short. Each seat is named by its slug (for example `ap-staging`) and has its own `operator/customers/<slug>/customer.yaml`, its own Fly Machine, and one row in `fleet_status`; one client may hold several seats (migrations 0089, 0093).
+
+**ops workspace.** The separate machine where deliverables are made. It reaches the client's systems only through the seat. Each client has its own (`ops-<slug>`), and it is the only place that client's documents are opened and worked on; never a laptop ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+
+**System.** A set of components that work together to do one kind of work. It can span any number of workspaces. Name a system for what it produces. The Core System is the one exception. The client's own software is a **client system**, always both words.
+
+**Component.** One part with one role. More than one system can use it. Name it for what it does, and keep that name different from the thing it looks after: the Recorder keeps the Record.
+
+**Agent.** A component that thinks for itself. The rest are plain code or stores. (SMD's own Claude sessions are also called agents on these pages: build agents, the triage agent.)
+
+### The Core System
+
+**Core System.** Every Operator has it, and every request goes through it. It lives in the seat workspace and has one agent, the Operator Agent. Its nine components follow.
+
+**Operator Agent.** The agent that reads requests, thinks, talks with people and does the smaller tasks. It hands the bigger ones to the Coordinator and delivers what comes back. Always both words. Today what comes back is saved and answered by plain code in the ops workspace, acting through the seat, not by the agent itself. In the names of some finished documents "Operator Agent" is an older stamp that means the whole product.
+
+**Gatekeeper.** Checks that each incoming message is genuine and who sent it.
+
+**Scheduler.** Starts the routines on time. Today the seat queues a routine and, for the ones made in the ops workspace, the Coordinator starts its program there.
+
+**Knowledge Base.** Holds the handbook, the standards and the memory.
+
+**Connectors.** The links to the client's systems, one for each system. In `customer.yaml` a connector's prefix says how it is made: `mcp:` is a vendor or vetted-community MCP server (preferred); `build:` is an adapter SMD maintains for work that is not tool calls (when no acceptable MCP server exists, SMD writes its own MCP server first); `synthetic:` is a stand-in for a client with no practice-management system (ADR 0020).
+
+**Broker.** Holds credentials and acts on the Operator Agent's behalf. It checks each act against what the client authorized, so the agent never holds those credentials (ADR 0045). Today it does not hold every credential: some client systems' sign-ins stay with the seat's gateway process. Not a real-estate broker.
+
+**Enforcer.** Checks permissions before the Operator acts. Today it checks what the Operator Agent does on the seat; what the ops workspace saves and sends goes through that work's own checks instead.
+
+**Recorder.** Writes down everything the Operator did. Some code and runbooks also say "the recorder" for a step that records one delivery or one rule; that is not this component.
+
+**Caretaker.** Picks up changes to the settings and tells SMD the Operator is healthy.
+
+### The Document Deliverables System
+
+**Document Deliverables System.** This is what used to be called the job runner. It is added when a client needs documents made, and it does most of its work in the ops workspace. Its six components follow (`operator/eight/README.md`).
+
+**Coordinator.** Takes each request from the Operator Agent, passes it from one role to the next, and holds the cost limit. It is code, not an agent.
+
+**Lead.** The agent that works out what is being asked for and writes the plan.
+
+**Worker.** The agent that makes the deliverable from that plan.
+
+**Checker.** The agent that checks it before it goes out, with proof for anything it calls wrong.
+
+**Supervisor.** The agent that keeps every request moving and tells SMD when one is stuck. It doesn't judge the work. Today it is code that starts each request and restarts a stopped one, and it asks an agent only when a request has stopped, or once an hour.
+
+**Library.** The client's own finished examples, which the Worker starts from. It is also part of Standards, below, where it is the client's own finished examples, in any medium. Today it holds Word documents only, and files and settings call it the Document Library: a folder of the client's own forms, bases and finished examples in its own matter system.
+
+### Access: what can it get into?
+
+**client system.** One of the client's own systems. Always use both words, because "system" alone means one of the Operator's.
+
+**Credentials.** What lets the Operator into a client system.
+
+**Access level.** What those credentials let it see and do in each part of a client system. That system sets and enforces it, so it's what is possible.
+
+### Communication: how do we talk with it?
+
+**communication channel.** A way people and the Operator talk, such as email, messaging or phone. Always use both words. Email is both a communication channel and a client system it has access to.
+
+**Contacts.** The people it talks with. Today they are several lists in `customer.yaml`, not one.
+
+### Knowledge: what does it know?
+
+**Handbook.** How the work gets done here. It holds house rules and skills. This is the client's handbook inside its Operator; the one you are reading is SMD's own.
+
+**Standards.** What good looks like at this client. There is a baseline for the whole client, and a person can have their own. Standards are Format, Style and the Library.
+
+**Format.** The fixed parts, which can be checked.
+
+**Style.** The character of the work, which is judged. Voice is style in writing. Writing as someone is Style. Writing to someone is a Relationship.
+
+**Memory.** What it learns by working here. Memory is Relationships and Experience.
+
+**Relationships.** Knowing the people, such as how they like to work, the words they use and how much help they want. Today the Operator Agent uses what it has learned about a person; the Lead, Worker and Checker do not read it yet.
+
+**Experience.** Knowing the job from having done it here. Today it has no home of its own in the product.
+
+### Authority: what is it allowed to do?
+
+**Permissions.** What the client allows the Operator to do. Our product sets and enforces them. Access level and permissions must both allow an act, and the tighter one wins. Unset means no. If nobody has set a permission, the answer is no. The settings store them as `entitlements`.
+
+**the permission scale: Surfaces it, Prepares it, Asks first, Handles it.** One scale for everything it does. Surfaces it: tells you about it. Prepares it: gets it ready for you. Asks first: does it once you say yes. Handles it: does it. Today the product still has two scales: a routine has three levels (see **routine level**) and an outside email has its own settings (see **draft-for-review and confirm**).
+
+### Work: what does it do?
+
+**Job.** Everything it is responsible for at a client. Never one piece of work, though code and alert emails still use it that way.
+
+**Task.** Any one piece of work.
+
+**Deliverable.** The finished product of a task, when there is one.
+
+**Routine.** A standing task that starts without anyone asking. Its definition lives in six artifacts, from the agreement's schedule to `routine-grid.yaml` and the skill body (`docs/runbooks/operator/routine-lifecycle.md`, ADR 0075).
+
+**Request.** A task someone asked for. One email is one request, and it can hold several tasks.
+
+### Accountability: how do I know what it did?
+
+**Record.** Everything it did, which it can't change. Each entry is chained to the one before it, so a change made any other way shows.
+
+**Updates.** What it tells you without being asked.
+
+### Onboarding and day one
+
+**Onboarding.** Everything SMD does to get the Operator ready before it starts. This replaces "implementation".
+
+**Day one.** Its first day in the seat, once onboarding is done. It is effective from that day, like a trained and experienced new hire, and keeps learning from there.
+
+### Words we've retired
+
+| Don't say | Say |
+|---|---|
+| Implementation | Onboarding |
+| Job runner | Document Deliverables System |
+| User Profile | Style or Relationships, whichever is meant |
+| Entitlements, ceilings, exposure | Permissions |
+| Channel, on its own | Communication channel |
+| Connection | Client system, credentials or communication channel |
+| Job, for one piece of work | Task |
+| System, for the client's software | Client system |
+| Operator, for only the part at the seat | Operator Agent |
+
+## The technology under the Operator
 
 **harness / guide / memory.** The three things that together form the Operator's moat, per ADR 0037 Tenet 4. The harness is the runtime and its governance; the guide is the operational expertise SMD supplies; the memory is what the Operator learns about the customer's business. No single feature is the moat - calling one feature "the moat" is a category error.
 
@@ -149,29 +275,25 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **the overlay (hermes-smd-overlay).** SMD's own code that runs on top of Hermes, at `operator/hermes-smd-overlay/` in this repo and baked into every seat image. Until 2026-10-22 it was the separate repo `venturecrane/hermes-smd-overlay`, pinned by `OVERLAY_REF` (ADR 0095). It is plugin-only: it MUST NOT modify Hermes core files. We build only what Hermes won't (CLAUDE.md, Operator Architecture; ADR 0015).
 
-**customer.yaml.** The per-customer configuration artifact that declares everything about one Operator: skills, entitlements, voice, connectors, personas, memory, schedules. Git is its source of truth, with portal D1 and per-customer R2 as materialized replicas (ADR 0094, which superseded ADR 0012). It is also a security boundary (ADR 0026).
+**customer.yaml.** The file that holds everything set for one client's Operator: skills, permissions (stored as `entitlements`), voice, connectors, personas, memory, schedules. Git is its source of truth, with portal D1 and per-customer R2 as materialized replicas (ADR 0094, which superseded ADR 0012). It is also a security boundary (ADR 0026).
 
 **vertical pack.** A quick-start template that configures an Operator for a specific industry (law, marketing, insurance, etc.). Packs turn the universal capability into something recognizable to a customer (ADR 0037 Tenet 5; architecture in ADR 0022). A pack is a starting point, not a claim of expertise in the client's business. See [Vertical Packs](/admin/playbook/vertical-packs).
 
-**role.** A packaged Operator job: persona and safety rules, skills, default routines, privacy model, required connections and seat template, kept at `operator/roles/<role>/` and selected by `seat.role` (ADR 0090). It is a different axis from `seat.product` (how a seat is sold and governed), a surface (the interface, ADR 0084) and a vertical pack (an industry). The roles are couples, marketing and guide (ADR 0090, ADR 0098, ADR 0105). The word never means a permission role.
+**role (`seat.role`).** A packaged Operator offering: persona and safety rules, skills, default routines, privacy model, required connections and seat template, kept at `operator/roles/<role>/` and selected by `seat.role` (ADR 0090). It is a different axis from `seat.product` (how a seat is sold and governed), a surface (the interface, ADR 0084) and a vertical pack (an industry). The roles are couples, marketing and guide (ADR 0090, ADR 0098, ADR 0105). It is not the roles of the Document Deliverables System (Lead, Worker, Checker and the rest), and it never means a permission role.
 
 **space.** On a seat shared by several people, the privacy partition a turn runs in: `shared`, or one person's own space. A person sees the shared space plus their own; the shared space sees only itself (ADR 0091).
-
-**seat.** One running Operator instance for one customer, named by its customer slug (for example `ap-staging`). Each seat has its own `operator/customers/<slug>/customer.yaml`, its own Fly Machine, and one row in `fleet_status`; one client may hold several seats (migrations 0089, 0093).
 
 **seat purpose.** What a seat is for, written as `purpose:` in its `operator/customers/<slug>/seat.yaml`: `client`, `release-twin`, `demo` or `internal`. Every tool that once named a seat asks for a purpose instead, so a seat is renamed or added by editing that one file (ADR 0107; [Clients & Commitments](/admin/playbook/clients-and-commitments)). Different from a seat's kind, which says whose records are on it.
 
 **release twin.** A seat that is an exact copy of one client seat (named in its `twin_of`) and takes every Operator release after that client seat. Since 2026-12-15 a release goes straight to the client seat and the twin follows (ADR 0107). Today `ap-staging` is the twin of `ashton-price` (ADR 0107).
 
-**routine.** A named duty the client bought: what the Operator does, how it starts, its level of autonomy, and any volume limit. Its definition lives in six artifacts, from the agreement's schedule to `routine-grid.yaml` and the skill body (`docs/runbooks/operator/routine-lifecycle.md`, ADR 0075).
-
-**Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply firm-wide rules, establish its voice, and change routine levels. In configuration these people are `scope.admins` (ADR 0085).
+**Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change routine levels. In configuration these people are `scope.admins` (ADR 0085). Today a client-wide rule from anyone else waits for one of them to answer. The decided behavior, not built yet, is no administrator approval: the rule is said back to the person who asked, done, and easy to undo.
 
 **hosted agent.** Retired name for the Operator's self-serve offering: a published-price personal agent subscription bought at `/agent` and set up by SMD from the self-serve preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. The stored value `hosted-agent` survives as a `subscriptions.product_slug` and a `seat.product` value, read as an Operator.
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
-**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, `job_done`, `lane_unproven` for a kind not yet proven on the seat, `held_reply` when the requester writes again on a held job, or, for a request handed to the client's ops workspace, `handed`, `handed_done` and `handed_waiting`, the NO REPLY of a handed request nobody there picked up in 30 minutes), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migrations 0122, 0125, 0136, 0155). A `job_done` card may name the request kind (`document-drafter.discovery_response`); the console stores it in `lane_key`, never in the email.
+**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, `job_done`, `lane_unproven` for a kind of work not yet proven on the seat, `held_reply` when the requester writes again on a held task, or, for a request handed to the client's ops workspace, `handed`, `handed_done` and `handed_waiting`, the NO REPLY of a handed request nobody there picked up in 30 minutes), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migrations 0122, 0125, 0136, 0155). A `job_done` card may name the request kind (`document-drafter.discovery_response`); the console stores it in `lane_key`, never in the email.
 
 **shortfall.** A time the Operator could not give a person what they asked: refused, hit a limit, failed, or did only part of it. The seat reports shortfalls on its heartbeat and SMD is paged (migration 0120).
 
@@ -179,35 +301,31 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 ## Governance and safety
 
-**action class.** A coarse grouping of operations (for example read, send, destructive, code-execution) used to express entitlement at a manageable grain. Entitlement is set per action class per identity, which keeps the policy linear rather than per-operation exponential (ADR 0025).
+**action class.** A coarse grouping of operations (for example read, send, destructive, code-execution) used to set permissions at a manageable grain. A permission is set per action class per identity, which keeps the policy linear rather than per-operation exponential (ADR 0025).
 
-**autonomy ceiling (initiation x exposure).** The cap on what an Operator may do, expressed on two independent axes: autonomy-of-initiation (may it act on its own?) and autonomy-of-exposure (may its output reach the outside world?). Ceilings are configurable per action class, code-enforced, audited, and the agent can never raise its own ceiling (ADR 0025, companion ADR 0026).
+**autonomy ceiling, exposure.** Older words for **Permissions**, still used in ADR 0025 and in the settings. They split a permission in two: may the Operator start this on its own, and may its output reach the outside world? Set per action class, enforced by code and recorded; the agent can never raise its own (ADR 0025, companion ADR 0026).
 
-**fail-closed.** The default safety state: an entitled action with no authored entitlement is refused - no send, no draft, nothing (ADR 0035). Unconfigured is a safety state, not an identity; the harness imposes no defaults (ADR 0037 Tenet 3).
+**fail-closed.** The default safety state: an act with no permission set for it is refused - no send, no draft, nothing (ADR 0035). It is how "unset means no" is enforced. Unconfigured is a safety state, not an identity; the harness imposes no defaults (ADR 0037 Tenet 3).
 
-**taint gate.** An injection defense: a turn that has been fed untrusted external content is marked (a sticky session taint) and cannot then autonomously send, destroy, or execute. It is an integrity control, not an entitlement - authoring it off opens a hole and grants no capability (ADR 0027).
-
-**broker.** A mediating service that holds connector credentials outside the agent runtime and validates each operation against what the engagement authored, so the agent never holds the raw credential. It is the authorization boundary for mediated connectors (ADR 0045).
+**taint gate.** An injection defense: a turn that has been fed untrusted external content is marked (a sticky session taint) and cannot then autonomously send, destroy, or execute. It is an integrity control, not a permission - authoring it off opens a hole and grants no capability (ADR 0027).
 
 **sticky stop / HARD_STOP / cost stop.** The seat's automated circuit breaker. It moves from `OK` to `HARD_STOP` on recorded conditions such as cost spend or repeated tool failures, and the stopped seat stays stopped until someone investigates and uses the **Clear stop** form in the admin console. A stop caused by spending is a cost stop, and only the Captain clears it (ADR 0062; `docs/runbooks/operator/sticky-stop-clear.md`).
 
-**routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
+**routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go, in the three steps the product has today. On the permission scale they are Surfaces it, Prepares it and Handles it; Asks first has no routine level yet. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
 
 **draft-for-review and confirm.** Two settings for an outside email. Under draft-for-review the Operator drafts and a person at the client sends it themselves; under confirm the Operator asks a person yes or no in the same conversation and, on a yes, sends it itself (ADR 0071).
 
-**exposure ladder and rung.** The three steps a routine climbs before it may act on its own: rehearsed against a fake firm (rung 1), drafting on the client's seat under review (rung 2), acting on its own with the Captain's signed approval (rung 3). Each rung needs its own written evidence, and after a SEV1 the routine drops to the bottom and climbs again (`docs/runbooks/operator/enable-gate-checklist.md`).
+**promotion ladder and rung (the exposure ladder).** The three steps a routine climbs before it may act on its own: rehearsed against a fake firm (rung 1), drafting on the client's seat under review (rung 2), acting on its own with the Captain's signed approval (rung 3). Each rung needs its own written evidence, and after a SEV1 the routine drops to the bottom and climbs again (`docs/runbooks/operator/enable-gate-checklist.md`).
 
 **shadow firm.** A standing rehearsal in which a fake, hostile client is played against a test seat to replay every kind of incident SMD has had; a routine's first rung is a passing shadow-firm run (`docs/runbooks/operator/shadow-firm.md`).
 
 **demotion rule.** The rule, decided in advance, that any SEV1 pauses the seat and drops every routine involved to the bottom rung until the root cause is fixed and the incident has been rehearsed against the fix ([Incident Response](/admin/playbook/incident-response)).
 
-**DWD (domain-wide delegation).** A Google Workspace mechanism that lets a service account act as a specific user for a specific operation. The Operator uses per-operation DWD subjects, validated by the broker against the authored managed-mailbox list, to manage a principal's mailbox.
+**DWD (domain-wide delegation).** A Google Workspace (Google's office suite, not one of the Operator's workspaces) mechanism that lets a service account act as a specific user for a specific operation. The Operator uses per-operation DWD subjects, validated by the broker against the authored managed-mailbox list, to manage a principal's mailbox.
 
 ## Infrastructure and connectivity
 
 **MCP.** Model Context Protocol - the standard interface by which the Operator connects to external tools and services. The connector strategy is MCP-first: use a vendor or vetted-community MCP server where one exists (ADR 0020).
-
-**connector backends (`mcp:` / `build:` / `synthetic:`).** The three kinds of connector an Operator can wire, by `customer.yaml.connectors{}` prefix. `mcp:` is a vendor or vetted-community MCP server (preferred). `build:` is an adapter SMD maintains for work that is not tool calls, configured per engagement; when no acceptable MCP server exists, SMD writes its own MCP server first. `synthetic:` is the no-PM substrate (a stand-in when the customer has no practice-management system). Composio was dropped in the 2026-05-30 revision of ADR 0020.
 
 **Honcho.** A memory subsystem within Hermes that draws conclusions about people the Operator interacts with. SMD's disposition is "mirror, don't gate": when SMD configures it for an engagement, conclusions are mirrored to the seat's Machine-local `persona_observations` store with provenance, and Captain dismissal deletes the conclusion from Honcho (ADR 0016; the per-customer D1 first named here was never built, ADR 0062).
 

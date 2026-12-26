@@ -1084,7 +1084,7 @@ picked up sooner by the ADR 0044 poller.
 ### A change that crosses the seat and the firm's workspace
 
 A firm's ops workspace (`operator/ops-machine/`) runs its own image, released by
-`bin/ops-workspace update <slug>`, and the work runner's code from its checkout of
+`bin/ops-workspace update <slug>`, and the Document Deliverables System's code from its checkout of
 main. A change whose seat half must be live before the workspace half acts names
 the order in its commit message and here. The one standing case (2026-12-07):
 the workspace's agent on SMD's Claude subscription.
