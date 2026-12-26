@@ -55,7 +55,7 @@ WAYS: dict[str, tuple[str, str, str]] = {
     "answer_thread": ("broker", "answers", "request_ref since"),
     "handover_matter": ("record", "matter", "owed_id number id"),
     "handover_answered": ("broker", "answered", "owed_id reclaim"),
-    "handover_stage": ("broker", "stage", "owed_id"),
+    "handover_stage": ("broker", "stage", "owed_id tasks"),
     "handover_attach": ("record", "attach", "owed_id attach"),
     "handover_deliver": ("record", "deliver", "record"),
     "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
@@ -163,11 +163,11 @@ class RealSeat:
         if way == "broker":
             held |= {"reclaim": "reclaim"} if held.get("reclaim") else {}
             asked = [v for k, v in held.items() if v or k != "reclaim"]
+            asked += asked.pop() if "tasks" in held else []
             return self.broker(name, *asked) if all(asked) else {"ok": False, "error": "bad_ref"}
         if way == "write":
-            return self._write(
-                name, {**held, "parent_id": held.get("parent_id", "")} if name == "make_folder" else held
-            )
+            held |= {"parent_id": held.get("parent_id", "")} if name == "make_folder" else {}
+            return self._write(name, held)
         words = " ".join(str(held["words"]).split())
         return self.connector(name, words) if 0 < len(words) <= 120 else {"ok": False, "error": "bad_words"}
 
@@ -184,14 +184,10 @@ class RealSeat:
     def connector(self, name: str, *args: str) -> Answer:
         words = ",".join(json.dumps(a) for a in args)
         code = f"import sys;sys.argv=['seat',{words}];exec({PROGRAMS[name]!r})"
-        env = {
-            **os.environ,
-            **seat_bound.probe_env(WAIT_S, seat_bound.WORKSPACE_MARK),
-        }  # it only reads: no writer named
+        env = os.environ | seat_bound.probe_env(WAIT_S, seat_bound.WORKSPACE_MARK)  # it only reads: no writer named
         line = [str(self.probe), self.slug, CONNECTOR, "-c", code]
-        return _said(
-            seat_bound.run_call(line, WAIT_S, run=subprocess.run, sleep=time.sleep, capture_output=True, env=env)
-        )
+        done = seat_bound.run_call(line, WAIT_S, run=subprocess.run, sleep=time.sleep, capture_output=True, env=env)
+        return _said(done)
 
     def broker(self, verb: str, *args: str) -> Answer:
         socket = f"{SOCKET_ENV}={seat_layout.BROKER_SOCKET}"

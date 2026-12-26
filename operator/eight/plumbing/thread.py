@@ -158,9 +158,8 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
         return again(say, "Emails since then could not be read", got["error"])
     upto = max([row.claimed_at, *(str(m.get("received_at") or "") for m in later)])
     # Last, and only when all was read: cut short before it, nothing new counts as read.
-    kept = {"requester": got["requester"], "read_to": upto, "messages": later} | (
-        {} if sent is None else {"sent": sent}
-    )
+    kept = {"requester": got["requester"], "read_to": upto, "messages": later}
+    kept |= {} if sent is None else {"sent": sent}
     whole(home / AFTER_CLAIM, json.dumps(kept, indent=1))
     say(f"What was written since: {home / AFTER_CLAIM}")
     if sent is None:
@@ -176,6 +175,11 @@ def _words(m: dict[str, Any]) -> str:
 def _beside(request: Path, row: Row, say: Say) -> None:
     """What the row itself holds beside its emails."""
     envelope, stop = row.raw.get("envelope") or {}, row.raw.get("refusal_code")
+    for t in row.raw["tasks"] if "tasks" in row.supports else []:
+        far = ". Your tools do not read it: " if t["matter_id"] not in (None, row.matter_id or t["matter_id"]) else ""
+        far += far and ("its ready-made run does" if t["envelope"] else "this request cannot make it, so it is `left`")
+        what = t["lane"].replace("_", " ") or "what the email asks"
+        say(f"TASK {t['id']}: {what}, on matter {t['matter_id'] or 'not set yet'}{far}")
     if stop:
         say(f"The Operator's own try at this stopped at {stop}: that is about its try, not a limit on yours.")
     if note := _notes(row):

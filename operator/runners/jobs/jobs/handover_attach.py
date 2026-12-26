@@ -70,15 +70,29 @@ def _row(item: dict[str, Any], code: str, say: str) -> dict[str, str]:
     return {"file_id": str(item.get("file_id") or ""), "code": code, "say": say}
 
 
+def matter_of(row: dict[str, Any], item: dict[str, Any]) -> str:
+    """The matter a file or paper is on, from the seat's own row: the row's, or where the tasks its envelope keeps are
+    on several, that of the task it names; "" when it names none of them."""
+    tasks = {t["id"]: t["matter_id"] for t in row["tasks"]} if "tasks" in (row.get("envelope") or {}) else {}
+    return str((tasks.get(item.get("task")) if len(set(tasks.values())) > 1 else row.get("matter_id")) or "")
+
+
 def _asked(raw: Any) -> list[dict[str, str]]:
-    """The set as the workspace names it, each entry ``{id, pages, sha256}``; ``_No`` on one that names no paper."""
+    """The set as the workspace names it, each entry ``{id, pages, sha256, task}``; ``_No`` on one that names no paper."""
     out = []
     for item in raw if raw and isinstance(raw, list) else [raw]:
         got = item if isinstance(item, dict) else {}
         fid, sha = str(got.get("file_id") or ""), str(got.get("sha256") or "")
         if not _FILE_ID.fullmatch(fid) or not _SHA.fullmatch(sha):
             raise _No("not_fetched", "each paper is named by the file id it was fetched under; fetch it first")
-        out.append({"id": fid, "pages": "".join(str(got.get("pages") or "").split()), "sha256": sha})
+        out.append(
+            {
+                "id": fid,
+                "pages": "".join(str(got.get("pages") or "").split()),
+                "sha256": sha,
+                "task": str(got.get("task") or ""),
+            }
+        )
     return out
 
 
@@ -129,7 +143,7 @@ def _named(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for p in parts:
         base, span = re.sub(r"\.msg$", "", p["base"], flags=re.IGNORECASE), p["span"]
         pages = f"{span[0]}-{span[1]}" if span else ""
-        out.append({"file_id": p["file_id"], "name": mf.attachment_name(base, span, taken), "pages": pages, "size": p["size"]})  # fmt: skip
+        out.append({"file_id": p["file_id"], "name": mf.attachment_name(base, span, taken), "pages": pages, "size": p["size"], "task": p["task"]})  # fmt: skip
     return out
 
 
@@ -154,7 +168,7 @@ def spool(request: Request) -> Callable[[bytes], dict[str, str]]:
 
 
 def _open_row(request: Request, args: dict[str, Any]) -> dict[str, Any]:
-    """The row's matter under ``matter``, or the answer that ends this call: an error, or a set that cannot go at all."""
+    """The row under ``row``, or the answer that ends this call: an error, or a set that cannot go at all."""
     row = request({"action": "handover_row", "owed_id": str(args.get("owed_id") or "")})
     if not row.get("ok"):
         return {"ok": False, "error": str(row.get("error") or "refused")}
@@ -162,13 +176,12 @@ def _open_row(request: Request, args: dict[str, Any]) -> dict[str, Any]:
         return _refused(
             [_row({}, "asker_may_not_receive", "papers of the matter's file cannot be attached to this reply")]
         )
-    matter = str((row.get("row") or {}).get("matter_id") or "")
-    if not matter:
-        return _refused([_row({}, "no_matter", "the request has no matter set; set it first")])
-    return {"ok": True, "matter": matter}
+    return {"ok": True, "row": row["row"]}
 
 
-def _looked(client: Any, matter: str, asked: list[dict[str, str]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def _looked(
+    client: Any, row: dict[str, Any], asked: list[dict[str, str]]
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Every paper fetched, checked and cut: the attachments of those that can go, and a refusal for each that cannot.
     ``Transient`` when one could not be read now."""
     from .workspace_write import Transient
@@ -178,7 +191,10 @@ def _looked(client: Any, matter: str, asked: list[dict[str, str]]) -> tuple[list
     with tempfile.TemporaryDirectory(prefix="handover-attach-") as tmp:
         for n, f in enumerate(asked):
             try:
-                parts += _cuts(client, matter, f, Path(tmp) / str(n))
+                matter = matter_of(row, f)
+                if not matter:
+                    raise _No("no_matter", "name the request's task it is for, and set that task's matter first")
+                parts += [{**p, "task": f["task"]} for p in _cuts(client, matter, f, Path(tmp) / str(n))]
             except Transient:
                 raise
             except _No as no:
@@ -194,7 +210,7 @@ def prepare(
     put: Callable[[bytes], dict[str, str]] | None = None,
     client_of: Callable[[], Any] = seat_client,
 ) -> dict[str, Any]:
-    """``{"ok": True, "files": [{file_id, name, pages, size}]}``, each with its ``handle`` and ``sha256`` when ``put``
+    """``{"ok": True, "files": [{file_id, name, pages, size, task}]}``, each with its ``handle`` and ``sha256`` when ``put``
     spooled it; or ``{"ok": False, "error"}``: ``attach_refused`` with ``refused`` ``[{file_id, code, say}]``, a code
     that means ask again later (:data:`LATER`; :data:`NOT_SPOOLED`, with ``files`` as far as they were spooled), or the row's own (``already_delivered``)."""
     row = _open_row(request, args)
@@ -209,7 +225,7 @@ def prepare(
     over = _over([{"file_id": f["id"], "size": 0} for f in asked for _ in f["pages"].split(",")])
     aside = {o["file_id"] for o in over}
     try:
-        parts, refused = _looked(client_of(), row["matter"], [f for f in asked if f["id"] not in aside])
+        parts, refused = _looked(client_of(), row["row"], [f for f in asked if f["id"] not in aside])
     except Exception:  # noqa: BLE001 - the client's system could not be read now: never "it cannot go"
         return {"ok": False, "error": LATER}
     refused = [*over, *refused, *_over(parts)]

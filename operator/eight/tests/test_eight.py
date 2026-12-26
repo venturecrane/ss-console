@@ -94,7 +94,7 @@ def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand:
     assert len(given) == 5 and all("Nobody resumes you." in g and "-m eight.tool <verb>" in g for g in given.values())
     assert not any("row_tools" in g for g in given.values())
     for step in ("worker", "fix"):
-        assert "Work you could not make is new_document with no files, never answer." in given[step]
+        assert "Nothing made at all is new_document with no files, never answer." in given[step]
         assert '"preferences": [{"quote": ' in given[step]
 
 

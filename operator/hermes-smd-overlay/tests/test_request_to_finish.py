@@ -38,6 +38,7 @@ from workspace_broker import (  # noqa: E402
     audit_ledger,
     handover,
     handover_return,
+    handover_settle,
     job_intake,
 )
 
@@ -94,7 +95,7 @@ class Seat:
             new = [m for m in self.mail if m["received_at"] > args["since"]]
             return {"ok": True, "requester": FIRM, "messages": new}
         if op == "handover_stage":
-            return handover_return.stage(self.db, args["owed_id"])
+            return handover_settle.stage(self.db, args["owed_id"], args.get("tasks"))
         if (
             op == "handover_answered"
         ):  # the finish's read for a reply after the claim, before it files

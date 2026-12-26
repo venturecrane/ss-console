@@ -102,11 +102,8 @@ class Record:
         held = self.home / "staged" / "filed"
         names = "; ".join(sorted(p.name + self._sent(p) for p in held.iterdir())) if held.is_dir() else ""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-        whole(
-            self.place.home / "inbox" / f"pending-{stamp}-{self.row}-person.md",
-            f"Row: {self.row}\nEnding: {code}\n{line}\nRecord: {self.dir}\nWork: {self.work}\n"
-            f"Staged documents: {names or 'none'}\n",
-        )
+        said = f"Row: {self.row}\nEnding: {code}\n{line}\nRecord: {self.dir}\nWork: {self.work}\nStaged documents: "
+        whole(self.place.home / "inbox" / f"pending-{stamp}-{self.row}-person.md", f"{said}{names or 'none'}\n")
         page(f"monitor {self.row} {code}")
 
     def _sent(self, staged: Path) -> str:
@@ -129,9 +126,8 @@ class Record:
 def listed(place: Place) -> list[str]:
     """``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->`` for every request that has a record
     or an open task, ``run`` while a ready-made run goes on; then ``EIGHTLISTED``, without which the list is not whole. Ids
-    and codes only. A record that cannot be read has the step ``unreadable``, and hides no other. Open is told by the
-    inbox alone, whatever the switch says: a task bin/ops-monitor has not claimed (``monitor-*``) is as open as one it has,
-    and is listed with no record too, for nothing else would ever say that nobody works on it."""
+    and codes only. A record that cannot be read has the step ``unreadable``, and hides no other. Open is told by the inbox
+    alone: a task bin/ops-monitor has not claimed (``monitor-*``) is listed too: nothing else says nobody works on it."""
     at, waiting = place.home / "state" / "monitor" / "eight", sorted((place.home / "inbox").glob("monitor-*.md"))
     tasks = {m.group(): t for t in waiting if (m := ROW.search(t.stem))} | dict(place.tasks())
     out = []
@@ -145,9 +141,8 @@ def listed(place: Place) -> list[str]:
             left = (at / row / take.ROUTE, tasks.get(row), at / row)  # none: its task was claimed as this was read
             moved = next((p.stat().st_mtime for p in left if p and p.exists()), time.time())
         run = "run" if ready_made.running(place.home / "workrunner" / row) else "-"
-        out.append(
-            f"EIGHT {row} {step.replace(' ', '-')} {time.time() - moved:.0f} {'open' if row in tasks else how} {run}"
-        )
+        how = "open" if row in tasks else how
+        out.append(f"EIGHT {row} {step.replace(' ', '-')} {time.time() - moved:.0f} {how} {run}")
     return [*out, "EIGHTLISTED"]
 
 

@@ -252,6 +252,7 @@ class File:
     file_id: str = ""
     base_sha256: str = ""
     base: bytes | None = None
+    task: str = ""
 
     def doc(self, matter: str) -> filing_check.Document:
         return filing_check.Document(self.name, self.data, matter, revises=self.file_id)

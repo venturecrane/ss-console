@@ -329,18 +329,31 @@ def test_a_word_file_whose_ending_is_only_in_one_of_its_names_is_still_checked(o
     assert f"{fid} holds a full Social" in told  # never listed: named by its id
 
 
-def test_only_the_rows_matter_is_written_to_and_one_set_meanwhile_is_taken_as_it_is(own: Stand) -> None:
+@pytest.mark.parametrize("tasks", [False, True])
+@pytest.mark.parametrize("while_", ["checker", "handover_stage"])
+def test_only_the_rows_matter_is_written_to_and_one_set_meanwhile_is_taken_as_it_is(
+    own: Stand, while_: str, tasks: bool
+) -> None:
     own.makes()
     own.seat.add_matter("matter-2", "1002", "Invented Two")
     own.seat.matters["matter-2"]["folders"]["w"] = {"name": "Work", "parent": ""}
+    if tasks:
+        own.seat.rows[ROW]["envelope"] = {}
+        own.seat.ask(ROW, "01MEMO", MATTER)
     call = own.seat.call
 
-    def sets(op: str, **args: Any) -> dict[str, Any]:
-        if op == "handover_stage":
-            own.seat.rows[ROW]["matter_id"] = "matter-2"
+    def sets() -> None:
+        own.seat.rows[ROW]["matter_id"] = "matter-2"
+        for t in own.seat.rows[ROW]["envelope"].get("tasks") or []:
+            t["matter_id"] = "matter-2"
+
+    def staged(op: str, **args: Any) -> dict[str, Any]:
+        if op == while_:
+            sets()
         return call(op, **args)
 
-    own.seat.call = sets  # type: ignore[method-assign]
+    own.seat.call = staged  # type: ignore[method-assign]
+    own.does |= {"checker": sets} if while_ == "checker" else {}
     assert own.go() == "filed" and not own.seat.files()
     assert {c.args["matter_id"] for c in own.seat.calls if c.op == "send_file"} == {"matter-2"}
 

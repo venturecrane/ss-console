@@ -133,8 +133,8 @@ _WHAT = {
         "Request email {ref}."
     ),
     "records_not_handed": (
-        "A colleague's request did not go to the firm's workspace at {at}, so nothing is working on it and they were "
-        "told nothing: {detail}. Request email {ref}."
+        "Work a colleague asked for was not made, seen at {at}, and nothing is working on it: {detail}. Request "
+        "email {ref}."
     ),
     "negotiation_run_stuck": (
         "The negotiation watch did not finish a run, seen at {at}: {detail}. The firm was told nothing."
@@ -239,8 +239,8 @@ _TODO = {
     ),
     "records_not_handed": (
         "Answer in that thread with what they asked for, then close it in work-health-closed.yaml "
-        "(job: {owed}). Then see why it was not handed over: an email is one request, and work it cannot hold is not; "
-        "for papers, the seat's handover_reasons switch in lane-proofs.yaml, or an email with no internet message id."
+        "(job: {owed}). Then see why: work asked for after its email's request was finished or with a person is "
+        "not handed over, and the workspace may have left some out; for papers, the seat's handover_reasons switch in lane-proofs.yaml, or an email with no internet message id."
     ),
     "negotiation_run_stuck": (
         "A run that was ended needs only its cause found, on the firm's workspace. A run that began entering its "

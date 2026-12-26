@@ -56,7 +56,7 @@ def test_one_paper_goes_with_the_one_reply_at_the_bytes_that_were_read(own: Stan
     assert own.go() == "filed" and own.go() == "filed"
     assert own.seat.replies == [
         {"owed_id": ROW, "form": "answer", "message": WORDS,
-         "attach": [{"file_id": fid, "pages": "", "sha256": sha(PAPER)}]}
+         "attach": [{"file_id": fid, "pages": "", "sha256": sha(PAPER), "task": ""}]}
     ]  # fmt: skip
     assert not own.sent() and asked(own, "handover_attach") == 1 and own.steps() == ["lead", "worker", "checker"]
 

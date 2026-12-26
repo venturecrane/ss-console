@@ -6,13 +6,13 @@ wrong) is measured by the chronology's own ``measure`` step, which only the reci
 freehand, and nothing in the check measured it: it was filed with 41% of sampled key facts missing.
 
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
-row whose kind is the medical chronology (handover_job ``row_kind``) also a Word file that keeps half the paragraphs of
+row with a medical chronology among its tasks (handover_job ``row_kind`` of each) also a Word file that keeps half the paragraphs of
 a finished run's file. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
 new version of a live chronology whose changed, added and removed paragraphs are at most :data:`SHARE` of the live
 file's is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
 
-WHAT A CHRONOLOGY ROW DELIVERS. Its result must hold a chronology that passes (a file matching a MET run, or such a
-correction) whenever it files anything (a PDF, a letter alone, a revision that rewrote it), is a ``new_document``
+WHAT A CHRONOLOGY TASK DELIVERS. The result must hold a chronology that passes (a file matching a MET run, or such a
+correction) whenever it files anything for that task (a PDF, a letter alone, a revision that rewrote it), is a ``new_document``
 with no file (the brief's way to end a chronology the recipe could not finish, so SMD hears of it and nothing is
 sent), or is a reply whose text carries one (two or more of the short form's section headings). An answer with no
 file and no chronology in it (which client is meant, or that it could not be done) passes.
@@ -44,6 +44,7 @@ from pathlib import Path
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+from eight.plumbing.cost import by_task
 from packs.law_ca.chronology import short_form
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_drafts import word
@@ -74,6 +75,7 @@ class Staged(Protocol):
     data: bytes
     file_id: str
     base: bytes | None
+    task: str  # the row's task it is for; "" when the result names none
 
 
 @dataclass
@@ -201,7 +203,8 @@ def check(
 
     if replay:
         return [], [], {}, True
-    on_row = row_kind(row) == CHRONOLOGY_KIND
+    kinds = {task: row_kind(alone) for task, alone in by_task(row).items()}
+    on_row = CHRONOLOGY_KIND in kinds.values()
     done = runs(home)
     measured = [r for r in done if r.met]
     out: list[dict[str, Any]] = []
@@ -232,14 +235,20 @@ def check(
             continue
         bases[f.src] = run.data
         passed = True
-    # A chronology row's work delivers a measured chronology: any result that files something (a PDF, a letter
+    # A chronology task's work delivers a measured chronology: any result that files something for it (a PDF, a letter
     # alone, a revision that rewrote it), a new_document with nothing, or a reply carrying one in its text. An
-    # answer with no file (which client, or that it could not be finished) delivers none and passes.
-    delivers = bool(files) or result.get("form") == "new_document" or _in_reply(str(result.get("message") or ""))
+    # answer with no file (which client, or that it could not be finished) delivers none and passes, and so does
+    # other tasks' work alone.
+    gave_up = not files and result.get("form") == "new_document"
+    delivers = (
+        # A file that names no task of the row's (SMD's own hand finish) may be the chronology's, and is held to it.
+        any(kinds.get(f.task, CHRONOLOGY_KIND) == CHRONOLOGY_KIND for f in files)
+        or gave_up
+        or _in_reply(str(result.get("message") or ""))
+    )
     if on_row and delivers and not passed and not out:
         out.append({"code": NOT_MEASURED})
     # A new_document with no file is the lead's own word that it cannot finish (the brief's ending): SMD's at once.
-    gave_up = not files and result.get("form") == "new_document"
     fixable = _fixable(home) and not gave_up
     out = [{**x, "say": SAY[x["code"]], "fixable": fixable or x["code"] != NOT_MEASURED} for x in out]
     if refused(home):  # a rehearsal: the recipe never runs there, so the lead's judgment stands
@@ -258,11 +267,14 @@ def main(argv: list[str] | None = None) -> int:
     home, row = Path(where), asked["row"]
     files = [
         File(f["path"], Path(f["path"]).read_bytes(), f["name"], file_id=f["file_id"],
-             base=Path(f["base"]).read_bytes() if f["base"] else None)
+             base=Path(f["base"]).read_bytes() if f["base"] else None, task=f.get("task") or "")
         for f in asked["files"]
     ]  # fmt: skip
-    found, _notes, _bases, _skipped = check(home, row, asked["result"], files)
-    debit = {} if found else chronology_record(home, row, filed=bool(files))
+    found, _notes, bases, _skipped = check(home, row, asked["result"], files)
+    # A run's own file is debited whichever task it was handed back for, and a file that names none is any task's.
+    alone_of, named = by_task(row), {f.task for f in files}
+    filed = [alone for t, alone in alone_of.items() if bases or t in named or named - set(alone_of)]
+    debit = {} if found else next((d for alone in filed if (d := chronology_record(home, alone))), {})
     if isinstance(debit, str):
         found = [{"code": debit, "say": "the pages read of the matter could not be told.", "fixable": False}]
     for f in found:

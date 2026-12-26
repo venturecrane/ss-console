@@ -7,7 +7,7 @@
     python -m jobs.handover_seat matter <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
     python -m jobs.handover_seat answered <owed id> [reclaim]
-    python -m jobs.handover_seat stage <owed id>
+    python -m jobs.handover_seat stage <owed id> [<task id> ...]
     python -m jobs.handover_seat stop-open <request.json>
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
@@ -28,8 +28,8 @@ layout). Each subcommand is one broker verb of
   papers, checked again and carried by the reply, or the row is left open and nothing is sent; a chronology's covered set
   and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
   the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
-  that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on the row's
-  matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
+  that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on its
+  task's matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
@@ -40,7 +40,8 @@ layout). Each subcommand is one broker verb of
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
 * ``answered``: whether a reply went out in the row's thread after its claim, read before the finish files or
   sends anything; ``answered <row> reclaim`` moves the claim to now (``handover_answered``);
-* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handover_stage``);
+* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handover_stage``), only while it
+  holds no task but those named;
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
   (``handover_stop_open``).
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
@@ -136,7 +137,8 @@ def matter_sha() -> ShaOf:
 def unproven(
     request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf]
 ) -> str:
-    """Why this delivery names a file not on its matter at its sha256 now ("" when every one is). THE CORE RULE,
+    """Why this delivery names a file not on its task's matter at its sha256 now ("" when every one is). The matter is
+    the seat's row's own (``handover_attach.matter_of``), never the delivery's. THE CORE RULE,
     held here on the seat for every route, whatever the caller says it filed: a named file not there at that sha
     ends the row could-not (paged) and nothing is recorded or replied. A row already delivered was proven when it
     was recorded: only its reply is asked for again. A matter that could not be read refuses, and ends nothing."""
@@ -147,12 +149,12 @@ def unproven(
     row = request({"action": "handover_row", "owed_id": owed})
     if not row.get("ok"):
         return "" if row.get("error") == "already_delivered" else f"row_{row.get('error') or 'unread'}"
-    matter = str((row.get("row") or {}).get("matter_id") or "")
     try:
         read = sha_of()
     except Exception:  # noqa: BLE001 - could not look is never "not there": refused, and nothing is ended
         return "no_matter_read"
     for f in files:
+        matter = handover_attach.matter_of(row["row"], f)
         if not matter or read(matter, str(f.get("file_id") or "")) != f.get("sha256"):
             request({"action": "handover_end", "owed_id": owed, "code": "work_not_finished"})
             return "unproven_on_matter"
@@ -225,7 +227,9 @@ def _deliver(
             return ready
         papers = ready.get("files") or []
     # ``message`` and ``answered_by`` only when the caller gave them, so an older caller's request is today's.
-    given = {k: args[k] for k in ("message", "answered_by") if k in args} | ({"attach": papers} if papers else {})
+    given = {k: args[k] for k in ("message", "answered_by", "left") if k in args} | (
+        {"attach": papers} if papers else {}
+    )
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
@@ -269,8 +273,8 @@ def run(
         return request({"action": "handover_row", "owed_id": argv[1]})
     if len(argv) in (2, 3) and argv[0] == "answered" and argv[2:] in ([], ["reclaim"]):
         return request({"action": "handover_answered", "owed_id": argv[1], "reclaim": argv[2:] == ["reclaim"]})
-    if len(argv) == 2 and argv[0] == "stage":
-        return request({"action": "handover_stage", "owed_id": argv[1]})
+    if len(argv) >= 2 and argv[0] == "stage":
+        return request({"action": "handover_stage", "owed_id": argv[1], "tasks": argv[2:]})
     if len(argv) == 2 and argv[0] == "mail":
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":

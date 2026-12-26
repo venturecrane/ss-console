@@ -15,10 +15,9 @@ from eight.save import SENT, Stop, asked, keep, load
 def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
     """The row closed and its reply sent. A reply that did not go yet is asked for again later (``reply_<why>``); one the
     seat will never send is SMD's. The seat looks at every file named before it closes the row."""
-    if held := load(home / SENT):
-        record = held
-    else:
+    if not (held := load(home / SENT)):
         keep(home / SENT, record)
+    record = held or record
     if record.get("attach"):  # a seat put back to older code would send the words without the papers
         row = ops.handover_row(seat, owed_id=record["owed_id"])
         if not row["ok"] and row["error"] != "already_delivered":

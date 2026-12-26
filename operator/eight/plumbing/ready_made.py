@@ -46,8 +46,7 @@ TRIES, ASK_S = 3, 900.0
 GOING, OVER = ("queued", "running"), ("delivered", "failed")  # what a routine's ``status`` may print
 #: The other paid run a lead's side runs share their half with (prepare_reads.py ``BESIDE``): its check's own read.
 CHECKED = "verify"
-#: The program, and its exit written down after it: nothing of ours stays behind to wait for it.
-RUN = '"$@"; echo $? > "$0"'
+RUN = '"$@"; echo $? > "$0"'  # the program, and its exit written down after it: nothing of ours stays to wait for it
 
 
 def declared(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:

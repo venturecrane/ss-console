@@ -205,7 +205,7 @@ def test_the_workspace_sets_a_matter_on_a_row_with_none_and_may_replace_its_own_
     assert _row(path, owed)["matter_number"] == "31-0042"
     assert _matter(broker, owed, M_TWO, "31-0077")["matter_id"] == M_TWO
     assert handover_return.read_row(path, owed)["matter_id"] == M_TWO
-    handover_return.stage(path, owed)
+    handover_settle.stage(path, owed)
     assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
     assert broker.handle({"action": "handover_matter", "owed_id": owed}, **ROOT) == {"ok": False, "error": "bad_matter"}
 
@@ -230,7 +230,7 @@ def test_a_guessed_matter_is_never_read_or_filed_on_until_the_workspace_confirms
     assert _matter(broker, owed, M_ONE) == {"ok": True, "set": True, "matter_id": M_ONE}
     row = handover_return.read_row(path, owed)
     assert (row["matter_id"], row["inferred_matter_id"]) == (M_ONE, "")
-    assert handover_return.stage(path, owed)["staged"] is True
+    assert handover_settle.stage(path, owed)["staged"] is True
     assert _matter(broker, owed, M_TWO) == {"ok": False, "error": "staged"}
 
 
@@ -240,7 +240,7 @@ def test_a_plain_answer_on_a_guessed_row_stages_and_delivers(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path
     owed = _inferred_row(broker, "<CAplain1@mail.firm.example>")
-    assert handover_return.stage(path, owed)["staged"] is True
+    assert handover_settle.stage(path, owed)["staged"] is True
     got = _deliver(broker, owed, form="answer", files=[], message="The hearing is on the calendar.")
     assert got == {"ok": True, "delivered": True}
     assert _row(path, owed)["closed_why"] == "handover_delivered"
@@ -258,7 +258,7 @@ def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path)
     owed = _owed_for(path, ref)
     assert _matter(broker, owed, M_TWO, "31-0077") == {"ok": True, "set": True, "matter_id": M_TWO}
     assert handover_return.read_row(path, owed)["matter_id"] == M_TWO
-    handover_return.stage(path, owed)
+    handover_settle.stage(path, owed)
     assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
 
 
@@ -303,7 +303,7 @@ def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> 
     _set(path, second, created_at=stamp(now - timedelta(minutes=20)), claimed_at=stamp(now - timedelta(minutes=15)))
     assert handover_return.deliver(path, None, first, "answer", [], None, message="The first is done.")["delivered"]
     assert _row(path, second)["closed_at"] is None
-    handover_return.stage(path, second)
+    handover_settle.stage(path, second)
     assert handover_return.deliver(path, None, first, "answer", [], None, message="x")["delivered"] is False
     assert _row(path, second)["closed_at"] is None  # nor a staged one
 

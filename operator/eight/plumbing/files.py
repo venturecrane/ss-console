@@ -23,17 +23,12 @@ from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UN
 from eight.plumbing.thread import Say, again, fitted, whole
 
 FOUND = "case-files/matters.txt"
-#: Which matter the files here are of.
-OF_MATTER = "case-files/of-matter"
-#: In a page folder: the sha256 of the file its pages were read from.
-OF_BYTES = ".sha256"
-#: The workspace's own store of page readings, in the folder that holds every row's home.
-PAGE_STORE = "page-store"
-#: On the first line of a page an agent read itself, so whoever checks the work knows to look at the page.
-BY_AGENT = "read by an agent"
+OF_MATTER = "case-files/of-matter"  # which matter the files here are of
+OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were read from
+PAGE_STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
+BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
 MOST_PAGES = 400
-#: A page with fewer words than this is most often a scan with a printed stamp or header over it.
-FEW_WORDS = 20
+FEW_WORDS = 20  # a page with fewer is most often a scan with a printed stamp or header over it
 NO_MATTER = "No matter is set on this request: find it with `cases`, then set it with `matter`."
 
 
@@ -73,15 +68,16 @@ REFUSED = {
 
 
 def set_matter(seat: Seat, home: Path, row: Row, number: str, matter_id: str, say: Say) -> bool:
-    """The row's matter, asked for once. After a lost answer the row is read to see, never asked again blind."""
-    if row.matter_id == matter_id:
+    """The row's matter, and that of each task with none. After a lost answer the row is read, never asked again blind."""
+    if row.matter_id == matter_id and all(t["matter_id"] for t in row.raw.get("tasks") or []):
         say("That matter is already the one set on this request.")
         return True
     got = ops.handover_matter(seat, owed_id=row.owed_id, number=number, id=matter_id)
     code = "" if got["ok"] else str(got["error"])
     if code and lost(code):
         now = ops.handover_row(seat, owed_id=row.owed_id)
-        code = "" if now["ok"] and now["row"].get("matter_id") == matter_id else code
+        on = {now["row"].get("matter_id"), *(t["matter_id"] or "" for t in now["row"]["tasks"])} if now["ok"] else {""}
+        code = "" if matter_id in on and "" not in on else code
     if code:
         say(REFUSED.get(code) or f"The matter was not seen to be set ({code}). Wait a few minutes and run it again.")
         return False
@@ -164,9 +160,7 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
             _pages_of(home, path)
             say(str(path))
     for fid, why in got["failed"].items():
-        say(
-            f"NOT FETCHED {fid}: {why}. Run `fetch` for it once more; still not there, say so where the work needed it."
-        )
+        say(f"NOT FETCHED {fid}: {why}. Run `fetch` for it once more; if not there still, say so where it was needed.")
     return not got["failed"]
 
 

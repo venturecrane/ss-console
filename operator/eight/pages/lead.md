@@ -8,7 +8,10 @@ matter, the Document Library, and the User Profile.
 Do this:
 
 1. Read the whole conversation. Say in one sentence what is being asked for and
-   who it is for. If it asks for several things, list each.
+   who it is for. If it asks for several things, list each. `thread` names the
+   request's tasks, each with an id and a matter: put every one in the plan by
+   its id, with what is to be made for it. Two tasks can be the same ask, noted
+   twice: plan it once, under either id.
 2. If nothing is being asked for, or it was already answered, say so and stop.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
@@ -25,7 +28,9 @@ Do this:
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this
-   kind, say so in the plan and give the command.
+   kind, say so in the plan and give the command. Where `thread` says this
+   request cannot make a task, no run can make it either: put it in the plan as
+   not made here, for the reply and `left`, and plan the others.
 
 Write the plan as plain numbered lines. If the Library says the firm standard is
 from another person's paper, name that person in the plan, and say that the

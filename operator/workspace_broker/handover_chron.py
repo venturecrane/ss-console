@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 
@@ -49,8 +50,16 @@ def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
     return covered, read, unread
 
 
+def task(tasks: list[dict[str, Any]], filed: Collection[str]) -> dict[str, Any] | None:
+    """The chronology this delivery filed, whatever else its request asked for; one record debits one of them."""
+    found = [t for t in tasks if t["lane"] == LANE and t["id"] in filed]
+    if len({t["matter_id"] for t in found}) > 1:
+        raise Bad("chronology_one_only", "one delivery records one matter's chronology")
+    return found[0] if found else None
+
+
 def debit(
-    conn: sqlite3.Connection, db_path: str, row: sqlite3.Row, owed_id: str, now: str, chron: Any, matter: str
+    conn: sqlite3.Connection, db_path: str, row: dict[str, Any], owed_id: str, now: str, chron: Any, matter: str
 ) -> None:
     """The chronology's page debit and covered set, as the recipe's delivery records them: one ``delivered`` row
     in ``medchron_jobs`` with ``pages_debit`` (``medchron_debits._DEBITS_SQL``: its pages use the cycle it is
@@ -109,4 +118,4 @@ def _ulid_new() -> str:
     return _ulid()
 
 
-__all__ = ["HANDOVER_REQUESTER", "LANE", "Bad", "debit", "pages"]
+__all__ = ["HANDOVER_REQUESTER", "LANE", "Bad", "debit", "pages", "task"]

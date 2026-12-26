@@ -99,10 +99,8 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
     got = seat.program("working_notes", "read", NOTES, str(NOTE_BYTES), *names)
     if "working_notes" not in got:
         return got
-    notes = {
-        n: [state, base64.b64decode(b).decode("utf-8", "replace")] for n, (state, b) in got["working_notes"].items()
-    }
-    return {"ok": True, "notes": notes}
+    held = {n: [state, base64.b64decode(b)] for n, (state, b) in got["working_notes"].items()}
+    return {"ok": True, "notes": {n: [state, b.decode("utf-8", "replace")] for n, (state, b) in held.items()}}
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:
@@ -119,18 +117,16 @@ def library(seat: RealSeat, kind: str, dest: str) -> Answer:
         none: Answer = {"ok": True, "files": [], "kinds": [], "attorneys": []}
         return unreadable if _look(seat, f"{CONFIG}/specs/library") else none
     try:
-        rows = sorted(
-            (e for e in json.loads(ledger)["entries"] if e["contract"] in ROLES), key=lambda e: e["accepted_at"]
-        )
+        rows = [e for e in json.loads(ledger)["entries"] if e["contract"] in ROLES]
+        rows.sort(key=lambda e: e["accepted_at"])
         kinds, mine = sorted({e["kind"] for e in rows}), {e["sha256"] for e in rows if e["kind"] == kind}
     except (ValueError, KeyError, TypeError):
         return unreadable
     got = seat.program("library", f"{CONFIG}/specs", kind) if mine else {"ok": True, "base": [], "examples": []}
     if not got["ok"]:
         return got
-    data = {
-        hashlib.sha256(b).hexdigest(): b for b in (base64.b64decode(e["data"]) for e in got["base"] + got["examples"])
-    }
+    came = [base64.b64decode(e["data"]) for e in got["base"] + got["examples"]]
+    data = {hashlib.sha256(b).hexdigest(): b for b in came}
     if mine - set(data):
         return unreadable
     for sha in mine:
@@ -206,11 +202,8 @@ def pull_files(seat: RealSeat, matter_id: str, files: dict[str, str], dest: str,
             except OSError as exc:
                 target.unlink(missing_ok=True)
                 got["failed"][f] = why_not(str(exc))
-    return (
-        {"ok": False, "error": "delivered_file_missing", **got}
-        if got["failed"] and not partial
-        else {"ok": True, **got}
-    )
+    lost = got["failed"] and not partial
+    return {"ok": False, "error": "delivered_file_missing", **got} if lost else {"ok": True, **got}
 
 
 def _details(seat: RealSeat, matter_id: str, ids: list[str]) -> dict[str, Answer]:
