@@ -61,6 +61,24 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
 def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
     """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
     relays a reason to the asker (records, until 2026-12-25)."""
+    out = _answered(lane, HANDED, monkeypatch)
+    assert out["accepted"] is False and out["say"] == "none", (lane, out)
+
+
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records"])
+def test_work_the_broker_gave_smd_beside_a_list_is_never_said_refused(lane, monkeypatch) -> None:
+    """``with_smd``: silence, or drafting's own acknowledgment of work SMD owes. Not recorded, it is neither."""
+    theirs = {"ok": True, "accepted": False, "code": "with_smd", "smd_told": True}
+    out = _answered(lane, theirs, monkeypatch)
+    if lane == "drafting":
+        assert out["say"].startswith("Received.")
+    else:
+        assert (out["say"], out["reason"]) == ("none", "with_smd")
+    lost = _answered(lane, {**theirs, "smd_told": False}, monkeypatch)
+    assert lost.get("reason") != "with_smd" and not str(lost.get("say")).startswith("Received.")
+
+
+def _answered(lane, answer, monkeypatch) -> dict:
     from tests.test_job_intake_envelopes import ORIGIN, _lanes
 
     plugin = load_plugin("hermes-smd-lanes")
@@ -70,11 +88,10 @@ def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatc
         (),
         dict.fromkeys(
             ("submit", "demand_submit", "drafting_submit", "records_submit", "litigation_submit"),
-            lambda _self, _envelope: dict(HANDED),
+            lambda _self, _envelope: dict(answer),
         ),
     )()
     for mod in (plugin, plugin.demand, plugin.drafting, plugin.records, plugin.litigation):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *_a, **_k: ORIGIN, raising=False)
-    out = json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))
-    assert out["accepted"] is False and out["say"] == "none", (lane, out)
+    return json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))

@@ -94,7 +94,7 @@ class Job:
             raise end
         if end.get("verdict") == "dry_run":
             (jd / "data" / "out").mkdir(exist_ok=True)
-            made = names(jd.parent.name)
+            made = names(jd.name)
             for n in made:
                 (jd / "data" / "out" / n).write_bytes(book(n) if n.endswith("xlsx") else b"%PDF-1.4 " + n.encode())
             end = {**end, "files": [{"name": n} for n in made]}
@@ -108,11 +108,15 @@ WALL = subprocess.TimeoutExpired("jobs", 1)
 
 
 def build(home: Path, *ends: Any, seat: Seat | None = None) -> tuple[int, str]:
-    return ls.build(home.name, ASK, home=home, seat=seat or Seat(), run=Job(*ends))
+    return ls.build(block(home.name), home=home, seat=seat or Seat(), run=Job(*ends))
 
 
-def kept(home: Path) -> dict[str, Any]:
-    return json.loads((home / ls.BUILT).read_text())
+def block(*ids: str, **over: Any) -> list[dict[str, Any]]:
+    return [{"id": i, "envelope": {**ASK, **over}} for i in ids]
+
+
+def kept(home: Path, name: str = "") -> dict[str, Any]:
+    return json.loads((home / ls.BUILT).read_text())[name or home.name]
 
 
 def handed(home: Path) -> list[dict[str, Any]]:
@@ -120,8 +124,8 @@ def handed(home: Path) -> list[dict[str, Any]]:
     return [{"path": f["path"], "folder_name": f["folder_name"]} for f in kept(home)["files"]]
 
 
-def judged(home: Path, files: list[dict[str, Any]], envelope: Any = None) -> tuple[int, str]:
-    row = {"envelope": {"submitted": ASK} if envelope is None else envelope}
+def judged(home: Path, files: list[dict[str, Any]], envelope: Any = None, matter: str = MATTER) -> tuple[int, str]:
+    row = {"matter_id": matter, "envelope": {"submitted": block(home.name)} if envelope is None else envelope}
     return litigation_accept.judge(home, row, {"form": "new_document", "message": "Here.", "files": files})
 
 
@@ -135,7 +139,7 @@ def home(tmp_path: Path) -> Path:
 
 def test_a_build_makes_the_files_says_each_one_and_neither_files_nor_marks(home: Path) -> None:
     seat, job = Seat(), Job(GOOD)
-    code, line = ls.build(ROW, ASK, home=home, seat=seat, run=job)
+    code, line = ls.build(block(ROW), home=home, seat=seat, run=job)
     assert code == 0 and "\n" not in line
     for f in kept(home)["files"]:
         assert all(str(f[k]) in line for k in ("path", "folder_name", "sha256")) and f["folder_name"] == "Lists"
@@ -145,7 +149,9 @@ def test_a_build_makes_the_files_says_each_one_and_neither_files_nor_marks(home:
     assert job.seen[0]["JOBS_PROOF_RUN"] == "1"  # the job's own stop before it files
     (asked,) = [a for op, a in seat.calls if op == "litigation_inputs"]
     assert asked["dry"] is True and asked["envelope"] == ASK and asked["job"] == ROW
-    first, last = seat.told()
+    first, copied, last = seat.told()
+    asked_at = [op for op, _a in seat.calls]
+    assert asked_at.index("litigation_textcache") < asked_at.index("litigation_progress", 1) and "cents" not in copied
     assert seat.calls[0][0] == "litigation_progress" and "cents" not in first  # it opens the list's record
     assert (last["marker"], last["cents"]) == ("built", 700)
     assert last["counts"] == {"matters_total": 12, "matters_reread": 3, "flags_new": 2, "counts": {}}
@@ -169,8 +175,8 @@ def test_a_build_that_stops_says_why_is_told_to_the_seat_with_its_cost_and_lets_
     seat = Seat(**over)
     code, line = build(home, *ends, seat=seat)
     assert code == 1 and said in line and kept(home)["ended"] == "stopped" and kept(home)["files"] == []
-    ended = [t for t in seat.told() if "cents" in t]
-    assert [(t["marker"], t["cents"], "counts" in t) for t in ended] == ([("stopped", cents, False)] if ends else [])
+    last = seat.told()[-1]  # whatever stopped it: it holds no place in the month's allowance
+    assert (last["marker"], last.get("cents"), "counts" in last) == ("stopped", cents, False)
     made = home / "work.xlsx"
     made.write_bytes(book("by hand"))
     for files in ([{"path": str(made), "folder_name": "Lists"}], []):
@@ -219,7 +225,14 @@ def test_a_run_cut_short_goes_on_from_its_own_state_and_its_whole_cost_is_told(
     for n, (end, code) in enumerate(((WALL, 1), (GOOD, 0))):
         monkeypatch.setenv("OPS_SIDE_RUN", f"{ROW} litigation-{n}")
         assert build(home, end, seat=seat)[0] == code
-    assert [t["marker"] for t in seat.told()] == ["running_0", "stopped", "running_2", "built"]
+    assert [t["marker"] for t in seat.told()] == [
+        "running_0",
+        "running_0",
+        "stopped",
+        "running_2",
+        "running_2",
+        "built",
+    ]
     assert [t["cents"] for t in seat.told() if "cents" in t] == [500, 1200]
     own = [json.loads((home / "worker-runs" / f"litigation-{n}.json").read_text()) for n in (0, 1)]
     assert own == [{"total_cost_usd": 5.0}, {"total_cost_usd": 7.0}]  # the request pays for each start once
@@ -231,7 +244,7 @@ def test_a_verdict_an_earlier_start_left_is_never_this_ones(home: Path) -> None:
     def silent(*_a: Any, **_k: Any) -> Any:
         return SimpleNamespace(stdout="", returncode=9)
 
-    _code, line = ls.build(ROW, ASK, home=home, seat=Seat(), run=silent)
+    _code, line = ls.build(block(ROW), home=home, seat=Seat(), run=silent)
     assert "no_verdict" in line and "never read" not in line
 
 
@@ -241,7 +254,7 @@ def test_two_litigation_runs_never_go_at_once_whoever_started_them(tmp_path: Pat
     root, going, went = tmp_path / "workrunner", threading.Event(), list[str]()
 
     def job(argv: list[str], **kw: Any) -> Any:
-        name = Path(argv[4]).parent.name
+        name = next(p.name for p in Path(argv[4]).parents if p.parent == root)
         went.append(f"{name} begins")
         going.set()
         time.sleep(0.3)
@@ -254,7 +267,7 @@ def test_two_litigation_runs_never_go_at_once_whoever_started_them(tmp_path: Pat
             ls.run_litigation(name, home=root / name, seat=seat, make_worker=lambda: None, cap_usd=1.0,  # type: ignore[arg-type,return-value]
                               envelope=ASK, run=job, deadline=time.monotonic() + 60)  # fmt: skip
         else:
-            ls.build(name, ASK, home=root / name, seat=Seat(), run=job)
+            ls.build(block(name), home=root / name, seat=Seat(), run=job)
 
     one = threading.Thread(target=start, args=(first,))
     one.start()
@@ -298,16 +311,103 @@ def test_only_the_runs_own_files_all_of_them_and_as_they_are_may_be_saved(home: 
         assert code == 1 and said.startswith("WRONG: not saved") and good[0]["path"] in said
 
 
-def test_with_no_run_started_an_answer_may_go_and_a_document_may_not(home: Path) -> None:
+def test_with_no_run_started_nothing_goes_out_for_it(home: Path) -> None:
     home.mkdir(parents=True)
     made = home / "mine.xlsx"
     made.write_bytes(book("by hand"))
-    assert judged(home, []) == (0, "{}")
-    code, said = judged(home, [{"path": str(made), "folder_name": "Lists"}])
-    assert code == 1 and "none was started" in said
+    for files in ([], [{"path": str(made), "folder_name": "Lists"}]):
+        code, said = judged(home, files)
+        assert code == 1 and "its ready-made run: start it" in said
 
 
-@pytest.mark.parametrize("envelope", [{}, {"lane": "letters"}, {"submitted": None}])
+TWO = "01HZZZZZZZZZZZZZZZZZTWOROW"
+
+
+def two(home: Path, *ends: Any, seat: Seat | None = None) -> tuple[int, str, dict[str, Any]]:
+    """One email that asked for two lists, in two folders."""
+    asked = [*block(ROW), *block(TWO, folder_name="Dates")]
+    code, line = ls.build(asked, home=home, seat=seat or Seat(), run=Job(*ends))
+    return code, line, {"lane": "letters", "submitted": asked}
+
+
+def both(home: Path) -> list[dict[str, Any]]:
+    return [{"path": f["path"], "folder_name": f["folder_name"]} for i in (ROW, TWO) for f in kept(home, i)["files"]]
+
+
+def test_each_list_of_one_email_is_built_once_and_tells_its_own_cost_and_counts(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: build the first alone, or tell one row the cost of both."""
+    monkeypatch.setenv("OPS_SIDE_RUN", f"{ROW} litigation-1")
+    (home / "worker-runs").mkdir(parents=True)
+    seat = Seat()
+    code, line, _env = two(home, GOOD, {**GOOD, "cents": 90, "matters_total": 4}, seat=seat)
+    assert code == 0 and "\n" not in line and all(f["path"] in line for f in both(home)) and len(both(home)) == 6
+    told = [(t["job"], t["cents"], t["counts"]["matters_total"]) for t in seat.told() if "cents" in t]
+    assert told == [(ROW, 700, 12), (TWO, 90, 4)]
+    asked = [(a["job"], a["envelope"]["folder_name"]) for op, a in seat.calls if op == "litigation_inputs"]
+    assert asked == [(ROW, "Lists"), (TWO, "Dates")]
+    own = json.loads((home / "worker-runs" / "litigation-1.json").read_text())
+    assert own == {"total_cost_usd": 7.9}  # the request pays for both
+
+
+def test_every_list_asked_for_is_handed_back_and_nothing_else(home: Path) -> None:
+    """FALSIFIER: judge the first list alone, and the second is never missed; or let a memo through, onto the matter the
+    lists are kept on."""
+    _code, _line, env = two(home, GOOD, GOOD)
+    files = both(home)
+    memo = home / "memo.docx"
+    memo.write_bytes(b"a memo asked for in the same email")
+    beside = {"path": str(memo), "folder_name": "Memos"}
+    assert judged(home, files, env) == (0, "{}")
+    for wrong in (files[:3], files[3:], [beside], [], files[:5], [*files, beside]):
+        code, said = judged(home, wrong, env)
+        assert code == 1 and all(f["path"] in said for f in files)
+    assert judged(home, files, {"submitted": [*env["submitted"], *block("LATER")]})[0] == 1  # one never built
+
+
+def test_a_list_is_never_saved_on_another_matter_than_its_own(home: Path) -> None:
+    assert build(home, GOOD)[0] == 0
+    for matter in ("matter-2", ""):
+        code, said = judged(home, handed(home), matter=matter)
+        assert code == 3 and "another matter" in said
+
+
+@pytest.mark.parametrize("ends", [(HELD, GOOD), (GOOD, HELD)])
+def test_one_list_that_stopped_stops_the_whole_reply_and_not_the_other_list(home: Path, ends: tuple[Any, Any]) -> None:
+    code, line, env = two(home, *ends)
+    assert code == 1 and "never read" in line and len(both(home)) == 3
+    for files in (both(home), []):
+        code, said = judged(home, files, env)
+        assert code == 3 and "never read" in said and "Built and checked" not in said
+
+
+def test_each_list_of_one_email_is_marked_and_one_that_failed_is_tried_again_alone(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marked: list[str] = []
+
+    def mark(_home: Path, jd: Path) -> None:
+        marked.append(jd.name)
+        if marked == [ROW]:
+            raise OSError("no room")
+
+    monkeypatch.setattr(ls, "_mark", mark)
+    two(home, GOOD, GOOD)
+    (home / ls.DELIVERED).write_text("{}")
+    for _ in range(3):
+        ls.commit(home.parent)
+    assert marked == [ROW, TWO, ROW]
+
+
+def test_a_list_the_seat_never_settled_is_smds_whatever_is_handed_back(home: Path) -> None:
+    """FALSIFIER: pass it as another kind's, and a list made by hand goes out unchecked."""
+    for files in ([], [{"path": "/nowhere/list.xlsx", "folder_name": "Lists"}]):
+        code, said = judged(home, files, {"lane": "litigation"})
+        assert code == 3 and "settled none" in said and "\n" not in said
+
+
+@pytest.mark.parametrize("envelope", [{}, {"lane": "letters"}, {"lane": "letters", "submitted": []}])
 def test_another_kinds_request_is_not_this_runs_to_judge(home: Path, envelope: dict[str, Any]) -> None:
     assert judged(home, [{"path": "/nowhere/letter.docx", "folder_name": "Letters"}], envelope) == (0, "{}")
 
@@ -318,7 +418,7 @@ def test_another_kinds_request_is_not_this_runs_to_judge(home: Path, envelope: d
 def test_a_list_is_marked_once_and_only_after_the_roles_saved_it(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FALSIFIER: mark at the build, and a list nobody got is what the next one is compared with."""
     marked: list[str] = []
-    monkeypatch.setattr(ls, "_mark", lambda h: marked.append(h.name))
+    monkeypatch.setattr(ls, "_mark", lambda h, _jd: marked.append(h.name))
     root, second = home.parent, home.parent / "second"
     assert build(second, GOOD)[0] == 0 and build(home, GOOD)[0] == 0
     ls.commit(root)
@@ -335,7 +435,7 @@ def test_one_that_cannot_be_marked_stops_no_list_and_is_tried_again_at_the_next(
 ) -> None:
     tries: list[str] = []
 
-    def mark(h: Path) -> None:
+    def mark(h: Path, _jd: Path) -> None:
         tries.append(h.name)
         if len(tries) == 1:
             raise OSError("no room")
@@ -357,14 +457,14 @@ def entry(name: str) -> dict[str, Any]:
     return got
 
 
-@pytest.mark.parametrize("envelope", [{"submitted": ASK}, {"lane": "letters"}, None])
-def test_the_command_builds_from_the_envelope_the_seat_settled_and_from_nothing_else(
+@pytest.mark.parametrize("envelope", [{"submitted": block(ROW, "B")}, {"lane": "letters"}, None])
+def test_the_command_builds_from_the_envelopes_the_seat_settled_and_from_nothing_else(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], envelope: Any
 ) -> None:
     given: list[Any] = []
 
-    def built(row: str, env: dict[str, Any], *, home: Path, seat: Any) -> tuple[int, str]:
-        given.append((row, env, home))
+    def built(blocks: list[Any], *, home: Path, seat: Any) -> tuple[int, str]:
+        given.append((blocks, home))
         return 0, "made"
 
     monkeypatch.setattr(ls, "build", built)
@@ -374,8 +474,8 @@ def test_the_command_builds_from_the_envelope_the_seat_settled_and_from_nothing_
     words = entry("litigation")["start"][3:]
     fill = {"row": ROW, "seat_app": "hermes-example", "repo": str(OPERATOR.parent), "home_root": str(home.parent)}
     code = ls.main([w.format(**fill) for w in words])
-    if envelope == {"submitted": ASK}:
-        assert code == 0 and given == [(ROW, ASK, home)] and capsys.readouterr().out == "made\n"
+    if envelope and "submitted" in envelope:
+        assert code == 0 and given == [(envelope["submitted"], home)] and capsys.readouterr().out == "made\n"
     else:
         assert code == 1 and not given and "Nothing was started" in capsys.readouterr().out
 
@@ -387,7 +487,7 @@ def asked_for(stand: Stand) -> None:
     path = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}  # what the workspace has installed
     stand.patch.setattr(ready_made, "_env", lambda _settings: path)
     stand.settings["ready_made"] = [entry("litigation")]
-    stand.seat.rows[ROW]["envelope"] = {"lane": "litigation", "submitted": ASK}
+    stand.seat.rows[ROW]["envelope"] = {"lane": "litigation", "submitted": block(ROW)}
 
 
 def test_the_three_files_are_saved_once_beside_last_weeks_and_one_reply_goes(stand: Stand) -> None:

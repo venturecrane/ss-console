@@ -22,6 +22,7 @@ from test_litigation_workspace import _handed, seat  # noqa: F401 - pytest finds
 import test_litigation_deadlines as deadlines
 import test_litigation_discovery12 as discovery12
 from litigation_testkit import LIBRARY, M1, LitSeat
+from workspace_broker import handover, handover_return
 from workspace_broker.tests import test_litigation_handed as handed, test_litigation_verbs as lv
 
 from jobs import seat as seat_mod
@@ -46,6 +47,11 @@ class _Seat:
 
     def prepare_litigation(self, home: Path) -> None:
         litigation_dry.lay_scratch(home, self.out, None, self.past)
+        laid = home / ls.JOB  # a dry sitting's one job; each list of a request has a folder of its own in it
+        if laid.is_dir():
+            laid.rename(home / "laid")
+            laid.mkdir()
+            (home / "laid").rename(laid / home.name)
 
     def __call__(self, op: str, a: dict[str, Any]) -> dict[str, Any]:
         job, by = a.get("job", ""), "workrunner"
@@ -68,6 +74,14 @@ class _Seat:
         raise AssertionError(f"a handed request's build never asks the seat for {op}")
 
 
+def _blocks(owed: str, block: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{"id": owed, "envelope": block}]
+
+
+def _row(blocks: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"matter_id": blocks[0]["envelope"]["file_to_matter_id"], "envelope": {"submitted": blocks}}
+
+
 def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tuple[Any, str, dict, Path, int, str]:
     broker, lane, _db = seat
     owed, block = _handed(seat, monkeypatch)
@@ -79,7 +93,7 @@ def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tupl
         monkeypatch.setenv("JOBS_PROOF_RUN", kw["env"].get("JOBS_PROOF_RUN", ""))
         return run(argv, **kw)
 
-    code, line = ls.build(owed, block, home=home, seat=_Seat(lane, out, past), run=child)
+    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(lane, out, past), run=child)
     return broker, owed, block, home, code, line
 
 
@@ -93,14 +107,14 @@ def test_the_jobs_own_list_is_built_judged_and_marked_only_once_it_is_saved(
     past = _past_run(tmp_path, pricing_path)
     broker, owed, block, home, code, line = _build(seat, tmp_path, monkeypatch, pricing_path, past)
     assert code == 0, line
-    built = json.loads((home / ls.BUILT).read_text())
+    built = json.loads((home / ls.BUILT).read_text())[owed]
     assert len(built["files"]) == 3 and all(owed[-6:] in f["name"] for f in built["files"])
     assert {f["folder_name"] for f in built["files"]} == {block["folder_name"]}
     assert not (tmp_path / "out" / FILINGS).exists()  # its filing step was never reached
     row = broker.litigation._db.read(owed)
     assert (row["state"], row["matters_total"], row["cents"]) == ("running", 1, 0)
 
-    asked = {"envelope": {"submitted": block}}
+    asked = _row(_blocks(owed, block))
     handed = [{"path": f["path"], "folder_name": f["folder_name"]} for f in built["files"]]
     assert litigation_accept.judge(home, asked, {"files": handed}) == (0, "{}")
     assert litigation_accept.judge(home, asked, {"files": handed[:2]})[0] == 1
@@ -115,15 +129,15 @@ def test_the_jobs_own_list_is_built_judged_and_marked_only_once_it_is_saved(
     (home / ls.DELIVERED).write_text("{}")
     ls.commit(home.parent)
     after = kept()
-    assert after != before and json.loads((home / ls.BUILT).read_text())["marked"] is True
+    assert after != before and json.loads((home / ls.BUILT).read_text())[owed]["marked"] is True
     ls.commit(home.parent)
     assert kept() == after and no_network == []
 
 
 def test_a_list_its_own_checks_hold_is_never_handed_back(seat, tmp_path, monkeypatch, pricing_path, no_network) -> None:
     broker, owed, block, home, code, line = _build(seat, tmp_path, monkeypatch, pricing_path, None)
-    assert code == 1 and json.loads((home / ls.BUILT).read_text())["files"] == []
-    said = litigation_accept.judge(home, {"envelope": {"submitted": block}}, {"files": []})
+    assert code == 1 and json.loads((home / ls.BUILT).read_text())[owed]["files"] == []
+    said = litigation_accept.judge(home, _row(_blocks(owed, block)), {"files": []})
     assert said == (3, f"The list was not made. {line}")
     row = broker.litigation._db.read(owed)
     assert (row["state"], row["stage"]) == ("running", "stopped") and no_network == []  # it ends with the request
@@ -136,15 +150,12 @@ def _due() -> Any:
     return deadlines.Seat({M1: (row, {}, [deadlines.ev(soon, "CMC")], [], ["Complaint for damages.pdf"])})
 
 
-@pytest.mark.parametrize("report", ["deadlines", "discovery12"])
-def test_the_other_reports_are_built_the_same_way(
-    seat, tmp_path, monkeypatch, pricing_path, no_network, report
-) -> None:
-    """Their own files, folder and counts; and of the two only the breakdown keeps anything for the next one."""
-    (tmp_path / "customer.yaml").write_text(handed._yaml())
-    ask = lv.submit
-    monkeypatch.setattr(lv, "submit", lambda b, **kw: ask(b, request_text=handed.ASKS[report], **kw))
-    firm = _due() if report == "deadlines" else LitSeat({M1: discovery12._docs()})
+def _both_firms() -> list[Any]:
+    return [_due(), LitSeat({M1: discovery12._docs()})]
+
+
+def _firms_child(firm: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pricing_path: Path) -> Any:
+    """The build's child process, run here over this firm and a scripted model."""
     real = firm.list_files
     firm.list_files = lambda mid: real(LIBRARY if mid == lv.LIBRARY else mid)
     model = discovery12.Scripted12()
@@ -156,24 +167,66 @@ def test_the_other_reports_are_built_the_same_way(
         monkeypatch.setattr(paid_session, "env_client", lambda: model)
         return inner(argv, **kw)
 
+    return child
+
+
+@pytest.mark.parametrize("report", ["deadlines", "discovery12"])
+def test_the_other_reports_are_built_the_same_way(
+    seat, tmp_path, monkeypatch, pricing_path, no_network, report
+) -> None:
+    """Their own files, folder and counts; and of the two only the breakdown keeps anything for the next one."""
+    (tmp_path / "customer.yaml").write_text(handed._yaml())
+    ask = lv.submit
+    monkeypatch.setattr(lv, "submit", lambda b, **kw: ask(b, request_text=handed.ASKS[report], **kw))
+    firm = dict(zip(("deadlines", "discovery12"), _both_firms(), strict=True))[report]
+    child = _firms_child(firm, tmp_path, monkeypatch, pricing_path)
     broker, lane, _db = seat
     owed, block = _handed(seat, monkeypatch)
     home = tmp_path / "out" / "home" / owed
-    code, line = ls.build(owed, block, home=home, seat=_Seat(lane, tmp_path / "out", None), run=child)
+    code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(lane, tmp_path / "out", None), run=child)
     assert code == 0, line
     assert block["report"] == report
-    built = json.loads((home / ls.BUILT).read_text())
+    built = json.loads((home / ls.BUILT).read_text())[owed]
     files = [{"path": f["path"], "folder_name": block["folder_name"]} for f in built["files"]]
-    assert (
-        len(files) == 2 and litigation_accept.judge(home, {"envelope": {"submitted": block}}, {"files": files})[0] == 0
-    )
+    assert len(files) == 2 and litigation_accept.judge(home, _row(_blocks(owed, block)), {"files": files})[0] == 0
     for short in ([files[0]], [files[1]], [], [*files, files[0]]):  # its whole set, once, or it is not saved
-        assert litigation_accept.judge(home, {"envelope": {"submitted": block}}, {"files": short})[0] == 1
+        assert litigation_accept.judge(home, _row(_blocks(owed, block)), {"files": short})[0] == 1
     row = broker.litigation._db.read(owed)
     assert row["report"] == report and json.loads(row["counts_json"]) and firm.sent == []
 
     (home / ls.DELIVERED).write_text("{}")
     ls.commit(home.parent)
-    assert json.loads((home / ls.BUILT).read_text())["marked"] is True
+    assert json.loads((home / ls.BUILT).read_text())[owed]["marked"] is True
     assert (carry.load(ls.state_dir(home), M1) is not None) is (report == "discovery12")
+    assert no_network == []
+
+
+def test_two_lists_one_email_asks_for_are_each_built_and_recorded_and_saved_together(
+    seat, tmp_path, monkeypatch, pricing_path, no_network
+) -> None:
+    (tmp_path / "customer.yaml").write_text(handed._yaml())
+    broker, lane, db = seat
+    broker.audit_db_path = db
+    reports = ["deadlines", "discovery12"]
+    with monkeypatch.context() as m:
+        m.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+        for report in reports:
+            out = lv.submit(broker, message_ref="<both@mail.firm.example>", request_text=handed.ASKS[report])
+            assert out.get("handed_to_workspace") is True, out
+    (row,) = [r for r in handed._rows(db) if r["request_ref"] == "<both@mail.firm.example>"]
+    blocks = json.loads(row["envelope_json"])["submitted"]
+    # Each report's own invented firm, for one invented firm holds what one report reads.
+    firms = iter([_firms_child(f, tmp_path, monkeypatch, pricing_path) for f in _both_firms()])
+    home = tmp_path / "out" / "home" / row["id"]
+    code, line = ls.build(
+        blocks, home=home, seat=_Seat(lane, tmp_path / "out", None), run=lambda *a, **k: next(firms)(*a, **k)
+    )
+    assert code == 0, line
+    built = json.loads((home / ls.BUILT).read_text())
+    files = [{"path": f["path"], "folder_name": f["folder_name"]} for b in blocks for f in built[b["id"]]["files"]]
+    asked = handover_return.read_row(db, row["id"])  # as the seat gives it, on the matter it opened it on
+    assert litigation_accept.judge(home, asked, {"files": files}) == (0, "{}")
+    assert litigation_accept.judge(home, asked, {"files": files[:2]})[0] == 1  # one list of the two
+    kept = [broker.litigation._db.read(b["id"]) for b in blocks]
+    assert [(k["report"], k["state"], k["stage"]) for k in kept] == [(r, "running", "built") for r in reports]
     assert no_network == []

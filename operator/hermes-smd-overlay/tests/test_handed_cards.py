@@ -564,10 +564,14 @@ def test_the_records_kind_is_the_brokers() -> None:
     assert hc.KIND_RECORDS == broker_owed.KIND_RECORDS
 
 
+LIST_ID = "01M5L1ST000000000000000001"
+
+
 @pytest.mark.parametrize("state", ["delivered", "failed"])
 def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) -> None:
-    """Its cost row in the litigation ledger has the hand-over row's id (workspace_broker/litigation_handed.py).
-    FALSIFIER: card that row as a seat job too and SMD gets two cards for one ending."""
+    """Its cost row in the litigation ledger names no email (workspace_broker/litigation_handed.py ``ref``).
+    FALSIFIER: keep the email on that row and SMD gets two cards for one ending."""
+    from workspace_broker import litigation_handed
     from workspace_broker.litigation_ledger import LitigationLedger
 
     oid = "01M5HANDED0000000000000001"
@@ -587,11 +591,11 @@ def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) 
         "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, scope_key,"
         " scope_json, file_to_matter_id, envelope_digest, handed) VALUES (?,?,?,?,'request','a@b.example',?,"
         "'all','{}','m','d',1)",
-        (oid, _ts(50), _ts(5), state, IMID),
+        (LIST_ID, _ts(50), _ts(5), state, litigation_handed.ref(LIST_ID)),
     )
     ledger.conn.commit()
     assert _by_kind(_decide(ledger, [_request()])) == with_none
-    ledger.conn.execute("UPDATE litigation_jobs SET id = '01M5SEATJ0B000000000000001'")
+    ledger.conn.execute("UPDATE litigation_jobs SET request_ref = ?", (IMID,))
     ledger.conn.commit()
     assert rc.job_done_key(VID, state, 1) in {
         c["card_key"] for c in _decide(ledger, [_request()])

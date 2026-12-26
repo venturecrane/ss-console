@@ -146,7 +146,7 @@ CREATE_SQL = (
 #: ``folder_name`` (2026-11-04): the authored folder the job was submitted to
 #: file into, so the delivered reply names the folder the job used, never one
 #: re-read from settings that may have changed since (fixed_wording). ``handed`` (2026-12-25): 1 on the row of a
-#: list the firm's workspace makes, whose id is its hand-over row's (litigation_handed.py).
+#: list the firm's workspace makes, whose request is its hand-over row's (litigation_handed.py).
 ADDED_COLUMNS = (
     ("close_reason", "TEXT"),
     ("close_ref", "TEXT"),
@@ -340,17 +340,16 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         deadlines report or a staff reassignment: the allowance is for status
         lists. A rehearsal has no row here at all. Keyed on ``created_at``,
         the instant every other lane's cycle count keys on, so the cycle a list
-        belongs to is fixed when it is asked for. A list the firm's workspace is making counts from its first
-        build for every list begun after it (``exclude``'s own row says when it began), so two lists built at
-        once are never both under."""
+        belongs to is fixed when it is asked for. A list the firm's workspace is making holds its place from
+        its first build until its request ends, so two lists are never both under; one whose last build stopped
+        holds none."""
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT COUNT(*) AS n FROM litigation_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
-                "AND COALESCE(report, 'status') = 'status' AND (state = 'delivered' OR (state = 'running' "
-                "AND handed = 1 AND NOT EXISTS (SELECT 1 FROM litigation_jobs me WHERE me.id = ? "
-                "AND me.rowid < litigation_jobs.rowid)))",
-                (start, end, exclude, exclude),
+                "AND COALESCE(report, 'status') = 'status' AND (state = 'delivered' OR "
+                "(state = 'running' AND handed = 1 AND COALESCE(stage, '') != ?))",
+                (start, end, exclude, litigation_handed.STOPPED),
             ).fetchone()
             return int(row["n"])
         finally:
@@ -398,12 +397,11 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         try:
             conn.execute("BEGIN IMMEDIATE")
             dup = conn.execute(
-                "SELECT id, state, handed FROM litigation_jobs WHERE request_ref=? "
+                "SELECT id FROM litigation_jobs WHERE request_ref=? "
                 "AND NOT (state = 'failed' AND trigger = 'request') ORDER BY created_at DESC LIMIT 1",
                 (env["message_ref"],),
             ).fetchone()
-            again = dup is not None and dup["handed"] and dup["state"] == "running"  # handed already, being made
-            if dup is not None and not (again and job_intake.handing()):
+            if dup is not None:
                 conn.rollback()
                 what = "today's scheduled run" if env["trigger"] == "scheduled" else "that request email"
                 raise SubmitRefused(f"{what} already queued litigation job {dup['id']}", dup["id"])
@@ -412,7 +410,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 job_intake.at_create(conn, {"matter_id": env["file_to_matter_id"]}, {**env, **stamp})
             twin = conn.execute(
                 "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
-                "ORDER BY created_at DESC LIMIT 1",
+                "AND handed IS NULL ORDER BY created_at DESC LIMIT 1",  # a handed one answers its own asker alone
                 (key,),
             ).fetchone()
             if twin is not None:
@@ -450,7 +448,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 "running" if handed else "queued",
                 env["trigger"],
                 env["requester"],
-                env["message_ref"],
+                litigation_handed.ref(job_id) if handed else env["message_ref"],
                 _key(env),
                 json.dumps(env["scope"], sort_keys=True),
                 env["file_to_matter_id"],
@@ -476,6 +474,9 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             finally:
                 conn.close()
         return None
+
+    def _move(self, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return litigation_handed.note(cur, state, fields)
 
     @staticmethod
     def project(row: dict[str, Any]) -> dict[str, Any]:

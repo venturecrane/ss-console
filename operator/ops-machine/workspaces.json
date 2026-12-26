@@ -149,7 +149,7 @@
           },
           {
             "name": "litigation",
-            "describe": "Makes the litigation list this request asked for: the status list, the deadlines report or the discovery breakdown, for the cases the seat settled from the request. It reads the cases itself, checks its own work and can run for hours. The list is handed back only as the files it names at its end, all of them and unchanged, each in the folder it names; the reply gives no counts, the seat adds them. Where it stops, read why, then start it once more; if it stops again, hand back that the list could not be made.",
+            "describe": "Makes every litigation list this request asked for, one after another: the status list, the deadlines report, the discovery breakdown, for the cases the seat settled from the request. It reads the cases itself, checks its own work and can run for hours. The lists are handed back only as the files it names at its end, all of them and unchanged, each in the folder it names; the reply gives no counts, the seat adds them. Where it stops, read why, then start it once more; if it stops again, hand back that the list could not be made. Nothing else is saved on this request: where the email also asks for other work, the reply says in one sentence that it is not part of these files.",
             "start": [
               "{python}",
               "-m",

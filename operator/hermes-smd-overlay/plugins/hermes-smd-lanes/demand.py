@@ -54,6 +54,10 @@ def _refuse(reason: str) -> str:
     return json.dumps({"accepted": False, "reason": reason}, ensure_ascii=False)
 
 
+#: The broker's code for a request it recorded for SMD (workspace_broker.records_owed.WITH_SMD).
+WITH_SMD = "with_smd"
+
+
 def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
     """On a seat whose broker hands over the WHOLE email (``whole_email`` on a handed answer, the seat's
     ``handover_options``): the turn's own email (``origin``, :func:`_origin`'s, never a guess) is the workspace's
@@ -78,8 +82,10 @@ def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
 def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
     """The broker passed this request to the firm's workspace at intake (workspace_broker/job_intake.py): no
     job was queued here and nothing is said about the request; the first thing the firm gets is the result.
-    None for any other answer. The whole email held for the workspace: :func:`whole_handed`."""
-    if resp.get("handed_to_workspace") is not True:
+    None for any other answer. The whole email held for the workspace: :func:`whole_handed`. The same silence
+    when the broker recorded the request for SMD instead (:data:`WITH_SMD`)."""
+    owed = resp.get("code") == WITH_SMD and resp.get("smd_told") is True
+    if resp.get("handed_to_workspace") is not True and not owed:
         return None
     whole = whole_handed(resp, origin)
     if whole is not None:
@@ -87,7 +93,7 @@ def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
     return json.dumps(
         {
             "accepted": False,
-            "reason": "handed_to_workspace",
+            "reason": WITH_SMD if owed else "handed_to_workspace",
             "say": "none",
             "instruction": (
                 "Say nothing about this request in your reply: do not acknowledge it, refuse it or explain it. "

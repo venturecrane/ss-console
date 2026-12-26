@@ -195,6 +195,12 @@ def litigation_counts(row: dict[str, Any]) -> str:
     )
 
 
+def handed_counts(row: dict[str, Any]) -> str:
+    """What the seat adds to the workspace's reply for one list: its counts, and the deadlines report's caution."""
+    caution = _lit("deadlines_unfiled") if row.get("report") == "deadlines" else None
+    return compose(litigation_counts(row), caution or "")
+
+
 def _status_list(row: dict[str, Any], folder: str | None) -> str:
     files = files_of(row)
     book = name(files, "workbook")
@@ -304,6 +310,7 @@ __all__ = [
     "files_of",
     "fill",
     "first",
+    "handed_counts",
     "lines",
     "litigation",
     "load",

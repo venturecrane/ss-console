@@ -14,6 +14,9 @@ takes the row from there: the work runner claims it and leaves one task for the 
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
 (:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
+A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter. A
+row holds one kind of work: a list asked for in an email that has another kind's row, or whose lists are begun, is not
+passed on (:func:`_keep_block`), and other work asked for beside a list is :func:`_beside_lists`.
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
@@ -43,7 +46,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import handover, job_lanes, smd_owed
+from . import handover, job_lanes, litigation_handed, records_owed, smd_owed
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -72,7 +75,8 @@ class Handed(Exception):
         self.submitted = submitted
 
 
-#: Where a row's envelope keeps ``Handed.submitted``, one block, as the lane's own check returned it.
+#: Where a row's envelope keeps every ``Handed.submitted`` of its email, in the order accepted: ``{"id", "envelope"}``
+#: each, the id its own row's in the lane's ledger, the envelope as the lane's check returned it.
 SUBMITTED = "submitted"
 
 
@@ -205,18 +209,23 @@ def hand(
     found = dict(found or {})
     checked_id = found.pop("matter_id", "")
     kept: dict[str, Any] = {"lane": lane, **found}
-    mid = got.matter_id or checked_id
-    # A list spans the firm's matters: its row is on the matter its checks file it to.
-    number = got.matter_number or str((submitted or {}).get("file_to_matter_number") or "")
+    mid, number = got.matter_id or checked_id, got.matter_number
+    if submitted is not None:  # a list spans the firm's matters: its row is on the one its checks file it to
+        mid, number = submitted["file_to_matter_id"], submitted["file_to_matter_number"]
     if mid or number:
         kept["matter"] = {"id": mid, "number": number}
-    if submitted is not None:
-        kept[SUBMITTED] = submitted
     if got.words.strip():
         kept["request_text"] = got.words
     if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
         kept["not_switched_on"] = off  # this email's listed kinds refused as switched off: not for this row
-    if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
+    if submitted is not None:
+        on = _keep_block(broker.audit_db_path, ref, submitted)
+        if on is not None:
+            return handed_answer() if on else None
+        kept[SUBMITTED] = [_block(submitted)]
+    elif (answer := _beside_lists(broker, lane, got, kept, detail)) is not None:
+        return answer
+    elif attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
         return handed_answer()
 
@@ -237,11 +246,123 @@ def hand(
         matter_number=number,
         envelope=kept,
     )
-    if not opened:
+    # An email whose row another call opened meanwhile answers ``opened`` with nothing of ours written.
+    if not opened or (submitted is not None and not _keep_block(broker.audit_db_path, ref, submitted)):
         logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])
         return None
     logger.info("job_intake: %s for %s handed to the workspace", lane, ref[-16:])
     return handed_answer()
+
+
+def _block(envelope: dict[str, Any]) -> dict[str, Any]:
+    return {"id": smd_owed._ulid(), "envelope": envelope}
+
+
+def _ask(envelope: dict[str, Any]) -> tuple[Any, ...]:
+    """What tells one ask of an email from another: the report, its cases and its workbooks."""
+    return envelope.get("report"), envelope.get("scope"), envelope.get("workbooks")
+
+
+def blocks(envelope: dict[str, Any]) -> list[dict[str, Any]]:
+    """A row's accepted envelopes (:data:`SUBMITTED`)."""
+    return list(envelope.get(SUBMITTED) or [])
+
+
+def _unclaimed(row: sqlite3.Row) -> bool:
+    """Whether the workspace has yet to begin: past its claim, nothing added to the row would be made."""
+    return row["taker"] == handover.TAKER_WORKSPACE and row["closed_at"] is None and not row["claimed_at"]
+
+
+def _own_row(conn: sqlite3.Connection, ref: str) -> sqlite3.Row | None:
+    """The hand-over row the email opened, in any state: one at most (the one-row-per-email index)."""
+    found: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM smd_owed WHERE request_ref = ? AND reason != ''", (ref,)
+    ).fetchone()
+    return found
+
+
+def _keep_block(db_path: str | None, ref: str, submitted: dict[str, Any]) -> bool | None:
+    """The accepted envelope put on the row an earlier litigation submit of the email opened: True once it is there
+    (the same ask twice is there once). None: the email has no row. False: it cannot go there, since the workspace has
+    begun, or the email's row is another kind's, or the email was only added to another person's row."""
+    if not db_path:
+        return False
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = _own_row(conn, ref)
+            if row is None:
+                held = conn.execute(
+                    "SELECT * FROM smd_owed WHERE reason != '' AND closed_at IS NULL AND taker = ?",
+                    (handover.TAKER_WORKSPACE,),
+                )
+                return False if any(_holds(r, ref) for r in held) else None
+            env = _json(row["envelope_json"])
+            if any(_ask(b["envelope"]) == _ask(submitted) for b in blocks(env)):
+                return True
+            if not (blocks(env) and _unclaimed(row)):
+                return False
+            env[SUBMITTED] = [*blocks(env), _block(submitted)]
+            _write(conn, row["id"], env)
+            conn.commit()
+            return True
+        finally:
+            conn.close()  # what was not committed is rolled back
+    except sqlite3.Error:
+        return False
+
+
+def _beside_lists(
+    broker: BrokerContext, lane: str, got: Asked, kept: dict[str, Any], detail: str
+) -> dict[str, Any] | None:
+    """The answer to another kind's submit of an email whose row holds lists; None when it has no such row. A row is
+    on one matter and the lists' is the Operator's own, so the two are never made from one row. Not begun and holding
+    one list: the row becomes this submit's, and the list is queued as a seat job. Begun, or holding more lists than
+    the seat queues for one email (one, the ledger's own rule): the lists stay, and this ask is SMD's, once."""
+    db = broker.audit_db_path
+    if not db:
+        return None
+    try:
+        conn = smd_owed._connect(db)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = _own_row(conn, got.ref)
+            if row is None or not (lists := blocks(_json(row["envelope_json"]))):
+                return None
+            given = _unclaimed(row) and len(lists) == 1
+            if given:
+                _become(conn, row, lane, got, kept, detail)
+                conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        given = False  # never answered "handed" on a row that could not be read
+    append = broker.ledger.append if broker.ledger is not None else None
+    if given:
+        if not litigation_handed.queue(broker, lists[0]["envelope"]):
+            records_owed.owe(db, append, got.ref, "", "", beside="a litigation list")
+        return handed_answer()
+    told = records_owed.owe(db, append, got.ref, "", got.matter_number, beside=f"{lane} work")
+    return {"ok": True, "accepted": False, "code": records_owed.WITH_SMD, "smd_told": told}
+
+
+def _become(
+    conn: sqlite3.Connection, row: sqlite3.Row, lane: str, got: Asked, kept: dict[str, Any], detail: str
+) -> None:
+    """The row as this submit would have opened it, with what the seat's turn has marked on it since."""
+    env = {k: v for k, v in _json(row["envelope_json"]).items() if k not in (SUBMITTED, "matter", "request_text")}
+    number = str((kept.get("matter") or {}).get("number") or "")
+    _write(conn, row["id"], {**env, **kept})
+    conn.execute(
+        "UPDATE smd_owed SET document_class = ?, matter_number = ?, detail = ? WHERE id = ?",
+        (got.document_class, number, detail, row["id"]),
+    )
+    smd_owed._close_answered(conn, lane, got.ref, got.document_class, number, "handed to the workspace")
+
+
+def _write(conn: sqlite3.Connection, owed_id: str, env: dict[str, Any]) -> None:
+    conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
 
 
 def handed_answer() -> dict[str, Any]:
@@ -388,7 +509,7 @@ def straight_to_workspace(handler: Handler) -> Handler:
 
 
 __all__ = [
-    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "handed_answer", "handing",
-    "routing",
+    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "blocks", "hand", "handed_answer",
+    "handing", "routing",
     "straight_to_workspace",
 ]  # fmt: skip

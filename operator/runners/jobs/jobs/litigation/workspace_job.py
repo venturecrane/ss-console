@@ -102,9 +102,9 @@ def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
 def progress(
     d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """A taken job's stage note and cost; or, for a request the workspace was handed (``job_id`` is its hand-over
-    row's id, nothing to take), its build's: the first opens its ledger row, ``cents`` is the request's total so far
-    (kept after the row ended too, whose ending it never moves), ``counts`` what a finished build counted."""
+    """A taken job's stage note and cost; or, for a list the workspace was handed (``job_id`` is its own id on the
+    request's hand-over row, nothing to take), its build's: the first opens its ledger row, ``cents`` is the list's
+    total so far (all that a note after the request ended adds), ``counts`` what a finished build counted."""
     row = d.broker.status(job_id)
     if row is not None and not (row.get("row") or {}).get("handed"):
         if counts is not None:
@@ -113,8 +113,8 @@ def progress(
     if by != PREFIX or not BINDING.marker().match(marker):
         raise Refused(f"a handed request's note is the workspace's ({PREFIX}), with a plain marker")
     wt.cents_ok(cents)
-    spent = {"cents": max(cents, int((row or {}).get("cents") or 0))} if cents is not None else {}
-    d.broker.record(job_id, str((row or {}).get("state") or "running"), {**(counts or {}), "stage": marker, **spent})
+    spent = {"cents": cents} if cents is not None else {}
+    d.broker.record(job_id, "running", {**(counts or {}), "stage": marker, **spent})
     return {"ok": True, "job_id": job_id, "marker": marker, **spent}
 
 

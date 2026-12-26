@@ -136,6 +136,7 @@ def _medchron(broker: BrokerContext, action: str, request: dict[str, Any], pid: 
 _medchron_status = with_reply_text("medchron_job", _medchron)
 _demand_status = with_reply_text("demand_job", demand_verbs.demand_dispatch)
 _drafting_status = with_reply_text("drafting_job", drafting_verbs.drafting_dispatch)
+_litigation_submit = job_intake.straight_to_workspace(litigation_verbs.litigation_dispatch)
 _litigation_status = with_reply_text("litigation_job", litigation_verbs.litigation_dispatch)
 _negotiation_status = with_reply_text("negotiation_job", negotiation_verbs.negotiation_dispatch)
 
@@ -324,11 +325,7 @@ VERBS: tuple[Verb, ...] = (
     # scheduled run from the cron pre_run's agent uid or root, never the
     # gateway). No allowance verb: the lane is metered by the firm's monthly
     # budget, read on root's status. Resume and close have no agent tool.
-    Verb(
-        "litigation_job_submit",
-        GATEWAY_ROOT_OR_AGENT,
-        job_intake.straight_to_workspace(litigation_verbs.litigation_dispatch),
-    ),
+    Verb("litigation_job_submit", GATEWAY_ROOT_OR_AGENT, _litigation_submit),
     Verb("litigation_job_status", GATEWAY_ROOT_OR_AGENT, _litigation_status),
     Verb("litigation_job_record", _only(ROOT), litigation_verbs.litigation_dispatch),
     Verb("litigation_job_resume", _only(ROOT), litigation_verbs.litigation_dispatch),

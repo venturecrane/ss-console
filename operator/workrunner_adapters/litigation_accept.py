@@ -1,4 +1,6 @@
-"""What a request for a litigation list may hand back: the files its last finished run made, all of them, as they are.
+"""What a request for a litigation list may hand back: the files its last finished run made for every list it asks for,
+all of them, as they are, and nothing else: the request is on the matter lists are filed to, so other work saved on it
+would be on the wrong one.
 
     python -m workrunner_adapters.litigation_accept <the request's folder>
 
@@ -15,31 +17,48 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.litigation_sitting import BUILT, sha256
+from eight import save
+from workrunner_adapters.litigation_sitting import built, sha256
+
+LANE = "litigation"
+#: A file handed back, as two are compared: its name, its folder, its bytes, and the client's file it would replace.
+Handed = tuple[str, tuple[str, ...], str, str]
 
 
 def judge(home: Path, row: dict[str, Any], result: dict[str, Any]) -> tuple[int, str]:
-    if not isinstance((row.get("envelope") or {}).get("submitted"), dict):
-        return 0, "{}"  # not a request for a list
-    given = result.get("files") or []
-    if not (home / BUILT).is_file():
-        if given:
-            return 1, "WRONG: not saved: the list comes from its ready-made run alone, and none was started."
+    envelope = row.get("envelope") or {}
+    if not (blocks := envelope.get("submitted")):
+        if envelope.get("lane") == LANE:
+            return 3, "Nothing was saved or sent: a litigation list was asked for, and the seat settled none to build."
         return 0, "{}"
-    built = json.loads((home / BUILT).read_text(encoding="utf-8"))
-    if built["ended"] != "finished":
-        return 3, f"The list was not made. {built['say']}"
-    if sorted(map(_handed, given)) != sorted((f["name"], f["folder_name"], f["sha256"], "") for f in built["files"]):
-        return 1, f"WRONG: not saved: what is handed back is not what the run made. {built['say']}"
+    known = built(home)
+    mine = [known[b["id"]] for b in blocks if b["id"] in known]
+    if stopped := [m["say"] for m in mine if m["ended"] != "finished"]:
+        return 3, f"The list was not made. {' '.join(stopped)}"
+    if len(mine) < len(blocks):
+        return 1, "WRONG: not saved: a litigation list this request asks for comes from its ready-made run: start it."
+    made = Counter((f["name"], _folder(f), f["sha256"], "") for m in mine for f in m["files"])
+    if Counter(map(_handed, result.get("files") or [])) != made:
+        said = " ".join(m["say"] for m in mine)
+        return 1, f"WRONG: not saved: what is handed back is not what the run made, all of it and nothing else. {said}"
+    on = str(row.get("matter_id") or "").lower()  # as the seat keeps the lists' own
+    if any(b["envelope"]["file_to_matter_id"] != on for b in blocks):
+        return 3, "Nothing was saved or sent: the request is on another matter than the one its lists are filed to."
     return 0, "{}"
 
 
-def _handed(f: dict[str, Any]) -> tuple[str, str, str, str]:
+def _folder(f: dict[str, Any]) -> tuple[str, ...]:
+    """Its folder, as a save compares two (eight/save.py)."""
+    return save._key(f.get("folder_name"))
+
+
+def _handed(f: dict[str, Any]) -> Handed:
     path = Path(str(f["path"]))
-    return str(f.get("name") or path.name), str(f.get("folder_name") or ""), sha256(path), str(f.get("file_id") or "")
+    return str(f.get("name") or path.name), _folder(f), sha256(path), str(f.get("file_id") or "")
 
 
 def main(argv: list[str] | None = None) -> int:

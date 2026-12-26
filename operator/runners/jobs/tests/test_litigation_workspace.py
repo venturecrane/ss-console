@@ -258,7 +258,7 @@ def test_a_held_list_whose_queue_copy_survived_is_set_aside_by_the_claim(seat, t
 
 
 def _handed(seat, monkeypatch, n: int = 1) -> tuple[str, dict]:
-    """A list request handed to the workspace: its hand-over row's id and the envelope it kept."""
+    """A list request handed to the workspace: the id its hand-over row keeps the list under, and the envelope."""
     broker, _lane, db = seat
     broker.audit_db_path = db
     with monkeypatch.context() as m:
@@ -267,10 +267,11 @@ def _handed(seat, monkeypatch, n: int = 1) -> tuple[str, dict]:
     assert out.get("handed_to_workspace") is True, out
     conn = sqlite3.connect(db)
     try:
-        (owed, kept), *_ = conn.execute("SELECT id, envelope_json FROM smd_owed ORDER BY rowid DESC").fetchall()
+        (kept,), *_ = conn.execute("SELECT envelope_json FROM smd_owed ORDER BY rowid DESC").fetchall()
     finally:
         conn.close()
-    return owed, json.loads(kept)["submitted"]
+    (block,) = json.loads(kept)["submitted"]
+    return block["id"], block["envelope"]
 
 
 def test_a_handed_requests_build_notes_its_cost_with_no_take_and_reads_its_inputs(seat, monkeypatch) -> None:
