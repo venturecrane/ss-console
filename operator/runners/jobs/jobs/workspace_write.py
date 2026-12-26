@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import tempfile
 from collections.abc import Callable
@@ -54,6 +55,8 @@ from typing import Any
 from . import hand_delivery, job_lock, smd_stop, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
+
+logger = logging.getLogger("jobs.workspace_write")
 
 WORKRUNNER = workspace_take.STATE
 DONE, REFUSED, PARTWAY, CHANGED = 0, 2, 3, 5
@@ -176,6 +179,24 @@ def apply(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> None:
         lane._write_state(job_id, **{WRITING: {"digest": p["digest"], "plan": p["plan"]}})
     w.apply(lane, job_id, p["plan"])
     lane._write_state(job_id, **{WRITTEN: p["digest"]})
+
+
+def finish(lane: Any, job_id: str, w: Writer) -> bool:
+    """The write a confirm began and never finished, finished on the seat from its saved plan, as that confirm
+    run again would (:func:`plan` ``finishing``): the job's lock, SMD's stop, the same writes. True once every
+    one landed. ``Busy`` while a confirm of it runs."""
+    with job_lock.held(lane.job_dir(job_id), wait=False):
+        begun = _begun(lane._daemon_state(job_id))
+        if begun is None:
+            return False
+        try:
+            _not_stopped(lane, job_id)
+            apply(lane, job_id, begun, w)
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the write stays begun and is asked for again
+            why = type(exc).__name__
+            logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, job_id, why)
+            return False
+    return True
 
 
 def shown(p: dict[str, Any], w: Writer, *, dry_run: bool) -> dict[str, Any]:
@@ -326,6 +347,7 @@ __all__ = [
     "apply",
     "busy",
     "exit_on_signals",
+    "finish",
     "main",
     "parser",
     "plan",

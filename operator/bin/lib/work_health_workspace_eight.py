@@ -15,6 +15,10 @@ Ids and codes only. An item, with a stable key per request, NEW once and "still 
 * :data:`STALLED_KIND`: a request still open that has not moved for :data:`UNMOVED_AFTER`. A run going counts as moving
   at the time of the listing: those take hours. A stopped Machine runs nothing, so its last listing ages into an item.
 
+A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``. Its row is the
+seat's own job, which the seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here,
+which says where to look, and drops the seat's for the same id. While its program runs the line is the seat's alone.
+
 ``filed`` and ``closed`` are fine. A listing without ``EIGHTLISTED`` (an older checkout, no jobs venv, a cut-off call)
 is the gap :data:`GAP`, and a line that is not ids and codes is refused and counted in a gap, its words never
 repeated: neither reads as "none".
@@ -30,6 +34,8 @@ from bin.lib import work_health as wh
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
+#: The seat's own lines about a job (work_health.job_items).
+SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed"})
 RANK = 23
 UNMOVED_AFTER = timedelta(hours=2)
 #: How long after it ended a request given to SMD is listed, as a held or failed job is.
@@ -92,6 +98,12 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
     return out
 
 
+def once(found: list[wh.Item]) -> list[wh.Item]:
+    """``found`` with one line for a job both the seat's reading and the workspace's list: the workspace's."""
+    ours = {i.job for i in found if i.kind in (GIVEN_KIND, STALLED_KIND)}
+    return [i for i in found if not (i.kind in SEAT_KINDS and i.job in ours)]
+
+
 def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: timedelta) -> wh.Item:
     step = "before its first step" if got["step"] == "-" else f"at the step {got['step']}"
     what = (
@@ -103,7 +115,7 @@ def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: t
         f"~/state/monitor/eight/{got['row']}, and ~/logs/monitor.log says what stopped it. Get it going again, or "
         "finish it by hand, and fix what stopped it."
     )
-    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo)
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
 
 
 def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional[wh.Item]:
@@ -122,7 +134,7 @@ def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional
         f"says why, and its record is ~/state/monitor/eight/{got['row']}. Finish the request if nobody has, and fix "
         "what stopped it."
     )
-    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo)
+    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
 
 
-__all__ = ["COMMAND", "GAP", "GIVEN_KIND", "STALLED_KIND", "UNMOVED_AFTER", "WITHIN", "gap", "items", "parse"]
+__all__ = ["COMMAND", "GAP", "GIVEN_KIND", "STALLED_KIND", "UNMOVED_AFTER", "WITHIN", "gap", "items", "once", "parse"]

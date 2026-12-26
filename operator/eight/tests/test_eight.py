@@ -283,23 +283,6 @@ def test_a_social_security_number_goes_back_once_then_is_smds(stand: Stand, plac
     assert code in stand.given("fix refused") and SSN not in stand.given("fix refused").split("This was sent back")[1]
 
 
-@pytest.mark.parametrize("begun", ["receipts", "no route"])
-@pytest.mark.parametrize("on", [True, False])
-def test_a_request_the_code_before_began_is_smds_told_once_and_closed(stand: Stand, begun: str, on: bool) -> None:
-    """It may have been saved or answered already in a way that cannot be read here, so nothing is done on it, and it
-    stays open on the seat for whoever finishes it. FALSIFIER: take the rule out of ``run``, and it is made again."""
-    if begun == "receipts":
-        (stand.row_home / "finish").mkdir()
-    else:
-        (stand.home / "state" / "monitor" / "eight" / ROW / take.ROUTE).unlink()
-    if not on:
-        stand.switch()
-    assert stand.go() == "person:begun_by_the_code_before" and "begun by the code before" in stand.told()
-    assert "may already be saved or answered" in stand.told() and "nothing was done" not in stand.told()
-    assert stand.go() == "person:begun_by_the_code_before" and stand.told() and stand.place.open_rows() == []
-    assert stand.ran == [] and not stand.seat.calls[1:] and stand.seat.rows[ROW]["taker"] == "workspace"
-
-
 def test_a_request_given_to_smd_can_still_be_answered_through_the_operator(stand: Stand) -> None:
     """FALSIFIER: end the request on the seat as SMD is told, and the seat refuses the reply a person has ready."""
     stand.does["lead"] = lambda: "LEAD: CANNOT TELL THE MATTER"

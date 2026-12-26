@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_eight as eight
 from bin.lib import work_health_workspace_tasks as tasks
 
@@ -56,6 +57,38 @@ def test_a_request_given_to_smd_or_failed_is_one_item_by_its_row_and_code(tmp_pa
 def test_a_request_filed_or_closed_is_fine(tmp_path: Path) -> None:
     lines = f"EIGHT {ROW} finish 9000 filed -\nEIGHT {OTHER} lead 9000 closed:nothing_asked -\n"
     assert _look(tmp_path, lines) == ([], {})
+
+
+def test_a_scheduled_run_that_is_over_is_fine(tmp_path: Path) -> None:
+    assert _look(tmp_path, f"EIGHT {ROW} routine 9000 closed:routine_done -\n") == ([], {})
+
+
+def _seat_line(kind: str, job: str) -> wh.Item:
+    return wh.item("example-firm", kind, f"lane:{job}", NOW, "the seat's line", "look", job=job)
+
+
+@pytest.mark.parametrize("line", [f"{3 * HOUR} open -", "60 person:routine_unfinished -"])
+@pytest.mark.parametrize("seat_kind", sorted(eight.SEAT_KINDS))
+def test_a_scheduled_run_both_the_seat_and_the_workspace_list_is_one_line(
+    tmp_path: Path, line: str, seat_kind: str
+) -> None:
+    """A routine's row is the seat's own job. FALSIFIER: return what was found, and a stuck one is told twice an hour.
+    Another job's line, and the seat's line on the same job that is not about where it stands, stay."""
+    (role,), _ = _look(tmp_path, f"EIGHT {ROW} routine {line}\n")
+    others = [_seat_line(seat_kind, OTHER), _seat_line("reply_missing", ROW)]
+    assert eight.once([_seat_line(seat_kind, ROW), *others, role]) == [*others, role]
+    # its program still going: the workspace says nothing, and the seat's line on a run past its limit is the one kept
+    items, _ = _look(tmp_path, f"EIGHT {ROW} routine {3 * HOUR} open run\n")
+    assert eight.once([_seat_line(seat_kind, ROW), *items]) == [_seat_line(seat_kind, ROW)]
+
+
+def test_the_hourly_check_itself_keeps_the_one_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    items, gaps = _look(tmp_path, f"EIGHT {ROW} routine {3 * HOUR} open -\n")
+    monkeypatch.setattr(tasks.shutil, "which", lambda _name: "/invented/fly")
+    monkeypatch.setattr(tasks, "items", lambda *a, **k: (items, gaps))
+    out = [_seat_line("job_stuck", ROW), _seat_line("job_stuck", OTHER)]
+    tasks.check(_repo(tmp_path), NOW, out, {})
+    assert [(i.kind, i.job) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
 
 
 def test_an_open_request_that_has_not_moved_for_two_hours_is_an_item(tmp_path: Path) -> None:

@@ -172,7 +172,8 @@ date and whether it was entered. If refused twice, send the minimal factual note
 ## How to Run
 
 The weekday cron rows run `pre_run.py`, which submits that slot's scheduled job to
-the broker (one per slot, one at a time), wakes no turn, and records the outcome.
+the broker (one per slot, one at a time: an earlier slot still queued or running
+gives way to the next, or is finished first if it began entering its offers), wakes no turn, and records the outcome.
 Each new offer's notice wakes DELIVER mode once.
 
 ## References

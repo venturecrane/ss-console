@@ -58,8 +58,7 @@ class Place:
         return [(m.group(), t) for t in found if (m := ROW.search(t.stem))]
 
     def open_rows(self) -> list[str]:
-        """The eight components' open requests. Switched off, those taken here are still theirs: nothing else can read
-        their receipts, and would save the same document again."""
+        """The open requests and scheduled runs. Switched off, those taken here are still theirs: nothing else ends them."""
         rows = [row for row, _task in self.tasks()]
         return rows if self.switch() else [r for r in rows if take.route(self.home / "workrunner" / r)]
 

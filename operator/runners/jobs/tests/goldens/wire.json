@@ -7256,6 +7256,29 @@
         }
       }
     ],
+    "negotiation_job_submit": [
+      {
+        "reply": {
+          "accepted": false,
+          "ok": true,
+          "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"
+        },
+        "request": {
+          "action": "negotiation_job_submit"
+        }
+      },
+      {
+        "reply": {
+          "accepted": false,
+          "ok": true,
+          "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"
+        },
+        "request": {
+          "action": "negotiation_job_submit",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "note_preview": [
       {
         "reply": {
@@ -9351,6 +9374,24 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "negotiation_job_submit": {
+      "replies": [
+        {
+          "accepted": "bool",
+          "ok": "bool",
+          "reason": "str"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },

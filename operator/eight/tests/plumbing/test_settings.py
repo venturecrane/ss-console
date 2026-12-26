@@ -19,10 +19,15 @@ from eight.tests.plumbing import fake_seat
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {
     **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND, "accept": COMMAND},
+    **{"routine": TEXT},
     **{"share_of_limit": SHARE, "work_waits": YES_NO},
     **{"limit_usd": USD, "limit_for": WHICH, "limit_not_for": WHICH},
 }
 ALWAYS = {"name", "describe", "start", "share_of_limit", "work_waits"}
+#: A scheduled run's entry (``routine``): what it needs, and what is a request's alone. The firm's own cap for such a
+#: run binds on the seat, and nothing of it is saved or replied to here.
+ROUTINE = {"name", "routine", "start", "status"}
+NEVER = {"share_of_limit", "accept", "limit_usd", "limit_for", "limit_not_for"}
 #: A key -> what means nothing, or stops a request, without it.
 NEEDS = {
     "limit_usd": {"limit_for"},
@@ -86,9 +91,12 @@ def wrong(eight: Any) -> list[str]:
     out += ["a run that is no entry"] if len(runs) < len(eight.get("ready_made", [])) else []
     names = [str(e.get("name")) for e in runs]
     out += ["two runs have the same name"] if len(set(names)) < len(names) else []
+    kinds = [str(e["routine"]) for e in runs if "routine" in e]
+    out += ["two routines for one kind"] if len(set(kinds)) < len(kinds) else []
     for e in runs:
         at = e.get("name", "a run")
-        out += [f"{at}: {k} is missing" for k in sorted(ALWAYS - set(e))]
+        out += [f"{at}: {k} is missing" for k in sorted((ROUTINE if "routine" in e else ALWAYS) - set(e))]
+        out += [f"{at}: {k} on a routine" for k in sorted(NEVER & set(e)) if "routine" in e]
         out += [f"{at}: {k} without {n}" for k in NEEDS if k in e for n in sorted(NEEDS[k] - set(e))]
         out += [f"{at}: {k}: {w}" for k, v in e.items() for w in (_value(KEYS[k], v) if k in KEYS else ["not a key"])]
         out += [] if re.fullmatch(r"[a-z][a-z0-9_]*", str(at)) else [f"{at}: the name is not a plain one"]
@@ -99,6 +107,10 @@ def test_every_firms_settings_are_whole_and_right() -> None:
     path = cost.OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     assert {name: found for name, w in spaces.items() if (found := wrong(w.get("eight", {})))} == {}
+    for w in spaces.values():  # a routine for a kind the workspace does not take would never be started
+        on = (w.get("workrunner") or {}).get("enabled_kinds") or []
+        named = [e["routine"] for e in w.get("eight", {}).get("ready_made", []) if "routine" in e]
+        assert [kind for kind in named if kind not in on] == []
     monitors = {name: w.get("monitor") or {} for name, w in spaces.items()}
     assert [n for n, m in monitors.items() if m.get("eight", take.STANDALONE) != take.STANDALONE] == []
 
@@ -247,6 +259,31 @@ def test_a_wrong_entry_is_found(key: str, value: Any) -> None:
     bad = good()
     bad["ready_made"][0][key] = value
     assert wrong(bad)
+
+
+def scheduled(**more: Any) -> dict[str, Any]:
+    run = {
+        "name": "watcher",
+        "routine": "any_kind",
+        "start": ["{python}", "-c", "1"],
+        "status": ["{python}", "-c", "1"],
+    }
+    return {"ready_made": [good()["ready_made"][0], {**run, **more}]}
+
+
+def test_a_scheduled_runs_entry_is_held_to_its_own_keys() -> None:
+    assert wrong(scheduled()) == []
+    for key in ROUTINE:
+        half = scheduled()
+        del half["ready_made"][1][key]
+        assert wrong(half), key
+    for key, value in good()["ready_made"][0].items():
+        if key in NEVER:
+            assert f"watcher: {key} on a routine" in wrong(scheduled(**{key: value}))
+    assert "watcher: accept on a routine" in wrong(scheduled(accept=["{python}", "-c", "1"]))
+    twice = scheduled()
+    twice["ready_made"].append({**twice["ready_made"][1], "name": "another"})
+    assert wrong(twice) == ["two routines for one kind"]
 
 
 @pytest.mark.parametrize("bad", [[], {"limit": 1}, {"limit_usd": "200"}, {"ready_made": {}}, {"ready_made": ["x"]}])

@@ -141,8 +141,6 @@ PAGES = "pages"  # <file id>/<n>.txt, a file's pages as text
 LIBRARY = "library"  # <slot>/base, <slot>/examples, <slot>/others
 RULES = "rules.txt"
 STAGED = "staged"  # the finished work and its result, held for a check
-#: Where the code before this kept its receipts: a request that has them is never worked on (take.py ``begun_before``).
-OLD_RECEIPTS = "finish"
 
 
 @dataclass(frozen=True)

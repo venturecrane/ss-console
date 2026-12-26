@@ -22,6 +22,7 @@ from typing import Any
 from smokeball_connector.layout_sections import norm
 
 from .. import arrivals, run_record, smd_stop, workspace_take
+from ..hand_delivery import Refused
 from ..workspace_write import Transient
 from . import notice as notice_mod, offer_check, seat_view, state as state_mod, summary as summary_mod
 from . import plan_by_workspace
@@ -30,6 +31,12 @@ from . import plan_by_workspace
 WRITES = "negotiation_writes"
 TAB_CHANGED = "the tab changed while this was being entered"
 FIGURES = ("demand_amount", "demand_date", "offer_amount", "offer_date")
+#: The row's reasons (workspace_broker/negotiation_ledger.py, the same names; test_negotiation_give_way.py
+#: keeps them in step): a run that gave way to a later slot, and one that began entering, which never does.
+GAVE_WAY = "gave_way"
+ENTERING = "workrunner: entering the offers"
+#: That run once a later slot was refused for it: the seat's lane finishes it (``negotiation_lane`` ``_finish``).
+FINISH = f"{ENTERING}; a later slot waits for it"
 #: The delivery's run block (``run_record``): the Operator's own, by code.
 EVENT = "workrunner_delivery"
 
@@ -179,15 +186,25 @@ def _counts(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
-def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
-    """The rows, each matter's state and cursor, then the notices and the delivered record."""
-    from ..negotiation_lane import report
+def _begin(lane: Any, job_id: str) -> bool:
+    """The run's row says it is entering before anything is written. The ledger decides which came first: a
+    run that gave way is refused here and enters nothing, and one marked here no longer gives way. A later
+    slot's mark (:data:`FINISH`) stays, so the delivered row still says a slot waits. False when the row is
+    already delivered: everything was written, and only what follows the record is left."""
+    row = lane.broker.status(job_id) or {}
+    if str(row.get("reason") or "").startswith(GAVE_WAY):
+        raise Refused(f"job {job_id} gave way to a later slot; nothing was written")
+    if row.get("state") == "running" and row.get("reason") != FINISH:
+        lane.broker.record(job_id, "running", {"reason": ENTERING})
+    return row.get("state") != "delivered"
 
+
+def _rows(lane: Any, job_id: str, plan: dict[str, Any], done: dict[str, Any]) -> None:
+    """Every group's rows not in ``done`` yet, and each matter's state and cursor after its own."""
     env = workspace_take.envelope(lane, job_id)
     seat = plan_by_workspace.open_seat(lane)
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
-    done = dict(lane._daemon_state(job_id).get(WRITES) or {})
     for mp in plan["matters"]:
         for g in mp["groups"]:
             if g["key"] in done:
@@ -200,6 +217,16 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
                 ) from exc
             lane._write_state(job_id, **{WRITES: done})
         _state(state, mp)
+
+
+def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
+    """The rows, each matter's state and cursor, then the notices and the delivered record. Run again on a row
+    already delivered it goes straight to the record, whose repeat answers the same notices (``report``)."""
+    from ..negotiation_lane import report
+
+    done = dict(lane._daemon_state(job_id).get(WRITES) or {})
+    if _begin(lane, job_id):
+        _rows(lane, job_id, plan, done)
     counts = _counts(plan, done)
     verdict = {
         "verdict": "delivered",
@@ -215,4 +242,4 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
 
 
-__all__ = ["EVENT", "TAB_CHANGED", "WRITES", "apply", "write_group"]
+__all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "write_group"]

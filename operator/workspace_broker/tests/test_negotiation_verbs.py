@@ -129,8 +129,11 @@ def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
 
 
 def test_one_job_at_a_time(seat):
+    """A run on the seat's own route is never ended by a later slot (one that is stuck gives way:
+    runners/jobs/tests/test_negotiation_give_way.py)."""
     broker, _db, _y, _q = seat
     first = submit(broker)
+    broker.negotiation._db.record(first["job_id"], "running", {})
     broker.negotiation._now = lambda: datetime(2026, 10, 12, 19, 0, tzinfo=timezone.utc)
     out = submit(broker)
     assert out["accepted"] is False and "already underway" in out["reason"] and out["job_id"] == first["job_id"]

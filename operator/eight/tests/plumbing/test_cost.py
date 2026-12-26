@@ -121,13 +121,12 @@ def test_no_transcript_or_no_price_is_never_nothing(home: Path, tmp_path: Path) 
     assert not got.result.exists() and cost.left(home) == 50
 
 
-def test_the_higher_of_transcript_and_program_counts(home: Path, tmp_path: Path) -> None:
+def test_a_killed_run_counts_what_its_transcript_says(home: Path, tmp_path: Path) -> None:
     told(tmp_path / "p" / f"{SID}.jsonl", "a", "claude-opus-5-6", output_tokens=1_000_000)
     got = cost.reserve(home, "lead", 0.5)
     assert got
-    for reported, counted in ((None, 20), (1.0, 20), (30.0, 30), (float("nan"), 20)):
-        cost.settle_agent(got.result, SID, reported, tmp_path)
-        assert cost.spent(home) == counted
+    cost.settle_agent(got.result, SID, projects=tmp_path)
+    assert cost.spent(home) == 20
 
 
 def test_the_prices_are_the_jobs_runners_own() -> None:

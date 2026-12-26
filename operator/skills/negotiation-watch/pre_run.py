@@ -7,9 +7,11 @@ makes ONE broker call, ``negotiation_job_submit`` with the envelope
 ``{"trigger": "scheduled"}``, and prints ``wakeAgent: false``. The broker fills
 the requester from the skill's authored ``scheduled_recipients``, refuses unless
 a cron row is live, and queues at most one job per cron slot (Pacific date and
-hour) and one at a time, so a re-run of this script in the same slot queues
-nothing. The job runs on the Machine; each new offer it enters gets its own
-completion wake, which sends that offer's one email.
+hour) and one at a time: an earlier slot still queued or running gives way to
+the next (one that began entering its offers is finished by the seat first),
+and a re-run of this script in the same slot queues nothing. The run is made on
+the firm's workspace; each new offer it enters gets its own completion wake,
+which sends that offer's one email.
 
 WHAT STDOUT CARRIES. Hermes injects stdout into a woken turn's prompt; this
 script never wakes one, and stdout carries the verdict, a status word and the

@@ -65,6 +65,7 @@ DIRECT = (
     "medchron_job_resume",
     "medchron_job_submit",
     "medchron_units_backfill",
+    "negotiation_job_submit",
     "note_preview",
     "note_send",
     "preference_record",

@@ -29,11 +29,9 @@
 #   to_monitor                 -> done: a job request passed on at intake, taken for the eight components
 #                                  (operator/eight/plumbing/take.py), no model run; its one task is
 #                                  ~/inbox/monitor-<stamp>-<row>.md, for them alone
-#                                  (bin/ops-monitor); a person's ops-start never takes it
-#   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
-#                                  done, its seat row ended failed; the next slot reads again.
-#                                  Held (mailed) only on the third slot running
-#                                  (ops-finisher-claim SLOT_HOLD)
+#                                  (bin/ops-monitor); a person's ops-start never takes it. The same
+#                                  ending for a ROUTINE, a scheduled run of a kind the settings name
+#                                  one for (below, THE ROUTINE): the roles start and watch its program
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -145,15 +143,22 @@ echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || e
 # marks this image passed. Not passed yet, it is run now, once per
 # offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
 # unproven wall. The canary's own lines go to this run's log.
-# It guards the walled agent alone, so it runs only where this run can start one (walled_possible): every
-# recipe job. A hand-over row (as_asked) never starts the walled agent (eight/plumbing/take.py takes its request, ends
-# to_monitor, and the eight components do the work), so it never waits on it (the Captain, 2026-12-17).
+# It guards the walled agent alone, so it runs only where this run can start one (by_roles): every
+# recipe job. A hand-over row (as_asked) or a routine starts none here (eight/plumbing/take.py takes it, ends
+# to_monitor, and the workspace's roles go on from there), so it never waits on it (the Captain, 2026-12-17).
+#
+# THE ROUTINE. The settings name the kinds that are the roles' to start: an entry of this workspace's
+# eight.ready_made whose `routine` is the job's kind (workspaces.json, read from the checkout just moved). A kind
+# with no such entry, or a checkout from before there was one, runs as it always did.
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
 kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
-walled_possible() { [ "$kind" != as_asked ]; }
+routine=$(jq -r --arg s "$OPS_SEAT_APP" --arg k "$kind" \
+  '[.workspaces[] | select(.seat_app == $s) | .eight.ready_made[]? | select(.routine == $k) | .name][0] // empty' \
+  "$REPO/operator/ops-machine/workspaces.json" 2>>"$log")
+by_roles() { [ "$kind" = as_asked ] || [ -n "$routine" ]; }
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
-if ! walled_possible; then
-  echo "$(stamp) a hand-over row bound for the eight components: no walled agent runs, so no canary" >> "$log"
+if by_roles; then
+  echo "$(stamp) bound for the workspace's roles${routine:+ (routine $routine)}: no walled agent runs here, so no canary" >> "$log"
 elif ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
@@ -233,12 +238,12 @@ esac
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
-# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) is taken by the eight components' own
+# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) or a routine is taken by the roles' own
 # code (operator/eight/plumbing/take.py), which writes down that it was, under the wall of the general pack's
 # as_asked kind ([limits] wall_s in its kind.toml, the hand-over design's
 # section 3; read by the jobs venv's python, never parsed here). Every other kind is seat_job.py's, under WALL.
 driver=workrunner_adapters.seat_job
-if [ "$kind" = as_asked ]; then
+if by_roles; then
   driver=eight.plumbing.take
   kwall=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator" "$PY" -c 'import sys
 from pathlib import Path
@@ -251,7 +256,7 @@ walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"
 set -m  # each background job its own process group, so a kill reaches the whole driver
 (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m "$driver" \
-  "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
+  "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner" ${routine:+--routine "$routine"}) >"$outf" 2>>"$log" &
 drv=$!
 (sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
 dog=$!
@@ -271,9 +276,10 @@ fi
 # ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
 # 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
 # mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
-# logged and changes nothing else: SMD was paged on the seat already.
+# logged and changes nothing else: SMD was paged on the seat already. A routine's task (to_monitor) says that
+# nobody asked and nothing is to be answered: whoever reads it must not look for a request.
 hand_work_task() {
-  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
+  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter="" why="$1"
   local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept" prefix=pending
   local head="The job runner could not finish a request that was handed over to this workspace. Finish it by hand."
   local how='as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not")'
@@ -287,12 +293,32 @@ hand_work_task() {
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
   matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
   mkdir -p "$inbox" "$home"
-  if compgen -G "$inbox/$prefix-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/$prefix-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+  if compgen -G "$inbox/$prefix-*-$job.md" >/dev/null || { task_text > "$tmp" && mv -f "$tmp" "$inbox/$prefix-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+    : > "$mark"
+    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
+  else
+    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
+  fi
+}
+# task_text: the words of the task, from hand_work_task's own variables.
+task_text() {
+  if [ -n "$routine" ]; then
+    cat <<TASK
+This is a scheduled run, the routine "$routine". The seat queued it on its schedule: nobody asked for it, and there is no reply to send. The workspace's roles start its program and watch it (operator/eight/README.md); it is never a person's to do by hand.
+
+- Scheduled run: $job
+- Its work, kept here: $home; its log: $log
+
+It is over when the seat says the run is delivered or failed. A failed one needs nothing done over: the next scheduled run reads the same things again.
+TASK
+    return
+  fi
+  cat <<TASK
 $head
 
 - Hand-over row: $job
 - Matter: ${matter:-not settled}
-- Why it stopped: $1
+- Why it stopped: $why
 - The job's order: $order
 - The run's work, kept here: $work; its log: $log
 
@@ -300,11 +326,6 @@ First check whether the request is already answered in its thread or the row is 
 
 Otherwise do the work and deliver it $how. Nothing in this file was written by the client; read the request itself before you start.
 TASK
-    : > "$mark"
-    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
-  else
-    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
-  fi
 }
 
 # handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
@@ -331,10 +352,6 @@ case "$code" in
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
   to_monitor) hand_work_task "$code"; end "done" "$code" ;;
-  # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
-  # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
-  # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).
-  next_slot:*) end "done" "$code" ;;
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;

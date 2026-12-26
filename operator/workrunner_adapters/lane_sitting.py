@@ -39,6 +39,7 @@ from workrunner.standins.level import FixedLevel
 from workrunner_adapters import direct_model, job_measures, sitting
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.worker_cli import WalledWorker
 
 #: The paid route (the live lane sittings a firm's request reaches through seat_job ``run_job`` and
 #: sitting_lanes ``run_lane``: negotiation, demand):
@@ -48,6 +49,8 @@ PAID_ROUTE = True
 
 #: The ending of a runner job that finished this sitting: the lane's ``deliver`` runs next.
 FINISHED = "finished"
+#: A stop: no direct model calls now, and the walled agent's canary has not passed on this image (``sit``).
+WALL_UNPROVEN = "workrunner_canary_not_passed"
 #: A lane's own driver: one sitting of one job, its ending (bin/ops-workrunner-run reads it).
 Driver = Callable[..., str]
 
@@ -186,10 +189,10 @@ def run_lane_job(
 
 def slot_not_laid_out(s: LaneSitting, why: str) -> str:
     """A scheduled lane's slot (``stops_end_failed``) whose inputs could not be laid out, with nothing done:
-    its seat row is ended failed with the code, never given back to wait, because a slot left waiting refuses
-    every later slot of the lane (workspace_broker/negotiation_ledger.py ``submit``: "already underway"). A
+    its seat row is ended failed with the code, never given back to wait, because a slot left waiting is
+    ended only when the next one comes, and SMD is paged for it (workspace_broker/negotiation_verbs.py ``_give_way``). A
     read that only timed out ends ``next_slot:<code>``: the claim ends done and the next slot reads the same
-    documents again, held for SMD only on the third slot in a row (bin/ops-finisher-claim). Any other cause
+    documents again. Any other cause
     ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot. Either way a quiet
     ending is given only when the seat took the end write: one it did not take ends
     ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot, or
@@ -212,6 +215,10 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
         port, s.route = direct_model.for_workspace(state, [])
         if port is not None:
             ports.model = port
+        elif isinstance(worker, WalledWorker) and not worker.proven():
+            # No direct calls here now, so its paid runs would be walled agents: never on a wall no canary passed
+            # (a Routine's program is started without the check a claimed job gets, bin/ops-workrunner-run).
+            return f"help_{WALL_UNPROVEN}"
     ports.doorway = s.doorway = lane.doorway(s)  # type: ignore[misc]
     ports.worker = worker
     ports.level = FixedLevel("handles")
@@ -248,4 +255,14 @@ def after(s: LaneSitting, end: str) -> str:
     return sitting.after(s, end)
 
 
-__all__ = ["FINISHED", "Driver", "LaneJob", "LaneSitting", "after", "run_lane_job", "sit", "slot_not_laid_out"]
+__all__ = [
+    "FINISHED",
+    "WALL_UNPROVEN",
+    "Driver",
+    "LaneJob",
+    "LaneSitting",
+    "after",
+    "run_lane_job",
+    "sit",
+    "slot_not_laid_out",
+]

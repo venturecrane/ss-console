@@ -4,6 +4,7 @@
 
 Starts the Coordinator on a new request. Shows the Supervisor (pages/supervisor.md) every open one, when one has stopped
 or else hourly, and carries out its order: start the stopped step again, once, or tell SMD. No order means the same.
+A scheduled run is never shown to it: :func:`again` starts a stopped one, and after :data:`STARTS` starts tells SMD.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from eight.record import Place, Record
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
 LOOK_S = 600.0  # it runs inside bin/ops-monitor's tick, which nothing else may wait on
+STARTS, UNFINISHED = 3, "routine_unfinished"  # the code SMD is told a scheduled run under
 ORDER = re.compile(r"^(RESTART|SMD) ([0-9A-HJKMNP-TV-Z]{26})\b:? ?(.*)$", re.M)
 ASK = """
 You need no tools. Every open request, and where it stands:
@@ -92,6 +94,18 @@ def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
         rec.close("person:supervisor")
 
 
+def again(rec: Record, name: str) -> None:
+    if (starts := rec.state["restarts"] + 1) < STARTS:
+        rec.save(restarts=starts)
+        return start(rec.place, rec.row)
+    if not rec.state["told"]:
+        line = f"The scheduled {name} run {rec.row} did not finish after {STARTS} starts ({rec.state['stopped'] or 'killed'}). "
+        line += "If it had begun its entries, the seat finishes them when the next scheduled run comes; "
+        rec.tell_smd(UNFINISHED, line + "otherwise the next scheduled run takes over.")
+        rec.save(told=UNFINISHED)
+    rec.close(f"person:{UNFINISHED}")
+
+
 def look(place: Place) -> bool:
     """False when a request could not be looked at: the others were, and bin/ops-monitor tells SMD."""
     recs: list[tuple[Record, bool]] = []
@@ -101,10 +115,13 @@ def look(place: Place) -> bool:
             if thread.held_by_person(place.home / "workrunner" / row):
                 continue
             rec = Record(place, row)
-            if "at" in rec.state:
-                recs.append((rec, running(rec)))
-            else:
+            if "at" not in rec.state:
                 begin(rec, rows)
+            elif name := take.routine(rec.home):
+                if not running(rec):
+                    again(rec, name)
+            else:
+                recs.append((rec, running(rec)))
         except Exception:  # noqa: BLE001 - one bad request never holds up the rest
             traceback.print_exc()
             well = False

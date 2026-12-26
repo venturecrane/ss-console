@@ -447,6 +447,14 @@ class WalledWorker(CliWorker):
         self._wall: str | None = SUBSCRIPTION if accounts is not None else None
         self._takes_model: bool | None = None
 
+    def proven(self) -> bool:
+        """Whether this image's wall passed its canary (the wrapper's ``--canary-passed``); no answer is no."""
+        try:
+            said = subprocess.run([*WALLED_AGENT, "--canary-passed"], capture_output=True, timeout=60, check=False)  # noqa: S603 - the root wrapper through its one sudo rule; no shell
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return said.returncode == 0
+
     def takes_model(self) -> bool:
         """Whether the installed wrapper takes a run's model (its fifth argument): asked once. The runner's code
         comes from main's checkout and the wrapper from the image, so a wrapper older than the model setting

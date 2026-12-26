@@ -28,6 +28,12 @@ and passes work from each agent to the next in the order below. Holds the cost
 limit. Gives the finished work back to the Operator. If the request cannot be
 finished it says so to SMD; it never leaves a request silent.
 
+It also starts the routines. A routine is work nobody asked for: a run the seat
+queues on a schedule, made whole by a program the client's settings name. It has
+no Lead, Worker or Checker and no reply. It is over when the seat says the run
+was delivered or failed. A failed one is not told to SMD: the next scheduled run
+reads the same things again.
+
 ## 3. Lead (pages/lead.md)
 
 Reads the request and the client's file and writes the plan: what is being
@@ -50,6 +56,9 @@ finding. Sorts findings into wrong and could-be-better. One round.
 
 Does not judge documents. Looks at every open request on a timer and makes sure
 it is moving. Restarts a step that died, and tells SMD about one it cannot move.
+
+It watches the routines too, and there code decides alone: a routine that stopped
+is started again, and after three starts SMD is told once and the record closed.
 
 ## 7. Document Library
 
@@ -94,8 +103,8 @@ where new requests are taken; any other word, or none, is off. There is no other
 route: off means a new request is not worked on, and SMD is paged once. A request
 taken here ends here, even when the switch is turned off meanwhile.
 
-A request the code before this began is SMD's: its receipts cannot be read here,
-so nothing is done on it, SMD is told once, and it is closed.
+A routine is an entry of the settings' `ready_made` with `routine`, the kind of
+run it is for (`plumbing/ready_made.py`). Another scheduled kind is another entry.
 
 A request given to SMD is never ended on the seat: it stays open there, so that
 SMD can still save and answer it through the Operator.

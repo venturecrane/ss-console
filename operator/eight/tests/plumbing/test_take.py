@@ -19,10 +19,6 @@ def home(tmp_path: Path) -> Path:
     return tmp_path / "workrunner" / ROW
 
 
-def monitor(home: Path) -> Path:
-    return home.parent.parent / "state" / "monitor"
-
-
 def test_a_request_is_taken_with_its_limit_its_conversation_and_its_route(home: Path) -> None:
     seat = FakeSeat()
     assert take.route(home) == ""
@@ -65,25 +61,26 @@ def test_taken_again_it_learns_its_conversation_and_keeps_its_limit(home: Path) 
 
 
 @pytest.mark.parametrize("left", ["finish", "staged", cost.RUNS])
-def test_a_request_the_code_before_began_is_never_taken(home: Path, left: str) -> None:
+def test_one_with_no_route_is_taken_whatever_lies_in_its_home(home: Path, left: str) -> None:
     (home / left).mkdir(parents=True)
-    seat = FakeSeat()
-    assert take.take(seat, home, {}) == take.OTHER_ROUTE
-    assert not seat.calls and take.route(home) == ""
+    assert take.take(FakeSeat(), home, {}) == "to_monitor" and take.route(home) == take.STANDALONE
 
 
-def test_nor_is_one_a_lead_or_an_older_coordinator_holds(home: Path) -> None:
-    lead = monitor(home) / "lead-abc"
-    lead.mkdir(parents=True)
-    (lead / "homes").write_text(f"/elsewhere/row\n{home}\n")
-    assert take.take(FakeSeat(), home, {}) == take.OTHER_ROUTE
-    (lead / "homes").write_text(f"{home}-another\n")
-    at = monitor(home) / "eight" / ROW
-    at.mkdir(parents=True)
-    (at / "state.json").write_text("{}")
-    assert take.take(FakeSeat(), home, {}) == take.OTHER_ROUTE
-    (at / "state.json").unlink()
-    assert take.take(FakeSeat(), home, {}) == "to_monitor"
+def test_a_scheduled_run_is_taken_with_nothing_asked_of_the_seat(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("eight.plumbing.seat.open_seat", lambda *_: pytest.fail("the seat was opened"))
+    argv = [ROW, "--seat-app", "hermes-one", "--repo", "/none", "--home", str(home.parent), "--routine", "watcher"]
+    for _ in range(2):  # a claim offered again changes nothing
+        assert take.main(argv) == 0 and capsys.readouterr().out == f"WORKRUNNER_END {ROW} to_monitor\n"
+        assert take.route(home) == "routine watcher" and take.routine(home) == "watcher"
+    assert not home.exists() and take.conversation(home) == ROW
+
+
+def test_a_request_is_no_routine(home: Path) -> None:
+    assert take.routine(home) == ""
+    take.take(FakeSeat(), home, {})
+    assert take.routine(home) == ""
 
 
 def test_an_answered_request_is_not_taken(home: Path) -> None:
@@ -147,9 +144,6 @@ def test_the_command_says_what_the_claim_waits_for(
     monkeypatch.setattr("eight.plumbing.seat.open_seat", lambda *_: seat)
     argv = [ROW, "--seat-app", "hermes-one", "--repo", str(tmp_path), "--home", str(homes)]
     assert take.main(argv) == 0 and capsys.readouterr().out == f"WORKRUNNER_END {ROW} to_monitor\n"
-    (homes / OTHER / "finish").mkdir(parents=True)
-    assert take.main([OTHER, *argv[1:]]) == 0 and capsys.readouterr().out == f"WORKRUNNER_END {OTHER} to_monitor\n"
-    assert take.route(homes / OTHER) == ""
     seat.rows[ROW]["taker"] = "smd"
     assert take.main(argv) == 1 and "handover_not_ours" in capsys.readouterr().out
     with pytest.raises(SystemExit):

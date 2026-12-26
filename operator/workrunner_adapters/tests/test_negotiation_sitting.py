@@ -10,6 +10,7 @@ slot runs."""
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,9 @@ from typing import Any
 import pytest
 
 from workrunner.ports.worker import WorkerReply, WorkTask
-from workrunner_adapters import negotiation_sitting, sitting_lanes
+from workrunner.standins.clock import SystemClock
+from workrunner.standins.kit import standin_ports
+from workrunner_adapters import direct_model, negotiation_sitting, sitting_lanes, worker_cli
 
 # The seat's deciding code reads the connector's layout of a Negotiation Details tab (pure modules).
 _CONNECTOR = str(Path(__file__).resolve().parents[2] / "connectors" / "smokeball")
@@ -317,6 +320,52 @@ def test_a_declared_stop_ends_the_slot_failed_and_the_next_slot_runs(tmp_path: P
     assert [o["status"] for o in _entered(nxt) if o["file_id"] == "f-offer"] == ["enter"]
 
 
+class Walled(worker_cli.WalledWorker):
+    """The walled worker, its runs the stand-in readers' (no wrapper here)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.readers = Readers({r: {1: [offer()]} for r in (1, 2, 3)})
+
+    metered = True  # type: ignore[assignment]
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        return self.readers.run(idem_key, task)
+
+
+@pytest.mark.parametrize("answer", [1, FileNotFoundError(), subprocess.TimeoutExpired("x", 60)])
+def test_without_direct_calls_no_read_runs_on_a_wall_whose_canary_has_not_passed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: Any
+) -> None:
+    """Direct model calls are out, so the slot's reads would be walled agents: they run only on a proven wall."""
+    asked: list[list[str]] = []
+    says = [answer]
+
+    def wrapper(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
+        asked.append(argv)
+        if isinstance(says[0], BaseException):
+            raise says[0]
+        return subprocess.CompletedProcess(argv, says[0])
+
+    monkeypatch.setattr(worker_cli.subprocess, "run", wrapper)
+    monkeypatch.setattr(direct_model, "for_workspace", lambda *_a, **_k: (None, direct_model.route(False, [])))
+    seat, worker = Seat(), Walled()
+    assert _run(tmp_path, seat, worker) == "could_not_workrunner_canary_not_passed"
+    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == ["workrunner_canary_not_passed"]
+    assert worker.readers.keys == [] and seat.entered == []
+    assert asked == [[*worker_cli.WALLED_AGENT, "--canary-passed"]]
+    says[0] = 0  # the canary passed since: the next slot runs on the walled agents, as before
+    nxt, worker = Seat(), Walled()
+    assert _run(tmp_path, nxt, worker, job=NEXT) == "delivered" and worker.readers.keys
+
+
+def test_with_direct_calls_the_canary_is_never_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Walled, "proven", lambda _self: pytest.fail("asked"))
+    port = standin_ports(tmp_path / "s.db", clock=SystemClock()).model
+    monkeypatch.setattr(direct_model, "for_workspace", lambda *_a, **_k: (port, direct_model.route(False, [])))
+    assert _run(tmp_path, Seat(), Walled()) == "delivered"
+
+
 def test_a_read_that_left_nothing_usable_is_run_once_more_under_its_own_key(tmp_path: Path) -> None:
     class Once(Readers):
         def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
@@ -535,7 +584,7 @@ def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads
     """2026-12-13: the plan read past the 900 s seat-call wait gave the slot back to wait and held its claim
     for SMD; a waiting slot refuses every later slot ("already underway"), so the watch stopped until a
     person stepped in. Now the slot's row ends failed with the read's code, nothing read or entered, and the
-    claim ends ``next_slot:`` (done: bin/ops-finisher-claim holds it only on the third slot running)."""
+    claim ends ``next_slot:``: the slot is over, and the next one reads again."""
     seat = PlanFails("timeout_expired")
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end == "next_slot:plan_timeout_expired"
@@ -620,7 +669,7 @@ def test_a_slot_whose_seat_stayed_out_of_reach_ends_seat_unreachable_and_its_att
 
 def test_a_slot_whose_plan_read_missed_the_seat_but_whose_end_landed_goes_to_the_next_slot(tmp_path: Path) -> None:
     """The seat back by the end write: the row ended failed, the claim done, the next slot reads the same
-    documents again (held only on the third slot running), as a timed-out read already ended."""
+    documents again, as a timed-out read already ended."""
     seat = SeatRestarting(end_error=None)
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end == "next_slot:plan_seat_unreachable_no_negotiation_plan_from_the_seat_now"
