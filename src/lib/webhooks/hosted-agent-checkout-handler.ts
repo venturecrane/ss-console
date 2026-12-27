@@ -300,7 +300,7 @@ async function sendPurchaseEmails(
       .first<{ name: string }>()
     await sendEmail(resendApiKey, {
       to: ALERT_EMAIL,
-      subject: `Self-serve purchase: ${entity?.name ?? input.entityId} (${input.plan})`,
+      subject: `Online purchase: ${entity?.name ?? input.entityId} (${input.plan})`,
       html: hostedAgentOrderNotificationEmailHtml({
         entityName: entity?.name ?? input.entityId,
         buyerEmail: input.buyerEmail,
@@ -322,7 +322,7 @@ async function sendUnresolvedBuyerAlert(
   try {
     await sendEmail(resendApiKey, {
       to: ALERT_EMAIL,
-      subject: 'Self-serve purchase needs manual reconciliation',
+      subject: 'Online purchase needs manual reconciliation',
       html:
         `<p>A completed self-serve checkout could not be bound to a local user.</p>` +
         `<ul><li>Checkout session: ${payload.id}</li>` +

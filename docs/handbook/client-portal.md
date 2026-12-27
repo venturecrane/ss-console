@@ -37,7 +37,7 @@ The client portal at `portal.smd.services` is where a paying client sees what th
 
 The portal is served at `portal.smd.services` from `src/pages/portal/`. It is one Astro app and one Worker; the `portal.` subdomain is a front door, not a separate deployment (the mechanics are on [The Website](/admin/playbook/the-website)). Pages are marked `noindex, nofollow`, and changes are HTML forms checked on the server.
 
-A client can arrive through a consulting engagement, or as an Operator subscriber (built with SMD or bought self-serve), in any combination, and the portal shows exactly what they own (ADR 0068). This page covers the shared shell, the engagement and billing pages, and sign-in. The Operator console is its own page, [The Operator Console](/admin/playbook/operator-console). How a business becomes a portal client is [Customer Lifecycle](/admin/playbook/customer-lifecycle).
+A client can arrive through a consulting engagement, or as an Operator subscriber (built with SMD or bought online), in any combination, and the portal shows exactly what they own (ADR 0068). This page covers the shared shell, the engagement and billing pages, and sign-in. The Operator console is its own page, [The Operator Console](/admin/playbook/operator-console). How a business becomes a portal client is [Customer Lifecycle](/admin/playbook/customer-lifecycle).
 
 ## The tabs
 
@@ -48,7 +48,7 @@ The tabs are worked out in one place: `resolvePortalOfferings` (`src/lib/portal/
 | Home | Always, except for a client whose only product is an Operator not yet live; they land on the Operator itself |
 | Engagement | Any engagement or proposal exists |
 | Operator | The client has any Operator (one tab, however many) |
-| Operator | The client has any Operator, a self-serve subscription included (one product, ADR 0100) |
+| Operator | The client has any Operator, one bought online included (one product, ADR 0100) |
 | Billing | A billing relationship exists: an invoice sent, paid or overdue, or a subscription past set-up |
 
 Every page is limited to the signed-in client's own records and shows authored data only.
@@ -69,7 +69,7 @@ Documents are at `engagement/documents/index.astro`: files stored in R2 across a
 
 The one money page, laid out as a ledger: subscriptions above invoices, each row stamped with its state (NOT STARTED, ACTIVE, CANCELS; DUE, PAID) and linking to where its action happens. The amount due appears once, at the top.
 
-- **The subscription page** (`billing/subscriptions/[instance].astro`) states what the client is starting: the authored monthly fee, billed monthly in advance, cancellable at the end of the paid month. For a principal it carries one button, **Start monthly subscription**. Once started, the same page holds **Manage Billing**, which opens Stripe's billing portal (`POST /api/portal/billing/manage`, principal only; the Stripe customer comes from the subscription record, never from what the user sends).
+- **The subscription page** (`billing/subscriptions/[instance].astro`) states what the client is starting: the authored monthly fee, billed monthly in advance, cancellable at the end of the paid month. For an administrator it carries one button, **Start monthly subscription**. Once started, the same page holds **Manage Billing**, which opens Stripe's billing portal (`POST /api/portal/billing/manage`, administrators only; the Stripe customer comes from the subscription record, never from what the user sends).
 - **An invoice page** (`billing/invoices/[id].astro`) shows the dates, the authored line items with a total, and one **Pay invoice** link when Stripe has a payment page for it, or "Payment link pending" otherwise. The invoice's title is its type (`INVOICE_TYPES`, `src/lib/db/invoices.ts`): the consulting types, the Operator's monthly `retainer`, and its one-time `implementation` fee.
 
 The two pages share three building blocks (`PortalDetailTable`, `PortalDetailRow`, `PortalActionLink`). Old `/portal/quotes`, `/portal/invoices` and `/portal/documents` links redirect permanently to their new homes (`src/lib/routing/legacy-redirects.ts`).
@@ -80,7 +80,7 @@ The two pages share three building blocks (`PortalDetailTable`, `PortalDetailRow
 
 Until a billing relationship exists, an Operator client lands straight on their Operator page with no Home or Billing tab: the review-and-set-up window. Two acts end it, and neither sends the client anything they did not ask for.
 
-**The client starts the subscription.** Once the Captain has authored a monthly price on the client hub, the start door opens everywhere the client looks, decided by one rule (`canStartOperatorSubscription`, `src/lib/portal/billing.ts`): Home's Operator card reads "Ready to start" with the price, the Operator page links to it, and Billing shows the row as NOT STARTED. All three lead to the subscription page. A principal clicks **Start monthly subscription** and pays the first month on Stripe Checkout, using the payment method authored for that client next to the price (`services.payment_method`, migration 0113):
+**The client starts the subscription.** Once the Captain has authored a monthly price on the client hub, the start door opens everywhere the client looks, decided by one rule (`canStartOperatorSubscription`, `src/lib/portal/billing.ts`): Home's Operator card reads "Ready to start" with the price, the Operator page links to it, and Billing shows the row as NOT STARTED. All three lead to the subscription page. An administrator clicks **Start monthly subscription** and pays the first month on Stripe Checkout, using the payment method authored for that client next to the price (`services.payment_method`, migration 0113):
 
 - **Bank account (ACH)** by default, with no fee.
 - **Card**, when the client asked for one. The checkout and every monthly invoice then carry a second line, "Card processing fee (3%)", and the subscription page shows the fee and the total before the client clicks (`src/lib/pricing/card-fee.ts`, which cites the Operator Service Agreement section 3.8). One checkout cannot offer both and add the fee only to cards, which is why the method is set per client rather than chosen at checkout.
@@ -99,7 +99,7 @@ No alert takes an action. Pausing, ending or offboarding a client stays a human 
 
 ## Product consoles
 
-The Operator console lives under `products/operator/`. A self-serve subscription's pages live there too, at `products/operator/setup/`, because it has no seat name until SMD assigns one; the old `products/hosted-agent/` URLs 301 there (`src/lib/routing/legacy-redirects.ts`), so email links keep working. The setup pages show where the client is: no subscription, set-up (complete the questionnaire, or answers received), paused, or live, with the channel details SMD authored; and a write-only page for the client's own AI key (ADR 0067). Operator activity shown to a client uses authored wording only: `src/lib/portal/operator/activity-language.ts` maps each kind of recorded action to a sentence, unmapped actions show nothing, and tests keep the raw labels off client pages.
+The Operator console lives under `products/operator/`. The pages of a subscription bought online live there too, at `products/operator/setup/`, because it has no seat name until SMD assigns one; the old `products/hosted-agent/` URLs 301 there (`src/lib/routing/legacy-redirects.ts`), so email links keep working. The setup pages show where the client is: no subscription, set-up (complete the questionnaire, or answers received), paused, or live, with the communication channel details SMD authored; and a write-only page for the client's own AI key (ADR 0067). Operator activity shown to a client uses authored wording only: `src/lib/portal/operator/activity-language.ts` maps each kind of recorded action to a sentence, unmapped actions show nothing, and tests keep the raw labels off client pages.
 
 ## Sign-in
 
@@ -112,7 +112,7 @@ Portal sign-in is enforced in `src/middleware.ts`. Two paths are accepted, Clerk
 
 The `users.role` column (`admin` or `client`) is the line:
 
-- The **admin** console requires `admin`. A signed-in client who opens an admin page is sent to `/portal`; an admin API call without the role gets 401 if not signed in and 403 if signed in without it (`enforceAdminAuth`).
+- The **admin** portal requires `admin`. A signed-in client who opens an admin page is sent to `/portal`; an admin API call without the role gets 401 if not signed in and 403 if signed in without it (`enforceAdminAuth`).
 - The **portal** accepts any signed-in user at the first check, then each page narrows. Operator pages narrow most: a linked business, an active Operator subscription, and at least one role (`principal`, `staff` or `compliance`; migration 0038). Anything less shows the right empty state.
 
 Session cookies are per host, so a portal cookie works only on `portal.smd.services` and an admin cookie only on `admin.smd.services` ([The Website](/admin/playbook/the-website)).

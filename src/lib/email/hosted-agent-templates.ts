@@ -26,7 +26,7 @@ export function hostedAgentWelcomeEmailHtml(clientName: string, portalUrl: strin
       paragraph(greeting(clientName), '0 0 8px'),
       paragraph('Your Operator subscription is active. Setup is underway.', '0 0 8px'),
       paragraph(
-        'Next step: complete the short setup questionnaire in your portal. It covers what to call your agent, what you want it working on, and which senders it should accept email from.'
+        'Next step: complete the short setup questionnaire in your portal. It covers what to call your Operator, what you want it working on, and which senders it should accept email from.'
       ),
       actionButton(portalUrl, 'Complete Setup'),
       mutedParagraph(
@@ -50,7 +50,7 @@ export function hostedAgentOrderNotificationEmailHtml(
 ): string {
   return portalDocument(
     [
-      paragraph('A self-serve Operator subscription was purchased.', '0 0 8px'),
+      paragraph('An Operator subscription was purchased online.', '0 0 8px'),
       detailPanel('Customer', escapeEmailHtml(input.entityName)),
       detailPanel('Buyer email', escapeEmailHtml(input.buyerEmail)),
       detailPanel('Plan', input.plan === 'founding' ? 'Founding ($49/mo)' : 'Standard ($79/mo)'),
@@ -74,7 +74,7 @@ export function hostedAgentIntakeNotificationEmailHtml(
 ): string {
   return portalDocument(
     [
-      paragraph('A self-serve setup questionnaire was submitted.', '0 0 8px'),
+      paragraph('A setup questionnaire was submitted for an Operator bought online.', '0 0 8px'),
       detailPanel('Customer', escapeEmailHtml(input.entityName)),
       detailPanel('Agent name', escapeEmailHtml(input.agentName ?? 'not provided')),
       paragraph('Next concierge steps: assign the customer slug, then provision.'),
@@ -96,10 +96,10 @@ export function hostedAgentLiveEmailHtml(
   return portalDocument(
     [
       paragraph(greeting(clientName), '0 0 8px'),
-      paragraph('Your agent is live.', '0 0 8px'),
+      paragraph('Your Operator is live.', '0 0 8px'),
       paragraph(authoredChannelDetailsHtml),
       actionButton(portalUrl, 'Open Your Portal'),
-      mutedParagraph('Your portal shows your agent status and settings.'),
+      mutedParagraph("Your portal shows your Operator's status and settings."),
     ].join('\n')
   )
 }

@@ -10,11 +10,11 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** current, checked against the code 2026-12-15. The one pack with a client behind it: every law seat authors `vertical: law-firm` (`operator/customers/*/customer.yaml`).
 
-The brief that drives the Law pack's manifest, N=0 proof, marketing surface, and delivery SOP, and the worked reference the other packs are skinned from. Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire**, not with software; the firm's practice-management suite is a **connection target, not a competitor**.
+The brief that drives the Law pack's manifest, N=0 proof, marketing surface, and delivery SOP, and the worked reference the other packs are skinned from. Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire**, not with software; the firm's practice-management suite is a **client system it connects to, not a competitor**.
 
 The substance of the base pack is here: the domain read, the personas, and the coordination skills. The manifest (`operator/verticals/law-firm/vertical.yaml`) is the list of record for the pack's skills, connectors and templates; the skill bodies live in `operator/skills/<name>/`. The PI add-on is `operator/verticals/law-firm/addons/pi/addon.yaml`.
 
-Most of what the law client asks for today is not this coordination work. It is document work run as job lanes (medical chronologies, demand letters, litigation drafts, the litigation list, negotiation entries, records and notes): see `operator/contracts/job-lanes.yaml`. The California law code those lanes use is `operator/packs/law_ca/`.
+Most of what the law client asks for today is not this coordination work. It is document work run as tasks (medical chronologies, demand letters, litigation drafts, the litigation list, negotiation entries, records and notes): see `operator/contracts/job-lanes.yaml`. The California law code those tasks use is `operator/packs/law_ca/`.
 
 ## The law-firm coordinator's world
 
@@ -30,7 +30,7 @@ It is the same chain whether the firm does immigration, estate, family, or small
 
 ## Skill catalog
 
-The nine coordination skills below, plus the law spine and the other law skills listed under "Other skills in the manifest". Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+The nine coordination skills below, plus the law spine and the other law skills listed under "Other skills in the manifest". Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Intake
 
@@ -38,7 +38,7 @@ The nine coordination skills below, plus the law spine and the other law skills 
 
 **`conflict-intake-router`** | captures every party and routes for the human conflict check. | _trigger:_ new matter or party added | _reads_ the parties plus existing matters for name hits -> _writes_ a conflict-check request to the assigned person | PracticeManagement | gather-and-route autonomous, clearance always human | surfaces possible matches, makes no judgment, never clears a conflict.
 
-**`consult-scheduler`** | offers times, books, confirms, puts it on the calendar. | _trigger:_ after intake or on request | _reads_ attorney availability, consult length by practice area -> _writes_ the event and a confirmation | Calendar, Email, PracticeManagement | booking autonomous within rules, confirmation per authored exposure | respects blackout and availability rules.
+**`consult-scheduler`** | offers times, books, confirms, puts it on the calendar. | _trigger:_ after intake or on request | _reads_ attorney availability, consult length by practice area -> _writes_ the event and a confirmation | Calendar, Email, PracticeManagement | booking autonomous within rules, confirmation per authored permission | respects blackout and availability rules.
 
 ### Keeping matters moving
 
@@ -76,8 +76,8 @@ What law seats run today is set per seat in `customer.yaml` `connectors:`. The l
 
 Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; floors are fail-closed until raised.
 
-- **UPL boundary** — connective work only. Never legal advice, never a recommended course, never legal substance. The coordination skills are intake, scheduling, chasing, status, logging, tracking; the document lanes produce drafts only, for an attorney to review. This scope discipline is what keeps the pack clear of unauthorized practice.
-- **Authored send posture** — outside sends follow the firm's authored `external_send` ceiling ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035 — fail-closed when unauthored). The former non-raisable draft floor was removed 2026-07 (ADR 0073); `draft_for_review` is the recommended starting posture for a new engagement.
+- **UPL boundary** — connective work only. Never legal advice, never a recommended course, never legal substance. The coordination skills are intake, scheduling, chasing, status, logging, tracking; the document tasks produce drafts only, for an attorney to review. This scope discipline is what keeps the pack clear of unauthorized practice.
+- **Authored send posture** — outside sends follow the firm's authored `external_send` permission ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035 — fail-closed when unauthored). The former non-raisable draft floor was removed 2026-07 (ADR 0073); `draft_for_review` is the recommended starting posture for a new engagement.
 - **Privilege and conflicts** — privileged content stays inside the firm's surfaces; conflict capture routes to a human and never auto-clears.
 - **Trust funds read-only** — the Operator reports trust balances; it never moves money.
 - **Supervision** — the posture maps to the supervising-attorney requirement (ABA Model Rule 5.3, ABA Formal Opinion 512) and to state AI-disclosure rules; the audit log records draft, review, edit, send.
@@ -88,9 +88,9 @@ Firms cover the coordinator seat for different reasons, and we do not assume whi
 
 ## Competitive read (system-features excluded)
 
-Per the corrected lens: **system-features are connection targets, not rivals; only true employee-replacers count.**
+Per the corrected lens: **system-features belong to client systems it connects to, not rivals; only true employee-replacers count.**
 
-- **Connection targets (zero threat):** Clio Work, Lawmatics QualifyAI, MyCase AI, Clio Draft. Features inside the systems we connect across. The firm still has the coordinator seat; these tools take a slice of the routine, and what remains is the cross-system connective layer the Operator covers.
+- **Client systems it connects to (zero threat):** Clio Work, Lawmatics QualifyAI, MyCase AI, Clio Draft. Features inside the systems we connect across. The firm still has the coordinator seat; these tools take a slice of the routine, and what remains is the cross-system connective layer the Operator covers.
 - **Employee-replacers (the real column):** the funded legal-AI cluster (Eve, Supio, CaseFlood) sits in PI and litigation drafting, which is legal substance, not the connective intake-coordinator seat. The connective-coordinator seat is open.
 
 ## The wedge

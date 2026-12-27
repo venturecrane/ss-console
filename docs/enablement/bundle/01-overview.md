@@ -20,7 +20,7 @@ The Operator is SMD's configurable product: a managed AI worker. A business deci
 
 It is not a chatbot. A chatbot waits for someone to type a question. The Operator has standing work it does on its own schedule, such as watching for what is slipping or sending a recurring update, and it also carries to done anything a person hands it.
 
-It has no fixed job. For each client, five things are written down: its skills (the kinds of work it knows how to do), its limits (how far it may go for each kind of action), its voice (how its writing should read), its connections (which of the client's systems it may reach), and its memory (what it keeps about the client's work and people). Anything not written down is refused. Because the Operator is configured this way, a capability is something SMD can set up for a client, and a representative describes it in the present tense.
+It has no fixed job. For each client, five things are written down: its skills (the kinds of work it knows how to do), its limits (how far it may go for each kind of action), its voice (how its writing should read), its access (which client systems it may reach), and its memory (what it keeps about the client's work and people). Anything not written down is refused. Because the Operator is configured this way, a capability is something SMD can set up for a client, and a representative describes it in the present tense.
 
 Sources: product library, what-it-is.md (file 05); How the Operator Works, "One worker, configured for one business" (file 06); website Operator page, "Is the Operator just a chatbot?" (file 02).
 
@@ -35,16 +35,16 @@ Sources: enablement kit part 1 (file 06); product library, who-smd-sells-to.md (
 Two kinds of work, side by side:
 
 - Standing work. Scheduled routines that run on their own clock: a morning digest of what needs a person, a sweep for deadlines, a chase for outstanding documents. A routine re-reads what is outstanding every time it runs, so an outage delays work rather than losing it.
-- Work on request. Anyone the business has authorized emails the Operator like a colleague and gets the work back in the same thread. Work with many steps or real cost, such as reading thousands of pages of medical records into a chronology, runs as a queued job with cost limits, an independent review, and proof that the result was delivered to the right place.
+- Work on request. Anyone the business has authorized emails the Operator like a colleague and gets the work back in the same thread. Work with many steps or real cost, such as reading thousands of pages of medical records into a chronology, runs as a queued task with cost limits, an independent review, and proof that the result was delivered to the right place.
 
 The industry pages on the website show the seat the Operator fills in each kind of business, and each one is something SMD configures the Operator to do. One industry example is running for a client today: for a personal injury law firm, the Operator has delivered 18 medical chronologies from more than 29,000 pages of records, every entry cited to the page it came from, along with first drafts for the attorneys to judge and finish. Proof figures are used exactly as published on the website case study.
 
-Sources: product library, how-the-operator-works.md, jobs.md and industry-packs.md (file 05); website case study and industry pages (files 02 and 03).
+Sources: product library, how-the-operator-works.md, tasks.md and industry-packs.md (file 05); website case study and industry pages (files 02 and 03).
 
 ## Who controls it
 
 - The client writes the limits. For every kind of action the Operator can take, the client sets whether it acts on its own, asks first, drafts for a person to send, or may not do it at all. Where no limit is written, the action is refused.
-- In the Client portal the limits show as three plain settings per routine: "Surfaces it", "Prepares it for you", "Handles it". Each routine has a ceiling set in the agreement, and nobody, including SMD and the Operator, can raise a routine above it without changing the agreement.
+- In the Client portal the limits show as three plain settings per routine: "Surfaces it", "Prepares it for you", "Handles it". Each routine has a highest permission set in the agreement, and nobody, including SMD and the Operator, can raise a routine above it without changing the agreement.
 - Some lines never move: the Operator does not move money, agreeing to something on the client's behalf and anything it cannot undo always wait for a person, and the Operator can never give itself more authority.
 - Every action is written to an audit record the Operator can read but cannot rewrite. Say "tamper-evident", never "tamper-proof".
 - The client can pause it from the Client portal at any time, or cut its access in the client's own systems.
@@ -67,9 +67,9 @@ Sources: product library, managed-service.md (file 05); How the Operator Works, 
 
 A representative knows where each capability stands for clients today, because a prospect will ask "who runs this today?" and "what would you set up for us?". The product library uses three labels:
 
-- **Running for a client today**: for example one isolated machine per client, limits enforced at every action, drafts for a person and sends to listed people, the audit record with daily verification, email through a mailbox in the client's own system, queued jobs with review and proof of delivery, pause in the Client portal, SMD's monitoring, and the law firm industry pack.
+- **Running for a client today**: for example one isolated machine per client, limits enforced at every action, drafts for a person and sends to listed people, the audit record with daily verification, email through a mailbox in the client's own system, queued tasks with review and proof of delivery, pause in the Client portal, SMD's monitoring, and the law firm industry pack.
 - **Built, set up per client**: for example chat and voice-note transcription, the AI assistant connector, more than one Operator role on a seat, and the client level dial in the Client portal.
-- **Configured per engagement**: for example texting, team chat, a connection to any other system a client runs, and the industry-specific skills of each industry pack beyond the law firm, which SMD builds with the first client in that industry.
+- **Configured per engagement**: for example texting, team chat, access to any other client system, and the industry-specific skills of each industry pack beyond the law firm, which SMD builds with the first client in that industry.
 
 Every one of these is something the Operator does once SMD configures it. A label answers a question about timing; it is never a reason to say the Operator cannot do something. The full list is built-versus-planned.md in file 05.
 

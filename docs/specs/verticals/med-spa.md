@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the med-spa pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the patient coordinator), not with software; the spa-management platform is a **connection target, not a competitor**.
+The brief that drives the med-spa pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the patient coordinator), not with software; the spa-management platform is a **client system it connects to, not a competitor**.
 
 > **Where med spa sits.** Integration is the easy end: the platforms (Boulevard, Zenoti, Mangomint) are modern cloud software with APIs, so a `build:` adapter on a clean API. The seat is open, the category is booming and staffing churns. The AI in the market is native-platform slices (Zenoti's AI Workforce, Boulevard's texting), booking and SMS inside the platform, not the connective whole. The med-spa-specific twist is compliance: treatments are medical, performed under medical direction, so the coordination has hard lines a salon does not.
 
@@ -30,15 +30,15 @@ That coordination is a real seat, the patient coordinator or front desk who runs
 
 ## Skill catalog
 
-Twelve med-spa-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve med-spa-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Lead and scheduling
 
 **`new-lead-intake`** | a consult inquiry becomes a structured client record plus a drafted acknowledgment, with an offer to book the consult. | _trigger:_ inbound lead (ad / web form / referral) | _reads_ the inquiry, platform clients (dedupe), the spa's services -> _writes_ a draft client, a draft reply, an internal log | PracticeManagement, Email | record draft autonomous, send draft-for-review | no medical advice; an adverse-reaction message routes to a person (see `adverse-event-escalation-router`).
 
-**`consult-scheduler`** | offers times, books, confirms the consult. | _trigger:_ a booking request or after intake | _reads_ provider availability, consult length -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within rules, confirmation per authored exposure | books by the service type the spa defines; never recommends a treatment.
+**`consult-scheduler`** | offers times, books, confirms the consult. | _trigger:_ a booking request or after intake | _reads_ provider availability, consult length -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within rules, confirmation per authored permission | books by the service type the spa defines; never recommends a treatment.
 
-**`appointment-reminder-confirmer`** | sends reminders with the deposit and cancellation policy, captures confirm or reschedule. | _trigger:_ scheduled ahead of appointments | _reads_ upcoming appointments, the spa's policy -> _writes_ reminder drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored exposure | reminder and policy logistics only.
+**`appointment-reminder-confirmer`** | sends reminders with the deposit and cancellation policy, captures confirm or reschedule. | _trigger:_ scheduled ahead of appointments | _reads_ upcoming appointments, the spa's policy -> _writes_ reminder drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored permission | reminder and policy logistics only.
 
 **`no-show-rebooker`** | follows up on a missed appointment to rebook. | _trigger:_ a no-show or late cancellation | _reads_ the missed appointment, deposit status -> _writes_ a rebooking outreach draft | PracticeManagement, Email | send draft-for-review | rebooking and deposit logistics.
 
@@ -62,7 +62,7 @@ Twelve med-spa-specific skills plus two spine skills reused as-is. Format per sk
 
 **`reactivation-winback`** | surfaces clients not seen in the spa's window and drafts a reconnect. | _trigger:_ scheduled scan | _reads_ last-visit dates -> _writes_ a list and per-client winback drafts | PracticeManagement, Email | surfacing autonomous, send draft-for-review | reconnect logistics; no medical claim.
 
-**`adverse-event-escalation-router`** | detects a possible adverse reaction in any inbound message and hands it to the provider or medical director immediately, never advises. | _trigger:_ an inbound message triage flags as a possible adverse event | _reads_ the message -> _writes_ an immediate escalation to the provider/medical-director channel, plus a holding acknowledgment telling the client to call or seek care | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous medical reply | never assesses the reaction clinically, errs toward escalation, fail-open to a person.
+**`adverse-event-escalation-router`** | detects a possible adverse reaction in any inbound message and hands it to the provider or medical director immediately, never advises. | _trigger:_ an inbound message triage flags as a possible adverse event | _reads_ the message -> _writes_ an immediate escalation to the provider/medical-director communication channel, plus a holding acknowledgment telling the client to call or seek care | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous medical reply | never assesses the reaction clinically, errs toward escalation, fail-open to a person.
 
 ### Spine (reused as-is)
 
@@ -97,9 +97,9 @@ The med-spa category is one of the fastest-growing in consumer healthcare, and t
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the spa stops needing the coordinator.** The category is hiring constantly, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the spa stops needing the coordinator.** The category is hiring constantly, so the seat is open.
 
-- **Connection targets (zero threat):** platform-native AI and comms, Zenoti's AI Workforce (AI receptionist, SmartBot), Boulevard's texting, Mangomint automations. Booking and SMS slices inside the platform we connect across. They do not run the cross-system patient journey.
+- **Client systems it connects to (zero threat):** platform-native AI and comms, Zenoti's AI Workforce (AI receptionist, SmartBot), Boulevard's texting, Mangomint automations. Booking and SMS slices inside the platform we connect across. They do not run the cross-system patient journey.
 - **Slice-automators (vendors, not seat-replacers):** generic AI booking and answering services point at spas, the booking-and-SMS slice. None runs the connective whole, the good-faith-exam gate, memberships and packages, authored pre/post-care, financing, reactivation, and the safety escalation, configured to the spa and in its voice.
 
 The honest read: a fast-growing category with a high-churn seat and only slice automation in the market. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

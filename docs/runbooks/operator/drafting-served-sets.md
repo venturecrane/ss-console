@@ -57,15 +57,15 @@ already in the job directory, the finder does nothing.
   the answering party when the record names exactly one. The asking party is
   the one the text sets served with it name (a set that shares a served or
   listed date with the form, or whose proof of service lists form
-  interrogatories), else the job's caption record, else the read's value
+  interrogatories), else the task's caption record, else the read's value
   marked for SMD to confirm. Sets served with it that name different parties,
   or one the caption record does not name, stop `served_ambiguous`, as does
   anything else no source settles. One exception: a form whose checks no read
   can count (the pixel read cannot read them and the read gave no count) is
-  held for SMD, marked `smd` with no `request_count`, and the job drafts the
+  held for SMD, marked `smd` with no `request_count`, and the task drafts the
   other sets; the reply lists the form set as being prepared by us, SMD is
   paged `served_owed`, and `found-report.json` gives the reason under
-  `held_for_smd`. Only a job with no other set to draft still stops.
+  `held_for_smd`. Only a task with no other set to draft still stops.
 - **Narrows to the request**: "responses to the special interrogatories"
   plans only those; otherwise every unanswered set. Only a sentence that asks
   for responses to be drafted narrows; a kind named in passing, or in a
@@ -83,7 +83,7 @@ decides the answer (`served_find.py`, item 6):
 - a party the read names that is not on the paper: the paper's own
   PROPOUNDING / REQUESTING / RESPONDING line. The RESPONDING line is read
   against the matter record, never split by name grammar (`party_lines.py`):
-  each of our clients and each other-side party in the job's caption record is
+  each of our clients and each other-side party in the task's caption record is
   found in the line (a middle initial, surname first, ", JR.", a corporate
   suffix; an initial for a given name, never a surname, and only when the
   caption record names the other side), and every word left must be a role
@@ -123,7 +123,7 @@ decides the answer (`served_find.py`, item 6):
 
 ## When the finder stops
 
-Each is a failed job before any large spend, resumable once SMD writes
+Each is a failed task before any large spend, resumable once SMD writes
 `served.json` with the command below. The attorney has the acknowledgment and
 hears nothing more. Read `found-report.json` in the job directory first.
 
@@ -148,11 +148,11 @@ pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
 `checked` into `served.json` and every read into `form-read.json`, one record
 per set under `sets`, keyed by the set's index. Every form set is read first.
 Then each one whose read stopped `form_incomplete` (its file missing too) or
-`form_unconfirmed` is held for SMD when the job still has another set to
+`form_unconfirmed` is held for SMD when the task still has another set to
 draft: marked `smd` in `served.json`, its record in `form-read.json` keeping
-its reads and why under `held_for_smd`, and the job drafts the rest; the
+its reads and why under `held_for_smd`, and the task drafts the rest; the
 reply lists it as being prepared by us. Otherwise the first stop below is a
-failed job before the transcription is paid, resumable; the attorney hears
+failed task before the transcription is paid, resumable; the attorney hears
 nothing more.
 
 | Code               | What it means                                                                                       | What staff do                                                                        |
@@ -162,25 +162,25 @@ nothing more.
 | `policy_missing`   | The firm authored no form-response policy, or its shell lacks the body slot                         | Author `form_responses` in `drafting-firm.yaml`, then resume                         |
 | `rule_unplaced`    | A frozen wording rule the policy neither applies to form sets nor excludes                          | Place it in `form_responses.rules`, then resume                                      |
 
-One more stop runs for every response job, beside these: `rule_uncoded`. The
+One more stop runs for every response task, beside these: `rule_uncoded`. The
 firm file's optional `rules_without_code` list names recorded rules no code
 applies yet, each with the set types it rides on
-(`[{rule_id, set_types: [...]}]`). When a set the job would draft is of a
-listed type and the listed rule is frozen for this job, the whole job fails
+(`[{rule_id, set_types: [...]}]`). When a set the task would draft is of a
+listed type and the listed rule is frozen for this task, the whole task fails
 before anything is paid, the firm hears nothing more, and `smd-needs.json`
-carries the frozen rules: draft the request by hand. A listed rule the job did
+carries the frozen rules: draft the request by hand. A listed rule the task did
 not freeze stops nothing. Remove a rule's entry once code applies it, or mark
 it `coded_by: exhibits_build` when the exhibit build applies it: the entry
 must list `set_types: [requests_for_production]` and nothing else, then stops
-nothing while `response_scope.exhibits.build: true`, and stops jobs again if
+nothing while `response_scope.exhibits.build: true`, and stops tasks again if
 that switch is turned off.
 
 ## The exhibit PDFs (`response_scope.exhibits.build: true`)
 
-With the switch on, a job that drafts responses to requests for production
+With the switch on, a task that drafts responses to requests for production
 also builds the exhibit PDFs and files them beside the responses, role
 `exhibit` in the upload manifest, each read back like the responses. Before
-anything is paid the job reads every page placed in an exhibit at $0 and
+anything is paid the task reads every page placed in an exhibit at $0 and
 prices one picture read for each page with no text and one whose-page look
 for each page code cannot tie to anyone (`exhibits-price.json`, and an
 `exhibits` line in `response-estimate.json`). A blank scanned page is found
@@ -189,23 +189,23 @@ and checked against the cap before any look is paid. After transcription,
 before any response is drafted, it makes those readings,
 decides every page by code and builds and checks each exhibit
 (`exhibits-built.json`, the PDFs under `data/exhibits/`). The price is checked
-against the cap before the readings start; while they run, the job's own spend
+against the cap before the readings start; while they run, the task's own spend
 cap is the only guard. The firm's reply names the files filed and nothing more
 about the exhibits: what was left out, kept for review or found to be another
 person's is in `exhibits-built.json` for SMD.
 
-A job that builds exhibits runs under the firm's exhibit job cap,
+A task that builds exhibits runs under the firm's exhibit task cap,
 `response_scope.exhibits.job_cap_usd` (a number of USD, at least
 `budget.per_job_cap_usd` and at most `budget.monthly_budget_usd`), in place of `budget.per_job_cap_usd`. It is the
-whole job's cap: the responses' own spend counts inside it, it is never added
-on top. It applies only once the exhibits are priced in at scope; the job
+whole task's cap: the responses' own spend counts inside it, it is never added
+on top. It applies only once the exhibits are priced in at scope; the task
 records it in `exhibits-price.json` (`job_cap_usd`) and every later process of
-the job reads it back, so a restart or a release pause keeps it. A job with no
+the task reads it back, so a restart or a release pause keeps it. A task with no
 exhibits to build, or whose exhibits were held at the price, keeps the
 ordinary cap. Exhibits held later, during the readings, keep the exhibit cap
-for the rest of the job: what the readings spent is inside it, so the
-responses may then run past the ordinary cap; a cap SMD set for the job (`cap_cents`) is never raised by it.
-Absent, every job runs under `budget.per_job_cap_usd`.
+for the rest of the task: what the readings spent is inside it, so the
+responses may then run past the ordinary cap; a cap SMD set for the task (`cap_cents`) is never raised by it.
+Absent, every task runs under `budget.per_job_cap_usd`.
 
 Every page is kept unless a narrow rule leaves it out. Code leaves a page out
 when its own words or bytes say it is not a record: a fax cover title, an
@@ -230,7 +230,7 @@ with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
 `vendor_invoice` (a records vendor's own invoice, named by the vendor's
 printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
 in a rule that names a person or a matter. A rule outside these shapes is a
-config error that stops every drafting job for the firm: run the
+config error that stops every drafting task for the firm: run the
 provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
 and see it print OK before uploading the firm file. Pages a firm rule leaves out count
 toward the hold below, so a rule that matches too widely (a vendor name printed
@@ -243,16 +243,16 @@ Turn it on, and take it off, in this order:
    the seat reports the release that contains this code.
 2. Before any revert of the code, take those settings off first.
 
-Why: older code refuses keys it does not know, so every drafting job would
+Why: older code refuses keys it does not know, so every drafting task would
 fail as a config error.
 
-When the exhibits cannot be completed (no exhibit price because the job was
+When the exhibits cannot be completed (no exhibit price because the task was
 scoped before the switch was on, over the cap before spend or before the
 looks, a placed file
 not pulled or that does not open, a page read or look that did not come back,
 an exhibit losing more than half of the pages of the client's documents in it
 to readings, a matter with more than one client, a file over the upload size,
-the check failing) the job still files the responses, with no exhibits and no Index of
+the check failing) the task still files the responses, with no exhibits and no Index of
 Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
 nothing of the exhibits; work health lists it for SMD.
 The plan and page map are kept as `exhibits.held.json` and
@@ -264,7 +264,7 @@ An exhibit is delivered or never cited. A response that names an exhibit with
 no document in it (every page of its documents left out, or a letter the
 firm's table does not have) is an audit finding the repairs must clear, else
 the set holds (`audit_unrepaired`). One that still reaches the gate stops the
-job before anything is filed (`exhibit_missing`). Fix the response by hand and
+task before anything is filed (`exhibit_missing`). Fix the response by hand and
 file it with the built exhibits.
 
 Any reply to a delivery that filed exhibits is held for SMD
@@ -294,12 +294,12 @@ its file id, whichever request filed it and in whichever thread, SMD's hand
 deliveries included. They are added to the thread's own documents; a change
 that names no kind revises the thread's delivery as before.
 
-A delivered form set's answers are kept in the lane's store,
+A delivered form set's answers are kept in the kind's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises
-them. A delivered response job's served sets (the requests as served) and what
+them. A delivered response task's served sets (the requests as served) and what
 each was filed as are kept in the same record, so a change request in the
 thread revises every filed response, each pinned to the request numbers served.
-They are text from the matter file. Remove a job's or a
+They are text from the matter file. Remove a task's or a
 matter's with `python -m jobs.drafting.forms.saved purge --job <id>` or
 `--matter <id>`.
 
@@ -309,8 +309,8 @@ Until the finder ran, the Operator drafted only the sets SMD named. The command
 below is still how SMD names or corrects them.
 
 The page says what to do next. The job directory holds `smd-needs.json`: why
-the job stopped, the shape of the file to write, and the firm's wording rules
-frozen for this job, so a set SMD drafts by hand follows the same rules.
+the task stopped, the shape of the file to write, and the firm's wording rules
+frozen for this task, so a set SMD drafts by hand follows the same rules.
 
 **What SMD decides for each served set.**
 
@@ -320,7 +320,7 @@ frozen for this job, so a set SMD drafts by hand follows the same rules.
   the papers name it, for example "Demands for Inspection of Land"), drafted by
   `smd`, so the attorney's reply still names it.
 - Its set number, the party that served it, our client as the set names it
-  (it must be one of our client's names in the job's record), and how many
+  (it must be one of our client's names in the task's record), and how many
   requests it carries.
 - The requests, word for word, in a text file beside the served-sets file.
   Each request starts its own line with its label and number ("SPECIAL
@@ -352,12 +352,12 @@ fly ssh console -a hermes-<slug> --pty=false -C "$J resume <job_id> --why 'named
 fly ssh console -a hermes-<slug> --pty=false -C "$J show <job_id>"
 ```
 
-`write`, `replan` and `resume` refuse a job that is not a discovery response
-job, or one that is running or delivered. `write` refuses a file outside the
+`write`, `replan` and `resume` refuse a task that is not a discovery response
+task, or one that is running or delivered. `write` refuses a file outside the
 shape and says why; nothing is written then. It writes the requests into the
-job's own file, so the text files can be deleted afterwards.
+task's own file, so the text files can be deleted afterwards.
 
-**A file that was wrong.** Once a job has planned from a file, that plan
+**A file that was wrong.** Once a task has planned from a file, that plan
 stands. While no document has been composed, replace it:
 
 ```bash
@@ -365,12 +365,12 @@ fly ssh console -a hermes-<slug> --pty=false -C "$J replan <job_id> --from /tmp/
 fly ssh console -a hermes-<slug> --pty=false -C "$J resume <job_id> --why '<what was wrong>'"
 ```
 
-It records who and why in the job's `data/served-replans.jsonl`. After a
+It records who and why in the task's `data/served-replans.jsonl`. After a
 document has been composed it refuses; draft the change by hand.
 
 ## What happens next
 
-The job drafts one document per `operator` set, each with that set's requests
+The task drafts one document per `operator` set, each with that set's requests
 word for word, and checks in code before anything is filed that each document
 restates every request as served, answers each once, numbered as served (1 to
 the set's count, or 26 to 50 for a set continuing an earlier one), in order. A document that does not is held for SMD (`review_held`).
@@ -390,7 +390,7 @@ SMD note, then mark it with `--told` (`operator/drafting-deliver-by-smd.md`).
 A propounded set (discovery to the other side) has no stop before spend: it
 plans after its transcription and caption, as it always has. "To the defense"
 means every defendant on the court's caption; when our client is a defendant
-there, the job ends `party_unknown` for SMD (name the parties in `parties.json`
+there, the task ends `party_unknown` for SMD (name the parties in `parties.json`
 in the job directory and resume, or draft by hand). A request naming no kind
 of set drafts the firm's default sets when the firm authored them
 (`discovery_defaults`). Else, when it asks to propound new discovery in so
@@ -398,7 +398,7 @@ many words ("sets of discovery", "discovery requests", "prepare discovery to
 the district"), it drafts the standard package (special interrogatories,
 requests for admission, requests for production) to each party it names, or,
 when the asking clause says "also" or "as well", the kinds the same
-requester's newest set job on the matter in the last 30 days planned. The
+requester's newest set task on the matter in the last 30 days planned. The
 attorney notes say which in one line (`set_package.py`). A request that speaks
 of a redo, a revision, responses, answers, a supplement, an amendment, "a
 set", a deposition, a subpoena or an inspection is never a package, and any

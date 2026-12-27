@@ -7,7 +7,7 @@ SMD-paid proof of concept: there is no checkout and no price.
 
 There is no web setup. The couple never visits the portal. Everything after
 the seat boots, settings and schedules included, happens in conversation with
-the agent over its channels: email now, Telegram later.
+the agent over its communication channels: email now, Telegram later.
 
 ## 1. Author the seat
 

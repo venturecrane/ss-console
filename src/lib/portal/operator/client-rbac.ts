@@ -38,6 +38,21 @@ import {
 export const CLIENT_ROLES = ['principal', 'staff', 'compliance'] as const
 export type ClientRole = (typeof CLIENT_ROLES)[number]
 
+/** What a person reads for each stored role. The Product Definition has two kinds
+ * of people at a client, administrators and staff. `compliance` is stored for
+ * old grants only: nobody new is offered it (OFFERED_CLIENT_ROLES). */
+export const CLIENT_ROLE_LABELS: Record<ClientRole, string> = {
+  principal: 'Administrator',
+  staff: 'Staff',
+  compliance: 'Compliance',
+}
+
+export const OFFERED_CLIENT_ROLES: readonly ClientRole[] = ['principal', 'staff']
+
+export function clientRoleLabel(role: string): string {
+  return isClientRole(role) ? CLIENT_ROLE_LABELS[role] : role
+}
+
 export function isClientRole(value: string): value is ClientRole {
   return (CLIENT_ROLES as readonly string[]).includes(value)
 }

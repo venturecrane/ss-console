@@ -13,14 +13,14 @@ lifecycle, not the diligence, was the defect.
 
 ## The six artifacts
 
-| Artifact                                                   | Holds                                                                        | Read by                          |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------- |
-| Agreement Exhibit A + Schedule A-1 (engagements repo)      | The definition of record: name, starting setting, ceiling, allowance         | The firm                         |
-| `operator/customers/<slug>/routine-grid.yaml`              | The same row, verbatim, mapped onto skills and enforcement                   | The client portal's Duties grid  |
-| `operator/customers/<slug>/customer.yaml`                  | Which skill is on, its settings, initiation, the persona's exposure ceilings | The seat, at boot                |
-| `operator/skills/<skill>/SKILL.md`                         | What the Operator actually does, and how it describes itself                 | The seat                         |
-| `src/lib/portal/operator/facets/skills/skill-summaries.ts` | The one-line client summary per skill                                        | The client portal                |
-| `customer.yaml` `routine_names`                            | The routine's name in the firm's words                                       | The Operator, asked about itself |
+| Artifact                                                   | Holds                                                                                                      | Read by                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Agreement Exhibit A + Schedule A-1 (engagements repo)      | The definition of record: name, starting permission, highest permission, allowance                         | The firm                         |
+| `operator/customers/<slug>/routine-grid.yaml`              | The same row, verbatim, mapped onto skills and enforcement                                                 | The client portal's Duties grid  |
+| `operator/customers/<slug>/customer.yaml`                  | Which skill is on, its settings, initiation, the persona's permissions (stored as `entitlements.exposure`) | The seat, at boot                |
+| `operator/skills/<skill>/SKILL.md`                         | What the Operator actually does, and how it describes itself                                               | The seat                         |
+| `src/lib/portal/operator/facets/skills/skill-summaries.ts` | The one-line client summary per skill                                                                      | The client portal                |
+| `customer.yaml` `routine_names`                            | The routine's name in the firm's words                                                                     | The Operator, asked about itself |
 
 Two rules that follow from the table:
 
@@ -31,7 +31,7 @@ Two rules that follow from the table:
 2. **A definition change reaches the portal on merge; the seat gets it live or on a rebuild.**
    The deploy workflow projects config to D1 and R2. On the seat, the root config applier
    polls R2 about every 15 seconds and applies only the fields on its allow-list (routine
-   levels and skill settings, exposure, `scope.inbound_allow_from`, `scope.admins`, and the
+   levels and skill settings, permissions, `scope.inbound_allow_from`, `scope.admins`, and the
    other paths in the overlay's `config_applier/safety.py`); a diff that touches any other
    path is deferred whole and reaches the seat only when it is rebuilt
    (`operator/bin/reprovision.sh <slug>`). Rebuilding a seat after a merge is agent work
@@ -50,7 +50,7 @@ Two rules that follow from the table:
    names needs a `start_tier_note` quoting the phrase the mapping rests on. The parser refuses
    the row without it, because `start_tier` is what the client's page renders as the level.
 4. **Wire the skills.** Enable them in `customer.yaml` with their initiation, author the persona's
-   exposure ceilings, and give each skill a `routine_names` entry.
+   permissions, and give each skill a `routine_names` entry.
 5. **Write the client summary** for any skill new to the catalog. `tests/skill-summaries.test.ts`
    refuses a skill with no reviewed summary.
 6. **Project and provision.** Seed the D1 row (the first projection of a new customer is a
@@ -58,7 +58,7 @@ Two rules that follow from the table:
 
 ## After the agreement (live service)
 
-**Changing a level inside its ceiling.** A Named Administrator does it in Settings. It applies on
+**Changing a level up to its highest permission.** An administrator does it in Settings. It applies on
 the seat immediately and is logged. No repo change, no reprovision. This is the only self-service
 path today.
 
@@ -104,6 +104,6 @@ the matter's ledger rows (`medchron_job_status(matter_id=...)`).
 ## Preconditions for a reprovision
 
 `reprovision.sh` checks both itself. It waits until the seat is idle (`fleet busy --wait`), so a
-rebuild never kills a running job; `FLEET_FORCE_MID_JOB=1` overrides that and should not be
+rebuild never kills a running task; `FLEET_FORCE_MID_JOB=1` overrides that and should not be
 used on a client seat. Its build-source guard refuses a checkout that is dirty or behind
 `origin/main`, so the image is what merged.

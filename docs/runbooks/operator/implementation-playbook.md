@@ -1,8 +1,8 @@
-# Operator Implementation Playbook (internal)
+# Operator Onboarding Playbook (internal)
 
 **Status:** current, checked against the code 2026-12-15.
 
-The step-by-step method an SMD **implementation specialist** follows, working
+The step-by-step method an SMD **onboarding specialist** follows, working
 with the **build agent**, to stand up an Operator for a new client — from signed
 engagement to steady operation. Vertical-neutral: no client, industry, or system
 named. Each client instance (`operator/customers/<slug>/IMPLEMENTATION-PLAN.md`
@@ -11,11 +11,11 @@ projection of it.
 
 ## Who does what
 
-| Role                                | Does                                                                                                                                                                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Implementation specialist** (you) | Gathers the information, runs every client-facing step, records the decisions, and gates each action. You direct the build agent and verify its output; you do not need to know how it does the work.                                             |
-| **Build agent**                     | The behind-the-scenes technical work: assembling your worksheets into the client's configuration, building connectors and skills, standing up the isolated Operator, running the rehearsal. You tell it what to build and check what it produces. |
-| **Client**                          | Corrects our picture of their work, sets how far the Operator may go, authorizes the connections, and is the judge of the Operator's work on their own account.                                                                                   |
+| Role                            | Does                                                                                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Onboarding specialist** (you) | Gathers the information, runs every client-facing step, records the decisions, and gates each action. You direct the build agent and verify its output; you do not need to know how it does the work.                                             |
+| **Build agent**                 | The behind-the-scenes technical work: assembling your worksheets into the client's configuration, building connectors and skills, standing up the isolated Operator, running the rehearsal. You tell it what to build and check what it produces. |
+| **Client**                      | Corrects our picture of their work, sets how far the Operator may go, grants access to each client system, and is the judge of the Operator's work on their own account.                                                                          |
 
 ## How this playbook is built
 
@@ -39,7 +39,7 @@ software:
    not when a date arrives. There are no durations in this playbook. A stand-up
    can take an afternoon or run over months; the pace is the client's, set mostly
    by how much has to be built in Realize.
-2. **The client's data stays in the client's Operator and their own systems.** We
+2. **The client's data stays in the client's Operator and their own client systems.** We
    prove the Operator on a rehearsal setup we build and own, where we can
    legitimately judge it because we authored every case. On the client's real
    work, **the client is the judge** — it is their ground truth, not ours.
@@ -55,14 +55,14 @@ _Turn a signed engagement into a running project with the client aligned._
 1. **Take the handoff.** From the signed scope and proposal, record: the work the
    Operator will support, the systems named, and the people named. Create the
    client record.
-2. **Identify the roles.** Who owns the decisions (the principal), who is the
-   day-to-day contact, and who administers each system (their IT or system
+2. **Identify the roles.** Who owns the decisions (the administrator), who is the
+   day-to-day contact, and who administers each client system (their IT or system
    owner). You will need the administrators by Deploy; find them now.
 3. **Schedule the working session(s)** — the Explore workshops. Remote is the
    default; in person only if it genuinely fits.
 4. **Send the prep list.** Tell the client the decisions they will make and the
    materials to bring: samples of their own letters and templates (for voice),
-   who administers each system, and which work they want the Operator to start
+   who administers each client system, and which work they want the Operator to start
    with. Where a system needs their administrator to create something new, that
    ask belongs on this list, not on stand-up day — the Operator's own mailbox in
    the client's Microsoft 365 tenant is the common one, and it needs **two** app
@@ -89,7 +89,7 @@ configuration. This is the heart of the bespoke work._
    systems each step touches, and the point where a human still decides.
    Everything downstream is built from this inventory.
 
-2. **Set the dial (governance).** Walk the entitlement surface with the client.
+2. **Set the dial (governance).** Walk the permissions with the client.
    For each kind of work and each system, the client sets **how far** the
    Operator goes (handles it / prepares it for a person / does not touch it) and
    **who** it may reach. Recommend a default for each, record their choice, and
@@ -124,23 +124,23 @@ configuration. This is the heart of the bespoke work._
      from sent mail. (The sample-fingerprint mechanism this step once
      described was removed on 2026-11-07.)
 
-5. **Decide the connections.** For each system in the process inventory, record
-   in the **connection register**: is there a ready connector, or does one need
+5. **Decide the connectors.** For each client system in the process inventory, record
+   in the **client system register**: is there a ready connector, or does one need
    building? What does connecting require — a simple sign-in, or approval from
    their IT or system administrator? Does the system's vendor need to approve our
    app first? **If so, start that request now** — it has lead time and is often
-   the longest wait in the whole implementation.
+   the longest wait in the whole onboarding.
 
 6. **Resolve the open decisions the client owns.** Anything the process inventory
    left open (how a particular tool is used, how work is divided with a tool they
    already run) — capture the answer or park it explicitly with an owner.
 
 **Behind the scenes:** the build agent assembles your worksheets — process
-inventory, dial, persona, voice plan, connection register — into the client's
+inventory, dial, persona, voice plan, client system register — into the client's
 master configuration and validates it.
 
-**Gate:** a validated client configuration + entitlement record + authored
-persona + collected voice + connection register + **a client-signed process
+**Gate:** a validated client configuration + permission record + authored
+persona + collected voice + client system register + **a client-signed process
 model**. Nothing proceeds to Realize without the signed process model.
 
 ---
@@ -159,7 +159,7 @@ every process on a rehearsal setup before any client data is involved._
 2. **Install persona and voice.** The build agent materializes the Operator's
    identity and installs the voice specification written in Explore.
 3. **Stand up the client's Operator.** The build agent provisions the client's
-   own isolated environment, wires the connections, arms the cost limits, and
+   own isolated environment, wires the connectors, arms the cost limits, and
    runs the boot and safety checks. This environment is the client's alone; their
    data never leaves it.
 4. **Build the rehearsal setup.** On a practice copy of the client's platform —
@@ -180,7 +180,7 @@ violations; rehearsal report produced.
 
 ## Phase 4 — Deploy
 
-_Connect the Operator to the client's real systems and bring each area of work
+_Connect the Operator to the real client systems and bring each area of work
 live at the posture the client set — one area at a time, each on the client's
 confirmation._
 
@@ -189,7 +189,7 @@ confirmation._
 1. **Connect.** With the client, and their IT or system administrator where a
    system needs it, authorize the Operator into each real system. This ranges
    from a single sign-in to a multi-party effort across several systems — sequence
-   it, and do it with them, not for them. Verify each connection with a live read
+   it, and do it with them, not for them. Verify each client system with a live read
    before relying on it.
 2. **Bring up the first area.** Start with the work the client said matters most.
    At the posture they dialed, the Operator begins producing on real work; the
@@ -205,7 +205,7 @@ opens it up as it earns trust, the way they would with a new hire. Your job in
 this phase is to put the evidence in front of them at each step, so their
 confidence is earned, not asked for.
 
-**Gate (per area):** live connection verified; the client has confirmed the area
+**Gate (per area):** live access verified; the client has confirmed the area
 on their own work before it works for their team.
 
 ---
@@ -228,7 +228,7 @@ on more only where the client opens the dial._
   review — their own oversight and evidence trail.
 - **Watch the cost meter; the safety limits stay armed.**
 
-**Gate:** none. This is the operating state the implementation converges into.
+**Gate:** none. This is the operating state the onboarding converges into.
 
 ---
 
@@ -278,7 +278,7 @@ deep.
 | Master configuration (`customer.yaml`) schema + validation | `src/lib/operator/customer-yaml/`; ADR 0094, 0019                           |
 | Persona = Hermes profile (identity file = `SOUL.md`)       | ADR 0011; overlay bootstrap                                                 |
 | Voice specification per kind of output                     | ADR 0083 (the sample pipeline it replaced is retired)                       |
-| Entitlement dial (initiation × exposure), fail-closed      | `operator/templates/ENTITLEMENTS.template.md`; ADR 0056                     |
+| Permission dial (initiation × exposure), fail-closed       | `operator/templates/ENTITLEMENTS.template.md`; ADR 0056                     |
 | Provisioning the isolated Operator + smoke tests           | `operator/templates/README.md`, `bin/provision-customer.sh`; ADR 0007, 0010 |
 | Cost limits + breaker                                      | ADR 0062                                                                    |
 | Connectors (ready / build)                                 | ADR 0020, 0053; `operator/connectors/`                                      |

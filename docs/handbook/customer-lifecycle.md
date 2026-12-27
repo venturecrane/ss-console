@@ -5,7 +5,7 @@ order: 7
 owner: captain
 review_every: 180
 last_reviewed: "2026-10-21"
-summary: How a prospect becomes a live client and, eventually, leaves - one track for an Operator client, one for a consulting client, a short one for a self-serve Operator - with who acts at each step and what the system does on its own.
+summary: How a prospect becomes a live client and, eventually, leaves - one track for an Operator client, one for a consulting client, a short one for an Operator bought online - with who acts at each step and what the system does on its own.
 sources:
   - label: Operator implementation playbook
     href: docs/runbooks/operator/implementation-playbook.md
@@ -41,15 +41,15 @@ sources:
     href: docs/adr/0060-retire-automated-lead-gen-machine.md
 ---
 
-A prospect becomes a client by one of two main paths: an Operator client is won through letters and a proposal, signs an agreement drafted for them, and then starts paying in the portal once their Operator is stood up; a consulting client goes through an assessment, a quote and an e-signed SOW in the admin console. This page walks both, plus the short self-serve path, and ends with how an Operator client leaves.
+A prospect becomes a client by one of two main paths: an Operator client is won through letters and a proposal, signs an agreement drafted for them, and then starts paying in the portal once their Operator is stood up; a consulting client goes through an assessment, a quote and an e-signed SOW in the admin portal. This page walks both, plus the short path for an Operator bought online, and ends with how an Operator client leaves.
 
 ## Which track you are on
 
-| | Operator | Consulting | Operator, self-serve |
+| | Operator | Consulting | Operator, bought online |
 |---|---|---|---|
 | Has it happened? | Yes: SMD's one paying client (seat `ashton-price`) | Built and documented; see [The Consulting Engagement](/admin/playbook/consulting-engagement) | SMD's own seats only so far (ADR 0090) |
-| Where the paper lives | The private `venturecrane/engagements` repository | The admin console (quote, SOW PDF, SignWell) | Stripe checkout and the product terms |
-| How payment starts | The client starts the subscription in the portal | A deposit invoice is emailed automatically at signing | Self-serve checkout |
+| Where the paper lives | The private `venturecrane/engagements` repository | The admin portal (quote, SOW PDF, SignWell) | Stripe checkout and the product terms |
+| How payment starts | The client starts the subscription in the portal | A deposit invoice is emailed automatically at signing | Online checkout |
 
 Who may do what at each step is set in [Who Does What](/admin/playbook/who-does-what): pricing, contract terms, new commitments and taking on a client are the Captain's; routine client emails and invoices at agreed prices are yours.
 
@@ -63,9 +63,9 @@ This is the path SMD's one sale took. Everything specific to that client (letter
 
 **3. Agreement.** A service agreement and a data processing addendum (DPA), plus a confidentiality addendum for a law firm, drafted for that client in the client's `agreements/` folder. The starting point is the template set in `docs/templates/operator/` (service contract, DPA, confidentiality addendum, design-partner addendum). Contract terms are the Captain's; you do not negotiate or change them.
 
-**4. Stand-up.** The seat is built and proven by following the [Operator implementation playbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/implementation-playbook.md): Prepare, Explore, Realize, Deploy, Run, each ending at a gate. It is written for an implementation specialist working with a build agent, not for an engineer. The Captain approves the first boot of a new seat ([Who Does What](/admin/playbook/who-does-what)).
+**4. Stand-up.** The seat is built and proven by following the [Operator onboarding playbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/implementation-playbook.md): Prepare, Explore, Realize, Deploy, Run, each ending at a gate. It is written for an onboarding specialist working with a build agent, not for an engineer. The Captain approves the first boot of a new seat ([Who Does What](/admin/playbook/who-does-what)).
 
-**5. Billing starts.** In the agreement drafted for SMD's Operator client, no monthly fee accrues until SMD tells the client in writing that implementation testing is complete and the client then starts the service in the portal; that day is the billing start date. In the portal the client's principal clicks **Start subscription**, which opens Stripe Checkout and pays the first month; Stripe charges the same method monthly after that. Nobody at SMD can start a subscription for a client (`src/lib/stripe/subscriptions.ts`). The one-time stand-up fee goes out as a separate **implementation** invoice, which you may send at the agreed amount ([Money](/admin/playbook/money)). SMD's client did this on 2026-09-15 (`operator/customers/ashton-price/customer.yaml`, billing-cycle note).
+**5. Billing starts.** In the agreement drafted for SMD's Operator client, no monthly fee accrues until SMD tells the client in writing that implementation testing is complete and the client then starts the service in the portal; that day is the billing start date. In the portal the client's administrator clicks **Start subscription**, which opens Stripe Checkout and pays the first month; Stripe charges the same method monthly after that. Nobody at SMD can start a subscription for a client (`src/lib/stripe/subscriptions.ts`). The one-time onboarding fee goes out as a separate onboarding invoice (stored as type `implementation`), which you may send at the agreed amount ([Money](/admin/playbook/money)). SMD's client did this on 2026-09-15 (`operator/customers/ashton-price/customer.yaml`, billing-cycle note).
 
 **6. Running.** Day to day, the client changes their own Operator within the limits agreed; anything else comes to SMD as a change request ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)). A request for a new kind of work follows the change-request process on [Pricing & Economics](/admin/playbook/pricing-economics), and every open item is a register row.
 
@@ -111,7 +111,7 @@ Sending for signature takes the SOW PDF and creates a signature request in **Sig
 2. A **deposit invoice is created in Stripe and emailed** to the client's first contact, due in three days. Signing is therefore also sending an invoice.
 3. A "SOW signed" email and a portal invitation go to the client.
 
-SignWell is used only for consulting SOWs. Operator agreements are not produced or signed through the admin console; the templates in `docs/templates/operator/` describe a DocuSign workflow, and how a given Operator client's agreement is executed is handled by the Captain and recorded in that client's private folder.
+SignWell is used only for consulting SOWs. Operator agreements are not produced or signed through the admin portal; the templates in `docs/templates/operator/` describe a DocuSign workflow, and how a given Operator client's agreement is executed is handled by the Captain and recorded in that client's private folder.
 
 ### 6. Delivery (stage `engaged`)
 
@@ -133,9 +133,9 @@ Moving the engagement to **handoff** does three things on its own: it sets the h
 
 A prospect that falls out at any stage before signing is marked `lost` with a reason, shown on the Lost tab.
 
-## Track 3: a self-serve Operator
+## Track 3: an Operator bought online
 
-A buyer checks out on `/agent`. Checkout creates the client record, a subscription waiting to be set up, and an intake item, and emails team@. The seat is then set up by hand from the self-serve preset of the one template and switched on; a payment alone never switches anything on (ADR 0067). A seat built on a role such as `couples` is written by hand from that role's template, merged and reprovisioned, and the agent then introduces itself to each person by email (ADR 0090, superseded decision 4; `docs/runbooks/hosted-agent/couples-setup.md`). Payment failures follow the same human-run steps as the Operator.
+A buyer checks out on `/agent`. Checkout creates the client record, a subscription waiting to be set up, and an intake item, and emails team@. The seat is then set up by hand from the online-purchase preset of the one template and switched on; a payment alone never switches anything on (ADR 0067). A seat built on a role such as `couples` is written by hand from that role's template, merged and reprovisioned, and the agent then introduces itself to each person by email (ADR 0090, superseded decision 4; `docs/runbooks/hosted-agent/couples-setup.md`). Payment failures follow the same human-run steps as the Operator.
 
 ## Offboarding an Operator client
 
@@ -151,7 +151,7 @@ The exit path, set by the Captain on 2026-07-04 (ADR 0065). Every step that matt
 
 1. **Final export.** The client receives its audit record and the Operator's working memory in exportable form within 14 days of the termination date.
 2. **Access removed.** Claude-connector grants are revoked (the ADR 0057 kill switch), connector credentials revoked or returned, the Operator's mailbox closed.
-3. **Destruction.** An agent first runs `operator/bin/decommission-customer.sh <slug>` as a dry run under the vault, which changes nothing and lists, layer by layer, everything the client's seat still holds. The live run then removes everything provisioning created: the machine and its storage, the client's document workspace, its file buckets, its mailbox, its monitoring checks and every console record that says the seat exists. It keeps only legal, tax, accounting and audit records, and says which and why. Before the client's folder is retired, the same run builds the signed compliance evidence packet and reports its path, file count and signature check. A live run will not start without the signing key in place, and will not start while the register still shows something owed to that client (`.claude/bin/register list --client <slug>`): retiring the seat would erase those entries, so they are delivered or cancelled first, and the run saves a copy of the register's history for that client either way. When the steps finish, the run reads every layer again and reports the job done only if the seat is gone from all of them.
+3. **Destruction.** An agent first runs `operator/bin/decommission-customer.sh <slug>` as a dry run under the vault, which changes nothing and lists, layer by layer, everything the client's seat still holds. The live run then removes everything provisioning created: the machine and its storage, the client's document workspace, its file buckets, its mailbox, its monitoring checks and every console record that says the seat exists. It keeps only legal, tax, accounting and audit records, and says which and why. Before the client's folder is retired, the same run builds the signed compliance evidence packet and reports its path, file count and signature check. A live run will not start without the signing key in place, and will not start while the register still shows something owed to that client (`.claude/bin/register list --client <slug>`): retiring the seat would erase those entries, so they are delivered or cancelled first, and the run saves a copy of the register's history for that client either way. When the steps finish, the run reads every layer again and reports the removal done only if the seat is gone from all of them.
 4. **Repo clean-up.** The run prints the exact changes still owed in this repository (the seat's release-ring entry, its entry in the Fly app list and in the workspace list, and the retired client folder itself). They go in one PR, and a test fails until they are all made. Vault entries for the client are listed by name for the Captain to revoke at each vendor and then delete.
 5. **Attestation.** Destruction is confirmed in writing on request.
 

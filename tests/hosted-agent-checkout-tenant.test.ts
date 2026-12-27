@@ -80,7 +80,7 @@ describe('hosted-agent checkout team alert: entity lookup binds the organization
 
     const subject = teamAlertSubject()
     expect(subject).not.toContain('Foreign Firm')
-    expect(subject).toBe('Self-serve purchase: ent-foreign (standard)')
+    expect(subject).toBe('Online purchase: ent-foreign (standard)')
   })
 
   it("names the entity when it is SMD's own (control: the lookup can find a name)", async () => {
@@ -89,6 +89,6 @@ describe('hosted-agent checkout team alert: entity lookup binds the organization
 
     expect((await checkout(db)).status).toBe(200)
 
-    expect(teamAlertSubject()).toBe('Self-serve purchase: Own Firm (standard)')
+    expect(teamAlertSubject()).toBe('Online purchase: Own Firm (standard)')
   })
 })

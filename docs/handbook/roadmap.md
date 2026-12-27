@@ -44,14 +44,14 @@ Reach profitability (`CLAUDE.md`). No date or revenue target for it is recorded 
 | Area | State | Source |
 |---|---|---|
 | **First Operator client** | A personal-injury law firm (seat `ashton-price`) started its paid service in the portal on 2026-09-15, after a pilot | `operator/customers/ashton-price/customer.yaml`, billing-cycle note |
-| **Practice-management connection** | Smokeball approved SMD's integration on 2026-09-21 (UTC) | ADR 0080, corrected note of 2026-10-12 |
+| **Practice-management client system** | Smokeball approved SMD's integration on 2026-09-21 (UTC) | ADR 0080, corrected note of 2026-10-12 |
 | **Medical chronology** | Delivered on request for the firm and metered in pages against a monthly allowance that follows the firm's billing cycle | ADR 0087; `customer.yaml` |
-| **Litigation status work** | A litigation status lane on the firm's seat, activated 2026-10-07; since 2026-12-12 each list is run in the firm's workspace by the same job, the seat keeping the request, the allowance and the reply. A seat can cap the status lists included in each billing cycle (`litigation_list_allowance_per_cycle`, on the chronology cycle's anchor; unset is no cap): only delivered lists count, a scheduled weekday list counts as one, and a list past the cap is held before it starts while SMD quotes it | `customer.yaml`; `operator/workspace_broker/litigation_verbs.py` |
+| **Litigation status work** | Litigation status lists on the firm's seat, activated 2026-10-07; since 2026-12-12 each list is run in the firm's workspace by the same program, the seat keeping the request, the allowance and the reply. A seat can cap the status lists included in each billing cycle (`litigation_list_allowance_per_cycle`, on the chronology cycle's anchor; unset is no cap): only delivered lists count, a scheduled weekday list counts as one, and a list past the cap is held before it starts while SMD quotes it | `customer.yaml`; `operator/workspace_broker/litigation_verbs.py` |
 | **What we owe the client** | Tracked in the obligation register, with overdue or unprovable rows flagged nightly | ADR 0088; [What We Owe Clients](/admin/playbook/obligation-register) |
 | **Monitoring** | Work-liveness and connector-outage alerting to team@ | ADR 0079, ADR 0080; [Work Health](/admin/playbook/work-health) |
-| **Operator, self-serve** | Storefront and self-serve checkout at `/agent`; two hosted seats, both paid for by SMD while they are proven, one of them the first `couples` role seat | ADR 0067, ADR 0090; [Clients & Commitments](/admin/playbook/clients-and-commitments) |
+| **Operator, bought online** | Storefront and online checkout at `/agent`; two seats, both paid for by SMD while they are proven, one of them the first `couples` role seat | ADR 0067, ADR 0090; [Clients & Commitments](/admin/playbook/clients-and-commitments) |
 | **Website** | Firm with flagship: home, `/operator`, industry packs, `/book`, `/about`, and a case study from the first client | `docs/marketing/positioning-spine.md`; `src/pages/case-studies/personal-injury-law-firm.astro` |
-| **Consulting** | The full lead-to-handoff flow is built in the admin console and the collateral is written | [Customer Lifecycle](/admin/playbook/customer-lifecycle) |
+| **Consulting** | The full lead-to-handoff flow is built in the admin portal and the collateral is written | [Customer Lifecycle](/admin/playbook/customer-lifecycle) |
 
 ## What is in flight
 
@@ -62,7 +62,7 @@ Each item is an open GitHub issue or an open register row on 2026-10-21.
 - **Hardening.** Epic #2392, "confidence in what we ship to clients," with its open findings.
 - **Client-operable controls.** #2003: a kill switch and limit controls the client can use in the portal, every change attributable.
 - **Couples role seat.** #3264, the reachability contract for the first `couples` seat.
-- **Configuration sync.** #1308: a client's configuration reaches the admin console's copy automatically on merge.
+- **Configuration sync.** #1308: a client's configuration reaches the admin portal's copy automatically on merge.
 - **Runtime upgrades.** Newer versions of the agent runtime the seats use are waiting to be adopted (#3315 and earlier).
 
 ## Acquisition
@@ -81,7 +81,7 @@ Nothing else forward-looking is recorded. Do not let an agent fill this section 
 
 ## Constraints
 
-- No dollar amounts on any public page except the self-serve Operator's (Decision #51).
+- No dollar amounts on any public page except the price of the Operator bought online (Decision #51).
 - Client material stays in the private `venturecrane/engagements` repository; `ss-console` is public (Decision #52).
 - Consulting is Phoenix-first, in person for the first engagements (Decision #5).
 - The Captain, the administrator, and AI agents: the agents add throughput, and the decisions listed on [Who Does What](/admin/playbook/who-does-what) stay with people ([Operating Model](/admin/playbook/operating-model)).
