@@ -1,5 +1,5 @@
 /**
- * Migration 0156 and the writers that fill each renamed column under both names.
+ * Migrations 0156 and 0157, and the writers that fill each renamed column under both names.
  *
  * The fault this guards: an old column and its new one holding different values,
  * which would make every reader change its answer the day it moves over.
@@ -35,10 +35,9 @@ const ALL = discoverNumericMigrations(path.resolve(__dirname, '../migrations'))
 const numberOf = (file: string) => Number(path.basename(file).slice(0, 4))
 const BEFORE = ALL.filter((f) => numberOf(f) < 156)
 const THIS = ALL.filter((f) => numberOf(f) === 156)
-const ROLLBACK = path.resolve(
-  __dirname,
-  '../migrations/rollbacks/0156_product_definition_columns_down.sql'
-)
+const CATCH_UP = ALL.filter((f) => numberOf(f) === 157)
+const rollback = (name: string) =>
+  readFileSync(path.resolve(__dirname, `../migrations/rollbacks/${name}_down.sql`), 'utf8')
 const TABLES = ['operator_request_cards', 'fleet_status'] as const
 
 let db: D1Database
@@ -186,8 +185,85 @@ describe('migration 0156', () => {
     const before = { schema: await schema(), rows: await rows() }
     await runMigrations(db, { files: THIS })
     expect(await schema()).not.toEqual(before.schema)
-    await db.exec(readFileSync(ROLLBACK, 'utf8'))
+    await db.exec(rollback('0156_product_definition_columns'))
     expect({ schema: await schema(), rows: await rows() }).toEqual(before)
+  })
+})
+
+describe('migration 0157', () => {
+  // Read raw and run directly: the harness, like wrangler, runs a migration once.
+  const catchUp = () => db.exec(readFileSync(CATCH_UP[0], 'utf8'))
+  const table = async (name: string) =>
+    (await db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all<Record<string, unknown>>())
+      .results
+  const everything = () => Promise.all([...TABLES, 'invoices'].map(table))
+
+  beforeEach(async () => {
+    db = createTestD1()
+    await runMigrations(db, { files: [...BEFORE, ...THIS] })
+    await seedSeat()
+    // What the Worker before 0156 leaves: cards with nothing under the new names,
+    // and a seat's row whose counts moved on.
+    await oldCardInsert('none', null, '')
+    await oldCardInsert('unknown', 'a.b', null)
+    await oldStatusUpsert('moved-on', 2, 0)
+    await oldStatusUpsert('went-quiet', null, null)
+    await oldStatusUpsert('agrees', 1, 1)
+    for (const [slug, running, queued] of [
+      ['moved-on', 9, 9],
+      ['went-quiet', 4, 0],
+      ['agrees', 1, 1],
+    ]) {
+      await db
+        .prepare(
+          `UPDATE fleet_status SET tasks_running = ?, tasks_queued = ?, scheduler_routine_count = 7,
+                  updated_at = '2020-01-01' WHERE customer_slug = ?`
+        )
+        .bind(running, queued, slug)
+        .run()
+    }
+    for (const type of ['implementation', 'onboarding', 'retainer']) {
+      await db
+        .prepare(
+          `INSERT INTO invoices (id, org_id, entity_id, type, amount, updated_at)
+           VALUES (?, ?, 'ent', ?, 10, '2020-01-01')`
+        )
+        .bind(type, ORG_ID, type)
+        .run()
+    }
+  })
+
+  it('makes a stale number, a NULL and an empty text right, and a second run changes nothing', async () => {
+    expect(await differing('operator_request_cards')).toHaveLength(2)
+    expect(await differing('fleet_status')).toHaveLength(2)
+    await catchUp()
+    for (const name of TABLES) expect(await differing(name)).toEqual([])
+    const queued = (await table('operator_request_cards')).map((r) => r.tasks_queued)
+    expect(queued).toEqual(['', null])
+    const running = (await table('fleet_status')).map((r) => r.tasks_running)
+    expect(running).toEqual([2, null, 1])
+    const once = await everything()
+    await catchUp()
+    expect(await everything()).toEqual(once)
+  })
+
+  it('moves only the new columns and the invoice word, never a timestamp', async () => {
+    const moved = new Set<string>(Object.values(NEW_COLUMN_NAME))
+    const rest = async () =>
+      (await everything()).map((rows) =>
+        rows.map((r) => Object.entries(r).filter(([c]) => !moved.has(c) && c !== 'type'))
+      )
+    const before = await rest()
+    await catchUp()
+    expect(await rest()).toEqual(before)
+  })
+
+  it('turns the one invoice word, and the rollback turns it back', async () => {
+    const types = async () => (await table('invoices')).map((r) => r.type)
+    await catchUp()
+    expect(await types()).toEqual(['onboarding', 'onboarding', 'retainer'])
+    await db.exec(rollback('0157_product_definition_catchup'))
+    expect(await types()).toEqual(['implementation', 'implementation', 'retainer'])
   })
 })
 
