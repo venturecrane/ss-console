@@ -2,6 +2,14 @@
 
 This file provides guidance for Claude Code agents working in this repository.
 
+## The Product Definition governs
+
+`docs/handbook/product-definition.md` says what the Operator is, how it is built, the word for every part, and how it should behave. The Captain adopted it on 2026-12-27: "we need this entire venture to align around this and to build towards it, including retroactively going back and changing everything in the system that is misaligned to it", down to the database. Read it before designing or naming anything.
+
+- Where code, a setting, a stored name, an ADR or this file disagrees with it, the definition wins and the mismatch goes on `docs/plans/product-definition/alignment.md`. Depth or risk decides the order, never whether it is done.
+- Build nothing new against it. Name the system and the component: the Document Deliverables System and its Coordinator, Lead, Worker, Checker, Supervisor and Library, never "the job runner" or "the roles".
+- Signed agreements and past Record entries stay as written.
+
 ## What SMD Is and What Matters Now
 
 **SMD Services** (SMDurgan, LLC, Phoenix) sells two things. This is a product codebase and most agent work here is code: the primary output is working product a client uses.
@@ -12,7 +20,7 @@ This file provides guidance for Claude Code agents working in this repository.
 
 **Who it runs for today.** One law firm is the Operator's client, on seat `ashton-price` (with `ashton-price-marketing`). `brokery` and `captain-mark` are self-serve seats; the rest are SMD's own (seat roster: `docs/handbook/clients-and-commitments.md`).
 
-**The kinds of work** (job lanes, `operator/contracts/job-lanes.yaml`). Requests that need no job are answered by email directly. How they run today (`docs/plans/job-runner/map.md`, "How a request runs today"): a chronology, demand, drafting, records or litigation-list request is handed at intake to the firm's workspace, where its roles (Coordinator, Lead, Worker, Checker, Supervisor; `operator/eight/README.md`) make and check it, and their own code saves it once and sends the one reply, which carries the papers a records request asks for; the negotiation watch is a Routine the Coordinator starts there on each slot the seat queues and the Supervisor watches, a litigation job the seat queues itself (a scheduled list, a staff reassignment) is a Routine too, and a note is sent by the broker itself.
+**The kinds of work** (job lanes, `operator/contracts/job-lanes.yaml`). Requests that need no job are answered by email directly. How they run today (`docs/plans/job-runner/map.md`, "How a request runs today"): a chronology, demand, drafting, records or litigation-list request is handed at intake to the firm's workspace, where the Document Deliverables System (Coordinator, Lead, Worker, Checker, Supervisor; `operator/eight/README.md`) makes and checks it, and its own code saves it once and sends the one reply, which carries the papers a records request asks for; the negotiation watch is a Routine the Coordinator starts there on each slot the seat queues and the Supervisor watches, a litigation job the seat queues itself (a scheduled list, a staff reassignment) is a Routine too, and a note is sent by the broker itself.
 
 - `medchron`: builds or updates a matter's medical chronology from its records.
 - `demand`: a records gap audit and a draft policy-limits demand letter.
@@ -22,7 +30,7 @@ This file provides guidance for Claude Code agents working in this repository.
 - `records`: sends a colleague the documents they asked for from one matter's file.
 - `note`: sends a colleague SMD's approved note, word for word.
 
-**The firm's Document Library is part of the product.** Each firm keeps its own forms, bases and finished examples in the 'Document Library' folder of the Operator's own matter (`customer.yaml` `self_initiation.document_library`), accepted into the seat's library and read by the workspace's roles with `eight.tool library` (`operator/eight/plumbing/library.py`). Every document the Operator makes starts from it, in the firm's own format and voice. Before any work on a firm document, read what the library holds; firm files go into the library and are read from it, never into the repo, a vault upload or a pinned path as a way around it. (Captain, 2026-12-03: a selling point of the product, overlooked by agents, the Operator and the code.)
+**The firm's Document Library is part of the product.** Each firm keeps its own forms, bases and finished examples in the 'Document Library' folder of the Operator's own matter (`customer.yaml` `self_initiation.document_library`), accepted into the seat's library and read by the Document Deliverables System with `eight.tool library` (`operator/eight/plumbing/library.py`). Every document the Operator makes starts from it, in the firm's own format and voice. Before any work on a firm document, read what the library holds; firm files go into the library and are read from it, never into the repo, a vault upload or a pinned path as a way around it. (Captain, 2026-12-03: a selling point of the product, overlooked by agents, the Operator and the code.)
 
 Which kinds are proven on a seat, and when: `operator/customers/<slug>/lane-proofs.yaml` (it also holds the switch that hands requests to the workspace, `handover_reasons`; a handed request never waits on a proof, and a kind whose seat run was removed has no proof run, `docs/runbooks/operator/lane-proof.md`). How real requests are ending, per seat and lane: `.claude/bin/lanes`. Read it before designing a change to a lane, and name the line the change is meant to move.
 
