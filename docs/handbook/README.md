@@ -26,6 +26,7 @@ Rough "if you change X, update Y":
 | You changed... | Update... |
 |---|---|
 | An ADR / a locked decision | `docs/adr/index.md` (its entry is the summary), then regenerate `adr-index.md` with `npm run handbook:adr-index -- --write`; update `decision-stack.md` and the topic page. `tests/handbook-integrity.test.ts` blocks merge while `adr-index.md` and the ADR corpus disagree |
+| What the Operator is, how it is built, or a word for part of it | `product-definition.md`, which only the Captain changes; then `glossary.md` and `docs/plans/product-definition/alignment.md` |
 | Pricing, rate ladder, payment terms | `pricing-economics.md` |
 | The Operator architecture / ceilings / memory | `operator-platform.md`, `autonomy-governance.md`, `knowledge-memory.md` |
 | A connector or delivery channel | `connectors-channels.md` |
