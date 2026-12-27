@@ -19,5 +19,6 @@ primary_region = "sjc"
 # performance-8x/16 GB, at 2 shared CPUs and 4 GB all afternoon. Without [[vm]]
 # a deploy keeps each Machine's size (docs.fly.io/reference/configuration,
 # "The vm section"). A workspace's size is authored in workspaces.json and set
-# by bin/ops-workspace (bin/ops-workspace-size). smd-ops runs shared-cpu-2x,
-# 4 GB, kept by its Machine.
+# by bin/ops-workspace (bin/ops-workspace-size). smd-ops keeps its
+# Machine's own size; read on 2026-12-27 that was 1 shared CPU and 2 GB (this
+# line said 2 CPUs and 4 GB, which the Machine made on 2026-12-02 does not have).

@@ -14,7 +14,7 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-import { isClientRole, type ClientRole } from '../portal/operator/client-rbac'
+import { CLIENT_ROLE_LABELS, isClientRole, type ClientRole } from '../portal/operator/client-rbac'
 
 export const OPERATOR_PRODUCT_SLUG = 'operator'
 
@@ -88,17 +88,17 @@ export function roleBadge(role: ClientRole): RoleBadge {
   switch (role) {
     case 'principal':
       return {
-        label: 'Principal',
+        label: CLIENT_ROLE_LABELS.principal,
         classes: `${BADGE_STRUCTURE} bg-[color:var(--ss-color-primary)] text-white`,
       }
     case 'staff':
       return {
-        label: 'Staff',
+        label: CLIENT_ROLE_LABELS.staff,
         classes: `${BADGE_STRUCTURE} bg-[color:var(--ss-color-complete)] text-white`,
       }
     case 'compliance':
       return {
-        label: 'Compliance',
+        label: CLIENT_ROLE_LABELS.compliance,
         classes: `${BADGE_STRUCTURE} bg-[color:var(--ss-color-attention)] text-white`,
       }
   }

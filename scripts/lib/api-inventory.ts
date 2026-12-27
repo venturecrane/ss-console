@@ -45,7 +45,7 @@ export const AREA_ORDER = [
 ] as const
 
 const AREA_TITLES: Record<string, string> = {
-  admin: 'Admin console (admin.smd.services)',
+  admin: 'Admin portal (admin.smd.services)',
   portal: 'Client portal (portal.smd.services)',
   internal: 'Machine to control plane',
   webhooks: 'Inbound webhooks',

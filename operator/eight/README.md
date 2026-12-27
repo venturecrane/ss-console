@@ -100,9 +100,9 @@ A person's own paper sits on top only where that person has one. A kind is an
 entry: a name, a plain description, and its papers. Adding a kind is adding an
 entry. The Library keeps itself stocked from the client's system.
 
-## What the roles read about how the client wants things
+## What the system's agents read about how the client wants things
 
-There is no User Profile. The roles read the client's Standards, laid out for
+There is no User Profile. The system's agents read the client's Standards, laid out for
 the person who signs by `eight.tool library`:
 
 - **Format:** the client's recorded rules for the document, client-wide first,
@@ -115,7 +115,7 @@ SMD's own notes for a kind sit beside them (`smd-notes.txt`). The rules file is
 not sorted into Format and Style: a rule about wording is in it too. A lasting
 preference is added when the signer states one in a request.
 
-The roles do not read Relationships, what the Operator has learned about how a
+The system's agents do not read Relationships, what the Operator has learned about how a
 person likes to work. That stays on the seat for now. The agents' pages and
 their tool still say "User Profile"; they mean the Standards above.
 

@@ -28,7 +28,7 @@ import { serializeJsonLd } from '../lib/seo/json-ld'
 const productSchema = {
   '@context': 'https://schema.org',
   '@type': 'Product',
-  name: 'Self-serve Operator',
+  name: 'Operator',
   description:
     'An always-on personal agent running the open-source Hermes Agent runtime, hosted on isolated infrastructure and run as a managed subscription by SMD Services.',
   brand: { '@type': 'Brand', name: 'SMD Services' },
@@ -82,7 +82,7 @@ const checkoutStatus = Astro.url.searchParams.get('checkout')
 ---
 
 <Base
-  title="Self-serve Operator | SMD Services"
+  title="Operator, bought online | SMD Services"
   description="Your own always-on agent, hosted, safety-gated, and kept alive by SMD Services. The open-source Hermes Agent runtime as a managed subscription."
 >
   <script is:inline type="application/ld+json" set:html={serializeJsonLd(productSchema)} />
@@ -109,7 +109,7 @@ const checkoutStatus = Astro.url.searchParams.get('checkout')
       <p
         class="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--ss-color-primary)]"
       >
-        Self-serve Operator
+        Operator
       </p>
       <h1
         class="mt-4 font-body font-black uppercase tracking-[-0.02em] text-4xl md:text-6xl text-[color:var(--ss-color-text-primary)]"

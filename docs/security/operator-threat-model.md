@@ -10,7 +10,7 @@
 > `[live-check]` — only the running Machine/agent can confirm; do not trust the repo for it.
 > `[downgraded]` — a finding that was claimed higher and verification reduced. Kept for honesty.
 
-> **How to maintain this doc.** Update it when the architecture changes — specifically on any change to: the entrypoint/secret model (`operator/templates/entrypoint.sh`), the action-class registry (`hermes-smd-overlay/shared/action_classes.py`), the broker (`operator/workspace_broker/`), `customer.yaml` ceilings, or the connector/MCP surface. Each finding has an ID (e.g. `OP-P0-1`); reference it in PRs and issues that touch it. When a gap is closed, move it to the "Closed" section with the PR — don't delete it.
+> **How to maintain this doc.** Update it when the architecture changes — specifically on any change to: the entrypoint/secret model (`operator/templates/entrypoint.sh`), the action-class registry (`hermes-smd-overlay/shared/action_classes.py`), the broker (`operator/workspace_broker/`), `customer.yaml` permissions, or the connector/MCP surface. Each finding has an ID (e.g. `OP-P0-1`); reference it in PRs and issues that touch it. When a gap is closed, move it to the "Closed" section with the PR — don't delete it.
 
 ---
 
@@ -18,7 +18,7 @@
 
 The Operator is **an AI agent holding a credential that can impersonate a Google Workspace, running with unrestricted code execution and network egress inside its own Machine, reading an open channel (email) that anyone on earth can write to.** Every finding below is some intersection of those four facts.
 
-The architecture has a deliberately built **front door** — the ADR 0045 capability broker and the trust-ceiling system — that governs what the agent does through _registered tools_ (send, draft, write-to-connector). That machinery is real and, for what it covers, sound. The exposure is everything _underneath_ the registered-tool layer, where no wall was built: arbitrary code execution, the agent's own environment, and the integrity of the agent's authorized actions on live data.
+The architecture has a deliberately built **front door** — the ADR 0045 capability broker and the permission system — that governs what the agent does through _registered tools_ (send, draft, write-to-connector). That machinery is real and, for what it covers, sound. The exposure is everything _underneath_ the registered-tool layer, where no wall was built: arbitrary code execution, the agent's own environment, and the integrity of the agent's authorized actions on live data.
 
 A second, equally important frame correction (see §7): **customer-zero is not a low-stakes sandbox.** SMD is its own first customer, dogfooding on the founder's real mailbox, real client correspondence, real Workspace, and real outbound reputation. There is no blast wall between the experiment and the business. Cross-customer isolation is genuinely deferrable (there is no customer #2 yet); **integrity, destructive-action, and reputation controls are on the critical path precisely because the test tenant and the business are the same entity.**
 
@@ -47,7 +47,7 @@ What the broker validates is **identity**, never **intent** (see `OP-P0-3`).
 
 ### 2.3 The Machine boundary
 
-One Fly app/Machine/volume/D1/R2-bucket per customer (ADR 0007). The control plane (ss-console Worker) is out-of-band: the admin console records _intent_ only and cannot mutate a live Machine; reaching a Machine requires a git PR + reprovision `[panel — src/lib/admin/provisioning.ts]`. Control-plane masters (`FLY_API_TOKEN`, runtime-read master) are **not** on the Machine `[verified — never staged in provision-customer.sh]`.
+One Fly app/Machine/volume/D1/R2-bucket per customer (ADR 0007). The control plane (ss-console Worker) is out-of-band: the admin portal records _intent_ only and cannot mutate a live Machine; reaching a Machine requires a git PR + reprovision `[panel — src/lib/admin/provisioning.ts]`. Control-plane masters (`FLY_API_TOKEN`, runtime-read master) are **not** on the Machine `[verified — never staged in provision-customer.sh]`.
 
 ### 2.4 The input channels (trust levels)
 
@@ -69,7 +69,7 @@ Severity reflects **likelihood × impact to the venture**, not just technical se
 
 #### `OP-P0-1` · `execute_code` / `terminal` are ungoverned and default to READ `[verified]`
 
-The agent's most powerful tools are in **neither** `BANNED_TOOLS` nor the action-class map (`shared/action_classes.py:67-112` and the `_RAW_TOOL_ACTION_CLASS_MAP`). `classify_tool()` defaults any unmapped tool to `ActionClass.READ` (line 281: _"Otherwise → default to `ActionClass.READ`"_), and READ is always allowed. So arbitrary code execution + arbitrary shell are classified as _reads_ and pass the ceiling untouched. The "conservative fallback" comment is backwards for a code-exec primitive.
+The agent's most powerful tools are in **neither** `BANNED_TOOLS` nor the action-class map (`shared/action_classes.py:67-112` and the `_RAW_TOOL_ACTION_CLASS_MAP`). `classify_tool()` defaults any unmapped tool to `ActionClass.READ` (line 281: _"Otherwise → default to `ActionClass.READ`"_), and READ is always allowed. So arbitrary code execution + arbitrary shell are classified as _reads_ and pass the permission check untouched. The "conservative fallback" comment is backwards for a code-exec primitive.
 
 - **Proven live:** the agent installed Chrome itself (`apt-get`) — direct evidence of unrestricted shell, package install, and network egress as uid 10000.
 - **No egress filter** anywhere on the Machine `[panel]`; the dangerous-command guard blocks _inbound_ code-pull (`curl|sh`) but not _outbound_ exfil (`curl -d @secret`).
@@ -154,11 +154,11 @@ The audit log is local SQLite on the agent-writable volume; immutability is enfo
 1. **Google SA-key isolation holds.** `[verified — entrypoint.sh]` Materialized to a broker-only 0600 file in a 0700 dir; broker runs with `env -i` allowlist; the six Google vars unset before the agent starts; `--no-new-privs` on both setpriv calls; no setuid binaries; no Docker socket. The agent genuinely cannot read the Google key. ADR 0045 is not theater _for Google._
 2. **The grant protocol is cryptographically sound** as anti-replay/anti-tamper `[panel — server.py + tests]`. (Its limit is intent, not integrity — `OP-P0-3`.)
 3. **Principal-identity send is hard-banned** `[verified — overlay shared/action_classes.py BANNED_TOOLS]`. "Never send as Scott" is a code-level floor, not a config choice. ADR 0089's staff send-as does not relax it: it is a separate, authored, per-message-approved lane on a client's own tenant, never an autonomous send as a principal.
-4. **Trust ceilings fail closed for mapped tools** `[panel — enforce.py]`. Unauthored `EXTERNAL_SEND`/`COMMITMENT`/`DESTRUCTIVE` → REFUSED (ADR 0035); vertical floors only narrow. (The gap is unmapped tools — `OP-P0-1`.)
+4. **Permissions fail closed for mapped tools** `[panel — enforce.py]`. Unauthored `EXTERNAL_SEND`/`COMMITMENT`/`DESTRUCTIVE` → REFUSED (ADR 0035); vertical floors only narrow. (The gap is unmapped tools — `OP-P0-1`.)
 5. **The fabrication gate is live, not just tested** `[panel]`. `outbound_gate.evaluate()` fails closed on Pattern A/B markers and law-vertical fabricated citations in the `pre_tool_call` hook. (It guards _invention_, not _correctness_ — see §7.)
 6. **The inbound fence is structurally unbreakable where it runs** `[panel]`. 128-bit CSPRNG nonce, applied unconditionally; sentinel-breakout is dead. (It runs on the webhook door, not the Gmail door — `OP-P0-4`.)
 7. **Broker socket isolation against code-exec subprocesses holds** `[panel]`. `hermes` can reach the socket (shared group) but the kernel-attested peer-PID gate blocks any non-gateway PID.
-8. **Control plane is out-of-band** `[panel]`. Admin console records intent only; no endpoint shells out to `fly`/`ssh`/`reprovision`. Masters stay on the console.
+8. **Control plane is out-of-band** `[panel]`. Admin portal records intent only; no endpoint shells out to `fly`/`ssh`/`reprovision`. Masters stay on the console.
 
 ---
 

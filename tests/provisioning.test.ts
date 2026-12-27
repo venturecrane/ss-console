@@ -77,7 +77,7 @@ describe('option sources are real schema constants', () => {
   it('exposes verticals, ceilings, roles, capabilities', () => {
     expect(verticalOptions()).toContain('law-firm')
     expect(trustCeilingOptions()).toEqual(['autonomous', 'confirm', 'draft_for_review', 'refused'])
-    expect(userRoleOptions()).toEqual(['principal', 'staff', 'compliance'])
+    expect(userRoleOptions()).toEqual(['principal', 'staff'])
     expect(capabilityOptions()).toContain('Email')
   })
 })

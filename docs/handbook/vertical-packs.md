@@ -25,7 +25,7 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/specs/verticals/law-firm.md
 ---
 
-A pack is the industry starting point for a client's Operator, such as the law-firm pack: a short list of suggested skills and connections, with the industry's lines named in words, that makes the Operator recognizable to that kind of business on day one. A pack sets no limits of its own; each seat's limits are written for that client. There are thirteen packs. Each one describes what SMD configures the Operator to do in that industry, which is true of the product whether or not a client there runs it yet. The law-firm pack is running for a client today; for the others, SMD builds the industry-specific skills with the first client in that industry (`operator/skills/product-guide/references/industry-packs.md`).
+A pack is the industry starting point for a client's Operator, such as the law-firm pack: a short list of suggested skills and client systems, with the industry's lines named in words, that makes the Operator recognizable to that kind of business on day one. A pack sets no limits of its own; each seat's limits are written for that client. There are thirteen packs. Each one describes what SMD configures the Operator to do in that industry, which is true of the product whether or not a client there runs it yet. The law-firm pack is running for a client today; for the others, SMD builds the industry-specific skills with the first client in that industry (`operator/skills/product-guide/references/industry-packs.md`).
 
 ## What a pack is, and what it is not
 
@@ -55,7 +55,7 @@ The Pack Production Operating Model defines a pack as five concrete artifacts, a
 | 4 | **GTM surface** (landing page + intake hook) | `src/pages/packs/<slug>.astro` + the interest allow-list in `src/lib/booking/config.ts` |
 | 5 | **Delivery SOP** (honed per client) | `docs/templates/delivery-sops/` + spec notes |
 
-The vertical-specific skill **bodies** are not in this list. They live in this repo under `operator/skills/<skill>/SKILL.md` (82 skill directories on 2026-11-10, a count that includes the self-serve and couples skills), not in the overlay, and are baked into the fleet image; the vertical's `operator/verticals/<slug>/vertical.yaml` (and an add-on's `addon.yaml`) declares which of them the pack uses. The operating model document still says skill bodies go in the overlay; that line predates the move and is out of date. See [Operator Platform Architecture](/admin/playbook/operator-platform) for the overlay boundary.
+The vertical-specific skill **bodies** are not in this list. They live in this repo under `operator/skills/<skill>/SKILL.md` (82 skill directories on 2026-11-10, a count that includes the skills for Operators bought online and for couples), not in the overlay, and are baked into the fleet image; the vertical's `operator/verticals/<slug>/vertical.yaml` (and an add-on's `addon.yaml`) declares which of them the pack uses. The operating model document still says skill bodies go in the overlay; that line predates the move and is out of date. See [Operator Platform Architecture](/admin/playbook/operator-platform) for the overlay boundary.
 
 ## The shared spine
 

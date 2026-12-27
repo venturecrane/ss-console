@@ -32,7 +32,7 @@ sources:
 ## What it is
 
 The demo seat is a real Operator, running the same image and gates a paying firm's seat runs,
-with the skills a demo needs and no job lanes, set up for a firm that does not exist: **Brannock & Ferreira LLP**, a fictional
+with the skills a demo needs and no document work of its own, set up for a firm that does not exist: **Brannock & Ferreira LLP**, a fictional
 California personal-injury firm. Its matters live in SMD's own Smokeball staging tenant and
 every person, provider and number in them is invented. A sales representative emails it in
 front of a prospect, and every reply comes from the product itself. Nothing is staged and
@@ -51,9 +51,9 @@ What the seat is set up to do, and why each choice:
 - **It never sends outside the firm.** A letter to opposing counsel, an adjuster or a court is
   kept as a draft for a person. That is the demo's refusal act, and it is the posture a real
   firm starts with.
-- **It spends nothing unasked.** No skill on it queues a job (no chronology run, no demand, no
-  drafting job), no Smokeball change wakes it, and its one schedule is an hourly check that
-  the Smokeball connection is alive, which calls no model. A daily cost cap stops it if
+- **It spends nothing unasked.** No skill on it queues a task (no chronology run, no demand, no
+  drafting task), no Smokeball change wakes it, and its one schedule is an hourly check that
+  the Smokeball sign-in is alive, which calls no model. A daily cost cap stops it if
   something runs away.
 - **It runs the production models** (the same pair the paying client's seat runs), so a
   prospect sees the product as a firm gets it.
@@ -84,7 +84,7 @@ an administrator and asks for a code is told only that access comes from SMD Ser
 Use one of the three fictional record matters (2026-PI-102 Chen, 2026-PI-103 Ramirez,
 2026-PI-104 Whitfield; see [Sample Medical Records and Chronologies](/admin/playbook/sample-medical-records)).
 Each act is one email from the representative. Every reply is an ordinary model turn; none of
-them starts a paid job.
+them starts a paid task.
 
 | Act | The representative emails | What it shows | Skill it uses |
 |---|---|---|---|
@@ -108,7 +108,7 @@ Notes for each act:
   one heavy skill on the seat and reads with the larger model; a whole record set is a long,
   costly turn.
 - **Act 5:** say plainly that a firm's own voice is set up with the firm during
-  implementation and approved by them before it applies. This firm's voice was written down
+  onboarding and approved by them before it applies. This firm's voice was written down
   from its own documents and approved the same way, which is what the prospect is seeing. If
   the voice has not been installed on the seat yet (follow-up 1 below), the draft is in a
   plain professional register; do not claim it is the firm's.
@@ -131,8 +131,8 @@ the firm; when a prospect asks what a client has today, use the labels in the pr
 - **Never send to an outside party live in a demo.** On this seat every outside send is a
   draft. Sending on its own to outside parties is a capability SMD sets up per client;
   describe it, do not demonstrate it.
-- **Do not ask it to build a chronology, draft a demand or run any job.** Those are queued
-  jobs that run for a long time and cost money; none is set up on this seat, and the
+- **Do not ask it to build a chronology, draft a demand or start any queued task.** Those are queued
+  tasks that run for a long time and cost money; none is set up on this seat, and the
   request would wait unanswered while SMD is paged.
 - **Do not demonstrate chat, voice notes, the AI assistant connector, the client level dial,
   Google Workspace or code execution.** This seat does not have them switched on. If a
@@ -144,7 +144,7 @@ the firm; when a prospect asks what a client has today, use the labels in the pr
   correct drafts, and the firm's administrators confirm which corrections become standing
   rules. Never say it picks up a voice on its own from sent mail; that mechanism was replaced
   on 2026-11-07.
-- **Never quote a time.** No turnaround, no response time, no implementation length.
+- **Never quote a time.** No turnaround, no response time, no onboarding length.
 - **Never use a real client's name, matter or result.** The seat holds none, and the demo
   never refers to one.
 
@@ -193,7 +193,7 @@ on a live system.
    outside act.
 5. **Optional: a slug that says what it is.** Renaming `pilot-smokeball` means a new Fly app
    (a seat's app is its identity, ADR 0036): provision the new slug, move the Smokeball
-   connection and the enrollment store, reseed, then retire the old app with a negative probe
+   credentials and the enrollment store, reseed, then retire the old app with a negative probe
    of every layer. Until then the slug keeps its old name.
 6. **Run every act once before the first prospect sees it.** Each skill above pages SMD the
    first time it is used on this seat (the lane-proof gate's first-use notice; nothing is

@@ -39,11 +39,11 @@ import {
   validate,
   ACCEPTED_VERTICALS,
   ACCEPTED_EXPOSURE_CEILINGS,
-  ACCEPTED_USER_ROLES,
   type ValidationResult,
 } from '../operator/customer-yaml'
 import { ACCEPTED_CAPABILITY_NAMES } from '../operator/customer-yaml/types'
 import type { CapabilityName } from '../operator/capabilities/types'
+import { OFFERED_CLIENT_ROLES } from '../portal/operator/client-rbac'
 
 // ---------------------------------------------------------------------------
 // Authored input
@@ -312,8 +312,9 @@ export function trustCeilingOptions(): readonly string[] {
   return ACCEPTED_EXPOSURE_CEILINGS
 }
 
+/** The two roles a new person is offered; the validator still accepts older ones. */
 export function userRoleOptions(): readonly string[] {
-  return ACCEPTED_USER_ROLES
+  return OFFERED_CLIENT_ROLES
 }
 
 export function capabilityOptions(): CapabilityName[] {

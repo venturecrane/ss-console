@@ -1,21 +1,21 @@
-# A demand SMD finished and filed by hand: record it as the job's delivery
+# A demand SMD finished and filed by hand: record it as the task's delivery
 
-**When to use it.** A demand job (the missing-records list and a draft
+**When to use it.** A demand task (the missing-records list and a draft
 policy-limits demand) did not finish, and SMD finished the demand letter and
-filed it into the matter by hand. Until it is recorded, the job stays `failed`:
+filed it into the matter by hand. Until it is recorded, the task stays `failed`:
 the seat's job store says the demand was never delivered, and no row proves
-which files were filed. After it, the job is `delivered`, with the filed files
+which files were filed. After it, the task is `delivered`, with the filed files
 and a `DELIVERY_PROVEN` row for them.
 
 **Before:**
 
-- Every document is filed on the matter the job files on (the request's matter,
+- Every document is filed on the matter the task files on (the request's matter,
   or the library matter for a rehearsal), in one folder.
-- The job has ended `failed`, or it was withdrawn. A `held` job is withdrawn
+- The task has ended `failed`, or it was withdrawn. A `held` task is withdrawn
   first:
   `operator/bin/lane-proof.sh <seat> withdraw demand <job_id> --by <you> --why "finished by hand"`
-  ([lane-proof](lane-proof.md), "Withdraw a held job"). The tool refuses a held
-  job and says so.
+  ([lane-proof](lane-proof.md), "Withdraw a held task"). The tool refuses a held
+  task and says so.
 - The job dir still keeps its envelope (a finished job's dir is wiped after 72
   hours; past that the tool refuses).
 
@@ -37,14 +37,14 @@ fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/
 fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
 ```
 
-The dry run prints the proof row, the ledger records, the job's state entry,
+The dry run prints the proof row, the ledger records, the task's state entry,
 the reply's wake text and a digest, and writes nothing. The live run must repeat
 that digest with the same `--filed` list; anything changed since is refused, so
 dry-run again. It writes the `DELIVERY_PROVEN` row first, then moves the ledger
 row `failed` to `running` to `delivered` with the folder and files, then marks
-the job `delivered` in its daemon state. A run that stops part way exits 3
+the task `delivered` in its daemon state. A run that stops part way exits 3
 (`FAILED PARTWAY`): dry-run and confirm again, and it finishes from where it
-stopped. A second record of a delivered job is refused.
+stopped. A second record of a delivered task is refused.
 
 **What the requester receives.** By default, nothing: recording sends no email,
 and the dry run says so in one line, `EMAIL: no email will be sent ...`. Tell
@@ -59,4 +59,4 @@ for a filing on an earlier day, add `--filed-at <ISO 8601 time>` within the
 last 24 hours.
 
 Source: `operator/runners/jobs/jobs/demand/deliver_by_smd.py`, on
-`operator/runners/jobs/jobs/hand_delivery.py` (the half every lane shares).
+`operator/runners/jobs/jobs/hand_delivery.py` (the half every kind of deliverable shares).

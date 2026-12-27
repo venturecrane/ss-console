@@ -26,7 +26,7 @@ Read in this order. Everything in the Engineering Appendix is reached by link wh
 | 3 | [Clients & Commitments](/admin/playbook/clients-and-commitments), [What We Owe Clients](/admin/playbook/obligation-register) | Who the clients are and what we have promised them |
 | 4 | [The Administrator's Week](/admin/playbook/administrators-week), [When Something Goes Wrong](/admin/playbook/when-something-goes-wrong), [Work Health](/admin/playbook/work-health) | What arrives in the team inbox and what to do about each kind |
 | 5 | [Changing a Client's Operator](/admin/playbook/changing-a-clients-operator), [The Operator Console](/admin/playbook/operator-console), [The Client Portal](/admin/playbook/client-portal), [Glossary](/admin/playbook/glossary) | How a client's Operator is changed, and what the client sees |
-| Week 2 | [Continuity](/admin/playbook/continuity), [Handoff Companion](/admin/playbook/handoff-companion), [Disaster Recovery](/admin/playbook/disaster-recovery), the [Operator implementation playbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/implementation-playbook.md) | What happens when the Captain is away, where the private material is, and how a new client is stood up |
+| Week 2 | [Continuity](/admin/playbook/continuity), [Handoff Companion](/admin/playbook/handoff-companion), [Disaster Recovery](/admin/playbook/disaster-recovery), the [Operator onboarding playbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/implementation-playbook.md) | What happens when the Captain is away, where the private material is, and how a new client is stood up |
 
 Every page shows who owns it and when it was last checked against its sources. "Not yet reviewed" means nobody has checked it since the review system started, not that it is wrong.
 
@@ -41,7 +41,7 @@ The test of this Playbook is whether you can do each of these without asking the
 | 3 | Run the daily and weekly routine, including the GitHub issues no email announces | Yes |
 | 4 | Respond when a client's Operator stops doing its scheduled work | Yes |
 | 5 | Take a client's request for a new capability from ask to done | Yes |
-| 6 | Take a new client from signed to live | Partly: the implementation playbook covers the work; the commercial steps are in each client's folder in the private repository |
+| 6 | Take a new client from signed to live | Partly: the onboarding playbook covers the work; the commercial steps are in each client's folder in the private repository |
 | 7 | Issue and present an invoice, and know what SMD spends each month | Partly: the mechanics are here; the monthly amounts in `admin/vendor-billing.md` are still blank for the Captain to fill |
 | 8 | Get your own access to every system you need | Partly: `admin/accounts.md` lists every account and how it transfers; who owns each and how it is recovered are still blank for the Captain, and several accounts are under the Captain's name today |
 | 9 | Say what you must never do (client data, voice, sends) | Yes |

@@ -87,7 +87,7 @@ resolved for that turn. The turn itself may send nothing but one fixed line.
 ## After
 
 1. The envelope is renamed `<skill>.dispatch.consumed.json` when the turn takes
-   it. Still `.dispatch.json` after the job fired means it never bound (late,
+   it. Still `.dispatch.json` after the task fired means it never bound (late,
    wrong name, wrong persona).
 2. The terminal seam: the sent message on the seat's inbox, read back through the
    AgentMail API (or, on a Graph seat, in the mailbox's Sent Items through the

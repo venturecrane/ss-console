@@ -1,6 +1,6 @@
-# A document SMD drafted and filed by hand: record it as the job's delivery
+# A document SMD drafted and filed by hand: record it as the task's delivery
 
-**When to use it.** A drafting job (a brief, a discovery set, discovery
+**When to use it.** A drafting task (a brief, a discovery set, discovery
 responses, a memo, a deposition outline) did not finish, and SMD drafted the
 document and filed it into the matter by hand. Until it is recorded, the seat's
 job store holds no delivered draft of that class on the matter, so the
@@ -10,7 +10,7 @@ place, and the attorney is never told how the draft was made.
 
 **A change request becomes a revision only in the original thread.** The broker
 matches by email conversation: the attorney's change request must arrive in the
-same Operator email thread as the request that started the job (a reply to it,
+same Operator email thread as the request that started the task (a reply to it,
 or to the Operator's answer in it). A change asked in a new email, or sent to
 someone at SMD directly, is a fresh draft request.
 
@@ -46,11 +46,11 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
 - Every document is on the matter and was read back by id when it was filed
   (its file id, exact byte count and sha256). This tool checks nothing against
   Smokeball itself: it records what that read-back said.
-- The job has ended `failed`, or it was withdrawn. A job that is `held`, or
+- The task has ended `failed`, or it was withdrawn. A task that is `held`, or
   still waiting in the queue for a lane proof, is withdrawn first:
   `operator/bin/lane-proof.sh <seat> withdraw drafting <job_id> --by <you> --why "answered by hand"`
-  ([lane-proof](lane-proof.md), "Withdraw a held job"). The tool refuses a held
-  job and says so.
+  ([lane-proof](lane-proof.md), "Withdraw a held task"). The tool refuses a held
+  task and says so.
 - The job dir still keeps its envelope (a finished job's dir is wiped after 72
   hours; past that the tool refuses).
 
@@ -84,8 +84,8 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
 One entry per document: a discovery request yields one document per set. Each
 entry's `role` is `draft` unless given (`attorney_notes` for a notes file).
 
-**The answers are counted before anything is written.** When the job read the
-served sets (a discovery response job), each draft names:
+**The answers are counted before anything is written.** When the task read the
+served sets (a discovery response task), each draft names:
 
 - `unit`: the served set it answers. A wrong or missing unit is refused, and the
   refusal lists the valid ones.
@@ -97,14 +97,14 @@ served sets (a discovery response job), each draft names:
   `"unit": "none"` and a `none_reason`: `index`, `cover_letter`, or `other`
   with a `none_note` saying what it is (the note is printed, never stored).
 
-Every served set of the job is answered by a draft, or listed in `not_filed`
+Every served set of the task is answered by a draft, or listed in `not_filed`
 with a reason: `withdrawn`, `answered_by_email` or `redone_by_operator`. A set
 left out of both is refused, so a filing never drops a set silently.
 
 Each run prints one `ANSWERS` line after the plan. `ANSWERS: checked` means
 every response was counted. `ANSWERS NOT CHECKED (<codes>)` names what was
 not, and the record keeps it (`answers_checked: false` with the codes):
-`no_served_plan` (the job never read its served sets), `asked_numbers_unknown`
+`no_served_plan` (the task never read its served sets), `asked_numbers_unknown`
 (the set's numbers are not known), `answers_no_set_other`. A form
 interrogatory set whose checked boxes are not on record is refused: count its
 answers against the form by hand, then add
@@ -121,16 +121,16 @@ fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/
 fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
 ```
 
-The dry run prints the proof row, the ledger records, the job's state entry, the
+The dry run prints the proof row, the ledger records, the task's state entry, the
 reply's wake text and a digest, and writes nothing. The live run must repeat
 that digest; anything changed since is refused, so dry-run again. It writes the
 `DELIVERY_PROVEN` row first, then moves the ledger row `failed` to `running` to
-`delivered` with the folder and files, then marks the job `delivered` in its
+`delivered` with the folder and files, then marks the task `delivered` in its
 daemon state. A run that stops part way exits 3 (`FAILED PARTWAY`): dry-run and
 confirm again, and it finishes from where it stopped.
 
-**What the firm's portal shows.** The activity feed lists the job's audit rows.
-A withdrawn job already shows "Could not finish drafting a document" from the
+**What the firm's portal shows.** The activity feed lists the task's audit rows.
+A withdrawn task already shows "Could not finish drafting a document" from the
 withdrawal, which is true. Recording the delivery adds "Is drafting a document"
 (the ledger's move through `running`) and then "Filed a drafted document on the
 matter". The tool writes no "Could not finish" row of its own.
@@ -143,7 +143,7 @@ his matter. Dry-run that note before filing, with `--filed` naming each
 document's local copy so the numbers and dates they state may appear in it: a
 note refused after the filing leaves the attorney with files and no word.
 
-With `--notify`, the lane's own delivered reply goes from the Operator in his
+With `--notify`, the kind's own delivered reply goes from the Operator in his
 request thread, naming the recorded files; the daemon dispatches it on its next
 tick and pages SMD (`reply_unproven`) if it is not in Sent Items within 20
 minutes. The dry run prints `EMAIL: the Operator WILL email the attorney: <subject>`.
@@ -159,19 +159,19 @@ filed; they were filed about 8:40 PM.
 The reply never says the document was checked against the firm's rules unless
 the record says a check ran: add `"firm_rules_checked": true` only when one did.
 
-**It refuses** (exit 2, nothing written): a held job (withdraw it first), a job
-still running or queued, a job already delivered, a job with a wake still to go
-or a delivered reply already claimed, another live job for the same request
-email and document class (it names that job), a job dir with no envelope, a
+**It refuses** (exit 2, nothing written): a held task (withdraw it first), a task
+still running or queued, a task already delivered, a task with a wake still to go
+or a delivered reply already claimed, another live task for the same request
+email and document class (it names that task), a job dir with no envelope, a
 record missing its folder, or any file's id, name, size or sha256, a record
 whose answers do not match its served sets (above), and a seat where the answer
 check cannot be loaded.
 
-**A stopped job that gets no hand filing at all.** An SMD note in the thread
-of a job SMD stopped is refused until that job's hand filing is recorded,
+**A stopped task that gets no hand filing at all.** An SMD note in the thread
+of a task SMD stopped is refused until that task's hand filing is recorded,
 because the attorney's next change would otherwise find nothing to revise. When
-the job gets no filing (the attorney withdrew it, it was answered by email, or
-the Operator redid it as a new job), record that instead, dry run first:
+the task gets no filing (the attorney withdrew it, it was answered by email, or
+the Operator redid it as a new task), record that instead, dry run first:
 
 ```bash
 fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
@@ -180,34 +180,34 @@ fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/
 
 The reason is one of `withdrawn`, `answered_by_email`, `redone_by_operator`. It
 writes one `HAND_FILING_NONE` audit row (the job id and the reason) and nothing
-else: the job stays failed and the firm's activity feed shows nothing for it.
+else: the task stays failed and the firm's activity feed shows nothing for it.
 Notes in that thread then go out. Code:
 `operator/runners/jobs/jobs/drafting/no_hand_filing.py` and the note gate,
 `operator/workspace_broker/note_hand_filing.py`.
 
 **Read it back.** `operator/bin/lane-proof.sh <seat> status` shows nothing
-waiting for this job; the request index shows the request delivered. Record a
+waiting for this task; the request index shows the request delivered. Record a
 `crane_verify` of that read-back.
 
 **The attorney's next change request.** In the original thread it is queued as
-a revision of these files. A revise job waits on its own lane key,
-`document-drafter.revise_<class>` (`lane_unproven` on its row), until that lane
+a revision of these files. A revise task waits on its own lane key,
+`document-drafter.revise_<class>` (`lane_unproven` on its row), until that kind of task
 is proven, which is the intended route to SMD: the request card pages SMD and
-the attorney hears only the acknowledgment. SMD then either proves the lane
+the attorney hears only the acknowledgment. SMD then either proves the kind of task
 ([lane-proof](lane-proof.md)), or revises by hand, withdraws the waiting revise
-job, and records the revised files on it with this tool.
+task, and records the revised files on it with this tool.
 
 **SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
 with `revise_of` in its envelope must carry `by` beside the envelope (who at SMD
-started it); without it the broker refuses and nothing is queued. The job's
+started it); without it the broker refuses and nothing is queued. The task's
 `DRAFTING_JOB_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
 
-**A served set SMD owed on a delivered response job.** When a response job
+**A served set SMD owed on a delivered response task.** When a response task
 delivers the sets the Operator drafted, the attorney's reply lists the others
 as "being prepared by us", SMD is paged `served_owed`, and the hourly
-work-health triage lists each owed set, from the job's own ledger row with no
+work-health triage lists each owed set, from the task's own ledger row with no
 time limit, until it is filed AND the attorney has been told. Three steps, in
-this order, on the same job:
+this order, on the same task:
 
 1. Draft the set and file it on the matter.
 2. Record it (dry run first; `record.json` holds only that set's filed
@@ -218,11 +218,11 @@ this order, on the same job:
    fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
    ```
 
-   It writes the proof row first (every file of the job, this one added), adds
-   the files to the job's delivery, marks the set filed, and prints the one
-   line to tell the attorney (`<set>: filed as "<name>".`). It refuses a job
-   that is not delivered, a set the job does not owe, a file id already on the
-   job, and a job whose filed files cannot be paired with their proof. A run
+   It writes the proof row first (every file of the task, this one added), adds
+   the files to the task's delivery, marks the set filed, and prints the one
+   line to tell the attorney (`<set>: filed as "<name>".`). It refuses a task
+   that is not delivered, a set the task does not owe, a file id already on the
+   task, and a task whose filed files cannot be paired with their proof. A run
    that stopped part way is finished by running it again.
 
 3. Tell the attorney: send that line as an SMD note in his request's thread
@@ -237,13 +237,13 @@ this order, on the same job:
    <name>"), unless a reply in his request's thread went out after the set was
    recorded.
 
-**A request refused on our side, which never became a job.** When the broker
+**A request refused on our side, which never became a task.** When the broker
 refuses a drafting request for a cause on SMD's side (`filing_target`,
 `lane_not_enabled`, `admins_unreadable` and the rest of
 `REFUSAL_OUR_CODES`), it records the request as work SMD owes in the same step,
 and the attorney gets the normal acknowledgment. The hourly work-health triage
 lists it (the broker's `smd_owed` row, by its owed id) until it is closed. There
-is no job, so this tool has nothing to record on until one is opened from that
+is no task, so this tool has nothing to record on until one is opened from that
 record: as root on the seat, open it, then record the hand delivery as above.
 
 ```bash
@@ -255,9 +255,9 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 It writes the broker's database directly, as root (the ledger row, `failed`,
 under the owed id), then the job dir's envelope and a daemon state of `failed`.
 A run that stops part way is finished by running it again; it refuses an id
-with no record, or one whose job has already moved past `failed`. The triage
-line closes when the job is delivered; a request answered another way is
-closed in `work-health-closed.yaml` (`job: <owed id>`). A job accepted later for
+with no record, or one whose task has already moved past `failed`. The triage
+line closes when the task is delivered; a request answered another way is
+closed in `work-health-closed.yaml` (`job: <owed id>`). A task accepted later for
 the same request email and class closes the owed item by itself. Code:
 `operator/workspace_broker/smd_owed.py`.
 

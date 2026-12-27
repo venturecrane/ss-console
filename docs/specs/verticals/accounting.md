@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the accounting pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the firm administrator and client coordinator), not with software; the practice-management platform is a **connection target, not a competitor**.
+The brief that drives the accounting pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the firm administrator and client coordinator), not with software; the practice-management platform is a **client system it connects to, not a competitor**.
 
 > **Where accounting sits, the cleanest open seat in the dozen.** The labor shortage is the most severe of any vertical: the profession has lost 300,000+ accountants since 2020, roughly three-quarters of CPAs are at or near retirement, the pipeline is shrinking, unemployment sits near 1-2%, and firms are turning away clients for lack of capacity. The funded AI here, Basis, Truewind, Zeni, targets the **work** (the AI staff accountant doing close, entries, audit-prep), not the connective admin seat. The connective coordinator seat, onboarding, document chasing, deadlines, e-sign, billing, is open and the firm cannot hire for it either. Research even names the opening: every firm runs four to six disconnected tools, and the glue is a person.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the firm administrator or client coordinator w
 
 ## Skill catalog
 
-Twelve accounting-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve accounting-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Onboarding
 
@@ -86,7 +86,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No tax or accounting advice** — connective coordination only. Never a tax position, never a deduction or treatment, never an interpretation of financials, never a due-date computation. The twelve skills are onboarding, document chasing, scheduling, deadline relay, e-sign chasing, status, billing, and renewal. This is the accounting analog of the law pack's UPL boundary.
 - **Taxpayer-information confidentiality (IRC §7216)** — taxpayer information is not disclosed or used beyond preparing the engagement without the consent the law requires. The Operator does not share or repurpose taxpayer data.
 - **Deadline relay, never computation** — `deadline-filing-reminder` tracks the dates the firm authored; it never computes a filing requirement or due date, which is professional judgment.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
 - **Records stay in firm surfaces** — client financial records stay inside the firm's systems; the Operator does not exfiltrate them.
 
 ## Labor-market context (the demand, without presumption)
@@ -95,9 +95,9 @@ Accounting has the most severe labor shortage in the dozen, and it is structural
 
 ## Competitive read (the funded AI is in the work, not the seat)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the firm stops needing the coordinator.** The firm cannot hire the coordinator, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the firm stops needing the coordinator.** The firm cannot hire the coordinator, so the seat is open.
 
-- **Connection targets (zero threat):** practice-management platform features and portals (Karbon, Canopy, TaxDome automations), QuickBooks and Xero. The systems we connect across.
+- **Client systems it connects to (zero threat):** practice-management platform features and portals (Karbon, Canopy, TaxDome automations), QuickBooks and Xero. The systems we connect across.
 - **Employee-replacers, but in a different lane:** the funded AI, Basis, Truewind, Zeni, is the **AI staff accountant**, doing the close, the entries, audit-prep, and consolidation. That is the credentialed work, not the connective admin seat. It competes with the preparer, not the coordinator. The coordinator seat, onboarding, PBC chasing, deadlines, e-sign, billing, is not what they are building.
 
 The honest read: the most acute labor shortage in the dozen, and the funded competition is aimed at a different seat. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

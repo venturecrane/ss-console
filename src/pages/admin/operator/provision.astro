@@ -13,6 +13,7 @@ import {
   type ProvisioningInput,
   type CandidateValidation,
 } from '../../../lib/admin/provisioning'
+import { clientRoleLabel } from '../../../lib/portal/operator/client-rbac'
 import { env } from 'cloudflare:workers'
 
 /**
@@ -316,7 +317,7 @@ const cardClass =
               {
                 userRoleOptions().map((r) => (
                   <option value={r} selected={fv('user_role', 'principal') === r}>
-                    {r}
+                    {clientRoleLabel(r)}
                   </option>
                 ))
               }
@@ -386,7 +387,7 @@ const cardClass =
             />
           </div>
           <div>
-            <label class={labelClass} for="exposure_level">Initial exposure</label>
+            <label class={labelClass} for="exposure_level">Initial permission</label>
             <select class={inputClass} id="exposure_level" name="exposure_level" required>
               {
                 trustCeilingOptions().map((c) => (

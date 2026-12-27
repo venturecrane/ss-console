@@ -6,7 +6,7 @@ paths:
 
 # The web app: routing, local dev and design system
 
-Moved here from the root `CLAUDE.md` on 2026-12-01 so it loads when a session works on the website, admin console or portal, instead of on every turn.
+Moved here from the root `CLAUDE.md` on 2026-12-01 so it loads when a session works on the website, admin portal or client portal, instead of on every turn.
 
 ## Three-subdomain architecture
 
@@ -15,7 +15,7 @@ One Astro app on Cloudflare Workers, one Worker (`ss-web`), three custom domains
 | Host                  | Serves                                   | Auth role |
 | --------------------- | ---------------------------------------- | --------- |
 | `smd.services`        | Marketing pages                          | Public    |
-| `admin.smd.services`  | Admin console (rewritten to `/admin/*`)  | `admin`   |
+| `admin.smd.services`  | Admin portal (rewritten to `/admin/*`)  | `admin`   |
 | `portal.smd.services` | Client portal (rewritten to `/portal/*`) | `client`  |
 
 **Env vars.** `APP_BASE_URL` (marketing, SignWell webhooks), `ADMIN_BASE_URL` (OAuth redirect URI, outbound admin links; strict, no fallback), `PORTAL_BASE_URL` (portal links, falls back to `APP_BASE_URL`). See `src/lib/config/app-url.ts`.

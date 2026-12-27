@@ -30,13 +30,13 @@ Sources: website home and Operator pages (file 02); product library, who-smd-sel
 
 **Managed service.** SMD sets the Operator up, connects it, rehearses it, turns it on, watches it, updates it and changes it. The client gives feedback to a worker instead of taking on a second job running one.
 
-**The five written surfaces.** What is authored for each client: skills, limits, voice, connections and memory. Anything not written down is refused.
+**The five written surfaces.** What is authored for each client: skills, limits, voice, access and memory. Anything not written down is refused.
 
 **Skill.** A kind of work the Operator knows how to do, and what sets it off.
 
 **Voice.** How the Operator's writing should read for this business, learned from the business's own documents and sharpened by staff corrections.
 
-**Connection (connector).** Access to one of the client's systems, granted by the client and revocable by the client. SMD builds or adopts the connection for any system a client runs.
+**Connector.** The link to one client system. The client grants the access and can revoke it. SMD builds or adopts the connector for any client system.
 
 **Memory.** What the Operator keeps about how the business works and how each person likes to work. It belongs to the client, is kept on the client's own machine, and is exported to the client if the service ends.
 
@@ -46,7 +46,7 @@ Sources: website home and Operator pages (file 02); product library, who-smd-sel
 
 **Industry pack.** A starting configuration for one kind of business, used for onboarding and selling. It is not a separate product. Each pack maps the seat the Operator fills in that industry and the line it never crosses; SMD shapes it with the client.
 
-**Self-serve agent.** A smaller, published-price personal version of the Operator for one person, bought on the website and set up by SMD. Same safety controls, different commercial terms.
+**Operator bought online.** The Operator, bought on the website at a published price and set up by SMD for one person. Same safety controls, different commercial terms.
 
 **Where a capability stands.** Rep knowledge, in three labels: "running for a client today", "built, set up per client", and "configured per engagement". A label answers a question about timing; it never means the Operator cannot do something.
 
@@ -58,13 +58,13 @@ Sources: product library, what-it-is.md, memory.md, connections-and-channels.md,
 
 **On call (work on request).** Between routines, anyone the client has authorized can email the Operator a task or a question and get the answer back in the same thread.
 
-**Queued job (lane).** Work that takes many steps or real cost, such as a medical chronology or a document draft. It runs outside the chat reply, with fixed stages, a cost limit, an independent review, and proof of delivery.
+**Queued task.** Work that takes many steps or real cost, such as a medical chronology or a document draft. It runs outside the chat reply, with fixed stages, a cost limit, an independent review, and proof of delivery.
 
-**Proof before first use (proof run).** A kind of job runs on a real request only after a proof run on that client's own inputs, with nothing written to the client's system, has passed and been accepted.
+**Proof before first use (proof run).** A kind of task runs on a real request only after a proof run on that client's own inputs, with nothing written to the client's system, has passed and been accepted.
 
-**Held job.** A job that stopped on purpose before delivering, usually because a review found something to fix. Nothing was filed; a person decides what happens next.
+**Held task.** A task that stopped on purpose before delivering, usually because a review found something to fix. Nothing was filed; a person decides what happens next.
 
-**Delivery proven.** A job counts as delivered only when the delivered file has been fetched back from the client's system and matches what was built.
+**Delivery proven.** A task counts as delivered only when the delivered file has been fetched back from the client's system and matches what was built.
 
 **Rehearsal.** Testing on practice data SMD owns, including deliberately broken and hostile material, before anything touches a client's account.
 
@@ -72,7 +72,7 @@ Sources: product library, jobs.md and request-lifecycle.md (file 05); How the Op
 
 ## Control and safety
 
-**Limit (ceiling).** For each kind of action, how far the Operator may go: act on its own, ask first, draft for a person, or nothing written and therefore refused. The ceiling in the agreement is the highest a setting can ever go.
+**Permission (limit).** For each kind of action, how far the Operator may go: act on its own, ask first, draft for a person, or nothing written and therefore refused. The highest permission in the agreement is as far as a setting can ever go.
 
 **Unwritten means refused (fail-closed).** If no limit is written for an action, or a safety check cannot complete, the action is refused rather than waved through.
 
@@ -92,11 +92,11 @@ Sources: product library, jobs.md and request-lifecycle.md (file 05); How the Op
 
 **Evidence packet.** A copy of the audit record a client can hand to anyone, who can check it on SMD's public trust page without asking SMD.
 
-**Client portal.** Where the client's administrators see what the Operator is set up to do, read the audit record, move limit settings up to the ceiling, request a change, and pause it. It never shows the client's business data.
+**Client portal.** Where the client's administrators see what the Operator is set up to do, read the audit record, change permissions up to the highest the agreement allows, request a change, and pause it. It never shows the client's business data.
 
 **Pause.** One control in the Client portal that stops all activity at once until someone turns it back on.
 
-**Named Administrator.** The client's person, named in the agreement, who may administer the Operator: change routine levels, apply firm-wide rules, approve larger acts.
+**Administrator.** A person at the client, called the Named Administrator in the agreement, who may administer the Operator: change routine levels, apply firm-wide rules, approve larger acts.
 
 Sources: How the Operator Works, views 3, 4 and 7 (file 06); product library, permission-model.md and client-controls.md (file 05); website trust page (file 04).
 

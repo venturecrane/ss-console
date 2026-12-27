@@ -16,13 +16,13 @@ stops a seat (`operator/contracts/runtime-controls.yaml`, the
 `sticky_stop_*` rows). State is one row per `(customer, persona)` in
 `/opt/data/smd/sticky_stop.db` on the seat's volume; it survives reprovision by
 design. At HARD_STOP the trust plugin blocks every tool call, the gate 503s
-inbound routes, and the jobs daemon pause-holds its jobs. **Transitions are
+inbound routes, and the jobs daemon pause-holds its tasks. **Transitions are
 forward-only: nothing auto-resumes a system stop.** The only path back to OK is
 a human clear.
 
 The ladder had four rungs until 2026-09-02. `WARN` and `SOFT_STOP` were removed
 because neither ever restricted anything, so a seat sitting at one of them was
-working normally while the console said a brake was engaged. Two things follow
+working normally while the admin portal said a brake was engaged. Two things follow
 for you at 2am: **a seat is either running or stopped, nothing in between**, and
 **the stop counts did not move** - whatever tripped a HARD_STOP before trips it
 at the same count now. A seat still running a pre-collapse overlay can report
@@ -32,7 +32,7 @@ at the same count now. A seat still running a pre-collapse overlay can report
 
 - **The page.** The alert for `hard_stop` (fleet-alerts) names the clear
   surface directly. Follow it.
-- **Admin console.** `https://admin.smd.services/admin/operator/<slug>` shows
+- **Admin portal.** `https://admin.smd.services/admin/operator/<slug>` shows
   the level (from the heartbeat's `sticky_stop_level`) and, at HARD_STOP,
   renders the **"Clear stop"** form. It still renders at a legacy
   SOFT_STOP too, so a pre-collapse seat is clearable from the same place.
@@ -62,7 +62,7 @@ a seat against the same fault:
 
 ## The one blessed clear path
 
-Admin console -> `https://admin.smd.services/admin/operator/<slug>` ->
+Admin portal -> `https://admin.smd.services/admin/operator/<slug>` ->
 **"Clear stop"** -> type the reason (required) -> submit.
 
 End to end, that is: admin session authenticates you ->
@@ -80,10 +80,10 @@ Clears any level, including a legacy WARN/SOFT pin on a pre-collapse seat. (The
 form renders at HARD_STOP and at a legacy SOFT_STOP; for a WARN-only pin use the
 break-glass path below.)
 
-## Break-glass (console or heartbeat degraded)
+## Break-glass (admin portal or heartbeat degraded)
 
 The form renders only when the heartbeat has reported the level; a degraded
-seat can be stopped while the console shows nothing. The sanctioned degraded
+seat can be stopped while the admin portal shows nothing. The sanctioned degraded
 mode is the same gate endpoint, called directly:
 
 1. `POST https://hermes-<slug>.fly.dev/sticky-stop/clear` with
@@ -103,6 +103,6 @@ the governance table silent - the 09-01 incident, exactly.
 ## After the clear
 
 - The trust wall re-reads within ~2 seconds; gate routes and daemon jobs
-  resume on their next tick (a medchron pause-held job self-resumes).
+  resume on their next tick (a medchron pause-held task self-resumes).
 - Confirm the seat is doing work again (heartbeat, or the surface the client
   uses), and that `operator_stop_clears` carries your row.

@@ -172,7 +172,7 @@ async function hostedAgentCard(
   const state = await resolveHostedAgentState(db, sub.entity_id, userId)
   const statusLabel =
     state.surfaceState === 'live'
-      ? `${state.intake?.agent_name ?? 'Your agent'} is live`
+      ? `${state.intake?.agent_name ?? 'Your Operator'} is live`
       : state.surfaceState === 'paused'
         ? 'Paused'
         : 'Setup in progress'

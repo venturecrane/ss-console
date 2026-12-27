@@ -30,27 +30,27 @@ const FIELDS = [
   {
     name: 'email_folders_visible',
     label: 'Visible email folders',
-    hint: 'Comma-separated folder names the agent may read.',
+    hint: 'Comma-separated folder names the Operator may read.',
   },
   {
     name: 'email_folders_blind',
     label: 'Blind email folders',
-    hint: 'Comma-separated folder names the agent must NOT read.',
+    hint: 'Comma-separated folder names the Operator must NOT read.',
   },
   {
     name: 'email_keyword_blocks',
     label: 'Email keyword blocks',
-    hint: 'Comma-separated keywords; matching messages are hidden from the agent.',
+    hint: 'Comma-separated keywords; matching messages are hidden from the Operator.',
   },
   {
     name: 'domain_blocks',
     label: 'Domain blocks',
-    hint: 'Comma-separated domains; matching senders are hidden from the agent.',
+    hint: 'Comma-separated domains; matching senders are hidden from the Operator.',
   },
   {
     name: 'matter_blocks',
     label: 'Matter blocks',
-    hint: 'Comma-separated external PM matter refs the agent must not touch.',
+    hint: 'Comma-separated external PM matter refs the Operator must not touch.',
   },
 ] as const
 ---
@@ -68,7 +68,7 @@ const FIELDS = [
       Scope envelope
     </h2>
     <p class="mt-2 text-sm text-[color:var(--ss-color-text-secondary)]">
-      Visibility and block lists that bound what the agent may see and act on.
+      Visibility and block lists that bound what the Operator may see and act on.
     </p>
   </header>
 

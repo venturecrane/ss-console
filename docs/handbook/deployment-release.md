@@ -172,7 +172,7 @@ outbound admin links - strict, no fallback), and `PORTAL_BASE_URL`
 Every change to main goes through a pull request, and the gate is mechanical. The
 `Main Branch Protection` ruleset (id 15555219) requires seven checks: the verify workflow
 (`Typecheck, Lint, Format, Test`), `Security Summary`, `substrate`,
-`runner` (the jobs runner's suite, its own parallel job of
+`runner` (the suite for the seat's task programs, its own parallel job of
 `.github/workflows/operator-substrate.yml` since 2026-11-04, run on four
 workers), `overlay` (the seat runtime's ruff, pytest and lockfile checks, a job of
 `.github/workflows/operator-substrate.yml`, required from the day the overlay
@@ -299,7 +299,7 @@ reachable: `infisical run --env=prod --path=/ss --silent -- operator/bin/fleet <
    out of the pushed image over the registry's HTTP API by `ImageExtractor` in
    `operator/bin/lib/fleet/build.py`; it deliberately does not shell out to
    go-containerregistry's `crane` image tool, because on SMD laptops the name
-   `crane` is the venturecrane session launcher) plus the lane-input schema digests to
+   `crane` is the venturecrane session launcher) plus the firm-input schema digests to
    R2 `fleet/images/<digest>/`. If the image cannot be read, the release is
    recorded without capabilities: image releases still work, but a skills
    release to that image is refused; `fleet artifacts <release-id>` re-reads
@@ -358,24 +358,24 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   login, so nobody could say whose it was.
 - **Preflight.** The release's required env must all be on the seat (secret
   names or rendered `[env]`); a staged secret the release does not declare is
-  refused (`fly deploy` would apply it); a lane whose schema module changed
-  since the seat's current image, for a lane the seat authors, is put to the
+  refused (`fly deploy` would apply it); a kind of document work (a lane in the
+  code) whose schema module changed since the seat's current image, where the seat authors it, is put to the
   release's own validator: the seat's staged marker file is read from the
   vault and run through `validate()` from the runner at the release's commit
-  (`operator/bin/lib/fleet/lane_validate.py`, 2026-11-05). It passes: the lane
-  passes with a note. It finds problems, or it cannot be asked: the lane is
+  (`operator/bin/lib/fleet/lane_validate.py`, 2026-11-05). It passes: the kind
+  passes with a note. It finds problems, or it cannot be asked: the kind is
   refused until
   its inputs are re-staged (`operator/bin/reprovision.sh <slug>`, then rerun
   with `--accept-lane-inputs`), or until a person declares in the repo that the
   staged inputs still fit: an entry in `operator/fleet/lane-inputs-accepted.yaml`
-  naming the commit the schema modules changed at, the lanes, who and why. A
+  naming the commit the schema modules changed at, the kinds, who and why. A
   release built at or after that commit then passes a seat whose image is from
   before it with a note, and the tick rolls it. The declaration is for a schema
   module that changed in name only, as on 2026-11-04 when ADR 0103 renamed the
   runner's package; a schema that accepts different inputs is re-staged.
 - **Busy gate, read live on the seat.** The probe runs as root through `fly
   machine exec`, an HTTPS call with no WireGuard tunnel; until 2026-10-26 it
-  used ssh, and a fresh tunnel per GitHub run lost two of three probes. A running job (a live job child, or a lane
+  used ssh, and a fresh tunnel per GitHub run lost two of three probes. A running task (a live task process, or a
   heartbeat naming one), pending wakes, a heartbeat gone stale (over 5 minutes) while its daemon
   lives, a managed cron firing within 6 minutes (or fired within the last 2),
   a gateway with turns in flight, a gateway still starting, or a store the probe could not read means busy.
@@ -390,15 +390,15 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   ships zlib-compressed, because exec refuses a command over its size cap
   (`operator/bin/lib/fleet/busy.py`; the cron window is that narrow so a seat
   with 15-minute slot crons still has an idle gap). The gate writes the quiesce marker (`/run/smd-jobs/quiesce`, root-owned,
-  expires on its own) BEFORE its first probe, so no new job is claimed or
+  expires on its own) BEFORE its first probe, so no new task is claimed or
   resumed, and answers idle only from a probe taken after it (2026-11-19 and
-  11-22: a first probe that read idle wrote no marker, and a job claimed in
+  11-22: a first probe that read idle wrote no marker, and a task claimed in
   the gap was killed). The marker stands until the seat's release has
   decided, after any rollback and its re-smoke: the Machine stop leaves a
   live fleet marker in place instead of overwriting it, and the boot keeps
   it. Busy, the gate waits for idle, up to
   `--max-idle-wait` (30 minutes). Still busy: the seat is skipped as
-  `waiting_idle`, never deployed mid-job. Queued work is not busy; the queue is
+  `waiting_idle`, never deployed mid-task. Queued work is not busy; the queue is
   on the volume and survives the restart. `--force-mid-job` skips the gate, and
   says so loudly. A probe or quiesce call that loses its connection to Fly is
   retried, a poll apart, up to 3 times in a row; a connection that stays down,
@@ -413,7 +413,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   also says `"workspace": true`, which the gate writes only when nothing but workspace calls
   stands between it and the restart (a seat busy with its own work never holds the workspace
   back), and always before the probe its idle answer comes from. A refused call did nothing; it
-  waits the release out (up to 45 minutes) and runs again by itself, never the job step around
+  waits the release out (up to 45 minutes) and runs again by itself, never the task step around
   it, so nothing is filed twice.
 - **New mail waits for the restart too** (2026-12-16). While the marker says `"workspace": true`,
   and whenever the Machine itself is stopping (`gateway-stopping`, written by
@@ -421,42 +421,42 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   mail stays in the mailbox and goes through after the boot. An email already being handed over
   when the flag goes up counts as busy for up to a minute, so a release never starts over one.
   Once the restart is over the marker also says `"restarted": true` and mail goes through, while
-  jobs and the workspace's calls wait for the checks to finish; a rollback makes mail wait again.
+  tasks and the workspace's calls wait for the checks to finish; a rollback makes mail wait again.
   Mail waiting this way counts as not taken in, so a wait that goes on is emailed to SMD.
   Mail a broken gateway keeps refusing does not count, so it never holds the release or rollback
   that repairs it. A
   marker without the flag, or an expired one, holds no mail
-  (`operator/hermes-smd-overlay/shared/release_hold.py`). A seat with no job lanes has no marker,
+  (`operator/hermes-smd-overlay/shared/release_hold.py`). A seat that does no document work has no marker,
   so its mail is never held.
-- **A running job can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
-  2026-12-02). A job pauses for a release only when the release does not change that kind of
-  job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
-  drafting and the chronology, whose safe points come after work already saved, so a resumed job
+- **A running task can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
+  2026-12-02). A task pauses for a release only when the release does not change that kind of
+  task's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
+  drafting and the chronology, whose safe points come after work already saved, so a resumed task
   pays for nothing twice.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
-  lane is read back from its "paused for this release:" line (below). Only a release that
-  changes the jobs bundle alone can pause a job; an image release waits as before, because drafting
+  kind is read back from its "paused for this release:" line (below). Only a release that
+  changes the jobs bundle alone can pause a task; an image release waits as before, because drafting
   also loads its gate checker and the document converter from the image, which no fingerprint
-  covers. The gate probes first. Only when every reason the seat is busy is a running job of a
+  covers. The gate probes first. Only when every reason the seat is busy is a running task of a
   listed kind, and the release's jobs bundle names that kind's fingerprint (the bundle manifest's
   `lane_fingerprints`), does the gate add `drain: {"<kind>": "<fingerprint>"}` to the quiesce
   marker. Anything else that holds the seat (an email being answered, a notice not yet sent, a
-  cron window, a job of an unlisted kind, a store it cannot read) and nothing is paused: the
-  release waits exactly as before. The seat pauses the job at its
+  cron window, a task of an unlisted kind, a store it cannot read) and nothing is paused: the
+  release waits exactly as before. The seat pauses the task at its
   next safe point only if its own fingerprint for that kind matches, the gate then reads the seat
-  idle and deploys, and the job resumes from that point once the marker is cleared after the
-  verdict (and after any rollback). A paused job counts as idle only for a release whose
+  idle and deploys, and the task resumes from that point once the marker is cleared after the
+  verdict (and after any rollback). A paused task counts as idle only for a release whose
   fingerprint for its kind equals the one it paused under; for any other release it is busy
   ("paused job ... would resume on changed lane code") and that release waits and skips the seat.
-  There is no new clock and nothing is ever killed: a job the seat does not pause within the usual
+  There is no new clock and nothing is ever killed: a task the seat does not pause within the usual
   idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
   seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
   seat cannot pause yet); waited as before"; clearing the marker tells it to carry on. The reader
   of the `drain` key is the jobs bundle on the seat: a seat whose bundle predates it ignores the
   key and waits as before. What an operator sees: the release log line "asking drafting to pause
-  at its next safe point"; a seat whose job paused carries "paused for this release: <kind> job
+  at its next safe point"; a seat whose task paused carries "paused for this release: <kind> job
   <id>, idle <n>s after the pause was asked" at the front of its outcome in `fleet status` and the
-  tick summary (after a leading `SEAT DOWN:`, which stays first), the read-back of each lane's
+  tick summary (after a leading `SEAT DOWN:`, which stays first), the read-back of each kind's
   first real pause; and the same `waiting_idle` reasons as always, plus the
   two above. `--force-mid-job` is unchanged and a tick never passes it.
 - **Record and snapshot.** The seat's current image and deployed fly.toml are
@@ -473,7 +473,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   runs now is refused before anything is touched. A release row without an
   epoch (built before migration 0150), and an image no release row names,
   count as epoch 1.
-- **Jobs bundle pointer, before the deploy** (a seat that authors a job lane,
+- **Jobs bundle pointer, before the deploy** (a seat that authors a kind of document work,
   while `BUNDLE_RELEASE_ENABLED` is `true`; `operator/bin/lib/fleet/bundle_align.py`).
   A seat reads its bundle pointer only at boot, so the pointer is written at
   the newest bundle the new image qualifies for and read back before the image
@@ -485,7 +485,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   rollback, and a deploy that decided nothing, put the previous pointer back
   before anything else. The bundle step that follows then finds the seat
   already on the version and writes its pointer with no restart, so a release
-  restarts a lane seat once. Skills are not pointed ahead: a seat applies them
+  restarts such a seat once. Skills are not pointed ahead: a seat applies them
   live, so they would run on the old image.
   A release run by hand (`fleet release <id> [--only <seat>]`, from a laptop or
   the urgent one-seat run) reads the same switch from the same place
@@ -497,18 +497,18 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   switch is a decision someone made, so every path (the tick, the urgent run, a
   laptop) deploys the image with the pointer untouched, logs
   `bundle alignment: OFF (switch off): image released without moving the jobs bundle`,
-  and each lane seat's `fleet_rollouts` detail begins with the same words,
-  which `fleet status` and the pager show. Cannot be read, with a lane seat in
+  and each such seat's `fleet_rollouts` detail begins with the same words,
+  which `fleet status` and the pager show. Cannot be read, with such a seat in
   the run: it refuses (exit 4) and names the command to run instead;
   `--no-bundle-align` deploys anyway, marked `OFF (--no-bundle-align)` the
   same way. Until
   2026-11-17 a laptop run had no switch in its environment, so it deployed a
-  lane seat with its pointer untouched without saying so (see the incident in
+  seat with its pointer untouched without saying so (see the incident in
   [Incident Response](/admin/playbook/incident-response)).
 - **Deploy** `fly deploy --image <release> --config <rendered>`. The rendered
   toml (`operator/bin/lib/render-fly-toml.sh`, the renderer provisioning uses)
   sets `kill_signal = "SIGTERM"` and `kill_timeout = 300`, so the entrypoint
-  supervisor drains running jobs to a checkpoint before the gateway stops.
+  supervisor drains running tasks to a checkpoint before the gateway stops.
 - **Verify.** The boot smoke test (`operator/bin/boot-smoke-test.sh`, pinned to
   the release's Hermes commit, 45-minute budget), then a heartbeat read-back
   from D1 `fleet_status`: within 6 minutes the seat must report the release
@@ -595,7 +595,7 @@ Two workflows run the release (ADR 0096).
   `operator/fleet/rings.yaml`). Twenty client seats cost about two seat
   restarts, not four waves or a two-hour line, and a defect only
   a client seat shows stops at the canary. A canary that does not finish (still
-  busy with a client job after the wait, or no verdict on whether the release
+  busy with a client task after the wait, or no verdict on whether the release
   works) proves nothing, so the rest of the ring waits; the next run tries the
   release on another seat of the ring first, so one stuck seat never holds the
   ring back (2026-12-04). Between waves the run asks whether a
@@ -619,7 +619,7 @@ Two workflows run the release (ADR 0096).
     halt**: nothing moves until a person acts, and the `rollout_failed` pager
     has already mailed. Finish it from a laptop with
     `fleet release <id> --only <seat>`, or hold the seat. For a seat that
-    authors a job lane, the run reads the jobs bundle switch from the
+    authors a kind of document work, the run reads the jobs bundle switch from the
     repository variable with your `gh` login and logs `bundle alignment: on`
     (or `OFF (switch off)`, when someone turned it off) before it deploys.
     If `gh` cannot read it (not logged in, or a stale `GH_TOKEN` in the
@@ -628,10 +628,10 @@ Two workflows run the release (ADR 0096).
     and run
     `BUNDLE_RELEASE_ENABLED=<that value> operator/bin/fleet release <id> --only <seat>`
     inside the same `infisical run`. One halt clears
-    itself: a `failed` row that was only a lane-input refusal ("the lane's
+    itself: a `failed` row that was only a firm-input refusal ("the lane's
     firm-input schema changed; re-stage") deployed nothing, so each tick asks
     whether `operator/fleet/lane-inputs-accepted.yaml` on main now declares
-    every refused lane for that release and that seat; when it does, the seat
+    every refused kind for that release and that seat; when it does, the seat
     is pending again and its ring rolls it. Merging the declaration is the
     whole fix (2026-11-05, ADR 0096 amended).
   - a seat that is **stalled** (`tooling_error`, or `waiting_idle` because it
@@ -658,11 +658,11 @@ Two workflows run the release (ADR 0096).
     verdict is a tooling error that stalls that seat. The busy gate still
     probes the seat, waiting up to 10 minutes; a seat still busy is left
     `waiting_idle` and a later tick picks it up. A tick never passes
-    `--force-mid-job` or `--accept-lane-inputs`, so a lane schema change the
+    `--force-mid-job` or `--accept-lane-inputs`, so a firm-input schema change the
     seat's staged inputs do not pass halts
     the tick at preflight until a person re-stages the seat or merges the
-    call in `operator/fleet/lane-inputs-accepted.yaml`. A lane that is
-    new on the release (the seat's current image recorded other lanes'
+    call in `operator/fleet/lane-inputs-accepted.yaml`. A kind that is
+    new on the release (the seat's current image recorded other kinds'
     digests but not this one) passes with a note: no old-schema input exists.
   - every judged seat writes a `live_state` row to the verify ledger and its id
     lands in the rollout's detail (`verify row: vfy_...`); a failed write is a
@@ -676,7 +676,7 @@ Two workflows run the release (ADR 0096).
     then reports the image error. A run dispatched with an explicit image
     release id steps that image only.
   - **jobs bundle releases** take the same step after the skills step, on rings
-    holding only the seats that author a job lane (see "A jobs bundle release"
+    holding only the seats that author a kind of document work (see "A jobs bundle release"
     below), and only while the repository variable `BUNDLE_RELEASE_ENABLED` is
     `true`. A step that refuses or errors does not stop the later steps.
 
@@ -713,7 +713,7 @@ the image (about 6 minutes), then run `release-tick` by hand (Actions, Run
 workflow; it works from a phone) and pick the seat. That release goes to the one
 seat now, with no ring order and no bake, and a client seat does not wait for
 its release twin. The seat's self-test still judges it,
-a failure still rolls it back, a hold is still honored, and a running client job
+a failure still rolls it back, a hold is still honored, and a running client task
 is still waited for, up to 30 minutes. It runs in its own lane per seat, so it
 never queues behind a tick, and the tick later skips the seat as done.
 
@@ -859,10 +859,10 @@ heartbeat already reports a newer skills version is never moved back.
 
 ### A jobs bundle release
 
-The job runner (`/opt/jobs`, with its pricing table) and the Smokeball
+The code that runs a seat's own tasks (`/opt/jobs`, with its pricing table) and the Smokeball
 connector venv (`/opt/connectors/smokeball`) also ship as a versioned artifact,
 the jobs bundle (ADR 0100 W3), so a change to them reaches only the seats that
-run jobs. A merge touching a path in `.github/operator-bundle-paths.txt` makes
+do document work. A merge touching a path in `.github/operator-bundle-paths.txt` makes
 the deploy workflow's `publish-bundle` job (`scripts/ci-publish-bundle.sh`)
 build the two venvs inside the seat image this merge built (else the newest
 completed image built from main), at the same paths, with
@@ -873,7 +873,7 @@ commit, base image, Python version), and records `fleet_releases` kind
 `bundle`, release id `bnd-<version>`. It writes no seat pointer. Since the cut
 (2026-10-31) the runner, the Smokeball connector and their two requirement pins
 are artifact paths: a change to them builds no image and restarts only the seats
-that author a job lane. The connector SDK, `jobs-runtime.sh` and the pricing
+that author a kind of document work. The connector SDK, `jobs-runtime.sh` and the pricing
 table stay image paths as well, because the image builds its other connectors
 from them and the overlay prices from the table. The image keeps a seed copy of
 the runner and connector, frozen at its own build. A seat whose pointed-at
@@ -918,7 +918,7 @@ rings like any release, without holds or a hand `--only` per seat. The recovery 
 `fleet hold` the seat; start a Machine on the previous image with the
 entrypoint overridden and run `mv /opt/data/jobs /opt/data/medchron` before
 the old image boots (the R1 image leaves the moved tree alone, but it makes a
-fresh, empty `/opt/data/medchron` and runs every lane on that, with no queue,
+fresh, empty `/opt/data/medchron` and runs every task on that, with no queue,
 state or cache; an image older than R1 would also chown the moved tree to the
 agent uid); restore the bundle pointer; or restore the volume snapshot. There
 is no separate rehearsal: the release twin (then smd-staging) took R2 first, and a halt there stops
@@ -931,8 +931,8 @@ the tree once, binds it at `/run/smd-jobs` and, for one release, at
 `/run/smd-medchron`, and writes the regular-file count before and after the
 move to `/opt/data/jobs/volume-epoch.state`. When both names exist it never
 merges them. An old tree that holds directories only (what an R1 boot leaves
-when its lanes never started) is removed with `rmdir` and the boot goes on; an
-old tree that holds any file means no job lane boots, one `JOBS VOLUME REFUSED`
+when its task workers never started) is removed with `rmdir` and the boot goes on; an
+old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one
 tree. The self-test asserts the result at every boot and every hour
 (`operator/templates/seat-checks.sh`): `jobs-volume-old-tree-holds-no-files`,
@@ -945,7 +945,7 @@ yet, `/run/smd-medchron` (`operator/bin/lib/fleet/remote_busy_probe.py`).
 
 The release controller steps bundle releases after skills, ring by ring with
 the same bake, holds, halt and lease, but only on the seats whose
-`customer.yaml` authors a job lane (`operator/hermes-smd-overlay/shared/capabilities.py`).
+`customer.yaml` authors a kind of document work (`operator/hermes-smd-overlay/shared/capabilities.py`).
 Other seats are not in the bundle rings at all: they are never touched and never
 keep a release incomplete. A seat reads its pointer only at boot, so per seat
 the controller waits for the seat to be idle (the image rollout's busy gate),
@@ -997,7 +997,7 @@ and rolls nothing, while CI still publishes candidates. To send one bundle to
 one seat, run release-tick by hand with the seat and `artifact: bundle`
 (`fleet release --bundle latest --only <seat>`): the same lease, busy gate,
 read-back and rollback, with no ring order and no bake, whatever the switch
-says, and only to a seat that authors a job lane. In the tick a bundle goes to
+says, and only to a seat that authors a kind of document work. In the tick a bundle goes to
 ashton-price first and to ap-staging after it, as an image does (ADR 0107,
 2026-12-15 amendment). `fleet status` shows
 what each seat runs in its bundles column: a version, `image` when the image's
@@ -1007,7 +1007,7 @@ A seat's config reaches R2 by one writer, the deploy job's publisher
 (`scripts/ci-publish-customer-configs.sh`, job `publish-customer-configs`). On
 every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
-configured to run (the `customer.yaml` digest, the lane-proofs seed, each lane's
+configured to run (the `customer.yaml` digest, the lane-proofs seed, each kind of work's
 firm-input manifest digest, the skills release) and what that requires of the
 seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
 `python -m jobs.lane_proof`; a refused file holds the whole seat and fails the
@@ -1034,7 +1034,7 @@ run that decided a seat, the release tick dispatches Deploy. A dispatched
 Deploy runs only the migrations and this publisher, from main, over an empty
 range at main's head: every seat converges against what it now runs, and a
 spec already current is left alone. Before 2026-11-16 a spec stayed pinned to
-the older lane schemas until some later push, and the seat reported "spec
+the older firm-input schemas until some later push, and the seat reported "spec
 unverified" for hours (2026-11-04). The key keeps its one reader
 (`tests/deploy-seat-spec-gate.test.ts`).
 
@@ -1043,7 +1043,7 @@ pin or pre_run neither the image's manifest nor its skills release carries, or
 a capability (path, tool, broker verb, action class) an enabled skill needs and
 the image lacks. A refusal leaves the object as it is, because the seat
 re-fetches `customer.yaml` on every boot and the next restart would adopt it
-(the 2026-10-13 outage, ADR 0093). A lane whose image validates firm inputs
+(the 2026-10-13 outage, ADR 0093). A kind of work whose image validates firm inputs
 against a schema other than this checkout's refuses the spec only. A refusal
 fails the job for a seat the push changed and is a warning for any other seat.
 
@@ -1082,8 +1082,8 @@ because it ships the image that carries them in the same run. It signs and
 publishes the spec only when `SEAT_SPEC_SIGNING_KEY` is set; otherwise the next
 push to main does.
 
-A firm's lane inputs are not part of the spec's bytes: the spec names each
-staged lane's manifest key and pins the schema module its inputs are validated
+A firm's inputs are not part of the spec's bytes: the spec names each
+staged kind's manifest key and pins the schema module its inputs are validated
 against, never the inputs themselves (ADR 0094, amendment 2026-11-05). They
 publish on a merge to the engagements repo's main through
 `operator/bin/lib/publish-firm-inputs.sh`, validated against the runner the
@@ -1138,7 +1138,7 @@ suite never touches a client seat or a client-visible address
 ### Status, provisioning, reprovisioning
 
 - `fleet status [--json]` shows each seat's ring, hold, image, overlay ref,
-  skills version, config digest, jobs (running / queued / wakes pending),
+  skills version, config digest, tasks (running / queued / wakes pending),
   heartbeat age, last rollout state, drift against the newest completed
   release, and `id-lever` (`SET` when the incident-only
   `SMD_IDENTIFIER_GATE_MODE` rollback is a Fly secret on the seat, `?` when the
@@ -1238,21 +1238,21 @@ never pass through a terminal or a transcript: each copy below reads one
 Infisical name into a file that `crane_secret_set` (source `file`) writes under
 the new name and deletes.
 
-1. **The firm inputs in engagements.** For each lane A&P runs, author
+1. **The firm inputs in engagements.** For each kind of work A&P runs, author
    `operator/customers/ap-staging/<lane>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
    `<lane>-firm.yaml` with what each pins), in A&P's shape with fictional
    content: pilot-smokeball's fictional exemplars where engagements has them,
    never an A&P document (Law 15). Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
-   once per lane. The medchron config is what the self-test count turns on: A&P
+   once per kind. The medchron config is what the self-test count turns on: A&P
    runs 101 checks, smd-staging 92, and the 9 between them are the medchron
    firm-config, token, controls and gate checks `seat-checks.sh` runs only
    where `lane_authored medchron` holds. With it staged `ap-staging` runs A&P's
    101; without it, 92.
 2. **The staging tenant's ids (the PENDING markers).** `ap-staging` binds
    SMD's Smokeball staging tenant, the one pilot-smokeball is connected to. Read,
-   through pilot-smokeball's connection and with no write, the id of the
+   through pilot-smokeball's credentials and with no write, the id of the
    matter numbered `OPS-OPERATOR-LIBRARY` (the twin keeps A&P's library number)
    and the id of the tenant's staff row, then replace the four nil-GUID matter
    ids and `vendor_invoice_intake.staff_id` in `ap-staging/customer.yaml` by PR.
@@ -1265,7 +1265,7 @@ the new name and deletes.
    personal` (a new app: Fly cannot rename `hermes-smd-staging`). The twin is
    sized like smd-staging, not A&P (2 shared CPUs, 4 GB, a 10 GB volume,
    declared in `twin.yaml`): it proves each release boots and passes its checks
-   and never runs A&P's heavy jobs. Provisioning creates the 10 GB volume.
+   and never runs A&P's heavy tasks. Provisioning creates the 10 GB volume.
    Probe: `fly volumes list -a hermes-ap-staging` after step 7 shows one
    `hermes_state`, 10GB, sjc.
 4. **The app, authored, and the release tick.** One PR: `fly_app:
@@ -1327,13 +1327,13 @@ the new name and deletes.
    Probe: the next hourly `connector-auth-check` verdict on the seat is
    connected (SMD's work-health email), and a read-only matter list through the
    twin returns the staging tenant's matters, including `OPS-OPERATOR-LIBRARY`.
-9. **Lane proofs on the twin.** `ap-staging/lane-proofs.yaml` starts empty
-   (a proof is evidence from its own seat), so each lane's first job waits and
-   pages SMD. Prove and accept each lane A&P runs, on the twin, with
+9. **Proofs on the twin.** `ap-staging/lane-proofs.yaml` starts empty
+   (a proof is evidence from its own seat), so each kind's first task waits and
+   pages SMD. Prove and accept each kind A&P runs, on the twin, with
    `operator/bin/lane-proof.sh ap-staging dry-run|accept <job id>`, and record
    them in `lane-proofs.yaml` by PR. Prove negotiation-watch first: its cron
-   submits a job three times each weekday.
-   Probe: `lane-proofs.yaml` names every lane A&P's does.
+   submits a task three times each weekday.
+   Probe: `lane-proofs.yaml` names every kind A&P's does.
 10. **The lab mailbox overlap.** Until step 12, `smd-staging` and `ap-staging`
     both poll `operator@smdopslab.onmicrosoft.com`, so a lab message is
     answered by both seats. Keep lab mail to the probes above in that window.
@@ -1413,10 +1413,10 @@ fleet reads that output into the four classes above
 (`operator/bin/lib/fleet/smoke.py`), and only `fail` rolls a seat back.
 
 Two expectation sources differ by transport, and the list asks each transport
-for them rather than knowing either. Whether a seat authors a runner lane
+for them rather than knowing either. Whether a seat authors a kind of document work
 (medchron, demand, drafting, litigation): over ssh, the engagements checkout,
 as provisioning reads it; in the image, whether the live `customer.yaml`
-enables the lane's skill. The Hermes pin the running Hermes must equal: over
+enables that kind's skill. The Hermes pin the running Hermes must equal: over
 ssh, the release's pin or this checkout's Dockerfile; in the image, the pin the
 image was built at (`SMD_HERMES_UPSTREAM_SHA`), and the fleet then compares the
 self-test's reported Hermes with the release's. The retired-skill list is read
@@ -1430,9 +1430,9 @@ strips, under `env -i`, at low priority), which runs once the gateway
 supervisor arms (a boot run) and then hourly (hourly runs). Results go to
 `/run/smd-selftest/results.json` (0644, written by rename), and the gate ships
 the verdict on every heartbeat as `selftest`, stored in `fleet_status.selftest_json`
-(migration 0137). Two classes are judged by run kind: a lane-is-idle check and
+(migration 0137). Two classes are judged by run kind: a check that a task worker is idle and
 a check that asks a vendor (AgentMail, Microsoft Graph) FAIL at boot and WARN
-hourly, because a job may be running and vendor weather must not page every
+hourly, because a task may be running and vendor weather must not page every
 seat every hour. A results file older than three hours, or none on a Machine up
 longer than that, ships as the failed check `selftest-loop-dead`; the
 supervisor restarts a crashed loop with backoff and records
@@ -1459,7 +1459,7 @@ default until 2026-10-26. The cross-check release
 (`img-202610232220-4118de5f`) ran it across every ring: the two verdicts agreed
 on every seat but the pilot, where the self-test was right (it offered demand
 letters with no demand inputs, and the boot smoke had skipped the check). Both
-paths now judge lanes the same way (#3448), so the default is `selftest`.
+paths now judge the kinds of work the same way (#3448), so the default is `selftest`.
 
 `fleet selftest --plant retired-skills-absent smd-staging` re-proves the alert
 path after any change to the self-test: it plants one real violation as root,

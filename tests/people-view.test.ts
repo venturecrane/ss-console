@@ -129,7 +129,7 @@ describe('principalCount', () => {
 
 describe('roleBadge', () => {
   it('maps every client role to a token-based badge', () => {
-    expect(roleBadge('principal').label).toBe('Principal')
+    expect(roleBadge('principal').label).toBe('Administrator')
     expect(roleBadge('staff').classes).toContain('--ss-color-complete')
     expect(roleBadge('compliance').label).toBe('Compliance')
   })
