@@ -12,14 +12,14 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { validate } from '../src/lib/operator/customer-yaml'
+import { canonicalSettings, validate } from '../src/lib/operator/customer-yaml'
 
 const SEAT = resolve('operator/customers/smd-guide/customer.yaml')
 const CAPTAIN_MARK = resolve('operator/customers/captain-mark/customer.yaml')
 
 type Doc = Record<string, any>
 
-const load = (p: string): Doc => parseYaml(readFileSync(p, 'utf8')) as Doc
+const load = (p: string): Doc => canonicalSettings(parseYaml(readFileSync(p, 'utf8'))) as Doc
 const clone = (d: Doc): Doc => JSON.parse(JSON.stringify(d)) as Doc
 const codes = (d: Doc) =>
   validate(d).ok ? [] : (validate(d) as { errors: { code: string; path: string }[] }).errors

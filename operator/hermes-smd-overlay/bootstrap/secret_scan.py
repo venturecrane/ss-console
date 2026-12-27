@@ -400,9 +400,23 @@ def finding_to_error(f: SecretFinding) -> str:
     return f"secret-shaped value at {where}: {f.reason}"
 
 
+def parsed_value_errors(cfg: object, reported: list[str]) -> list[str]:
+    """What the parsed pass finds that ``reported`` (the raw pass's errors) does not already say.
+
+    The two passes describe one leak differently (line against path), so a message is
+    skipped only when it is there word for word."""
+    said, fresh = set(reported), []
+    for message in map(finding_to_error, scan_parsed_value(cfg)):
+        if message not in said:
+            fresh.append(message)
+            said.add(message)
+    return fresh
+
+
 __all__ = [
     "SecretFinding",
     "scan_parsed_value",
     "scan_raw_yaml",
     "finding_to_error",
+    "parsed_value_errors",
 ]

@@ -16,12 +16,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
 import pytest
 
-from bin.lib import job_lanes, lane_fingerprints
+from bin.lib import job_lanes, lane_fingerprints, seat_config
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci-publish-bundle.sh"
 
@@ -69,6 +70,9 @@ mkdir -p "$tree/jobs/.venv/bin" "$tree/connectors/smokeball/.venv/bin"
 for f in jobs/.venv/bin/jobs jobs/.venv/bin/python connectors/smokeball/.venv/bin/smokeball-mcp \\
          connectors/smokeball/.venv/bin/python; do echo x > "$tree/$f"; done
 echo 3.13.9 > "$out/python"
+# The build's own line that asks the runner, run against $RUNNER (a tree holding the `jobs` package).
+ask="$(printf '%s\\n' "$prev" | grep ' > /out/settings-names$' | sed "s#/out/#$out/#")"
+SMD_LAYOUT_JOBS_PYTHON="$PYTHON" PYTHONPATH="$RUNNER" sh -c "$ask"
 cp "$out/lane-fingerprints.json" "$tree/jobs/lane-fingerprints.json"
 [ -z "$TAMPER_PRINTS" ] || echo '{}' > "$tree/jobs/lane-fingerprints.json"
 [ -z "$SKIP_ENTRY" ] || rm "$tree/$SKIP_ENTRY"
@@ -143,6 +147,8 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
         "FAKE_R2": str(r2),
         "EVENTS": str(events),
         "BASH_ENV": str(shim),
+        "PYTHON": sys.executable,
+        "RUNNER": str(real / "operator" / "runners" / "jobs"),
         **env,
     }
     proc = subprocess.run(  # noqa: S603 - fixed argv, the script under test
@@ -164,6 +170,9 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
     assert manifest["layout"] == 2 and manifest["name"] == "jobs" and manifest["ss_console_sha"] == AFTER
     # The seat orders its bundle against its image by this number (jobs-bundle-commit-probe.py).
     assert manifest["ss_console_seq"] == 2680
+    # The words of customer.yaml this bundle's programs read; the config publisher
+    # and `fleet release` ask it. FALSIFIER: drop the key and both refuse forever.
+    assert manifest["settings_names"] == seat_config.SETTINGS_NAMES
     latest = json.loads((prefix / "layout-2" / "latest.json").read_bytes())
     assert latest == {
         "version": manifest["version"],
@@ -178,6 +187,29 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
         "record",
         "fleet/bundles/jobs/layout-2/latest.json",
     ], events
+
+
+def _runner(tmp_path: Path, answer: str) -> str:
+    """A built runner whose SETTINGS_NAMES is ``answer``."""
+    package = tmp_path / "runner" / "jobs"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "seat_config.py").write_text(f"SETTINGS_NAMES = {answer}\n")
+    return str(package.parent)
+
+
+def test_the_manifest_carries_what_the_built_runner_answers_not_this_trees_number(tmp_path: Path) -> None:
+    proc, prefix, _events = _publish(tmp_path, RUNNER=_runner(tmp_path, "7"))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (manifest,) = prefix.glob("*.json")
+    assert json.loads(manifest.read_bytes())["settings_names"] == 7
+
+
+@pytest.mark.parametrize("answer", ["''", "None", "0"])
+def test_a_runner_that_names_no_version_publishes_nothing(tmp_path: Path, answer: str) -> None:
+    proc, prefix, events = _publish(tmp_path, RUNNER=_runner(tmp_path, answer))
+    assert proc.returncode != 0 and "reports settings names" in proc.stdout + proc.stderr
+    assert events == [] and not list(prefix.glob("*.json"))
 
 
 def test_a_failed_record_writes_no_layout_latest(tmp_path: Path) -> None:

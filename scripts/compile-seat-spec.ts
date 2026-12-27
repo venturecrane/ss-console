@@ -15,7 +15,8 @@
  *       [--config <customer.yaml>] [--compiled-from <sha>]
  *       [--image-manifest <f>] [--image-capabilities <f>] [--image-lane-inputs <f>]
  *       [--skills-pointer <f>] [--skills-manifest <f>] [--published <f>]
- *       [--jobs-bundle-pointer <f>]
+ *       [--jobs-bundle-pointer <f>] [--jobs-bundle-manifest <f>]
+ *       [--jobs-bundle-reported <f>]
  *       [--lane <lane> ...] [--current-spec <f>] [--sign] [--provisioning]
  *       writes <dir>/spec.json (the canonical bytes) and, with --sign and
  *       SEAT_SPEC_SIGNING_KEY set, <dir>/pointer.json. A missing input file is
@@ -118,6 +119,8 @@ function inputsFrom(v: Record<string, string | string[] | boolean | undefined>):
     skillsPointer: readJson(str('skills-pointer')),
     skillsManifest: readJson(str('skills-manifest')),
     jobsBundlePointer: readJson(str('jobs-bundle-pointer')),
+    jobsBundleManifest: readJson(str('jobs-bundle-manifest')),
+    jobsBundleReported: readJson(str('jobs-bundle-reported')),
     jobsBundlePaths: readJobsBundlePaths(repo),
     published: readOptional(str('published')),
   }
@@ -140,6 +143,8 @@ const COMPILE_OPTIONS = {
   'skills-pointer': str,
   'skills-manifest': str,
   'jobs-bundle-pointer': str,
+  'jobs-bundle-manifest': str,
+  'jobs-bundle-reported': str,
   published: str,
   'current-spec': str,
   lane: { type: 'string', multiple: true },

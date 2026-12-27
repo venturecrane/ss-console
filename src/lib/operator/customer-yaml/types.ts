@@ -1535,6 +1535,8 @@ export type ValidationErrorCode =
   | 'InvalidWebhookUrl'
   | 'ExtendsReserved'
   | 'RetiredField'
+  /** One setting written under both its new and its old word (settings-names.ts). */
+  | 'SettingNamedTwice'
   | 'InvalidVerticalSpec'
   | 'InvalidAddonSpec'
   | 'UnknownAddon'

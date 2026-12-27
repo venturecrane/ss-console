@@ -39,6 +39,7 @@ import {
   FIRM_INPUT_LANES,
   LANE_FIRM_MODULE,
 } from '../../src/lib/operator/job-lanes.generated'
+import { SETTINGS_NAMES } from '../../src/lib/operator/customer-yaml/settings-names'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -256,12 +257,25 @@ export function readJobsBundlePaths(repo: string): string[] {
 const BUNDLE_VERSION_RE = /^[0-9]{12}-[0-9a-f]{8}$/
 
 /**
+ * Whether an image's capabilities file, or a jobs bundle's manifest, declares
+ * that its programs read the new settings names (operator/contracts/
+ * client-settings-names.yaml): a top-level `settings_names` at least the
+ * contract's version. A file built before the declaration existed has none.
+ */
+export function declaresSettingsNames(doc: unknown): boolean {
+  const declared = obj(doc)?.settings_names
+  return (
+    typeof declared === 'number' && Number.isInteger(declared) && declared >= SETTINGS_NAMES.version
+  )
+}
+
+/**
  * True when `pointer` is a well-formed vaults/<slug>/bundles/jobs-pointer.json
  * (operator/bin/lib/fleet/bundles.py writes it): the seat mounts that release
  * at its next boot. Anything else (absent, unreadable, a key outside
  * fleet/bundles/jobs/) is "no bundle", so the image alone must provide.
  */
-export function isJobsBundlePointer(pointer: unknown): boolean {
+export function isJobsBundlePointer(pointer: unknown): pointer is { version: string } {
   const p = obj(pointer)
   if (!p) return false
   const { version, manifest_key: key, manifest_sha256: sha } = p

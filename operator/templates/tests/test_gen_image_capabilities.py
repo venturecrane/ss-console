@@ -88,6 +88,7 @@ def test_document_shape(tmp_path: Path) -> None:
     doc = _module().build(["/app/a"], ["t"], ["v"], ["read"])
     assert json.loads(json.dumps(doc)) == {
         "schema_version": 1,
+        "settings_names": 2,
         "paths": ["/app/a"],
         "bundle_paths": [],
         "tools": ["t"],
@@ -95,6 +96,14 @@ def test_document_shape(tmp_path: Path) -> None:
         "action_classes": ["read"],
         "selftest": False,
     }
+
+
+def test_the_image_declares_the_settings_words_its_own_reader_knows() -> None:
+    """The release controller keeps a customer.yaml in the new words off an image without this. FALSIFIER: type the
+    number here and an image whose reader is older still claims it."""
+    from shared import seat_config
+
+    assert _module().build([], [], [], [])["settings_names"] == seat_config.SETTINGS_NAMES
 
 
 def test_bundle_paths_are_recorded_only_under_a_mount_root_the_image_leaves(tmp_path: Path) -> None:

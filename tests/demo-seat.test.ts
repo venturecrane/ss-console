@@ -30,7 +30,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { validate, type CustomerYaml } from '../src/lib/operator/customer-yaml'
+import { canonicalSettings, validate, type CustomerYaml } from '../src/lib/operator/customer-yaml'
 import { LANE_SKILL } from '../src/lib/operator/job-lanes.generated'
 
 const CUSTOMERS = resolve('operator/customers')
@@ -62,7 +62,7 @@ function validated(path: string): CustomerYaml {
 }
 
 function raw(path: string): Record<string, unknown> {
-  return parseYaml(readFileSync(path, 'utf8')) as Record<string, unknown>
+  return canonicalSettings(parseYaml(readFileSync(path, 'utf8'))) as Record<string, unknown>
 }
 
 /** The skills that author a job lane (operator/contracts/job-lanes.yaml), each of which can queue a paid job. */

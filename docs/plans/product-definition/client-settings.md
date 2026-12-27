@@ -6,27 +6,32 @@ same day, no reason held, and it started then. A change to the plan itself goes 
 What each Operator is allowed to do stays exactly the same. Only names change, in `customer.yaml` and the programs that
 read it.
 
-| In the settings today                         | Becomes                                                  |
-| --------------------------------------------- | -------------------------------------------------------- |
-| `entitlements`, `exposure`                    | Permissions                                              |
-| `exposure_ceiling`                            | Permission limit: the most a permission can be raised to |
-| `autonomous` / `confirm` / `draft_for_review` | Handles it / Asks first / Prepares it                    |
-| `users[].role: principal`                     | Administrator                                            |
-| `seat.product`: `operator` and `hosted-agent` | One product, Operator                                    |
-| `channel`, for people                         | Communication channel                                    |
-| `memory.user_profile_enabled`                 | Relationships                                            |
-| `per_job_cap_usd`, `machine.lane_memory_mb`   | Cap per task, memory per kind of work                    |
+| In the settings today                          | In the file from step 3                           |
+| ---------------------------------------------- | ------------------------------------------------- |
+| `personas[].entitlements`                      | `personas[].permissions`                          |
+| `entitlements.exposure`                        | `permissions.set`: what the client allows         |
+| `entitlements.exposure_ceiling`                | `permissions.limit`: the most it can be raised to |
+| `autonomous` / `confirm` / `draft_for_review`  | `handles_it` / `asks_first` / `prepares_it`       |
+| `users[].role: principal`                      | `administrator`                                   |
+| `people[].channel`                             | `people[].communication_channel`                  |
+| `memory.user_profile_enabled`                  | `memory.relationships_enabled`                    |
+| `personas[].skills[].settings.per_job_cap_usd` | `per_task_cap_usd`                                |
+| `machine.lane_memory_mb`                       | `machine.work_memory_mb`                          |
+| `seat.product: hosted-agent`                   | `operator`                                        |
 
 Dollar limits keep their amounts. `refused` stays. "Surfaces it" waits until the product can enforce it.
 
 ## Order
 
-1. **Teach the programs both sets of names.** The settings files do not change.
-2. **Prove nothing moved.** For all eight Operators, compare what the old and new files allow. Any difference stops the
-   work.
+1. **Teach the programs both sets of names.** One translation where the file is read, so every program sees what it sees
+   today. The settings files do not change.
+2. **Prove nothing moved.** For all eight Operators, compare what the old and new files allow, with and without a change
+   the client saved (`exposure_override`). Any difference stops the work.
 3. **Change the files, one Operator at a time:** `ap-staging`, then `ashton-price-marketing`, then `ashton-price`, only
-   with no task running. The five paused Operators change on file and read the new names when brought back.
-4. **Remove the old names** once every Operator reads the new ones.
+   with no task running. The five paused Operators change on file and read the new names when brought back. A merge
+   publishes a file at once, so the publish is refused unless that seat runs a release that knows the new names.
+4. **Files accept only the new names,** once every Operator reads them. Stored client changes keep their meaning. The
+   translation and the names inside the programs go with the code names, the last step in `alignment.md`.
 
 ## Must never happen
 
@@ -34,7 +39,8 @@ Dollar limits keep their amounts. `refused` stays. "Surfaces it" waits until the
 - A client's request is held up or lost.
 - An Operator cannot start because it does not know a name.
 
-The way back is the old file, which the programs read until the last step.
+The way back is the old file first, then the older release. An older release on a new file reads every permission as
+refused, so the release path refuses that order.
 
 ## Limits
 

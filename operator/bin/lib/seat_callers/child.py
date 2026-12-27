@@ -318,7 +318,9 @@ def main(spec_path: str) -> None:
     spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
     site = Site(spec)
     loader.setup_path(site.repo)
-    if spec["concept"] == "customer-yaml":
+    if spec.get("reals") is not None:
+        site.reals = [(rid, text) for rid, text in spec["reals"]]
+    elif spec["concept"] == "customer-yaml":
         site.reals = [(rid, path.read_text(encoding="utf-8")) for rid, path in inp.real_inputs(site.repo)]
     sandbox.install(str(site.tmp))
     yamltrack.install()

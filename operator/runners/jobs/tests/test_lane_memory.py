@@ -136,6 +136,12 @@ def test_smoke_counts_the_authored_caps(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
+def test_smoke_reads_the_caps_in_the_new_word_too(tmp_path: Path) -> None:
+    # FALSIFIER: hand the caps the file as written and the defaults are counted, which do not fit.
+    done = _run_smoke(tmp_path, _PILOT.replace("lane_memory_mb", "work_memory_mb"))
+    assert done.returncode == 0, done.stderr
+
+
 def test_smoke_counts_the_code_defaults_when_unauthored(tmp_path: Path) -> None:
     # FALSIFIER: the 2560 + 1024 MiB defaults do not fit 2048 - 512.
     done = _run_smoke(tmp_path, "machine:\n  memory_mb: 2048\n")

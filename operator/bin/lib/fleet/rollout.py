@@ -48,6 +48,7 @@ from .smoke import Check, SmokeRunner
 
 if TYPE_CHECKING:  # bundle_align -> bundles -> rollout (SeatOutcome): types only here
     from .bundle_align import Alignment, BundleAlign
+    from .settings_names import SettingsNames
 
 # Outcome of one seat: whether the rollout continues past it. Only a seat that
 # showed the RELEASE is bad halts: it came up broken (rolled_back) or was refused
@@ -148,12 +149,16 @@ class ImageRollout:
         ledger: VerifyLedger | None = None,
         align: BundleAlign | None = None,
         holder: str | None = None,
+        names: SettingsNames | None = None,
     ) -> None:
         self.store, self.fly, self.gate, self.preflight, self.smoker = store, fly, gate, preflight, smoker
         self.render, self.log, self.sleep, self.clock = render, log, sleep, clock
         self.fleet_side = fleet_side
         self.ledger = ledger
         self.align = align
+        # Keeps software that cannot read a seat's customer.yaml off that seat
+        # (settings_names.py). None: not asked (a test).
+        self.names = names
         # The holder of each seat's lease (waves.SeatLease, the caller's). The
         # gate waits, the deploy retry, the verify windows and a rollback can
         # together run past the lease's 2 h, so it is renewed before the verify
@@ -225,6 +230,45 @@ class ImageRollout:
             return f"the seat runs volume epoch {now}; this release is epoch {to_epoch}, an older volume layout"
         return ""
 
+    def _names_refusal(self, seat: str, image: str, al: Alignment | None) -> str:
+        """Why ``image``, with the bundle the seat will mount, cannot read the seat's customer.yaml ("" when it can)."""
+        return self.names.image_refusal(seat, image, al.target if al else None) if self.names else ""
+
+    def _names_retry_refusal(self, seat: str, image: str, al: Alignment | None) -> str:
+        """:meth:`_names_refusal` once the bundle pointer has moved: a failed read is words, so it is put back."""
+        try:
+            return self._names_refusal(seat, image, al)
+        except ToolingError as exc:
+            return str(exc)
+
+    def _names_rollback_refusal(self, seat: str, from_image: str, al: Alignment | None) -> str:
+        """The same for the from-image and the bundle it ran."""
+        if self.names is None:
+            return ""
+        moved = al is not None and al.target is not None
+        return self.names.rollback_refusal(seat, from_image, moved, al.previous if al else None)
+
+    def _no_rollback(self, seat: str, plan: ImagePlan, from_image: str, al: Alignment | None) -> str:
+        """Wait for the seat, then why it must not go back to ``from_image`` ("" when it may).
+
+        Asked before the wait, so a rollback that cannot be made is not waited
+        for, and after it, because a customer.yaml may be published meanwhile.
+        """
+
+        def refused() -> str:
+            why = self._rollback_refusal(plan.release, from_image) or self._names_rollback_refusal(seat, from_image, al)
+            return f"NOT rolled back: {why}" if why else ""
+
+        held = refused()
+        if held:
+            return held
+        renew_seat_lease(self.store, self.holder, seat, self.log)
+        verdict = self._rollback_gate(seat, self._gate_wait(plan))
+        if verdict is not None and verdict.busy:
+            why = "; ".join(verdict.reasons)
+            return f"rollback deferred, seat busy ({why}). NOT rolled back to {from_image}"
+        return refused()
+
     def _rollback_gate(self, seat: str, wait: float | None) -> Verdict | None:
         """The gate before a rollback restart; None when no gate applies.
 
@@ -266,18 +310,18 @@ class ImageRollout:
             return "retry deferred, seat busy: " + "; ".join(verdict.reasons)
         return ""
 
-    def _deploy(self, seat: str, image: str, toml_text: str, gate_wait: float | None, rollback: bool = False) -> str:
-        return self._deploy_saying(seat, image, toml_text, gate_wait, rollback)[0]
-
     def _deploy_saying(
-        self, seat: str, image: str, toml_text: str, gate_wait: float | None, rollback: bool = False
-    ) -> tuple[str, str]:
+        self, seat: str, image: str, toml_text: str, gate_wait: float | None, refusal: Callable[[], str],
+        rollback: bool = False,
+    ) -> tuple[str, str]:  # fmt: skip
         """``fly deploy``: its class, and what Fly said when it decided nothing.
 
         A tooling_error is tried once more after DEPLOY_RETRY_PAUSE_S, behind
         the busy gate again (``gate_wait`` seconds; None only under
         --force-mid-job): the first attempt may have restarted the seat, and
-        the retry restarts it again. A seat busy by then is not deployed. What
+        the retry restarts it again. A seat busy by then is not deployed, and
+        ``refusal`` is asked again after that wait: its words are the class
+        "refused", never a deploy. What
         Fly printed is kept, because before 2026-10-30 it was thrown away and
         three halts in one day could not say why.
         """
@@ -296,6 +340,9 @@ class ImageRollout:
             held = self._retry_gate(seat, gate_wait, rollback)
             if held:
                 return "tooling_error", f"{first}; {held}"
+            refused = refusal()
+            if refused:
+                return "refused", f"{first}; not tried again: {refused}"
             res = self.fly.deploy(ids.app_name(seat), image, path)
             cls = classify_deploy(res)
             if cls == "fail":
@@ -439,6 +486,9 @@ class ImageRollout:
             self.log(f"{seat}: WARNING {off_note(plan.unaligned_why)}")
         if al is not None and al.wait:
             return self._finish(rid, plan, SeatOutcome(seat, "tooling_error", f"{al.wait}; nothing was deployed"))
+        held = self._names_refusal(seat, plan.release["image_ref"], al)
+        if held:
+            return self._finish(rid, plan, SeatOutcome(seat, "failed", f"refused, nothing deployed: {held}"))
         self._set_target(seat)
         idle = self._gate(seat, rid, plan)
         if idle is not None:
@@ -505,13 +555,31 @@ class ImageRollout:
         try:
             self.align.point(al)
         except ToolingError as exc:
-            undone = self._unpoint(seat, al)
+            undone = self._undo_point(seat, al)
             return self._finish(
                 rid, plan,
                 SeatOutcome(seat, "tooling_error", f"jobs bundle pointer not written ({exc}); {undone}; "
                             "the image was not deployed"),
             )  # fmt: skip
         return None
+
+    def _undo_point(self, seat: str, al: Alignment | None) -> str:
+        """The deploy was not made: :meth:`_unpoint`, unless the older bundle cannot read the seat's file."""
+        if self.names is not None and al is not None and al.target is not None:
+            held = self.names.restore_refusal(seat, al.previous)
+            if held:
+                return f"bundle pointer NOT restored, it names {al.target['version']}: {held}"
+        return self._unpoint(seat, al)
+
+    def _repoint(self, seat: str, al: Alignment | None) -> str:
+        """The rollback stopped after its pointer went back: name the release's bundle again; never raises."""
+        if self.align is None or al is None or al.target is None:
+            return "bundle pointer untouched"
+        try:
+            self.align.point(al)
+        except ToolingError as exc:
+            return f"bundle pointer NOT put back on {al.target['version']} ({exc})"
+        return f"bundle pointer back on {al.target['version']}"
 
     def _unpoint(self, seat: str, al: Alignment | None) -> str:
         """Put the bundle pointer back as it was; never raises (what happened is the return)."""
@@ -527,6 +595,10 @@ class ImageRollout:
     def _deploy_and_verify(
         self, seat: str, rid: str, plan: ImagePlan, toml_text: str, al: Alignment | None = None
     ) -> SeatOutcome:
+        # Again: the file may have been published during the idle wait.
+        held = self._names_refusal(seat, plan.release["image_ref"], al)
+        if held:
+            return self._finish(rid, plan, SeatOutcome(seat, "failed", f"refused, nothing deployed: {held}"))
         app = ids.app_name(seat)
         from_image = self.fly.machine_image(app)
         try:
@@ -540,12 +612,15 @@ class ImageRollout:
         if refused is not None:
             return refused
         since = ids.iso(ids.utc_now())
-        deployed, said = self._deploy_saying(seat, plan.release["image_ref"], toml_text, self._gate_wait(plan))
-        if deployed == "tooling_error":
+        image = plan.release["image_ref"]
+        deployed, said = self._deploy_saying(
+            seat, image, toml_text, self._gate_wait(plan), lambda: self._names_retry_refusal(seat, image, al)
+        )
+        if deployed in ("tooling_error", "refused"):
             # Most likely the seat still runs the from-image, so it gets its
             # old pointer back; if the new image did land, its self-test
             # refuses the older bundle (jobs-bundle-built-for-image).
-            undone = self._unpoint(seat, al)
+            undone = self._undo_point(seat, al)
             return self._finish(
                 rid,
                 plan,
@@ -582,35 +657,25 @@ class ImageRollout:
         al: Alignment | None,
     ) -> SeatOutcome:  # fmt: skip
         from_image, from_toml = back_to
-        refused = self._rollback_refusal(plan.release, from_image)
-        if refused:
-            return self._finish(
-                rid,
-                plan,
-                SeatOutcome(
-                    seat,
-                    "failed",
-                    f"smoke FAIL: {check.detail}. NOT rolled back: {refused}; volume snapshot {snap}. Page the Captain.",
-                ),
-                smoke_class="fail",
-            )
-        wait = self._gate_wait(plan)
-        renew_seat_lease(self.store, self.holder, seat, self.log)
-        verdict = self._rollback_gate(seat, wait)
-        if verdict is not None and verdict.busy:
-            why = "; ".join(verdict.reasons)
-            return self._finish(
-                rid, plan,
-                SeatOutcome(seat, "failed", f"rollback deferred, seat busy ({why}). smoke FAIL: {check.detail}. "
-                            f"The seat stays on {plan.release['image_ref']}, NOT rolled back to {from_image}; "
-                            f"volume snapshot {snap}. Page the Captain."),
-                smoke_class="fail",
-            )  # fmt: skip
+
+        def left(why: str) -> SeatOutcome:
+            said = (f"{why}. smoke FAIL: {check.detail}. The seat stays on {plan.release['image_ref']}; "
+                    f"volume snapshot {snap}. Page the Captain.")  # fmt: skip
+            return self._finish(rid, plan, SeatOutcome(seat, "failed", said), smoke_class="fail")
+
+        held = self._no_rollback(seat, plan, from_image, al)
+        if held:
+            return left(held)
         self.log(f"{seat}: smoke FAIL ({check.detail}); rolling back to {from_image}")
         # Before the redeploy: the from-image's boot must mount the bundle it ran.
         undone = self._unpoint(seat, al)
         since = ids.utc_now()
-        back = self._deploy(seat, from_image, from_toml, wait, rollback=True)
+        back, said = self._deploy_saying(
+            seat, from_image, from_toml, self._gate_wait(plan),
+            lambda: self._names_rollback_refusal(seat, from_image, al), rollback=True,
+        )  # fmt: skip
+        if back == "refused":
+            return left(f"NOT rolled back: {said}; {self._repoint(seat, al)}")
         if back == "ok":
             self.gate.restarted(seat, self.log)  # the re-smoke can outlast the marker's expiry
         again = (

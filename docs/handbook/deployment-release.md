@@ -1047,6 +1047,26 @@ re-fetches `customer.yaml` on every boot and the next restart would adopt it
 against a schema other than this checkout's refuses the spec only. A refusal
 fails the job for a seat the push changed and is a warning for any other seat.
 
+A `customer.yaml` in the new settings names (`operator/contracts/client-settings-names.yaml`)
+is also refused unless the seat's image and its jobs bundle both declare that
+they read them (`settings_names`), and its last heartbeat reports the jobs bundle
+it is pointed at: a seat that cannot install that bundle runs its previous one.
+A seat already on the new names is not held on that report, so a paused seat,
+which sends none, still takes later changes. Move a seat's file from the old names
+to the new only with no release or rollback open on that seat and after a fresh
+heartbeat from the image it is on, because the check reads the last heartbeat. The same check refuses a release, a rollback,
+a provision or a resume that would put an older image or bundle under such a
+file. It runs inside `provision-customer.sh`, so a direct run is covered, and in
+`pause-customer.sh --resume`, which reads the published file against the paused
+Machine's own image and jobs bundle. When the published file cannot be reached,
+a resume says so and judges this checkout's `customer.yaml`: it resumes when that
+file uses the old names, and otherwise stays paused unless the image and bundle
+can be shown to read the new ones. A rollback is checked again after it has
+waited for the seat to be idle; one that is refused leaves the seat on the
+release it is running and says so. Put the old `customer.yaml` back first, then
+go back to the older release: an older release reads a permission it has no word
+for as refused.
+
 The nightly reconciler (`scripts/ci-reconcile-r2-customer-configs.sh`, run by
 `.github/workflows/customer-config-reconcile.yml`) is read-only. It compares
 every seat's `customer.yaml` bytes and signed spec with what main compiles and

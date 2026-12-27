@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.negotiation_ledger import EnvelopeError, NegotiationLedger, validate_envelope
-from workspace_broker.negotiation_verbs import NegotiationVerbs, slot_ref
+from workspace_broker.negotiation_verbs import DEFAULT_PER_JOB_USD, NegotiationVerbs, slot_ref
 from workspace_broker.server import Broker
 
 GATEWAY_PID = 4242
@@ -108,6 +108,15 @@ def test_the_cron_submits_one_job_per_slot_with_the_authored_settings(seat):
     assert audit_types(db) == ["NEGOTIATION_JOB_SUBMITTED"]
     again = submit(broker)
     assert again["accepted"] is False and again["job_id"] == out["job_id"]
+
+
+@pytest.mark.parametrize("word", ["per_job_cap_usd", "per_task_cap_usd"])
+def test_the_runs_cap_is_the_authored_one_in_either_word(seat, word):
+    """FALSIFIER: read the file without shared/seat_config.py and the new word falls to the default cap."""
+    broker, _db, yaml_path, queue = seat
+    yaml_path.write_text(_yaml().replace("per_job_cap_usd: 8", f"{word}: 7"))
+    env = json.loads((queue / f"{submit(broker)['job_id']}.json").read_text())
+    assert env["per_job_cap_usd"] == 7.0 != DEFAULT_PER_JOB_USD
 
 
 def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):

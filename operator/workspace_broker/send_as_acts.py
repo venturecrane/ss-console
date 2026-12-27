@@ -40,8 +40,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import yaml
-
+from . import seat_config
 from .broker_context import BrokerContext
 from .canon import canonical
 from .send_as_links import SEND_AS_TTL_SECONDS as _LINK_TTL_SECONDS
@@ -177,7 +176,7 @@ def _addresses(value: Any, field: str) -> list[str]:
 
 
 def _seat(customer_path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(customer_path.read_text(encoding="utf-8")) or {}
+    data = seat_config.load(customer_path, encoding="utf-8", on_missing="raise") or {}
     return data if isinstance(data, dict) else {}
 
 

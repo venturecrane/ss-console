@@ -38,6 +38,7 @@
                                                       (provision-customer.sh --build)? exit 0 yes
                                                       or no Machine yet, 4 its volume epoch is lower
                                                       than the image SLUG runs, 3 could not tell
+  fleet settings-names SLUG [--build | --published]   refuse a customer.yaml SLUG's software cannot read
   fleet with-seat-lease SLUG -- CMD ...               run CMD holding SLUG's seat lease
                                                       (exit = CMD's; 4 if another holder deploys SLUG)
 
@@ -64,7 +65,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import align_switch, ids, owner, signals, status
+from . import align_switch, ids, owner, settings_names, signals, status
 from .signals import Terminated, install_signal_exits  # noqa: F401 - re-exported: callers and tests use cli.<name>
 from .artifact_tick import (  # noqa: F401 - re-exported: callers and tests use cli.<name>
     IN_FLIGHT_MAX,
@@ -99,6 +100,7 @@ from .preflight import PreflightChecker
 from .r2 import R2, image_key
 from .rings import load_rings
 from .rollout import ImagePlan, ImageRollout
+from .settings_names import SettingsNames
 from .runner import CommandRunner, Refusal, Runner, ToolingError
 from .selftest_plant import SelftestPlant
 from .skills import SkillsRollout
@@ -231,6 +233,7 @@ def _add_seat_parsers(sub: Any) -> None:
     for name, what in (("unhold", None), ("unquiesce", None), ("seat-image", "the image a seat's Machine runs now"),
                        ("build-epoch", "refuse a --build of a lower volume epoch than the seat runs")):  # fmt: skip
         sub.add_parser(name, help=what).add_argument("slug")
+    settings_names.add_parser(sub)
 
 
 def _add_ci_parsers(sub: Any) -> None:
@@ -330,7 +333,7 @@ def _image_rollout(ctx: Ctx, holder: str, align_on: bool | None = None) -> Image
         ctx.store, ctx.fly, BusyGate(ctx.fly, holder, ctx.sleep, ctx.clock), PreflightChecker.for_ctx(ctx),
         SmokeRunner(ctx.runner, str(ctx.repo)), ctx.render, ctx.log, ctx.sleep, ctx.clock,
         FleetSideChecks(ctx.fly, str(ctx.repo), ctx.sleep, ctx.clock), ctx.ledger, bundle_align_for(ctx, align_on),
-        holder,
+        holder, SettingsNames(ctx.store, ctx.r2),
     )  # fmt: skip
 
 
@@ -649,6 +652,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "unquiesce": cmd_unquiesce,
     "seat-image": cmd_seat_image,
     "build-epoch": cmd_build_epoch,
+    "settings-names": settings_names.command,
     "with-seat-lease": cmd_with_seat_lease,
     "bundle-base": cmd_bundle_base,
     "bundle-record": cmd_bundle_record,

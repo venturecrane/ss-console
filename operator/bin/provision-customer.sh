@@ -178,6 +178,13 @@ R2_HINT="R2 creds missing. Run via: operator/bin/reprovision.sh ${SLUG}  (= infi
 command -v aws >/dev/null 2>&1 || die "aws CLI not found (required for R2 customer.yaml upload)"
 command -v pbpaste >/dev/null 2>&1 || die "pbpaste not found (macOS-only; required for secret entry flow)"
 
+# ---------- Step 0-d: the seat's software can read this customer.yaml ----------
+# The decision and its reasons live in lib/settings-names-guard.sh. Here, where
+# every provision meets, before anything is uploaded or staged.
+# shellcheck source=lib/settings-names-guard.sh
+source "${BIN_DIR}/lib/settings-names-guard.sh"
+assert_settings_names_read "${BIN_DIR}" "${SLUG}" ${2:+"$2"} || die "nothing was provisioned (reason above)"
+
 # ---------- Step 0.5: R2 config key ----------
 # git is the single source of truth for customer.yaml; provisioning projects
 # it to R2 unconditionally (Step 2), and bootstrap.sh fetches this key at boot.

@@ -121,6 +121,11 @@ def image_capabilities(store: FleetStore, r2: R2, seat: str) -> tuple[dict[str, 
     ref = row.get("image_ref")
     if not ref:
         return None, "the seat's heartbeat reports no image_ref"
+    return capabilities_of(store, r2, ref)
+
+
+def capabilities_of(store: FleetStore, r2: R2, ref: str) -> tuple[dict[str, Any] | None, str]:
+    """The baked capabilities of the image ``ref`` names and its digest, or None and why not."""
     digest = ids.digest_in_ref(ref)
     if not digest:
         rel = store.release_for_image(ref)

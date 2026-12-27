@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from . import seat_layout
+from . import seat_config, seat_layout
 
 SKILL_NAME = "litigation-status"
 FIRM_FILE = "litigation-firm.yaml"
@@ -109,9 +109,7 @@ def requested_report(text: str) -> tuple[str, tuple[str, ...]]:
 
 
 def _load(path: str | Path) -> dict[str, Any]:
-    import yaml
-
-    doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    doc = seat_config.load(path, encoding="utf-8", on_missing="raise") or {}
     return doc if isinstance(doc, dict) else {}
 
 

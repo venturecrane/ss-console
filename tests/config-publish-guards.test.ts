@@ -126,6 +126,14 @@ exit 0
 const FAKE_NPX = `#!/usr/bin/env bash
 # Stand-in for the validator invocation. The real validator has its own suite;
 # what matters here is that the publisher gates the upload on its exit code.
+# \`npx --quiet wrangler d1 execute\` answers one fleet_status column, the first
+# word after SELECT, from FAKE_D1_<column>; unset is a seat with no row.
+if [ "$2" = "wrangler" ]; then
+  sql=""; for a in "$@"; do sql="$a"; done
+  col="$(echo "$sql" | awk '{print $2}')"; name="FAKE_D1_\${col}"
+  VALUE="\${!name:-}" node -e 'const v=process.env.VALUE;process.stdout.write(JSON.stringify([{results:v?[{v}]:[]}]))'
+  exit 0
+fi
 cfg=""
 for a in "$@"; do cfg="$a"; done
 echo "\${cfg}" >> "\${FAKE_NPX_LOG}"
@@ -1086,6 +1094,104 @@ describe('ci-publish-customer-configs: the signed seat spec (Wave 2 W4)', () => 
       expect(spec.bundles).toEqual({
         jobs: { pointer_key: 'vaults/seat-alpha/bundles/jobs-pointer.json', provides: [SB] },
       })
+    })
+  })
+
+  describe('a config in the new settings names and the seat jobs bundle', () => {
+    const KEY = 'vaults/seat-alpha/customer.yaml'
+    const POINTER = 'vaults/seat-alpha/bundles/jobs-pointer.json'
+    const version = '202611030000-0123abcd'
+    const manifestKey = `fleet/bundles/jobs/${version}.json`
+    const published = 'machine:\n  work_memory_mb: 512\n'
+
+    /** The seat already boots a new-name file, so only the bundle is in question. */
+    function publish(
+      word: string,
+      bundle: { pointer?: string; manifest?: Record<string, unknown> },
+      before = published,
+      env: Record<string, string> = {}
+    ) {
+      const fx = makeFixture(['seat-alpha'])
+      const config = `personas: []\nmachine:\n  ${word}: 1024\n`
+      writeFileSync(join(fx.root, 'operator/customers/seat-alpha/customer.yaml'), config)
+      git(fx.root, ['commit', '-qam', 'the config'])
+      fx.after = git(fx.root, ['rev-parse', 'HEAD']).trim()
+      seedObject(fx, KEY, before)
+      if (bundle.pointer) seedObject(fx, POINTER, bundle.pointer)
+      if (bundle.manifest) seedObject(fx, manifestKey, JSON.stringify(bundle.manifest))
+      seedObject(
+        fx,
+        `fleet/images/${'e'.repeat(64)}/image-capabilities.json`,
+        JSON.stringify({ schema_version: 1, settings_names: 2 })
+      )
+      const res = runPublisher(fx, { SEAT_SPEC_ENABLED: '', SEAT_SPEC_SIGNING_KEY: '', ...env })
+      return { code: res.code, said: res.stdout + res.stderr, live: objectAt(fx, KEY), config }
+    }
+    const pointer = JSON.stringify({
+      version,
+      manifest_key: manifestKey,
+      manifest_sha256: 'f'.repeat(64),
+    })
+
+    it('publishes onto a bundle that declares it, and onto a seat with none', () => {
+      for (const bundle of [{ pointer, manifest: { version, settings_names: 2 } }, {}]) {
+        const r = publish('work_memory_mb', bundle)
+        expect(r.said).not.toContain('new settings names, and')
+        expect([r.code, r.live]).toEqual([0, r.config])
+      }
+    })
+
+    it('refuses a bundle that does not declare it, or whose declaration cannot be read', () => {
+      const cases = [
+        { pointer, manifest: { version } },
+        { pointer },
+        { pointer: 'not json' },
+        { pointer: pointer.replace(manifestKey, 'vaults/other/secret.json') },
+      ]
+      for (const bundle of cases) {
+        const r = publish('work_memory_mb', bundle)
+        expect(r.code).not.toBe(0)
+        expect(r.said).toContain('jobs bundle')
+        expect(r.live).toBe(published)
+      }
+    })
+
+    it('refuses the first new-name file while the image cannot be shown to read it', () => {
+      const r = publish('work_memory_mb', {}, 'machine:\n  lane_memory_mb: 512\n')
+      expect(r.code).not.toBe(0)
+      expect(r.said).toContain('running image')
+    })
+
+    it('judges the bundle the seat reports running, not only the one it is pointed at', () => {
+      const old = 'machine:\n  lane_memory_mb: 512\n'
+      const bundle = { pointer, manifest: { version, settings_names: 2 } }
+      const first = (word: string, jobs?: string) =>
+        publish(word, bundle, old, {
+          FLEET_IMAGE_LOOKUP: '1',
+          FAKE_D1_image_ref: `registry.fly.io/hermes-fleet:rel@sha256:${'e'.repeat(64)}`,
+          ...(jobs ? { FAKE_D1_bundles_json: JSON.stringify({ jobs }) } : {}),
+        })
+      const same = first('work_memory_mb', version)
+      expect([same.code, same.live], same.said).toEqual([0, same.config])
+      const cases = [
+        ['202610010000-89abcdef', 'last reported running 202610010000-89abcdef'],
+        [undefined, 'has not reported'],
+      ] as const
+      for (const [jobs, why] of cases) {
+        const r = first('work_memory_mb', jobs)
+        expect(r.code).not.toBe(0)
+        expect(r.said).toContain(why)
+        expect(r.live).toBe(old)
+        const kept = first('lane_memory_mb', jobs)
+        expect([kept.code, kept.live]).toEqual([0, kept.config])
+      }
+    })
+
+    it('publishes an old-name file whatever the bundle says, as today', () => {
+      for (const bundle of [{ pointer, manifest: { version } }, { pointer }, { pointer: 'x' }]) {
+        const r = publish('lane_memory_mb', bundle)
+        expect([r.code, r.live]).toEqual([0, r.config])
+      }
     })
   })
 

@@ -26,6 +26,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
+import { canonicalSettings } from '../src/lib/operator/customer-yaml'
+
 const SKILL = resolve('operator/skills/open-house-visitor-capture/SKILL.md')
 // The one seat that binds the skill since the scott seat (the POC's first home)
 // was decommissioned 2026-11-13.
@@ -165,7 +167,7 @@ describe('open-house-visitor-capture: the skill contract', () => {
 })
 
 describe('open-house-visitor-capture: the brokery seat binds it (the /wired chain)', () => {
-  const seat = parseYaml(readFileSync(SEAT, 'utf8')) as {
+  const seat = canonicalSettings(parseYaml(readFileSync(SEAT, 'utf8'))) as {
     personas: {
       slug: string
       entitlements: { exposure: Record<string, string> }
@@ -212,7 +214,7 @@ describe('open-house-visitor-capture: the brokery seat binds it (the /wired chai
       if (!existsSync(path)) continue
       const text = readFileSync(path, 'utf8')
       if (!/recipients:\s*roster/.test(text)) continue
-      const doc = parseYaml(text) as {
+      const doc = canonicalSettings(parseYaml(text)) as {
         personas?: { entitlements?: { exposure?: Record<string, unknown> } }[]
       }
       for (const p of doc.personas ?? []) {
