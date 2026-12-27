@@ -214,7 +214,7 @@ async function ensureIntakeWorkItem(
   subscriptionId: string
 ): Promise<void> {
   const existingIntake = await db
-    .prepare('SELECT id FROM hosted_agent_intake WHERE subscription_id = ?')
+    .prepare('SELECT id FROM operator_onboarding_intake WHERE subscription_id = ?')
     .bind(subscriptionId)
     .first<{ id: string }>()
   if (!existingIntake) {

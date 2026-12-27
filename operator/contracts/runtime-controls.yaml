@@ -681,8 +681,9 @@ controls:
       AND reprovision) -> trust plugin resolves effective exposure = authored
       overlaid by overrides, re-clamped to authored exposure_ceiling at read
       time (a tampered row is narrowed, never honored). Governance rows in
-      operator_entitlement_changes (status `applied`, Machine-first ordering);
-      activity feed unions them as ENTITLEMENT_CHANGED. PROMOTION PATH: live
+      operator_permission_changes, written `submitted` before the Machine is
+      asked and `applied` (or `abandoned`) after it answers; the activity feed
+      unions the applied ones as ENTITLEMENT_CHANGED. PROMOTION PATH: live
       probe on pilot-smokeball at next reprovision — as a portal principal,
       lower a send-class routine and observe the next execution draft instead
       of send; raise it back and observe the send; restart the Machine and

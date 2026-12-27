@@ -102,7 +102,7 @@ def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], O
     runner wrote (``workrunner: ...``) means the firm's workspace took the job, so it
     is not held. The other lanes record the hold as a same-state ledger note, which
     writes NO audit row, so their signal is the seat's ``lane_unproven`` request card
-    (D1 operator_request_cards, job_lane set) for the same lane at the job's submit time.
+    (D1 operator_request_cards, work_kind set) for the same lane at the job's submit time.
 
     Only the job's NEWEST row says whether its note still holds it: a later row (the gate
     clearing its note, reason "", when the kind is proven again; the job's start) ends the
@@ -114,10 +114,10 @@ def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], O
         return "unproven lane" if newest.startswith("lane_unproven") else None
     for card in holds or []:
         at = parse_ts(card.get("event_at"))
-        if card.get("job_lane") != job.lane or at is None:
+        if card.get("work_kind") != job.lane or at is None:
             continue
         if job.submitted_at - timedelta(minutes=5) <= at <= job.submitted_at + timedelta(minutes=30):
-            return str(card.get("lane_key") or "unproven lane")
+            return str(card.get("task_kind") or "unproven lane")
     return None
 
 

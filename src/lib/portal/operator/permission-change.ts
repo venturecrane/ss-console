@@ -1,12 +1,13 @@
 /**
- * Entitlement tier change — runtime transport + governance ledger (#2003 Q7).
+ * A permission change: runtime transport + governance ledger (#2003 Q7).
  *
  * One governed path from a Named Administrator's click to the running
  * Operator, modeled exactly as the pause (Q6) is modeled:
  *
  *   compile (letter ceiling + vertical floor, both non-raisable)
+ *     →  governance row (status `submitted`)
  *     →  Machine gate (POST /entitlement/set — the runtime override store)
- *     →  governance row (status `applied`)
+ *     →  the row closed: `applied`, or `abandoned` when the Machine refused
  *
  * Captain ruling 2026-07-28: the within-ceiling entitlement level is
  * CLIENT-OWNED RUNTIME POSTURE, not an edit to authored config. The authored
@@ -16,11 +17,13 @@
  * survives restart and reprovision. The Machine clamps every set to the
  * authored ceiling itself — the console is trusted for WHO, never for HOW FAR.
  *
- * Ordering is Machine-first, record-second — the same rule the pause control
- * follows: a change the Machine did not acknowledge is never recorded, and a
- * recorded change is one the runtime is already enforcing. The ledger row is
- * the client-readable audit record (who/when/why); the portal activity feed
- * unions it alongside pause events.
+ * The row is written BEFORE the Machine is asked, so a level can never change on
+ * an Operator with no record of who changed it. If the row cannot be written the
+ * Machine is not asked. Only `applied` is a change made: `abandoned` means the
+ * Machine refused it, and `submitted` left standing means nobody knows whether
+ * the Machine took it. The first is never shown to a client as made, and the
+ * second is reported to SMD (the `unknown` outcome). The portal activity feed
+ * unions the applied rows alongside pause events.
  *
  * The PR-based delivery leg this module previously carried (compile → yaml
  * edit → reviewable PR, #2020) is superseded and removed — one path only.
@@ -38,7 +41,7 @@ import type { RoutineGrid } from '../../operator/routine-grid'
 import { deriveRuntimeReadKey } from '../../operator/runtime-read-transport'
 import { resolveCustomerFlyApp } from '../../operator/fly-app-registry'
 
-export interface EntitlementGateEnv {
+export interface PermissionGateEnv {
   OPERATOR_MCP_WEBHOOK_SECRET?: string
   OPERATOR_RUNTIME_READ_URL?: string
 }
@@ -64,7 +67,10 @@ export type TierChangeOutcome =
   | { kind: 'applied'; delta: TierChangeDelta }
   | { kind: 'noop'; delta: TierChangeDelta }
   | { kind: 'rejected'; rejections: readonly Rejection[] }
+  /** The Operator did not take the change. */
   | { kind: 'failed'; error: string }
+  /** The Operator may have taken it: its row stays `submitted`, and SMD must hear. */
+  | { kind: 'unknown'; changeId: string; error: string }
 
 export interface GateEntitlementResult {
   applied: { action_class: string; ceiling: string }[]
@@ -73,7 +79,7 @@ export interface GateEntitlementResult {
 }
 
 /** True when the entitlement transport can reach a Machine (secret + URL present). */
-function isEntitlementConfigured(env: EntitlementGateEnv): boolean {
+function isEntitlementConfigured(env: PermissionGateEnv): boolean {
   return (
     typeof env.OPERATOR_MCP_WEBHOOK_SECRET === 'string' &&
     env.OPERATOR_MCP_WEBHOOK_SECRET.length > 0 &&
@@ -95,15 +101,20 @@ export function gateChangesOf(delta: TierChangeDelta): { action_class: string; c
   }))
 }
 
+/** The change certainly did not take effect; any other error leaves that unknown. */
+class ChangeRefused extends Error {}
+
 /**
  * Proxy the compiled change to the customer's Machine gate. Throws on any
- * failure so the caller records nothing and surfaces an honest error — a
- * change the Machine did not acknowledge must never be reported as applied.
- * A 409 is the Machine's own clamp refusing a raise above the authored
- * ceiling (defense in depth behind the compiler's identical check).
+ * failure: a change the Machine did not acknowledge must never be reported as
+ * applied. ChangeRefused when it was never sent, or the gate answered 4xx,
+ * which it does only before writing (409 is its own clamp refusing a raise
+ * above the authored ceiling). A lost connection, a 5xx (the gate's own, or the
+ * proxy's in front of it) or an answer that does not confirm every change can
+ * each follow a write, so those throw a plain Error.
  */
 async function setEntitlementOnMachine(
-  env: EntitlementGateEnv,
+  env: PermissionGateEnv,
   customerSlug: string,
   body: {
     persona: string
@@ -113,12 +124,12 @@ async function setEntitlementOnMachine(
   }
 ): Promise<GateEntitlementResult> {
   if (!isEntitlementConfigured(env)) {
-    throw new Error(
+    throw new ChangeRefused(
       'entitlement transport not configured (OPERATOR_MCP_WEBHOOK_SECRET / URL unset)'
     )
   }
   const app = resolveCustomerFlyApp(customerSlug)
-  if (!app) throw new Error(`entitlement: unknown customer ${customerSlug}`)
+  if (!app) throw new ChangeRefused(`entitlement: unknown customer ${customerSlug}`)
 
   const bearer = await deriveRuntimeReadKey(env.OPERATOR_MCP_WEBHOOK_SECRET!, customerSlug)
   const url = `${machineBaseUrl(env.OPERATOR_RUNTIME_READ_URL!, app)}/entitlement/set`
@@ -129,7 +140,8 @@ async function setEntitlementOnMachine(
   })
   if (!resp.ok) {
     const detail = await resp.text().catch(() => '')
-    throw new Error(`gate entitlement set failed: ${resp.status} ${detail.slice(0, 200)}`)
+    const message = `gate entitlement set failed: ${resp.status} ${detail.slice(0, 200)}`
+    throw resp.status < 500 ? new ChangeRefused(message) : new Error(message)
   }
   const data: Partial<GateEntitlementResult> = await resp.json()
   const applied = Array.isArray(data.applied) ? data.applied : []
@@ -137,8 +149,7 @@ async function setEntitlementOnMachine(
   // (ss#2314): a 200 whose echo is empty or partial means the seat dropped a
   // change — the shape an override key it cannot index takes when it does not
   // 409 — and recording that as `applied` would put a posture in the client's
-  // ledger that the runtime never took. Throwing keeps the module's stated
-  // invariant true: a change the Machine did not acknowledge is never recorded.
+  // ledger that the runtime never took.
   const missing = unacknowledgedChanges(body.changes, applied)
   if (missing.length > 0) {
     throw new Error(
@@ -165,14 +176,59 @@ export function unacknowledgedChanges(
     .map((c) => `${c.action_class}=${c.ceiling}`)
 }
 
+/** Write the change down as asked for, before the Operator is asked. Returns its id. */
+async function recordSubmitted(
+  db: D1Database,
+  input: TierChangeInput,
+  delta: TierChangeDelta
+): Promise<string> {
+  const id = crypto.randomUUID()
+  await db
+    .prepare(
+      'INSERT INTO operator_permission_changes ' +
+        '(id, entity_id, customer_slug, routine, from_tier, to_tier, delta_json, actor_user_id, ' +
+        "actor_email, actor_role, source, reason, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted')"
+    )
+    .bind(
+      id,
+      input.entityId,
+      input.customerSlug,
+      delta.routine,
+      delta.fromTier,
+      delta.toTier,
+      JSON.stringify(delta.exposureChanges),
+      input.actor.userId,
+      input.actor.email,
+      input.actor.role,
+      input.source,
+      input.reason
+    )
+    .run()
+  return id
+}
+
+async function closeChange(
+  db: D1Database,
+  id: string,
+  status: 'applied' | 'abandoned'
+): Promise<void> {
+  await db
+    .prepare('UPDATE operator_permission_changes SET status = ? WHERE id = ?')
+    .bind(status, id)
+    .run()
+}
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
 /**
- * Execute one tier change end to end: compile, apply on the Machine, record.
- * The outcome the portal renders says `applied` and means it — the runtime
- * was enforcing the new level before the row was written.
+ * Execute one tier change end to end: compile, record, apply on the Machine,
+ * close the record. `applied` is returned only once the Machine has confirmed
+ * the level and the row says so. A database error on the first write is thrown:
+ * nothing was changed, and the Machine was never asked.
  */
 export async function applyTierChange(
   db: D1Database,
-  env: EntitlementGateEnv,
+  env: PermissionGateEnv,
   deps: { grid: RoutineGrid; live: LiveExposure },
   input: TierChangeInput
 ): Promise<TierChangeOutcome> {
@@ -185,6 +241,8 @@ export async function applyTierChange(
   const delta = compiled.delta
   if (delta.noop) return { kind: 'noop', delta }
 
+  const changeId = await recordSubmitted(db, input, delta)
+  let refusal: string | null = null
   try {
     await setEntitlementOnMachine(env, input.customerSlug, {
       persona: deps.live.personaSlug,
@@ -193,36 +251,16 @@ export async function applyTierChange(
       reason: input.reason,
     })
   } catch (err) {
-    return { kind: 'failed', error: err instanceof Error ? err.message : 'gate set failed' }
+    if (!(err instanceof ChangeRefused)) return { kind: 'unknown', changeId, error: messageOf(err) }
+    refusal = err.message
   }
 
-  await db
-    .prepare(
-      'INSERT INTO operator_entitlement_changes ' +
-        '(id, entity_id, customer_slug, routine, from_tier, to_tier, delta_json, actor_user_id, ' +
-        'actor_email, actor_role, source, reason, status, pr_url, pr_number) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    )
-    .bind(
-      crypto.randomUUID(),
-      input.entityId,
-      input.customerSlug,
-      delta.routine,
-      delta.fromTier,
-      delta.toTier,
-      JSON.stringify(delta.exposureChanges),
-      input.actor.userId,
-      input.actor.email,
-      input.actor.role,
-      input.source,
-      input.reason,
-      'applied',
-      null,
-      null
-    )
-    .run()
-
-  return { kind: 'applied', delta }
+  try {
+    await closeChange(db, changeId, refusal === null ? 'applied' : 'abandoned')
+  } catch (err) {
+    return { kind: 'unknown', changeId, error: `entry not closed: ${messageOf(err)}` }
+  }
+  return refusal === null ? { kind: 'applied', delta } : { kind: 'failed', error: refusal }
 }
 
 export interface LiveOverrideReadEnv {
@@ -317,7 +355,7 @@ export async function readLiveOverrides(
   }
 }
 
-export interface EntitlementChangeRow {
+export interface PermissionChangeRow {
   id: string
   routine: string
   from_tier: string
@@ -331,19 +369,19 @@ export interface EntitlementChangeRow {
   created_at: string
 }
 
-/** Applied changes for one customer, newest first (audit + portal surface). */
-export async function listEntitlementChanges(
+/** Changes an Operator took, newest first. One refused or unconfirmed is never listed. */
+export async function listPermissionChanges(
   db: D1Database,
   customerSlug: string,
   limit = 50
-): Promise<EntitlementChangeRow[]> {
+): Promise<PermissionChangeRow[]> {
   const res = await db
     .prepare(
       'SELECT id, routine, from_tier, to_tier, actor_email, actor_role, source, reason, ' +
-        'status, pr_url, created_at FROM operator_entitlement_changes ' +
-        'WHERE customer_slug = ? ORDER BY created_at DESC LIMIT ?'
+        'status, pr_url, created_at FROM operator_permission_changes ' +
+        "WHERE customer_slug = ? AND status = 'applied' ORDER BY created_at DESC LIMIT ?"
     )
     .bind(customerSlug, limit)
-    .all<EntitlementChangeRow>()
+    .all<PermissionChangeRow>()
   return res.results ?? []
 }

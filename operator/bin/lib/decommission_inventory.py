@@ -105,7 +105,6 @@ def seat_webhook_host(slug: str) -> str:
 #: ``customer_configs`` is last because it is the FK parent of
 #: ``machine_credentials`` and ``client_obligations`` (both ON DELETE CASCADE).
 SEAT_PROJECTION_TABLES: tuple[str, ...] = (
-    "operator_runtime_summary",
     "fleet_status",
     "fleet_alert_state",
     "fleet_holds",
@@ -134,14 +133,14 @@ RETAINED_SEAT_TABLES: dict[str, tuple[str, str]] = {
     "cost_telemetry": ("customer_slug", "cost history (billing evidence)"),
     "customer_config_history": ("customer_slug", "config history"),
     "fleet_rollouts": ("customer_slug", "release history"),
-    "hosted_agent_intake": ("customer_slug", _HISTORY),
     "operator_agreement_documents": ("instance_slug", "signed agreements (contract record)"),
     "operator_authority_audit": ("customer_slug", "audit of authority changes"),
     "operator_change_requests": ("customer_slug", _HISTORY),
-    "operator_entitlement_changes": ("customer_slug", "audit of entitlement changes"),
     "operator_mcp_audit": ("customer_slug", "audit of MCP access"),
     "operator_mcp_grant_audit": ("customer_slug", "audit of MCP grants"),
+    "operator_onboarding_intake": ("customer_slug", _HISTORY),
     "operator_pause_events": ("customer_slug", _HISTORY),
+    "operator_permission_changes": ("customer_slug", "audit of permission changes"),
     "operator_request_cards": ("customer_slug", "send ledger of request cards (no client text)"),
     "operator_runtime_read_audit": ("customer_slug", "audit of runtime reads"),
     "operator_shortfalls": ("customer_slug", _HISTORY),

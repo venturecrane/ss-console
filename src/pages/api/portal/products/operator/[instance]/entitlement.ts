@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
+import { captureError } from '../../../../../../lib/observability/sentry'
 import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-access'
 import { getCustomerConfigBySlug } from '../../../../../../lib/portal/customer-config'
 import { clientRolePermits } from '../../../../../../lib/portal/operator/client-rbac'
@@ -8,7 +9,8 @@ import type { LiveExposure } from '../../../../../../lib/operator/entitlement-co
 import {
   applyTierChange,
   readLiveOverrides,
-} from '../../../../../../lib/portal/operator/entitlement-change'
+  type TierChangeOutcome,
+} from '../../../../../../lib/portal/operator/permission-change'
 
 /**
  * POST /api/portal/products/operator/[instance]/entitlement — the entitlement
@@ -31,8 +33,9 @@ import {
  *  2. `trust` authority domain must be client-operable AND the role matrix
  *     must permit; unauthored authority = managed = refused (fail-closed)
  *  3. compileTierChange — letter ceiling + vertical floor, both non-raisable
- *  4. Machine first, record second (never record a change the Machine did
- *     not acknowledge; the Machine re-clamps as defense in depth)
+ *  4. Written down first, then the Machine, then marked applied or abandoned;
+ *     an outcome nobody could confirm is reported to SMD (the Machine re-clamps
+ *     as defense in depth)
  */
 
 const OPERATOR_LANDING = '/portal/products/operator'
@@ -126,6 +129,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
     }
   )
 
+  reportUnconfirmed(outcome)
   return redirectToSettings(instance, statusFor(outcome))
 }
 
@@ -150,8 +154,17 @@ function resolveGridAndExposure(
   }
 }
 
+/** A change nobody could confirm goes to SMD's error report; every other outcome is settled. */
+function reportUnconfirmed(outcome: TierChangeOutcome): void {
+  if (outcome.kind !== 'unknown') return
+  captureError(
+    new Error(`permission change ${outcome.changeId} left unconfirmed: ${outcome.error}`),
+    'portal/operator/permission-change'
+  )
+}
+
 /** Outcome → status slug the settings page renders as client copy. */
-function statusFor(outcome: Awaited<ReturnType<typeof applyTierChange>>): string {
+function statusFor(outcome: TierChangeOutcome): string {
   switch (outcome.kind) {
     case 'applied':
       return 'entitlement_applied'
@@ -159,6 +172,8 @@ function statusFor(outcome: Awaited<ReturnType<typeof applyTierChange>>): string
       return 'entitlement_no_change'
     case 'rejected':
       return `entitlement_rejected_${outcome.rejections[0].code}`
+    case 'unknown':
+      return 'entitlement_unconfirmed'
     default:
       return 'entitlement_failed'
   }

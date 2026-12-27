@@ -27,7 +27,7 @@ function back(st: string): Response {
 
 /** Best-effort go-live email to the principal contact. Never fails the action. */
 async function sendGoLiveEmail(
-  intake: { entity_id: string; agent_name: string | null },
+  intake: { entity_id: string; operator_name: string | null },
   channelDetails: string
 ): Promise<void> {
   try {
@@ -44,7 +44,7 @@ async function sendGoLiveEmail(
     const portalBase = getPortalBaseUrl(env) ?? 'https://portal.smd.services'
     await sendEmail(env.RESEND_API_KEY, {
       to: buyer.email,
-      subject: `${intake.agent_name ?? 'Your agent'} is live`,
+      subject: `${intake.operator_name ?? 'Your agent'} is live`,
       html: hostedAgentLiveEmailHtml(
         buyer.name?.trim() || buyer.email,
         escapeHtml(channelDetails).replace(/\n/g, '<br>'),
@@ -68,7 +68,10 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
   if (intake.status === 'live' || intake.status === 'cancelled') return back('invalid')
 
   const form = await request.formData()
-  const channelDetails = trimString(form.get('channel_details'))
+  // 'channel_details' is what a queue page opened before the rename still posts.
+  const channelDetails = trimString(
+    form.get('communication_channel_details') ?? form.get('channel_details')
+  )
   if (!channelDetails || channelDetails.length > 2000) return back('invalid')
 
   try {
@@ -82,7 +85,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
     // verbatim for the life of the subscription (migration 0088) — the
     // go-live email must not be the only copy.
     await env.DB.prepare(
-      `UPDATE hosted_agent_intake SET channel_details = ?, updated_at = datetime('now') WHERE id = ?`
+      `UPDATE operator_onboarding_intake SET communication_channel_details = ?, updated_at = datetime('now') WHERE id = ?`
     )
       .bind(channelDetails, id)
       .run()

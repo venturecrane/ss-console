@@ -536,7 +536,6 @@ class SqliteD1:
 def _seat(d1: SqliteD1, slug: str, entity: str) -> None:
     d1.seed("customer_configs", customer_slug=slug, entity_id=entity)
     d1.seed("fleet_status", customer_slug=slug, entity_id=entity, heartbeat_status="green")
-    d1.seed("operator_runtime_summary", customer_slug=slug, entity_id=entity, summary_status="green")
     d1.seed("machine_credentials", customer_slug=slug, entity_id=entity)
     d1.seed("fleet_alert_state", customer_slug=slug, condition="heartbeat_red", status="open")
     d1.seed("fleet_holds", customer_slug=slug)

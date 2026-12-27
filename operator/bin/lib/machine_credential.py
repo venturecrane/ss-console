@@ -1,7 +1,7 @@
 """Mint or rotate a seat's per-tenant Machine credential (migration 0114).
 
 The console verifies a Machine's writes (`POST /api/internal/heartbeat`,
-`/runtime-summary`, `/sentry-probe`) against `machine_credentials.key_hash` =
+`/operator-request-card`, `/sentry-probe`) against `machine_credentials.key_hash` =
 HMAC-SHA256(salt, plaintext), one row per seat, so a seat's key is only ever
 valid for its own slug. Before this (ADR 0023 Wave 1) every seat held one
 shared key and the tenant was a header any seat could set.

@@ -70,7 +70,7 @@
     },
     {
       "name": "scheduler_job_count",
-      "column": "scheduler_job_count",
+      "column": "scheduler_routine_count",
       "sample": 3
     },
     {
@@ -287,12 +287,12 @@
     },
     {
       "name": "jobs_running",
-      "column": "jobs_running",
+      "column": "tasks_running",
       "sample": 1
     },
     {
       "name": "jobs_queued",
-      "column": "jobs_queued",
+      "column": "tasks_queued",
       "sample": 2
     },
     {
