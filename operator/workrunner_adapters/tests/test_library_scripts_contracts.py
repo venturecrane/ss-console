@@ -1,4 +1,5 @@
-"""The seat scripts that lay out a firm's library read only the contracts they know (seat_scripts.LEDGER_HEAD).
+"""The seat scripts that lay out a firm's library read only the contracts they know (eight/plumbing/scripts.py
+``LEDGER_HEAD``).
 
 Each script runs here as it runs on the seat (``python3 -I -c``), on an invented ledger. An entry whose
 contract no script knows (an invented "court_form", whose file is not even a Word file on disk) is skipped:
@@ -8,12 +9,14 @@ script laid out every entry that was not an example as a base.
 
 from __future__ import annotations
 
+import ast
 import base64
 import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -34,11 +37,17 @@ def _ledger() -> object:
     return module
 
 
+def _named() -> dict[str, Any]:
+    """The contracts the library script names, as it is sent."""
+    said = {a.targets[0].id: a.value for a in ast.parse(seat_scripts.LIBRARY_SCRIPT).body if isinstance(a, ast.Assign)}  # type: ignore[attr-defined]
+    return {n: ast.literal_eval(said[n]) for n in ("BASES", "EXAMPLE", "COURT_FORM")}
+
+
 def _store(tmp: Path, entries: list[dict[str, str]]) -> Path:
     lib = tmp / "library"
     (lib / "files").mkdir(parents=True)
     for e in entries:
-        if e.get("contract") in (*seat_scripts.BASE_CONTRACTS, seat_scripts.EXAMPLE_CONTRACT):
+        if e.get("contract") in (*_named()["BASES"], _named()["EXAMPLE"]):
             (lib / "files" / f"{e['sha256']}.docx").write_bytes(f"word {e['sha256']}".encode())
     (lib / "accepted.json").write_text(json.dumps({"entries": entries}), encoding="utf-8")
     return tmp
@@ -88,10 +97,10 @@ def test_a_library_holding_only_an_unknown_contract_or_no_ledger_lays_out_nothin
 def test_the_known_contracts_are_the_ledgers_own() -> None:
     """One home: the scripts know exactly the contracts the ledger writes (a new contract must be placed)."""
     ledger = _ledger()
-    known = set(seat_scripts.BASE_CONTRACTS) | {seat_scripts.EXAMPLE_CONTRACT, seat_scripts.COURT_FORM_CONTRACT}
-    assert known == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
-    assert seat_scripts.EXAMPLE_CONTRACT == ledger.EXAMPLE  # type: ignore[attr-defined]
-    assert seat_scripts.COURT_FORM_CONTRACT == ledger.COURT_FORM  # type: ignore[attr-defined]
+    said = _named()
+    assert {*said["BASES"], said["EXAMPLE"], said["COURT_FORM"]} == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
+    assert said["EXAMPLE"] == ledger.EXAMPLE  # type: ignore[attr-defined]
+    assert said["COURT_FORM"] == ledger.COURT_FORM  # type: ignore[attr-defined]
 
 
 def test_the_library_script_lists_court_forms_apart_and_skips_one_whose_copy_is_not_laid_down(tmp_path: Path) -> None:

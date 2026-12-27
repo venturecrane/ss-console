@@ -1,7 +1,7 @@
 """The folder a lead's new file is filed into, resolved by code from the matter's folders as they are at filing time.
 
 WHY. A lead names a folder by ``folder_name`` only, and the seat's filing made a folder of that name whenever it was
-given no id (seat_scripts ``FOLDER_HEAD``), so every filing into a folder the matter already had made a second one of
+given no id (eight/plumbing/scripts.py ``FOLDER_HEAD``), so every filing into a folder the matter already had made a second one of
 the same name beside it, and a path ("Discovery/Responses") was made as one top-level folder of that whole name. The
 Operator's own filings look the folder up first (jobs/filing.py ``top_folder``); the lead's did not.
 
@@ -33,6 +33,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from eight.plumbing.scripts import PROGRAMS
+
 if TYPE_CHECKING:
     from workrunner_adapters.seat_calls import SeatCall
 
@@ -51,14 +53,7 @@ SAYS = {AMBIGUOUS: AMBIGUOUS_SAY}
 BY_VERB = {("finish", FILE_AMBIGUOUS): AMBIGUOUS_SAY.replace(": {what}", "")}
 
 #: One folder made on the seat, under its parent or at the matter's top: its id.
-MAKE_SCRIPT = """
-import json, sys
-from smokeball_connector.client import build_client_from_env
-mid, name, parent = sys.argv[1:4]
-made = build_client_from_env().create_folder(mid, name, parent or None) or {}
-fid = str(made.get("id") or made.get("folderId") or "")
-print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": fid} if fid else {"ok": False, "error": "no_folder"}))
-"""
+MAKE_SCRIPT = PROGRAMS["make_folder"]
 
 
 _LOOKS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",

@@ -1,7 +1,42 @@
-"""The programs ``seat.py`` and ``reads.py`` run on the client's seat: their texts, and no logic of this side's.
+"""The programs run on the client's seat, by ``seat.py`` and ``reads.py`` here and by the older client
+(workrunner_adapters): their texts, each here alone, and no logic of this side's.
 
-Every one is today's text to the byte (the name after it is where from; test_seat.py holds them equal) but
-``send_version`` and the two that begin a large file, which say why. From ``make_folder`` on they write; ``working_notes`` can too, and is only ever told "read".
+From ``make_folder`` on they write; ``working_notes`` can too, and is only ever told "read" from here.
+"""
+
+#: The library's ledger as every program that reads it does (workrunner_adapters/voice_inputs.py too): this kind's
+#: entries whose contract is known, and one entry's Word file. None when there is no readable ledger.
+LEDGER_HEAD = """
+import base64, json, sys
+BASES = ('styles', 'marked', 'prototypes')
+EXAMPLE = 'example'
+root = sys.argv[1] + "/library"
+kind = sys.argv[2]
+def ledger():
+    try:
+        doc = json.load(open(root + "/accepted.json"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get("entries") if isinstance(doc, dict) else None
+    return [e for e in rows or [] if isinstance(e, dict)]
+def entries():
+    return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
+def word(e):
+    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+"""
+#: A new file's folder, made when there is none yet.
+FOLDER_HEAD = """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+c = build_client_from_env()
+def folder(mid, folder_id, folder_name):
+    if not folder_id:
+        made = c.create_folder(mid, folder_name) or {}
+        folder_id = str(made.get("id") or made.get("folderId") or "")
+    if not folder_id:
+        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
+        raise SystemExit
+    return folder_id
 """
 
 PROGRAMS = {
@@ -30,7 +65,7 @@ for m in ms:
 server._attach_captions_to_list(c, {"value": out})
 keys = ("number", "id", "title", "caption", "status")
 print("@@SEAT@@" + json.dumps({"ok": True, "more": more, "matters": [{k: str(m.get(k) or "") for k in keys} for m in out]}))
-""",  # seat_scripts.CASES_SCRIPT
+""",
     "responsible_attorney": """
 import json, sys
 from smokeball_connector.client import build_client_from_env
@@ -38,7 +73,7 @@ from smokeball_connector.form_letter_facts import responsible_attorney
 c = build_client_from_env()
 matter = c.get("/matters/" + sys.argv[1]) or {}
 print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
-""",  # seat_scripts.ATTORNEY_SCRIPT
+""",
     "files_meta": """
 import json, sys, time
 from smokeball_connector.client import build_client_from_env
@@ -53,7 +88,7 @@ for fid in fids.split(","):
         out.append({"id": fid, "status": getattr(exc, "status", None)})
     time.sleep(0.25)
 print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
-""",  # seat_pull.FILES_META_SCRIPT
+""",
     "page_readings": """
 import json, sys
 from jobs.matter.store import PageStore
@@ -64,25 +99,9 @@ if not hasattr(held, "any_reading"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
     raise SystemExit
 print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
-""",  # seat_order.PAGES_SCRIPT
-    "library": """
-import base64, json, sys
-BASES = ('styles', 'marked', 'prototypes')
-EXAMPLE = 'example'
-root = sys.argv[1] + "/library"
-kind = sys.argv[2]
-def ledger():
-    try:
-        doc = json.load(open(root + "/accepted.json"))
-    except (OSError, ValueError):
-        return []
-    rows = doc.get("entries") if isinstance(doc, dict) else None
-    return [e for e in rows or [] if isinstance(e, dict)]
-def entries():
-    return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
-def word(e):
-    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-
+""",
+    "library": LEDGER_HEAD
+    + """
 COURT_FORM = 'court_form'
 
 def blob(e):
@@ -106,7 +125,7 @@ base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
                                "forms": court_forms(), "kinds": kinds, "attorneys": attorneys}))
-""",  # seat_scripts.LIBRARY_SCRIPT
+""",
     "working_notes": """
 import base64, hashlib, json, os, stat, sys
 verb, root, cap, names = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
@@ -157,7 +176,7 @@ if verb != "read":
                 f.write(data)
             os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
-""",  # working_notes.SEAT
+""",
     "file_meta": """
 import json, sys
 from smokeball_connector.client import build_client_from_env
@@ -166,7 +185,7 @@ m = build_client_from_env().request("GET", "/matters/" + mid + "/documents/files
 print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or ""),
     "folder_id": str((m.get("folder") or {}).get("id") or ""),
     "name": str(m.get("name") or "") + str(m.get("fileExtension") or ""), "deleted": m.get("isDeleted") is not False}))
-""",  # seat_scripts.META_SCRIPT
+""",
     "make_folder": """
 import json, sys
 from smokeball_connector.client import build_client_from_env
@@ -174,28 +193,17 @@ mid, name, parent = sys.argv[1:4]
 made = build_client_from_env().create_folder(mid, name, parent or None) or {}
 fid = str(made.get("id") or made.get("folderId") or "")
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": fid} if fid else {"ok": False, "error": "no_folder"}))
-""",  # matter_folders.MAKE_SCRIPT
-    "send_file": """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-c = build_client_from_env()
-def folder(mid, folder_id, folder_name):
-    if not folder_id:
-        made = c.create_folder(mid, folder_name) or {}
-        folder_id = str(made.get("id") or made.get("folderId") or "")
-    if not folder_id:
-        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
-        raise SystemExit
-    return folder_id
-
+""",
+    "send_file": FOLDER_HEAD
+    + """
 mid, folder_id, folder_name, path, name = sys.argv[1:6]
 data = open(path, "rb").read()
 os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
 folder_id = folder(mid, folder_id, folder_name)
 c.add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
-""",  # seat_scripts.FILE_SCRIPT
-    # seat_scripts.VERSION_SCRIPT, but a refusal the connector made before sending anything is said as one
+""",
+    # the older client's own (seat_scripts.VERSION_SCRIPT) does not say a refusal made before anything was sent as one
     "send_version": """
 import json, os, sys
 from smokeball_connector.client import build_client_from_env
@@ -241,5 +249,5 @@ import json, sys
 from smokeball_connector.client import build_client_from_env
 got = build_client_from_env().end_upload(json.loads(sys.argv[1]), error=json.loads(sys.argv[2]))
 print("@@SEAT@@" + json.dumps(got))
-""",  # seat_scripts.END_SCRIPT
+""",
 }
