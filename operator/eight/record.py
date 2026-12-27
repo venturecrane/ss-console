@@ -2,9 +2,9 @@
 
     python -m eight.record --seat-app A       every request, one line each (:func:`listed`)
 
-``state.json`` holds each finished step's words, written before the next step starts, so a run killed anywhere goes on
-from there. ``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and
-bin/ops-monitor neither changes the checkout nor starts a lead. SMD is told and a task closed here, where it does both.
+``state.json`` holds each finished step's words, written before the next step starts, so a killed run goes on from there.
+``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and bin/ops-monitor
+does not change the checkout. SMD is told and a task closed here.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from eight import save
-from eight.plumbing import ready_made, take
+from eight.plumbing import cost, ready_made, take
 from eight.plumbing.thread import whole
 
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}$")
@@ -44,13 +44,9 @@ class Place:
     home: Path = field(default_factory=Path.home)
 
     def switch(self) -> bool:
-        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``: any other word is off, and
-        then nothing is started: a Coordinator already running goes on, one that stopped is not started again, and the
-        hourly health check says so once its request has not moved for two hours."""
-        path = self.repo / "operator" / "ops-machine" / "workspaces.json"
-        spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-        said = [w.get("monitor", {}).get("eight") for w in spaces if w.get("seat_app") == self.seat_app]
-        return said[:1] == [take.STANDALONE]
+        """Whether ``monitor.eight`` for this seat in workspaces.json is ``standalone``. Any other word is off: a request
+        not taken here is not started, and the hourly health check says so once it has not moved for two hours."""
+        return cost.firm(self.repo, self.seat_app, "monitor").get("eight") == take.STANDALONE
 
     def tasks(self) -> list[tuple[str, Path]]:
         """Every open request's id and its task, oldest first."""
@@ -125,9 +121,8 @@ class Record:
 
 def listed(place: Place) -> list[str]:
     """``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->`` for every request that has a record
-    or an open task, ``run`` while a ready-made run goes on; then ``EIGHTLISTED``, without which the list is not whole. Ids
-    and codes only. A record that cannot be read has the step ``unreadable``, and hides no other. Open is told by the inbox
-    alone: a task bin/ops-monitor has not claimed (``monitor-*``) is listed too: nothing else says nobody works on it."""
+    or an open task; then ``EIGHTLISTED``, without which the list is not whole. ``run``: a ready-made run goes on. A record
+    that cannot be read has the step ``unreadable``. Open is told by the inbox alone, tasks nobody claimed included."""
     at, waiting = place.home / "state" / "monitor" / "eight", sorted((place.home / "inbox").glob("monitor-*.md"))
     tasks = {m.group(): t for t in waiting if (m := ROW.search(t.stem))} | dict(place.tasks())
     out = []

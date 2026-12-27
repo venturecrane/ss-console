@@ -53,6 +53,12 @@ layout). Each subcommand is one broker verb of
   request's thread kept as their rule for a kind, once the request is filed and replied (``preference_record``,
   ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
 
+WHILE THE CLIENT HAS THE OPERATOR PAUSED (``operator_connector_sdk.seat_stop.held``: ``seat_paused``, or
+``seat_stop_unread`` when the stop file cannot be read, held the same way) ``row`` says so in the row it answers
+(``row["seat_paused"]``), so the workspace holds before it does anything; ``stage`` and a ``deliver`` that has a reply
+are refused with that word before anything is asked of the broker. What only reads, and an ending that sends nothing,
+go on.
+
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
 and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
 """
@@ -64,6 +70,8 @@ import os
 import sys
 from pathlib import Path
 from typing import Any, Callable
+
+from operator_connector_sdk import seat_stop
 
 from . import handover_attach
 from .broker_client import BrokerClient, BrokerError
@@ -212,6 +220,14 @@ def _deliver(
     sha_of: Callable[[], ShaOf] = matter_sha,
     client_of: Callable[[], Any] = handover_attach.seat_client,
 ) -> dict[str, Any]:
+    """The row recorded delivered and closed, then its one reply sent. THE PAUSE is asked three times of a delivery that
+    has a reply: first of all; again before the row closes, since reading its files back takes minutes and a row left
+    open is delivered whole after resume, its papers spooled afresh (a closed row's are kept a day,
+    ``attachment_intake.TTL_SECONDS``); and on the line before the send. A pause between the last two leaves the row
+    closed with its reply ``failed``, as one the mail system did not take: asked for again, the reply goes once."""
+    replies = args.get("form") not in QUIETS
+    if replies and (held := seat_stop.held()):
+        return {"ok": False, "error": held}
     why = unproven(request, args, sha_of)
     if why:
         return {"ok": False, "error": why}
@@ -230,12 +246,15 @@ def _deliver(
     given = {k: args[k] for k in ("message", "answered_by", "left") if k in args} | (
         {"attach": papers} if papers else {}
     )
+    if replies and (held := seat_stop.held()):
+        return {"ok": False, "error": held}
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
-    if args.get("form") in QUIETS:
+    if not replies:
         return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
-    sent = request({"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")})
+    send = {"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")}
+    sent = {"outcome": "failed"} if seat_stop.held() else request(send)
     return {
         "ok": True,
         "delivered": got.get("delivered") is True,
@@ -257,6 +276,21 @@ def _reply_ask(
     return _deliver(request, args, sha_of, client_of)
 
 
+def _row(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str) -> dict[str, Any]:
+    """The broker's own answer, and in an open row why the seat holds now (``seat_paused``), when it does. Said inside
+    the row, never as a refusal: the workspace ends a request whose row it is refused."""
+    got = request({"action": "handover_row", "owed_id": owed})
+    held = seat_stop.held() if got.get("ok") else ""
+    return {**got, "row": {**got["row"], "seat_paused": held}} if held else got
+
+
+def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks: list[str]) -> dict[str, Any]:
+    """The request's drafts put in place, unless the seat holds now: then the broker is not asked."""
+    if held := seat_stop.held():
+        return {"ok": False, "error": held}
+    return request({"action": "handover_stage", "owed_id": owed, "tasks": tasks})
+
+
 #: A ``since`` no message is received after: the thread read gives the request email's words and no message.
 NEVER = "9999-12-31T23:59:59Z"
 
@@ -270,11 +304,11 @@ def run(
 ) -> dict[str, Any]:
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
-        return request({"action": "handover_row", "owed_id": argv[1]})
+        return _row(request, argv[1])
     if len(argv) in (2, 3) and argv[0] == "answered" and argv[2:] in ([], ["reclaim"]):
         return request({"action": "handover_answered", "owed_id": argv[1], "reclaim": argv[2:] == ["reclaim"]})
     if len(argv) >= 2 and argv[0] == "stage":
-        return request({"action": "handover_stage", "owed_id": argv[1], "tasks": argv[2:]})
+        return _stage(request, argv[1], argv[2:])
     if len(argv) == 2 and argv[0] == "mail":
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":

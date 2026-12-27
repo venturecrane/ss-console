@@ -109,7 +109,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **change request.** A client's request to change their Operator, made with the **Request a change** button in their portal; it emails team@ and appears at `/admin/operator/requests` ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
-**Pause.** Stops the Operator. The seat's machine keeps running so an agent can look at it. Today Pause stops the seat; a request already in the ops workspace is not stopped by it. An agent runs `operator/bin/pause-customer.sh`, and the same script resumes it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
+**Pause.** Stops the Operator. The seat's machine keeps running so an agent can look at it. A pause also holds what the ops workspace was doing for the client: nothing new is saved or sent until the resume, and the work then carries on by itself. An agent runs `operator/bin/pause-customer.sh`, and the same script resumes it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
 **decommission.** Ending a client's seat for good with `operator/bin/decommission-customer.sh`, which also destroys its ops workspace. The Captain decides; an agent runs it ([Customer Lifecycle](/admin/playbook/customer-lifecycle)).
 

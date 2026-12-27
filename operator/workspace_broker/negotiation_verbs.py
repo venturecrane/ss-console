@@ -39,7 +39,7 @@ from zoneinfo import ZoneInfo
 from . import job_measures
 from . import delivery_proof, negotiation_owed, page_store_meta, run_meta
 from .broker_context import BrokerContext
-from .lane_take import LANE_HELD, PROGRESS, note_kind
+from .lane_take import LANE_HELD, PROGRESS, note_kind, seat_paused
 from .medchron_ledger import admins_from_customer_yaml
 from .negotiation_intake import (
     cron_row_live,
@@ -88,6 +88,8 @@ RELEASED_AUDIT_TYPE = "NEGOTIATION_JOB_RELEASED"
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
 LANE_HELD_AUDIT_TYPE = "NEGOTIATION_JOB_LANE_HELD"
 PROGRESS_AUDIT_TYPE = "NEGOTIATION_JOB_PROGRESS"
+#: The seat lane's heartbeat file, beside its queue (runners/jobs/jobs/negotiation_lane.py ``HEARTBEAT``).
+HEARTBEAT = "negotiation-heartbeat.json"
 
 
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
@@ -276,7 +278,10 @@ class NegotiationVerbs:
         """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
         SMD is told once (``negotiation_owed``). One the ledger does not let give way stays, and the slot is
         refused as ``already underway``: one the seat's own route runs, or one that began entering its offers,
-        which is marked for the seat's lane to finish and submit this slot again (``FINISH``)."""
+        which is marked for the seat's lane to finish and submit this slot again (``FINISH``). While the client has
+        the Operator paused none is asked: an open run is waiting, not stuck, and goes on after the resume."""
+        if seat_paused(self._db.queue_dir, HEARTBEAT):
+            return
         for job_id, state in self._db.open_before(slot):
             fields = {"reason": f"{GAVE_WAY}: {state} when the slot {slot} came"}
             try:

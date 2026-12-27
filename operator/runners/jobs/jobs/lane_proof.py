@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from . import job_lanes
+from .seat_probes import sticky_level
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -59,6 +60,9 @@ AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
 HOLDS_DIR = "lane-holds"
 HOLD_PREFIX = "lane_unproven: "
+#: The reason on a waiting job's row while the client has the Operator paused (:func:`seat_paused`). It writes no
+#: audit row, so the ops machine's pickup never offers the job (workspace_broker/lane_take.py ``note_kind``).
+SEAT_PAUSED = "seat_paused"
 #: A job the firm's workspace took (``medchron/workspace_job.py``, 2026-12-07): its daemon
 #: state. ``admits`` never admits it, proven or not, so a lane proof re-opened by a
 #: rollback cannot put the seat's own route on it too; with ``claimed`` false no
@@ -297,6 +301,25 @@ def runs_on_seat(d: Any, env: dict[str, Any]) -> bool:
     return verb is None or verb in seat_verbs()
 
 
+def seat_paused(d: Any) -> bool:
+    """Whether the client has the Operator paused: HARD_STOP, or a stop file that cannot be read. No file is
+    a fresh Machine, not a pause."""
+    return sticky_level(str(getattr(d, "sticky_db", None) or "")) in ("HARD_STOP", "unknown")
+
+
+def _wait_out_pause(d: Any, job_id: str, state: str, row: dict[str, Any]) -> None:
+    """A waiting job under a pause: its row says so once, and it gets no lane-hold note, which is what offers a
+    job to the firm's workspace. The first tick after the pause lifts writes that note over this one."""
+    if row.get("reason") == SEAT_PAUSED:
+        return
+    try:
+        d.broker.record(job_id, state, {"reason": SEAT_PAUSED})
+    except Exception as exc:  # noqa: BLE001 - retried next tick; the job waits either way
+        logger.warning("could not note the pause on %s: %s", job_id, exc)
+        return
+    logger.info("%s job %s waits: the Operator is paused", d.LANE, job_id)
+
+
 def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     """True when the daemon may claim this envelope now. Records the hold once,
     and clears it once, through the lane's own broker ``record``. Never a job the
@@ -327,6 +350,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             logger.info("%s job %s released: lane %s is proven", d.LANE, job_id, key)
         return True
     if not marker.is_file():
+        if seat_paused(d):
+            _wait_out_pause(d, job_id, state, row)
+            return False
         closed = proofs.revocation(key)
         why = "; ".join(proofs.problems) or (closed_note(closed) if closed else "never proven on this seat")
         if not closed and proofs.is_proven(key):
@@ -463,6 +489,7 @@ __all__ = [
     "KEY_RE",
     "Proofs",
     "RUNTIME_NAME",
+    "SEAT_PAUSED",
     "SKILLS",
     "VERIFY_RE",
     "admits",
@@ -471,6 +498,7 @@ __all__ = [
     "lane_key",
     "load",
     "read_events",
+    "seat_paused",
     "set_aside_hold",
     "validate",
 ]

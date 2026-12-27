@@ -32,14 +32,17 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_errors import SENTINEL, SeatUnreachable, case_turns
+from workrunner_adapters.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, case_turns, error_code
 from workrunner_adapters.seat_take import (
     DONE,
+    SEAT_PAUSED,
     TAKE_VERBS,
     Lane,
+    Pause,
     TakeOps,
     answer_of,
     dry_unknown,
@@ -133,7 +136,10 @@ def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None,
 def entered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The writer's answer: on a dry run its digests (the record's and its plan's) and the outcomes it
     decided, ``ok`` on a confirm, ``already_delivered`` when the record is already the job's (``already``),
-    ``tab_changed`` when a document or a tab moved since the plan (exit 5: nothing written)."""
+    ``tab_changed`` when a document or a tab moved since the plan (exit 5: nothing written), or the code
+    ``seat_paused`` while the client has the Operator paused."""
+    if answer_of(done).get("code") == SEAT_PAUSED:
+        return {"ok": False, "error": f"deliver_{SEAT_PAUSED}", "code": SEAT_PAUSED}
     return written_answer(done, ALREADY, "tab_changed", extra=("outcomes",))
 
 
@@ -199,6 +205,21 @@ class NegotiationOps(TakeOps):
     def op_negotiation_enter(
         self, job: str, record: dict[str, Any], confirm: str | None, plan: str | None = None
     ) -> dict[str, Any]:
+        """A confirm the seat holds because the client paused the Operator waits for the resume and is asked again,
+        its record off the seat meanwhile: the writer finds what it had already entered."""
+        pause = Pause(self.log)  # type: ignore[attr-defined]
+        while True:
+            asked_at = time.monotonic()
+            try:
+                got = self._entered(job, record, confirm, plan)
+            except CAUGHT as exc:
+                if not pause.again(error_code(exc), asked_at):
+                    raise
+                continue
+            if not pause.again(got.get("code") or got.get("error"), asked_at):
+                return got
+
+    def _entered(self, job: str, record: dict[str, Any], confirm: str | None, plan: str | None) -> dict[str, Any]:
         path = f"/tmp/workrunner-negotiation-record-{job}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
