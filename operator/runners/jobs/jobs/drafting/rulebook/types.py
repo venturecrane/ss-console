@@ -7,8 +7,7 @@ Nothing here reads a file or calls a model.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
 #: The two places the stage runs: a document drafted fresh, or a filed one revised.
@@ -34,35 +33,6 @@ class Instruction:
     #: Objection grounds named in the quote that the book has no sentence for,
     #: folded: left by the stage, and the job holds (``book_run.stage_left``).
     grounds: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class StageJob:
-    """The job around the documents: its data directory, the firm's inputs,
-    the model call, the log, and the request's own words."""
-
-    data: Path
-    firm: Any
-    ask: Ask | None
-    log: Callable[[str], None]
-    request_text: str
-    mode: Mode
-
-
-@dataclass(frozen=True)
-class StageDoc:
-    """One document the stage checks: its markdown, its type (the classes'
-    document types, ``rfp_response`` and the rest), whether it is an amended
-    response, the kind hint a bare heading needs, and the instructions that
-    apply to it alone. ``fix``: code may write into it; else check only."""
-
-    key: str
-    md: str
-    doc_type: str
-    amended: bool = False
-    hint: str | None = None
-    instructions: tuple[Instruction, ...] = ()
-    fix: bool = True
 
 
 @dataclass(frozen=True)
@@ -93,15 +63,6 @@ class Finding:
     code: str
     item: str = ""
     detail: str = ""
-
-
-@dataclass(frozen=True)
-class StageResult:
-    md: str
-    applied: tuple[Applied, ...] = ()
-    left: tuple[Left, ...] = ()
-    findings: tuple[Finding, ...] = ()
-    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -213,10 +174,3 @@ class Part:
     ground: str = ""
     block: int = -1
     at: int = -1
-
-
-@dataclass(frozen=True)
-class PartsDoc:
-    """A response document read into its sentences, per item label."""
-
-    items: dict[str, tuple[Part, ...]] = field(default_factory=dict)

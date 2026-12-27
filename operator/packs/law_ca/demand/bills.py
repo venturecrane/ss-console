@@ -110,11 +110,6 @@ def _key(row: dict[str, Any]) -> tuple[str, str, str]:
     return (row["file"], fold(row["provider"]), fold(row["from"]))
 
 
-def _bill(row: dict[str, Any]) -> tuple[str, str]:
-    """One provider's bill in one file: what a read's line items and another read's total are compared over."""
-    return (row["file"], fold(row["provider"]))
-
-
 def _page(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> int | None:
     """The page an agreed charge is cited at: one both agreeing rows name, else the first read's agreeing row's.
     Never another row's page (a summary page of the same charge at another amount is not where it was read)."""

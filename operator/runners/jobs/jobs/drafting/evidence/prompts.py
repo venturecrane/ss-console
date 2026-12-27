@@ -8,7 +8,6 @@ block is appended by code, because render and lint depend on it exactly.
 
 from __future__ import annotations
 
-import json
 
 #: Bumped when the extract prompt changes, so a cached window answer from an
 #: older prompt is never reused (``extract`` keys the cache on it).
@@ -48,11 +47,6 @@ RETRY = (
     "Your answer was not a JSON array. Answer again with ONLY the JSON array described, and nothing "
     "else; [] when these pages carry no facts."
 )
-
-
-def extract_user(name: str, pages: dict[int, str]) -> str:
-    body = "\n".join(f"[p.{p}]\n{t}" for p, t in sorted(pages.items()))
-    return f"DOCUMENT: {name}\n\n{body}"
 
 
 MARKUP_BLOCK = """## HOW EVERY FACT IS WRITTEN (binding; code enforces it)
@@ -96,28 +90,3 @@ the token for the fact that carries it, attribute a figure the way its role requ
 any claim no fact in the index supports. Change nothing else. Output each section below repaired \
 and complete, under its exact original heading line, in the same order, and nothing else.
 """
-
-
-def signed_question(claim: str) -> str:
-    return (
-        f"This page is cited for: {json.dumps(claim)}. Look only at its signature and date lines. Is it "
-        "actually signed (a signature mark on the line, not just a printed name) and, where there is a date "
-        'line, dated? Answer ONLY a JSON object: {"answer": "yes" | "no" | "unclear", "reading": "<what the '
-        'signature and date lines show, under 30 words>"}'
-    )
-
-
-def figure_question(printed: str) -> str:
-    return (
-        f"Does this page print the amount {printed}? Read the digits from the image, not from memory. Answer "
-        'ONLY a JSON object: {"answer": "yes" | "no" | "unclear", "reading": "<the amount exactly as the '
-        'page prints it, or what is there instead>"}'
-    )
-
-
-def thin_question(claim: str, excerpt: str) -> str:
-    return (
-        f"This page is cited for: {json.dumps(claim)}. Its extracted text was too thin to rely on. The "
-        f"extracted words were: {json.dumps(excerpt)}. Does the page image show that? Answer ONLY a JSON "
-        'object: {"answer": "yes" | "no" | "unclear", "reading": "<what the page shows, under 30 words>"}'
-    )

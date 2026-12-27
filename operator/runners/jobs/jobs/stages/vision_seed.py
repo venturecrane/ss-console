@@ -70,24 +70,6 @@ def prior_delivered(jobs: Path, matter_id: str, own_id: str) -> list[str]:
     return [name for _, name in out]
 
 
-def staged_fields(env: dict[str, Any], run_dir: Path, job_id: str) -> dict[str, Any]:
-    """What the daemon adds to an update's job.yaml: ``prior_delivered``, from
-    ``run_dir/jobs`` (not the daemon's ``jobs``: a proof twin's live elsewhere),
-    and ``delivered_cited``, the delivered rows' cited sources the broker put
-    on the envelope (``workspace_broker.medchron_update.cited_block``), which
-    outlive the delivered job dirs. Nothing for a run."""
-    if env.get("update") is None:
-        return {}
-    out: dict[str, Any] = {"prior_delivered": prior_delivered(Path(run_dir) / "jobs", str(env["matter"]["id"]), job_id)}
-    # ``delivered_files``: 2026-11-17, ``update_supersede``; ``delivered_forms``: 2026-12-02, ``medchron/form``
-    for key in ("delivered_cited", "delivered_files", "delivered_forms"):
-        if isinstance(env.get(key), dict) and env[key]:
-            out[key] = env[key]
-    if isinstance(env.get("matter_clients"), list) and env["matter_clients"]:  # 2026-11-17, ``billing_update``
-        out["matter_clients"] = env["matter_clients"]
-    return out
-
-
 def delivered_same_matter(job: Any, slug: str) -> list[Path]:
     """The ``slug`` dirs of the delivered jobs the daemon named in
     ``job.yaml``, newest first, read by path (never by listing)."""

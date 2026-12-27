@@ -79,7 +79,6 @@ def test_canonical_exists_and_exports_the_shared_set() -> None:
         "next_scheduled_at",
         "parse_iso_date",
         "plan_counts_total",
-        "plan_counts_capped",
         "pos_int",
         "pos_int_or_none",
         "source_id_of",

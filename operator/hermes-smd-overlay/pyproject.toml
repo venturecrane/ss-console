@@ -27,15 +27,10 @@ dependencies = [
     # bootstrap.sh); declared here so the plugin import path works in
     # dev environments and the wheel resolves cleanly.
     "boto3>=1.34",
-    # Clerk OAuth validation for the Machine-hosted MCP front door
-    # (shared/mcp_auth.py). Hermes already pins PyJWT[crypto]==2.12.1, so this
-    # resolves to the same wheel on the customer Machine; declared here so the
-    # import path works in dev environments too.
-    "PyJWT[crypto]>=2.12",
     # Ed25519 verification of the signed seat spec by the root config_applier
-    # (config_applier/spec_verifier.py). Imported directly, so declared directly
-    # rather than relied on through PyJWT[crypto]; Hermes' own lock pins it in
-    # the seat's venv, so compile.sh leaves its version to that lock.
+    # (config_applier/spec_verifier.py). Imported directly, so declared directly;
+    # Hermes' own lock pins it in the seat's venv, so compile.sh leaves its
+    # version to that lock.
     "cryptography>=44",
     # ADR 0023 Wave 1 — Sentry error monitoring on Operator Machines
     # (shared/sentry_init.py). Errors-only, PII-scrubbed at SDK init; the

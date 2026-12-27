@@ -49,7 +49,7 @@ Status legend: **BUILT** · **NEAR** (built, demo/wiring left) · **IN-FLIGHT** 
 | Privileged-access support flow | Diane, Anthony, Rebecca | DECIDED doctrine (flagged not-shipped)      | ADR 0040 pillar 2, ADR 0030, #1219                             | Design request → firm-authorize → time-limit → audit mechanism; reflect in the agreement a carrier can rely on             |
 | Wrong-learned-rule governance  | Anthony                 | NET-NEW                                     | ADR 0016 (Captain dismissal removes Honcho state)              | A rule one attorney taught that's wrong must be auditable and reversibly flagged, not silently compounding                 |
 | Periodic voice-audit artifact  | Rebecca                 | NET-NEW                                     | voice infra, #855                                              | Monthly hard-register sample so the attorney catches voice drift, not a client                                             |
-| Net-time-saved instrumentation | Anthony, Priya          | NET-NEW                                     | `cost-attribution-rollup.md`, `cost-telemetry-events.md`       | Per-pilot net-time-saved measurement — or the value claim stays unproven where flagging just relocates work to a paralegal |
+| Net-time-saved instrumentation | Anthony, Priya          | NET-NEW                                     | `cost-telemetry-events.md`                                     | Per-pilot net-time-saved measurement — or the value claim stays unproven where flagging just relocates work to a paralegal |
 
 ### Track D — Continuity / SLA (business + infra)
 

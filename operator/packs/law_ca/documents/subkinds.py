@@ -62,15 +62,6 @@ def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> tuple[
     return (str(tier), found[0]) if found else None
 
 
-def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
-    """The examples of ``data``'s own kind of set, else those that name none (group_for), or every example when
-    the firm has neither (the format check's reading before kinds; strict.py's rule leaves such a document to
-    it, format_strict)."""
-    groups = grouped(examples)
-    at = group_for(of(data), groups)
-    return groups[at[1]] if at is not None else examples
-
-
 def asked(ask: str, examples: list[bytes], served: set[str] | None = None) -> list[list[bytes]]:
     """The groups of examples a job's documents will be compared with, from the kinds of set its request
     names (revise/named.named_set_types, the words a request uses for each): each named kind's examples, and
