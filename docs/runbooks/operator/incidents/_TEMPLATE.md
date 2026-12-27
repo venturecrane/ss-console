@@ -5,7 +5,7 @@
 | Field                   | Value                                                                                                                                                                                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Incident date           | `YYYY-MM-DD` (or a range)                                                                                                                                                             |
-| Seat / surface          | e.g. `pilot-smokeball`, the admin console, the client portal                                                                                                                          |
+| Seat / surface          | e.g. `pilot-smokeball`, the admin portal, the client portal                                                                                                                           |
 | Severity                | SEV1 / SEV2 / SEV3 against the ADR 0064 ladder in `docs/handbook/incident-response.md`. If no severity was assigned at the time, say so and mark the assignment as made in this note. |
 | Detected by             | The instrument, the person, or `not recorded`                                                                                                                                         |
 | Detection lag           | Time from occurrence to detection, or `not recorded`                                                                                                                                  |

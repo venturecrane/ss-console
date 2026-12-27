@@ -46,9 +46,9 @@ A client's Operator does exactly what its configuration says, and that configura
 
 ## 2. What the client changes alone
 
-In the portal, the client's principal can, without SMD:
+In the portal, the client's administrator can, without SMD:
 
-- move a routine's level up or down, but never above the ceiling the agreement sets; it applies right away and is logged. The ceiling is the client's permission to climb, not a schedule: SMD's own rule is that a routine moves up only once the evidence for the next rung exists (dated review observations, then the Captain's sign-off for acting on its own; [promotion checklist](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/enable-gate-checklist.md)). When a client raises a routine before that evidence exists, tell the Captain; it is the client's call within the agreement, and SMD's job is to say what the evidence shows;
+- move a routine's level up or down, but never above the highest permission the agreement allows; it applies right away and is logged. That limit is the client's permission to climb, not a schedule: SMD's own rule is that a routine moves up only once the evidence for the next rung exists (dated review observations, then the Captain's sign-off for acting on its own; [promotion checklist](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/enable-gate-checklist.md)). When a client raises a routine before that evidence exists, tell the Captain; it is the client's call within the agreement, and SMD's job is to say what the evidence shows;
 - pause and resume their Operator, where the agreement gives them that control;
 - add and remove the people who can use the portal, but only where the seat's `customer.yaml` gives the client that control (`authority.overrides.people_access: client`). No seat authors it on 2026-11-09, so the portal refuses the change and SMD makes it on request (`src/pages/api/portal/products/operator/role-action.ts`);
 - teach the Operator their firm's voice and output style by instructing it directly, if they are listed as one of its administrators.
@@ -61,7 +61,7 @@ A routine's level is one of: flag-only (it reads and tells someone), prepare-and
 |---|---|
 | Fixing something so it works as already agreed | You |
 | A new kind of work the agreement already covers | Nobody, when the client's ops workspace makes it; you, after the proof run, when the seat itself does it |
-| SMD raising a routine to acting on its own (a client may raise it themselves up to the agreed ceiling; see section 2) | The Captain |
+| SMD raising a routine to acting on its own (a client may raise it themselves up to the agreed limit; see section 2) | The Captain |
 | Anything that adds scope, changes price or terms, or commits SMD to something new | The Captain |
 
 Record the decision on the request in `/admin/operator/requests`: acknowledge, resolve ("SMD made the change") or decline. The resolver's name and time are stamped on it.
@@ -71,7 +71,7 @@ Record the decision on the request in `/admin/operator/requests`: acknowledge, r
 You ask an agent; the agent edits the client's configuration file (`operator/customers/<slug>/customer.yaml`), opens a pull request, and merges it when the checks pass. What happens next depends on what changed:
 
 - **Some settings apply within about 15 seconds of the merge**, with no restart: routine levels and permissions, who may email the Operator, the Operator's administrators, escalation contacts, and similar. The exact list is the overlay's `config_applier/safety.py`; if a change mixes live and non-live settings, none of it applies live.
-- **Everything else needs a rebuild of the seat**: which systems it connects to, the AI model, memory, the seat's role, people and spaces, and more. The agent rebuilds the seat and reports the result; it first checks that no job is running or held.
+- **Everything else needs a rebuild of the seat**: which client systems it connects to, the AI model, memory, the seat's role, people and spaces, and more. The agent rebuilds the seat and reports the result; it first checks that no task is running or held.
 - **A new or changed skill** goes out as a skills release, with no restart. **A change to the Operator's code** goes out as a release, ring by ring across the fleet ([Deployment & Release](/admin/playbook/deployment-release)).
 
 ### Changing a firm's configuration
@@ -95,6 +95,6 @@ Ask the agent for proof that it landed, not just that it merged. It can show the
 | Pause a seat (it stops working but stays reachable for diagnosis) | An agent runs `operator/bin/pause-customer.sh <slug> --reason "..."`, and `--resume` to undo | You decide; an agent does it |
 | After any serious incident | Pause first, then lower the routines involved to flag-only ([promotion checklist](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/enable-gate-checklist.md)) | You decide; an agent does it |
 | What a pause holds | While a seat is paused, or stopped by its own cost or safety limit, nothing new is saved into the client's systems and no email goes to the client's people, for work in the ops workspace as well as on the seat: a request being made there waits, a routine that comes due is not started, and a negotiation or litigation run waits where it is. A file whose upload had already begun finishes. Held work carries on by itself after the resume, saved once and answered once. A person at SMD filing by hand on that seat is refused too until the resume. The hourly triage lists held work as "paused, waiting on resume"; if the seat cannot read whether it is paused, work is held the same way and SMD gets one task, `seat_stop_unread` | Nobody: it is automatic |
-| A seat stopped itself (cost or safety limit) | Investigate first, then clear it with the **Clear stop** form in the admin console, with a reason. Nothing resumes it on its own | Cost stop: the Captain. Other stops: you, after the investigation ([sticky-stop runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/sticky-stop-clear.md)) |
+| A seat stopped itself (cost or safety limit) | Investigate first, then clear it with the **Clear stop** form in the admin portal, with a reason. Nothing resumes it on its own | Cost stop: the Captain. Other stops: you, after the investigation ([sticky-stop runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/sticky-stop-clear.md)) |
 | Cut a client's Claude-connector access immediately | Revoke the grant; it takes effect on the next call, and only an admin can issue it again (ADR 0057) | You |
 | End a client's seat for good | `operator/bin/decommission-customer.sh`, which rehearses by default and asks for the name twice before it destroys anything | The Captain decides; an agent runs it ([Customer Lifecycle](/admin/playbook/customer-lifecycle), section 11) |

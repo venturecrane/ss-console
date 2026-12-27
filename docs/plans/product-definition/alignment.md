@@ -67,9 +67,26 @@ Counts are files that use the word, on 2026-12-27, leaving out archives, past re
 
 The database row was read from `migrations/`, not from the live database.
 
-## Proposed order
+## Handbook pages that describe today, not the definition
 
-Approved by the Captain on 2026-12-27; steps 1 and 2 started, and each later step goes back to him first. The behavior changes (a change for everyone needs no administrator, one permission scale, Standards, Experience, a word when stuck, the Enforcer on the ops workspace) are pieces of the Document Deliverables System's map and run beside this order, not after it. Where one of them replaces a stored name, the name changes with it, once.
+Their words are aligned. What they describe is still true of the running system, so each changes with the behavior, in the Document Deliverables System's map.
+
+| Page                                                                                              | What it says today                                                                                 |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `glossary.md`, `operator-console.md`, `knowledge-memory.md`                                       | A client-wide rule or correction waits for an administrator                                        |
+| `autonomy-governance.md`, `the-operator.md`, `changing-a-clients-operator.md`                     | Two settings with four stored values, and three routine levels, not one permission scale           |
+| `glossary.md` (Enforcer)                                                                          | It does not check what the ops workspace saves and sends                                           |
+| `glossary.md` (Supervisor), `operator-platform.md`                                                | How much of the Supervisor is code differs between the two pages; the definition calls it an agent |
+| `operator-platform.md`                                                                            | Workspace code sends the reply; the definition has the Operator Agent deliver it                   |
+| `docs/enablement/` (`product-model.md`, `05`, `06`, the bundle's `01` and `12`, `gen3.body.html`) | Three routine settings, without "Asks first"; an administrator approves larger acts                |
+| `docs/enablement/product-model.md`, `docs/runbooks/operator/implementation-playbook.md`           | Two permission scales, not one                                                                     |
+| `docs/enablement/product-model.md`                                                                | The client is told nothing when a task stops                                                       |
+
+The blank service agreement and its addenda use the new terms since 2026-12-27, approved by the Captain. Signed agreements stay as they are.
+
+## Order
+
+Approved by the Captain on 2026-12-27; each later step goes back to him first. Steps 1 and 2 are done for the portals, the online sign-up page and every document outside `operator/` and `docs/adr`. The words under `operator/` are the Document Deliverables System session's, because they change what a model reads on a live seat. The behavior changes (a change for everyone needs no administrator, one permission scale, Standards, Experience, a word when stuck, the Enforcer on the ops workspace) are pieces of the Document Deliverables System's map and run beside this order, not after it. Where one of them replaces a stored name, the name changes with it, once.
 
 1. **The words people and agents read:** the handbook, instructions, runbooks and comments, then the pages agents work from.
 2. **What people see in the portals:** Admin portal, administrators and staff, one product.

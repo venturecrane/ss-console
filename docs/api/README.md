@@ -6,7 +6,7 @@ Every file under `src/pages/api` is a route (Astro file-based routing). 91 files
 
 Hosts: admin routes are served on admin.smd.services, portal routes on portal.smd.services, everything else on smd.services; `src/middleware.ts` rewrites the subdomains.
 
-## Admin console (admin.smd.services) (47)
+## Admin portal (admin.smd.services) (47)
 
 | Path | Methods | Gate | Purpose | File |
 |---|---|---|---|---|

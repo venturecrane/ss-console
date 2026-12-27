@@ -444,7 +444,7 @@ The test auto-enrolls new portal list-index files. Exceptions are an explicit `L
 
 **Why.** Form controls hand-rolled per page each pick their own padding, text size, and width. On one row that yields a select, an input, and a button at three different heights; down a page it yields selects ragged to their longest option. Bold borders at one uniform height read as intentional; the same borders at three heights read as accidental. The kit is the enforcement — prose rules about "make controls consistent" do not survive generations of AI-authored pages (same argument as Rule 7).
 
-**Scope.** Client portal: `src/pages/portal/**`, `src/components/portal/**`. The admin console is out of scope for the register ruling (it keeps its current quieter treatment; unifying the consoles is a separate Captain decision, per ADR 0082). The marketing site was always loud and is untouched.
+**Scope.** Client portal: `src/pages/portal/**`, `src/components/portal/**`. The admin portal is out of scope for the register ruling (it keeps its current quieter treatment; unifying the portals is a separate Captain decision, per ADR 0082). The marketing site was always loud and is untouched.
 
 **Authority.**
 
@@ -465,7 +465,7 @@ The test auto-enrolls new portal list-index files. Exceptions are an explicit `L
 
 `StatusDot.astro` remains registered (register-neutral, used by `AlivenessHeader`). The unused calm card primitives (`Card.astro`, `CardHeader.astro`) were deleted with the calm migration.
 
-**Correct pattern (the entitlement control row, `settings/index.astro`).**
+**Correct pattern (the permission control row, `settings/index.astro`).**
 
 ```astro
 <form class="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_auto] md:items-end">

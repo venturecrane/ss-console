@@ -38,7 +38,7 @@ An action type outside `ACCEPTED_ACTION_TYPES` raises before any SQL runs. Paylo
 - a name in `TOOL_ACTION_CLASS_MAP` returns its class;
 - any other name returns `REFUSED` with `unmapped=True`. This is fail-closed: an unknown tool never runs, and the row carries `metadata.unmapped_tool=true` so the gap shows.
 
-The Operator's own sends (AgentMail and the broker send verbs) are mapped as `EXTERNAL_SEND` and governed by the authored exposure, not banned. The live action classes, including the recipient-typed send classes, are the `ActionClass` enum in `shared/action_classes.py`.
+The Operator's own sends (AgentMail and the broker send verbs) are mapped as `EXTERNAL_SEND` and governed by the authored permission (stored as `entitlements.exposure`), not banned. The live action classes, including the recipient-typed send classes, are the `ActionClass` enum in `shared/action_classes.py`.
 
 ## Metadata on a per-tool row
 
@@ -47,13 +47,13 @@ The Operator's own sends (AgentMail and the broker send verbs) are mapped as `EX
 - `per_tool_audit: true`, `customer`, `skill`, `skill_version`, `tool`, `action_class` (from the tool name alone), `outcome` (`ok`, `error`, `blocked` or `shortfall`), `shortfall_code`, `error_type`, `duration_ms`, `tool_call_id` (with `trace_id` as a deprecated alias);
 - `matter_id` and `customer_segment` when the arguments carry them;
 - the object the call touched where the tool has one (`document_id`, `memo_id`, `draft_id`, `written_body_sha256` and so on);
-- the trust trail, when the gate's decision for this call was found: `resolved_action_class`, `authored_ceiling`, `vertical_floor`, `trust_decision` (`allow`, `draft`, `refuse` or `await_approval`), `trust_allowed`, `trust_reason`, `trust_persona`, `session_resolution`. The effective ceiling lands in `ceiling_level` and in the `trust_ceiling` column. `trust_decision_match` is always stamped and says how the decision was matched (`tool_call_id`, `sequential` or `none`).
+- the trust trail, when the gate's decision for this call was found: `resolved_action_class`, `authored_ceiling`, `vertical_floor`, `trust_decision` (`allow`, `draft`, `refuse` or `await_approval`), `trust_allowed`, `trust_reason`, `trust_persona`, `session_resolution`. The effective permission lands in `ceiling_level` and in the `trust_ceiling` column. `trust_decision_match` is always stamped and says how the decision was matched (`tool_call_id`, `sequential` or `none`).
 
 `outcome_semantics_version` marks how the outcome was read, so older rows can be told apart.
 
 ## When a row cannot be written
 
-The hook wrapper catches `AuditWriteError` so a lost row never breaks the agent loop. The tool has already run by then. A lost row is counted in the seat's `audit_write_failures` (reported in the heartbeat with its reason class), and the console warns on it.
+The hook wrapper catches `AuditWriteError` so a lost row never breaks the agent loop. The tool has already run by then. A lost row is counted in the seat's `audit_write_failures` (reported in the heartbeat with its reason class), and the admin portal warns on it.
 
 Only the gateway process may write general rows: the broker refuses any other process, and the trust plugin refuses every tool in a process the broker does not recognize as the gateway (`shared/gateway_identity.py`).
 

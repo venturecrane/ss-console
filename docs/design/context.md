@@ -8,7 +8,7 @@
 - **Component Libraries:**
   - `src/components/portal/` (17 portal components: PortalListItem, StatusPill, MoneyDisplay, ConsultantBlock, EngagementProgress, QuoteDetail, etc.)
   - `src/components/` (16 marketing components: Hero, Nav, Footer, Pricing, About, etc.)
-  - `src/components/admin/` (admin console)
+  - `src/components/admin/` (admin portal)
   - `src/components/booking/` (assessment booking flow)
 - **UI Patterns (enforced):** `docs/style/UI-PATTERNS.md` — 7 cited rules (status display by context, redundancy ban, button hierarchy, heading skip ban, typography scale, spacing rhythm, shared primitives). These were promoted to enterprise scope.
 - **Empty-state pattern:** `docs/style/empty-state-pattern.md` — render nothing or "TBD in SOW" rather than fabricated client-facing copy (P0 enforcement).

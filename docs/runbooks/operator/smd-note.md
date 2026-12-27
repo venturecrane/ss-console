@@ -18,7 +18,7 @@ exact words on the seat, and the broker sends them itself, verbatim, once
   Use it whenever such a thread exists.
 - **A new email** (2026-10-16) is for when she has no thread here: she asked
   Scott directly, or nobody asked (the "it is live" letter). It goes to ONE
-  Named Administrator the seat authors in the smd-note skill's
+  administrator the seat authors in the smd-note skill's
   `settings.scheduled_recipients` (A&P: Christa only; the firm's 10-07 rule bars
   mailing an attorney who did not ask). With no request email, every number in
   the words is checked against Smokeball instead. See "The new-email form" below.
@@ -37,8 +37,8 @@ exact words on the seat, and the broker sends them itself, verbatim, once
    per local copy of each document filed: a `.docx`, or a `.txt`/`.md`). The
    broker refuses the note otherwise: a number the request never names is the
    note most likely to be about the wrong matter. A filed document vouches only
-   once it is recorded as filed for a job whose request is in this email's
-   thread (that job's delivery proof carries its sha256), so the live run is
+   once it is recorded as filed for a task whose request is in this email's
+   thread (that task's delivery proof carries its sha256), so the live run is
    refused until then; a document filed for another matter or request vouches
    for nothing. Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
@@ -72,7 +72,7 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> -
 **Dry-run the note before filing.** On 2026-12-02 a 2331-character note was
 refused at its 2000-character limit only after its documents were filed. The
 dry run checks the words (length, em dash, every number and date) and runs
-before the filing is recorded: a note in the thread of a job SMD filed by hand
+before the filing is recorded: a note in the thread of a task SMD filed by hand
 prints `FILING NOT RECORDED YET` instead of refusing, and only the live run
 waits for that record.
 
@@ -127,7 +127,7 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
   before the Captain approves.
 - The live run looks every matter up again; a matter whose name changed since
   the dry run changes the digest and is refused.
-- **It refuses** (exit 2): a recipient who is not a Named Administrator or not
+- **It refuses** (exit 2): a recipient who is not an administrator or not
   in the skill's `scheduled_recipients`, no subject or a subject over 200
   characters, on two lines or with an em dash, a number neither found nor
   declared plain, a declared number the words do not carry, and the same
@@ -150,13 +150,13 @@ python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin 
 
 ## Known gaps
 
-- Request cards and the participant-fence replay do not list note jobs.
+- Request cards and the participant-fence replay do not list note tasks.
 - A note is one message. A conversation is not a note: if she answers, her
   reply is an ordinary inbound turn.
 
 Code: `operator/workrunner_adapters/note_by_hand.py` and `seat_notes.py` (the
 seat calls); broker `operator/workspace_broker/note_send.py`, `note_verbs.py`,
-`note_ledger.py`, `note_identifiers.py`. A work-runner job's one fixed question
+`note_ledger.py`, `note_identifiers.py`. A work-runner task's one fixed question
 to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
 `operator/workspace_broker/tests/test_note_send.py`,
 `operator/workrunner_adapters/tests/test_note_by_hand.py`.

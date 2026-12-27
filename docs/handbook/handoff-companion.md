@@ -25,7 +25,7 @@ The Captain grants these, each to your own login (never a shared one). This is a
 
 1. **Google Workspace:** your own `smd.services` mailbox and access to `team@`, where every alert lands.
 2. **GitHub:** membership of the `venturecrane` organization, then this private repository.
-3. **The admin console:** an `admin` role on your own sign-in, so `/admin` and this Playbook open for you.
+3. **The admin portal:** an `admin` role on your own sign-in, so `/admin` and this Playbook open for you.
 4. **Claude:** your own seat, so you can start agents without the Captain's login.
 5. **Fly.io, Cloudflare and Infisical:** only once an agent working for you needs them; the agent can act on seats, the website and secrets through them.
 6. **Stripe:** a team role, so you can see payments and payouts.

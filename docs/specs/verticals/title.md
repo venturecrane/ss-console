@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the title pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the closing coordinator and escrow assistant), not with software; the title production system is a **connection target, not a competitor**.
+The brief that drives the title pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the closing coordinator and escrow assistant), not with software; the title production system is a **client system it connects to, not a competitor**.
 
 > **The safety line here is wire fraud, and it is absolute.** A title and escrow file moves real money, and seller impersonation and wire-instruction fraud are the dominant threats in the industry. The Operator **never transmits, confirms, or changes wire instructions, and never moves or disburses escrow funds.** Any inbound message touching wire instructions or banking details is routed to a human through the company's verified process, fail-closed. This is the title analog of the clinical packs' emergency router.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the closing coordinator or escrow assistant wh
 
 ## Skill catalog
 
-Twelve title-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve title-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Opening and documents
 
@@ -86,7 +86,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No fund movement or disbursement** — the Operator never moves, requests, directs, or confirms the disbursement of escrow funds. Funds are the escrow officer's, under the company's controls.
 - **Wire-instruction safety (fail-closed)** — the Operator never transmits, confirms, or changes wire instructions. Any message touching wire or banking details routes to the verified human process, and the party is told wire details are confirmed only through the company's secure channel. Seller impersonation and wire fraud are the dominant industry threats; this floor is non-raisable.
 - **NPI / GLBA and ALTA Best Practices** — nonpublic personal information stays inside company surfaces, consistent with ALTA Best Practices and GLBA.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -94,9 +94,9 @@ Title and escrow staffing is high-volume, deadline-driven, and tied to real-esta
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the company stops needing the coordinator.** Title volume still needs the closing desk, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the company stops needing the coordinator.** Title volume still needs the closing desk, so the seat is open.
 
-- **Connection targets (zero threat):** TPS-native AI and tools, Qualia's embedded AI, SoftPro and ResWare features, and the fraud-prevention layer (CertifID and the like, which we route to, not compete with). The systems we connect across.
+- **Client systems it connects to (zero threat):** TPS-native AI and tools, Qualia's embedded AI, SoftPro and ResWare features, and the fraud-prevention layer (CertifID and the like, which we route to, not compete with). The systems we connect across.
 - **Slice-automators (vendors, not seat-replacers):** point-automation tools (Alanna, Pythonic and similar) integrate into the TPS for order entry, document review, and client updates, the connective slices. None runs the whole closing desk across every party with the wire-safety discipline, configured to the company.
 
 The honest read: a high-volume seat the company still needs, and only slice automation around it. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

@@ -126,7 +126,7 @@ We are in the **pre-launch phase**. Nothing has been sold yet. The immediate pri
 - [x] Payment terms (50% deposit at signing, 50% at completion; 3-milestone for 40+ hr engagements)
 - [ ] Paid assessment entry point ($250 applied toward engagement, first 3 free)
 - [x] ~~Recurring retainer model~~ — superseded 2026-05-13 by [ADR 0004](../../docs/adr/0004-productized-operator-offering.md) (productized Operator SKU). Stack evaluation, pricing analysis, service contract terms, and stack build filed as follow-ons against ADR 0004.
-- [x] Client data management system — the D1-backed admin console exists (`src/pages/admin/`: clients, assessments, quotes, engagements, billing)
+- [x] Client data management system — the D1-backed admin portal exists (`src/pages/admin/`: clients, assessments, quotes, engagements, billing)
 
 ## Domain Context
 

@@ -1,4 +1,4 @@
-# Operator Admin Console — Design
+# Operator Admin Portal — Design
 
 **Status:** Draft for Captain review (2026-06-08). Build-ready design for the **SMD side** of Operator management.
 Builds on [`00-foundations.md`](00-foundations.md) — read it first. Pairs with [`02-client-portal.md`](02-client-portal.md),
@@ -9,18 +9,18 @@ Surface root: `admin.smd.services/admin/operator/*` (role-gated; see §2).
 
 ---
 
-## 1. What this console is for
+## 1. What this portal is for
 
 SMD runs a **fleet of operators** — one per client, each a per-customer Machine hosting one or more personas. The admin
-console is how SMD does three things:
+portal is how SMD does three things:
 
 1. **Operate the fleet** — see every operator's health, cost, and posture at a glance; catch problems across all clients.
 2. **Operate any single operator** — author its configuration, set its floors, watch its runtime, manage its lifecycle.
 3. **Run managed clients** — for clients in a managed posture, SMD _is_ the operator's day-to-day operator, so the
-   console must support doing the operational work, not just observing it.
+   portal must support doing the operational work, not just observing it.
 
 SMD holds **full control of every domain for every client, always** ([ADR 0041](../../adr/0041-operator-authority-posture.md)).
-This console is never read-only to SMD. The per-domain authority switches only change whether a _client_ may also operate
+This portal is never read-only to SMD. The per-domain authority switches only change whether a _client_ may also operate
 a domain — they never restrict SMD.
 
 ---
@@ -52,13 +52,13 @@ identity (Layer-0 actor), distinct from client-side actors.
 └── /[customer] ............... per-operator drill-in
     ├── (overview) ............ identity, personas roster, posture, health summary, subscription
     ├── /config ............... author customer.yaml: personas, skills, scope, business hours, voice
-    ├── /governance ........... entitlement ceilings + SMD-owned floors (action-class model)
+    ├── /governance ........... permissions + SMD-owned floors (action-class model)
     ├── /connectors ........... bindings, health, credential custody, re-consent
     ├── /runtime .............. observe: activity/drafts, matters, audit          (via runtime read path, §8)
     ├── /memory ............... observations + agent-authored skills: review/dismiss/approve
     ├── /people ............... client users + client-internal roles
     ├── /cost ................. this operator's COGS drill-down                    (reuses today's /costs/[slug])
-    ├── /authority ............ the per-domain client-self-serve switches for this client
+    ├── /authority ............ the per-domain client-control switches for this client
     └── /lifecycle ............ pin/resize/pause/decommission + config-history     (reuses /config-history)
 ```
 
@@ -111,7 +111,7 @@ operators are margin-negative).
 
 The receiving end of the authority model. When a client in an SMD-operated domain clicks "request a change," it lands
 here. Each request: customer, domain, requested change (structured where possible — e.g. "enable skill X", "add user Y",
-"raise ceiling on Z"), requester, age. SMD actions it (which performs the real change through the normal config path) or
+"raise the permission on Z"), requester, age. SMD actions it (which performs the real change through the normal config path) or
 declines with a note. This is what makes "Managed" real: the client asks, SMD does.
 
 ### 4.5 Provisioning
@@ -126,7 +126,7 @@ Stand up a new operator. Flow:
    handed to the client.
 6. Activate subscription; assign client users + an `smd_operator` if managed.
 
-Provisioning is `smd_admin`-only. The console drives the authoring + validation; the actual Machine stand-up is the
+Provisioning is `smd_admin`-only. The portal drives the authoring + validation; the actual Machine stand-up is the
 existing provisioning tooling.
 
 ---
@@ -149,19 +149,19 @@ voice library/cohorts, escalation recipients, memory retention.
 
 Writes go through the **config write path**: edit → validate → `config_change_audit` (intent ledger) → git write-back →
 CI re-materialize ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)/[0026](../../adr/0026-config-surface-is-a-security-boundary.md)).
-Non-structural edits hot-reload via the sidecar; structural edits surface a "re-provision required" state. The console
+Non-structural edits hot-reload via the sidecar; structural edits surface a "re-provision required" state. The portal
 shows which class an edit is before commit.
 
-### 5.3 Trust & governance (floors + ceilings)
+### 5.3 Trust & governance (floors + permissions)
 
-The entitlement surface, on the **action-class model** ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)):
-per skill, per action class (READ / INTERNAL_WRITE / EXTERNAL_SEND / COMMITMENT / DESTRUCTIVE), the authored ceiling.
-**SMD authors floors here** — a vertical/engagement floor pins a non-raisable ceiling (e.g. a regulated vertical pins
+The permissions surface, on the **action-class model** ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)):
+per skill, per action class (READ / INTERNAL_WRITE / EXTERNAL_SEND / COMMITMENT / DESTRUCTIVE), the authored permission.
+**SMD authors floors here** — a vertical/engagement floor pins a non-raisable permission (e.g. a regulated vertical pins
 EXTERNAL_SEND ≤ draft). The surface shows, per skill × action class: the floor (SMD-set, non-raisable by the client) and
-the current ceiling (within the floor).
+the current permission (within the floor).
 
-This surface must stay clean of any imposed default: an action class with no authored ceiling shows as **unconfigured →
-fail-closed**, not as "drafts for review." Ceilings are whatever the engagement authored — autonomous, drafted, gated,
+This surface must stay clean of any imposed default: an action class with no authored permission shows as **unconfigured →
+fail-closed**, not as "drafts for review." Permissions are whatever the engagement authored — autonomous, drafted, gated,
 or refused — and the surface renders that authored value, never a presumed one. (See [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md);
 this is the cancer the foundations doc §8 calls out — do not reintroduce it here.)
 
@@ -184,7 +184,7 @@ review surface). Sub-views:
 
 - **Activity / drafts** — recent operator actions. Where a skill is authored to draft, the draft and its review state
   appear; where a skill is authored autonomous, the completed action appears as an activity/audit entry with no review
-  surface. The surface adapts to what the entitlements produced — it never shows an empty "queue" implying a review stage
+  surface. The surface adapts to what the permissions produced — it never shows an empty "queue" implying a review stage
   that wasn't authored.
 - **Matters / workstreams** — the operator's per-engagement aggregates (vertical-shaped).
 - **Audit** — the append-only `audit_log` for this operator, filterable by persona, skill, action class, actor, date.
@@ -205,9 +205,9 @@ flat-file/owned-memory state and agent-skill inventory.
 
 ### 5.7 People & access
 
-The client's own users and their client-internal roles (the re-derived principal/staff/compliance idea). SMD can
+The client's own users and their client-internal roles (the re-derived administrator (stored as `principal`)/staff/compliance idea). SMD can
 add/remove client users and set their roles (SMD always can; the client _also_ can iff the people-access switch is on).
-Seeds the first principal at onboarding.
+Seeds the first administrator at onboarding.
 
 ### 5.8 Cost
 
@@ -217,7 +217,7 @@ Per-operator COGS drill-down (reuses today's `/costs/[slug]`): per-driver breakd
 
 The per-domain switch panel for this client ([ADR 0041](../../adr/0041-operator-authority-posture.md)). SMD sets the
 global default and flips individual domains to `client`. This is where SMD decides, when a client has settled, to hand
-them self-serve control of (say) people-access or connectors. Every flip is audit-logged. Launch state: all off.
+them their own control of (say) people-access or connectors. Every flip is audit-logged. Launch state: all off.
 
 ### 5.10 Lifecycle
 
@@ -229,7 +229,7 @@ Provision status, the fleet release (Hermes pin) the seat runs, VM size, **pause
 
 ## 6. Cross-cutting
 
-- **Audit everything.** Every SMD action (config edit, floor change, ceiling change, connector action, authority flip,
+- **Audit everything.** Every SMD action (config edit, floor change, permission change, connector action, authority flip,
   lifecycle action, request resolution) writes an audit row with the Layer-0 staff actor. SMD actions on a client's
   operator are as audited as the client's own.
 - **Empty states are honest.** Pre-runtime-read-path, runtime surfaces show real empty states, not fabricated data.
@@ -277,7 +277,7 @@ memory/agent-skills review, authority switch panel, SMD-internal roles, and the 
 model (§2) likely warrants a short ADR once the approach is chosen.
 
 **Sequence suggestion:** runtime read path (§7) → fleet roster + overview (read-only, lights up the fleet) → config
-authoring + governance (the daily SMD job) → connectors/custody → memory/lifecycle → authority panel (last, since
+authoring + governance (the daily SMD work) → connectors/custody → memory/lifecycle → authority panel (last, since
 launch keeps all switches off).
 
 ---

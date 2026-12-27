@@ -21,11 +21,11 @@ or replied until the chronology meets the bar, or a person at SMD has checked it
 
 ## The three holds and what a person does
 
-| Stop                  | Means                                                                                                                                                  | What you do                                                                                                                                                                                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bar_not_met`         | The readers confirmed misses or unsupported sentences past the rule after the one repair. The reason names them (visit, file, page).                   | Check each named item against its page. If the entries are right, or once you have corrected the chronology, **clear the help request**. A clearance means "checked by SMD": the job files the chronology as the hold left it. It reads nothing again. The notes add "A person at SMD checked this chronology before it was filed." |
-| `measure_void`        | The check could not count: a reader missed the planted control, or the control's visit left no usable answer.                                          | Check the chronology by hand, then clear. It files with the notes saying the check could not be completed and a person at SMD checked it.                                                                                                                                                                                           |
-| `base_not_short_form` | The firm's chronology base in its Document Library is not in the short form (`short_form.py`). The reason names what the base lacks. Nothing was read. | Restock the library with a short-form base (`docs/runbooks/operator/chronology-short-form.md`), then clear. The library step reads the base again.                                                                                                                                                                                  |
+| Stop                  | Means                                                                                                                                                  | What you do                                                                                                                                                                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bar_not_met`         | The readers confirmed misses or unsupported sentences past the rule after the one repair. The reason names them (visit, file, page).                   | Check each named item against its page. If the entries are right, or once you have corrected the chronology, **clear the help request**. A clearance means "checked by SMD": the task files the chronology as the hold left it. It reads nothing again. The notes add "A person at SMD checked this chronology before it was filed." |
+| `measure_void`        | The check could not count: a reader missed the planted control, or the control's visit left no usable answer.                                          | Check the chronology by hand, then clear. It files with the notes saying the check could not be completed and a person at SMD checked it.                                                                                                                                                                                            |
+| `base_not_short_form` | The firm's chronology base in its Document Library is not in the short form (`short_form.py`). The reason names what the base lacks. Nothing was read. | Restock the library with a short-form base (`docs/runbooks/operator/chronology-short-form.md`), then clear. The library step reads the base again.                                                                                                                                                                                   |
 
 A clearance never re-rolls the check. A hold's counts are what the notes report.
 
@@ -56,26 +56,26 @@ MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one da
   `records_contract/providers.py`, and the merges `provider_merge.py` can check from the pages), then one
   agent run that proposes the groups at the level the firm's own exhibit lists use, giving for each file the
   page and the exact string printed there. Code checks every string on its page, refuses a join on a phone
-  printed on another provider's pages (a system line), splits a refused group back, and holds the job
+  printed on another provider's pages (a system line), splits a refused group back, and holds the task
   (`provider_name_unsafe`) when a provider name holds the client's name or is a form's title. No alias list
-  is kept by hand. Each group and verdict is on the job's file result. A file no visit names goes by its own name, and an exhibit with no dated row is dated
+  is kept by hand. Each group and verdict is on the task's file result. A file no visit names goes by its own name, and an exhibit with no dated row is dated
   from its pages, else its provider's visits. A file named like an exhibit, and its folder, is never read as a
   record on any run. Before filing, code holds the chronology
   (`exhibits_missing`) when no exhibit was made, a title does not carry its date span that way, a citation is not written `(Exhibit N - p. X)` or names a page no filed exhibit holds, or the
   Exhibit List differs from the filed titles or lists an exhibit never cited;
-- Diagnostic Highlights states only ICD codes and dates the job's rows state. With no ICD code in the records,
+- Diagnostic Highlights states only ICD codes and dates the task's rows state. With no ICD code in the records,
   the table is left as the base has it, with a note;
 - Records Reviewed states only code's counts, and no placeholder text is left.
 
 A refused document gets one repair run, which is told what was refused. A second refusal holds
 `layout_refused`, and the reason names what was refused. Correct the chronology by hand from the
-job's results, or fix the cause, then re-run the job. Code cannot vouch for a sentence that states
+task's results, or fix the cause, then re-run the task. Code cannot vouch for a sentence that states
 no date or number (for example "no prior neck complaints"): check those by reading.
 
-## A job that was running when the check was released
+## A task that was running when the check was released
 
-The kind's version 3 adds the `measure` step after `check`. A job already past `check` when the release
+The kind's version 3 adds the `measure` step after `check`. A task already past `check` when the release
 lands opens help as `kind_version_incompatible` at its next claim. It never files unmeasured. Clearing that
-help request alone brings the job back to the same help. The recovery is a **re-run** of the job: a re-run
+help request alone brings the task back to the same help. The recovery is a **re-run** of the task: a re-run
 walks the steps again, takes every settled step's saved result without paying for it again, and runs
 `measure` before `cite`.

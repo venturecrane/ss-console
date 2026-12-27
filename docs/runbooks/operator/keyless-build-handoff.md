@@ -46,7 +46,7 @@ uv run --with pyyaml python3 operator/bin/lib/secret_custody.py isolate-names <s
 
 The customer (or Captain at go-live) injects each customer-owned secret through a relay whose plaintext the build never observes:
 
-- **BYO Anthropic (self-serve):** `src/lib/operator/infisical-secret-transport.ts` writes the key to `/ss/hosted/<slug>/ANTHROPIC_API_KEY`. It is dark until `INFISICAL_UA_*` is set (returns `not_enabled`). Nothing reads that path back yet: `reprovision.sh` injects `/ss` without its subfolders, and the provisioner reads the seat's key as `ANTHROPIC_API_KEY__<CUSTOMER_ID>` in `/ss`. Until that is fixed, stage the key there by hand (`crane_secret_set`).
+- **On the client's own API key (bought online):** `src/lib/operator/infisical-secret-transport.ts` writes the key to `/ss/hosted/<slug>/ANTHROPIC_API_KEY`. It is dark until `INFISICAL_UA_*` is set (returns `not_enabled`). Nothing reads that path back yet: `reprovision.sh` injects `/ss` without its subfolders, and the provisioner reads the seat's key as `ANTHROPIC_API_KEY__<CUSTOMER_ID>` in `/ss`. Until that is fixed, stage the key there by hand (`crane_secret_set`).
 - **Connector secrets:** `src/lib/operator/credential-secret-transport.ts` (ADR 0036 per-customer Fly-secret relay). Deliberately stubbed fail-closed (`not_enabled`) until wired.
 
 The value flows in over TLS and only a non-secret `ref` comes back; it is never logged or returned.
