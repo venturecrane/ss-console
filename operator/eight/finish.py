@@ -17,7 +17,7 @@ from jobs.attorneys import roster
 from records_contract import first_copy
 
 from eight import attach, drafts, reply, save, strip
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, STAGED, UNREACHABLE, Row, Seat
+from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, PAUSED, STAGED, UNREACHABLE, Row, Seat
 from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
@@ -65,8 +65,9 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def _row(self) -> Row:
         row = thread.still_ours(self.seat, self.rec.home)
         if isinstance(row, Row):
-            if held := row.raw.get("seat_paused") or (row.raw.get("seat_turn_open") is True and "seat_turn_open"):
-                raise Stop(held)
+            word, turn = row.raw.get("seat_paused"), row.raw.get("seat_turn_open") is True
+            if word or turn:  # a word a newer seat holds with is a hold too, never an ending
+                raise Stop(word if word in PAUSED else "seat_held" if word else "seat_turn_open")
             return row
         if row == "held_by_person":
             raise Stop(HELD)

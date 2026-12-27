@@ -110,10 +110,8 @@ def again(rec: Record, name: str) -> None:
 def resume(rec: Record, why: str) -> None:
     """A request a pause holds, begun again at every look, and it goes on when the pause is over. Its row is read first, as
     ``begin`` does: a Coordinator with only the reply left does not. No agent is asked and no restart is counted."""
-    if why == "seat_stop_unread" and not (told := rec.dir / why).exists():
-        rec.tell_smd(
-            why, "Its seat cannot read whether the client has the Operator paused. Mend that, then end this task."
-        )
+    if why != "seat_paused" and not (told := rec.dir / why).exists():
+        rec.tell_smd(why, f"Its seat lets nothing be saved or sent ({why}). Mend that on the seat, then end this task.")
         told.touch()
     Route(rec, Route.open_seat(rec)).ours()
     start(rec.place, rec.row)
