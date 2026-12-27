@@ -137,7 +137,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 ## The Operator's vocabulary
 
-The Captain set these words on 2026-12-26. Each definition says how the product should work; where the product does not do that yet, the entry says what it does today. Names stored in code, files, settings and databases are kept as they are and translated where a person reads them, so a file may still say `job`, `lane`, `entitlements` or `connectors`.
+The Captain set these words on 2026-12-26, in the [Product Definition](/admin/playbook/product-definition), which governs. Each definition says how the product should work; where the product does not do that yet, the entry says what it does today. Names stored in code, files, settings and databases are kept as they are and translated where a person reads them, so a file may still say `job`, `lane`, `entitlements` or `connectors`.
 
 ### What it is and how it is built
 
@@ -266,6 +266,9 @@ The Captain set these words on 2026-12-26. Each definition says how the product 
 | Job, for one piece of work | Task |
 | System, for the client's software | Client system |
 | Operator, for only the part at the seat | Operator Agent |
+| Admin console | Admin portal |
+| Hosted agent, or a self-serve version | The Operator |
+| The roles | The Document Deliverables System, or the component by name |
 
 ## The technology under the Operator
 
