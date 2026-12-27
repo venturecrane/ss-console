@@ -3,17 +3,16 @@
  * (`/admin/operator`) — design doc docs/design/operator/01-admin-portal.md §4.1.
  *
  * The roster is the "is anything on fire across all my operators" view: one
- * row per client, scannable as the fleet grows. It composes three console-side
+ * row per client, scannable as the fleet grows. It composes two console-side
  * projections, never a cross-Machine runtime join (ADR 0009):
  *
  *   1. `customer_configs`            — identity, persona roster, authority posture
- *   2. `operator_runtime_summary`    — health/alerts/last-activity mirror (ADR 0043 B)
- *   3. `fleet_status`                — per-customer heartbeat liveness (ADR 0023)
+ *   2. `fleet_status`                — per-customer heartbeat liveness (ADR 0023)
  *
  * This module owns only #1's read + the pure derivations the page renders
- * (posture label, combined health). The summary/heartbeat readers are the
- * frozen seam (src/lib/admin/runtime-summary.ts, fleet-status.ts); the page
- * joins them by entity_id (slug fallback), exactly as the costs page does.
+ * (posture label, combined health). The heartbeat reader is the frozen seam
+ * (src/lib/admin/fleet-status.ts); the page joins it by slug (entity_id
+ * fallback).
  *
  * Fleet-view discipline (foundations §7, ADR 0043): one corrupt config row must
  * never 500 the whole fleet view. `listFleetRoster` parses each row defensively
@@ -29,7 +28,6 @@ import {
   resolveAllDomains,
   type AuthorityPosture,
 } from '../operator/authority'
-import type { SummaryStatus } from './runtime-summary'
 import {
   CONNECTOR_BACKSTOP_MIN_FAILURES,
   CONNECTOR_BACKSTOP_RUN_AGE_SECONDS,
@@ -203,7 +201,7 @@ export interface RosterHealth {
   color: RosterHealthColor
   /** Relative liveness label from the heartbeat ("47s ago" / "stale 12m"). */
   label: string
-  /** Secondary line when the summary mirror reports a non-green rollup. */
+  /** Secondary line naming the signal that raised the dot. */
   note: string | null
 }
 
@@ -211,21 +209,6 @@ export interface RosterHealth {
 // read calmer than a live one. Ordering: green < gray < yellow < red.
 const HEALTH_RANK: Record<RosterHealthColor, number> = { green: 0, gray: 1, yellow: 2, red: 3 }
 
-/**
- * Combine the heartbeat liveness ("is the process alive", fleet_status) with
- * the runtime-summary rollup ("is the operator OK" — folds in sticky-stop,
- * escalation pressure, connector health per migration 0052) into one fleet
- * dot. The heartbeat is the source of truth for LIVENESS; the summary may only
- * ESCALATE it (operator reports a warning/problem), never paint a Machine green
- * or downgrade a live-green Machine to "unknown". So only a yellow/red summary
- * participates — a green or absent summary leaves the heartbeat verdict standing.
- *
- * Previously the summary's own gray/green could override the heartbeat because
- * gray was ranked below green: a Machine that had never sent a heartbeat (gray)
- * but carried a stale "green" summary painted GREEN — the column reading calmer
- * than reality, the one thing a fleet dot must never do. `summaryStatus` is null
- * when no Machine has pushed a summary yet.
- */
 /**
  * Machine self-check signals (WP-2 scheduler + ADR 0080 connectors), bundled
  * so rosterHealth stays within the parameter ceiling. `ok`: scheduler verdict
@@ -350,7 +333,6 @@ interface RosterNoteInputs {
   stickyStopCondition: string | null
   schedulerOk: number | null
   overdue: boolean
-  summaryStatus: SummaryStatus | null
   connectorCheckOk: number | null
   failingConnectors: string[]
   cronContainment: number | null
@@ -451,8 +433,6 @@ function rosterHealthNote(inputs: RosterNoteInputs): string | null {
   // 'overdue' so containment is named instead of read as lateness.
   if (inputs.cronContainment === 1) return 'crons contained (deliberate)'
   if (inputs.overdue) return 'scheduled work overdue'
-  if (inputs.summaryStatus === 'red') return 'operator reports a problem'
-  if (inputs.summaryStatus === 'yellow') return 'operator reports a warning'
   // ss#2295: last among the notes because it is an information GAP, not a
   // fault — anything else this roster can name is more actionable, and the
   // yellow dot fires either way. The wording states only what the console
@@ -465,7 +445,6 @@ function rosterHealthNote(inputs: RosterNoteInputs): string | null {
 // The full escalation set for one seat, from the shared note-input bundle.
 function signalEscalations(inputs: RosterNoteInputs): (RosterHealthColor | null)[] {
   return [
-    inputs.summaryStatus === 'red' ? 'red' : inputs.summaryStatus === 'yellow' ? 'yellow' : null,
     breakerColor(inputs.stickyStopLevel),
     inputs.schedulerOk === 0 ? 'red' : null,
     inputs.overdue ? 'yellow' : null,
@@ -529,14 +508,13 @@ function gatewayInputs(
 export function rosterHealth(
   heartbeatColor: RosterHealthColor,
   heartbeatLabel: string,
-  summaryStatus: SummaryStatus | null,
   stickyStopLevel: string | null = null,
   scheduler: SchedulerSignal | null = null
 ): RosterHealth {
-  // Every escalation input is escalate-only: the cost breaker (ADR 0062), the
-  // runtime summary rollup, the scheduler self-check (WP-2), and the
-  // connector health signals (ADR 0080) can each raise the dot but never calm
-  // it. NULL participates in nothing — an unreported signal never paints a
+  // The heartbeat is the source of truth for liveness. Every other input is
+  // escalate-only: the cost breaker (ADR 0062), the scheduler self-check
+  // (WP-2), and the connector health signals (ADR 0080) can each raise the dot
+  // but never calm it. NULL participates in nothing — an unreported signal never paints a
   // dot and never overrides an existing worse color.
   const inputs: RosterNoteInputs = {
     stickyStopLevel,
@@ -545,7 +523,6 @@ export function rosterHealth(
     overdue:
       scheduler?.maxOverdueSeconds != null &&
       scheduler.maxOverdueSeconds > WORK_OVERDUE_RED_SECONDS,
-    summaryStatus,
     connectorCheckOk: scheduler?.connectorCheckOk ?? null,
     failingConnectors: failingConnectorNames(scheduler?.connectorsJson),
     cronContainment: scheduler?.cronContainment ?? null,

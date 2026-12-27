@@ -41,7 +41,7 @@ When an amount on an invoice does not match what was agreed, stop and take it to
 1. The client's administrator clicks **Start monthly subscription** in their portal. That opens a Stripe Checkout page where the first month is paid; Stripe charges the same method every month after.
 2. It only works when the seat is being set up, has no subscription yet, and has a monthly price authored. Nobody at SMD can start a subscription for a client; the old admin-started version was removed on 2026-08-29.
 3. Each seat has one payment method, set by the Captain: **bank debit (ACH), the default**, or **card, which adds a 3% processing fee** as its own line on checkout and every monthly invoice. Bank debit has no fee.
-4. The one-time onboarding fee is a separate onboarding invoice (stored as type `implementation`).
+4. The one-time onboarding fee is a separate onboarding invoice (stored as type `onboarding`; `implementation` on older ones).
 
 ## Invoices you issue
 

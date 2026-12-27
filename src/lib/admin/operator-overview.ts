@@ -6,13 +6,12 @@
  * for N, shows one at v1 per ADR 0011), the authority posture + per-domain
  * switch summary, a health summary, and subscription state. Like the fleet
  * roster it reads only console-side projections — `customer_configs` (via the
- * frozen getCustomerConfig read path), the runtime-summary mirror, fleet_status,
- * and subscriptions. Deep runtime detail (audit log, drafts, matters) is the
+ * frozen getCustomerConfig read path), fleet_status, and subscriptions. Deep runtime detail (audit log, drafts, matters) is the
  * §5.5 surface and uses the live per-customer read path; the overview never
  * crosses the isolation boundary.
  *
  * This module owns the slug→entity_id resolution and the pure derivations the
- * page renders. The config/summary/heartbeat/subscription readers are the
+ * page renders. The config/heartbeat/subscription readers are the
  * frozen seam; the page composes them.
  */
 
@@ -136,12 +135,15 @@ export interface SubscriptionState {
   label: string
   /** Token-based text color so the prose carries the semantic, not a pill. */
   colorClass: string
+  /** True when somebody should look: payment trouble, or a status we do not know. */
+  needsAttention?: boolean
 }
 
 /**
  * Map a subscription status to display prose for the detail header. Null when
  * no Operator subscription exists yet (a real pre-activation state, not an
- * error). Statuses match getProductSubscription: provisioning / active / paused.
+ * error). A status with no words here reads "Needs checking", never the stored
+ * word.
  */
 export function subscriptionState(status: string | null): SubscriptionState {
   switch (status) {
@@ -153,8 +155,20 @@ export function subscriptionState(status: string | null): SubscriptionState {
       return { label: 'Paused', colorClass: 'text-[color:var(--ss-color-attention)]' }
     case null:
       return { label: 'No subscription yet', colorClass: 'text-[color:var(--ss-color-text-muted)]' }
+    case 'cancelled':
+      return { label: 'Cancelled', colorClass: 'text-[color:var(--ss-color-text-muted)]' }
+    case 'past_due':
+      return {
+        label: 'Past due',
+        colorClass: 'text-[color:var(--ss-color-attention)]',
+        needsAttention: true,
+      }
     default:
-      return { label: status, colorClass: 'text-[color:var(--ss-color-text-secondary)]' }
+      return {
+        label: 'Needs checking',
+        colorClass: 'text-[color:var(--ss-color-attention)]',
+        needsAttention: true,
+      }
   }
 }
 

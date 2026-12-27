@@ -104,9 +104,6 @@ export function projectCustomerYamlToConfigRow(
     // Required, throwing column — narrowed to the exact read-side shape.
     personas_json: JSON.stringify(personas),
     // Nullable opaque columns: serialize when present, else explicit null.
-    // Retired with the sample-transform voice mechanism (ADR 0083 decision 6):
-    // nothing writes it. The column stays until a later migration drops it.
-    voice_library_json: null,
     // ADR 0083 seam blocks. NULL means unauthored — which for output_classes is a
     // MEANINGFUL state (the customer declared nothing), not merely an absent one.
     seat_json: yaml.seat ? JSON.stringify(yaml.seat) : null,
@@ -152,7 +149,6 @@ const CONFIG_COLUMNS = [
   'customer_slug',
   'schema_version',
   'personas_json',
-  'voice_library_json',
   'seat_json',
   'output_classes_json',
   'escalation_json',
@@ -193,7 +189,6 @@ export function buildProjectionSql(
     e(row.customer_slug),
     e(row.schema_version),
     e(row.personas_json),
-    e(row.voice_library_json),
     e(row.seat_json),
     e(row.output_classes_json),
     e(row.escalation_json),

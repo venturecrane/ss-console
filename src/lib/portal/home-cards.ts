@@ -10,7 +10,6 @@ import type { PortalOfferings } from './offerings'
 import { resolveEngagementLabel } from './status'
 import { subscriptionStatusLabel, type SubscriptionStatus } from './operator/account-read'
 import { resolveAlivenessSignal } from './operator/aliveness'
-import { readDraftQueueDepth } from './operator/home'
 import { resolveHostedAgentState } from './hosted-agent-state'
 import { listInvoicesForEntity } from '../db/invoices'
 import { getOperatorServiceForSeat } from '../db/services'
@@ -108,11 +107,10 @@ async function operatorSummaryCard(
       ? op.status
       : 'unknown'
   const meta: string[] = []
-  let needsYou: OfferingCard['needsYou'] = null
 
   // The start door (Captain, 2026-08-29: the retainer starts by the client's
   // own click). Until the client starts it, this is the one thing the
-  // Operator needs from them, so it outranks the draft queue and the card
+  // Operator needs from them, so the card
   // says so where they land (2026-09-09: the door lived only on Billing,
   // under the ledger, and the client did not find it).
   try {
@@ -140,13 +138,6 @@ async function operatorSummaryCard(
     if (signal?.lastActionAt) {
       meta.push(`Last action ${formatShortDate(signal.lastActionAt)}`)
     }
-    const depth = await readDraftQueueDepth(db, op.slug)
-    if (depth > 0) {
-      needsYou = {
-        label: `${depth} draft${depth !== 1 ? 's' : ''} waiting for review`,
-        href,
-      }
-    }
   } catch {
     // Card falls back to the subscription status alone — honest absence.
   }
@@ -157,7 +148,7 @@ async function operatorSummaryCard(
     href,
     statusLabel: subscriptionStatusLabel(subStatus),
     meta,
-    needsYou,
+    needsYou: null,
   }
 }
 
