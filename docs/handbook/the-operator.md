@@ -51,7 +51,7 @@ The Operator is the main thing SMD sells: an AI worker that does a business's co
 
 The Operator competes with a hire, not with software. Every system a business runs does part of the work; a person usually connects them, reading the email, updating the record, chasing the document and booking the follow-up. The Operator does that connecting work (ADR 0037, Tenet 1). The systems it works in are things it connects to, not competitors.
 
-It has no fixed job. Each client's Operator is set up for that client: which skills it has, what it may do, how it writes, which systems it reaches, and what it remembers (ADR 0037, Tenet 2). Industry starting points are called packs ([Vertical Packs](/admin/playbook/vertical-packs)).
+It has no fixed job. Each client's Operator is set up for that client: which skills it has, what it may do, how it writes, which client systems it reaches, and what it remembers (ADR 0037, Tenet 2). Industry starting points are called packs ([Vertical Packs](/admin/playbook/vertical-packs)).
 
 How SMD talks about it is set by ADR 0040. The line is "it runs on your firm's expertise and keeps getting better at your firm": the client is the expert, SMD builds and runs the worker, and the firm teaches it. It keeps what the firm's people teach it, so a correction holds the next time. For a law firm it does paralegal and coordinator work, never independent legal judgment, advice or representation. It is an AI employee, positioned like a remote employee (ADR 0040, amended 2026-12-26). Lead with the role it fills and the outcome ([Positioning & Voice](/admin/playbook/positioning-voice)).
 
@@ -60,18 +60,18 @@ How SMD talks about it is set by ADR 0040. The line is "it runs on your firm's e
 | Shape | What it is | Source |
 |---|---|---|
 | **The Operator** | A governed worker for a business, set up with the client and run by SMD as a managed service. The law-firm Operator is running for a client today. | ADR 0004, ADR 0040 |
-| **The Operator, self-serve** | The same Operator, bought self-serve as an always-on personal agent for a person or a household rather than a firm (ADR 0100: one product; ADR 0067 terms). It is reached over Telegram and email from approved senders only. | ADR 0067 |
-| **A role** | A packaged job for an Operator, chosen per seat. The first role is `couples`, a shared agent for two people; SMD sets each one up by hand and all setup happens in the agent's own channels. | ADR 0090 |
+| **The Operator, bought online** | The same Operator, bought online by a person or a household rather than set up with a firm (ADR 0100: one product; ADR 0067 terms). It is reached over Telegram and email from approved senders only. | ADR 0067 |
+| **A role** | A packaged job for an Operator, chosen per seat. The first role is `couples`, a shared agent for two people; SMD sets each one up by hand and all setup happens in the agent's own communication channels. | ADR 0090 |
 
-Apart from the self-serve price on `/agent`, prices are never published, and none is in this handbook; see [Pricing & Economics](/admin/playbook/pricing-economics) for where they live.
+Apart from the online price on `/agent`, prices are never published, and none is in this handbook; see [Pricing & Economics](/admin/playbook/pricing-economics) for where they live.
 
 ## What a seat is
 
-Each client's Operator runs on its own **seat**: one isolated machine with its own configuration, connections, records and audit log. No two clients share a machine (ADR 0007). A seat's configuration is a reviewed file in the repository (`operator/customers/<slug>/customer.yaml`), not a setting someone flips; [Changing a Client's Operator](/admin/playbook/changing-a-clients-operator) explains how it changes. The list of seats, and which are clients and which are SMD's own, is on [Clients & Commitments](/admin/playbook/clients-and-commitments).
+Each client's Operator runs on its own **seat**: one isolated machine with its own configuration, credentials, records and audit log. No two clients share a machine (ADR 0007). A seat's configuration is a reviewed file in the repository (`operator/customers/<slug>/customer.yaml`), not a setting someone flips; [Changing a Client's Operator](/admin/playbook/changing-a-clients-operator) explains how it changes. The list of seats, and which are clients and which are SMD's own, is on [Clients & Commitments](/admin/playbook/clients-and-commitments).
 
 ## What a client's Operator does day to day
 
-**Routines.** Most of its work is a list of routines agreed with the client, each with a trigger (a schedule, an incoming email, a change in a system) and a level. The agreement's list is the routine grid (`operator/customers/<slug>/routine-grid.yaml`). Each routine runs at one of three levels (ADR 0075):
+**Routines.** Most of its work is a list of routines agreed with the client, each with a trigger (a schedule, an incoming email, a change in a client system) and a level. The agreement's list is the routine grid (`operator/customers/<slug>/routine-grid.yaml`). Each routine runs at one of three levels (ADR 0075):
 
 | Level (internal name) | What the client sees it called | What it means |
 |---|---|---|
@@ -83,7 +83,7 @@ The client-facing words come from `src/lib/portal/operator/tier-language.ts`; th
 
 **Requests by email.** People the client has authorized can email their Operator and ask for things. It answers if the request is within what it is allowed to do. For every such request, the seat sends SMD a **request card**: what was asked and how it was answered, or an alarm if nothing answered within 30 minutes ([Glossary](/admin/playbook/glossary), [The Administrator's Week](/admin/playbook/administrators-week)).
 
-**Jobs.** Larger pieces of work run as jobs, for example a medical chronology, a demand letter, or a drafted document of a given class. On a seat switched for it, such a request is handed to the client's ops workspace when it arrives and done there ([Client Ops Workspaces](/admin/playbook/ops-machine)); it never waits on a proof. A kind of job the seat queues and has never done does not run on a real request until SMD has proved it on a dry run with that client's data; meanwhile it waits, and team@ gets "NEW KIND OF ASK". A kind whose seat run was removed has no dry run on the seat, and its queued jobs wait for the workspace (`docs/runbooks/operator/lane-proof.md`). You accept the proof; the Operator cannot approve new kinds of work for itself ([Who Does What](/admin/playbook/who-does-what)).
+**Deliverables.** Larger pieces of work produce a deliverable, for example a medical chronology, a demand letter, or a drafted document of a given class. On a seat switched for it, such a request is handed to the client's ops workspace when it arrives and done there ([Client Ops Workspaces](/admin/playbook/ops-machine)); it never waits on a proof. A kind of work the seat queues and has never done does not run on a real request until SMD has proved it on a dry run with that client's data; meanwhile it waits, and team@ gets "NEW KIND OF ASK". A kind whose seat run was removed has no dry run on the seat, and its queued tasks wait for the workspace (`docs/runbooks/operator/lane-proof.md`). You accept the proof; the Operator cannot approve new kinds of work for itself ([Who Does What](/admin/playbook/who-does-what)).
 
 **What the client sees.** The client manages their Operator in the Operator console inside their portal: what it is set up to do, the record of what it did, who has access, and the controls the client is allowed to operate ([The Operator Console](/admin/playbook/operator-console)). The work itself is reviewed where it lives, in the client's email or system, not in the portal (ADR 0052).
 
@@ -93,7 +93,7 @@ The client-facing words come from `src/lib/portal/operator/tier-language.ts`; th
 - **Unset means refused.** An action nobody configured is refused: no send, no draft. Reading is the one thing that does not need to be granted (ADR 0035, ADR 0056).
 - **Some things are not settings.** The Operator never moves money, whatever a configuration says: moving money is refused before any limit is read. Licensed and professional judgment stays with the client's licensed people.
 - **A person's check comes in two forms** (ADR 0071). With **confirm**, the Operator asks a person in the same conversation and sends only after they say yes. With **draft for review**, it leaves a draft and the person sends it themselves. An email in a staff member's own name goes out only after that person approves the exact draft by replying to it (ADR 0089).
-- **It cannot raise its own limits.** A client's administrator may move a routine's level within the ceiling the agreement sets; anything above that is a change to the agreement ([Who Does What](/admin/playbook/who-does-what)).
+- **It cannot raise its own limits.** A client's administrator may move a routine's level within the limit the agreement sets; anything above that is a change to the agreement ([Who Does What](/admin/playbook/who-does-what)).
 - **Everything it does is recorded.** Each action is written to an audit record the Operator itself cannot change or delete. A client administrator looks up the record for any reference in the portal and downloads it ([Security & Trust](/admin/playbook/security-trust)).
 - **It can be stopped.** A seat can be paused by SMD, by the client where the agreement gives them that control, and it stops itself when it hits a cost or safety limit ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator), section 6).
 
@@ -105,7 +105,7 @@ No person at SMD reads a client's files. They are handled only by AI agents: the
 
 ## What can go wrong, as the client sees it
 
-From the client's side, a problem usually looks like one of these: the Operator did not answer a request, a scheduled routine did not happen, it asks them to sign in to a connected system again, it refused something they expected it to do, a job is waiting, or it is paused. Each has a matching alert to team@ and a first action, listed on [When Something Goes Wrong](/admin/playbook/when-something-goes-wrong). A refusal is often correct: it means nobody authorized that action, and the fix is a change request, not a repair.
+From the client's side, a problem usually looks like one of these: the Operator did not answer a request, a scheduled routine did not happen, it asks them to sign in to a connected system again, it refused something they expected it to do, a task is waiting, or it is paused. Each has a matching alert to team@ and a first action, listed on [When Something Goes Wrong](/admin/playbook/when-something-goes-wrong). A refusal is often correct: it means nobody authorized that action, and the fix is a change request, not a repair.
 
 ## Where the engineering detail lives
 
@@ -114,5 +114,5 @@ From the client's side, a problem usually looks like one of these: the Operator 
 | The runtime, the seat, how it is built and released | [Operator Platform Architecture](/admin/playbook/operator-platform) |
 | Limits, action classes, the safety gates | [Autonomy & Governance](/admin/playbook/autonomy-governance) |
 | What it remembers and how | [Knowledge & Memory](/admin/playbook/knowledge-memory) |
-| The systems it connects to and how people reach it | [Connectors & Channels](/admin/playbook/connectors-channels) |
+| The client systems it connects to and how people reach it | [Connectors & Communication Channels](/admin/playbook/connectors-channels) |
 | Why it is built this way | [The Operator Thesis](/admin/playbook/operator-thesis) |

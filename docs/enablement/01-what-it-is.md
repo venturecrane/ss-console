@@ -42,9 +42,9 @@ The judgment stays with the attorneys. The Operator does paralegal and coordinat
 | It is not                              | Because                                                                                                                                             |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Software the firm runs itself          | We run it. Adoption is our problem, not theirs.                                                                                                     |
-| A chatbot or a phone answering service | It does the work inside the firm's systems, not just the first conversation.                                                                        |
+| A chatbot or a phone answering service | It does the work inside the firm's own client systems, not just the first conversation.                                                             |
 | A lawyer                               | It never gives legal advice or makes a legal judgment. Say "paralegal and coordinator work." Never say "we don't do legal work"; that's inaccurate. |
-| One fixed tool                         | Each firm's Operator is configured for that firm: its skills, its limits, its voice, its connections, its memory.                                   |
+| One fixed tool                         | Each firm's Operator is configured for that firm: its skills, its limits, its voice, the client systems it may reach, its memory.                   |
 
 ## The firm around it
 

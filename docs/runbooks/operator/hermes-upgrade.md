@@ -93,7 +93,7 @@ Then, on the twin, as a client would, each recorded with `crane_verify`: real ma
 with an attachment gets a reply; an MCP tool turn; a connector that reads a Fly
 secret; a managed cron fires; `hermes -p <slug> config get <key>` as the hermes
 user returns each pinned value; the webhook toolset list equals the authored one;
-a signed webhook is admitted and an unsigned one refused; a job lane's dry run at
+a signed webhook is admitted and an unsigned one refused; a dry run of one kind of task at
 $0; the migration time from the boot log. Any failure: revert the PR.
 
 Then `operator/bin/fleet unhold <slug>` one seat at a time. `fleet busy <slug>`

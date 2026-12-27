@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the RIA pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the client service associate), not with software; the advisor CRM and custodian are **connection targets, not competitors**.
+The brief that drives the RIA pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the client service associate), not with software; the advisor CRM and custodian are **client systems it connects to, not competitors**.
 
 > **Read this first, two warnings.** (1) **This is the most contested vertical in our own lane.** Jump and Zocks have raised $170M+ and are explicitly building "agentic operating systems that orchestrate work across the advisor stack", the same connective layer this pack is. They are notetaker-origin advisor copilots expanding outward; the seat we target is the **client service associate (CSA)**, which the research names directly ("CSAs spend hours chasing signatures, re-entering intake data into the CRM, and tracking document status"). We compete here, eyes open, like dental. (2) **This is the heaviest compliance floor in the dozen**, SEC/state RIA rules, the fiduciary advice line, Reg S-P privacy, SEC books-and-records, the Marketing Rule, and no money movement. The pack is connective-only and fail-closed on advice and on money.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the client service associate who keeps the acc
 
 ## Skill catalog
 
-Twelve RIA-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve RIA-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Onboarding and accounts
 
@@ -90,7 +90,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **Reg S-P privacy** — client nonpublic personal information stays inside the firm's surfaces; the Operator does not exfiltrate or repurpose it.
 - **SEC books-and-records** — client communications are retained and archivable (SEC Rule 204-2). Draft-for-review external send and the audit log give every external message a reviewer of record and a retained trail.
 - **Marketing Rule** — any review or testimonial-adjacent ask complies with the SEC Marketing Rule (Rule 206(4)-1); the Operator does not solicit or relay testimonials outside the firm's compliant process.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -98,9 +98,9 @@ RIA operations and client-service roles are hard to staff, and the work is domin
 
 ## Competitive read (contested in our lane, and we say so)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the firm stops needing the associate.** The firm still needs the CSA seat, so it is open, but this is the most contested vertical for our specific thesis.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the firm stops needing the associate.** The firm still needs the CSA seat, so it is open, but this is the most contested vertical for our specific thesis.
 
-- **Connection targets (zero threat):** the CRM and its AI agents (Wealthbox, Redtail), planning and portfolio tools. The systems we connect across.
+- **Client systems it connects to (zero threat):** the CRM and its AI agents (Wealthbox, Redtail), planning and portfolio tools. The systems we connect across.
 - **Real competitors, in our lane:** Jump and Zocks ($170M+ raised) began as AI meeting-notetakers and are expanding into "agentic operating systems" that orchestrate across the advisor stack, the connective layer. They are real and well-funded, and we do not pretend otherwise.
 
 The honest wedge: Jump and Zocks are advisor-copilot tools, anchored in the meeting and the advisor's productivity, expanding outward. The Operator is the **client-service-associate seat itself**, a configured employee competing with a hire, doing the onboarding, NIGO chasing, money-movement-request coordination, and document work under the firm's compliance regime, with draft-for-review external send and a retained audit trail built for SEC books-and-records. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

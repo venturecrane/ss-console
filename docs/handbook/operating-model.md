@@ -39,7 +39,7 @@ The rule underneath all of it is the first law of the agent doctrine: every call
 
 | What arrives | Who handles it first | Goes to the Captain when |
 |---|---|---|
-| An alert in team@ (a seat stopped, a job missed, a connection down) | You read it; an agent investigates and fixes it ([When Something Goes Wrong](/admin/playbook/when-something-goes-wrong)) | Clearing a cost stop, or the fix would cost money or change a promise |
+| An alert in team@ (a seat stopped, a task missed, a client system down) | You read it; an agent investigates and fixes it ([When Something Goes Wrong](/admin/playbook/when-something-goes-wrong)) | Clearing a cost stop, or the fix would cost money or change a promise |
 | A routine client email (scheduling, status, a billing question) | You | It would make a new commitment or change terms |
 | A client asks for a change to their Operator | You route it ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)); an agent does the work | It is a new kind of work that needs priced terms |
 | An invoice at an agreed price | You send or present it ([Money](/admin/playbook/money)) | The amount does not match what was agreed |

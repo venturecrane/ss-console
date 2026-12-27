@@ -83,7 +83,7 @@ const PARAMS = {
 }
 
 const VALID_COUPON = { valid: true, times_redeemed: 3, max_redemptions: 25 }
-const TAXED_PRODUCT = { id: 'prod_ha', tax_code: 'txcd_10103000', name: 'SMD Self-serve Operator' }
+const TAXED_PRODUCT = { id: 'prod_ha', tax_code: 'txcd_10103000', name: 'SMD Operator' }
 
 function session(id: string) {
   return { id, url: `https://checkout.stripe.com/c/${id}` }
@@ -234,7 +234,7 @@ describe('createHostedAgentCheckoutSession', () => {
     ])
     await createHostedAgentCheckoutSession(KEY, PARAMS)
     const [product] = postBodies(calls, '/products')
-    expect(product.get('name')).toBe('SMD Self-serve Operator')
+    expect(product.get('name')).toBe('SMD Operator')
     expect(product.get('metadata[smd_product]')).toBe('hosted-agent')
     expect(product.get('tax_code')).toBe('txcd_10103000')
     const [body] = postBodies(calls, '/checkout/sessions')
@@ -268,7 +268,7 @@ describe('createHostedAgentCheckoutSession', () => {
     await createHostedAgentCheckoutSession(KEY, PARAMS)
     const [patch] = postBodies(calls, '/products/prod_live')
     expect([...patch.keys()]).toEqual(['name'])
-    expect(patch.get('name')).toBe('SMD Self-serve Operator')
+    expect(patch.get('name')).toBe('SMD Operator')
   })
 
   it('makes no product write when the product is already named and taxed', async () => {

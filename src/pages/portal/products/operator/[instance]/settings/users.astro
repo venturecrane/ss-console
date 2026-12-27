@@ -13,6 +13,11 @@ import PortalPageHead from '../../../../../../components/portal/PortalPageHead.a
 import Field from '../../../../../../components/portal/form/Field.astro'
 import TextInput from '../../../../../../components/portal/form/TextInput.astro'
 import SubmitButton from '../../../../../../components/portal/form/SubmitButton.astro'
+import {
+  CLIENT_ROLES,
+  OFFERED_CLIENT_ROLES,
+  clientRoleLabel,
+} from '../../../../../../lib/portal/operator/client-rbac'
 import { env } from 'cloudflare:workers'
 
 /**
@@ -109,8 +114,6 @@ if (!(await isPeopleAccessOperable(env.DB, client.id))) {
 
 const { members } = await loadTeamRoster(env.DB, client.id, orgId)
 
-const ALL_ROLES = ['principal', 'staff', 'compliance'] as const
-
 function formatInviteDate(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -147,8 +150,8 @@ const STATUS_BANNERS: Record<string, BannerStatus> = {
   user_not_found: { text: 'User not found.', tone: 'error' },
   cannot_revoke_last_principal: {
     text:
-      'You are the only principal on this account. Grant another user the principal role before ' +
-      'revoking your own.',
+      'You are the only administrator on this account. Make another user an administrator before ' +
+      'removing your own access.',
     tone: 'error',
   },
   invited: {
@@ -263,7 +266,9 @@ const banner = status ? (STATUS_BANNERS[status] ?? null) : null
                   </div>
 
                   <div class="flex flex-wrap gap-2 md:justify-end">
-                    {ALL_ROLES.map((role) => {
+                    {CLIENT_ROLES.filter(
+                      (role) => OFFERED_CLIENT_ROLES.includes(role) || activeRoles.has(role)
+                    ).map((role) => {
                       const isActive = activeRoles.has(role)
                       return (
                         <form
@@ -289,7 +294,9 @@ const banner = status ? (STATUS_BANNERS[status] ?? null) : null
                                 : 'border-[color:var(--ss-color-text-primary)] text-[color:var(--ss-color-text-primary)] hover:bg-[color:var(--ss-color-text-primary)] hover:text-[color:var(--ss-color-background)]',
                             ]}
                           >
-                            {isActive ? `Revoke ${role}` : `Grant ${role}`}
+                            {isActive
+                              ? `Revoke ${clientRoleLabel(role)}`
+                              : `Grant ${clientRoleLabel(role)}`}
                           </button>
                         </form>
                       )

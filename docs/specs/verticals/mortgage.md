@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the mortgage pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the loan processor and loan-officer assistant), not with software; the loan origination system is a **connection target, not a competitor**.
+The brief that drives the mortgage pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the loan processor and loan-officer assistant), not with software; the loan origination system is a **client system it connects to, not a competitor**.
 
 > **The thesis, in the industry's own words.** Mortgage-technology analysts describe 2026's direction as "AI orchestration layered on top of existing LOS platforms, not a replacement," and note that the Encompass SDK and APIs let third-party software push data, attach documents, and read loan state, "exactly what an orchestration layer needs." That orchestration seat is the loan processor. The funded AI here is largely in document processing and underwriting-prep (the work); the borrower-coordination and condition-chasing seat is the opening. The safety line, as in title, is wire fraud at closing.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the loan processor or loan-officer assistant w
 
 ## Skill catalog
 
-Twelve mortgage-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve mortgage-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Application and conditions
 
@@ -86,7 +86,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No credit or underwriting decision** — the Operator never approves, denies, or conditions a loan; the underwriter decides.
 - **Wire-instruction safety (fail-closed)** — the Operator never transmits, confirms, or changes wire instructions; any such message routes to the verified human process. Closing wire fraud is a real threat; this floor is non-raisable.
 - **NPI / GLBA** — nonpublic personal information stays inside the shop's surfaces.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -94,9 +94,9 @@ Mortgage operations staffing is cyclical and rate-sensitive: processors and assi
 
 ## Competitive read (the funded AI is in the work, the seat is open)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the shop stops needing the processor.** Loans still need coordinating, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the shop stops needing the processor.** Loans still need coordinating, so the seat is open.
 
-- **Connection targets (zero threat):** LOS and POS features and AI (Encompass, Floify's auto-verification, Arive). The systems we connect across, and the industry frames AI as orchestration on top of them.
+- **Client systems it connects to (zero threat):** LOS and POS features and AI (Encompass, Floify's auto-verification, Arive). The systems we connect across, and the industry frames AI as orchestration on top of them.
 - **Employee-replacers, mostly in a different lane:** the funded mortgage AI concentrates on document processing and underwriting-prep, classifying and extracting from documents, the work, not the borrower-coordination seat. The cross-party chasing and status seat is the opening, and the industry literally describes the future as an orchestration layer on the LOS, which is what this pack is.
 
 The honest read: a cyclical seat the shop still needs, with the funded competition aimed at document processing rather than coordination. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

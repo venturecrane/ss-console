@@ -51,7 +51,7 @@ The design-partner cohort is deliberately bounded and reversible. The purpose is
 
 3.1 **Structured feedback.** Customer will participate in structured feedback sessions on the [FEEDBACK CADENCE] cadence, through Customer's named champion, for the design-partner term. The sessions cover the Operator's performance, accuracy, fit to Customer's workflows, and any defects or gaps Customer observes.
 
-3.2 **Reasonable access for iteration.** Customer will provide SMD with the reasonable access and timely responses needed to act on feedback, consistent with the Customer responsibilities already stated in the Service Agreement. Participation does not obligate Customer to accept any configuration change; the Entitlement Configuration remains Customer's to author.
+3.2 **Reasonable access for iteration.** Customer will provide SMD with the reasonable access and timely responses needed to act on feedback, consistent with the Customer responsibilities already stated in the Service Agreement. Participation does not obligate Customer to accept any configuration change; the Permissions remain Customer's to set.
 
 3.3 **No obligation to disclose Customer confidences.** Nothing in this Section requires Customer to disclose Protected Information, client confidences, or other Confidential Information beyond what the Service already processes under the Service Agreement and its Addenda.
 

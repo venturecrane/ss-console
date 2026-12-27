@@ -18,7 +18,7 @@ The rest of `customer.yaml` is in [`customer-yaml-schema.md`](customer-yaml-sche
 The manifests are authored reference material. No code reads or checks their shape at runtime: provisioning does not materialize personas, skills or connectors from them (`src/lib/admin/provisioning.ts` says the Worker cannot read them), and the boot does not load them. What is live:
 
 - **The vertical slug and add-on slugs** on `customer.yaml`, checked against `ACCEPTED_VERTICALS` and `ACCEPTED_ADDONS` in `src/lib/operator/customer-yaml/types.ts`.
-- **Safety floors.** A pack's `compliance:` slugs name its floors, but the floors that act are encoded by vertical slug in `operator/hermes-smd-overlay/shared/action_classes.py`, read by the trust plugin and the config applier. No vertical declares a ceiling floor there today.
+- **Safety floors.** A pack's `compliance:` slugs name its floors, but the floors that act are encoded by vertical slug in `operator/hermes-smd-overlay/shared/action_classes.py`, read by the trust plugin and the config applier. No vertical declares a permission floor there today.
 - **The pack count.** `tests/docs-facts.test.ts` counts the pack directories for the handbook's numbers.
 
 ## Filesystem layout
@@ -60,14 +60,14 @@ Identical to `vertical.yaml` except `name` must appear in `ACCEPTED_ADDONS[<pare
 
 ### `vertical:`
 
-| Form   | Example                    | Notes                                                                                                                                                                                               |
-| ------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bare   | `vertical: law-firm`       | The form every seat uses.                                                                                                                                                                           |
-| Pinned | `vertical: law-firm@1.4.0` | Accepted by the console validator (`checkVerticalPinned`, `sections-vertical.ts`). The seat's boot validator (`operator/hermes-smd-overlay/bootstrap/validate.py`) refuses it, so do not author it. |
+| Form   | Example                    | Notes                                                                                                                                                                                                      |
+| ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bare   | `vertical: law-firm`       | The form every seat uses.                                                                                                                                                                                  |
+| Pinned | `vertical: law-firm@1.4.0` | Accepted by the admin portal's validator (`checkVerticalPinned`, `sections-vertical.ts`). The seat's boot validator (`operator/hermes-smd-overlay/bootstrap/validate.py`) refuses it, so do not author it. |
 
 ### `addons:`
 
-Optional list of `<vertical>/<addon>@<semver>` strings, checked by `checkAddons` (`sections-addons.ts`). Cross-vertical entries are allowed; duplicates are rejected; the version is required. Only the console validator checks this field; nothing on the seat reads it.
+Optional list of `<vertical>/<addon>@<semver>` strings, checked by `checkAddons` (`sections-addons.ts`). Cross-vertical entries are allowed; duplicates are rejected; the version is required. Only the admin portal's validator checks this field; nothing on the seat reads it.
 
 ```yaml
 addons:
@@ -76,11 +76,11 @@ addons:
 
 ### `extends:` is reserved
 
-The console validator rejects a top-level `extends:` on `customer.yaml` with `ExtendsReserved` (`checkExtendsReserved`). Inheritance between packs is not built (ADR 0022 §"Flat manifest in v1").
+The admin portal's validator rejects a top-level `extends:` on `customer.yaml` with `ExtendsReserved` (`checkExtendsReserved`). Inheritance between packs is not built (ADR 0022 §"Flat manifest in v1").
 
 ### Skill body R2 keys (`memory.r2_skill_bodies_bucket`, `memory.r2_skill_bodies_prefix`)
 
-Optional non-empty strings, checked by the console validator (`sections-other.ts`). Nothing populates or reads them. A seat's skill-bodies bucket is the `R2_SKILL_BODIES_BUCKET` env value set by provisioning, `ss-operator-<slug>-skills` ([r2-vectorize-naming.md](r2-vectorize-naming.md)).
+Optional non-empty strings, checked by the admin portal's validator (`sections-other.ts`). Nothing populates or reads them. A seat's skill-bodies bucket is the `R2_SKILL_BODIES_BUCKET` env value set by provisioning, `ss-operator-<slug>-skills` ([r2-vectorize-naming.md](r2-vectorize-naming.md)).
 
 ## Validator errors specific to this spec
 

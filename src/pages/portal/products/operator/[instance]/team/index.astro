@@ -4,6 +4,7 @@ import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-acc
 import { loadTeamRoster, formatLastLogin } from '../../../../../../lib/portal/operator/team-read'
 import PortalPageHead from '../../../../../../components/portal/PortalPageHead.astro'
 import DomainSurface from '../../../../../../components/portal/operator/DomainSurface.astro'
+import { clientRoleLabel } from '../../../../../../lib/portal/operator/client-rbac'
 import { env } from 'cloudflare:workers'
 import { readChangeRequestFlash } from '../../../../../../lib/portal/operator/change-request-flash'
 
@@ -52,12 +53,6 @@ const crMessage =
       : cr === 'error'
         ? 'Something went wrong filing your request. Please try again.'
         : null
-
-const ROLE_LABEL: Record<string, string> = {
-  principal: 'Principal',
-  staff: 'Staff',
-  compliance: 'Compliance',
-}
 
 const listClass =
   'm-0 list-none p-0 border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)]'
@@ -136,7 +131,7 @@ const manageLinkClass =
                     </div>
                     <div class="flex flex-wrap gap-2 md:justify-end">
                       {m.roles.map((r) => (
-                        <span class={chipClass}>{ROLE_LABEL[r] ?? r}</span>
+                        <span class={chipClass}>{clientRoleLabel(r)}</span>
                       ))}
                     </div>
                   </div>
@@ -164,7 +159,7 @@ const manageLinkClass =
                     </div>
                     <div class="flex flex-wrap gap-2 md:justify-end">
                       {m.roles.map((r) => (
-                        <span class={chipClass}>{ROLE_LABEL[r] ?? r}</span>
+                        <span class={chipClass}>{clientRoleLabel(r)}</span>
                       ))}
                     </div>
                   </div>

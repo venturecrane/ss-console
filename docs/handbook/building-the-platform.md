@@ -121,18 +121,18 @@ baseline `operator/contracts/operator-function-size.json`) holds a function at
 runtime, `operator/hermes-smd-overlay/`, which until then neither counted. The
 concept census ratchet (`tests/sprawl-ratchet.test.ts`, detectors in
 `scripts/sprawl/concepts.ts`, baseline `scripts/sprawl/concept-baseline.json`)
-counts how many places one idea is built (job lane lists, customer.yaml hand
+counts how many places one idea is built (lists of the kinds of work, customer.yaml hand
 parsers, broker socket clients, money formatters and others) and fails a PR that
 adds a place. Each file's header names its regenerate command; never raise a
 number to pass, give the idea one home.
 
 Three facts that used to be copied by hand are now declared once and generated,
-and CI fails a PR whose copies disagree with the declaration. A job lane is
-declared once in `operator/contracts/job-lanes.yaml` (its skill, its run-dir
+and CI fails a PR whose copies disagree with the declaration. A kind of work
+(the code calls it a job lane) is declared once in `operator/contracts/job-lanes.yaml` (its skill, its run-dir
 names, whether it has a request card, firm inputs, a wake word and so on);
 `python3 operator/bin/gen-job-lanes.py` writes it into each Python install tree,
 the console's TypeScript and a shell file, and `--check` runs in
-`operator/bin/tests/test_job_lanes_generation.py`. Adding a lane starts there. A
+`operator/bin/tests/test_job_lanes_generation.py`. Adding a kind starts there. A
 Python helper that two processes or several skills carry as a whole file (each
 seat process has its own virtualenv, and a skill folder ships alone) is declared
 with its one source and every copy in `operator/contracts/skill-shared-modules.yaml`,
@@ -180,7 +180,7 @@ The overlay suite tests the seat runtime's parts. The `overlay-e2e` job of
 seat does: `operator/hermes-smd-overlay/tests_e2e/` translates
 `operator/customers/_template/presets/self-serve/customer.yaml` into a temporary seat with
 the real `bootstrap.translate`, lets Hermes' own plugin loader discover the
-overlay, builds the agent the way the seat's job worker builds it, and then, for
+overlay, builds the agent the way the seat's task worker builds it, and then, for
 every tool the overlay registers, has a scripted model call that tool once and
 lets Hermes' own registry dispatch it. Only the edges are stand-ins: the model is
 a local server speaking the Anthropic Messages API (the adapter every seat
@@ -342,7 +342,7 @@ Seven checks are required to merge to main, all in the `Main Branch Protection`
 ruleset: the `Verify` job (`Typecheck, Lint, Format, Test`), `Security Summary`
 (`security.yml`), `substrate`, `runner`, `overlay` and `overlay-e2e` (all jobs
 of `operator-substrate.yml`; `overlay` joined the required list the day the
-overlay fold merged, ADR 0095, and `runner`, the jobs runner's suite, became
+overlay fold merged, ADR 0095, and `runner`, the suite for the seat's task programs, became
 its own parallel job on 2026-11-04; since 2026-11-21 that suite runs as two
 `runner-half` jobs, and `runner` is the job that reads both and is green only
 when both succeeded), and `Runtime ACs carry

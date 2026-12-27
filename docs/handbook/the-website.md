@@ -19,7 +19,7 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/wrangler.toml
 ---
 
-This page explains how one deployment serves the marketing site, the admin console and the client portal, which old addresses still redirect, and which settings decide the links in outbound email. An administrator needs it when an agent's report mentions a redirect, a cookie, or a base-URL setting, or when a link in an email points at the wrong site.
+This page explains how one deployment serves the marketing site, the admin portal and the client portal, which old addresses still redirect, and which settings decide the links in outbound email. An administrator needs it when an agent's report mentions a redirect, a cookie, or a base-URL setting, or when a link in an email points at the wrong site.
 
 ## One app, one Worker, three domains
 
@@ -28,7 +28,7 @@ The website is a single Astro SSR application deployed as a single Cloudflare Wo
 | Host | Serves | Auth role |
 | --- | --- | --- |
 | `smd.services` | Marketing pages (public) | none |
-| `admin.smd.services` | Admin console, rewritten to `/admin/*` | `admin` |
+| `admin.smd.services` | Admin portal, rewritten to `/admin/*` | `admin` |
 | `portal.smd.services` | Client portal, rewritten to `/portal/*` | `client` |
 
 The admin and portal source files live under `src/pages/admin/*` and `src/pages/portal/*`. The subdomain is a front door; the middleware rewrites the request path so the host decides which tree answers. For the surfaces themselves, see `/admin/playbook/admin-console` and `/admin/playbook/client-portal`. For where the website sits in the larger system, see `/admin/playbook/architecture-map`.

@@ -44,7 +44,7 @@ This is the inventory of external services the platform touches and what each is
 
 | Service | Used for | Grounded in |
 |---|---|---|
-| **Clerk** | Identity for both the admin console and the client portal (users, orgs, memberships, invitations, sessions). The production instance binds to the `smd.services` apex with auth subdomains (`clerk.`, `accounts.`, `clkmail.smd.services`). Coexists with the legacy magic-link path during transition. | `@clerk/astro` in `package.json`; `astro.config.mjs`; `src/middleware.ts`. Needs `PUBLIC_CLERK_PUBLISHABLE_KEY` (build) and `CLERK_SECRET_KEY` (runtime). |
+| **Clerk** | Identity for both the admin portal and the client portal (users, orgs, memberships, invitations, sessions). The production instance binds to the `smd.services` apex with auth subdomains (`clerk.`, `accounts.`, `clkmail.smd.services`). Coexists with the legacy magic-link path during transition. | `@clerk/astro` in `package.json`; `astro.config.mjs`; `src/middleware.ts`. Needs `PUBLIC_CLERK_PUBLISHABLE_KEY` (build) and `CLERK_SECRET_KEY` (runtime). |
 
 ## LLM and voice
 
@@ -52,7 +52,7 @@ This is the inventory of external services the platform touches and what each is
 |---|---|---|
 | **Anthropic (Claude)** | The LLM behind assessment extraction (`src/lib/claude/*`). The Operator plane also runs on Claude via the per-Machine Anthropic key. | `ANTHROPIC_API_KEY` in `wrangler.toml` secrets; `src/lib/claude/*`, `src/lib/llm/models.ts`. Default to the latest, most capable Claude models. |
 | **Groq** | Speech-to-text for voice notes on Operator seats, through Hermes' Groq Whisper provider; one shared SMD key across the seats that use it. | `GROQ_API_KEY` in `operator/bin/lib/secret_custody.py`. |
-| **Brave Search** | Web search for a seat that authors a `WebSearch` connector, as the native Hermes provider `native:brave-free` on Brave's free tier; the self-serve preset enables it. | ADR 0070; `docs/specs/operator/customer-yaml-schema.md`. |
+| **Brave Search** | Web search for a seat that authors a `WebSearch` connector, as the native Hermes provider `native:brave-free` on Brave's free tier; the online-purchase preset enables it. | ADR 0070; `docs/specs/operator/customer-yaml-schema.md`. |
 
 ## Billing, documents, and email
 
@@ -68,14 +68,14 @@ This is the inventory of external services the platform touches and what each is
 | Service | Used for | Grounded in |
 |---|---|---|
 | **Google Calendar OAuth** | The booking system (the Calendly replacement): availability and event creation. | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `BOOKING_ENCRYPTION_KEY` in `wrangler.toml`; `src/lib/booking/google-calendar.ts`. |
-| **Google Workspace (managed mailbox)** | On the Operator plane, the operator manages a principal's mailbox via per-operation domain-wide-delegation, with the workspace broker as the authorization boundary. OAuth tokens live on the customer's Machine volume, not the console. | `operator/workspace_broker/`; ADR 0010. See `/admin/playbook/connectors-channels`. |
+| **Google Workspace (managed mailbox)** | On the Operator plane, the Operator manages a person's mailbox via per-operation domain-wide-delegation, with the workspace broker as the authorization boundary. OAuth tokens live on the customer's Machine volume, not the console. | `operator/workspace_broker/`; ADR 0010. See `/admin/playbook/connectors-channels`. |
 
 ## Client systems the Operator connects to
 
 | Service | Used for | Grounded in |
 |---|---|---|
 | **Smokeball** | Practice-management connector for law-firm seats (matters and their documents), through SMD's own connector with a Machine-hosted OAuth callback (ADR 0054). | `operator/connectors/smokeball/`. See `/admin/playbook/connectors-channels`. |
-| **Microsoft Graph** | The Microsoft 365 email channel for a client on Exchange, registered as two apps in the client's own tenant: read-only for the agent, send-capable for the broker (Decision #54, ADR 0078). Separately, the console holds an SMD Graph app (`MICROSOFT_GRAPH_CLIENT_ID` and its secret) for the portal's connector-consent OAuth callback. | `operator/connectors/msgraph-mail/`; `src/env.d.ts`. See `/admin/playbook/connectors-channels`. |
+| **Microsoft Graph** | The Microsoft 365 email communication channel for a client on Exchange, registered as two apps in the client's own tenant: read-only for the agent, send-capable for the broker (Decision #54, ADR 0078). Separately, the console holds an SMD Graph app (`MICROSOFT_GRAPH_CLIENT_ID` and its secret) for the portal's connector-consent OAuth callback. | `operator/connectors/msgraph-mail/`; `src/env.d.ts`. See `/admin/playbook/connectors-channels`. |
 
 ## Marketing measurement
 
@@ -92,8 +92,8 @@ The automated lead-gen pipelines that called external data sources (Google Place
 | Service | Used for | Grounded in |
 |---|---|---|
 | **AgentMail** | The Operator's own email inbox (allow-list gated). A seat carries a read-and-draft key (`AGENTMAIL_API_KEY`, held by the agent and unable to send), a send key (`AGENTMAIL_SEND_API_KEY`, read only by the workspace broker), and a webhook secret (`WEBHOOK_SECRET_AGENTMAIL`). | `operator/contracts/env-consumption.yaml`; `operator/bin/lib/secret_custody.py`. See `/admin/playbook/connectors-channels`. |
-| **Telegram** | A chat channel on seats that author it: the Hermes Telegram platform, with a per-seat bot token held as a Fly secret and an allow-list of user ids. A seat refuses to boot with a token and no allow-list. | `operator/contracts/env-consumption.yaml` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS`); `operator/templates/ensure-telegram-allowlist.py`. |
-| **Infisical** | The secrets vault of record (`/ss` path). Values are pushed from it into Workers secrets and per-Machine Fly secrets by the rotation procedure. The console also writes to it directly, write-only, for a self-serve client's own model key (ADR 0067). | `wrangler.toml` (bulk-load comment); `src/lib/operator/infisical-secret-transport.ts`. See `/admin/playbook/secrets-access`. |
+| **Telegram** | A chat communication channel on seats that author it: the Hermes Telegram platform, with a per-seat bot token held as a Fly secret and an allow-list of user ids. A seat refuses to boot with a token and no allow-list. | `operator/contracts/env-consumption.yaml` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS`); `operator/templates/ensure-telegram-allowlist.py`. |
+| **Infisical** | The secrets vault of record (`/ss` path). Values are pushed from it into Workers secrets and per-Machine Fly secrets by the rotation procedure. The console also writes to it directly, write-only, for the model key of a client who runs on their own key (ADR 0067). | `wrangler.toml` (bulk-load comment); `src/lib/operator/infisical-secret-transport.ts`. See `/admin/playbook/secrets-access`. |
 | **crane (venturecrane toolkit)** | The enterprise context and control layer used by agents building and operating this repo (session context, docs, verify, memory). Not part of the web request path, but more than session tooling: the required merge gate `runtime-ac-proof.yml` resolves every cited `vfy_` id against crane-context's verify ledger, and the ops machine clones crane-console and runs the crane MCP. | CLAUDE.md (Session Start); `.github/workflows/runtime-ac-proof.yml`; `operator/ops-machine/bin/ops-bootstrap`. |
 | **GitHub** | Source of record (`venturecrane/ss-console`) and CI. All work ships through PRs; never push to main. | CLAUDE.md (Enterprise Rules); `.github/`. See `/admin/playbook/deployment-release`. |
 | **Sentry** | Error monitoring. Worker-side through `@sentry/cloudflare` (a no-op when `SENTRY_DSN` is unset), and on the Operator Machines through the `smd-operator` project, whose alert rules call back to `/api/webhooks/sentry` (ADR 0023). | `@sentry/cloudflare` in `package.json`; `src/lib/observability/sentry.ts`; `SENTRY_DSN` in `wrangler.toml`; `SENTRY_WEBHOOK_SECRET` in `src/env.d.ts`. |

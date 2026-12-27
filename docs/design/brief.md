@@ -30,7 +30,7 @@ Three surfaces share one Astro application:
 | Host                  | Serves        | Auth                       |
 | --------------------- | ------------- | -------------------------- |
 | `smd.services`        | Marketing     | Public                     |
-| `admin.smd.services`  | Admin console | `admin` role               |
+| `admin.smd.services`  | Admin portal  | `admin` role               |
 | `portal.smd.services` | Client portal | `client` role (magic link) |
 
 The portal surface is the client-facing core of this brief. The admin surface enables it. The marketing site is the front door.
@@ -544,7 +544,7 @@ No illustration anywhere. Empty states render nothing or a "TBD in SOW" marker �
 
 **Champion access (UX-001): DEFERRED to Phase 4.** Architecture must not foreclose this option. See §6.10.
 
-### 5.3 `admin.smd.services` — Admin Console
+### 5.3 `admin.smd.services` — Admin portal
 
 | URL                                         | Purpose                                                             | Primary Action                | Status                                       |
 | ------------------------------------------- | ------------------------------------------------------------------- | ----------------------------- | -------------------------------------------- |

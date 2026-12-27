@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the veterinary pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the front-desk client coordinator), not with software; the practice information management system is a **connection target, not a competitor**.
+The brief that drives the veterinary pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the front-desk client coordinator), not with software; the practice information management system is a **client system it connects to, not a competitor**.
 
 The substance is here: the domain read, the personas, the twelve specified skills, and the connector map. The manifest (`operator/verticals/veterinary/vertical.yaml`) declares the identifiers; the runtime skill bodies and the PIMS BUILD adapter are built from this spec in `hermes-smd-overlay`.
 
@@ -32,15 +32,15 @@ That coordination is a real seat, the client service representative or reception
 
 ## Skill catalog
 
-Twelve veterinary-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve veterinary-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### New client and scheduling
 
 **`new-client-intake`** | a new-client inquiry becomes a structured client and patient record plus a drafted acknowledgment, with an offer to book. | _trigger:_ inbound inquiry (web form / email / referral) | _reads_ the inquiry, PIMS clients (dedupe), the clinic's services -> _writes_ a draft client and patient, a draft reply, an internal log | PracticeManagement, Email | record draft autonomous, send draft-for-review | no medical advice; if the inquiry describes a possible emergency, hands to the clinic immediately rather than handling it async (see `emergency-escalation-router`).
 
-**`appointment-scheduler`** | offers times, books, confirms, puts it on the schedule. | _trigger:_ a booking request, or after intake | _reads_ provider and room availability, appointment-type duration -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within the clinic's rules, confirmation per authored exposure | schedules by the appointment type the clinic defines; never assigns clinical urgency or decides whether a case is an emergency.
+**`appointment-scheduler`** | offers times, books, confirms, puts it on the schedule. | _trigger:_ a booking request, or after intake | _reads_ provider and room availability, appointment-type duration -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within the clinic's rules, confirmation per authored permission | schedules by the appointment type the clinic defines; never assigns clinical urgency or decides whether a case is an emergency.
 
-**`appointment-reminder-confirmer`** | sends reminders and captures the confirm or reschedule. | _trigger:_ scheduled ahead of appointments | _reads_ upcoming appointments -> _writes_ reminder drafts, applies the confirm or reschedule | PracticeManagement, Email | send per authored exposure for reminders | reminder logistics only.
+**`appointment-reminder-confirmer`** | sends reminders and captures the confirm or reschedule. | _trigger:_ scheduled ahead of appointments | _reads_ upcoming appointments -> _writes_ reminder drafts, applies the confirm or reschedule | PracticeManagement, Email | send per authored permission for reminders | reminder logistics only.
 
 **`no-show-rebooker`** | follows up on a missed appointment to get it rebooked. | _trigger:_ a no-show or late cancellation | _reads_ the missed appointment -> _writes_ a rebooking outreach draft | PracticeManagement, Email | send draft-for-review | rebooking logistics; makes no judgment about the clinical urgency of rebooking.
 
@@ -91,7 +91,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No veterinary medical advice** — connective front-desk work only. Never a diagnosis, never a treatment recommendation, never an interpretation of a result, never a urgency or triage judgment. The twelve skills are intake, scheduling, reminders, recall, refill relay, result delivery of authored content, estimates, boarding, follow-up, and escalation. This scope discipline is the veterinary analog of the law pack's UPL boundary.
 - **Emergency escalation (fail-open to a human)** — a message that may describe an emergency is handed to a person at the clinic immediately, never handled async and never answered with medical content. `emergency-escalation-router` errs toward escalation by design.
 - **No prescription authorization** — refill requests route to the doctor for authorization; the Operator never authorizes a refill, sets a dose, or advises on medication, and flags controlled substances for the doctor.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
 - **Records stay in clinic surfaces** — client and patient records stay inside the clinic's systems; the Operator does not exfiltrate them.
 
 ## Labor-market context (the demand, without presumption)
@@ -102,9 +102,9 @@ We do not presume which pressure applies to a given clinic: some cannot keep the
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets, not rivals; only a true employee-replacer counts; and the seat is closed only when the clinic stops needing the front desk.** Veterinary has many AI vendors and an unfilled seat at the same time, and the seat is the worst-staffed in the dozen.
+Per the corrected lens: **system-features belong to client systems it connects to, not rivals; only a true employee-replacer counts; and the seat is closed only when the clinic stops needing the front desk.** Veterinary has many AI vendors and an unfilled seat at the same time, and the seat is the worst-staffed in the dozen.
 
-- **Connection targets (zero threat):** PIMS-native and bolt-on client comms, IDEXX Vello, Vetspire 2-Way Messaging, PetDesk reminders. Reminders, texting, online booking. Slices inside or beside the PIMS we connect across. They do not run the cross-system connective desk.
+- **Client systems it connects to (zero threat):** PIMS-native and bolt-on client comms, IDEXX Vello, Vetspire 2-Way Messaging, PetDesk reminders. Reminders, texting, online booking. Slices inside or beside the PIMS we connect across. They do not run the cross-system connective desk.
 - **Slice-automators (vendors, not seat-replacers):** the AI-vet-receptionist space is crowded, and it is mostly two slices. **Phone answering**, 24/7 call coverage, FAQ, book-by-phone (a long list of answering-service vendors). **Symptom triage**, urgency rating and symptom checking (e.g. Petriage). Neither is the full connective coordinator running scheduling, recall, refill relay, results, estimates, boarding, and follow-up across the PIMS, configured to the clinic and in its voice. The connective seat is unfilled twice over: by humans (the clinic cannot keep it staffed) and by competitors (who take slices).
 
 The triage slice is one we **will not** take, on safety grounds: assessing urgency is veterinary medical judgment, and the hybrid services already concede that a human handles emergency symptom assessment. Our `emergency-escalation-router` does the opposite of triage, it routes a possible emergency to a person without judging it. That is both the compliance floor and a clean line between us and the triage vendors.

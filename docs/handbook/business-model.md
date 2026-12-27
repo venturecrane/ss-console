@@ -25,7 +25,7 @@ sources:
     href: docs/adr/decision-stack.md
 ---
 
-SMD has three offers: the Operator built with a business (the flagship, a managed AI worker on a monthly fee), consulting projects at a fixed price, and the Operator bought self-serve (a personal agent at a published price). The two Operator offers are one product; only their commercial terms and starting capabilities differ (ADR 0100; the self-serve terms are ADR 0067). This page explains how a prospect reaches each one, the vocabulary we use to understand a business, and how a consulting project runs.
+SMD sells two things: the Operator (the flagship, a managed AI worker on a monthly fee) and consulting projects at a fixed price. The Operator is one product whether it is set up with a business or bought online at a published price; the terms, the features turned on and the API key it runs on are settings (ADR 0100; the online terms are ADR 0067). This page explains how a prospect reaches each one, the vocabulary we use to understand a business, and how a consulting project runs.
 
 ## Who buys
 
@@ -37,7 +37,7 @@ The buyer is the owner of an established, owner-led business with real operation
 |---|---|---|---|
 | **The Operator** (flagship) | A business whose people and systems leave recurring work falling through the gap between them | The assessment conversation, or directly when the prospect already knows it wants an agent | ADR 0004 (Decision #44); price ADR 0063 (Decision #50) |
 | **Consulting** | A business with a bounded need: a process, a tool, an integration, a dashboard | The assessment conversation, then a proposal | Decisions #16 and #18 |
-| **The Operator, self-serve** | An individual or household who wants an always-on agent and will not run a server | Self-serve checkout on `/agent`; SMD then sets the Operator up by hand from the self-serve preset | ADR 0067 (Decision #51), ADR 0100 |
+| **The Operator, bought online** | An individual or household who wants an Operator of their own and will not run a server | Online checkout on `/agent`; SMD then sets the Operator up by hand from the online-purchase preset | ADR 0067 (Decision #51), ADR 0100 |
 
 **The assessment is the one front door on the website.** Every page except `/agent` leads to a single action, "start with an assessment," and the assessment leads to a recommendation, a project, or an Operator (Captain decision 2026-06-29, recorded at the top of `docs/marketing/positioning-spine.md`). The Operator is the flagship: the home page is built around it, and as of 2026-10-21 SMD's one paying client is an Operator client, a personal-injury law firm (seat `ashton-price`, `operator/customers/`).
 

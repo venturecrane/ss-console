@@ -12,7 +12,7 @@ actionable subset.
 Status: **DESIGN DRAFT, for Captain walk. Not signed. No build in this pass.**
 This brief exists because the escalation email walls are not the end state
 (Captain: "this is an employee helping the organization"; output should become
-interactive and actionable). Email stays the delivery channel near-term; this
+interactive and actionable). Email stays the communication channel near-term; this
 designs the interactive destination those emails would eventually point at.
 
 This is the first proposed console surface that is about the operator's **work**
@@ -36,7 +36,7 @@ The person who receives the operator's escalation emails today and has to act on
 them. On pilot-smokeball and the future Ashton & Price seat that is the
 responsible attorney and the firm's authored escalation recipients
 (`escalation.red_flag_recipients`); on any seat it is whoever the config rosters
-to be alerted. In portal terms these map to the `principal` and `staff` product
+to be alerted. In portal terms these map to the administrator (stored as `principal`) and `staff` product
 roles (`resolveOperatorAccess`, `src/lib/portal/operator-access.ts`); the
 `compliance` role reads but does not act.
 
@@ -69,7 +69,7 @@ Secondary tasks, in the user's words:
 
 Turn the escalation loop from a repeating text wall into an employee's worklist
 you can clear. The WP-A/WP-B build already fixes the loop mechanically (per-item
-ack, cadence, ceiling, triage) and keeps email as the delivery channel; the
+ack, cadence, ceiling, triage) and keeps email as the communication channel; the
 remaining gap Captain named is **form**: an email cannot show current state, and
 an acknowledgment typed into a reply is invisible until the next cron wake. The
 objective for this surface is to make the operator's asks legible and actionable
@@ -86,7 +86,7 @@ later decision.
 - **The escalation email's per-item action.** The WP-A email carries a stable
   `[ACK-XXXXXX]` token per item. The natural inward path is a per-item link in
   that email that deep-links to this queue with the item focused. This is the
-  honest near-term bridge: the email stays the delivery channel and the queue is
+  honest near-term bridge: the email stays the communication channel and the queue is
   the place the link lands.
 - **The Status chapter's "needs me?" half.** ADR 0076 Question 1 is "is it OK,
   and does it need me?" Status answers the health half today and explicitly does
@@ -152,11 +152,11 @@ Rendered strictly from ledger + skill output, never paraphrased into new claims:
 
 ### Triage grouping
 
-Mirror the WP-A email so the two channels agree: a top "Needs you today" group
+Mirror the WP-A email so the two surfaces agree: a top "Needs you today" group
 (the 3 to 5 highest-ranked items by authored signal) and a lower group of the
 rest, with admin-confirm items collapsed to per-matter counts. The ranking is the
 same authored-signal ordering the email uses; the queue must not compute a
-different order or the two channels contradict each other.
+different order or the two surfaces contradict each other.
 
 ### Empty state (docs/style/empty-state-pattern.md)
 
