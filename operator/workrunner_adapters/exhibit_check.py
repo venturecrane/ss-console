@@ -52,7 +52,7 @@ from typing import Any
 from packs.law_ca import wordxml
 from packs.law_ca.chronology import person, values, whose
 from workrunner_adapters.lead_seat import MESSAGE
-from workrunner_adapters.row_tools import CASE_FILES
+from workrunner_adapters.row_home import CASE_FILES
 
 EXHIBITS, CLIENTS, LISTING = "exhibits", "clients.json", "listing.json"
 #: The seat's own response_scope patterns (its drafting settings), beside the listing: the bill rule it uses.

@@ -292,11 +292,11 @@ def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_besid
 
 
 def _drafting_kinds() -> list[str]:
-    """Every drafting class the seat runs a job for (``workrunner_adapters/seat_job.py`` ``KIND_OF``), read from
+    """Every drafting class the seat runs a job for (``workrunner_adapters/row_home.py`` ``KIND_OF``), read from
     its source so a class added there and not to the claim's documents group fails here."""
     import ast
 
-    src = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_job.py"
+    src = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "row_home.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))
     node = next(
         n

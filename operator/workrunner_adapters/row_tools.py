@@ -76,8 +76,8 @@ from typing import Any
 
 from records_contract import first_copy
 
-from workrunner_adapters import lead_says, row_files, row_library, still_ours, thread_lines, tool_says
-from workrunner_adapters.thread_lines import ours_to_answer
+from workrunner_adapters import lead_says, still_ours, tool_says
+from workrunner_adapters.row_home import CASE_FILES
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
@@ -103,8 +103,6 @@ VERBS = (
     "examples-find",
     "examples-keep",
 )
-#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
-CASE_FILES = "case-files"
 #: The verbs that list a whole case and can wait their turn for it (jobs/case_turn.py): nothing files or claims in them.
 LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
@@ -155,12 +153,14 @@ def read_since(home: Path, row: dict[str, Any]) -> str:
 def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None = None) -> int | str:
     """Every message the seat gives as received in the row's conversation since then (the seat already leaves out
     the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it), unless
-    that job came back to this conversation (:func:`ours_to_answer`)."""
+    that job came back to this conversation (thread_lines ``ours_to_answer``)."""
+    from workrunner_adapters import thread_lines
+
     got = seat("answer_thread", {"request_ref": str(row.get("request_ref") or ""), "since": since})
     if not got.get("ok"):
         return f"thread_{got.get('error') or 'unread'}"
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)]
-    ours = ours_to_answer(seat, home, msgs) if home else set()
+    ours = thread_lines.ours_to_answer(seat, home, msgs) if home else set()
     return sum(1 for m in msgs if not thread_lines.queued(m, ours))
 
 
@@ -169,6 +169,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
     say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
+    from workrunner_adapters import row_files, thread_lines
     from workrunner_adapters.handover_job import SEAT_TURN_OPEN, lay_out_request_again, write_seat_notes
 
     # The seat's notes first: a mail the seat cannot give now still leaves them read by this thread (seat_turn).
@@ -207,7 +208,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         after += [{**m, "ours": True} for m in sent if isinstance(m, dict)]
     elif since:
         print("sent messages could not be read")
-    print_said(thread_lines.messages(before + after, ours_to_answer(seat, home, msgs)), home)
+    print_said(thread_lines.messages(before + after, thread_lines.ours_to_answer(seat, home, msgs)), home)
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
@@ -311,7 +312,7 @@ def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
 def save(home: Path, fid: str, page: str, reading: Path) -> str:
     """The lead's own reading of one page it opened itself, when no read gave one (a scan, an image, the paid read
     refused): saved as that page's, so it counts as read. Only a page of a fetched file."""
-    from workrunner_adapters.handover_job import _page_count
+    from workrunner_adapters.row_home import _page_count
 
     if fid.lower().endswith(".pdf") and Path(fid).is_file():
         return _save_filed(home, Path(fid), page, reading)
@@ -527,7 +528,7 @@ def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None =
 
 def _exhibits_named(seat: SeatCall, home: Path, row: dict[str, Any], said: dict[str, Any]) -> list[str]:
     """``exhibits.txt`` laid out for the lead, never part of the check's own answer."""
-    from workrunner_adapters import exhibit_check, exhibit_names, exhibit_tool
+    from workrunner_adapters import exhibit_check, exhibit_names, exhibit_tool, row_library
 
     try:
         exhibit_tool.scope(seat, home)
@@ -558,6 +559,8 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "cases":
         return cases(seat, home, rest)
     if verb == "library":
+        from workrunner_adapters import row_library
+
         return row_library.library(seat, home, row, rest, str(where.get("signer") or ""))
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"

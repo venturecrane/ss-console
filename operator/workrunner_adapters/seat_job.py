@@ -87,6 +87,7 @@ from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters import drafting_levers, firm_answer, form_sets, handed, job_measures, seat_answered, seat_order
+from workrunner_adapters.row_home import KIND_OF
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline, unreached_delivery
 from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
@@ -102,19 +103,6 @@ from workrunner_adapters.seat_take import paused_s
 PAID_ROUTE = True
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
-#: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
-#: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
-KIND_OF = {
-    "discovery_response": "discovery_responses",
-    "discovery_set": "discovery_set",
-    "mediation_brief": "mediation_brief",
-    # The pack cannot call a kind "memo": that is one of the runner's own words (test_c_names_nothing.py).
-    "memo": "legal_memo",
-    "depo_outline": "depo_outline",
-    # Asked for by the firm on 2026-12-03; each value it states is checked on its cited page (documents/cited.py).
-    "pleadings_chart": "pleadings_chart",
-    "osc_response": "osc_response",
-}
 #: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"
 #: Not a drafting class either: the demand lane's own job (demand_sitting.py), its kind the pack's of the same name.
