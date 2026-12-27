@@ -44,7 +44,7 @@ def _on_a_seat_whose_limit_allows_saves(
     names a settings file of its own still does; what a seat's limit refuses is in test_seat_limit_writes.py."""
     from operator_connector_sdk import seat_limit
 
-    monkeypatch.setattr(seat_limit, "CUSTOMER_YAML", str(_a_seats_settings))
+    monkeypatch.setattr(seat_limit, "SETTINGS", str(_a_seats_settings))
     monkeypatch.setattr(seat_limit, "STORE", str(tmp_path / "no-change.db"))
 
 

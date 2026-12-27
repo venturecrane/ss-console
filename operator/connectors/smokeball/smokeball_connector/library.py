@@ -32,7 +32,7 @@ from . import draft_budget, seat_config
 from .listing import live_files
 
 DEFAULT_CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
-CUSTOMER_YAML_ENV = "SMD_CUSTOMER_YAML_PATH"
+CUSTOMER_YAML_ENV = seat_config.FILE_VAR
 
 # The Operator's own matter (ss-console#2536). One per seat, keyed on this
 # number, and it is a CONVENTION rather than a guess: the number is what the

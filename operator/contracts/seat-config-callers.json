@@ -3665,7 +3665,7 @@
     },
     {
      "calls": [
-      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:93 seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:92 seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
      "kind": "function",
@@ -7837,7 +7837,7 @@
     },
     {
      "calls": [
-      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:97 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:96 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
      ],
      "file": "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
      "kind": "function",

@@ -70,7 +70,7 @@ def _on_a_seat_whose_limit_allows_saves(
     defaults, so a test that names a settings file of its own still does."""
     from operator_connector_sdk import seat_limit
 
-    monkeypatch.setattr(seat_limit, "CUSTOMER_YAML", str(_a_seats_settings))
+    monkeypatch.setattr(seat_limit, "SETTINGS", str(_a_seats_settings))
     monkeypatch.setattr(seat_limit, "STORE", str(tmp_path / "no-change.db"))
 
 

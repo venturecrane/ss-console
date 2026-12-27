@@ -15,12 +15,11 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import seat_config
+from . import seat_config, seat_layout
 
-CUSTOMER_YAML_ENV = "SMD_CUSTOMER_YAML_PATH"
-#: Root's copy, which the agent cannot write (operator/contracts/seat-layout.yaml ``customer_yaml``). Never the gate's
-#: own fallback, the copy on the volume: root asks this with an empty environment.
-CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
+#: Root's copy, which the agent cannot write. Never the gate's own fallback, the copy on the volume: root asks this
+#: with an empty environment.
+SETTINGS = seat_layout.CUSTOMER_YAML
 STORE_ENV = "SMD_EXPOSURE_OVERRIDE_DB_PATH"
 STORE = "/opt/data/smd/exposure_override.db"
 #: How long a client's change being written is waited out, as the gate waits.
@@ -45,7 +44,7 @@ def _persona(settings: dict[str, Any]) -> dict[str, Any]:
     (operator/templates/bootstrap.sh: the first active, else the first)."""
     listed = settings.get("personas") or []
     named = [p for p in listed if isinstance(p, dict) and p.get("slug")]
-    slug = os.environ.get("HERMES_ACTIVE_PROFILE") or os.environ.get("SMD_ACTIVE_PERSONA")
+    slug = seat_config.persona()
     if slug:
         named = [p for p in named if p["slug"] == slug]
     else:
@@ -89,7 +88,7 @@ def _changed(customer: str, persona: str, action_class: str) -> str | None:
 def _level(action_class: str) -> str:
     """The level in force: what was written, or the client's change, never looser than the ceiling (what was written,
     where no ceiling is). ``refused`` when nothing was written."""
-    path = os.environ.get(CUSTOMER_YAML_ENV) or CUSTOMER_YAML
+    path = os.environ.get(seat_config.FILE_VAR) or SETTINGS
     settings = seat_config.load(path, encoding="utf-8", on_missing="raise")
     persona = _persona(settings)
     written = _written(persona, "exposure", action_class) or "refused"
@@ -111,4 +110,4 @@ def refused(action_class: str) -> str:
     return "" if level in RUNS_AT.get(action_class, ()) else NOT_PERMITTED
 
 
-__all__ = ["CUSTOMER_YAML", "CUSTOMER_YAML_ENV", "NOT_PERMITTED", "STORE", "STORE_ENV", "UNREAD", "refused"]
+__all__ = ["NOT_PERMITTED", "SETTINGS", "STORE", "STORE_ENV", "UNREAD", "refused"]

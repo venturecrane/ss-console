@@ -269,7 +269,7 @@ def test_no_vertical_sets_a_floor_the_reader_does_not_know() -> None:
 
 
 def test_the_readers_own_constants_are_the_seats() -> None:
-    assert seat_limit.CUSTOMER_YAML == seat_layout.CUSTOMER_YAML != seat_layout.VOLUME_CUSTOMER_YAML
+    assert seat_limit.SETTINGS == seat_layout.CUSTOMER_YAML != seat_layout.VOLUME_CUSTOMER_YAML
     assert seat_limit.STORE == exposure_override.DEFAULT_DB_PATH
     ranked = sorted(exposure_override.RESTRICTIVENESS, key=exposure_override.RESTRICTIVENESS.__getitem__)
     assert list(seat_limit.LEVELS) == ranked
@@ -279,7 +279,7 @@ def test_with_an_empty_environment_the_seats_own_files_are_read(tmp_path, monkey
     seat = Seat(tmp_path, monkeypatch, Case("", "", [persona(A)], (row("refused"),)))
     for name in ("SMD_CUSTOMER_YAML_PATH", "SMD_EXPOSURE_OVERRIDE_DB_PATH"):
         monkeypatch.delenv(name)
-    monkeypatch.setattr(seat_limit, "CUSTOMER_YAML", str(seat.yaml))
+    monkeypatch.setattr(seat_limit, "SETTINGS", str(seat.yaml))
     assert seat.reader({}) == OK  # no store at the seat's own path here
     monkeypatch.setattr(seat_limit, "STORE", str(seat.store))
     assert seat.reader({}) == NO
