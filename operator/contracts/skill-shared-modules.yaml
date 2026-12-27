@@ -178,6 +178,7 @@ modules:
     copies:
       - operator/workspace_broker/seat_config.py
       - operator/runners/jobs/jobs/seat_config.py
+      - operator/connectors/_sdk/operator_connector_sdk/seat_config.py
       - operator/connectors/smokeball/smokeball_connector/seat_config.py
       - operator/connectors/msgraph-mail/msgraph_mail_connector/seat_config.py
       - operator/bin/lib/seat_config.py

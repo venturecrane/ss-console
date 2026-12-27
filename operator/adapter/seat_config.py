@@ -28,6 +28,8 @@ from typing import Any, Literal, overload
 SLUG_VAR = "CUSTOMER_SLUG"
 #: The name the gateway's plugins receive the slug under (the agent's own process).
 ALT_SLUG_VAR = "SMD_CUSTOMER_SLUG"
+#: The variable naming where this process reads the seat's customer.yaml.
+FILE_VAR = "SMD_CUSTOMER_YAML_PATH"
 
 #: ``on_missing`` for :func:`slug`: what an UNSET variable reads as.
 #:   raise   KeyError, as ``os.environ[name]``
@@ -82,6 +84,11 @@ def slug(*, on_missing: str, alternate: str = "none") -> str | None:
     raise ValueError(f"alternate must be one of {SLUG_ALTERNATE}, not {alternate!r}")
 
 
+def persona() -> str:
+    """The persona this process runs as, from the environment (Hermes' own name first), or "" when none is named."""
+    return os.environ.get("HERMES_ACTIVE_PROFILE") or os.environ.get("SMD_ACTIVE_PERSONA") or ""
+
+
 def parse(source: Any) -> Any:
     """A YAML document (text, bytes or an open stream) parsed safely; what
     ``yaml.safe_load`` returns or raises."""
@@ -110,4 +117,4 @@ def load(path: str | os.PathLike[str], *, encoding: str | None, on_missing: str)
     return parse(text)
 
 
-__all__ = ["ALT_SLUG_VAR", "SLUG_VAR", "load", "parse", "slug"]
+__all__ = ["ALT_SLUG_VAR", "FILE_VAR", "SLUG_VAR", "load", "parse", "persona", "slug"]
