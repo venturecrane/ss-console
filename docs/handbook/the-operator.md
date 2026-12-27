@@ -76,7 +76,7 @@ Each client's Operator runs on its own **seat**: one isolated machine with its o
 | Level (internal name) | What the client sees it called | What it means |
 |---|---|---|
 | flag-only | "Surfaces it" | It reads and tells someone; it changes nothing |
-| prepare-and-route | "Prepares it for you" | It drafts the work for a person to check and send |
+| prepare-and-route | "Prepares it" | It drafts the work for a person to check and send |
 | auto-handle | "Handles it" | It does the work on its own |
 
 The client-facing words come from `src/lib/portal/operator/tier-language.ts`; the internal names never appear on a client page. Said accurately, "Surfaces it" is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call. Some routines are fixed at one level by the agreement, and some kinds of work never auto-handle ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator), section 2).

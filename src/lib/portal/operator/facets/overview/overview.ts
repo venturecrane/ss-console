@@ -16,6 +16,7 @@
 import type { CustomerConfigRow } from '../../../customer-config'
 import { resolveOperatorWork, type WorkAuthorityRow } from '../work/work'
 import { resolveOperatorScope } from '../scope/scope'
+import { CLIENT_TIER_SENTENCE } from '../../tier-language'
 import { connectorRowsFromCustomerYaml } from '../../settings'
 
 /** Derived job-in-numbers: grid seats get tier counts, gridless a skills count. */
@@ -65,9 +66,9 @@ export function jobLines(job: JobSummary): { headline: string; detail: string | 
   }
   if (job.duties === 0) return null
   const fragments: string[] = []
-  if (job.handles > 0) fragments.push(`${job.handles} handled on its own`)
-  if (job.prepares > 0) fragments.push(`${job.prepares} prepared for a person`)
-  if (job.surfaces > 0) fragments.push(`${job.surfaces} surfaced for you`)
+  if (job.handles > 0) fragments.push(`${job.handles} handled`)
+  if (job.prepares > 0) fragments.push(`${job.prepares} prepared`)
+  if (job.surfaces > 0) fragments.push(`${job.surfaces} surfaced`)
   return {
     headline: `${job.duties} ${job.duties === 1 ? 'duty' : 'duties'} across ${job.stages} ${
       job.stages === 1 ? 'stage' : 'stages'
@@ -109,9 +110,10 @@ export function resolveOperatorOverview(config: CustomerConfigRow | null): Opera
       kind: 'grid',
       duties: rows.length,
       stages: work.sections.length,
-      handles: rows.filter((r) => r.todaySentence === 'Handles it').length,
-      prepares: rows.filter((r) => r.todaySentence === 'Prepares it for you').length,
-      surfaces: rows.filter((r) => r.todaySentence === 'Surfaces it').length,
+      handles: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['auto-handle']).length,
+      prepares: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['prepare-and-route'])
+        .length,
+      surfaces: rows.filter((r) => r.todaySentence === CLIENT_TIER_SENTENCE['flag-only']).length,
     }
   } else {
     job = { kind: 'skills', count: work.skills.length }

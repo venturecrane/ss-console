@@ -292,7 +292,7 @@ const EMPTY: Record<Exclude<SurfaceState, 'active'>, { title: string; body: stri
   },
   paused: {
     title: 'Paused',
-    body: 'Your Operator subscription is paused. Audit history remains accessible; new drafts are suspended until the subscription resumes.',
+    body: 'Your Operator subscription is paused. The Record remains accessible; new drafts are suspended until the subscription resumes.',
   },
   no_role: {
     title: 'Access pending',
@@ -367,7 +367,7 @@ const empty = surfaceState !== 'active' ? EMPTY[surfaceState] : null
             href={`${operatorBase}/activity`}
             class="inline-flex min-h-11 items-center gap-2 px-1 font-mono text-label font-semibold uppercase tracking-[0.18em] text-[color:var(--color-text-secondary)] hover:text-[color:var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-action)] focus-visible:ring-offset-2"
           >
-            Activity & Audit
+            Activity & Record
             <span aria-hidden="true" class="font-body font-black text-[color:var(--color-primary)]">
               →
             </span>
@@ -490,12 +490,12 @@ const empty = surfaceState !== 'active' ? EMPTY[surfaceState] : null
             <section id="access" aria-label="Access" class="scroll-mt-16">
               <h2 class={sectionHeadClass}>Access</h2>
               <p class="mt-2 font-body text-sm leading-snug text-[color:var(--color-text-secondary)]">
-                The systems your operator works in, and what it can see there.
+                The client systems your operator works in, and what it can see there.
               </p>
               {connectionRows.length > 0 && (
                 <div class="mt-4">
                   {/* Read-only on the one-pager: acting on a connection (OAuth
-                      re-authorize, secret entry) lives in Settings → Connections.
+                      re-authorize, secret entry) lives in Settings → Client systems.
                       Mailbox visibility renders inside the email connection's
                       own row (it describes that mailbox, nothing separate). */}
                   <DomainSurface
@@ -503,7 +503,7 @@ const empty = surfaceState !== 'active' ? EMPTY[surfaceState] : null
                     domain="connectors"
                     roles={access?.roles ?? []}
                     returnTo={RETURN_TO}
-                    domainLabel="connections"
+                    domainLabel="client systems"
                   >
                     <ul
                       slot="read"

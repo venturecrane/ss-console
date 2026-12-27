@@ -83,13 +83,13 @@ describe('jobLines', () => {
     })
     expect(lines).toEqual({
       headline: '19 duties across 8 stages of your work.',
-      detail: '2 handled on its own · 14 prepared for a person · 3 surfaced for you',
+      detail: '2 handled · 14 prepared · 3 surfaced',
     })
     expect(
       jobLines({ kind: 'grid', duties: 1, stages: 1, handles: 0, prepares: 1, surfaces: 0 })
     ).toEqual({
       headline: '1 duty across 1 stage of your work.',
-      detail: '1 prepared for a person',
+      detail: '1 prepared',
     })
   })
   it('is null when there is nothing to summarize (block absent, empty-chapter rule)', () => {
@@ -142,7 +142,7 @@ describe('resolveOperatorOverview', () => {
       surfaces: 1,
     })
     expect(model.authority).toEqual([
-      { label: 'Writing inside your systems', sentence: 'Handles it on its own' },
+      { label: 'Writing inside your systems', sentence: 'Handles it' },
     ])
     expect(model.systems).toEqual(['Email', 'Practice management'])
     expect(model.respondsTo).toEqual(['@firm.example'])

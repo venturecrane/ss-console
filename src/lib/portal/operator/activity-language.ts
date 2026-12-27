@@ -180,7 +180,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
   },
   {
     key: 'connections',
-    label: 'Connections',
+    label: 'Client systems',
     actions: [
       'CONNECTOR_BOUND',
       'CONNECTOR_UNBOUND',
@@ -526,10 +526,11 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ROUTINE_DISABLED: withSkill('A routine was unscheduled'),
   TRUST_PROMOTED: withSkill('An approval level was raised'),
   TRUST_DEMOTED: withSkill('An approval level was lowered'),
-  CONNECTOR_BOUND: (e) => (e.target ? `Connected ${e.target}` : 'Connected a system'),
-  CONNECTOR_UNBOUND: (e) => (e.target ? `Disconnected ${e.target}` : 'Disconnected a system'),
-  CONNECTOR_AUTH_EXPIRED: () => 'A connection needs re-authorization',
-  CONNECTOR_AUTH_RESTORED: () => 'A connection was restored',
+  CONNECTOR_BOUND: (e) => (e.target ? `Connected ${e.target}` : 'Connected a client system'),
+  CONNECTOR_UNBOUND: (e) =>
+    e.target ? `Disconnected ${e.target}` : 'Disconnected a client system',
+  CONNECTOR_AUTH_EXPIRED: () => 'Credentials need re-authorization',
+  CONNECTOR_AUTH_RESTORED: () => 'Credentials were restored',
   SCOPE_CHANGED: () => 'Working scope was updated',
   COMPLIANCE_PACKET_EXPORTED: () => 'A compliance export was produced',
   // Console-plane events (CONSOLE_ACTION_TYPES in audit.ts): sign-in history
@@ -542,10 +543,10 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   TEAM_INVITE_SENT: () => 'A team invitation was sent',
   CONFIG_CHANGE_SUBMITTED: () => 'An advanced configuration change was submitted',
   CONFIG_CHANGE_REJECTED: () => 'An advanced configuration change was not accepted',
-  CONNECTOR_RECONSENT_REQUESTED: () => 'A connection re-authorization was requested',
+  CONNECTOR_RECONSENT_REQUESTED: () => 'Re-authorization of credentials was requested',
   OUTPUT_SPEC_AUTHORED: () => 'An output spec was saved to the Operator',
   OUTPUT_SPEC_REJECTED: () => 'An output spec was not saved',
-  COMPLIANCE_RECORD_EXPORTED: () => 'The audit record for a matter was downloaded',
+  COMPLIANCE_RECORD_EXPORTED: () => 'The Record for a matter was downloaded',
 }
 
 /** Raw action strings with authored client copy. */

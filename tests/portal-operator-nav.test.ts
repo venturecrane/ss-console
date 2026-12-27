@@ -3,7 +3,7 @@
  *
  * The failure class: a page can exist, be fed by a healthy seam, pass its own
  * tests — and be reachable by no click. The 2026-08-02 dress rehearsal found
- * exactly that: the Activity & Audit page (the surface backing the service
+ * exactly that: the Activity & Record page (the surface backing the service
  * agreement's "viewable by the Firm in the portal at any time") was orphaned —
  * the one-pager linked only Settings, so the principal role could not find
  * the audit record at all (vfy_01KZ1Z5SQKC0XFZZDFBRWVW4X7).
@@ -24,7 +24,7 @@ const source = readFileSync(ONE_PAGER, 'utf8')
 
 /** The standing outbound entries the one-pager must always carry. */
 const STANDING_LINKS: Array<{ path: string; label: string }> = [
-  { path: 'activity', label: 'Activity & Audit' },
+  { path: 'activity', label: 'Activity & Record' },
   { path: 'settings', label: 'Settings' },
 ]
 

@@ -94,13 +94,13 @@ export function deriveOnboardingState(
     },
     {
       key: 'connect',
-      title: 'Connect systems',
+      title: 'Connect client systems',
       description: 'Connect the tools your operator works across, and choose how each is held.',
       href: `${operatorBase}/connections`,
       status: connectedCount > 0 ? 'done' : 'not_started',
       detail:
         totalConnectors === 0
-          ? 'No systems configured yet'
+          ? 'No client systems configured yet'
           : `${connectedCount} of ${totalConnectors} connected`,
     },
   ]
