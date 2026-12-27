@@ -5,12 +5,11 @@ import { resolveOperatorAccess } from '../../../../../../lib/portal/operator-acc
 import { getCustomerConfigBySlug } from '../../../../../../lib/portal/customer-config'
 import { clientRolePermits } from '../../../../../../lib/portal/operator/client-rbac'
 import { resolveDomainSurfaceMode } from '../../../../../../lib/portal/operator/domain-surface'
-import type { LiveExposure } from '../../../../../../lib/operator/entitlement-compiler'
 import {
   applyTierChange,
-  readLiveOverrides,
+  readLiveLevels,
+  type LiveLevels,
   type TierChangeOutcome,
-  type TierChangeResult,
 } from '../../../../../../lib/portal/operator/permission-change'
 
 /**
@@ -35,8 +34,7 @@ import {
  *     must permit; unauthored authority = managed = refused (fail-closed)
  *  3. compileTierChange — letter ceiling + vertical floor, both non-raisable
  *  4. Written down first, then the Machine, then marked applied or abandoned;
- *     an outcome nobody could confirm is reported to SMD, and settled by the
- *     next request that finds the routine at that level (the Machine re-clamps
+ *     an outcome nobody could confirm is reported to SMD (the Machine re-clamps
  *     as defense in depth)
  */
 
@@ -82,35 +80,8 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   }
   if (reason === '') return redirectToSettings(instance, 'entitlement_reason_required')
 
-  const resolved = resolveGridAndExposure(config)
-  if (!resolved) return redirectToSettings(instance, 'entitlement_config_unreadable')
-
-  // Overlay the Machine's LIVE overrides onto the projected authored exposure
-  // before compiling: the projection is the authored baseline, but the tier
-  // the client is moving FROM is the enforced one — without this, lowering a
-  // previously-raised routine would no-op against the stale authored value.
-  // A failed read falls back to authored (the apply itself stays safe: the
-  // set is absolute and the Machine re-clamps). A persona mismatch does NOT
-  // fall back (ss#2314): the seat is enforcing overrides under a name this
-  // grid does not know, so the tier we would compile FROM is fiction — refuse
-  // and say so rather than write a change computed against the wrong baseline.
-  const read = await readLiveOverrides(
-    {
-      OPERATOR_RUNTIME_READ_SECRET: env.OPERATOR_RUNTIME_READ_SECRET,
-      OPERATOR_RUNTIME_READ_URL: env.OPERATOR_RUNTIME_READ_URL,
-    },
-    instance,
-    resolved.live.personaSlug
-  )
-  if (read.status === 'persona_mismatch') {
-    return redirectToSettings(instance, 'entitlement_config_unreadable')
-  }
-  if (read.status === 'ok') {
-    resolved.live = {
-      personaSlug: resolved.live.personaSlug,
-      exposure: { ...resolved.live.exposure, ...read.overrides },
-    }
-  }
+  const levels = await levelsToChangeFrom(instance, config)
+  if (!levels) return redirectToSettings(instance, 'entitlement_config_unreadable')
 
   const outcome = await applyTierChange(
     env.DB,
@@ -118,7 +89,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
       OPERATOR_MCP_WEBHOOK_SECRET: env.OPERATOR_MCP_WEBHOOK_SECRET,
       OPERATOR_RUNTIME_READ_URL: env.OPERATOR_RUNTIME_READ_URL,
     },
-    { grid: resolved.grid, live: resolved.live, liveRead: read.status === 'ok' },
+    levels,
     {
       entityId: access.client.id,
       customerSlug: instance,
@@ -136,34 +107,24 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
 }
 
 /**
- * Grid + live persona exposure from the projection, or null when either is
- * absent (a seat whose grid has never been projected cannot be configured
- * from here — refuse rather than guess).
+ * The live levels a change is compiled against: the level the client is moving
+ * FROM is the enforced one. When the seat did not answer they are the authored
+ * ones, which is safe, because the set is absolute and the Machine re-clamps.
+ * Null refuses the change: no grid, a grid whose persona the config does not
+ * carry, or a seat enforcing overrides under a name the grid does not know
+ * (ss#2314), where the level we would compile from is fiction.
  */
-function resolveGridAndExposure(
+async function levelsToChangeFrom(
+  instance: string,
   config: Awaited<ReturnType<typeof getCustomerConfigBySlug>>
-): { grid: NonNullable<NonNullable<typeof config>['routine_grid']>; live: LiveExposure } | null {
-  const grid = config?.routine_grid ?? null
-  if (!grid) return null
-  const persona = config?.personas.find((p) => p.slug === grid.persona)
-  if (!persona) return null
-  return {
-    grid,
-    live: {
-      personaSlug: persona.slug,
-      exposure: persona.entitlements.exposure,
-    },
-  }
+): Promise<LiveLevels | null> {
+  const levels = config ? await readLiveLevels(env.DB, env, instance, config) : null
+  const personaKnown = config?.personas.some((p) => p.slug === levels?.live.personaSlug)
+  return personaKnown && levels?.status !== 'persona_mismatch' ? levels : null
 }
 
-/** A change nobody could confirm, now or earlier, goes to SMD's error report. */
-function reportUnconfirmed(outcome: TierChangeResult): void {
-  if (outcome.unsettled !== undefined) {
-    captureError(
-      new Error(`earlier permission change left unconfirmed: ${outcome.unsettled}`),
-      'portal/operator/permission-change'
-    )
-  }
+/** A change nobody could confirm goes to SMD's error report; every other outcome is settled. */
+function reportUnconfirmed(outcome: TierChangeOutcome): void {
   if (outcome.kind !== 'unknown') return
   captureError(
     new Error(`permission change ${outcome.changeId} left unconfirmed: ${outcome.error}`),

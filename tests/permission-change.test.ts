@@ -25,6 +25,7 @@ import { readFileSync } from 'fs'
 import path, { resolve } from 'path'
 import { parse as parseYaml } from 'yaml'
 import type { D1Database } from '@cloudflare/workers-types'
+import * as sentry from '../src/lib/observability/sentry'
 import { validate } from '../src/lib/operator/customer-yaml'
 import { validateRoutineGrid, type RoutineGrid } from '../src/lib/operator/routine-grid'
 import { sendActionClassOf, type LiveExposure } from '../src/lib/operator/entitlement-compiler'
@@ -32,6 +33,7 @@ import {
   applyTierChange,
   gateChangesOf,
   listPermissionChanges,
+  readLiveLevels,
 } from '../src/lib/portal/operator/permission-change'
 
 const migrationsDir = path.resolve(__dirname, '../migrations')
@@ -77,7 +79,7 @@ function inputFor(routine: string, targetTier: string) {
 }
 
 function deps() {
-  return { grid: grid(), live: live(), liveRead: true }
+  return { grid: grid(), live: live() }
 }
 
 /**
@@ -296,23 +298,42 @@ describe('applyTierChange', () => {
   })
 })
 
-describe('settling an earlier unconfirmed change', () => {
+describe('settling a change nobody could confirm, once the live levels are known', () => {
   const row = graduatingRow()
-  const CEILING = { 'flag-only': 'refused', 'auto-handle': 'autonomous' } as const
+  const RAISED = { [sendActionClassOf(row)!]: 'autonomous' }
 
-  /** What the console holds after reading a Machine that is at `tier`. */
-  const depsAt = (tier: keyof typeof CEILING, liveRead = true) => {
-    const l = live()
-    const exposure = { ...l.exposure, [sendActionClassOf(row)!]: CEILING[tier] }
-    return { grid: grid(), live: { ...l, exposure }, liveRead }
+  /** What a page load, or the start of a change, does with a Machine holding `overrides`. */
+  async function learnLevels(
+    overrides: Record<string, string>,
+    { on = db, slug = 'ashton-price', status = 200 } = {}
+  ) {
+    const entries = Object.entries(overrides).map(([action_class, ceiling]) => ({
+      persona: 'operator',
+      action_class,
+      ceiling,
+    }))
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ entries }), { status }))
+    const { personaSlug, exposure } = live()
+    const levels = await readLiveLevels(
+      on,
+      { ...ENV, OPERATOR_RUNTIME_READ_SECRET: 'test-read-secret' },
+      slug,
+      {
+        routine_grid: grid(),
+        personas: [{ slug: personaSlug, entitlements: { exposure } }],
+      } as unknown as Parameters<typeof readLiveLevels>[3]
+    )
+    spy.mockRestore()
+    if (!levels) throw new Error('no levels')
+    return levels
   }
-  const ask = (tier: string, from = deps(), on = db) =>
-    applyTierChange(on, ENV, from, inputFor(row.routine, tier))
 
   /** Ask for a level, lose the answer, and date the row before what follows. */
-  async function loseTheAnswer(tier: string, createdAt = '2026-01-01 00:00:00') {
+  async function loseTheAnswer(createdAt = '2026-01-01 00:00:00') {
     const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('lost'))
-    const outcome = await ask(tier)
+    const outcome = await applyTierChange(db, ENV, deps(), inputFor(row.routine, 'auto-handle'))
     spy.mockRestore()
     if (outcome.kind !== 'unknown') throw new Error(`expected unknown, got ${outcome.kind}`)
     await db
@@ -321,73 +342,89 @@ describe('settling an earlier unconfirmed change', () => {
       .run()
     return outcome.changeId
   }
+
+  /** A request from the client: learn the levels, then make the change. */
+  async function request(tier: string, overrides: Record<string, string>) {
+    const levels = await learnLevels(overrides)
+    const gate = mockGate()
+    const outcome = await applyTierChange(db, ENV, levels, inputFor(row.routine, tier))
+    gate.mockRestore()
+    return outcome.kind
+  }
   const listed = async () =>
     (await listPermissionChanges(db, 'ashton-price')).map((r) => r.to_tier).reverse()
 
-  it('a retry that finds the level already there lists the change once', async () => {
-    await loseTheAnswer('auto-handle')
-    expect((await ask('auto-handle', depsAt('auto-handle'))).kind).toBe('noop')
-    expect((await ask('auto-handle', depsAt('auto-handle'))).kind).toBe('noop')
+  it('loading a page lists the change once, and so does a retry after it', async () => {
+    await loseTheAnswer()
+    await learnLevels(RAISED)
+    expect(await listed()).toEqual(['auto-handle'])
+    expect(await request('auto-handle', RAISED)).toBe('noop')
     expect(await listed()).toEqual(['auto-handle'])
   })
 
   it('a later change to another level lists both, in order', async () => {
-    await loseTheAnswer('auto-handle')
-    mockGate()
-    expect((await ask('flag-only', depsAt('auto-handle'))).kind).toBe('applied')
+    await loseTheAnswer()
+    expect(await request('flag-only', RAISED)).toBe('applied')
     expect(await listed()).toEqual(['auto-handle', 'flag-only'])
   })
 
   it('a change the Operator did not take stays out, even once a retry takes', async () => {
-    await loseTheAnswer('auto-handle')
-    mockGate()
-    expect((await ask('auto-handle')).kind).toBe('applied')
-    expect(await listed()).toEqual(['auto-handle'])
+    await loseTheAnswer()
+    expect(await request('auto-handle', {})).toBe('applied')
     // The level is now there, but the retry is what put it there.
-    await ask('auto-handle', depsAt('auto-handle'))
-    expect(await listed()).toEqual(['auto-handle'])
+    await learnLevels(RAISED)
     expect((await ledger()).map((r) => r.status)).toEqual(['submitted', 'applied'])
   })
 
   it('of two unconfirmed asks for the same level, only the newer one is listed', async () => {
-    await loseTheAnswer('auto-handle')
-    await loseTheAnswer('auto-handle', '2026-01-02 00:00:00')
-    await ask('auto-handle', depsAt('auto-handle'))
+    await loseTheAnswer()
+    await loseTheAnswer('2026-01-02 00:00:00')
+    await learnLevels(RAISED)
     expect((await ledger()).map((r) => r.status)).toEqual(['submitted', 'applied'])
   })
 
-  it('settles nothing when the Operator did not give the level', async () => {
-    await loseTheAnswer('auto-handle')
-    await ask('auto-handle', depsAt('auto-handle', false))
-    expect(await listed()).toEqual([])
-  })
-
-  it.each([
-    ['routine', 'another-routine'],
-    ['customer_slug', 'another-seat'],
-  ])('leaves a row of another %s alone', async (column, value) => {
-    const id = await loseTheAnswer('auto-handle')
+  it('settles nothing when the Operator did not give its levels', async () => {
+    // The level asked for is the one on file, which is all a failed read leaves.
+    const id = await loseTheAnswer()
     await db
-      .prepare(`UPDATE operator_permission_changes SET ${column} = ? WHERE id = ?`)
-      .bind(value, id)
+      .prepare("UPDATE operator_permission_changes SET to_tier = 'prepare-and-route' WHERE id = ?")
+      .bind(id)
       .run()
-    await ask('auto-handle', depsAt('auto-handle'))
-    expect((await ledger()).map((r) => r.status)).toEqual(['submitted'])
+    expect((await learnLevels({}, { status: 503 })).status).toBe('unavailable')
+    expect(await listed()).toEqual([])
+    await learnLevels({})
+    expect(await listed()).toEqual(['prepare-and-route'])
   })
 
-  it('a settling write that fails is said, and the change still goes through', async () => {
-    await loseTheAnswer('auto-handle')
-    mockGate()
-    const settling = "UPDATE operator_permission_changes SET status = 'applied'"
-    const failing = refusing(settling)
-    expect(await ask('auto-handle', depsAt('auto-handle'), failing)).toMatchObject({
-      kind: 'noop',
-      unsettled: 'database unavailable',
-    })
-    expect(await ask('flag-only', depsAt('auto-handle'), failing)).toMatchObject({
-      kind: 'applied',
-      unsettled: 'database unavailable',
-    })
-    expect(await listed()).toEqual(['flag-only'])
+  it('settles only the routine that is at the level asked for, on that seat alone', async () => {
+    const other = grid().rows.find((r) => {
+      const key = sendActionClassOf(r)
+      return key !== null && key !== sendActionClassOf(row)
+    })!
+    await loseTheAnswer()
+    const elsewhere = await loseTheAnswer()
+    const otherSeat = await loseTheAnswer()
+    const move = (column: string, value: string, id: string) =>
+      db
+        .prepare(`UPDATE operator_permission_changes SET ${column} = ? WHERE id = ?`)
+        .bind(value, id)
+        .run()
+    await move('routine', other.routine, elsewhere)
+    await move('customer_slug', 'smd-staging', otherSeat)
+    await learnLevels(RAISED)
+    expect((await ledger()).map((r) => r.status)).toEqual(['applied', 'submitted', 'submitted'])
+  })
+
+  it('costs one read when nothing is waiting', async () => {
+    const prepare = vi.spyOn(db, 'prepare')
+    await learnLevels(RAISED)
+    expect(prepare).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['SELECT', 'UPDATE'])('a %s that fails is reported, never thrown', async (verb) => {
+    await loseTheAnswer()
+    const report = vi.spyOn(sentry, 'captureError').mockReturnValue()
+    expect((await learnLevels(RAISED, { on: refusing(verb) })).status).toBe('ok')
+    expect(report).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,12 +5,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { APIContext } from 'astro'
-import type { TierChangeResult } from '../src/lib/portal/operator/permission-change'
+import type { TierChangeOutcome } from '../src/lib/portal/operator/permission-change'
 import { resolveSettingsBanner } from '../src/lib/portal/operator/settings-page'
 
 const applyTierChange = vi.hoisted(() => vi.fn())
 const captureError = vi.hoisted(() => vi.fn())
-const readLiveOverrides = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/lib/observability/sentry', () => ({ captureError }))
 vi.mock('../src/lib/portal/operator-access', () => ({
@@ -34,12 +33,12 @@ vi.mock('../src/lib/portal/operator/domain-surface', () => ({
 }))
 vi.mock('../src/lib/portal/operator/permission-change', () => ({
   applyTierChange,
-  readLiveOverrides,
+  readLiveLevels: async () => ({ live: { personaSlug: 'p' }, status: 'unconfigured' }),
 }))
 
 import { POST } from '../src/pages/api/portal/products/operator/[instance]/entitlement'
 
-async function bannerFor(outcome: TierChangeResult) {
+async function bannerFor(outcome: TierChangeOutcome) {
   applyTierChange.mockResolvedValue(outcome)
   const request = new Request('https://portal.test/x', {
     method: 'POST',
@@ -54,10 +53,7 @@ async function bannerFor(outcome: TierChangeResult) {
   return resolveSettingsBanner(status.get('status'), null)
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  readLiveOverrides.mockResolvedValue({ status: 'unconfigured' })
-})
+beforeEach(() => vi.clearAllMocks())
 
 describe('the permission change route', () => {
   it('an unconfirmed change says so, and is reported once with its id', async () => {
@@ -72,23 +68,5 @@ describe('the permission change route', () => {
     const banner = await bannerFor({ kind: 'failed', error: 'refused' })
     expect(banner?.text).toMatch(/nothing was changed/i)
     expect(captureError).not.toHaveBeenCalled()
-  })
-
-  it('an earlier change that could not be settled is reported, and this one still succeeds', async () => {
-    const delta = {} as Extract<TierChangeResult, { kind: 'applied' }>['delta']
-    const banner = await bannerFor({ kind: 'applied', delta, unsettled: 'database unavailable' })
-    expect(banner).toMatchObject({ tone: 'success' })
-    expect(captureError).toHaveBeenCalledTimes(1)
-    expect(String(captureError.mock.calls[0][0])).toContain('database unavailable')
-  })
-
-  it.each([
-    [{ status: 'ok', overrides: {} }, true],
-    [{ status: 'unavailable', detail: 'timeout' }, false],
-    [{ status: 'unconfigured' }, false],
-  ])('after a level read of %o, the change is told liveRead: %s', async (read, liveRead) => {
-    readLiveOverrides.mockResolvedValue(read)
-    await bannerFor({ kind: 'failed', error: 'refused' })
-    expect(applyTierChange.mock.calls[0][2]).toMatchObject({ liveRead })
   })
 })

@@ -22,10 +22,9 @@
  * Machine is not asked. Only `applied` is a change made: `abandoned` means the
  * Machine refused it, and `submitted` left standing means nobody knows whether
  * the Machine took it. The first is never shown to a client as made, and the
- * second is reported to SMD (the `unknown` outcome), then settled by the next
- * request that reads the routine's live level and finds it there
- * (`settleTaken`). The portal activity feed unions the applied rows alongside
- * pause events.
+ * second is reported to SMD (the `unknown` outcome), then settled as soon as the
+ * portal next learns the seat's live levels (`readLiveLevels`). The portal
+ * activity feed unions the applied rows alongside pause events.
  *
  * The PR-based delivery leg this module previously carried (compile → yaml
  * edit → reviewable PR, #2020) is superseded and removed — one path only.
@@ -33,8 +32,10 @@
 
 import type { D1Database } from '@cloudflare/workers-types'
 import { machineBaseUrl } from '../../operator/machine-url'
+import { captureError } from '../../observability/sentry'
 import {
   compileTierChange,
+  liveTierOf,
   type LiveExposure,
   type Rejection,
   type TierChangeDelta,
@@ -42,6 +43,7 @@ import {
 import type { RoutineGrid } from '../../operator/routine-grid'
 import { deriveRuntimeReadKey } from '../../operator/runtime-read-transport'
 import { resolveCustomerFlyApp } from '../../operator/fly-app-registry'
+import type { CustomerConfigRow } from '../customer-config'
 
 export interface PermissionGateEnv {
   OPERATOR_MCP_WEBHOOK_SECRET?: string
@@ -73,16 +75,6 @@ export type TierChangeOutcome =
   | { kind: 'failed'; error: string }
   /** The Operator may have taken it: its row stays `submitted`, and SMD must hear. */
   | { kind: 'unknown'; changeId: string; error: string }
-
-/** `unsettled`: why an earlier unconfirmed change could not be settled. SMD must hear. */
-export type TierChangeResult = TierChangeOutcome & { unsettled?: string }
-
-export interface TierChangeDeps {
-  grid: RoutineGrid
-  live: LiveExposure
-  /** Whether `live` holds what the Machine itself just answered, not only authored config. */
-  liveRead: boolean
-}
 
 export interface GateEntitlementResult {
   applied: { action_class: string; ceiling: string }[]
@@ -233,46 +225,17 @@ async function closeChange(
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 /**
- * Settle an earlier unconfirmed change the Machine turns out to have taken: the
- * routine's live level is the one it asked for. Only the newest such row, and
- * only when no later change was applied, because a later one already explains
- * the level and an older row would show the client a change that never happened.
- * Returns why it failed, or null: the caller's own request goes on either way.
- */
-async function settleTaken(
-  db: D1Database,
-  customerSlug: string,
-  routine: string,
-  liveTier: string
-): Promise<string | null> {
-  try {
-    await db
-      .prepare(
-        "UPDATE operator_permission_changes SET status = 'applied' WHERE rowid = (" +
-          'SELECT MAX(rowid) FROM operator_permission_changes ' +
-          "WHERE customer_slug = ?1 AND routine = ?2 AND to_tier = ?3 AND status = 'submitted') " +
-          'AND NOT EXISTS (SELECT 1 FROM operator_permission_changes AS later ' +
-          "WHERE later.customer_slug = ?1 AND later.routine = ?2 AND later.status = 'applied' " +
-          'AND later.rowid > operator_permission_changes.rowid)'
-      )
-      .bind(customerSlug, routine, liveTier)
-      .run()
-    return null
-  } catch (err) {
-    return messageOf(err)
-  }
-}
-
-/**
- * Execute one tier change end to end: compile, settle what an earlier request
- * left unconfirmed, then make the change unless the routine is already there.
+ * Execute one tier change end to end: compile, record, apply on the Machine,
+ * close the record. `applied` is returned only once the Machine has confirmed
+ * the level and the row says so. A database error on the first write is thrown:
+ * nothing was changed, and the Machine was never asked.
  */
 export async function applyTierChange(
   db: D1Database,
   env: PermissionGateEnv,
-  deps: TierChangeDeps,
+  deps: { grid: RoutineGrid; live: LiveExposure },
   input: TierChangeInput
-): Promise<TierChangeResult> {
+): Promise<TierChangeOutcome> {
   const compiled = compileTierChange(deps.grid, deps.live, {
     routine: input.routine,
     targetTier: input.targetTier,
@@ -280,33 +243,13 @@ export async function applyTierChange(
   })
   if (!compiled.ok) return { kind: 'rejected', rejections: compiled.rejections }
   const delta = compiled.delta
-  const unsettled = deps.liveRead
-    ? await settleTaken(db, input.customerSlug, delta.routine, delta.fromTier)
-    : null
-  const outcome: TierChangeOutcome = delta.noop
-    ? { kind: 'noop', delta }
-    : await makeChange(db, env, deps.live.personaSlug, input, delta)
-  return unsettled === null ? outcome : { ...outcome, unsettled }
-}
+  if (delta.noop) return { kind: 'noop', delta }
 
-/**
- * Record, apply on the Machine, close the record. `applied` is returned only
- * once the Machine has confirmed the level and the row says so. A database error
- * on the first write is thrown: nothing was changed, and the Machine was never
- * asked.
- */
-async function makeChange(
-  db: D1Database,
-  env: PermissionGateEnv,
-  persona: string,
-  input: TierChangeInput,
-  delta: TierChangeDelta
-): Promise<TierChangeOutcome> {
   const changeId = await recordSubmitted(db, input, delta)
   let refusal: string | null = null
   try {
     await setEntitlementOnMachine(env, input.customerSlug, {
-      persona,
+      persona: deps.live.personaSlug,
       changes: gateChangesOf(delta),
       actor_id: input.actor.email,
       reason: input.reason,
@@ -338,7 +281,7 @@ export interface LiveOverrideReadEnv {
  * failed" — so a display fell back to authored-only config without ever being
  * able to say the live posture was unknown.
  */
-export type LiveOverrideRead =
+type LiveOverrideRead =
   /** The seat answered. `overrides` may legitimately be empty. */
   | { status: 'ok'; overrides: Record<string, string> }
   /** No read transport for this seat — the live posture was never asked for. */
@@ -357,7 +300,7 @@ export type LiveOverrideRead =
  * the one we asked about. If it reported rows under other names, the client's
  * overrides are being enforced somewhere we cannot see them (ss#2314).
  */
-export function projectOverridesForPersona(
+function projectOverridesForPersona(
   entries: readonly { persona?: string; action_class?: string; ceiling?: string }[],
   personaSlug: string
 ): LiveOverrideRead {
@@ -376,16 +319,15 @@ export function projectOverridesForPersona(
 }
 
 /**
- * Read the Machine's live override store (`GET /runtime/entitlements`) for
- * display: the settings page overlays these onto the projected authored
- * exposure so the tier shown is the tier ENFORCED, not the authored default.
+ * Read the Machine's live override store (`GET /runtime/entitlements`).
+ * Private: `readLiveLevels` is how the portal learns a seat's levels.
  *
  * Every non-`ok` status means the displayed tier is the AUTHORED one and the
  * enforced one is unknown — the caller must not present it as the live
  * posture. Enforcement is Machine-side regardless; this is a display path, and
  * its failure mode is a wrong-looking safety control, not a wrong enforcement.
  */
-export async function readLiveOverrides(
+async function readLiveOverrides(
   env: LiveOverrideReadEnv,
   customerSlug: string,
   personaSlug: string
@@ -413,6 +355,79 @@ export async function readLiveOverrides(
       status: 'unavailable',
       detail: err instanceof Error ? err.message : 'runtime read failed',
     }
+  }
+}
+
+/** A seat's routines and the exposure they run at: authored, with live overrides on top. */
+export interface LiveLevels {
+  grid: RoutineGrid
+  live: LiveExposure
+  overrides: Record<string, string>
+  /** Only `ok` means `live` is what the Machine enforces; otherwise it is the authored posture. */
+  status: LiveOverrideRead['status']
+}
+
+/**
+ * The one step by which the portal learns a seat's live levels, for a page or a
+ * change. Knowing them is also what settles an earlier change nobody could
+ * confirm, so that happens here and nowhere else; a failure to settle is
+ * reported to SMD and never reaches the caller. Null when the seat has no grid.
+ */
+export async function readLiveLevels(
+  db: D1Database,
+  env: LiveOverrideReadEnv,
+  customerSlug: string,
+  config: Pick<CustomerConfigRow, 'routine_grid' | 'personas'>
+): Promise<LiveLevels | null> {
+  const grid = config.routine_grid
+  if (!grid) return null
+  const authored = config.personas.find((p) => p.slug === grid.persona)?.entitlements.exposure
+  const read = await readLiveOverrides(env, customerSlug, grid.persona)
+  const overrides = read.status === 'ok' ? read.overrides : {}
+  const live = { personaSlug: grid.persona, exposure: { ...authored, ...overrides } }
+  if (read.status === 'ok') {
+    try {
+      await settleTaken(db, customerSlug, grid, live)
+    } catch (err) {
+      captureError(err, 'portal/operator/permission-change')
+    }
+  }
+  return { grid, live, overrides, status: read.status }
+}
+
+/**
+ * Mark `applied` each unconfirmed change the Machine turns out to have taken:
+ * its routine is at the level it asked for. Only the newest such row, and only
+ * when no later change was applied, because a later one already explains the
+ * level and an older row would show the client a change that never happened.
+ */
+async function settleTaken(
+  db: D1Database,
+  customerSlug: string,
+  grid: RoutineGrid,
+  live: LiveExposure
+): Promise<void> {
+  const { results } = await db
+    .prepare(
+      'SELECT DISTINCT routine, to_tier FROM operator_permission_changes ' +
+        "WHERE customer_slug = ? AND status = 'submitted'"
+    )
+    .bind(customerSlug)
+    .all<{ routine: string; to_tier: string }>()
+  for (const { routine, to_tier } of results) {
+    const row = grid.rows.find((r) => r.routine === routine)
+    if (!row || liveTierOf(row, live) !== to_tier) continue
+    await db
+      .prepare(
+        "UPDATE operator_permission_changes SET status = 'applied' WHERE rowid = (" +
+          'SELECT MAX(rowid) FROM operator_permission_changes ' +
+          "WHERE customer_slug = ?1 AND routine = ?2 AND to_tier = ?3 AND status = 'submitted') " +
+          'AND NOT EXISTS (SELECT 1 FROM operator_permission_changes AS later ' +
+          "WHERE later.customer_slug = ?1 AND later.routine = ?2 AND later.status = 'applied' " +
+          'AND later.rowid > operator_permission_changes.rowid)'
+      )
+      .bind(customerSlug, routine, to_tier)
+      .run()
   }
 }
 

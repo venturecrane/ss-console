@@ -174,7 +174,7 @@ describe('(b) an override under an unknown key is refused, never silently ignore
         OPERATOR_MCP_WEBHOOK_SECRET: 'test-master-secret',
         OPERATOR_RUNTIME_READ_URL: 'https://{app}.fly.test',
       },
-      { grid: g, live: live(), liveRead: true },
+      { grid: g, live: live() },
       {
         entityId: 'e1',
         customerSlug: 'ashton-price',
