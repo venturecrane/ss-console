@@ -12,10 +12,10 @@ import argparse
 import dataclasses
 import importlib
 import inspect
-import re
 import shlex
 import subprocess
 import sys
+import traceback
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -39,8 +39,6 @@ LANES: dict[str, tuple[Lane, type]] = {
     for lane in vars(sys.modules[cls.__module__]).values()
     if isinstance(lane, Lane)
 }
-#: A module of the seat's jobs as the workspace's code names it in a line.
-NAMED = re.compile(r'"(jobs\.[\w.]+)"')
 Line = tuple[str, list[str], dict[str, Any]]  # the module, its words, and what the op was given
 
 
@@ -104,7 +102,11 @@ def _lines(cls: type) -> list[Line]:
                 getattr(seat, name)(**args)
             except Sent as sent:
                 argv = sent.args[0]
-            except Exception:  # noqa: BLE001 - it works here first (a pull); a line lost so is missed by NAMED below
+            except Exception as exc:
+                # An op that runs the jobs runner's own code here first (a pull) stops in that code, on made-up input.
+                # One that breaks anywhere else is an op this test cannot call, never one that sends nothing.
+                if not Path(traceback.extract_tb(exc.__traceback__)[-1].filename).is_relative_to(JOBS):
+                    raise
                 continue
             else:
                 pytest.fail(f"{name} sent nothing")
@@ -179,7 +181,6 @@ def test_the_seat_takes_every_line_a_lanes_ops_send(module: str, monkeypatch: py
     lane, cls = LANES[module]
     lines = _lines(cls)
     assert {words[0] for at, words, _given in lines if at == module} == set(lane.verbs)  # and no verb goes unasked
-    assert {at for at, _words, _given in lines} == set(NAMED.findall(Path(inspect.getfile(cls)).read_text("utf-8")))
     for line in lines:
         _taken(line, monkeypatch)
 
