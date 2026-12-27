@@ -34,7 +34,7 @@ PLACEHOLDER = "Generic replay fallback answer: no client value."
 LIBRARY_ANSWER = "added to the library"
 #: How many questions one replay answers by fallback before it ends on the next as it is.
 MAX_QUESTIONS = 3
-#: The endings of a sitting that stopped on a question to the firm (seat_job ``ask_firm``, firm_answer ``waiting``).
+#: The endings of a sitting that stopped on a question to the firm (seat_job ``ending``).
 ASKED = ("asked_firm:", "awaiting_firm:", "needs_firm:")
 #: The newest open firm question in a runner state, and the same for one runner job: two whole statements.
 OPEN_WAIT = (

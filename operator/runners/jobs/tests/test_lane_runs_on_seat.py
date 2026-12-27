@@ -136,7 +136,7 @@ def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path
 
 def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path, real_lane_gate):
     """FALSIFIER for the rule: proven, the same job was claimed and its child started; now it waits with the
-    same note, and the hold says the seat has no run for it rather than that the lane is unproven."""
+    same note, and the hold says nothing takes it rather than that the lane is unproven."""
     from test_lane_proof import Client
 
     client = Client()
@@ -148,7 +148,7 @@ def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path
     assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
     assert not (d.run_dir / "FILED").exists()
     [hold] = lane_proof.holds(d.run_dir)
-    assert "no run of its own on this seat (jobs demand is removed)" in hold["why"]
+    assert "nothing on the seat or in the workspace takes this queued job" in hold["why"]
 
 
 def test_the_verb_list_is_the_clis_own_tree():

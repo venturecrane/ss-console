@@ -123,6 +123,26 @@ jobs of that kind wait again. A revocation in `lane-proofs.yaml` (the
 `revoked:` list) wins over every runtime proof until the file changes, and
 takes effect on the seat within a poll interval of the merge's deploy.
 
+## A job nothing takes
+
+Some kinds no longer have a run on the seat, and no workspace takes them off
+the seat once they are queued there: every drafting and demand document since
+2026-12-27. Such a request belongs to the workspace, which is handed the email
+itself at intake. It becomes a queued seat job only when that hand-over did not
+happen, most often because the seat's `lane-proofs.yaml` was missing or could
+not be read, so the hand-over switch in it read as off.
+
+That job never starts. Repairing the file sends the next request to the
+workspace and does not release this one, and a proof run of it is refused. SMD
+is told once by the seat ("needs a hand finish"), by the request card ("Job
+needs a hand finish") and by the hourly reading. Finish the document by hand,
+then withdraw the job (below), and repair the file.
+
+Which kinds these are is never a list kept by hand: `lane_takers.py`, written by
+`operator/bin/gen-job-lanes.py` from `workrunner.enabled_kinds` and the seat's
+own commands. Switching a kind on for a workspace changes the words with it
+(run the generator in the same PR; CI holds the copies in sync).
+
 ## Withdraw a held job
 
 Use this when a job is waiting on a proof and should never run: its request

@@ -1,22 +1,19 @@
-"""The seat driver against a fake seat and a fake agent program: what it files, stops and sends, and in what order.
+"""The seat driver against a fake seat: a document job is never run here, and what it reads and files for the rest.
 
-No seat, workspace or model is reached: every seat call goes to ``FakeSeat``,
-which records the op and answers as the seat would, and the agent is the fake
-command of test_rehearse_job.py.
+No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which records the op and answers
+as the seat would.
 """
 
 from __future__ import annotations
 
 import hashlib
-import os
+import json
 import sys
 from pathlib import Path
 from typing import Any
 
 from workrunner.ports.errors import ReceiverError
-from workrunner_adapters import seat_job
-from workrunner_adapters.tests.test_rehearse_job import FAKE
-from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters import lane_queues, seat_job, sitting_lanes
 
 JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
@@ -79,59 +76,83 @@ class FakeSeat:
         return {"ok": False, "error": "no_such_op"}
 
 
-def _run(tmp: Path, seat: FakeSeat, mode: str) -> str:
-    (tmp / "fake.py").write_text(FAKE)
-    os.environ["FAKE_MODE"] = mode
-    try:
-        return seat_job.run_job(
-            JOB,
-            home_root=tmp / "workrunner",
-            seat=seat,
-            make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'fake.py'} {tmp}"),
-            cap_usd=20.0,
-        )
-    finally:
-        del os.environ["FAKE_MODE"]
+def test_a_document_job_offered_here_ends_named_and_touches_nothing(tmp_path: Path) -> None:
+    """The firm's workspace roles make documents: one offered to this driver all the same is held by its name,
+    with its envelope read and nothing laid out, run, filed, stopped or sent."""
+
+    def no_worker() -> Any:
+        raise AssertionError("a document job asked for a model")
+
+    for given in ("discovery_response", "memo", "a_class_added_later"):
+
+        class Other(FakeSeat):
+            def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+                got = super().__call__(op, args)
+                if op == "envelope":
+                    got["job"]["document_class"] = given
+                return got
+
+        seat = Other()
+        end = seat_job.run_job(JOB, home_root=tmp_path / given, seat=seat, make_worker=no_worker, cap_usd=20.0)
+        assert end == f"kind_not_built:{given}" and seat.ops == ["envelope"]
 
 
-def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm(tmp_path: Path) -> None:
-    seat = FakeSeat()
-    assert _run(tmp_path, seat, "ok") == "delivered"
-    assert seat.ops == [
-        "envelope",
-        "matter_attorney",
-        "pull_matter",
-        "library",
-        "rules",
-        "voice",
-        "drafting_levers",  # the firm's switches, read once with the inputs (drafting_levers.py)
-        "file",
-        "measures",
-        "stop",
-        "deliver:dry",
-        "deliver:confirm",
-    ]  # fmt: skip (``measures``: the cap the job ran under, on its seat row: workrunner_adapters/job_measures.py)
+def _undriven() -> dict[str, str]:
+    """Every lane queue no driver takes, and what its job is called: read from the two tables."""
+    driven = {lane.envelope_op for lane in sitting_lanes.LANE_JOBS}
+    return {op: lane_queues.queue_kind(op) for op in lane_queues.LANE_QUEUES if op not in driven}
 
 
-def test_a_question_for_the_firm_files_nothing_and_sends_nothing(tmp_path: Path) -> None:
-    seat = FakeSeat()
-    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
-    assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
+def _queued_in(holds: str) -> tuple[list[str], Any]:
+    ops: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        ops.append(op)
+        return {"ok": True, "job": {"job_id": JOB}} if op == holds else {"ok": False, "error": "not_queued"}
+
+    return ops, seat
 
 
-def test_a_filing_whose_read_back_differs_is_never_delivered(tmp_path: Path) -> None:
-    seat = FakeSeat(readback="mismatch")
-    end = _run(tmp_path, seat, "ok")
-    assert end.startswith("help_")
-    assert seat.ops.count("file") == 1 and "stop" not in seat.ops and not any(o.startswith("deliver") for o in seat.ops)
+def test_a_job_in_a_queue_no_driver_takes_ends_by_its_kind(tmp_path: Path, monkeypatch: Any) -> None:
+    """A demand has its own queue and no document class: it ended ``envelope_not_found``. One rule for every
+    queue the seat has and no driver takes, a lane whose driver goes later included."""
+    assert _undriven() == {"demand_envelope": "demand_letter"}
+    monkeypatch.setitem(lane_queues.LANE_QUEUES, "later_envelope", lane_queues.LANE_QUEUES["demand_envelope"])
+    monkeypatch.setattr(sitting_lanes, "LANE_JOBS", sitting_lanes.LANE_JOBS[:1])  # the other drivers removed too
+    undriven = _undriven()
+    assert set(undriven) >= {"demand_envelope", "negotiation_envelope", "later_envelope"}
+    for op, kind in undriven.items():
+        ops, seat = _queued_in(op)
+        end = seat_job.run_job(JOB, home_root=tmp_path / op, seat=seat, make_worker=lambda: None, cap_usd=1.0)
+        assert end == f"kind_not_built:{kind}", op
+        assert all(o.endswith("envelope") for o in ops)  # read only: nothing taken, run, filed, stopped or sent
 
 
-def test_a_second_run_after_delivery_files_and_sends_nothing(tmp_path: Path) -> None:
-    first = FakeSeat()
-    assert _run(tmp_path, first, "ok") == "delivered"
-    again = FakeSeat()
-    assert _run(tmp_path, again, "ok") == "already_delivered"
-    assert again.ops == []
+def test_a_job_no_queue_holds_is_still_not_found(tmp_path: Path) -> None:
+    _ops, seat = _queued_in("no queue")
+    end = seat_job.run_job(JOB, home_root=tmp_path, seat=seat, make_worker=lambda: None, cap_usd=1.0)
+    assert end == "envelope_not_found"
+
+
+def test_an_example_that_arrives_later_keeps_its_attorney_and_its_voice(tmp_path: Path) -> None:
+    """The library read again for a job waiting on an example (chron_waits.py): nothing changes until one comes;
+    then the run's folders hold the new files and the voice read beside them, for the attorney first chosen.
+    FALSIFIER: move only the Word files and the job goes on with the old folder's voice."""
+    inputs = tmp_path / "inputs"
+    for name in ("base", "examples"):
+        (inputs / name).mkdir(parents=True)
+    (inputs / ".ready").write_text("")
+    (inputs / "examples" / "old.txt").write_text("the folder as it was")
+    (inputs / seat_job.WHOSE).write_text(json.dumps({"key": "lee park", "name": "Lee Park", "source": "matter"}))
+    job = {"job_id": JOB, "document_class": "medical_chronology"}
+    empty = FakeSeat(examples=0, base=0)
+    assert seat_job.example_arrived(empty, job, inputs) is False
+    assert empty.ops == ["library"] and (inputs / "examples" / "old.txt").exists()  # the library alone, each poll
+    later = FakeSeat()
+    assert seat_job.example_arrived(later, job, inputs) is True
+    assert later.ops == ["library", "voice"]  # its voice for the same attorney (FakeSeat checks the name)
+    assert (inputs / "examples" / "examples-1.docx").exists() and (inputs / "base" / "base-1.docx").exists()
+    assert not (inputs / "examples" / "old.txt").exists()
 
 
 def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) -> None:
@@ -145,62 +166,7 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
     assert raised and seat.ops == []
 
 
-def test_no_base_and_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
-    seat = FakeSeat(examples=0, base=0)
-    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
-    assert seat.ops == [
-        "envelope",
-        "matter_attorney",
-        "pull_matter",
-        "library",
-        "rules",
-        "voice",
-        "drafting_levers",
-        "measures",
-    ]  # no filing, no stop, no delivery
-    assert not (tmp_path / "checks").exists()  # and no paid run
-
-
 REF = "<request-1@firm.example>"
-SENDS = {"file", "stop", "deliver:dry", "deliver:confirm"}
-
-
-def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Path) -> None:
-    from workrunner.core import responses
-    from workrunner.core.declaration import load
-
-    first = FakeSeat(examples=0, base=0, ref=REF)
-    assert _run(tmp_path, first, "ok") == "asked_firm:example_needed"
-    assert first.ops[-2:] == ["ask:dry", "ask:confirm"] and not SENDS & set(first.ops)
-    decl = load(seat_job.PACK_KINDS / "discovery_responses" / "kind.toml")
-    assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "example_needed")
-    assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
-    again = FakeSeat(examples=0, base=0, ref=REF)
-    assert _run(tmp_path, again, "ok") == "asked_firm:example_needed"
-    assert again.ops == ["envelope", "library"]  # the library read alone: no voice until an example comes, no run
-
-
-def test_examples_but_no_base_takes_the_newest_example_as_its_base_and_asks_nobody(tmp_path: Path) -> None:
-    """A kind whose library holds two finished examples and no accepted base: the job runs on the firm's own
-    document, nobody is asked, and it is delivered."""
-    seat = FakeSeat(examples=2, base=0, ref=REF)
-    assert _run(tmp_path, seat, "ok") == "delivered"
-    assert seat.asked == [] and not any(o.startswith("ask") for o in seat.ops)
-    assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
-
-
-def test_a_refused_dry_run_sends_nothing_and_leaves_it_to_smd(tmp_path: Path) -> None:
-    seat = FakeSeat(examples=0, base=0, ref=REF, ask="refused")
-    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
-    assert "ask:dry" in seat.ops and "ask:confirm" not in seat.ops and not SENDS & set(seat.ops)
-    assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
-
-
-def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tmp_path: Path) -> None:
-    assert _run(tmp_path, FakeSeat(examples=0, base=0, ref=REF), "ok") == "asked_firm:example_needed"
-    later = FakeSeat(examples=1, ref=REF)
-    assert _run(tmp_path, later, "ok") == "delivered"
-    assert later.ops == ["envelope", "library", "voice", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]
 
 
 def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:
@@ -238,7 +204,6 @@ def test_a_chronology_base_and_example_in_the_ledger_are_laid_into_the_jobs_inpu
     --kind medical_chronology`` makes it) and one finished chronology (``example``): the chronology job's read
     answers one of each and lays each file under the name its kind expects. LIBRARY_SCRIPT runs here, not on
     a seat: only the ssh hop is replaced."""
-    import json
     import subprocess
 
     from workrunner_adapters import seat_calls

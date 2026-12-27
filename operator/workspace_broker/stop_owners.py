@@ -8,8 +8,9 @@ hand-over cannot re-check stays ``smd``: an accuracy check of the kind's own (a 
 citations, exhibits and layout; a value or date not on its cited page), a safeguard, an ask only SMD decides, a
 question for the firm (which document a revision means), or machinery. The tables below are those declarations,
 gathered here because the seat's broker ships without the packs;
-``workrunner_adapters/tests/test_stop_owners.py`` fails the build whenever they differ from the kinds' own files,
-and prints the tables to paste.
+``workrunner_adapters/tests/test_stop_owners.py`` fails the build whenever a kind's own file declares one they lack
+or hold under the other owner, and prints it. They keep the stops of the document and demand kinds removed on
+2026-12-27: a job that ended on one is still a row, and who finishes it does not change.
 
 :func:`hands_over` is the rule both sides call (``workspace_broker/handover.py`` on the seat,
 ``workrunner_adapters/handover_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-#: Every stop a kind declares ``owner = "workspace"``.
+#: Every stop a kind declares, or declared before it was removed, ``owner = "workspace"``.
 WORKSPACE_STOPS: frozenset[str] = frozenset(
     {
         "amount_not_admitted",

@@ -12,7 +12,7 @@ THE FILES. library_choice lays out one tier per kind of set in examples/ (the at
 any): the files a draft is held to. The voice needs the firm's baseline beside them, so every final of both
 layers is written to ``examples/voice/`` (a subfolder: the format checks and the brief's list read only
 examples/ itself), and ``examples/voice.txt`` is the voice as the drafter is told it (voice.brief, the
-seat's words), which the job adds to its draft and check briefs (packs/law_ca/documents/voice_note.py).
+seat's words), for the brief.
 ``examples/voice.json`` is the record: the attorney, each kind of set's code and the ids in each layer.
 Ids, digests and codes only in the record; never a document's or a preference's words.
 """

@@ -1,5 +1,5 @@
-"""Every route that lays a job out hands it the voice beside its library (handed.py): the hand-over claim's layout,
-the recipe route and an example that arrives later. Every name and value here is invented."""
+"""The hand-over claim's layout hands a job the voice beside its library (handed.py); an example that arrives later
+keeps it too (test_seat_job.py). Every name and value here is invented."""
 
 from __future__ import annotations
 
@@ -43,11 +43,11 @@ def _claim(tmp: Path, seat: _Row) -> tuple[str, Path]:
 
 def test_a_demand_row_with_no_attorney_gets_the_firms_voice_in_each_variant_folder(tmp_path: Path) -> None:
     """FALSIFIER: lay the voice once for the bare kind and the letter's own variant folder holds none."""
-    from packs.law_ca.demand.steps import VARIANTS
+    from workrunner_adapters.row_home import DEMAND_VARIANTS
 
     end, inputs = _claim(tmp_path, _Row(lane="demand", whose={}))
     assert end == "to_monitor" and (inputs / ".ready").is_file()
-    for variant in VARIANTS:
+    for variant in DEMAND_VARIANTS:
         assert handed.record(inputs / "examples" / variant) == {"": "no_attorney"}
 
 
@@ -77,48 +77,6 @@ def test_a_voice_the_seat_answered_but_could_not_give_is_laid_out_and_says_so(
     assert doc[""]["attorney"] == "pat asker" and doc[""]["not_read"] == "voice_not_read"
 
 
-# The recipe route (seat_job.py), with its own test seat.
-
-
-def _recipe_seat(code: str = "attorney_own_finals") -> Any:
-    """The recipe route's test seat, its voice answered, and what lay beside the examples when the draft was filed
-    (a delivered job's inputs are removed, seat_home.keep_as_delivered)."""
-    from workrunner_adapters.tests import test_seat_job as sj
-
-    class Seat(sj.FakeSeat):
-        filed_beside: dict[str, Any] = {}
-
-        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-            if op == "file":
-                home = next(d for d in Path(args["path"]).parents if d.name == sj.JOB)
-                (record,) = home.glob("**/inputs/examples/" + voice_inputs.RECORD)
-                text = (record.parent / voice_inputs.TEXT).read_text().strip()
-                self.filed_beside = {"record": handed.record(record.parent), "text": text}
-            got = super().__call__(op, args)
-            return voice_fake.answer(args, code=code) if op == "voice" else got
-
-    return Seat
-
-
-def test_a_recipe_route_discovery_response_gets_its_voice_beside_its_examples(tmp_path: Path) -> None:
-    from workrunner_adapters.tests import test_seat_job as sj
-
-    seat = _recipe_seat()()
-    assert sj._run(tmp_path, seat, "ok") == "delivered"
-    assert seat.filed_beside == {"record": {"": "attorney_own_finals"}, "text": voice_fake.SAID}
-
-
-def test_an_example_that_arrives_later_keeps_its_voice(tmp_path: Path) -> None:
-    """FALSIFIER: move only the Word files from the fresh layout and the job drafts with the old folder's voice."""
-    from workrunner_adapters.tests import test_seat_job as sj
-
-    first = _recipe_seat("no_finals")(examples=0, base=0, ref=sj.REF)  # the voice as it was before the example
-    assert sj._run(tmp_path, first, "ok") == "asked_firm:example_needed"
-    later = _recipe_seat()(ref=sj.REF)
-    assert sj._run(tmp_path, later, "ok") == "delivered"
-    assert later.filed_beside == {"record": {"": "attorney_own_finals"}, "text": voice_fake.SAID}
-
-
 def test_a_dropped_voice_read_is_a_wait_never_a_voice_not_read() -> None:
     """FALSIFIER: read no answer at all as "not read" and a dropped connection lays the job out with no voice
     (review, 2026-12-21). It raises as the library read does (seat_calls.py op_library), which RealSeat retries and
@@ -136,32 +94,3 @@ def test_a_dropped_voice_read_is_a_wait_never_a_voice_not_read() -> None:
     with pytest.raises(SeatUnreachable) as raised:
         _Dropped().voice_stores("memo")
     assert unreachable(error_code(raised.value))
-
-
-def test_a_demand_awaiting_its_example_reads_nothing_more_on_each_empty_poll(tmp_path: Path) -> None:
-    """FALSIFIER: read the attorney and the voice on every poll, and each hourly look at a letter awaiting its example
-    costs two more seat reads (review, 2026-12-21). Once one has come, both are read, once."""
-    from workrunner_adapters import demand_ask
-    from workrunner_adapters.demand_sitting import ENVELOPE
-
-    home = tmp_path / "home"
-    (home / "inputs" / "layout").mkdir(parents=True)
-    (home / "inputs" / "layout" / "laid_out.json").write_text(json.dumps({"variant": "pre_suit"}))
-    (home / ENVELOPE).write_text(json.dumps({"matter": {"id": "m-invented"}, "request_text": "the letter"}))
-    ops: list[str] = []
-    held = {"examples": 0}
-
-    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        ops.append(op)
-        if op == "library":
-            return {"ok": True, "base": 0, "examples": held["examples"]}
-        if op == "matter_attorney":
-            return {"ok": True, "whose": {}}
-        return voice_fake.answer(args) if op == "voice" else {"ok": False, "error": "no_such_op"}
-
-    for _ in range(4):
-        assert demand_ask.example_arrived(seat, home) is False
-    assert ops == ["library"] * 4
-    held["examples"] = 1
-    assert demand_ask.example_arrived(seat, home) is True
-    assert ops[4:] == ["library", "matter_attorney", "voice"]

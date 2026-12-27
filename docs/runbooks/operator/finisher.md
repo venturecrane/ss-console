@@ -113,10 +113,20 @@ workspace lists either yet.
   `retry`) whose job the seat no longer offers (stopped, delivered by hand,
   its take ended) ends held `workrunner_claim_stale`, mailed once, and frees
   the workspace's one chronology place, on a tick that has read the seat and
-  does not offer it (`ops-finisher-claim orphans <offered jobs>`). That is the
-  only way such a claim ends without being started: never for its age, and
+  does not offer it (`ops-finisher-claim orphans <offered jobs>`). That, and
+  its kind being switched off for the workspace (next), are the
+  only ways such a claim ends without being started: never for its age, and
   never on a `SKIP` (disk floor) or `WAIT` answer, so a seat the tick cannot
   read or a full disk only delays it. A running claim is never ended this way.
+- **A claim of a kind no longer run.** Before the tick starts anything on a
+  workspace it runs `ops-finisher-claim kinds <enabled kinds>` there, the kinds
+  read from `workrunner.enabled_kinds`. A claim of any other kind that has not
+  ended (continuing, retrying, waiting on SMD or a usage limit, asked of the
+  firm, or running when a restart or its wall has ended its run) ends held
+  `workrunner_kind_removed` and is mailed once. Nothing would ever start it
+  again, and until 2026-12-27 one left running or waiting on a usage limit held
+  back every new request of its group. A hand-over is never ended this way, and
+  a run still alive is left to end first.
 - **A usage limit.** A run stopped by the Claude accounts' usage limit ends
   `WORKRUNNER_END <job> waiting_usage:<marker>`. The claim waits with no attempt
   counted and is offered again after 30 minutes. It never counts toward
@@ -419,14 +429,6 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   already delivered ends `done already_delivered`.
 - Delivered: the seat records it and the broker sends the Operator's one reply in code
   (`job_note_send`, kind `handover_job`). Nothing for SMD to do.
-- A recipe job whose stop is SMD's hand work (`workrunner_adapters/seat_order.py` `ending`; today the discovery
-  set's form alone with no served copy stocked, `could_not:form_not_stocked`) ends `done could_not:<code>`: the
-  firm is asked and told nothing, the seat job stays open, and the run leaves one waiting task,
-  `~/inbox/pending-<stamp>-<job id>.md` (ids and the code, never the request's words), naming
-  `~/workrunner/<job id>/hand-work.order.json`, the job's matter and order (parties and sets) as codes. It opens
-  as a hand-work session on the next `ops <client>`; nothing scheduled opens it, and `ops-sweep` never deletes
-  it unopened. One task per job: `~/workrunner/<job id>/hand-work.task` marks it left. Fill the form and file
-  and deliver it from there.
 - Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
   (three hours from opening) ends the row and pages if it never finishes.
 
@@ -643,32 +645,20 @@ ends a hand-over row still open and the workspace's back to SMD (paged); without
 seat. The seat's row, back with SMD, is closed for the triage by an entry in
 `operator/contracts/work-health-closed.yaml` (`job: <row id>`), in a PR.
 
-## The work runner's demand
+## Drafting and demand kinds: removed
 
-One more kind, `demand_letter`, is the demand and its gap audit, the law pack's kind run on the firm's
-workspace (`operator/workrunner_adapters/demand_sitting.py`). No workspace lists it. Switching it on is
-two changes kept in step by `test_workrunner_kinds_built.py`: `demand_letter` in the firm's
-`workrunner.enabled_kinds`, and the seat's `demand-letter-drafter` lane proof revoked with
-`taken_by: workrunner`. The revocation reaches the seat only by its R2 vault copy, read at the next
-restart, never by a release.
+The work runner's own document kinds (the drafting classes, their revisions and the demand with its gap audit)
+were deleted on 2026-12-27. A drafting or demand request goes to the workspace's roles at intake, and nothing
+else makes one. A job of these kinds that reaches the seat's queue instead (the hand-over could not open) waits
+there held, and SMD is told once: finish it by hand (above, "Finishing a request by hand"). The seat's lane keys
+for them stay closed (`CLOSED_BEFORE_CLAIMED` in `test_workrunner_kinds_built.py`), and the names must not
+return to `workrunner.enabled_kinds`: a run of one ends `kind_not_built:<class>`, and a demand, which has its own
+queue and no class, ends `kind_not_built:demand_letter`. The driver looks in every queue the seat has
+(`workrunner_adapters/lane_queues.py`), so a kind removed later ends the same way.
 
-- **Which demands.** `candidates.py` reads the lane's own seat rows (`DEMAND_JOB_*`): a demand whose
-  submission row was read and that carries the lane-hold note `lane_unproven: demand-letter-drafter`, or
-  that the workspace already holds. A demand with any row of the old lane at work (running with no
-  `workrunner` reason, held, delivered or failed, a hand delivery included) is never offered, whatever
-  follows.
-- **Its cap** is the firm's own: `budget.per_job_cap_usd` in its `demand-firm.yaml` (plus what SMD
-  approved past it for that job), read on the seat by `jobs.demand.workspace_job inputs`, within what
-  `monthly_budget_usd` has left this month. Raising it is that one line of the firm's settings.
-- **A demand.** The seat's inputs and the lane's own pull are read, the lane's own code lays the matter
-  out (`jobs/demand/workspace_layout.py`), and the kind runs. The filings are recorded by the lane's own
-  recorder, `jobs.demand.deliver_by_smd --by workrunner --notify`, which reads each one back by id and
-  sha256 and has the Operator send its own reply in the request thread.
-- **No example of its variant.** When the firm's library holds no base and no finished example of the
-  demand's variant (`demand_letter.pre_suit` or `demand_letter.litigation`), the firm is asked once in
-  its thread before anything is paid (`asked_firm:example_needed`); each later sitting reads the slot
-  again and goes on once the example is there.
-- **A $0 practice run** of a demand the seat still keeps:
+## A dry run, and filing one
+
+- **A $0 practice run** of a chronology, a negotiation slot or a litigation list the seat still keeps:
   `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
   `<out>/record.json` the recorder's file list. It runs on the stub worker by default (`--worker stub`,
@@ -677,39 +667,15 @@ restart, never by a release.
   else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
   refused wherever a model run bills the firm's own key, as on every client workspace
   (`workrunner_adapters/paid_guard.py`); the $0 ways are the stub worker or hand work on the subscription.
+- **Filing a document's dry run** (`finish_from.finish_document`) works only on a dry-run folder that already
+  exists. No new one can be made: a dry run of a drafting or demand job ends `kind_not_built:<class>` and leaves
+  nothing to file.
 - **Filing a dry run for real** (`--finish-from <dry out>`) is only for a job that was waiting when its dry run
   read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
   copy (a job the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)
   and any readiness replay's (`finish_replay_manifest`). A real envelope read is the queue's alone; a job the
   workspace itself took goes on from its dir's copy only when the lane's take answers that the workspace holds
   it, and one the seat's daemon claimed ends `envelope_not_queued` with nothing filed.
-
-## The firm's answer to a job's question
-
-A drafting or demand job may ask the firm one question, written by code from its kind's fixed list, as an
-SMD note in the requester's thread (`workrunner_adapters/seat_job.py` `ask_firm`). Each question declares
-what its answer is (`answer` in the kind's `kind.toml`): the firm's Document Library holding it
-(`example_needed`), the reply's own words (`question_needed`, `witness_needed`), one or more of a list of
-sets (`which_set`, `set_unclear`), or the served papers attached or words saying where (`served_missing`).
-
-Switched off (every firm today), only `example_needed` goes on by itself, when the library holds the
-example; every other question ends the claim held with `asked_firm:<code>`, for SMD to carry the reply.
-
-Switched on for a workspace (`"firm_answers": true` under its `workrunner` in
-`operator/ops-machine/workspaces.json`), the claim waits `asked` (`awaiting_firm:<code>`) and each
-offer reads the requester's thread from the seat (`jobs.handover_seat answers`, the broker's
-`firm_answer_thread`): the first reply from the requester that is not a new request (one the seat took as
-a job, or one that asks for new documents by the seat's own rule) is judged by the declared answer
-(`workrunner_adapters/firm_answer.py`). Usable, it is recorded as the answer and the job goes on from the
-step that asked, with any attached papers laid into the matter's files. When the question is for papers and the seat could not list
-what the reply has attached, the job keeps waiting and reads the thread again, until the question's one-week
-deadline. Not usable, the job waits
-`needs_smd:<code>`: read the reply in the thread and finish the request by hand. The firm is asked once
-per job; a second question in the same job also waits `needs_smd:<code>`. An example the firm attaches
-instead of adding it to its library is stocked through the broker: `jobs library-stock --example` makes the
-pair, and the root seat command `python -m jobs.library_stock_seat submit --dir <dir> --sha256 <sha>` hands it to the
-root-only verb `library_stock_submit` (`operator/workspace_broker/library_stock_verbs.py`), which spools it for
-the root writer; the job's own answer path does not call it.
 
 ## The library keeper
 
@@ -798,7 +764,7 @@ The older route, a records job queued on the seat and finished here as the kind 
 One more kind, `litigation_status`, is the litigation status list and its reports (the deadlines report, a
 staff reassignment, the discovery breakdown), run on the firm's workspace by the jobs runner's own
 litigation job, unchanged (`operator/workrunner_adapters/litigation_sitting.py`, `jobs litigate`). Switching
-it on is the same two changes as the demand's: `litigation_status` in the firm's `workrunner.enabled_kinds`,
+it on is two changes kept in step by `test_workrunner_kinds_built.py`: `litigation_status` in the firm's `workrunner.enabled_kinds`,
 and the seat's four litigation lane keys (`litigation-status` and its `.deadlines`, `.reassign` and
 `.discovery12` reports) revoked with `taken_by: workrunner`. The weekday schedule still queues its run on the
 seat, and the workspace takes it from there like a request.
@@ -999,6 +965,7 @@ names the job id, its kind, the attempts used and why it held:
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `expired`                   | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                                                                                                                                                            |
 | `crash_rc<N>`               | The session exited with code N. A work-runner run killed this way (or stopped at its memory ceiling) with nothing filed and attempt 1 is not held: it ends `retry` and the next tick runs attempt 2 of the same job, unmailed. Held only after a filing began, or on attempt 2.                         |
+| `workrunner_kind_removed`   | The workspace no longer runs this kind of job, and this claim was left from before. It needs a hand finish; check the matter and the thread first, since it may be old. Ending `_filed`: a filing had begun, so check the matter before anything is made by hand.                                       |
 | `workrunner_no_progress`    | A medical chronology stopped at the same point three runs in a row, over at least 30 minutes. Check `~/workrunner/<job>/filed.json` first.                                                                                                                                                              |
 | `workrunner_memory_ceiling` | DO NOT FINISH BY HAND. The work runner's job passed its memory ceiling (40% of the workspace, or `OPS_WORKRUNNER_MEMORY_MB`) and was stopped before the kernel could kill the box's other jobs; a filing may be on the matter. Read its log, then check `~/workrunner/<job>/filed.json` and the matter. |
 

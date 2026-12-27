@@ -14,6 +14,7 @@
  */
 
 import { LANE_EMAIL_LABEL } from './job-lanes.generated'
+import { nothingTakes } from './lane-takers.generated'
 import {
   jobsQueued,
   LANE_WHY,
@@ -88,7 +89,7 @@ function cardHeadline(card: RequestCard): string {
   }
 }
 
-/** The words of a card about a job waiting on a lane SMD closed (its proof revoked). */
+/** The words of a card about a job waiting on a lane SMD closed (its proof revoked), or that nothing takes. */
 interface ClosedWords {
   head: string
   happened: string
@@ -97,14 +98,43 @@ interface ClosedWords {
 }
 
 /**
+ * A queued job nothing takes (2026-12-27): no workspace takes its kind off the
+ * seat and the seat has no run for it (`lane-takers.generated.ts`, from the
+ * workspace's switched-on kinds and the seat's own commands). It never starts,
+ * so the card says it needs a hand finish, whatever the seat's file says of the
+ * kind: neither a proof run nor the work runner is coming.
+ */
+function handFinishWords(card: RequestCard): ClosedWords | null {
+  const lane = card.lane
+  if (card.kind !== 'lane_unproven' || !lane?.heldJob || !nothingTakes(lane.key)) return null
+  const cause =
+    lane.why === 'unreadable'
+      ? "The seat's switch file could not be read, so this request was not handed to the workspace."
+      : 'The request was queued on the seat and was not handed to the workspace.'
+  return {
+    head: `Job needs a hand finish: ${lane.key}`,
+    happened: 'They asked for a kind of job that nothing takes once it is queued on the seat.',
+    todo: 'Give this email to an agent to finish the job by hand. It will not start by itself.',
+    tail: [
+      cause,
+      "Nothing on the seat or in the firm's workspace takes this queued job, and repairing the switch file does not release it.",
+      'Runbook: docs/runbooks/operator/lane-proof.md, "A job nothing takes".',
+    ],
+  }
+}
+
+/**
  * A job waiting on a lane whose proof SMD REVOKED on purpose (2026-12-07). The
  * revocation says who takes the kind now (`taken_by: workrunner`, explicit data,
  * never read from its why): then the card is the work runner's. Without it the
  * kind is closed on this seat and the card says so. Neither suggests the proof
  * run (re-opening a closed kind is a decision, not a command to paste), and
- * neither calls the kind new. Null for any other card.
+ * neither calls the kind new. Null for any other card. A job nothing takes is
+ * `handFinishWords` whatever its revocation says.
  */
 function closedWords(card: RequestCard): ClosedWords | null {
+  const handFinish = handFinishWords(card)
+  if (handFinish) return handFinish
   const lane = card.lane
   if (card.kind !== 'lane_unproven' || lane?.why !== 'revoked' || !lane.heldJob) return null
   if (lane.revokedTakenBy === 'workrunner') {
@@ -261,6 +291,10 @@ function neverDone(card: RequestCard): string {
     : 'They asked for something this seat has never done. The Operator answered it directly.'
 }
 
+function jobLine(card: RequestCard, lane: NonNullable<RequestCard['lane']>): string {
+  return `Job: ${lane.heldJob} (${lane.key}), matter ${card.matter ?? 'not named on the card'}.`
+}
+
 /** A revoked lane's job: the job, when and why the route closed, who takes it or not. */
 function closedLines(card: RequestCard, closed: ClosedWords): string[] {
   const lane = card.lane
@@ -268,7 +302,7 @@ function closedLines(card: RequestCard, closed: ClosedWords): string[] {
   const when = lane.revokedAt ? ` on ${lane.revokedAt.slice(0, 10)}` : ''
   const why = lane.revokedWhy ? ` ("${lane.revokedWhy}")` : ''
   return [
-    `Job: ${lane.heldJob} (${lane.key}), matter ${card.matter ?? 'not named on the card'}.`,
+    jobLine(card, lane),
     `The seat's older route for this kind was closed${when}${why}.`,
     ...closed.tail,
   ]
@@ -277,6 +311,15 @@ function closedLines(card: RequestCard, closed: ClosedWords): string[] {
 function laneLines(slug: string, card: RequestCard): string[] {
   const lane = card.lane
   if (!lane) return []
+  const handFinish = handFinishWords(card)
+  if (handFinish) {
+    // Never the revocation's own why: it may still say the workspace takes the kind.
+    return [
+      jobLine(card, lane),
+      ...handFinish.tail,
+      `When it is finished, withdraw the queued job: operator/bin/lane-proof.sh ${slug} withdraw ${lane.jobLane ?? '<lane>'} ${lane.heldJob} --by <you> --why "<reason>"`,
+    ]
+  }
   const closed = closedWords(card)
   if (closed) return closedLines(card, closed)
   const head = `Lane: ${lane.key} is not proven on this seat: ${LANE_WHY_TEXT[lane.why]}.`

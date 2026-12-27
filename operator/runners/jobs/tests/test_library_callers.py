@@ -278,9 +278,9 @@ OUTSIDE = {
         "that base"
     ),
     "demand_job": (
-        "the demand job runs on the firm's workspace since the seat's own demand run was removed "
-        "(2026-12-12): it reads its variant's library slot through the seat's library call "
-        "(workrunner_adapters/demand_sitting.library, tested in workrunner_adapters/tests)"
+        "a demand request is handed to the firm's workspace at intake, whose roles read its variant's library "
+        "slot through the seat's library call (operator/eight/plumbing/library.py, tested in eight/tests); the "
+        "demand job that made it on the workspace was removed on 2026-12-27"
     ),
     "workspace_lead": (
         "a request handed to the firm's ops workspace is drafted there by its lead, which reads the kind's "

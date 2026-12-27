@@ -1,9 +1,10 @@
-"""Every document class on the seat: the folder each is filed in, a class with no kind, and a revision in place."""
+"""Every document class on the seat: the folder each is filed in, that none is run here, and a revision in place."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from workrunner_adapters import seat_job, seat_notes, seat_scripts
-from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
+from workrunner_adapters import seat_calls, seat_job, seat_notes, seat_scripts
+from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat
 
 
 def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
@@ -23,26 +24,17 @@ def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
     assert seat_job.folder_name("depo_outline", JOB, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
 
 
-class _Memo(FakeSeat):
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        got = super().__call__(op, args)
-        if op == "envelope":
-            got["job"]["document_class"] = "memo"
-        return got
+def test_a_switched_on_document_class_is_named_as_unbuilt() -> None:
+    assert seat_job.unbuilt(
+        ["memo", "revise_memo", "discovery_response", "medical_chronology", "negotiation_offers"]
+    ) == [
+        "memo",
+        "revise_memo",
+        "discovery_response",
+    ]
 
 
-def test_a_class_switched_on_with_no_kind_in_the_pack_ends_loudly_and_touches_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setitem(seat_job.KIND_OF, "memo", "no_such_kind")
-    seat = _Memo()
-    assert _run(tmp_path, seat, "ok") == "kind_not_built:memo"
-    assert seat.ops == ["envelope"]
-    assert seat_job.unbuilt(["memo", "revise_memo", "discovery_response"]) == ["memo", "revise_memo"]
-
-
-#: The fake drafter (test_rehearse_job.FAKE) writes "Responses SI 1.docx": delivered under that name, it is
-#: the document the revision replaces (the kind takes a document whose own name is in delivered/ as its revision).
+#: The delivered document a revision's new version replaces.
 DELIVERED = "Responses SI 1.docx"
 REVISE = {
     "prior_job_id": "01HPPPPPPPPPPPPPPPPPPPPPPP",
@@ -84,23 +76,6 @@ class _Revise(FakeSeat):
         if op == "file":
             self.filed_new.append(args)
         return got
-
-
-def test_a_revision_files_a_new_version_of_the_delivered_file_with_only_the_change_in_it(tmp_path: Path) -> None:
-    """The revision path (packs/law_ca/documents/revise/flow.py): the change is written into the firm's own
-    file by code and filed as a new version of it by its id; nothing else is filed, and the firm had no note."""
-    from packs.law_ca.documents.revise import units
-
-    seat = _Revise()
-    assert _run(tmp_path, seat, "ok") == "delivered"
-    assert seat.ops[:2] == ["envelope", "pull_files"] and seat.ops.count("file_version") == 1
-    assert seat.versioned[0]["file_id"] == "fi-si" and seat.versioned[0]["base_sha256"] == "sha-now"
-    assert seat.filed_new == []
-    assert seat.ops[-3:] == ["stop", "deliver:dry", "deliver:confirm"]
-    after = units.read(seat.versioned[0]["data"])
-    before = units.read(revise_support.responses())
-    assert after.unit("item:2").parts["objections"] != before.unit("item:2").parts["objections"]
-    assert all(after.unit(u.id).parts == u.parts for u in before.units if u.id != "item:2")
 
 
 def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_id(
@@ -397,3 +372,23 @@ def test_a_version_this_job_filed_whose_receipt_was_cut_short_is_never_the_firms
     assert door.delivered_unchanged([DELIVERED]) == {"changed": [], "unknown": []}
     seat.now["fi-si"] = "the firm's"
     assert door.delivered_unchanged([DELIVERED]) == {"changed": [DELIVERED], "unknown": []}
+
+
+def test_the_recorder_is_asked_for_the_email_unless_told_not_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """op_deliver's ``notify`` defaults on: every caller before this one is unchanged."""
+    seat = seat_calls.RealSeat(
+        "hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None, scratch=tmp_path / "rb"
+    )
+    argvs: list[list[str]] = []
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        argvs.append(argv)
+        return subprocess.CompletedProcess(argv, 0, b'{"digest": "d1"}', b"")
+
+    monkeypatch.setattr(seat, "_root", root)
+    seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None})
+    seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None, "notify": False})
+    runs = [a for a in argvs if "jobs.drafting.deliver_by_smd" in a]
+    assert "--notify" in runs[0] and "--notify" not in runs[1]

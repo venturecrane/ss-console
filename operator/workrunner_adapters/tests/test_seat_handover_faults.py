@@ -11,7 +11,7 @@ import pytest
 
 from workrunner.ports.errors import NotSupported
 from workrunner_adapters import seat_calls, seat_job
-from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
+from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat
 
 REPO = Path(__file__).resolve().parents[3]
 ID_A = "1:1:file:x:file_document:0"
@@ -60,7 +60,8 @@ def test_only_the_work_runners_own_stop_lets_a_job_be_delivered(
     other, _ = _real(monkeypatch, tmp_path, [(0, b"already stopped by smd:jo: filed by hand\n")])
     assert other("stop", {"job": JOB}) == {"ok": False, "error": "stopped_by_another"}
     seat = _StoppedByAnother()
-    assert _run(tmp_path, seat, "ok") == "stop_stopped_by_another"
+    filed = {"0": {"file_id": "fi-1", "name": "R.docx", "bytes": 3, "sha256": "a" * 64, "folder_id": "fo"}}
+    assert seat_job.deliver(seat, JOB, filed) == "stop_stopped_by_another"
     assert not any(o.startswith("deliver") for o in seat.ops)
 
 
@@ -142,26 +143,6 @@ def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeyp
     assert got["error"].startswith("seat_unreachable") and len(ran) == 1 + len(seat_calls.RESTART_PAUSES)  # a restart
 
 
-class _AskLost(FakeSeat):
-    """The first confirm's answer is lost (the note was recorded); the same confirm again says already."""
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "ask" and args["confirm"] and "ask:confirm" not in self.ops:
-            self.ops.append("ask:confirm")
-            return {"ok": False, "error": "TimeoutExpired"}
-        if op == "ask" and args["confirm"]:
-            self.ops.append("ask:confirm")
-            return {"ok": True, "asked": "already"}
-        return super().__call__(op, args)
-
-
-def test_a_question_whose_answer_was_lost_is_confirmed_again_not_left_to_smd(tmp_path: Path) -> None:
-    """Fix 3."""
-    seat = _AskLost(examples=0, base=0, ref=REF)
-    assert _run(tmp_path, seat, "ok") == "asked_firm:example_needed"
-    assert seat.ops[-3:] == ["ask:dry", "ask:confirm", "ask:confirm"]
-
-
 def test_a_drafts_bytes_never_stay_in_the_seats_tmp_when_filing_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -174,29 +155,6 @@ def test_a_drafts_bytes_never_stay_in_the_seats_tmp_when_filing_fails(
     assert not seat("file", args)["ok"]
     spool = f"/tmp/smd-workrunner-{hashlib.sha256(b'draft').hexdigest()[:16]}"
     assert ["rm", "-f", spool] in ran
-
-
-class _Recorded(FakeSeat):
-    """Keeps the delivery record the confirm run is handed."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.record: dict[str, Any] = {}
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "deliver" and args["confirm"]:
-            self.record = args["record"]
-        return super().__call__(op, args)
-
-
-def test_a_fresh_drafts_note_is_delivered_as_attorney_notes_never_as_a_document_to_revise(tmp_path: Path) -> None:
-    """The pack files the findings note with role attorney_notes on a fresh draft too (c9b6cab6b): the seat
-    reads it back with that role, and the delivery records it so, which keeps the broker from listing it as
-    a unit a later revision changes (workspace_broker/drafting_revise_units.py)."""
-    seat = _Recorded()
-    assert _run(tmp_path, seat, "notes") == "delivered"
-    roles = {f["name"]: f["role"] for f in seat.record["files"]}
-    assert roles == {"Responses SI 1.docx": "draft", "Check before serving.docx": "attorney_notes"}
 
 
 def test_an_agent_run_is_held_to_the_time_left_and_not_started_with_too_little(tmp_path: Path) -> None:

@@ -25,7 +25,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner_adapters import dry_sitting, readiness_fallback, readiness_replay, readiness_sweep
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.stub_worker import Answers, FallbackRefused, StubModel, StubWorker, stub_paths
-from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
+from workrunner_adapters.tests.test_readiness_sweep import CHRON, KEPT, WorkspaceSeat, stand_in  # noqa: F401 - the fixture this file's tests ask for by name
 
 KIND_TOML = """kind = "fb_invented"
 version = 1
@@ -174,10 +174,11 @@ class ReadOnlySeat(WorkspaceSeat):
         return super().__call__(op, args)
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_replay_with_fallbacks_still_sends_the_seat_nothing_but_reads(tmp_path: Path) -> None:
     seat = ReadOnlySeat()
-    s = Saved(MEMO, "memo", "seat_envelope", False, 0.0)
+    s = Saved(KEPT, CHRON, "seat_envelope", False, 0.0)
     got = readiness_sweep.replay_one(s, tmp_path / "r", seat, 300.0, tmp_path / "no-lane-data", fallback=True)
-    assert got["fallback_steps"]["n"] >= 1, got  # the memo's steps were answered by fallback, counted
+    assert got["fallback_steps"]["n"] >= 1, got  # the chronology's steps were answered by fallback, counted
     assert got["outcome"] != "reached_filing"
     assert seat.received and all(op in dry_sitting.READ_OPS for op in seat.received), seat.received

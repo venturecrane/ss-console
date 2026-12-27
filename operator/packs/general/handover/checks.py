@@ -5,9 +5,8 @@ Each part is the SAME function filing uses on main, never a copy, and runs in fi
 * ready: the filing scrub, ``records_contract.file_marks.scrub``, the function ``jobs/filing.py``
   ``ready_bytes`` runs before any row is hashed. The shared check runs it first and every part reads its
   bytes, so a mark the scrub cleans never refuses a document;
-* marks: ``file_marks.left_after_scrub``, what filing holds on (``jobs/filing.py`` ``marked``,
-  ``documents/code_checks.py`` ``mark_findings``);
-* format: the firm's pack's own check as ``documents/job.py`` runs it before filing,
+* marks: ``file_marks.left_after_scrub``, what filing holds on (``jobs/filing.py`` ``marked``);
+* format: the firm's pack's own check,
   ``documents/reference.py`` ``findings``: the format check against the examples of the document's own kind
   of set, and strict.py's rule too for a kind the pack holds to it (``format_strict.held``: the kind's
   ``format.toml`` names its examples);
@@ -36,7 +35,7 @@ LAW_CA_KINDS = Path(__file__).resolve().parents[2] / "law_ca" / "kinds"
 
 
 def _law_ca_held(kind: str) -> bool:
-    """Whether documents/job.py holds a document of ``kind`` to strict.py's rule: a kind the pack has a
+    """Whether a document of ``kind`` is held to strict.py's rule: a kind the pack has a
     folder for, whose format.toml names its examples. A kind the pack does not know is not held."""
     known = {p.name for p in LAW_CA_KINDS.iterdir() if p.is_dir()} if LAW_CA_KINDS.is_dir() else set()
     return kind in known and format_strict.held(LAW_CA_KINDS / kind)

@@ -101,7 +101,7 @@ def test_the_real_seat_answers_the_planners_listing_with_its_dest(tmp_path: Path
     dest = tmp_path / seat_order.LISTING
     assert seat("order_listing", {"matter_id": "m-1", "dest": str(dest)}) == {"ok": True, "files": 1}
     assert json.loads(dest.read_text()) == [{"id": "z", "name": "Notice.pdf", "folder": "Discovery"}]
-    # the planner lays out through the same name, and it is a read both seats pass and retry
+    # a read both seats pass and retry
     assert "order_listing" in READS and "order_listing" in READ_OPS
     seen: list[str] = []
 
@@ -109,7 +109,7 @@ def test_the_real_seat_answers_the_planners_listing_with_its_dest(tmp_path: Path
         seen.append(op)
         return {"ok": True}
 
-    seat_order.lay_out(
-        DrySeat(inner, tmp_path / "dry"), {"document_class": "discovery_set", "matter_id": "m"}, tmp_path
-    )
-    assert seen == ["order_listing", "matter_parties"]  # both passed to the real seat, neither logged as a write
+    dry = DrySeat(inner, tmp_path / "dry")
+    for op in ("order_listing", "matter_parties"):
+        dry(op, {"matter_id": "m"})
+    assert seen == ["order_listing", "matter_parties"] and dry.writes == []  # passed to the real seat, never a write

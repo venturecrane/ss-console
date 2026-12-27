@@ -26,12 +26,15 @@ KIND_OF = {
     # The pack cannot call a kind "memo": that is one of the runner's own words (test_c_names_nothing.py).
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
-    # Asked for by the firm on 2026-12-03; each value it states is checked on its cited page (documents/cited.py).
+    # Asked for by the firm on 2026-12-03; each value it states is checked on its cited page.
     "pleadings_chart": "pleadings_chart",
     "osc_response": "osc_response",
 }
 #: The lane's kind a row of a lane and no document class is (its library slots and runaway stop).
 LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
+#: The firm's library slot of each demand variant: its base, examples and rules (jobs/library_setup).
+DEMAND_SLOT = "demand_letter.{variant}"
+DEMAND_VARIANTS = ("pre_suit", "litigation")
 
 
 @dataclass

@@ -1,6 +1,6 @@
 """Pages of a document job's files served on request: a PDF of some of their pages, and a PDF's size.
 
-A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code, never built by the agent:
+An exhibit is cut by code, never built by an agent:
 
 - ``pdf_facts`` ``{matter, file}`` -> ``{"bytes", "pages"}``: what code estimates an exhibit's size from
   before any cut.
@@ -13,7 +13,7 @@ A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code,
   seat's page store already holds for it (``transcribed``: a scanned pleading a litigation or drafting job
   transcribed), and blank when it holds none; nothing is transcribed here. A first page whose layer names
   neither side is read the same way, its text the layer and the reading. The answer also names the pages with
-  no text layer (``no_layer``), so the planner never drops a scan as a copy of a text file.
+  no text layer (``no_layer``), so a scan is never dropped as a copy of a text file.
 
 - ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
   by the drafting lane's own cover maker (jobs/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
@@ -131,7 +131,7 @@ def no_layer(texts: list[str]) -> list[int]:
 
 def forget(path: Path, dest: Path) -> None:
     """Drop a file's text kept under ``dest`` (``file_text``), so its next read takes the page store's newest
-    readings (a page the planner just paid to read, kept: packs/law_ca/work_order/page_read.py)."""
+    readings (a page just read and kept, order_pages.py)."""
     out = dest / f"text-{hashlib.sha256(str(path).encode()).hexdigest()[:24]}.txt"
     for p in (out, layer_record(out)):
         p.unlink(missing_ok=True)

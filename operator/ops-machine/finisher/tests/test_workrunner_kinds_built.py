@@ -26,11 +26,12 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     enabled = [k for ws in spaces.values() for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])]
     assert unbuilt(enabled) == []
     assert unbuilt(["letter", "revise_letter"]) == ["letter", "revise_letter"]  # the check can fail
-    # The demand counts as built now its driver exists (workrunner_adapters/demand_sitting.py); it has no
-    # revision kind, so that name never does.
-    assert unbuilt(["demand_letter", "revise_demand_letter"]) == ["revise_demand_letter"]
+    # The roles make every document and demand (operator/eight/README.md): no kind of the pack does, so none may be
+    # switched on here again.
+    gone = ["demand_letter", "memo", "revise_memo", "discovery_response", "pleadings_chart"]
+    assert unbuilt(gone) == gone
     assert _lane_kinds()["demand-letter-drafter"] == "demand_letter"
-    # So does the negotiation watch's slot (workrunner_adapters/negotiation_sitting.py); no revision kind.
+    # The negotiation watch's slot is built (workrunner_adapters/negotiation_sitting.py); no revision kind.
     assert unbuilt(["negotiation_offers", "revise_negotiation_offers"]) == ["revise_negotiation_offers"]
     assert _lane_kinds()["negotiation-watch"] == "negotiation_offers"
 
@@ -46,9 +47,31 @@ def _lane_kinds() -> dict[str, str]:
 
 
 #: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
-#: why. A request of such a kind waits, and the hourly triage flags it. Remove the entry when the kind is
+#: why. A request of such a kind is handed to the workspace's roles, or waits and the hourly triage flags it. Remove the entry when the kind is
 #: switched on in workspaces.json; the test fails while both hold.
 CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
+    **{
+        ("ashton-price", key): (
+            "2026-12-27: the workspace's older drafting and demand kinds are deleted; the request goes to the "
+            "workspace's roles, which claim no kind. The closing stays, so the seat's own lane never takes it."
+        )
+        for key in (
+            "demand-letter-drafter",
+            *(
+                f"document-drafter.{form}{name}"
+                for name in (
+                    "discovery_response",
+                    "mediation_brief",
+                    "memo",
+                    "discovery_set",
+                    "depo_outline",
+                    "pleadings_chart",
+                    "osc_response",
+                )
+                for form in ("", "revise_")
+            ),
+        )
+    },
     ("ashton-price", "document-drafter.amended_discovery_response"): (
         "2026-12-14: the seat's drafting child that ran it is gone (#4576), and the workspace pack has no "
         "amended-responses kind yet; held and flagged by the hourly triage beats a dead route."
@@ -138,7 +161,7 @@ def test_no_hand_over_is_on_while_a_runner_is_held_and_the_two_lists_agree() -> 
     # The check can fail: a reason on for a held runner, and lists that differ.
     held = {"workrunner": {"enabled_kinds": []}, "handover": {"reasons": ["change_to_filed"]}}
     assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, held)
-    running = {"workrunner": {"enabled_kinds": ["memo"]}}
+    running = {"workrunner": {"enabled_kinds": ["litigation_status"]}}
     assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, running)
     assert handover_disagreements("x", {}, {**running, "handover": {"reasons": ["job_stopped"]}})
     assert (

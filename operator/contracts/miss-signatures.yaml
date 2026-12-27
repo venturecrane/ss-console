@@ -306,8 +306,8 @@ codes:
       merge_lost_entry,
       merge_lost_fact,
     ]
-  # The demand lane: demand/outcome.py REASON_CODES (every reason opens with
-  # one since 2026-12-02; the catch-all is "crashed: <ExceptionClass>: ...",
+  # The demand lane, whose workspace job was removed on 2026-12-27: its rows'
+  # codes (every reason opened with one from 2026-12-02; the catch-all is "crashed: <ExceptionClass>: ...",
   # sub-coded below) and `filing`, the head of "filing refused: ..." rows
   # written before then.
   demand:

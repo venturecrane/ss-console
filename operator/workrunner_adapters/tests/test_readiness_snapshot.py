@@ -1,6 +1,6 @@
 """A replayed job's seat inputs laid out once into a kept snapshot (readiness_snapshot.py), on invented jobs.
 
-The real replay (readiness_sweep ``replay_one``, the dry sitting on the stub) of a memo only the seat keeps
+The real replay (readiness_sweep ``replay_one``, the dry sitting on the stub) of a chronology only the seat keeps
 (test_readiness_sweep ``WorkspaceSeat``) is snapshotted once and replayed from it: the second replay makes no
 seat read but the fresh reads of the request's words (its timing log, readiness_bound ``Timed``, holds no other,
 and the seat's own call log moves by no other). A changed key rebuilds; a build whose seat read could not reach the seat, or raised, leaves no snapshot
@@ -22,9 +22,9 @@ from workrunner_adapters.readiness_bound import SEAT_OPS, Timed
 from workrunner_adapters.readiness_disk import PULLS
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.seat_kept import REQUEST_WORD_READS
-from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
+from workrunner_adapters.tests.test_readiness_sweep import CHRON, KEPT, WorkspaceSeat, stand_in  # noqa: F401 - the fixture this file's tests ask for by name
 
-MEMO_REQUEST = Saved(MEMO, "memo", "seat_envelope", False, 0.0)
+REQUEST = Saved(KEPT, CHRON, "seat_envelope", False, 0.0)
 
 
 class CountingSeat(WorkspaceSeat):
@@ -65,25 +65,27 @@ def _snapshots(cfg: snapshot.SnapConfig) -> list[str]:
     return sorted(p.name for p in cfg.root.iterdir() if p.name != PULLS) if cfg.root.is_dir() else []
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_second_replay_reads_the_snapshot_and_makes_no_seat_read(tmp_path: Path) -> None:
     """No seat read but those whose answer carries the request's words (seat_kept ``REQUEST_WORD_READS``: here the
     queued envelope), which every replay reads fresh and no snapshot keeps (test_readiness_snapshot_words.py)."""
     cfg = snapshot.SnapConfig(tmp_path / "snapshots", 300.0)
     log = tmp_path / "seat-calls.log"
     seat = CountingSeat(log)
-    first = _replay(MEMO_REQUEST, tmp_path / "out" / "01", seat, cfg)
+    first = _replay(REQUEST, tmp_path / "out" / "01", seat, cfg)
     assert first["snapshot"]["state"] == "built", first
     built_calls = _calls(log)
-    assert "envelope" in built_calls and "pull_matter" in built_calls  # the build read the seat, once
-    assert _snapshots(cfg) == [snapshot.key_of(MEMO_REQUEST)]
+    assert "chron_envelope" in built_calls and "pull_matter" in built_calls  # the build read the seat, once
+    assert _snapshots(cfg) == [snapshot.key_of(REQUEST)]
     assert _kept_reads(tmp_path / "out" / "01") == []  # even the first replay served from the snapshot
 
-    second = _replay(MEMO_REQUEST, tmp_path / "out" / "02", seat, cfg)
+    second = _replay(REQUEST, tmp_path / "out" / "02", seat, cfg)
     assert second["snapshot"]["state"] == "kept" and second["snapshot"]["served"] >= 2, second
     assert [c for c in _calls(log)[len(built_calls) :] if c not in REQUEST_WORD_READS] == []  # nothing else read
     assert _kept_reads(tmp_path / "out" / "02") == [] and second["seat_ops"].keys() <= REQUEST_WORD_READS
     assert (second["outcome"], second.get("code")) == (first["outcome"], first.get("code"))
-    assert list((tmp_path / "out" / "02").rglob("* intake.pdf")), "the pull's file laid out from the snapshot"
+    served = (tmp_path / "out" / "02" / "snapshot-served.log").read_text(encoding="utf-8")
+    assert "pull_matter" in served and list((tmp_path / "out" / "02" / "filed").iterdir())  # run on the kept pull
 
 
 def _kept_reads(where: Path) -> list[str]:
@@ -91,13 +93,14 @@ def _kept_reads(where: Path) -> list[str]:
     return [line for line in _seat_reads(where) if line.split()[1] not in REQUEST_WORD_READS]
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_changed_key_rebuilds(tmp_path: Path) -> None:
     cfg = snapshot.SnapConfig(tmp_path / "snapshots", 300.0)
     log = tmp_path / "seat-calls.log"
-    _replay(MEMO_REQUEST, tmp_path / "out" / "01", CountingSeat(log), cfg)
+    _replay(REQUEST, tmp_path / "out" / "01", CountingSeat(log), cfg)
     before = len(_calls(log))
-    moved = replace(MEMO_REQUEST, seat_marker="the seat's record moved")
-    assert snapshot.key_of(moved) != snapshot.key_of(MEMO_REQUEST)
+    moved = replace(REQUEST, seat_marker="the seat's record moved")
+    assert snapshot.key_of(moved) != snapshot.key_of(REQUEST)
     again = _replay(moved, tmp_path / "out" / "02", CountingSeat(log), cfg)
     assert again["snapshot"]["state"] == "built" and len(_calls(log)) > before
     assert len(_snapshots(cfg)) == 2
@@ -105,17 +108,18 @@ def test_a_changed_key_rebuilds(tmp_path: Path) -> None:
     assert forced["snapshot"]["state"] == "built"
 
 
+@pytest.mark.usefixtures("stand_in")
 @pytest.mark.parametrize(
     ("seat_args", "code"),
     [
         ({"refuse": {"pull_matter": "seat_unreachable:no answer from the seat"}}, "snapshot_seat_unreachable"),
-        ({"crash": MEMO}, "snapshot_raised_KeyError"),
+        ({"crash": KEPT}, "snapshot_raised_KeyError"),
     ],
 )
 def test_a_failed_build_leaves_no_snapshot_and_names_its_code(tmp_path: Path, seat_args: dict[str, Any],
                                                              code: str) -> None:  # fmt: skip
     cfg = snapshot.SnapConfig(tmp_path / "snapshots", 300.0)
-    got = _replay(MEMO_REQUEST, tmp_path / "out" / "01", CountingSeat(tmp_path / "calls.log", **seat_args), cfg)
+    got = _replay(REQUEST, tmp_path / "out" / "01", CountingSeat(tmp_path / "calls.log", **seat_args), cfg)
     assert (got["outcome"], got["code"]) == ("not_replayable", code), got
     assert _snapshots(cfg) == []  # no snapshot, and no half-built folder left behind
 

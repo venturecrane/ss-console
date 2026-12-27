@@ -9,8 +9,8 @@ never a release (the same shape as the chronology's ``levers.chron_route`` in ``
 
 Absent, or a key absent, means the default (``full``, ``on``). ``full`` is the default because narrowing the
 check to the cited pages needs a measurement first (the seat monitor, 2026-12-11): ``cited`` is opted into.
-The workspace reads them once, when a job's inputs are laid out (workrunner_adapters/drafting_levers.py, seat_job.py ``lay_out``), and a job keeps the
-values it was planned with. A wrong value is refused when the firm's settings are checked, so a mistyped
+The workspace's drafting job that read them was removed on 2026-12-27; the seat still answers them
+(workrunner_adapters/drafting_levers.py). A wrong value is refused when the firm's settings are checked, so a mistyped
 switch never silently means the default.
 """
 
