@@ -68,7 +68,10 @@ def _on_a_seat_whose_limit_allows_saves(
 ) -> None:
     """Every test's connector is on a seat of the shape every live one has, whose saves run. In the reader's own
     defaults, so a test that names a settings file of its own still does."""
-    from operator_connector_sdk import seat_limit
+    try:
+        from operator_connector_sdk import seat_limit
+    except ImportError:  # the goldens job lays these tests over the merge base, whose saves ask no limit
+        return
 
     monkeypatch.setattr(seat_limit, "SETTINGS", str(_a_seats_settings))
     monkeypatch.setattr(seat_limit, "STORE", str(tmp_path / "no-change.db"))
