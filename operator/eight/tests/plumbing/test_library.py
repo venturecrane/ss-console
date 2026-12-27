@@ -1,4 +1,4 @@
-"""The Document Library and the User Profile, laid out for one request: whose papers, in what order, and what is said
+"""The Document Library and the client's Standards, laid out for one request: whose papers, in what order, and what is said
 when something could not be read. Every name, address and word here is invented."""
 
 from __future__ import annotations
