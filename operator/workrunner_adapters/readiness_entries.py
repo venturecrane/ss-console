@@ -2,8 +2,7 @@
 
 THE RULE. The doorway reads only what the saved home already laid out, in the shape that kind's own
 rehearsal or sitting laid it out, and nothing else: a document kind's matter files (rehearse_job
-``FolderDoorway``), a chronology's laid-out records and case files (case_folder ``CaseDoorway``), a demand's
-lay-out (demand_rehearsal ``DemandDoorway``). A seat home keeps them under ``inputs/``, a rehearsal beside its state;
+``FolderDoorway``), a chronology's laid-out records and case files (case_folder ``CaseDoorway``). A seat home keeps them under ``inputs/``, a rehearsal beside its state;
 the firm's base, examples and rules are the seat's as it holds them now (``todays_library``), never the
 home's saved copy, for every kind with a library slot of its own. A home that lacks what its
 kind's first step needs ends ``missing_input:<what>``, one code per home: never guessed, never fetched.
@@ -81,16 +80,8 @@ def _chronology(root: Path, inputs: dict[str, Any], scratch: Path, state: Path, 
                        tools=tools or chron_records.Poppler())  # fmt: skip
 
 
-def _demand(root: Path, inputs: dict[str, Any], scratch: Path, state: Path, tools: Any) -> Any:
-    from workrunner_adapters.demand_rehearsal import LAYOUT, DemandDoorway
-
-    folders = {LAYOUT: root / "layout", **_library(root, scratch)}
-    return DemandDoorway(matter=str(inputs["matter"]), folders=folders, filed=scratch / "filed", state_dir=state)
-
-
 ENTRIES: dict[str, Entry] = {
     seat_job.CHRONOLOGY: Entry("records/manifest.json", "missing_input:records", _chronology),
-    seat_job.DEMAND: Entry("layout", "missing_input:demand_layout", _demand),
 }
 DOCUMENTS = Entry("matter", "missing_input:matter_files", _documents)
 
@@ -167,7 +158,7 @@ def base_dir_of(root: Path | None) -> Path | None:
 
 def library_kind(kind: str) -> str | None:
     """The firm's library slot a runner kind is laid out from: a document kind's class, a chronology's own; None
-    for a kind whose library its own lay-out reads (a demand's variant slot) or that has none."""
+    for a kind that has none."""
     from workrunner_adapters.chron_layout import LIBRARY_KIND
 
     if kind == seat_job.CHRONOLOGY:

@@ -33,13 +33,12 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import re
 import shutil
 import time
 import traceback
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -50,32 +49,26 @@ from workrunner_adapters.stub_worker import Answers, StubModel, StubWorker, stub
 
 @contextlib.contextmanager
 def replay_wall(timeout_s: float) -> Iterator[None]:
-    """The sitting's wall set to ``timeout_s`` from now (the document runner's deadline and the chronology's
-    pause both), and the firm's thread not read; all restored after."""
-    from workrunner_adapters import firm_answer, seat_job, sitting
+    """The sitting's wall set to ``timeout_s`` from now (the runner's deadline and the chronology's pause both),
+    restored after."""
+    from workrunner_adapters import seat_job, sitting
 
-    started, pause, env = seat_job.STARTED, sitting.PAUSE_BEFORE_S, os.environ.get(firm_answer.ENV)
+    started, pause = seat_job.STARTED, sitting.PAUSE_BEFORE_S
     seat_job.STARTED = time.monotonic() + timeout_s - seat_job.WALL_S + seat_job.DELIVER_MARGIN_S
     # The chronology's drain is asked PAUSE_BEFORE_S before the wall (sitting ``pause_at``), the document runner's
     # deadline DELIVER_MARGIN_S before it: held to the one margin, both fall at the replay's own limit. Left at
     # 2400 s against a 1800 s margin, a 600 s replay asked its drain at once (``continue:start_0``, 2026-12-13).
     sitting.PAUSE_BEFORE_S = seat_job.DELIVER_MARGIN_S
-    os.environ[firm_answer.ENV] = "0"
     try:
         yield
     finally:
         seat_job.STARTED, sitting.PAUSE_BEFORE_S = started, pause
-        if env is None:
-            os.environ.pop(firm_answer.ENV, None)
-        else:
-            os.environ[firm_answer.ENV] = env
 
 
 def fresh_home(saved: Path, home: Path) -> None:
     """What a first sitting reads from its home, copied: a lane's kept envelope, and never its laid-out inputs.
 
-    A lane lays out its inputs once per home (``.ready``), the firm's library among them (seat_job ``lay_out``,
-    chron_layout, demand_sitting ``library``). A copy of a saved home's inputs would sit on the library of that
+    A lane lays out its inputs once per home (``.ready``), the firm's library among them (chron_layout.py). A copy of a saved home's inputs would sit on the library of that
     home's day, never the firm's now (2026-12-14). So the sitting lays its inputs out again by the lane's own
     code, through the replay's seat, as a seat job re-laid from its record is."""
     home.mkdir(parents=True, exist_ok=True)
@@ -105,26 +98,24 @@ def first_frame(exc: BaseException) -> str:
 
 @dataclass
 class Asked:
-    """A request as the job's saved runner state holds it: its words, whether it revises, its reference, and a
-    demand's deliverables. Kept in the replay's memory alone."""
+    """A request as the job's saved runner state holds it: its words, whether it revises, and its reference.
+    Kept in the replay's memory alone."""
 
     ask: str = ""
     revise: bool = False
     ref: str = ""
-    wants: list[str] = field(default_factory=list)
 
 
 def _asking_kinds() -> set[str]:
     """The runner kinds whose saved inputs hold the request's words a rebuilt envelope needs."""
     from workrunner_adapters import seat_job
 
-    return {*seat_job.KIND_OF.values(), seat_job.DEMAND}
+    return set(seat_job.KIND_OF.values())
 
 
 def asked_of(inputs: dict[str, Any]) -> Asked:
     """The request as one runner job's saved inputs hold it."""
-    return Asked(str(inputs.get("ask") or ""), bool(inputs.get("revise")), str(inputs.get("request_ref") or ""),
-                 [str(w) for w in inputs.get("wants") or []])  # fmt: skip
+    return Asked(str(inputs.get("ask") or ""), bool(inputs.get("revise")), str(inputs.get("request_ref") or ""))
 
 
 def saved_request(dbs: list[Path], job_id: str) -> Asked:
@@ -233,7 +224,7 @@ def replay(
     # A snapshot doorway (readiness_snapshot ``Door``) times its own seat reads: never timed twice.
     timed = seat if getattr(seat, "times_itself", False) else Timed(seat, out)
     door = RebuiltEnvelope(timed, job_id, {"job": job_id}, asked.ask, asked.revise, lane=lane,
-                           wants=asked.wants, scratch=out)  # fmt: skip
+                           scratch=out)  # fmt: skip
     args = dry_sitting.build_parser().parse_args(argv)
     args.replay = True  # its manifest is marked: finish_from never files a replay for real
     line: dict[str, Any] = {}
@@ -272,14 +263,13 @@ def _relay_lane(kind: str) -> str | None:
     """The lane a cleaned home of a runner kind is laid out again through (its seat job's), or None."""
     from workrunner_adapters import seat_job
 
-    if kind in seat_job.KIND_OF.values():
-        return "drafting"
-    return {seat_job.DEMAND: "demand"}.get(kind)
+    return "drafting" if kind in seat_job.KIND_OF.values() else None
 
 
 #: A runner state laid out by a rehearsal's folder route, relayed through the seat's: refused (``relay``).
 ROUTE_MISMATCH = "relay_route_mismatch"
-#: A file id a rehearsal's folder route makes from the file's path (jobs/demand workspace_layout ``_file_row``).
+#: A file id a rehearsal's folder route makes from the file's path (the demand's folder lay-out,
+#: removed 2026-12-27; a home it made may still be on a workspace).
 _FOLDER_ID = re.compile(r"\bdoc-[0-9a-f]{12}\b")
 
 

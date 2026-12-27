@@ -24,8 +24,8 @@ import pytest
 from workrunner_adapters import readiness_finder, readiness_rebuild, readiness_replay
 from workrunner_adapters import readiness_snapshot as snapshot
 from workrunner_adapters.tests.test_readiness_revise_set import LocalSeat, _index
-from workrunner_adapters.tests.test_readiness_snapshot import MEMO_REQUEST, CountingSeat, _replay
-from workrunner_adapters.tests import voice_fake
+from workrunner_adapters.tests.test_readiness_snapshot import REQUEST, CountingSeat, _replay
+from workrunner_adapters.tests.test_readiness_sweep import stand_in  # noqa: F401 - the fixture this file's tests ask for by name
 
 BROKER_TESTS = Path(__file__).resolve().parents[2] / "workspace_broker" / "tests"
 sys.path.insert(0, str(BROKER_TESTS))
@@ -39,9 +39,9 @@ from test_drafting_verbs import call  # noqa: E402 - imported after the broker t
 
 
 def test_a_change_to_the_code_that_answers_reads_is_a_new_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    before = snapshot.key_of(MEMO_REQUEST)
+    before = snapshot.key_of(REQUEST)
     monkeypatch.setattr(snapshot, "code_version", lambda *_a: "another-version")
-    assert snapshot.key_of(MEMO_REQUEST) != before
+    assert snapshot.key_of(REQUEST) != before
 
 
 def test_the_code_version_moves_with_any_file_it_names(tmp_path: Path) -> None:
@@ -54,49 +54,40 @@ def test_the_code_version_moves_with_any_file_it_names(tmp_path: Path) -> None:
     assert snapshot.code_version(tmp_path) != one
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_snapshot_older_than_its_maximum_age_is_rebuilt(tmp_path: Path) -> None:
     cfg = snapshot.SnapConfig(tmp_path / "snapshots", 300.0)
     log = tmp_path / "seat-calls.log"
-    first = _replay(MEMO_REQUEST, tmp_path / "out" / "01", CountingSeat(log), cfg)
+    first = _replay(REQUEST, tmp_path / "out" / "01", CountingSeat(log), cfg)
     assert first["snapshot"]["state"] == "built"
-    manifest = cfg.root / snapshot.key_of(MEMO_REQUEST) / "manifest.json"
+    manifest = cfg.root / snapshot.key_of(REQUEST) / "manifest.json"
     kept = json.loads(manifest.read_text())
-    assert _replay(MEMO_REQUEST, tmp_path / "out" / "02", CountingSeat(log), cfg)["snapshot"]["state"] == "kept"
+    assert _replay(REQUEST, tmp_path / "out" / "02", CountingSeat(log), cfg)["snapshot"]["state"] == "kept"
     manifest.write_text(json.dumps({**kept, "built_at": int(time.time() - 25 * 3600)}))  # older than a day
-    again = _replay(MEMO_REQUEST, tmp_path / "out" / "03", CountingSeat(log), cfg)
+    again = _replay(REQUEST, tmp_path / "out" / "03", CountingSeat(log), cfg)
     assert again["snapshot"]["state"] == "built"
     short = replace(cfg, max_age_s=1.0)
-    manifest = cfg.root / snapshot.key_of(MEMO_REQUEST) / "manifest.json"
+    manifest = cfg.root / snapshot.key_of(REQUEST) / "manifest.json"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "built_at": int(time.time() - 5)}))
     assert not snapshot.ready(manifest.parent, short.max_age_s) and snapshot.ready(manifest.parent, 60.0)
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_library_served_from_a_snapshot_says_so(tmp_path: Path) -> None:
-    from workrunner_adapters.tests.test_readiness_field import FAKE, _rehearse
+    from workrunner_adapters.tests.chron_fakes import FakeTools
+    from workrunner_adapters.tests.test_readiness_entries import _chron_rehearsal, _library_seat
 
-    (tmp_path / "fake.py").write_text(FAKE)
-    home = tmp_path / "work" / "fake-firm" / "set-rerun"
-    _rehearse(tmp_path, home)
-    (tmp_path / "fake.py").unlink()
-    for folder in ("base", "no-examples"):
-        shutil.rmtree(home / folder, ignore_errors=True)  # a home that kept no base
+    db = _chron_rehearsal(tmp_path)
+    shutil.rmtree(db.parent.parent / "library")  # a home that kept no base
 
     class Served:
         mode = "serve"
 
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-            if op == "library":
-                (Path(args["base_dir"]) / "base.docx").write_bytes(b"PK base")
-                return {"ok": True, "base": 1, "examples": 0}
-            if op == "rules":
-                Path(args["dest"]).write_text("", encoding="utf-8")
-                return {"ok": True}
-            if op == "voice":  # a snapshot made by today's code holds its voice read too
-                return voice_fake.answer(args)
-            return {"ok": False, "error": "snapshot_miss"}
+            return _library_seat(op, args)
 
-    (row,) = readiness_finder.rows_of(home / "state" / "state.db")
-    line = readiness_replay.replay_runner(home / "state" / "state.db", row.id, tmp_path / "replay", timeout_s=60,
+    (row,) = readiness_finder.rows_of(db)
+    line = readiness_replay.replay_runner(db, row.id, tmp_path / "replay", timeout_s=60, tools=FakeTools(),
                                           seat=Served(), lane_data=tmp_path / "none")  # fmt: skip
     assert line["library"] == "snapshot"  # the snapshot's copy of the library, never called today's
 

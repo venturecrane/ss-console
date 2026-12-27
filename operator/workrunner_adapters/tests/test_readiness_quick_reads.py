@@ -75,19 +75,19 @@ def test_a_sitting_replay_copies_no_saved_inputs_only_the_kept_envelope(tmp_path
     (saved / "inputs" / "base").mkdir(parents=True)
     (saved / "inputs" / "base" / "old.docx").write_bytes(SAVED_BASE)
     (saved / "inputs" / ".ready").write_text("ready\n")
-    (saved / "demand-envelope.json").write_text("{}")
+    (saved / "chron-envelope.json").write_text("{}")
     readiness_replay.fresh_home(saved, home)
     assert not (home / "inputs").exists()  # the lane lays its inputs out again, the library with them
-    assert (home / "demand-envelope.json").is_file()
+    assert (home / "chron-envelope.json").is_file()
 
 
 def test_seat_ledger_rows_come_first_and_hand_work_never_outranks_one() -> None:
     requests = [
-        Saved("01JZ", "demand_letter", "runner_only", True, 900.0),  # hand work, the newest
-        Saved("01JA", "demand_letter", "seat_ledger", False, 0.0, lane="demand"),
-        Saved("01JB", "demand_letter", "seat_ledger", False, 0.0, lane="demand"),
+        Saved("01JZ", "litigation_status", "runner_only", True, 900.0),  # hand work, the newest
+        Saved("01JA", "litigation_status", "seat_ledger", False, 0.0, lane="litigation"),
+        Saved("01JB", "litigation_status", "seat_ledger", False, 0.0, lane="litigation"),
     ]
-    assert [s.job_id for s in readiness_quick.quick_pick(requests, "demand_letter")] == ["01JB", "01JA", "01JZ"]
+    assert [s.job_id for s in readiness_quick.quick_pick(requests, "litigation_status")] == ["01JB", "01JA", "01JZ"]
 
 
 def _quick(monkeypatch: Any, tmp_path: Path, endings: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
@@ -139,15 +139,17 @@ def test_a_pass_ends_the_tries(monkeypatch: Any, tmp_path: Path) -> None:
     assert ran == ["01J0"] and got["best"] == {"outcome": "reached_filing"}
 
 
-def test_the_demand_shape_hand_work_with_no_coverage_ranks_below_ledger_rows_and_a_stop_moves_on(
+def test_hand_work_with_no_coverage_ranks_below_ledger_rows_and_a_stop_moves_on(
     monkeypatch: Any, tmp_path: Path
 ) -> None:
     """The 12-14 demand sweep: a runner-only hand-work job covering 0 of 6 steps was picked over 11 seat ledger
     rows, tried alone, and stopped ``needs_smd:work_failed``. Ledger rows come first; a stop is followed by the
     next candidate, up to three."""
-    requests = [Saved("01JHW", "demand_letter", "runner_only", True, 900.0)]
-    requests += [Saved(f"01JL{n:02d}", "demand_letter", "seat_ledger", False, 0.0, lane="demand") for n in range(11)]
-    order = [s.job_id for s in readiness_quick.quick_pick(requests, "demand_letter")]
+    requests = [Saved("01JHW", "litigation_status", "runner_only", True, 900.0)]
+    requests += [
+        Saved(f"01JL{n:02d}", "litigation_status", "seat_ledger", False, 0.0, lane="litigation") for n in range(11)
+    ]
+    order = [s.job_id for s in readiness_quick.quick_pick(requests, "litigation_status")]
     assert order[-1] == "01JHW" and len(order) == 12
     smd = {"outcome": "stopped", "code": "needs_smd:work_failed"}
     got, ran = _quick(monkeypatch, tmp_path, [smd, WALL, STOP, {"outcome": "reached_filing"}])

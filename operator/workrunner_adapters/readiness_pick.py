@@ -130,7 +130,7 @@ def _seat_job_gap(s: Saved, seat: Any) -> str:
     if lane not in lanes():
         return ""  # a lane whose envelope a replay never rebuilds: its queue or kept copy is read in the replay
     asked = saved_request(state_dbs(s.home), s.job_id) if s.home is not None else Asked()
-    door = RebuiltEnvelope(seat, s.job_id, {"job": s.job_id}, asked.ask, asked.revise, lane=lane, wants=asked.wants)
+    door = RebuiltEnvelope(seat, s.job_id, {"job": s.job_id}, asked.ask, asked.revise, lane=lane)
     got = door(lanes()[lane].op, {"job": s.job_id})
     if got.get("ok") and isinstance(got.get("job"), dict):
         return ""

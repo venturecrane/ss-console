@@ -25,6 +25,12 @@ lanes in ``DELIVERED_IN_CODE`` (the broker's ``reply_text.CODE_SENT_KINDS``)
 have a delivered reply sent in code on a lost wake; every other lane is
 untouched.
 
+A JOB NOTHING TAKES (2026-12-27). A queued job of a kind with no run on the
+seat and no workspace that takes it (``lane_proof.nothing_takes``) waits for
+good. It is paged whatever its lane, listed in ``LANES`` or not, and its page
+carries the lane gate's words (it needs a hand finish, and why) in place of the
+row's reason, which only names the lane key.
+
 THE CHRONOLOGY (2026-11-06). Its stops page SMD here too, and its requester is
 told nothing (the 2026-10-24 rule: the firm hears about a chronology only when
 it is delivered). A held chronology already pages under its hold's own code
@@ -49,6 +55,8 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+
+from . import job_lanes
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -102,6 +110,16 @@ def _paged_already(lane: str, row: dict[str, Any]) -> bool:
     if row.get("state") == "held" and holds.classify(lane, reason)[1] is not None:
         return True
     return any(reason.startswith((c, f"refused: {c}")) for c in watch._REASON_CODES)
+
+
+def _page_hand_finish(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str) -> None:
+    """The page for a job nothing takes: the lane gate's words first, under a key of its own, so an earlier page
+    that it was waiting does not stand in for this one."""
+    from .proof import watch
+
+    state = str(row.get("state") or "?")
+    detail = f"{state} ({stop_class(row, d.LANE)}): {why}; {NOT_TOLD}"
+    watch.alert(d, job_id, "job_stopped", detail[:ALERT_MAX], unit=f"{kind}:{job_id}:{state}:hand_finish")
 
 
 def _page_stopped(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str, recorded: dict[str, Any]) -> None:
@@ -212,18 +230,20 @@ def _send_delivered(d: Any, job_id: str, kind: str, why: str) -> str:
     return str(resp.get("outcome") or FAILED)
 
 
-def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = None) -> str:
+def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = None, hand_finish: bool = False) -> str:
     """A stopped job (held, failed, waiting): page SMD once and send the
     requester NOTHING. A delivered job (a lost wake): have the broker send its
     reply in code. Returns the outcome (``sent``, ``already_sent``,
     ``not_owed``, ``refused`` or ``failed``). ``recorded`` is the state and
     reason the lane just recorded; a stop that paged under its own code then
-    gets no ``job_stopped``. Never raises: a lane must not lose
+    gets no ``job_stopped``. ``hand_finish``: nothing takes this job, so it is
+    paged whatever its lane, with ``why`` as the page. Never raises: a lane must not lose
     its job to a page or a reply."""
     from .broker_client import BrokerError
     from .proof import watch
 
-    lane = LANES.get(getattr(d, "LANE", ""))
+    name = getattr(d, "LANE", "")
+    lane = LANES.get(name) or ((job_lanes.LANE_JOB_KIND.get(name, f"{name}_job"), "") if hand_finish else None)
     if lane is None or watch.in_proof_run(d):
         return NOT_OWED
     kind, status_verb = lane
@@ -238,6 +258,9 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
         return FAILED
     if row.get("state") == "delivered":
         outcome = _send_delivered(d, job_id, kind, why) if d.LANE in DELIVERED_IN_CODE else NOT_OWED
+    elif hand_finish:
+        _page_hand_finish(d, job_id, kind, row, why)
+        outcome = NOT_OWED
     else:
         _page_stopped(d, job_id, kind, row, why, recorded or {})
         outcome = NOT_OWED

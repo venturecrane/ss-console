@@ -4,13 +4,11 @@ is named; who signs is the lead's. And the drafting recipe's own choice, unchang
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner_adapters import library_who, seat_job
-from workrunner_adapters.seat_calls import RealSeat
+from workrunner_adapters import library_who
 
 NAMES = ("Lee Park", "Ann Roe", "Sam Vale")
 ROSTER = json.dumps(
@@ -95,50 +93,6 @@ def test_a_matters_attorney_off_the_roster_holds_only_where_he_is_the_one_taken(
 
 
 # -- the drafting recipe: exactly main's choice -----------------------------------------------------------------
-
-
-class _Recipe(RealSeat):
-    """The live choice over a seat read from memory, each op recorded."""
-
-    def __init__(self, responsible: str | None) -> None:
-        self.responsible, self.asked = responsible, {}
-
-    def _connector(self, script: str, *args: str, **_k: Any) -> dict[str, Any]:
-        return {"ok": True, "responsible_attorney": self.responsible}
-
-    def _read_file(self, path: str) -> bytes | None:
-        return ROSTER if path.endswith("attorneys.json") else None
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        self.asked[op] = args
-        return self.op_matter_attorney(**args) if op == "matter_attorney" else {"ok": True}
-
-
-@pytest.mark.parametrize(
-    ("responsible", "words", "chosen"),
-    [
-        ("Lee Park", "Please do it.", ("Lee Park", "matter")),  # an attorney wrote: main takes the matter's
-        ("Lee Park", "Please do it.\n\nAnn Roe", ("Ann Roe", "request")),
-        ("Lee Park", "For Sam Vale. Ann Roe", ("Lee Park", "matter")),
-        ("Lee Park", "Signing attorney: Sam Vale\n\nAnn Roe", ("Sam Vale", "request")),
-        (None, "Please do it.", (None, "none")),
-    ],
-)
-def test_the_recipe_chooses_as_main_does_whoever_sent_the_request(
-    tmp_path: Path, responsible: str | None, words: str, chosen: tuple[str | None, str]
-) -> None:
-    """FALSIFIER: give the recipe the sender, or the lead's layout, and a job main drafts well loses its examples."""
-    seat = _Recipe(responsible)
-    job = {"job_id": "J-1", "matter_id": "m-1", "document_class": "discovery_response", "request_text": words,
-           "requester": ANN, "message_ref": "r"}  # fmt: skip
-    seat_job.lay_out(seat, job, tmp_path / "inputs")
-    assert seat.asked["matter_attorney"] == {"matter_id": "m-1", "request": words} and "lead_attorney" not in seat.asked
-    whose = json.loads((tmp_path / "inputs" / seat_job.WHOSE).read_text())
-    assert (whose["name"], whose["source"]) == chosen
-    for op in ("library", "voice", "rules"):  # files, forms, voice and rules for that same person
-        assert seat.asked[op]["whose"] == whose
-    assert set(seat.asked["library"]) == {"kind", "base_dir", "examples_dir", "whose", "forms_dir"}
-    assert "every" not in seat.asked["rules"]
 
 
 FOUR = json.dumps(

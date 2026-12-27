@@ -21,6 +21,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { env as testEnv } from 'cloudflare:workers'
 import { seedMachineCredential } from './helpers/machine-credential'
 import { POST } from '../src/pages/api/internal/operator-request-card'
+import { nothingTakes } from '../src/lib/operator/lane-takers.generated'
 import {
   cardSubject,
   cardText,
@@ -1002,13 +1003,13 @@ describe('POST /api/internal/operator-request-card', () => {
   it('a lane closed with no one named to take it is a closed-kind card, never the work runner (2026-12-07)', async () => {
     // A lane revoked for a defect: no `taken_by`. FALSIFIER: treat every revoked lane
     // as the work runner's and this card says the firm's workspace takes the job.
-    const why = 'Closed 2026-12-07: the memo lane filed to the wrong folder; fix first.'
+    const why = 'Closed 2026-12-07: the list filed to the wrong folder; fix first.'
     const res = await post(
       laneBody({
-        card_key: `${HASH}:lane_unproven:document-drafter.memo`,
+        card_key: `${HASH}:lane_unproven:litigation-status`,
         lane: {
-          key: 'document-drafter.memo',
-          job_lane: 'drafting',
+          key: 'litigation-status',
+          job_lane: 'litigation',
           held_job: HELD,
           why: 'revoked',
           revoked_why: why,
@@ -1020,12 +1021,12 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      `[SMD Ops] ${SLUG}: Job waiting: this kind is closed on this seat: document-drafter.memo`
+      `[SMD Ops] ${SLUG}: Job waiting: this kind is closed on this seat: litigation-status`
     )
     expect(sent.text).toContain('WHAT YOU NEED TO DO: Give this email to an agent.')
     expect(sent.text).toContain(
       [
-        `Job: ${HELD} (document-drafter.memo), matter UNIQUEMATTERMARK 2026-001.`,
+        `Job: ${HELD} (litigation-status), matter UNIQUEMATTERMARK 2026-001.`,
         `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
         'Nothing on the seat takes this kind while it is closed. Re-opening it is a decision for SMD.',
       ].join('\n')
@@ -1044,10 +1045,10 @@ describe('POST /api/internal/operator-request-card', () => {
   it('a taken_by other than workrunner is not the work runner card', async () => {
     const res = await post(
       laneBody({
-        card_key: `${HASH}:lane_unproven:document-drafter.memo`,
+        card_key: `${HASH}:lane_unproven:litigation-status`,
         lane: {
-          key: 'document-drafter.memo',
-          job_lane: 'drafting',
+          key: 'litigation-status',
+          job_lane: 'litigation',
           held_job: HELD,
           why: 'revoked',
           revoked_taken_by: 'someone-else',
@@ -1058,10 +1059,72 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      'Job waiting: this kind is closed on this seat: document-drafter.memo'
+      'Job waiting: this kind is closed on this seat: litigation-status'
     )
     expect(sent.text).toContain("The seat's older route for this kind was closed.")
   })
+
+  it.each([
+    ['drafting', 'document-drafter.memo', 'unreadable'],
+    ['drafting', 'document-drafter.a_class_added_later', 'never_proven'],
+    ['demand', 'demand-letter-drafter', 'unreadable'],
+    ['demand', 'demand-letter-drafter', 'revoked'],
+  ])(
+    'a queued %s job nothing takes (%s, %s) is a hand-finish card (2026-12-27)',
+    async (jobLane, key, why) => {
+      // FALSIFIER: drop handFinishWords and these read "Prove it: ... dry-run" or
+      // "the work runner picks it up", neither of which can happen for the kind.
+      expect(nothingTakes(key)).toBe(true)
+      const res = await post(
+        laneBody({
+          card_key: `${HASH}:lane_unproven:${key}`,
+          lane: {
+            key,
+            job_lane: jobLane,
+            held_job: HELD,
+            why,
+            revoked_why: 'finished by the work runner in the workspace',
+            revoked_taken_by: 'workrunner',
+          },
+        })
+      )
+      expect(res.status).toBe(200)
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
+      expect(sent.subject).toContain(`[SMD Ops] ${SLUG}: Job needs a hand finish: ${key}`)
+      expect(sent.text).toContain(
+        'WHAT YOU NEED TO DO: Give this email to an agent to finish the job by hand. It will not start by itself.'
+      )
+      expect(sent.text).toContain('repairing the switch file does not release it')
+      expect(sent.text).toContain('was not handed to the workspace')
+      expect(sent.text.includes("The seat's switch file could not be read")).toBe(
+        why === 'unreadable'
+      )
+      expect(sent.text).toContain(`withdraw ${jobLane} ${HELD} --by`)
+      for (const never of ['work runner', 'dry-run', 'Prove it', 'NEW KIND OF ASK']) {
+        expect(sent.subject + sent.text).not.toContain(never)
+      }
+      expect(sent.text).not.toMatch(/\u2014/)
+    }
+  )
+
+  it.each(['medical-chronology-maintainer', 'negotiation-watch', 'litigation-status'])(
+    'a lane something still takes keeps its words when the file is unreadable: %s',
+    async (key) => {
+      expect(nothingTakes(key)).toBe(false)
+      await post(
+        laneBody({
+          card_key: `${HASH}:lane_unproven:${key}`,
+          lane: { key, job_lane: 'medchron', held_job: HELD, why: 'unreadable' },
+        })
+      )
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
+      expect(sent.subject).toContain(`NEW KIND OF ASK, job waiting: ${key}`)
+      expect(sent.text).toContain('Prove it: operator/bin/lane-proof.sh')
+      expect(sent.text).not.toContain('hand finish')
+    }
+  )
 
   it('a first-use lane card never claims the Operator did nothing (2026-10-30)', async () => {
     // FALSIFIER: print the tallies for lane_unproven again and this card reads

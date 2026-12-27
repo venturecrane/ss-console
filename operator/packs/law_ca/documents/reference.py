@@ -3,17 +3,15 @@
 WHY (2026-12-10, proof 4 of #4523). Six response drafts came out of the writer double spaced and the format
 check held them for not being single spaced "as the same-kind example": the writer had taken its reference
 from one set of examples and the check from another. Every reader of a document's reference now asks this
-module, once per document: the format writer (format_apply.documents, format_apply.revised through
-revise/flow.py) and both checks before filing (documents/job.py). A test fails if any of them reads a reference
+module, once per document: both checks before filing. A test fails if any of them reads a reference
 another way (tests/test_format_reference.py).
 
 THE ANSWER for a document, from the files the job laid out (one attorney's tier per kind of set, workrunner_
 adapters/library_choice.py): the readable examples of its own kind of set, else of those that name none, by
 the falling order both routes take (subkinds.group_for, library/pick.py). The format check settles its values
 from them (format_check.firm_uses); for a kind held to strict.py's rule, the copy library is made from the same
-files, so the writer and both checks read one set of files. With no example in the falling order, the format
-check reads every example as it did before kinds were read, and a held kind's document is recorded as
-``format_no_example_of_its_type`` (``fallbacks``), never held for it.
+files, so both checks read one set of files. With no example in the falling order, the format
+check reads every example as it did before kinds were read, and a held kind's document is never held for it.
 """
 
 from __future__ import annotations
@@ -79,8 +77,7 @@ def findings(documents: list[dict[str, Any]], read: Read, refs: References) -> l
     return out
 
 
-#: What a draft whose labels are shown another way than its example's is sent back with (the job's one
-#: revision before filing, documents/job.py ``_filed_with_note``): code never converts one into the other.
+#: What a draft whose labels are shown another way than its example's is sent back with: code never converts one into the other.
 STRUCTURE_SAY = {
     fc.TYPED_LABELS: (
         "The firm's example types each request's label (such as REQUEST FOR ADMISSION NO. 1:) as a paragraph of "
@@ -109,16 +106,4 @@ def structure_say(data: bytes, ref: Reference) -> str:
     return STRUCTURE_SAY[fc.TYPED_LABELS if fc.TYPED_LABELS in theirs else fc.NUMBERED_LABELS]
 
 
-def fallbacks(documents: list[dict[str, Any]], read: Read, refs: References) -> list[dict[str, Any]]:
-    """Each made Word file of a held kind that no example in the falling order holds: written and checked by the
-    format check alone, recorded for the step's result."""
-    if not refs.held or not refs.groups:
-        return []
-    return [
-        {"file": str(d["name"]), "code": fs.NO_EXAMPLE_OF_ITS_TYPE}
-        for d in _word_files(documents)
-        if not refs.of(read(d)).found
-    ]
-
-
-__all__ = ["Reference", "References", "fallbacks", "findings"]
+__all__ = ["Reference", "References", "findings"]

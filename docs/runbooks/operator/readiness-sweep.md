@@ -146,9 +146,9 @@ checkout holds.
    The report's first lines name every root searched (`ROOT`), with its state files and its runner jobs by
    kind; the JSON adds them by state (`found.roots`).
 
-   A runner job's kind is mapped to the switched-on kind in one place (`seat_job.KIND_OF`):
-   `discovery_responses` is `discovery_response`, a revision `revise_<class>`. Runner jobs of a kind no
-   switched-on kind does (the planner, `work_order`) are counted in `found.runner_jobs_of_no_switched_on_kind`,
+   A runner job's kind is mapped to the switched-on kind in one place (`seat_job.KIND_OF`), a chronology's
+   update to `revise_medical_chronology`. Runner jobs of a kind no switched-on kind does (the document and
+   demand kinds deleted on 2026-12-27, whose old homes may remain) are counted in `found.runner_jobs_of_no_switched_on_kind`,
    not swept. A request that needed hand work goes first: a saved miss case, a job whose last sitting in
    `--logs` (`WORKRUNNER_END`) ended any way but delivered or still going, or a runner job left waiting on
    help. `--limit` applies per kind and source, so a kind with a hand-work request always replays at least
@@ -165,15 +165,14 @@ checkout holds.
      stub's empty reply, and each step's own checks judge it;
    - a `runner_only` job through the runner itself, on its own saved answers, filing into scratch. Every
      kind follows one rule (`readiness_entries.py`): the doorway reads only what the saved home laid out,
-     where a seat home (`inputs/`) or a rehearsal (beside its state) keeps it. That is a document kind's
-     matter files, a chronology's laid-out records (`records/manifest.json`) and library, or a demand's
-     lay-out (`layout/`).
+     where a seat home (`inputs/`) or a rehearsal (beside its state) keeps it: a chronology's laid-out
+     records (`records/manifest.json`) and library.
      A delivered home keeps none of these (`seat_home.keep_as_delivered` removes `inputs/`): a cleaned
-     document or demand home is laid out again through its seat job (`relaid`, below). A home that
+     home is laid out again through its seat job (`relaid`, below). A home that
      kept no base is given the firm's library as it is today, read by the seat's own `library` read, as a
      real sitting lays it out (`library=today` in its row; `saved` when the home kept one). A home without
-     what its kind's first step reads, and no seat job to lay it out again, ends `missing_input:<what>`; the
-     planner (`work_order`), which has no entry, ends `no_runner_entry:work_order`.
+     what its kind's first step reads, and no seat job to lay it out again, ends `missing_input:<what>`; a
+     kind with no entry ends `no_runner_entry:<kind>`.
 
    A saved run that was not over (`waiting_help`, `running`, `queued`) holds answers only up to its cursor.
    A replay that reaches that step again and runs out of saved answers there counts `reached_saved_cursor`,
@@ -195,7 +194,7 @@ only: no name, matter text, file name or secret value. The first line says wheth
 (`seat_listing=read`) and how many jobs it keeps.
 
 ```
-discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replayed=13 reached_filing=12 stopped=1 crashed=0 not_replayable=0 hand_work=2/2 stops=needs_firm:served_missing=1 crashes=-
+medical_chronology verdict=stopped found=runner_only=3,workspace_home=12 replayed=13 reached_filing=12 stopped=1 crashed=0 not_replayable=0 hand_work=2/2 stops=needs_smd:example_needed=1 crashes=-
 ```
 
 - `found`: the kind's requests by source; `replayed`: those replayed (at most `--limit` per source);
@@ -207,7 +206,7 @@ discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replaye
   stop that came from a seat read that refused carries that read and its fixed code beside it, never the
   reader's words: every seat reader refuses one way (`no_job`, `not_waiting`, `no_envelope`, `bad_by`,
   `no_lane`, else `refused`; `jobs/workspace_plan.py` `CODES`), read by one helper (`seat_take.refusal_code`),
-  for example `inputs_refused:not_waiting (demand_inputs inputs_refused:not_waiting)`. A seat on a release
+  for example `inputs_refused:not_waiting (litigation_inputs inputs_refused:not_waiting)`. A seat on a release
   before its dry reads ends `dry_read_unknown`.
 
 A past request is no waiting job, so the dry sitting makes the lanes' reads of it as dry reads (`--dry` on the

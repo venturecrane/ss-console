@@ -4,8 +4,8 @@ WHY (2026-12-09). The first live discovery responses on the workspace route came
 some paragraphs were not double spaced where required, and the headings were not underlined. The drafter
 builds the Word file itself on the firm's base, and a paragraph added with python-docx's default takes the
 Normal style, so it loses the line spacing and underline the base set on the paragraph itself. Nothing
-checked it. Every drafting kind builds its files the same way, so the check is every kind's
-(documents/job.py), not one kind's.
+checked it. Every drafting kind builds its files the same way, so the check is every kind's,
+not one kind's.
 
 WHAT IT CHECKS. Each body paragraph (tables, the caption and signature, are left out) is given a role by
 code from its own pattern and style, the same way in the examples and in the draft, so no kind lists its
@@ -55,8 +55,6 @@ from packs.law_ca.documents.word_parts import MAX_PART_BYTES as MAX_PART_BYTES
 from packs.law_ca.documents.word_parts import parse, part
 
 CODE = "format_differs"
-#: A role code could not settle: held before any paid run (the library step). format_tie settles every even split.
-UNSETTLED = "format_role_ambiguous"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 W = _W
 #: Word's single line, in twentieths of a point.
@@ -77,7 +75,6 @@ REQUEST_HEADING, RESPONSE_HEADING, REQUEST_TEXT, RESPONSE_TEXT = (
     "request text",
     "response paragraphs",
 )
-HEADINGS = (REQUEST_HEADING, RESPONSE_HEADING)
 #: The roles checked paragraph by paragraph; every other role by the draft's own most common value.
 STRICT = (REQUEST_HEADING, RESPONSE_HEADING, REQUEST_TEXT, RESPONSE_TEXT)
 CAPS_HEADING, BODY = "headings in capitals", "body paragraphs"
@@ -127,8 +124,8 @@ def of_file(
     parts: zipfile.ZipFile, root: ElementTree.Element, styles_root: ElementTree.Element | None = None
 ) -> Styles:
     """A Word file's styles, with the labels its numbered paragraphs show (rendered.py), for ``root``, the
-    document part read from the same file: what every reader of roles takes. ``styles_root``: the styles part
-    as code is about to write it (format_apply brings the firm's definitions across), in place of the file's."""
+    document part read from the same file: what every reader of roles takes. ``styles_root``: a styles part to
+    read in place of the file's."""
     styles = styles_of(styles_root if styles_root is not None else parse(part(parts, "word/styles.xml")))
     numbering = part(parts, rendered.PART)
     styles.labels = rendered.of_root(root, numbering)
@@ -228,12 +225,6 @@ def _first(layers: list[ElementTree.Element | None], tag: str, *attrs: str) -> t
     return None
 
 
-#: The paragraph layout code writes for a role (format_apply.py), each as Word resolves it, with Word's own
-#: value where no layer sets it: before and after the paragraph, the line and its rule, the indents, the
-#: alignment. ``first`` is the first line's indent, a hanging indent negative.
-LAYOUT = ("before", "after", "line", "lineRule", "left", "right", "first", "jc")
-
-
 def layout_of(p: ElementTree.Element, styles: Styles) -> dict[str, str]:
     """A paragraph's effective layout, by LAYOUT's names, every value a string as Word writes it."""
     layers = _p_layers(p, styles)
@@ -314,8 +305,7 @@ def label_structure(data: bytes) -> set[str]:
 
 
 def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.Element, Para]]:
-    """Each body paragraph of a parsed document part that has a role, with its role, in order: the one role
-    walk the check and the code that writes the firm's formatting (format_apply.py) both use."""
+    """Each body paragraph of a parsed document part that has a role, with its role, in order: the one role walk."""
     body = root.find(f"{_W}body")
     out: list[tuple[ElementTree.Element, Para]] = []
     if body is None:
@@ -394,7 +384,7 @@ class Firm:
     settled: dict[tuple[str, str], Any]
     unsettled: tuple[tuple[str, str], ...]  # a role code could not settle (none since format_tie): held
     #: Each role's paragraph layout by LAYOUT's names, and a heading role's underline as "u", each the value
-    #: most examples use; a name they split on is absent. Code writes it (format_apply.py), never checks it.
+    #: most examples use; a name they split on is absent. Never checked.
     layout: dict[str, dict[str, str]] = field(default_factory=dict)
     #: Each role the examples split evenly on, settled by format_tie's rule: (role, property, rule used).
     decided: tuple[tuple[str, str, str], ...] = ()
@@ -433,12 +423,6 @@ def _layouts(walked: list[tuple[ElementTree.Element, Para]], styles: Styles) -> 
             if kind:
                 counts.setdefault((para.role, "u"), Counter())[kind] += 1
     return {key: top for key, counter in counts.items() if (top := majority(counter)) is not None}
-
-
-def unsettled_why(firm: Firm) -> str:
-    """The roles the examples disagree on, in words, for a job held before any paid run."""
-    said = ", ".join(f"{prop} of the {role}" for role, prop in firm.unsettled)
-    return f"the firm's examples disagree on the {said}, with no majority"
 
 
 def _spacing(value: float) -> str:

@@ -9,7 +9,7 @@ examples, and ``write_stocked`` lays them out in the job's inputs as ``court_for
 A rehearsal is handed the same folder. ``counts`` is what the kind's library step reads: how many copies, and
 whether one is on the revision the filler fills (``forms_ready``).
 
-THE READ. ``serve`` takes the kind's query (documents/forms_step.py: each form line's party as printed and its
+THE READ. ``serve`` takes the kind's query (each form line's party as printed and its
 kind, our client(s), the caption the planner quoted and code checked on the page, who also gets requests for
 admission) and the job's responsible attorney, which the Doorway knows (the lay-out's ``whose.json``), and calls
 ``jobs.drafting.forms.propound.fill_sets``: the boxes, the caption, the set number counted from the matter's
@@ -103,7 +103,7 @@ def counts(folder: Path | None, attorney: str | None = None) -> dict[str, Any]:
     ``forms_state`` says which of two different facts stands behind "not ready" (second review of #4611): the
     library holds no copy on the current form (``none_current``), or it holds current copies and none gives this
     attorney's block (``none_for_attorney``). Neither is said to the firm: the forms step reads ``forms_ready``
-    alone (documents/forms_step.py)."""
+    alone."""
     have = rows(folder)
     current = [r for r in have if r.get("form") == FORM and r.get("revision") == CURRENT]
     if not current:

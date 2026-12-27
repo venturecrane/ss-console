@@ -9,21 +9,15 @@ standard library.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from packs.law_ca.documents import format_check, job
+from packs.law_ca.documents import format_check
 from packs.law_ca.tests import revise_support as rs
-from packs.law_ca.tests.test_document_job import Ctx
-from packs.law_ca.tests.test_format_check import _unwritable
-from workrunner.core.registry import load_plugin
 
-KINDS = Path(__file__).resolve().parents[1] / "kinds"
 UNDER = '<w:rPr><w:u w:val="single"/></w:rPr>'
 DOUBLE = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>'
 SINGLE = "<w:pPr/>"
 H1 = '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
-GUID = "1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7"
 
 
 def _set(*, spaced: str, heading: str, head: str = "SPECIAL INTERROGATORY", n: int = 4) -> bytes:
@@ -85,80 +79,3 @@ def test_a_memo_formatted_as_the_frame_base_fails_by_heading_level_and_body() ->
 
 def test_a_memo_like_its_example_passes_with_a_single_spaced_quote_among_its_body() -> None:
     assert format_check.findings("Memo.docx", MEMO_KEPT, format_check.firm_uses([MEMO_EXAMPLE])) == []
-
-
-def test_memo_examples_split_evenly_on_their_body_are_settled_by_the_rule_for_every_kind(tmp_path: Path) -> None:
-    """No role is left unchecked and none is held: an even split is settled by format_tie's rule in every kind."""
-    split = format_check.firm_uses([MEMO_EXAMPLE, _memo(spaced=SINGLE, heading=UNDER)])
-    assert not split.unsettled and (format_check.BODY, format_check.SPACING) in split.settled
-    ctx = _Library(runs={}, tmp=tmp_path)
-    (tmp_path / "examples").mkdir()
-    (tmp_path / "examples" / "a.docx").write_bytes(MEMO_EXAMPLE)
-    (tmp_path / "examples" / "b.docx").write_bytes(_memo(spaced=SINGLE, heading=UNDER))
-    done = _memo_job().run_step("library", ctx)
-    assert isinstance(done, job.Done) and ctx.brief_of == {}
-    assert any(d[0] == format_check.BODY for d in done.result["format_decided"])
-
-
-class _Library(Ctx):
-    def read(self, target: str, query: dict[str, Any]) -> Any:
-        return {"base": 1, "examples": 2} if target == "library" else super().read(target, query)
-
-
-# -- every kind's job: the check, the brief and the id check are the general job's ----------------------------
-
-
-def _memo_job() -> job.Job:
-    return load_plugin(KINDS / "legal_memo" / "plugin.py", "_format_every_kind_memo").JOB
-
-
-def _memo_ctx(tmp: Path, first: bytes, again: bytes) -> Ctx:
-    (tmp / "examples").mkdir()
-    (tmp / "examples" / "examples-1 Memo on coverage.docx").write_bytes(MEMO_EXAMPLE)
-    listed = {"documents": [{"file": "Memo.docx"}]}
-    clean = {"check.json": {"documents": [{"file": "Memo.docx", "requests": [], "document_findings": []}]}}
-    runs = {
-        "draft": {"Memo.docx": first, "result.json": listed},
-        "check": clean,
-        "redraft": {"Memo.docx": again, "result.json": listed},
-        "recheck": clean,
-        "holdfix": {"Memo.docx": again, "result.json": listed},
-    }
-    return Ctx(runs=runs, tmp=tmp)
-
-
-def _through(ctx: Ctx) -> Any:
-    j = _memo_job()
-    ctx.results["draft"] = j.run_step("draft", ctx).result
-    return j.run_step("check", ctx)
-
-
-def test_a_memo_draft_unlike_its_example_is_given_the_firms_formatting_by_code_and_filed(tmp_path: Path) -> None:
-    ctx = _memo_ctx(tmp_path, MEMO_FRAME_DRAFT, MEMO_KEPT)
-    checked = _through(ctx)
-    assert isinstance(checked, job.Done) and "redraft" not in ctx.brief_of
-    (filed,) = checked.result["documents"]
-    firm = format_check.firm_uses([MEMO_EXAMPLE])
-    assert format_check.findings("Memo.docx", ctx.kept(filed), firm) == []
-    assert "examples-1 Memo on coverage.docx" in ctx.brief_of["draft"]
-    assert "examples-1 Memo on coverage.docx" in ctx.brief_of["check"]
-    assert "pPr" in ctx.brief_of["draft"]
-
-
-def test_a_memo_draft_code_cannot_format_goes_back_and_is_filed_once_like_it(tmp_path: Path) -> None:
-    ctx = _memo_ctx(tmp_path, _unwritable(MEMO_FRAME_DRAFT), MEMO_KEPT)
-    assert isinstance(_through(ctx), job.Done)
-    assert "level 1 headings" in ctx.brief_of["redraft"]
-
-
-def test_a_memo_draft_still_unlike_its_example_is_held_with_nothing_filed(tmp_path: Path) -> None:
-    ctx = _memo_ctx(tmp_path, _unwritable(MEMO_FRAME_DRAFT), _unwritable(MEMO_FRAME_DRAFT))
-    checked = _through(ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
-
-
-def test_the_internal_id_check_is_every_kinds(tmp_path: Path) -> None:
-    with_id = rs.docx(rs.para(rs.run(f"See {GUID} Police Report.pdf."), p_pr=DOUBLE))
-    ctx = _memo_ctx(tmp_path, with_id, with_id)
-    checked = _through(ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "internal_id_in_text" and ctx.effects == []

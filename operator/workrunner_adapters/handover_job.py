@@ -35,7 +35,7 @@ from typing import Any
 from packs.general.handover import flow
 from records_contract import first_copy
 from workrunner_adapters import handed
-from workrunner_adapters.row_home import KIND_OF, LANE_KINDS, row_kind
+from workrunner_adapters.row_home import DEMAND_SLOT, DEMAND_VARIANTS, KIND_OF, LANE_KINDS, row_kind
 from workrunner_adapters.row_home import chronology_now as chronology_now
 from workrunner_adapters.row_home import chronology_record as chronology_record
 from workrunner_adapters.seat_calls import SeatCall
@@ -145,15 +145,12 @@ def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
     if klass:
         return [(klass, "")]
     from workrunner_adapters.chron_layout import LIBRARY_KIND
-    from workrunner_adapters.demand_sitting import SLOT
 
     kind = LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "")
     if kind == LIBRARY_KIND:
         return [(LIBRARY_KIND, "")]
-    if kind and SLOT.startswith(f"{kind}."):
-        from packs.law_ca.demand.steps import VARIANTS  # which variant a letter takes is the work's: each laid out
-
-        return [(SLOT.format(variant=v), v) for v in VARIANTS]
+    if kind and DEMAND_SLOT.startswith(f"{kind}."):
+        return [(DEMAND_SLOT.format(variant=v), v) for v in DEMAND_VARIANTS]  # which one a letter takes is the work's
     return []
 
 

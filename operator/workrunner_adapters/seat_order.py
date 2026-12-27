@@ -1,5 +1,4 @@
-"""The seat side of a planned drafting job (packs/law_ca/documents/planned.py): the reads the request planner
-takes, served on the firm's workspace through the seat's own calls, and what its ending and its reply carry.
+"""The seat's matter listing, party records and page readings, read from the firm's workspace.
 
 Three read-only seat ops, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like
 every read:
@@ -19,9 +18,7 @@ every read:
   here. A page the store does not hold, or a read the seat does not answer, is the blank layer it was.
 
 The doorway (seat_doorway.py) serves ``listing`` (only the files the job laid out, so every id it names can
-be read), ``matter_parties``, and ``file_text`` asked by a listing id. A held order ends the job
-``needs_smd:<code>`` (``ending``), never a question to the firm; a delivered one carries the order's fixed
-reply lines in its delivery record (``coverage``), which the seat checks and says in the one reply.
+be read), ``matter_parties``, and ``file_text`` asked by a listing id.
 """
 
 from __future__ import annotations
@@ -37,8 +34,6 @@ from workrunner_adapters.seat_errors import SeatUnreachable, shown_name
 
 #: The ops below that only read the seat.
 ORDER_READS = frozenset({"order_listing", "matter_parties", "page_readings"})
-#: The document classes whose kind plans its request first (their kind.toml declares the order steps).
-PLANNED_CLASSES = ("discovery_set",)
 LISTING, PARTIES = "listing.json", "parties.json"
 _SHA = re.compile(r"[0-9a-f]{64}")
 #: The most pages one read asks the seat for.
@@ -77,7 +72,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sh
 
 
 class OrderOps:
-    """The planner's seat reads; mixed into RealSeat, which supplies ``_root``, ``_payload``, ``_connector``,
+    """The seat reads; mixed into RealSeat, which supplies ``_root``, ``_payload``, ``_connector``,
     ``_ssh_seat`` and ``layout``."""
 
     layout: dict[str, str]
@@ -132,23 +127,6 @@ class SeatPageStore:
         return self.readings(sha, [page]).get(int(page))
 
 
-def lay_out(seat: Any, job: dict[str, Any], inputs: Path) -> bool:
-    """The planner's two reads beside a planned class's fresh draft's inputs; True when both were read (or the
-    job plans nothing: a revision, or a class that does not plan)."""
-    if job.get("revise") or job.get("document_class") not in PLANNED_CLASSES:
-        return True
-    listed = seat("order_listing", {"matter_id": job["matter_id"], "dest": str(inputs / LISTING)})
-    parties = seat("matter_parties", {"matter_id": job["matter_id"], "dest": str(inputs / PARTIES)})
-    return bool(listed.get("ok") and parties.get("ok"))
-
-
-def submitted(job: dict[str, Any]) -> dict[str, Any]:
-    """The inputs a planned class's job takes beside the matter and the request: the request's reference."""
-    if job.get("document_class") not in PLANNED_CLASSES or not job.get("message_ref"):
-        return {}
-    return {"request_ref": str(job["message_ref"])}
-
-
 def _laid(folders: dict[str, Path]) -> dict[str, str]:
     """Each file id the job laid out -> the name it was laid out under (file_marks ``write_layout``)."""
     try:
@@ -159,7 +137,7 @@ def _laid(folders: dict[str, Path]) -> dict[str, str]:
 
 
 def serve(target: str, query: dict[str, Any], folders: dict[str, Path], dest: Path) -> dict[str, Any] | None:
-    """The planner's reads from the job's own inputs; None for a read that is not one of them. ``file_text``
+    """The listing and party reads from the job's own inputs; None for a read that is not one of them. ``file_text``
     asked by a listing id is answered as the file the id was laid out under (``translated``)."""
     inputs = folders["matter_files"].parent
     if target == "listing":
@@ -180,71 +158,4 @@ def translated(query: dict[str, Any], folders: dict[str, Path]) -> dict[str, Any
     return {**query, "file": laid} if laid else query
 
 
-def ending(stop_code: str) -> str | None:
-    """``needs_smd:<code>`` for a planner's hold (packs/law_ca/documents/planned.py ``NEEDS_SMD``): the firm is
-    told nothing. ``could_not:<code>`` for a stop that is SMD's hand work (documents/forms_step.py
-    ``HAND_WORK``: the form alone, no served copy stocked): the firm is asked and told nothing, and the
-    workspace leaves the job as a hand-work task (bin/ops-workrunner-run). None for any other stop."""
-    from packs.law_ca.documents import forms_step, planned
-
-    if stop_code in forms_step.HAND_WORK:
-        return f"could_not:{stop_code}"
-    return f"needs_smd:{stop_code}" if stop_code in planned.NEEDS_SMD else None
-
-
-#: Beside a job's runner state, for a job ended as hand work: its matter and its order as codes, which
-#: bin/ops-workrunner-run names in the hand-work task it leaves (the task file itself holds ids only).
-HAND_WORK_ORDER = "hand-work.order.json"
-
-
-def hand_work(conn: Any, job_id: int, home: Path, matter: str) -> None:
-    """The job's matter (``matter``, the task's Matter line) and its order as codes: each party's id, name as
-    printed on the complaint and kind, and each line's party, kind of set and source. Never the request's
-    words. An order that cannot be read leaves the matter alone."""
-    from packs.law_ca.documents import planned
-    from workrunner_adapters.seat_home import write_whole
-
-    write_whole(home / "matter", matter)
-    row = conn.execute(
-        "SELECT result_json FROM step_results WHERE job_id = ? AND step = ? ORDER BY generation DESC LIMIT 1",
-        (job_id, planned.ORDER),
-    ).fetchone()
-    try:
-        made = json.loads(row[0]) if row is not None else {}
-    except (TypeError, ValueError):
-        made = {}
-    parties = [{k: p.get(k) for k in ("id", "name_as_printed", "kind")} for p in made.get("parties") or []]
-    lines = [{k: ln.get(k) for k in ("n", "to_party", "set_type", "source")} for ln in made.get("lines") or []]
-    write_whole(home / HAND_WORK_ORDER, json.dumps({"matter": matter, "parties": parties, "lines": lines}))
-
-
-def coverage(conn: Any, job_id: int) -> list[str]:
-    """The order's fixed reply lines for a finished job (``planned.reply_lines``); [] when it planned nothing."""
-    from packs.law_ca.documents import planned
-
-    row = conn.execute(
-        "SELECT result_json FROM step_results WHERE job_id = ? AND step = ? ORDER BY generation DESC LIMIT 1",
-        (job_id, planned.ORDER),
-    ).fetchone()
-    try:
-        return planned.reply_lines(json.loads(row[0])) if row is not None else []
-    except (TypeError, ValueError, KeyError):
-        return []
-
-
-__all__ = [
-    "LISTING",
-    "HAND_WORK_ORDER",
-    "ORDER_READS",
-    "PARTIES",
-    "PLANNED_CLASSES",
-    "OrderOps",
-    "SeatPageStore",
-    "coverage",
-    "ending",
-    "hand_work",
-    "lay_out",
-    "serve",
-    "submitted",
-    "translated",
-]
+__all__ = ["LISTING", "ORDER_READS", "PARTIES", "OrderOps", "SeatPageStore", "serve", "translated"]

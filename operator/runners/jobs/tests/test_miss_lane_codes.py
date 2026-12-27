@@ -5,6 +5,9 @@ proof/holds.py's tables, so a new ending added without a registry line fails.
 Here, not in bin/tests: those sources import python-docx and the connector
 SDK, which only the runner's venv installs.
 
+The demand lane has no code of its own left to read (its endings' module went with its workspace kind on
+2026-12-27); its codes stay in the registry for the rows already written.
+
 Every value is invented."""
 
 from __future__ import annotations
@@ -34,7 +37,6 @@ def _medchron_codes() -> set[str]:
 def _lane_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
-    from jobs.demand import outcome as demand_out
     from jobs.litigation import outcome as litigation_out
     from jobs.proof import holds, watch
 
@@ -44,7 +46,6 @@ def _lane_codes() -> dict[str, set[str]]:
     return {
         ms.ANY_LANE: shared,
         "medchron": _medchron_codes(),
-        "demand": set(demand_out.REASON_CODES),
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
     }
@@ -52,7 +53,7 @@ def _lane_codes() -> dict[str, set[str]]:
 
 def test_no_lanes_ordinary_ending_is_a_new_cause(reg):
     codes = _lane_codes()
-    missing = {lane: sorted(c for c in codes[lane] if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_LANE)}
+    missing = {lane: sorted(c for c in codes.get(lane, ()) if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_LANE)}
     assert {lane: c for lane, c in missing.items() if c} == {}
     assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
 

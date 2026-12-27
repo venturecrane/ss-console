@@ -1,11 +1,10 @@
 """One grammar for the names a firm gives its discovery sets (2026-12-13, PR #4611's one home for sets).
 
-Every reader that turns a firm's words into set types reads them here: the order's mention reader
-(packs/law_ca/documents/sets_decided.py), the counts, file names, a revision's stop, the broker's revision
-and new-ask readers, and revise/named.py. A grammar of the legal vocabulary, never a list of client values:
+Every reader that turns a firm's words into set types reads them here: file names, a revision's stop, the
+broker's revision and new-ask readers, and the law pack's documents/revise/named.py. A grammar of the legal vocabulary, never a list of client values:
 party names always come from the order (``skip``).
 
-The four set types (``NAMES``, the plain words a reply uses for each):
+The four set types:
 
 * form interrogatories: "form interrogatories", "form rogs", "form interrogs", "form int's", "FROGs",
   "FROG's", "F-ROGS", "f. rogs", "FI"/"FIs" (capitals only), "DISC-001", "Judicial Council interrogatories",
@@ -17,10 +16,8 @@ The four set types (``NAMES``, the plain words a reply uses for each):
 * requests for production: "RFP", "RFPs", "RPDs", "RFPD", "RFPOD", "document requests", "requests for
   documents", "requests for production", "demands for inspection or production", "inspection demands".
 
-The bare noun is never read inside an unknown compound ("P-ROGs"): such a token is ``residue``, the wide net
-of set-like words the grammar does not read, which raises the firm's question instead of a guess. The wide net
-never fires on a word of a planned party's name ("Rogers"), nor on "progress" or "admissible". "specials" is
-not a set name (special damages). Tokens inside a party's printed name are skipped ("SI Trucking").
+The bare noun is never read inside an unknown compound ("P-ROGs"). "specials" is not a set name (special
+damages). Tokens inside a party's printed name are skipped ("SI Trucking").
 
 Standard library only: the broker runs this file on its own interpreter.
 """
@@ -36,13 +33,6 @@ SROGS, RFAS, RFPS = "special_interrogatories", "requests_for_admission", "reques
 FROGS = "form_interrogatories"
 #: Every set type, in the order a request is told them (the Word sets, then the court's form).
 SETS = (SROGS, RFAS, RFPS, FROGS)
-#: Each set type's plain words.
-NAMES = {
-    SROGS: "special interrogatories",
-    RFAS: "requests for admission",
-    RFPS: "requests for production",
-    FROGS: "form interrogatories",
-}
 
 # -- normalising ---------------------------------------------------------------------------------------------
 
@@ -100,9 +90,6 @@ _OTHERS = {
     ),
 }
 _OTHER = re.compile("|".join(f"(?P<{k}>\\b(?:{w})\\b)" for k, w in _OTHERS.items()), re.I)
-#: The wide net: set-like tokens the grammar may not read. A letter or two stuck to "rogs", an
-#: interrogatories stem, a "rog" stem, "rf" and letters.
-_NET = re.compile(r"\b[a-z]{1,3}(?:[-.]\s?)?rogg?(?:'?s)?\b|\binterrog\w*|\brogg?\w*|\brf[a-z]{1,3}(?:'?s)?\b", re.I)
 
 #: Words that never tell a party's name apart (as records_contract.order reads names).
 _FILLER = frozenset("the of a an and inc llc l c corp corporation co company ltd lp llp pc".split())
@@ -211,13 +198,6 @@ def mentions(text: str, skip: Iterable[str] = ()) -> list[Mention]:
     return sorted(out, key=lambda m: (m.start, SETS.index(m.set_type)))
 
 
-def types(text: str, skip: Iterable[str] = ()) -> tuple[str, ...]:
-    """The set types the words name, each once, in ``SETS`` order (a mention only: never whether a set is
-    wanted, which is the order's decision)."""
-    named = {m.set_type for m in mentions(text, skip)}
-    return tuple(k for k in SETS if k in named)
-
-
 def filed(text: str, skip: Iterable[str] = ()) -> tuple[str, ...]:
     """The set types a text names of papers already filed (a revision ask, a delivered file's name): as
     ``types``, except a bare interrogatories noun ("interrogatory 3", "the rogs") names either interrogatories
@@ -230,59 +210,14 @@ def filed(text: str, skip: Iterable[str] = ()) -> tuple[str, ...]:
     return tuple(k for k in SETS if k in named)
 
 
-#: How a lane records a filed file it filled on the court's own form, and a Word draft it wrote.
-FORM_ROLE, DRAFT_ROLE = "form", "draft"
-
-
-def filed_kind(name: str, role: str = DRAFT_ROLE) -> tuple[str, ...]:
-    """The set types one filed file is, from what the job recorded of it: a file filed on the court's form
-    (role "form") is form interrogatories; a Word draft is what its name names in the firm's words, a bare
-    "Interrogatories" special interrogatories (the Operator never files the court's form as Word; a Word paper
-    that answers the form says "Form Interrogatories" in its name); attorney notes, an exhibit and any other
-    role name no set. Never the either-set reading of a reply's bare noun (``filed``), which is for what an
-    email asks of."""
-    if role == FORM_ROLE:
-        return (FROGS,)
-    if role != DRAFT_ROLE:
-        return ()
-    stem = re.sub(r"\.(?:docx?|pdf)$", "", str(name or ""), flags=re.I).replace("_", " ")
-    return types(stem)
-
-
-def residue(text: str, skip: Iterable[str] = ()) -> list[str]:
-    """The set-like words the grammar does not read (the wide net), as written: "P-ROGs", "RFIs",
-    "interrogation". Never a word of a planned party's name (``skip``), nor a word a mention covers. Any one
-    raises the firm's question; none is guessed."""
-    plain = _plain(text)
-    names = list(skip)
-    spans = _skipped(plain, names)
-    words = _name_words(names)
-    read = [(m.start, m.end) for m in mentions(text, names)]
-    out = []
-    for found in _NET.finditer(plain):
-        a, b = found.start(), found.end()
-        if any(x <= a and b <= y for x, y in read) or _inside(a, b, spans):
-            continue
-        if all(_one_of_name(t, words) for _, _, t in _tokens(found.group(0))):
-            continue
-        out.append(text[a:b])
-    return out
-
-
 __all__ = [
     "FROGS",
-    "NAMES",
     "RFAS",
     "RFPS",
     "SETS",
     "SROGS",
-    "DRAFT_ROLE",
-    "FORM_ROLE",
     "Mention",
     "filed",
-    "filed_kind",
     "mentions",
     "norm",
-    "residue",
-    "types",
 ]

@@ -5,7 +5,7 @@ communication or firm work product. It is identified by ADDRESSES (the firm's au
 client's address on the matter, a consumer mailbox's domain), never by a model reading it. The demand lane
 walls a saved ``.msg`` by its parties (``jobs/demand/pull.py``) and a printed email by its header lines
 (``printed_email_wall``), after extraction and again after transcription; the law pack's demand kind walls a
-transcribed page the same way (``packs/law_ca/demand``). Moved here from ``jobs/demand/pull.py`` (2026-12-09)
+transcribed page the same way (``packs/law_ca/chronology``). Moved here from ``jobs/demand/pull.py`` (2026-12-09)
 so the pack, which may import only this contract and the standard library, applies the same rule; pull.py
 imports it back unchanged.
 """

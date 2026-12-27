@@ -9,11 +9,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from workrunner_adapters import readiness_quick as quick
-from workrunner_adapters import readiness_sweep
+from workrunner_adapters import readiness_sweep, seat_job
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.seat_kept import REQUEST_WORD_READS
-from workrunner_adapters.tests.test_readiness_sweep import WorkspaceSeat, _where
+from workrunner_adapters.tests.test_readiness_sweep import CHRON, FIRM, KEPT, UPDATE, WorkspaceSeat, _where, stand_in  # noqa: F401 - the fixture this file's tests ask for by name
 
 
 def test_the_quick_pass_orders_seat_ledger_rows_first_then_the_newest() -> None:
@@ -31,7 +33,8 @@ def test_the_quick_pass_orders_seat_ledger_rows_first_then_the_newest() -> None:
     assert [s.job_id for s in quick.quick_pick(requests, "depo_outline")] == ["01JF", "01JE"]
 
 
-KINDS = ["discovery_response", "mediation_brief", "memo", "depo_outline"]
+LIST, WATCH = seat_job.LITIGATION, seat_job.NEGOTIATION
+KINDS = [LIST, UPDATE, CHRON, WATCH]
 
 
 def test_kinds_run_n_at_once_the_report_is_rewritten_as_each_ends_and_a_crash_stops_none(
@@ -47,7 +50,7 @@ def test_kinds_run_n_at_once_the_report_is_rewritten_as_each_ends_and_a_crash_st
         done = sorted(k for k, v in seen.items() if v["verdict"] not in ("in_progress",))
         time.sleep(0.6)
         (times / kind).write_text(json.dumps({"began": began, "ended": time.monotonic(), "saw_done": done}))
-        if kind == "mediation_brief":
+        if kind == UPDATE:
             raise KeyError("a defect in one kind")
         return {**head, **quick.EMPTY, "verdict": "reached_filing", "picked": [s.job_id for s in picks]}
 
@@ -55,9 +58,9 @@ def test_kinds_run_n_at_once_the_report_is_rewritten_as_each_ends_and_a_crash_st
     report = quick.run_quick(_where(tmp_path), WorkspaceSeat(), out, kinds=KINDS, parallel=2, timeout_s=60.0)
 
     kinds = report["kinds"]
-    assert kinds["mediation_brief"]["verdict"] == "crashed"
-    assert [k.split(" at ")[0] for k in kinds["mediation_brief"]["crashed_by"]] == ["KeyError"]  # class, no words
-    assert [kinds[k]["verdict"] for k in ("discovery_response", "memo", "depo_outline")] == ["reached_filing"] * 3
+    assert kinds[UPDATE]["verdict"] == "crashed"
+    assert [k.split(" at ")[0] for k in kinds[UPDATE]["crashed_by"]] == ["KeyError"]  # class, no words
+    assert [kinds[k]["verdict"] for k in (LIST, CHRON, WATCH)] == ["reached_filing"] * 3
     assert report["mode"] == "quick" and report["complete"] is True
 
     spans = {k: json.loads((times / k).read_text()) for k in KINDS}
@@ -70,71 +73,81 @@ def test_kinds_run_n_at_once_the_report_is_rewritten_as_each_ends_and_a_crash_st
 
     written = json.loads((out / "readiness.json").read_text(encoding="utf-8"))
     assert written["kinds"].keys() == set(KINDS) and written["complete"] is True
-    assert kinds["memo"]["picked"] == ["01JMEMOMEMOMEMOMEMOMEMOMEM"]  # the seat's own kept memo, one replay
+    assert kinds[CHRON]["picked"][0] == KEPT  # the job the seat still queues, first
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_quick_pass_replays_through_the_real_replay_from_a_snapshot(tmp_path: Path) -> None:
     from workrunner_adapters.readiness_snapshot import SnapConfig
 
+    class OnlyKept(WorkspaceSeat):
+        """The seat keeps one queued chronology and its ledgers hold no other."""
+
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            return {**got, "jobs": [j for j in got["jobs"] if j["job"] == KEPT]} if op.endswith("_jobs") else got
+
     snaps = SnapConfig(tmp_path / "snapshots", 300.0)
-    report = quick.run_quick(_where(tmp_path), WorkspaceSeat(), tmp_path / "out", kinds=["memo", "depo_outline"],
+    report = quick.run_quick(_where(tmp_path), OnlyKept(), tmp_path / "out", kinds=[CHRON, LIST],
                              timeout_s=300.0, snaps=snaps)  # fmt: skip
-    memo = report["kinds"]["memo"]
-    assert memo["counts"]["replayed"] == 1 and memo["replays"][0]["snapshot"]["state"] == "built", memo
+    chron = report["kinds"][CHRON]
+    assert chron["counts"]["replayed"] == 1 and chron["replays"][0]["snapshot"]["state"] == "built", chron
     # every seat read came from the snapshot but the fresh reads of the request's words (seat_kept REQUEST_WORD_READS)
-    assert memo["replays"][0]["seat_ops"].keys() <= REQUEST_WORD_READS
-    assert report["kinds"]["depo_outline"]["verdict"] == "never_requested"
-    assert "gates" in memo and len([p for p in snaps.root.iterdir() if p.name != "pulls"]) == 1
+    assert chron["replays"][0]["seat_ops"].keys() <= REQUEST_WORD_READS
+    assert report["kinds"][LIST]["verdict"] == "never_requested"
+    assert "gates" in chron and len([p for p in snaps.root.iterdir() if p.name != "pulls"]) == 1
 
 
-#: Two memos only the seat's ledger holds: the newer has no ledger record (nothing kept), the older one does.
+#: Two litigation lists only the seat's ledger holds: the newer has no ledger record (nothing kept), the older one does.
 NEWER, OLDER = "01JZNEWERNEWERNEWERNEWERNE", "01JAOLDEROLDEROLDEROLDEROL"
 
 
 class LedgerOnlySeat(WorkspaceSeat):
-    """A seat that keeps no envelope of either memo: each is rebuilt from its ledger row, or not."""
+    """A seat that keeps no envelope of either list: each is rebuilt from its ledger row, or not."""
 
-    def __init__(self, recorded: tuple[str, ...]) -> None:
+    def __init__(self, recorded: tuple[str, ...], repo: Path | None = None) -> None:
         super().__init__()
-        self.recorded = recorded
+        self.recorded, self.repo, self.slug = recorded, repo, FIRM
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "kept_jobs":
             return {"ok": True, "jobs": []}
         if op == "ledger_jobs":
-            return {"ok": True, "jobs": [{"tag": "drafting_jobs", "job": j, "state": "delivered",
-                                          "document_class": "memo", "revise": False} for j in (NEWER, OLDER)]}  # fmt: skip
-        if op in ("envelope", "kept_envelope"):
-            return {"ok": False, "error": "not_queued"}
-        if op == "drafting_record":
+            return {"ok": True, "jobs": [{"tag": "litigation_jobs", "job": j, "state": "delivered",
+                                          "document_class": "", "revise": False} for j in (NEWER, OLDER)]}  # fmt: skip
+        if op == "ledger_row":
             if args.get("job") not in self.recorded:
                 return {"ok": False, "error": "no_row"}
-            return {"ok": True, "job_id": args["job"], "matter_id": "m-7", "matter_number": "M-7",
-                    "document_class": "memo", "requester": "a@firm.example", "request_ref": "",
-                    "state": "delivered", "request_words": "please draft the memo"}  # fmt: skip
-        if op == "pull_matter":
-            (Path(args["dest"]) / "intake.pdf").write_bytes(b"%PDF invented")
-            return {"ok": True, "files": 1}
+            return {"ok": True, "job_id": args["job"], "trigger": "scheduled", "requester": "a@firm.example",
+                    "request_ref": "scheduled:2026-12-01", "scope_json": '{"all": true}', "report": None,
+                    "file_to_matter_id": "11111111-2222-3333-4444-555555555555", "folder_name": "Status Lists",
+                    "reassign_json": None, "state": "delivered"}  # fmt: skip
+        if op == "litigation_inputs":
+            return {"ok": False, "error": "the seat's read refused (invented)"}
         return super().__call__(op, args)
 
 
 def test_an_unrecoverable_first_candidate_is_skipped_and_the_next_is_tested(tmp_path: Path) -> None:
-    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat((OLDER,)), tmp_path / "out", kinds=["memo"],
+    where = _where(tmp_path)
+    (where.repo / "operator" / "customers" / FIRM / "customer.yaml").write_text(
+        "self_initiation:\n  document_library:\n    operator_matter:\n      number: LIB-0001\n"
+    )
+    report = quick.run_quick(where, LedgerOnlySeat((OLDER,), where.repo), tmp_path / "out", kinds=[LIST],
                              timeout_s=300.0)  # fmt: skip
-    memo = report["kinds"]["memo"]
-    sel = memo["selection"]
+    listed = report["kinds"][LIST]
+    sel = listed["selection"]
     assert sel["candidates"] == 2 and sel["picked"] == OLDER, sel
     assert sel["skipped"] == {"envelope_no_record": 1}  # the newer one, by the replay's own rebuild code, unlaid
-    assert [t["job"] for t in sel["tried"]] == [OLDER] and memo["counts"]["replayed"] == 1
-    assert memo["verdict"] != "untested" and not str(sel["tried"][0]["code"] or "").startswith("envelope_")
+    assert [t["job"] for t in sel["tried"]] == [OLDER] and listed["counts"]["replayed"] == 1
+    assert listed["verdict"] != "untested" and not str(sel["tried"][0]["code"] or "").startswith("envelope_")
 
 
 def test_with_every_candidate_unrecoverable_the_kind_is_untested_with_its_counts(tmp_path: Path) -> None:
-    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
-    memo = report["kinds"]["memo"]
-    assert memo["verdict"] == "untested" and memo["counts"] == {}
-    assert memo["selection"] == {"picked": None, "candidates": 2, "tried": [], "skipped": {"envelope_no_record": 2}}
-    assert "gates" in memo
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=[LIST], timeout_s=60.0)
+    listed = report["kinds"][LIST]
+    assert listed["verdict"] == "untested" and listed["counts"] == {}
+    assert listed["selection"] == {"picked": None, "candidates": 2, "tried": [], "skipped": {"envelope_no_record": 2}}
+    assert "gates" in listed
 
 
 def test_a_replay_that_ends_on_its_inputs_goes_on_to_the_next_candidate(tmp_path: Path, monkeypatch: Any) -> None:
@@ -151,11 +164,11 @@ def test_a_replay_that_ends_on_its_inputs_goes_on_to_the_next_candidate(tmp_path
                 "by_source": {s.source: {"replayed": 1, row["outcome"]: 1}}}  # fmt: skip
 
     monkeypatch.setattr(quick, "_try", fake_try)
-    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
-    sel = report["kinds"]["memo"]["selection"]
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=[LIST], timeout_s=60.0)
+    sel = report["kinds"][LIST]["selection"]
     assert sel["picked"] == OLDER and sel["skipped"] == {"snapshot_seat_unreachable": 1}
     assert [t["job"] for t in sel["tried"]] == [NEWER, OLDER]
-    assert report["kinds"]["memo"]["verdict"] == "stopped"
+    assert report["kinds"][LIST]["verdict"] == "stopped"
 
 
 def test_a_kind_whose_only_replay_is_a_rehearsal_reads_rehearsal_only_never_passed_never_never_requested(
@@ -174,9 +187,9 @@ def test_a_kind_whose_only_replay_is_a_rehearsal_reads_rehearsal_only_never_pass
                 "by_source": {"rehearsal": {"replayed": 1, "reached_filing": 1}}}  # fmt: skip
 
     monkeypatch.setattr(quick, "_try", fake_try)
-    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
-    memo = report["kinds"]["memo"]
-    assert memo["requests_found"] == {"seat_ledger": 2} and memo["verdict"] == "rehearsal_only:reached_filing"
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=[LIST], timeout_s=60.0)
+    listed = report["kinds"][LIST]
+    assert listed["requests_found"] == {"seat_ledger": 2} and listed["verdict"] == "rehearsal_only:reached_filing"
     assert not readiness_sweep.passed(report)  # an SMD rehearsal never passes a kind
 
 
@@ -211,7 +224,7 @@ class ChronologyLedgerSeat(LedgerOnlySeat):
 
 def test_a_kind_with_no_candidate_says_why_never_a_bare_untested(tmp_path: Path) -> None:
     report = quick.run_quick(_where(tmp_path), ChronologyLedgerSeat(()), tmp_path / "out",
-                             kinds=["medical_chronology", "depo_outline"], timeout_s=60.0)  # fmt: skip
+                             kinds=[CHRON, WATCH], timeout_s=60.0)  # fmt: skip
     for kind, entry in report["kinds"].items():
         sel = entry.get("selection") or {}
         if entry.get("requests_found"):
@@ -219,5 +232,5 @@ def test_a_kind_with_no_candidate_says_why_never_a_bare_untested(tmp_path: Path)
             assert sel["skipped"] == {"envelope_not_rebuilt:medchron": 1}
     chron = report["kinds"]["medical_chronology"]
     assert chron["requests_found"] == {"seat_ledger": 1} and chron["selection"]["why"] == "rows_not_rebuildable"
-    depo = report["kinds"]["depo_outline"]
-    assert depo["verdict"] == "never_requested" and depo["selection"]["why"] == "no_requests_found"
+    watch = report["kinds"][WATCH]
+    assert watch["verdict"] == "never_requested" and watch["selection"]["why"] == "no_requests_found"

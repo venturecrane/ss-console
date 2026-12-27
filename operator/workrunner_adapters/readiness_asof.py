@@ -1,6 +1,6 @@
 """A replayed revision's delivered documents as they stood when it was submitted, never as the matter holds them now.
 
-A revision files new versions of the very files it revises (seat_job ``finish_delivery``, a filing that is a new
+A revision files new versions of the very files it revises (seat_doorway.py, a filing that is a new
 version of a delivered file). The live job laid those files out at its submit (seat_revise ``lay_out_delivered``:
 ``pull_files`` by file id) and saw the bytes the earlier delivery filed, the ones its revise block names by sha256
 (drafting_ledger ``pair_proven``). A replay of that revision, made after it was delivered, pulls the same ids and

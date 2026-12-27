@@ -4,7 +4,7 @@ WHY (2026-12-13, the readiness sweep). A discovery response was held ``format_ro
 run because two of the firm's examples disagreed on how one kind of paragraph is spaced (format_check.py). A
 tie is a decision code can make, and a hold for it puts a person in the loop for nothing the firm asked.
 
-THE RULE, the same for the library step, the format writer and both format checks (each reads the firm's values
+THE RULE, the same for both format checks (each reads the firm's values
 through format_check.firm_uses, so they never disagree):
 
 1. ``attorney_own``: the requesting attorney's own examples (the files the workspace laid out from that
@@ -13,10 +13,9 @@ through format_check.firm_uses, so they never disagree):
    document itself records (its core properties, modified, else created), then the later in the order the
    examples were given.
 
-Each settled tie is recorded (role, property, rule) in the job's library result and in the note to the
-attorney. Only a role no example shows is left unchecked, as before. The rule settles only what used to hold the
+Each settled tie is recorded (role, property, rule). Only a role no example shows is left unchecked, as before. The rule settles only what used to hold the
 job (each role's spacing and underline); a paragraph layout the examples split on (indent, justification, space
-before and after) stays absent, left as drafted and never checked, as before (format_apply).
+before and after) stays absent, left as drafted and never checked, as before.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from __future__ import annotations
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -33,10 +32,6 @@ ATTORNEY_OWN, NEWEST = "attorney_own", "newest"
 #: The attorney's own tiers in chosen.py's record (operator_connector_sdk.library.pick ATTORNEY, ATTORNEY_ANY_SET).
 _OWN_TIERS = ("attorney", "attorney_any_set")
 _DATE = re.compile(rb"<dcterms:(modified|created)\b[^>]*>([^<]{4,40})</dcterms:\1>")
-#: The note's code and sentence for a settled tie (the note's ``detail`` names the role and the rule).
-NOTE = "format_tie_settled"
-NOTE_TEXT = "The firm's finished examples were split evenly on the formatting named here; it was set by the rule named."
-_RULE_WORDS = {ATTORNEY_OWN: "the requesting attorney's own examples", NEWEST: "the newest example"}
 
 
 class Example(bytes):
@@ -113,37 +108,12 @@ def _majority(counter: Counter[Any]) -> Any:
     return ranked[0][0]
 
 
-def why(decided: Sequence[tuple[str, str, str]]) -> list[str]:
-    """Each settled tie in words, for the note's ``detail``: the property, the role and the rule followed."""
-    return [f"The {prop} of the {role} followed {_RULE_WORDS.get(rule, rule)}." for role, prop, rule in decided]
-
-
-def notes(documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], refs: Any) -> list[dict[str, Any]]:
-    """Each tie settled for a made Word file (its own reference, reference.py), as a line of the note to the
-    attorney under that file: the property, the role and the rule followed (``why``). The note itself is no
-    document of the set (discovery/companion.py)."""
-    from packs.law_ca.discovery import companion
-
-    out: list[dict[str, Any]] = []
-    for d in documents:
-        if not str(d.get("name", "")).lower().endswith(".docx") or companion.is_note(str(d["name"])):
-            continue
-        data = read(d)
-        decided = refs.of(data).firm.decided if data else ()
-        out += [{"code": NOTE, "file": d["name"], "detail": line} for line in why(decided)]
-    return out
-
-
 __all__ = [
     "ATTORNEY_OWN",
     "NEWEST",
-    "NOTE",
-    "NOTE_TEXT",
     "Example",
     "dated",
     "decide",
-    "notes",
     "own_names",
     "settle",
-    "why",
 ]

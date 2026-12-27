@@ -237,7 +237,7 @@ class ChronSeat:
         """A job's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
         return {"ok": True, "written": True}
 
-    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+    def op_pull_matter(self, matter_id: str, dest: str, cache: str = "") -> dict[str, Any]:
         if self.pull_error:
             return {"ok": False, "error": self.pull_error}
         for fid, (name, data) in self.matter().items():

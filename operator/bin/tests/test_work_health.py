@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from bin.lib import seat_purpose
+from bin.lib import lane_takers, seat_purpose
 from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_mail as mail
@@ -977,9 +977,9 @@ def test_a_self_serve_seat_gets_the_same_checks_as_any_seat(monkeypatch):
 
 def test_a_job_held_for_an_unproven_lane_is_waiting_not_stuck():
     rows = [
-        _job("LITIGATION", "SUBMITTED", NOW - timedelta(hours=5), reason="lane_unproven: litigation"),
+        _job("LITIGATION", "SUBMITTED", NOW - timedelta(hours=5), reason="lane_unproven: litigation-status"),
     ]
-    items = wh.job_items(SEAT, rows, CFG, NOW)
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())
     assert _kinds(items) == ["job_held"]
     assert "proof run" in items[0].what and "lane-proof.sh" in items[0].todo
 
@@ -1418,7 +1418,37 @@ def test_a_drafting_job_on_a_revoked_lane_reads_from_the_seats_card():
         "event_at": (NOW - timedelta(hours=3) + timedelta(seconds=40)).isoformat(),
     }
     items = wh.job_items(SEAT, rows, CFG, NOW, None, [card], revoked={"document-drafter.memo"})
-    assert _kinds(items) == ["job_held"] and "waiting for the work runner" in items[0].what
+    assert _kinds(items) == ["job_held"] and "document-drafter.memo" in items[0].what
+
+
+@pytest.mark.parametrize("revoked", [True, False], ids=["closed_on_the_seat", "file_unreadable"])
+@pytest.mark.parametrize(
+    "lane,key",
+    [
+        ("DRAFTING", "document-drafter.memo"),
+        ("DRAFTING", "document-drafter.a_class_added_later"),
+        ("DEMAND", "demand-letter-drafter"),
+    ],
+)
+def test_a_queued_job_nothing_takes_reads_at_once_as_a_hand_finish(lane, key, revoked):
+    """No pickup is coming, so there is no hour to wait out and no work runner or proof run to name. FALSIFIER:
+    drop the ``lane_takers`` check and the first reads as the work runner's, the second as SMD's proof run."""
+    assert lane_takers.nothing_takes(key)
+    rows = [_job(lane, "SUBMITTED", NOW - timedelta(minutes=5), job_id="N1", reason=f"lane_unproven: {key}")]
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked={key} if revoked else set())
+    assert _kinds(items) == ["job_held"]
+    assert f"needs a hand finish: {key}" in items[0].what and "does not release it" in items[0].what
+    assert f"withdraw {lane.lower()} N1" in items[0].todo
+    said = items[0].what + items[0].todo
+    assert "work runner" not in said and "proof run" not in said and "dry-run" not in said
+
+
+@pytest.mark.parametrize("key", lane_takers.WORKSPACE_KEYS)
+def test_a_lane_a_workspace_takes_never_reads_as_a_hand_finish(key):
+    rows = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2), job_id="N2", reason=f"lane_unproven: {key}")]
+    for revoked in ({key}, set()):
+        [item] = wh.job_items(SEAT, rows, CFG, NOW, revoked=revoked)
+        assert "hand finish" not in item.what
 
 
 def test_a_job_the_workspace_took_is_not_waiting_on_a_proof():

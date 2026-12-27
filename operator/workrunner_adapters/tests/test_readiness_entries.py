@@ -4,8 +4,7 @@ One rule for every kind: the doorway reads only what the saved home laid out, an
 kind's first step needs ends ``missing_input:<what>``. A chronology rehearsed on an invented case folder (the
 stand-in kind, case_folder ``run_case``) is replayed from its own laid-out records on its saved answers alone
 and reaches filing; the same run saved while it was still waiting on help is judged by reaching its cursor
-again and counted by that state. A demand and a records request: the entry reads the home's lay-out and
-listing as they were kept, and a home without them is named, never guessed. Every name and value is invented.
+again and counted by that state. A home without its records is named, never guessed. Every name and value is invented.
 """
 
 from __future__ import annotations
@@ -143,36 +142,13 @@ def _runner_home(tmp: Path, kind: str, inputs: dict[str, Any]) -> Path:
     return home
 
 
-DEMAND = {"matter": "M-7", "ask": "a demand please", "wants": ["gap_audit", "demand"]}
-
-
-@pytest.mark.parametrize(
-    ("kind", "inputs", "code"),
-    [("demand_letter", DEMAND, "missing_input:demand_layout"),
-     ("discovery_responses", {"matter": "M-9", "ask": "responses"}, "missing_input:matter_files")],
-)  # fmt: skip
-def test_a_home_lacking_what_its_first_step_reads_is_named_never_guessed(
-    tmp_path: Path, kind: str, inputs: dict[str, Any], code: str
-) -> None:
-    home = _runner_home(tmp_path, kind, inputs)
+def test_a_home_lacking_what_its_first_step_reads_is_named_never_guessed(tmp_path: Path) -> None:
+    inputs = {"matter": "M-9", "ask": "a chronology", "client_name": "Dana Whitcombe", "pages_left": 1}
+    home = _runner_home(tmp_path, seat_job.CHRONOLOGY, inputs)
     line = readiness_replay.replay_runner(home / "state" / "state.db", 1, tmp_path / "replay", timeout_s=30)
+    code = "missing_input:records"
     assert line == {"ending": code}
     assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "not_replayable", "code": code}
-
-
-def test_a_demand_home_is_read_through_its_own_layout(tmp_path: Path) -> None:
-    from workrunner_adapters.demand_rehearsal import LAYOUT, DemandDoorway
-
-    home = _runner_home(tmp_path, "demand_letter", DEMAND)
-    (home / "layout" / "scan").mkdir(parents=True)
-    (home / "base").mkdir()
-    entry = readiness_entries.entry_of("demand_letter")
-    assert entry is not None
-    root = readiness_entries.laid_out_root(home / "state" / "state.db", entry.marker)
-    door = entry.build(root, DEMAND, tmp_path / "scratch", tmp_path / "state", None)
-    assert isinstance(door, DemandDoorway) and door.folders[LAYOUT] == home / "layout"
-    assert door.read(LAYOUT, {"matter": "M-7", "part": "scan"}) == {"path": str(home / "layout" / "scan")}
-    assert door.folders["firm_base"] == home / "base" and door.folders["rules"].read_text() == ""
 
 
 def test_the_planner_has_no_entry_and_says_so(tmp_path: Path) -> None:

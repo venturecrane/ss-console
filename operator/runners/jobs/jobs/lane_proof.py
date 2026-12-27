@@ -51,7 +51,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import job_lanes
+from . import job_lanes, lane_takers
 from .seat_probes import sticky_level
 
 logger = logging.getLogger("jobs.daemon")
@@ -301,6 +301,39 @@ def runs_on_seat(d: Any, env: dict[str, Any]) -> bool:
     return verb is None or verb in seat_verbs()
 
 
+def nothing_takes(d: Any, env: dict[str, Any]) -> bool:
+    """Whether this queued job is taken by nothing: no run of its own on the seat (``runs_on_seat``) and no
+    workspace that takes its kind (``lane_takers``, generated from the workspace's switched-on kinds). It waits
+    for good, whatever is repaired, so SMD is told it needs a hand finish."""
+    return not runs_on_seat(d, env) and lane_takers.nothing_takes(lane_key(d.LANE, env))
+
+
+def hand_finish_note(key: str, proofs: Proofs) -> str:
+    """Why a job nothing takes needs a hand finish, short enough to survive an alert (``job_notes.ALERT_MAX``)."""
+    if proofs.problems:
+        return (
+            f"needs a hand finish ({key}): the seat's switch file could not be read, so this request was not handed "
+            "to the workspace; repairing the file does not release it"
+        )
+    return f"needs a hand finish ({key}): nothing on the seat or in the workspace takes this queued job"
+
+
+def _page_hand_finish(d: Any, job_id: str, key: str, proofs: Proofs, marker: Path) -> None:
+    """Page SMD once about a job nothing takes. The marker says it was paged, so a job noted while something
+    still took its kind is paged when that stops, and none is paged twice."""
+    from . import job_notes
+
+    try:
+        hold = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        hold = {}
+    if not isinstance(hold, dict) or hold.get("hand_finish"):
+        return
+    why = hand_finish_note(key, proofs)
+    marker.write_text(json.dumps({**hold, "why": why, "hand_finish": True}), encoding="utf-8")
+    job_notes.tell(d, job_id, why=why, hand_finish=True)
+
+
 def seat_paused(d: Any) -> bool:
     """Whether the client has the Operator paused: HARD_STOP, or a stop file that cannot be read. No file is
     a fresh Machine, not a pause."""
@@ -349,6 +382,7 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             marker.unlink(missing_ok=True)
             logger.info("%s job %s released: lane %s is proven", d.LANE, job_id, key)
         return True
+    stranded = nothing_takes(d, env)
     if not marker.is_file():
         if seat_paused(d):
             _wait_out_pause(d, job_id, state, row)
@@ -371,16 +405,19 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             encoding="utf-8",
         )
         logger.warning("%s job %s HELD: lane %s is not proven on this seat (%s)", d.LANE, job_id, key, why)
-        # A waiting job of a lane in job_notes.LANES pages SMD once; the
-        # requester is told nothing (job_notes, Captain 2026-11-06).
-        from . import job_notes
+        if not stranded:
+            # A waiting job of a lane in job_notes.LANES pages SMD once; the
+            # requester is told nothing (job_notes, Captain 2026-11-06).
+            from . import job_notes
 
-        page = (
-            f"{closed_head(closed)}: {why}"
-            if closed
-            else (f"waiting: {why}" if proofs.is_proven(key) else f"waiting on the {key} proof run")
-        )
-        job_notes.tell(d, job_id, why=page)
+            page = (
+                f"{closed_head(closed)}: {why}"
+                if closed
+                else (f"waiting: {why}" if proofs.is_proven(key) else f"waiting on the {key} proof run")
+            )
+            job_notes.tell(d, job_id, why=page)
+    if stranded:
+        _page_hand_finish(d, job_id, key, proofs, marker)
     return False
 
 
@@ -413,7 +450,8 @@ WHOLE_EMAIL_NEEDS = frozenset({"request", "no_reply"})
 
 
 def closed_head(closed: dict[str, str]) -> str:
-    """How a revoked lane's waiting job is paged: the work runner's, or a closed kind."""
+    """How a revoked lane's waiting job is paged: the work runner's, or a closed kind. Never asked for a job
+    nothing takes (``nothing_takes``), whose ``taken_by`` may outlive the workspace kind it named."""
     return "waiting for the work runner" if closed.get("taken_by") == "workrunner" else "waiting"
 
 

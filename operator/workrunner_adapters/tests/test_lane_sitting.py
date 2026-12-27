@@ -16,7 +16,7 @@ from workrunner_adapters import lane_sitting, sitting_lanes
 from workrunner_adapters.lane_sitting import LaneJob
 
 JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
-KIND = "legal_memo"  # any kind the pack holds: the stand-in ``sit`` never runs it
+KIND = "negotiation_offers"  # any kind the pack holds: the stand-in ``sit`` never runs it
 
 
 class Seat:
@@ -207,7 +207,6 @@ def test_the_chronology_is_the_tables_first_lane_and_keeps_its_envelope_where_it
     assert [lane.lane for lane in sitting_lanes.LANE_JOBS] == [
         "chron",
         "negotiation",
-        "demand",
         "litigation",
     ]
 

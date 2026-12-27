@@ -432,7 +432,10 @@ def test_the_bar_judges_and_debits_a_chronology_with_none_of_the_older_route(tmp
 
 @pytest.mark.parametrize(
     ("module", "never"),
-    [("sitting_lanes", {"demand_ask"}), ("row_tools", {"row_library", "row_files", "thread_lines"})],
+    [
+        ("sitting_lanes", {"handover_from_worker", "result_check"}),
+        ("row_tools", {"row_library", "row_files", "thread_lines"}),
+    ],
 )
 def test_a_live_runs_module_loads_an_older_tool_only_when_it_is_used(module: str, never: set[str]) -> None:
     _, on_import = loaded(f"import workrunner_adapters.{module}")

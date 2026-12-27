@@ -24,7 +24,7 @@ type = "str"
 type = "str"
 required = false
 
-# The document kinds' figure (discovery_responses/kind.toml). The Captain's call (the design's first call):
+# The document kinds' figure (as the document kinds removed on 2026-12-27 had it). The Captain's call (the design's first call):
 # at the cap the job ends could_not cost_limit and the firm is not asked.
 [cost]
 cap_micros = 20000000

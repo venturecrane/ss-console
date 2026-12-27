@@ -138,31 +138,6 @@ def test_the_real_cut_copies_pages_and_never_renders_them(tmp_path: Path) -> Non
     assert doc_pages.TARGETS == ("cut_pages", "pdf_facts", "file_text", "exhibit_cover")
 
 
-def test_a_revisions_rehearsal_reports_what_changed_the_proof_and_the_exhibits_touched() -> None:
-    from workrunner_adapters.rehearse_job import revision_report
-
-    results = {
-        "apply": {
-            "changes": [
-                {
-                    "file": "Responses SI 1.docx",
-                    "target": "7",
-                    "part": "objections",
-                    "kind": "shorten",
-                    "text": "never reported",
-                }
-            ]
-        },  # fmt: skip
-        "prove": {"proof": {"ok": True, "outside_targets": "identical"}},
-        "exhibits": {"touched": ["Exhibit 3.pdf"]},
-    }
-    assert revision_report(results) == {
-        "changed": [{"file": "Responses SI 1.docx", "target": "7", "part": "objections", "kind": "shorten"}],
-        "proof": {"ok": True, "outside_targets": "identical"},
-        "exhibits_touched": ["Exhibit 3.pdf"],
-    }
-
-
 def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -226,9 +201,9 @@ def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Pa
 
 
 def test_a_value_cited_to_a_scanned_page_is_found_in_its_stored_transcription(tmp_path: Path) -> None:
-    """A pleadings chart or OSC response cites a scanned order (packs/law_ca/documents/cited.py): the value is
-    found in the page store's reading of that page and passes; with nothing stored the page is blank and it is
-    held, as before. FALSIFIER: serve the layer alone and the hearing date is never found."""
+    """A pleadings chart or OSC response cites a scanned order: the value is in the page store's reading of that
+    page (packs/law_ca/documents/cited.py ``holds``); with nothing stored the page is blank and it is not.
+    FALSIFIER: serve the layer alone and the hearing date is never found."""
     from jobs.matter import store as page_store  # the jobs runner, as the seat's driver runs it
     from packs.law_ca.documents import cited
 
@@ -236,25 +211,14 @@ def test_a_value_cited_to_a_scanned_page_is_found_in_its_stored_transcription(tm
     pdf = tmp_path / "OSC.pdf"
     pdf.write_bytes(data)
     stored(tmp_path / "store", data, 1, "ORDER TO SHOW CAUSE\nA hearing is set for January 14, 2027 in Department 12.")
-    value = {"value": "01/14/2027", "file": "OSC.pdf", "page": 1, "quote": "set for January 14, 2027"}
 
-    def found(store_root: Path | None, dest: str) -> list[str]:
+    def found(store_root: Path | None, dest: str) -> bool:
         held = page_store.PageStore(store_root, lane="drafting", read_only=True, log=lambda _m: None)
         path = doc_pages.file_text(pdf, tmp_path / dest, FakeTools(), held)
+        return cited.holds("01/14/2027", Path(path).read_text().split("\f")[0])
 
-        class _Ctx:
-            def inputs(self) -> dict[str, str]:
-                return {"matter": "M-1", "ask": "respond to the OSC"}
-
-            def read(self, target: str, query: dict[str, str]) -> dict[str, str]:
-                assert target == "file_text" and query["file"] == "OSC.pdf"
-                return {"path": str(path)}
-
-        listed = [{"file": "Response.docx", "values": [value]}]
-        return [f["code"] for f in cited.findings(_Ctx(), listed, [], lambda _d: b"")]
-
-    assert found(tmp_path / "store", "held") == []
-    assert found(None, "off") == [cited.NOT_ON_PAGE]
+    assert found(tmp_path / "store", "held") is True
+    assert found(None, "off") is False
 
 
 def test_a_saved_email_is_served_as_its_head_and_body(tmp_path: Path) -> None:

@@ -15,11 +15,9 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_check, format_tie, job, reference
+from packs.law_ca.documents import format_check, format_tie, reference
 from packs.law_ca.tests import revise_support as rs
-from packs.law_ca.tests.test_document_job import Ctx
 
-KINDS = Path(__file__).resolve().parents[1] / "kinds"
 UNDER = '<w:rPr><w:u w:val="single"/></w:rPr>'
 DOUBLE = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>'
 SINGLE = "<w:pPr/>"
@@ -161,93 +159,3 @@ def test_python_docx_add_paragraph_on_the_base_loses_both_and_is_found(tmp_path:
     found = format_check.findings("Responses.docx", out.getvalue(), format_check.firm_uses([EXAMPLE]))
     say = " ".join(f["say"] for f in found)
     assert "REQUEST FOR PRODUCTION NO. 1" in say and "underline them" in say and "double spacing" in say
-
-
-# -- in the job: sent back once by code, held when the revision still differs ----------------------------
-
-
-def _ctx(tmp: Path, first: bytes, again: bytes, examples: tuple[bytes, ...] = (EXAMPLE,)) -> Ctx:
-    (tmp / "firm_base").mkdir()
-    (tmp / "firm_base" / "base-1.docx").write_bytes(FRAME)
-    (tmp / "examples").mkdir()
-    for i, data in enumerate(examples):
-        (tmp / "examples" / f"examples-{i + 1} Responses to RFP.docx").write_bytes(data)
-    listed = {"documents": [{"file": "R.docx", "set_type": "requests_for_production", "requests": ["1"]}]}
-    clean = {"check.json": {"documents": [{"file": "R.docx", "requests": [{"request": "1", "verdict": "ok"}]}]}}
-    runs = {
-        "draft": {"R.docx": first, "result.json": listed},
-        "check": clean,
-        "redraft": {"R.docx": again, "result.json": listed},
-        "recheck": clean,
-        "holdfix": {"R.docx": again, "result.json": listed},
-    }
-    return Ctx(runs=runs, tmp=tmp)
-
-
-def _unwritable(data: bytes) -> bytes:
-    """``data`` with a namespace prefix code would not write back exactly, so code leaves its formatting as
-    drafted (format_apply.py) and the check alone decides: the path every other draft no longer takes."""
-    src = zipfile.ZipFile(io.BytesIO(data))
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        for info in src.infolist():
-            part = src.read(info.filename)
-            if info.filename == "word/document.xml":
-                part = part.replace(b"<w:document ", b'<w:document xmlns:ns5="urn:x" ns5:k="1" ', 1)
-            z.writestr(info, part)
-    return out.getvalue()
-
-
-def _job() -> job.Job:
-    from workrunner.core.registry import load_plugin
-
-    return load_plugin(KINDS / "discovery_responses" / "plugin.py", "_format_check_responses").JOB
-
-
-def _through(ctx: Ctx) -> Any:
-    j = _job()
-    ctx.results["draft"] = j.run_step("draft", ctx).result
-    return j.run_step("check", ctx)
-
-
-def test_a_draft_that_lost_the_firms_formatting_goes_back_with_codes_say_and_is_filed_once_fixed(
-    tmp_path: Path,
-) -> None:
-    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), KEPT)
-    checked = _through(ctx)
-    assert isinstance(checked, job.Done)
-    assert "The request headings at REQUEST FOR PRODUCTION NO. 1" in ctx.brief_of["redraft"]
-    assert "holdfix" not in ctx.brief_of
-
-
-def test_a_draft_still_unlike_the_firms_after_its_revisions_is_held_for_smd(tmp_path: Path) -> None:
-    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), _unwritable(COPIED_BASE))
-    checked = _through(ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE
-    assert "format_differs" in ctx.brief_of["holdfix"] and ctx.effects == []
-
-
-def test_the_briefs_name_the_examples_the_draft_is_formatted_from(tmp_path: Path) -> None:
-    ctx = _ctx(tmp_path, KEPT, KEPT)
-    _through(ctx)
-    assert "examples-1 Responses to RFP.docx" in ctx.brief_of["draft"]
-    assert "examples-1 Responses to RFP.docx" in ctx.brief_of["check"]
-
-
-class _Library(Ctx):
-    def read(self, target: str, query: dict[str, Any]) -> Any:
-        return {"base": 1, "examples": 2} if target == "library" else super().read(target, query)
-
-
-def test_examples_split_evenly_on_a_role_are_settled_and_recorded_never_held(tmp_path: Path) -> None:
-    ctx = _Library(runs={}, tmp=tmp_path)
-    (tmp_path / "examples").mkdir()
-    (tmp_path / "examples" / "a.docx").write_bytes(EXAMPLE)
-    (tmp_path / "examples" / "b.docx").write_bytes(SINGLE_EXAMPLE)
-    done = _job().run_step("library", ctx)
-    assert isinstance(done, job.Done) and ctx.brief_of == {}
-    assert [format_check.REQUEST_TEXT, format_check.SPACING, format_tie.NEWEST] in [
-        list(d) for d in done.result["format_decided"]
-    ]  # the job's facts say which role was settled and by which rule
-    (tmp_path / "examples" / "c.docx").write_bytes(KEPT)  # a third example settles it by majority
-    assert "format_decided" not in _job().run_step("library", ctx).result

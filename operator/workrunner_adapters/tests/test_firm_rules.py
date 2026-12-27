@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import chron_layout, demand_sitting, firm_rules, handover_job, working_notes
+from workrunner_adapters import chron_layout, firm_rules, handover_job, working_notes
 from workrunner_adapters.seat_calls import RealSeat
 
 WORDING = {
@@ -349,13 +349,7 @@ def _chronology(seat: _Seat, home: Path, words: str) -> bool:
     return chron_layout._first_lay_out(s, {**folders, "rules": home / "inputs" / "rules.txt"}, None) is None
 
 
-def _demand(seat: _Seat, home: Path, words: str) -> bool:
-    env = {"matter": {"id": "m-1"}, "request_text": words, "demand": {"wants": ["demand"]}}
-    s = SimpleNamespace(seat=seat, home=home, env=env)
-    return demand_sitting.library(s, {"variant": "pre_suit"}) is None
-
-
-CALLERS = [(_claim, "memo"), (_chronology, "medical_chronology"), (_demand, "demand_letter")]
+CALLERS = [(_claim, "memo"), (_chronology, "medical_chronology")]
 
 
 @pytest.fixture
@@ -363,11 +357,10 @@ def _laid(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(handover_job, "read_request", lambda _s, row: (row["envelope"]["request_text"], ""))
     monkeypatch.setattr(chron_layout.chron_records, "lay_out", lambda *_a, **_k: {})
     monkeypatch.setattr(chron_layout, "delivered_folder", lambda _s: set())
-    monkeypatch.setattr(demand_sitting, "wants", lambda _env: ["demand"])
 
 
 @pytest.mark.usefixtures("_laid")
-@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology", "a demand"])
+@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology"])
 @pytest.mark.parametrize(
     ("responsible", "words", "his"),
     [
@@ -391,11 +384,11 @@ def test_each_recipe_gets_the_matters_attorneys_own_rules_and_is_never_told_ther
 
 
 @pytest.mark.usefixtures("_laid")
-@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology", "a demand"])
+@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology"])
 def test_an_attorney_that_could_not_be_read_leaves_the_firms_own_rules_and_says_so_and_the_job_goes_on(
     tmp_path: Path, caller: Any, kind: str
 ) -> None:
-    """FALSIFIER: end there, as a read that failed, and a chronology or a demand run as its own job is held for SMD."""
+    """FALSIFIER: end there, as a read that failed, and a chronology run as its own job is held for SMD."""
     (tmp_path / "inputs").mkdir()
     assert caller(_Seat(kind, "unread"), tmp_path, "Please draft it for Pat Asker.")
     text = (tmp_path / "inputs" / "rules.txt").read_text()

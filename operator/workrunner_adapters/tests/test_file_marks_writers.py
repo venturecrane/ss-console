@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import hashlib
 import inspect
-import io
-import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +16,6 @@ from records_contract import file_marks
 from workrunner_adapters import seat_calls
 from workspace_broker import audit_ledger
 
-from packs.law_ca.documents import code_checks
 
 REPO = Path(__file__).resolve().parents[3]
 A = "1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7"
@@ -42,18 +39,6 @@ def _laid_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return dest
 
 
-def _word(text: str) -> bytes:
-    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("[Content_Types].xml", "<Types/>")
-        z.writestr(
-            "word/document.xml",
-            f"<w:document {w}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>",
-        )
-    return buf.getvalue()
-
-
 def test_the_real_layout_records_every_name_it_wrote_and_the_check_holds_exactly_those(tmp_path, monkeypatch):
     dest = _laid_out(tmp_path, monkeypatch)
     layout = file_marks.read_layout(dest)
@@ -63,17 +48,6 @@ def test_the_real_layout_records_every_name_it_wrote_and_the_check_holds_exactly
     for laid in sorted(layout.laid):
         assert file_marks.our_ids(f"Exhibit 3: {laid}, as produced", layout) == [laid], laid
     assert file_marks.our_ids(f"Claim {FIRM} opened; see Records (2).pdf", layout) == []
-
-
-def test_the_document_kinds_check_holds_a_laid_name_through_the_record(tmp_path, monkeypatch):
-    dest = _laid_out(tmp_path, monkeypatch)
-    layout = file_marks.read_layout(dest)
-    laid = file_marks.laid_name(B, "Intake notes")
-    docs = [{"name": "Set.docx", "bytes": _word(f"Exhibit 1: {laid}")}]
-    found = code_checks.mark_findings(docs, lambda d: d["bytes"], layout)
-    assert [f["code"] for f in found] == [file_marks.CODE] and laid in found[0]["say"]
-    assert code_checks.mark_findings(docs, lambda d: d["bytes"], layout, frozenset({"Set.docx"})) == []
-    assert code_checks.mark_findings(docs, lambda d: d["bytes"], None) == []
 
 
 def test_a_job_id_as_our_ledgers_mint_it_is_caught():

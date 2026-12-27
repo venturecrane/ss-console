@@ -369,8 +369,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     @staticmethod
     def project(row: dict[str, Any]) -> dict[str, Any]:
         """The row as the agent and console see it: no request text, no ref, and
-        no leading reason code. The runner opens each reason with a code
-        (``jobs/demand/outcome.py`` ``coded``) for the miss collector; the agent
+        no leading reason code. The runner opened each reason with a code
+        (``<code>: <sentence>``) for the miss collector; the agent
         writes the firm's held reply from this row, so the code never reaches it
         (review r38 P3). The full row (root's ``demand_job_status``) keeps it."""
         out = {k: row.get(k) for k in PROJECTION}

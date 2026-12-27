@@ -94,9 +94,7 @@ def _state(ending: str) -> str:
 
 def _verdict_class(module: str) -> Any:
     """The lane's own verdict class, from a fixed table."""
-    if module == "demand":
-        from jobs.demand.outcome import Verdict
-    elif module == "drafting":
+    if module == "drafting":
         from jobs.drafting.outcome import Verdict
     elif module == "litigation":
         from jobs.litigation.outcome import Verdict

@@ -12,20 +12,29 @@ from pathlib import Path
 import pytest
 
 from workrunner_adapters import readiness_sweep
-from workrunner_adapters.tests.test_readiness_sweep import MEMO, REACH, STOP, WorkspaceSeat, _record, _where
+from workrunner_adapters.tests.test_readiness_sweep import (
+    CRASH,
+    KEPT,
+    REACH,
+    STOP,
+    UPDATE,
+    WorkspaceSeat,
+    _record,
+    _where,
+    stand_in,  # noqa: F401 - the fixture this file's tests ask for by name
+)
 
 
-def test_exactly_the_given_jobs_are_replayed_and_a_missing_id_is_named(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+@pytest.mark.usefixtures("stand_in")
+def test_exactly_the_given_jobs_are_replayed_and_a_missing_id_is_named(tmp_path: Path) -> None:
     _record(tmp_path)
-    jobs = [REACH, MEMO, "01JNOSUCHJOBNOSUCHJOBNOSUC"]
-    report = readiness_sweep.run(_where(tmp_path), WorkspaceSeat(), tmp_path / "out", timeout_s=300.0, jobs=jobs)
-    assert set(report["kinds"]) == {"discovery_response", "memo"}  # only the kinds of the jobs given
+    where = _where(tmp_path)
+    jobs = [CRASH, KEPT, "01JNOSUCHJOBNOSUCHJOBNOSUC"]
+    report = readiness_sweep.run(where, WorkspaceSeat(), tmp_path / "out", timeout_s=300.0, jobs=jobs)
+    assert set(report["kinds"]) == {"medical_chronology", UPDATE}  # only the kinds of the jobs given
     replayed = {r["job"] for k in report["kinds"].values() for r in k["replays"]}
-    assert replayed == {REACH, MEMO} and STOP not in replayed  # a job of the same kind not named is not run
-    assert report["jobs_not_found"] == ["01JNOSUCHJOBNOSUCHJOBNOSUC"]
+    assert replayed == {CRASH, KEPT}  # a job of the same kind not named is not run
+    assert not replayed & {REACH, STOP} and report["jobs_not_found"] == ["01JNOSUCHJOBNOSUCHJOBNOSUC"]
 
 
 def test_jobs_take_ids_only_and_the_worker_is_the_stub(tmp_path: Path) -> None:

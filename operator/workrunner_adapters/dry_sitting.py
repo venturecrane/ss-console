@@ -37,10 +37,6 @@ a time, each slot planning only its own documents, the seat writer deciding in i
 emailed. ``--negotiation --files <id,...>`` is the capped rehearsal: exactly those documents (at most one
 slot's worth), with no held set and no job home, through the same slot.
 
-A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir's copy) is driven the same way
-(demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
-filing copied into ``<out>/filed/``, and the recorder's ``--filed`` list kept as ``<out>/record.json``.
-
 A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
 (litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
 the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
@@ -76,6 +72,7 @@ from typing import Any
 
 from workrunner.core import spend, store
 from workrunner_adapters import chron_records
+from workrunner_adapters.lane_queues import LANE_QUEUES
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
@@ -91,10 +88,9 @@ READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
-) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
+) | frozenset(LANE_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
-ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "negotiation_envelope",
-                          "litigation_envelope"})  # fmt: skip
+ENVELOPE_OPS = frozenset({"envelope", *LANE_QUEUES})
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
 #: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
 DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan"})
