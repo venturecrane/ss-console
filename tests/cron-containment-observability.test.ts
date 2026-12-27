@@ -131,18 +131,18 @@ describe('rosterHealth — contained seat is visible, never calming (ss#2276)', 
   })
 
   it('paints attention-yellow with the deliberate-containment note', () => {
-    const health = rosterHealth('green', 'just now', null, null, scheduler(1))
+    const health = rosterHealth('green', 'just now', null, scheduler(1))
     expect(health.color).toBe('yellow')
     expect(health.note).toBe('crons contained (deliberate)')
   })
 
   it('never calms a red seat', () => {
-    const health = rosterHealth('red', 'stale 47m', null, null, scheduler(1))
+    const health = rosterHealth('red', 'stale 47m', null, scheduler(1))
     expect(health.color).toBe('red')
   })
 
   it('containment note outranks the overdue note it explains', () => {
-    const health = rosterHealth('green', 'just now', null, null, {
+    const health = rosterHealth('green', 'just now', null, {
       ...scheduler(1),
       maxOverdueSeconds: 100000,
     })
@@ -150,8 +150,8 @@ describe('rosterHealth — contained seat is visible, never calming (ss#2276)', 
   })
 
   it('0 participates in nothing — a reported "not contained" is the quiet state', () => {
-    expect(rosterHealth('green', 'just now', null, null, scheduler(0)).color).toBe('green')
-    expect(rosterHealth('green', 'just now', null, null, scheduler(0)).note).toBeNull()
+    expect(rosterHealth('green', 'just now', null, scheduler(0)).color).toBe('green')
+    expect(rosterHealth('green', 'just now', null, scheduler(0)).note).toBeNull()
   })
 })
 
@@ -171,17 +171,17 @@ describe('rosterHealth — containment is THREE states, never two (ss#2295)', ()
   // seat's crons are contained. Rendering that as silence made an unreadable
   // seat look identical to a healthy uncontained one.
   it('NULL is visible and distinct from a reported 0', () => {
-    const unknown = rosterHealth('green', 'just now', null, null, scheduler(null))
-    const notContained = rosterHealth('green', 'just now', null, null, scheduler(0))
+    const unknown = rosterHealth('green', 'just now', null, scheduler(null))
+    const notContained = rosterHealth('green', 'just now', null, scheduler(0))
     expect(unknown.note).not.toBe(notContained.note)
     expect(unknown.note).toBe('containment state not reported')
     expect(unknown.color).toBe('yellow')
   })
 
   it('the three states are mutually distinct in both note and color', () => {
-    const contained = rosterHealth('green', 'just now', null, null, scheduler(1))
-    const notContained = rosterHealth('green', 'just now', null, null, scheduler(0))
-    const unknown = rosterHealth('green', 'just now', null, null, scheduler(null))
+    const contained = rosterHealth('green', 'just now', null, scheduler(1))
+    const notContained = rosterHealth('green', 'just now', null, scheduler(0))
+    const unknown = rosterHealth('green', 'just now', null, scheduler(null))
     expect(new Set([contained.note, notContained.note, unknown.note]).size).toBe(3)
     expect(contained.note).toBe('crons contained (deliberate)')
     expect(notContained.note).toBeNull()
@@ -195,7 +195,7 @@ describe('rosterHealth — containment is THREE states, never two (ss#2295)', ()
   // narrower fault than the one actually present (#2295: distinguish this from
   // a genuinely stale heartbeat).
   it('says nothing about containment when the seat itself has gone quiet', () => {
-    const health = rosterHealth('gray', 'no heartbeat', null, null, scheduler(null))
+    const health = rosterHealth('gray', 'no heartbeat', null, scheduler(null))
     expect(health.color).toBe('gray')
     expect(health.note).toBeNull()
   })
@@ -205,7 +205,7 @@ describe('rosterHealth — containment is THREE states, never two (ss#2295)', ()
   // an explicit null — anything else would make the treatment depend on how
   // the reader spelled "absent".
   it('an omitted field is the same third state as an explicit null', () => {
-    const omitted = rosterHealth('green', 'just now', null, null, {
+    const omitted = rosterHealth('green', 'just now', null, {
       ok: 1,
       maxOverdueSeconds: 0,
       connectorCheckOk: 1,
@@ -219,14 +219,14 @@ describe('rosterHealth — containment is THREE states, never two (ss#2295)', ()
   // so no beat can be said to have omitted the field. Claiming otherwise would
   // manufacture an observation the console never made.
   it('says nothing when there is no fleet_status row to have carried a beat', () => {
-    const health = rosterHealth('green', 'just now', null, null, null)
+    const health = rosterHealth('green', 'just now', null, null)
     expect(health.color).toBe('green')
     expect(health.note).toBeNull()
   })
 
   it('never calms a worse color, and never outranks an actionable note', () => {
-    expect(rosterHealth('red', 'stale 47m', null, null, scheduler(null)).color).toBe('red')
-    const overdue = rosterHealth('green', 'just now', null, null, {
+    expect(rosterHealth('red', 'stale 47m', null, scheduler(null)).color).toBe('red')
+    const overdue = rosterHealth('green', 'just now', null, {
       ...scheduler(null),
       maxOverdueSeconds: 100000,
     })

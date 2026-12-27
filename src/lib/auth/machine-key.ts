@@ -1,6 +1,6 @@
 /**
  * Auth verifier for per-customer Operator Machine -> control-plane writes
- * (`POST /api/internal/heartbeat`, `/runtime-summary`, `/sentry-probe`).
+ * (`POST /api/internal/heartbeat`, `/operator-request-card`, `/sentry-probe`).
  *
  * Per-tenant credentials (2026-09-10, the upgrade ADR 0023 §"Cross-cutting
  * calls" #10 gated on customer #2). Each seat holds its own plaintext key in
