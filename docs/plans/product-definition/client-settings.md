@@ -1,7 +1,7 @@
 # Step 3: the client settings use the Product Definition's words
 
-Captain approval: "yes, approved, start on the client settings after Monday's first requests" (2026-12-27). Monday is
-2026-12-28. The plan he approved is this page; a change to it goes back to him.
+The Captain approved this plan on 2026-12-27. It was first set to follow Monday's first A&P requests; he asked why the
+same day, no reason held, and it started then. A change to the plan itself goes back to him.
 
 What each Operator is allowed to do stays exactly the same. Only names change, in `customer.yaml` and the programs that
 read it.
@@ -36,9 +36,9 @@ Dollar limits keep their amounts. `refused` stays. "Surfaces it" waits until the
 
 The way back is the old file, which the programs read until the last step.
 
-## Before starting
+## Limits
 
-- Monday's first A&P requests have run.
+- A&P's own Operator changes only while it has no task running.
 - The Product session agrees each change: the files sit under `operator/`, which it is changing (#4914, #4921).
 
 Not in this step: the console's database, the Record, and the ops workspace's own settings (`alignment.md`, later steps).
