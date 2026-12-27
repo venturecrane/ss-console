@@ -4,8 +4,6 @@
 * :mod:`records_contract.batches`: how staged files split into replies.
 * :mod:`records_contract.facts`: the facts block rendered from the page finder's results.
 * :mod:`records_contract.limits`: what one paper of a reply may be.
-* :mod:`records_contract.relate`: how a file's name relates to the words asked in.
-* :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.filing_check`: the one check before any firm document is filed.
 * :mod:`records_contract.wall`: the privilege wall on an email's parties, decided by addresses alone.
 * :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
@@ -26,9 +24,7 @@ from records_contract import (
     filing_check,
     first_copy,
     limits,
-    matters,
     providers,
-    relate,
     review_row,
     safe_xml,
     wall,
@@ -42,9 +38,7 @@ __all__ = [
     "filing_check",
     "first_copy",
     "limits",
-    "matters",
     "providers",
-    "relate",
     "review_row",
     "safe_xml",
     "wall",

@@ -1,6 +1,7 @@
 """Who finishes a job that ends on a stop is declared where the stop is defined (12-14): every ``[stops.<code>]``
 of every kind.toml carries ``owner = "workspace" | "smd"``, and the one rule both sides call
-(``workspace_broker/stop_owners.py``) holds exactly those declarations."""
+(``workspace_broker/stop_owners.py``) holds every one of those declarations. It also holds the stops of kinds since
+removed: a job that ended on one is still a row on the seat, and its owner must not change because its kind went."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ EVERY_KIND = sorted(p for p in OPERATOR.rglob("kind.toml") if "node_modules" not
 
 
 def test_there_are_kinds_to_read() -> None:
-    assert len(EVERY_KIND) >= 12 and any("law_ca" in str(p) for p in EVERY_KIND)
+    assert len(EVERY_KIND) >= 4 and any("law_ca" in str(p) for p in EVERY_KIND)
 
 
 @pytest.mark.parametrize("path", EVERY_KIND, ids=lambda p: str(p.relative_to(OPERATOR)))
@@ -48,15 +49,15 @@ def test_a_stop_has_one_owner_in_every_kind_that_declares_it() -> None:
     assert split == {}, f"one code, two owners across kinds: {split}"
 
 
-def test_the_shared_rule_holds_exactly_the_kinds_declarations() -> None:
-    """FALSIFIER: change an owner in a kind.toml without the shared table (or the reverse) and this fails, printing
-    the tables to paste into workspace_broker/stop_owners.py."""
+def test_the_shared_rule_holds_every_kinds_declarations() -> None:
+    """FALSIFIER: change an owner in a kind.toml without the shared table, or add a stop and leave it out, and this
+    fails, printing what workspace_broker/stop_owners.py lacks."""
     declared = _declared()
     workspace = {c for c, o in declared.items() if o == {"workspace"}}
     smd = {c for c, o in declared.items() if o == {"smd"}}
-    assert (stop_owners.WORKSPACE_STOPS, stop_owners.SMD_STOPS) == (workspace, smd), (
-        f"WORKSPACE_STOPS = {sorted(workspace)}\nSMD_STOPS = {sorted(smd)}"
-    )
+    lacks = (sorted(workspace - stop_owners.WORKSPACE_STOPS), sorted(smd - stop_owners.SMD_STOPS))
+    assert lacks == ([], []), f"to add to (WORKSPACE_STOPS, SMD_STOPS): {lacks}"
+    assert workspace and smd and not stop_owners.WORKSPACE_STOPS & stop_owners.SMD_STOPS
 
 
 def test_a_misspelt_owner_is_refused_at_load() -> None:

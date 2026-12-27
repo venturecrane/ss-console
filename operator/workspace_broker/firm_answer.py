@@ -1,10 +1,10 @@
 """The firm's reply to the one fixed question a job asked, read from the Operator's mailbox for the firm's workspace.
 
-A job on the firm's workspace may ask the firm one question written by code from its kind's fixed list
-(``workrunner_adapters/seat_job.py`` ``ask_firm``: an SMD note in the requester's own thread). The firm
-answers in that thread. Two root-only verbs, each run by root's ``jobs.handover_seat`` command, which the
-workspace driver calls over the seat's own ssh (``workrunner_adapters/seat_answers.py``), carry the answer
-back; the workspace decides whether it answers the question (``workrunner_adapters/firm_answer.py``):
+A job on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
+note in the requester's own thread (that job was removed from the workspace on 2026-12-27; the thread read below
+is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``jobs.handover_seat`` command, which the
+workspace driver calls over the seat's own ssh (``workrunner_adapters/seat_answers.py``), carry the thread
+back:
 
 * ``firm_answer_thread``: every message this mailbox RECEIVED in the request's thread after the question was
   asked (``since``), oldest first: who sent it, when, its own words (Graph's ``uniqueBody``, the part not

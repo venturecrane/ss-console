@@ -29,11 +29,6 @@ from packs.law_ca.documents import format_check as fc
 
 _W = fc.W
 PART = "word/numbering.xml"
-RELS = "word/_rels/document.xml.rels"
-TYPES = "[Content_Types].xml"
-REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering"
-CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"
-_W_URI = _W[1:-1]
 #: File-local attributes and children a definition is read without.
 _LOCAL_ATTRS = ("tplc", "tentative")
 _LOCAL_CHILDREN = ("nsid", "tmpl", "name")
@@ -147,52 +142,3 @@ class Numbering:
 
     def _all(self, tag: str) -> list[ElementTree.Element]:
         return self.root.findall(_w(tag)) if self.root is not None else []
-
-
-def num_ids(p_pr: ElementTree.Element | None) -> list[ElementTree.Element]:
-    """The numId elements a paragraph's own properties carry (its list, and a tracked change's old one)."""
-    return [] if p_pr is None else list(p_pr.iter(_w("numId")))
-
-
-def remap(p_pr: ElementTree.Element | None, theirs: Numbering, mine: Numbering) -> None:
-    """A pPr copied from another file made to point at this file's own number for each list it names."""
-    for el in num_ids(p_pr):
-        val = el.get(_w("val")) or NONE
-        if val == NONE:
-            continue
-        wanted = theirs.by_id.get(val)
-        if wanted is None:  # a number its own file never defined: no list, as Word reads it
-            el.set(_w("val"), NONE)
-            continue
-        el.set(_w("val"), mine.id_for(wanted))
-
-
-def new_part(root: ElementTree.Element) -> bytes:
-    """A numbering part made for a draft that had none."""
-    ElementTree.register_namespace("w", _W_URI)
-    body = ElementTree.tostring(root, encoding="unicode")
-    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + body).encode("utf-8")
-
-
-def with_part(types: bytes | None, rels: bytes | None) -> tuple[bytes, bytes] | None:
-    """[Content_Types].xml and the document's relationships with the numbering part declared, or None when
-    either cannot be written (code then leaves the draft's lists as they were)."""
-    if types is None:
-        return None
-    override = f'<Override PartName="/{PART}" ContentType="{CONTENT_TYPE}"/>'.encode()
-    if b"/word/numbering.xml" not in types:
-        if b"</Types>" not in types:
-            return None
-        types = types.replace(b"</Types>", override + b"</Types>", 1)
-    rel = f'<Relationship Id="rIdSmdNumbering" Type="{REL_TYPE}" Target="numbering.xml"/>'.encode()
-    if rels is None:
-        head = b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        rels = (
-            head
-            + b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
-        )
-    if REL_TYPE.encode() not in rels:
-        if b"</Relationships>" not in rels:
-            return None
-        rels = rels.replace(b"</Relationships>", rel + b"</Relationships>", 1)
-    return types, rels

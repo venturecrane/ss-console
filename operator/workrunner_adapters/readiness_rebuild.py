@@ -65,27 +65,6 @@ def _drafting(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) ->
     return queue_record(env, job, extra.get("revise"))
 
 
-def _demand(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
-    from workrunner_adapters import demand_ask
-    from workspace_broker.demand_ledger import DELIVERABLES, EnvelopeError, validate_envelope
-
-    matter, file_to = str(rec.get("matter_id") or ""), str(rec.get("file_to_matter_id") or "")
-    if file_to and file_to != matter:
-        raise NotRebuilt("envelope_file_to_unrecorded")  # the ledger keeps the id, not the number it needs
-    req = {
-        "matter": {"id": matter, "number": str(rec.get("matter_number") or "")},
-        "file_to": None,
-        "requested_by": str(rec.get("requester") or ""),
-        "request_ref": str(rec.get("request_ref") or ""),
-        "request_text": ask,
-        "deliverables": list(extra.get("wants") or DELIVERABLES),
-    }
-    try:
-        return {**validate_envelope(req), "job_id": job, "kind": demand_ask.LANE.lane}
-    except EnvelopeError:
-        raise NotRebuilt("envelope_invalid") from None
-
-
 def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
     """A litigation job's envelope from its ledger row, as the broker resolved it at submit (litigation_verbs
     ``_submit``): the trigger, the requester, the request's reference, the resolved scope, where it filed (the
@@ -127,8 +106,6 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
 
 def lanes() -> dict[str, Lane]:
     """The lanes a replay rebuilds, by name; their ops are the sittings' own (sitting_lanes ``LANE_JOBS``)."""
-    from workrunner_adapters import demand_ask
-    from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.drafting_ledger import DraftingLedger
     from workspace_broker.litigation_ledger import LitigationLedger
 
@@ -138,14 +115,6 @@ def lanes() -> dict[str, Lane]:
         "drafting": Lane(
             "drafting", "envelope", DraftingLedger.JOBS, DraftingLedger.ID, DRAFTING_COLS, _drafting, words_on_seat=True
         ),
-        demand_ask.LANE.lane: Lane(
-            demand_ask.LANE.lane,
-            demand_ask.LANE.envelope_op,
-            DemandLedger.JOBS,
-            DemandLedger.ID,
-            ("matter_id", "matter_number", "file_to_matter_id", "requester", "request_ref", "state"),
-            _demand,
-        ),  # fmt: skip
         "litigation": Lane(
             "litigation",
             "litigation_envelope",
@@ -210,7 +179,7 @@ class RebuiltEnvelope:
 
     def __init__(
         self, inner: Any, job_id: str, query: dict[str, str], ask: str, revise: bool, *, lane: str = "drafting",
-        wants: list[str] | None = None, scratch: Path | None = None,
+        scratch: Path | None = None,
     ) -> None:  # fmt: skip
         self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
         #: Where a set revision's route lays the seat's lane files it reads: the replay's own scratch, else a
@@ -218,7 +187,7 @@ class RebuiltEnvelope:
         self.scratch = scratch
         #: What a set revision's rebuild read as it stands NOW, having no history (readiness_revise_set ``AS_OF``).
         self.as_of: dict[str, Any] = {}
-        self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
+        self.lane, self.rebuilt = lanes()[lane], ""
         #: The envelope rebuilt from the job's record, kept for the reads the seat would answer from its own copy.
         self.env: dict[str, Any] = {}
         self.indexed: dict[str, dict[str, Any]] = {}
@@ -344,7 +313,7 @@ class RebuiltEnvelope:
         )  # a scheduled list's: fixed, by _litigation
         if not ask.strip():
             raise NotRebuilt("no_request_words")
-        extra: dict[str, Any] = {"wants": self.wants}
+        extra: dict[str, Any] = {}
         if self.lane.name == "litigation":
             extra["library"] = self._library_number()
         prior = str(rec.get("revise_of") or "")

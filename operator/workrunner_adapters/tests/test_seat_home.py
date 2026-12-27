@@ -11,7 +11,7 @@ from typing import Any, cast
 import pytest
 
 from workrunner_adapters import seat_calls, seat_home, seat_job
-from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat, _run
+from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -48,31 +48,19 @@ def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_c
 
     full = [{"id": "4", "name": "Big", "ext": ".pdf", "ok": False, "error": "[Errno 28] No space left on device"}]
     got, _ = _pulled(tmp_path / "again", full, monkeypatch)
-    assert got["error"] == "no_space"  # its own ending (seat_job: inputs_no_space), never a partial draft
-
-
-class _NoSpace(FakeSeat):
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "pull_matter":
-            self.ops.append(op)
-            return {"ok": False, "error": "no_space", "files": 0}
-        return super().__call__(op, args)
-
-
-def test_a_full_disk_during_the_pull_ends_the_run_with_its_own_code(tmp_path: Path) -> None:
-    seat = _NoSpace()
-    assert _run(tmp_path, seat, "ok") == "inputs_no_space"
-    assert "file" not in seat.ops
+    assert got["error"] == "no_space"  # its own ending (chron_layout.py: pull_no_space), never a partial draft
 
 
 def test_delivered_work_is_marked_for_the_sweep_and_its_copies_go_at_once(tmp_path: Path) -> None:
     """The marker ops-deliver writes (the date, at the top of the job's directory), which bin/ops-sweep
     deletes 30 days later; the matter's files and every run's working copies are removed at delivery."""
-    assert _run(tmp_path, FakeSeat(), "ok") == "delivered"
     home = tmp_path / "workrunner" / JOB
+    for copies in ("inputs/matter", "state/work"):
+        (home / copies).mkdir(parents=True)
+    seat_home.keep_as_delivered(home)
+    (home / "delivered.json").write_text("{}")
     assert (home / ".DELIVERED").read_text() == time.strftime("%Y-%m-%d") + "\n"
     assert not (home / "inputs").exists() and not (home / "state" / "work").exists()
-    assert (home / "delivered.json").exists()  # a second run still finds it delivered
     assert (
         seat_job.run_job(
             JOB,
@@ -105,23 +93,8 @@ def test_a_stale_download_cache_is_never_resumed(tmp_path: Path, monkeypatch: py
     assert seen == [False]
 
 
-def test_a_delivered_job_ends_delivered_when_its_marks_cannot_be_written(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A full disk at delivery: the copies go first, and the run still ends delivered, saying so. The
-    workspace's own records are replaced whole or not at all."""
-    home = tmp_path / "workrunner" / JOB
-    (home / "inputs").mkdir(parents=True)
-
-    def full(*_a: Any, **_k: Any) -> None:
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(seat_home, "write_whole", full)
-    monkeypatch.setattr(seat_job, "write_whole", full)
-    monkeypatch.setattr(seat_job, "deliver", lambda *_a: "delivered")
-    assert seat_job.finish_delivery(FakeSeat(), home, JOB) == "delivered:not_marked"
-    assert not (home / "inputs").exists()  # removed before the marker was tried
-    monkeypatch.undo()
+def test_a_record_that_cannot_be_written_is_left_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The workspace's own records are replaced whole or not at all."""
     record = tmp_path / "filed.json"
     record.write_text("{}")
 

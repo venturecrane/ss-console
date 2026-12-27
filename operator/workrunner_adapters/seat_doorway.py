@@ -1,6 +1,6 @@
 """The client's practice system as the runner sees it, for one seat job: reads and filing on its matter.
 
-Reads are the folders the driver laid out (seat_job ``lay_out``). Filing puts
+Reads are the folders the driver laid out. Filing puts
 each document on the job's own matter and reads it back by sha256; any other
 matter is refused before the seat is called. On a revision a document that
 ``revises`` a delivered one is filed as a new version of that file id, in
@@ -90,7 +90,7 @@ class SeatDoorway:
             return order_pages.serve(query, order_pages.laid_files(self.folders))
         if target == order_pages.KEEP and query.get("matter") == self.matter:
             # The planner's paid page readings kept in the workspace's store under the matter, and this job's
-            # kept text of those files dropped so the draft reads them (packs/law_ca/work_order/page_read.py).
+            # kept text of those files dropped so the draft reads them (order_pages.py).
             files = dict(order_pages.laid_files(self.folders))
             cuts = self.home / "cuts"
             return order_pages.keep(query, files, self.matter_id, getattr(self, "workspace_pages", None),

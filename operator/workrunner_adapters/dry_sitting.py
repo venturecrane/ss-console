@@ -37,10 +37,6 @@ a time, each slot planning only its own documents, the seat writer deciding in i
 emailed. ``--negotiation --files <id,...>`` is the capped rehearsal: exactly those documents (at most one
 slot's worth), with no held set and no job home, through the same slot.
 
-A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir's copy) is driven the same way
-(demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
-filing copied into ``<out>/filed/``, and the recorder's ``--filed`` list kept as ``<out>/record.json``.
-
 A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
 (litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
 the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in

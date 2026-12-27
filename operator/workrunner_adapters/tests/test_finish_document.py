@@ -1,37 +1,39 @@
-"""A document job's revision, dry and then finished for real: new versions of the delivered files, once."""
+"""A document job's dry folder finished for real: new versions of the delivered files, once.
+
+The dry folder is made by the dry seat itself (dry_sitting.py ``DrySeat``) from a revision's own reads, filing and
+delivery (seat_revise.py, seat_doorway.py, seat_job ``deliver``), so the finish reads what a dry run left."""
 
 from __future__ import annotations
 
 import json
-import os
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner_adapters import dry_sitting, finish_from
-from workrunner_adapters.tests.test_dry_sitting import _args
-from workrunner_adapters.tests.test_rehearse_job import FAKE
-from workrunner_adapters.tests.test_seat_documents import _Revise
+from workrunner_adapters import dry_sitting, finish_from, seat_job, seat_revise
+from workrunner_adapters.seat_doorway import SeatDoorway
+from workrunner_adapters.tests.test_seat_documents import DELIVERED, _Revise
 from workrunner_adapters.tests.test_seat_job import JOB
-from workrunner_adapters.worker_cli import CliWorker
 
 
 @pytest.fixture
-def dry(tmp_path: Path) -> Path:
-    """A dry sitting of the revise job JOB: its fake agent proposes the change as a value and code writes it."""
-    (tmp_path / "fake.py").write_text(FAKE)
-    os.environ["FAKE_MODE"] = "ok"
-    try:
-        out = tmp_path / "dry"
-        seat = _Revise()
-        line = dry_sitting.run(
-            _args(out, job_id=JOB), seat, lambda: CliWorker(f"{sys.executable} {tmp_path / 'fake.py'} {tmp_path}")
-        )
-    finally:
-        del os.environ["FAKE_MODE"]
-    assert line["ending"] == "delivered", line
+def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A dry run of the revise job JOB: its delivered file read, one new version of it filed, its delivery made."""
+    out, home, seat = tmp_path / "dry", tmp_path / "dry" / "home" / JOB, _Revise()
+    home.mkdir(parents=True)
+    door_seat = dry_sitting.DrySeat(seat, out)
+    job = door_seat("envelope", {"job": JOB})["job"]
+    delivered = seat_revise.lay_out_delivered(door_seat, job, home)
+    door = SeatDoorway(
+        seat=door_seat, matter="M-1", matter_id="m-1", folders={}, home=home, folder="unused", delivered=delivered
+    )
+    monkeypatch.setattr("workrunner_adapters.seat_doorway.read_kept", lambda *_a: b"PK the document as revised")
+    payload = {"matter": "M-1", "name": DELIVERED, "revises": DELIVERED}
+    receipt = door.perform("1:1:file:0:file_document:0", "file_document", "M-1", payload)
+    assert seat_job.deliver(door_seat, JOB, {"0": receipt}, "fo-prior") == "delivered"
+    dry_sitting.write_manifest(out, JOB, home, door_seat, replay=False)
+    monkeypatch.undo()
     assert not {"file", "file_version", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     return out
 
@@ -45,6 +47,7 @@ def test_a_dry_revision_is_filed_as_new_versions_once_and_recorded_through_the_d
 ) -> None:
     manifest = json.loads((dry / dry_sitting.FINISH).read_text())
     assert manifest["lane"] == "drafting" and manifest["revise_folder_id"] == "fo-prior"
+    assert manifest["dry"] is True and manifest["waiting_at_dry"] is True
     seat = _Revise()
     assert _finish(tmp_path, seat, dry) == "delivered"
     assert seat.ops == ["envelope", "read_sha", "file_version", "stop", "deliver:dry", "deliver:confirm"]

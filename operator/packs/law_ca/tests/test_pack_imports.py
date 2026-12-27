@@ -21,8 +21,7 @@ import pytest
 
 PACK = Path(__file__).resolve().parents[1]
 ALLOWED_PREFIXES = ("packs.law_ca",)
-# The records contract: stdlib only by its own rule; a revision pairs a new exhibit with the request's own
-# words by its rule (records_contract.relate, documents/revise/pairing.py).
+# The records contract: stdlib only by its own rule.
 ALLOWED_PREFIXES += ("records_contract",)
 ALLOWED_EXACT = ("workrunner.api",)
 # The falling order for which of a firm's examples a document is held to: stdlib only by its own rule, the one
@@ -90,7 +89,7 @@ def test_a_planted_import_is_found_even_inside_a_function(tmp_path: Path) -> Non
     copy = tmp_path / "law_ca"
     shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     assert violations(copy) == []
-    target = copy / "discovery" / "briefs.py"
+    target = copy / "chronology" / "values.py"
     target.write_text(target.read_text(encoding="utf-8") + "\n\ndef _sneak():\n    import workrunner.core.store\n")
     found = violations(copy)
     assert len(found) == 1 and "workrunner.core.store" in found[0]
@@ -99,7 +98,7 @@ def test_a_planted_import_is_found_even_inside_a_function(tmp_path: Path) -> Non
 def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
     copy = tmp_path / "law_ca"
     shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
-    target = copy / "discovery" / "briefs.py"
+    target = copy / "chronology" / "values.py"
     target.write_text(target.read_text(encoding="utf-8") + "\nfrom ..runners import jobs\n")
     assert any("..runners" in v for v in violations(copy))
 
@@ -116,7 +115,7 @@ def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
 def test_a_planted_dynamic_import_is_found(planted: str, tmp_path: Path) -> None:
     copy = tmp_path / "law_ca"
     shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
-    target = copy / "discovery" / "briefs.py"
+    target = copy / "chronology" / "values.py"
     target.write_text(target.read_text(encoding="utf-8") + "\n" + planted)
     found = violations(copy)
     assert any(("workrunner.core" in v or "runners" in v or DYNAMIC in v) for v in found), found

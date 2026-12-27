@@ -24,21 +24,27 @@ from workrunner_adapters import readiness_snapshot as snapshot
 from workrunner_adapters.dry_sitting import ENVELOPE_OPS
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.seat_kept import REQUEST_WORD_READS
-from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
+from workrunner_adapters.tests.test_readiness_sweep import CHRON, FIRM, KEPT, WorkspaceSeat, stand_in  # noqa: F401 - the fixture this file's tests ask for by name
 
 SENTINEL = "ZQXJ-SENTINEL-INVENTED-WORDS-7731"
-DEMAND = "01JDEMANDSNAPSHOTINVENTED0"
+LIST = "01JLISTSNAPSHOTINVENTED000"
 BRIEF = "01JBRIEFSNAPSHOTINVENTED00"
 MATTER = "11111111-2222-3333-4444-555555555555"
 
 
 class WordsSeat(WorkspaceSeat):
-    """A seat whose ledger keeps a delivered demand and mediation brief. A demand's words are in the request index (``source`` "index") or only in the request email ("mail"); a
+    """A seat whose ledger keeps a delivered litigation list and mediation brief. A list's words are in the request index (``source`` "index") or only in the request email ("mail"); a
     drafting row keeps its own copy (``request_words``)."""
 
     def __init__(self, source: str, log: Path) -> None:
         super().__init__()
         self.source, self.log = source, log
+        self.repo, self.slug = log.parent / "repo", FIRM
+        firm = self.repo / "operator" / "customers" / FIRM
+        firm.mkdir(parents=True)
+        (firm / "customer.yaml").write_text(
+            "self_initiation:\n  document_library:\n    operator_matter:\n      number: LIB-0001\n"
+        )
 
     def reads(self) -> list[str]:
         """Each op the seat answered, the build's forked child's included."""
@@ -47,13 +53,14 @@ class WordsSeat(WorkspaceSeat):
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         with self.log.open("a", encoding="utf-8") as f:
             f.write(op + "\n")
-        if op.endswith("envelope") and args.get("job") != MEMO:  # a delivered job's queue and kept copy are gone
+        if op.endswith("envelope") and args.get("job") != KEPT:  # a delivered job's queue and kept copy are gone
             return {"ok": False, "error": "not_queued"}
         if op == "ledger_row":
-            return {"ok": True, "job_id": DEMAND, "matter_id": MATTER, "matter_number": "24-0001",
-                    "file_to_matter_id": None, "requester": "a@firm.example", "request_ref": "<req@firm.example>",
-                    "message_ref": "AAMkAGI2invented", "trigger": "request", "ack": "turn", "state": "delivered"}  # fmt: skip
-        if op == "drafting_record":
+            return {"ok": True, "job_id": LIST, "trigger": "request", "requester": "a@firm.example",
+                    "request_ref": "<req@firm.example>", "scope_json": '{"all": true}', "report": None,
+                    "file_to_matter_id": MATTER, "folder_name": "Status Lists", "reassign_json": None,
+                    "state": "delivered"}  # fmt: skip
+        if op == "drafting_record" and args.get("job") == BRIEF:
             return {"ok": True, "job_id": BRIEF, "matter_id": "m-7", "matter_number": "M-7",
                     "document_class": "mediation_brief", "requester": "a@firm.example", "request_ref": "<b@mail>",
                     "file_to_matter_id": None, "state": "delivered", "request_words": f"draft it {SENTINEL}",
@@ -80,12 +87,9 @@ def _replayed(tmp_path: Path, seat: Any, s: Saved) -> tuple[dict[str, Any], snap
 
 
 @pytest.mark.parametrize("source", ["index", "mail"])
-@pytest.mark.parametrize(("job", "kind", "lane"), [(DEMAND, seat_job.DEMAND, "demand")])
-def test_a_snapshot_build_that_rebuilds_an_envelope_keeps_no_request_words(
-    tmp_path: Path, source: str, job: str, kind: str, lane: str
-) -> None:
+def test_a_snapshot_build_that_rebuilds_an_envelope_keeps_no_request_words(tmp_path: Path, source: str) -> None:
     seat = WordsSeat(source, tmp_path / "seat-calls.log")
-    got, cfg = _replayed(tmp_path, seat, Saved(job, kind, "seat_ledger", False, 0.0, lane=lane))
+    got, cfg = _replayed(tmp_path, seat, Saved(LIST, seat_job.LITIGATION, "seat_ledger", False, 0.0, lane="litigation"))
     assert got.get("envelope") == "from_record", got
     assert _on_disk(cfg.root) == []  # neither the calls file nor any kept file holds the words
     # The build read the words, and the replay served from the snapshot read them again from the seat.
@@ -101,12 +105,13 @@ def test_a_drafting_rows_own_copy_of_the_words_is_never_kept(tmp_path: Path) -> 
     assert seat.reads().count("drafting_record") == 2  # read by the build and again by the served replay
 
 
+@pytest.mark.usefixtures("stand_in")
 def test_a_queued_envelopes_words_are_never_kept(tmp_path: Path) -> None:
     """A job the seat still queues: its envelope (``request_text``) is read fresh, never recorded."""
     seat = WordsSeat("index", tmp_path / "seat-calls.log")
-    got, cfg = _replayed(tmp_path, seat, Saved(MEMO, "memo", "seat_envelope", False, 0.0))
-    assert _on_disk(cfg.root, "please draft it for our client") == [], got
-    assert seat.reads().count("envelope") == 2
+    got, cfg = _replayed(tmp_path, seat, Saved(KEPT, CHRON, "seat_envelope", False, 0.0))
+    assert _on_disk(cfg.root, "please prepare it for our client") == [], got
+    assert seat.reads().count("chron_envelope") == 2
 
 
 @pytest.mark.parametrize("planted", ["revision", "prior"])

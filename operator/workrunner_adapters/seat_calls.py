@@ -56,7 +56,7 @@ Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
 note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
 hand-over's in seat_handover.py; the firm's answer to a
-job's fixed question in seat_answers.py; the request planner's reads (``order_listing``, ``matter_parties``,
+job's fixed question in seat_answers.py; a matter's listing, parties and page readings (``order_listing``, ``matter_parties``,
 ``page_readings``) in seat_order.py.
 """
 
@@ -455,7 +455,7 @@ class RealSeat(
                 kept[key].append({"name": name, "set_type": entry.get("set_type"), "tier": tier})
         if not kept["base"] and laid["examples"]:
             # No accepted base: the newest of the job's own examples is its base. It is still the firm's own
-            # document, so nobody is asked; only no base and no example asks (documents/job.py _library). A paper
+            # document, so nobody is asked; only no base and no example asks (the lay-out's own rule). A paper
             # standing for the firm's (firm_standard.py) is one only where there is no other.
             newest = max(laid["examples"], key=lambda e: ("standard_of" not in e, str(e.get("accepted_at") or "")))
             name = library_name("base", 1, newest)
@@ -665,7 +665,7 @@ class RealSeat(
 
     def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
         """The job's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
-        delivery email; off, the delivery is recorded and nothing is sent (seat_answered.py sends its own line)."""
+        delivery email; off, the delivery is recorded and nothing is sent (the caller sends its own line)."""
         path = f"/tmp/workrunner-record-{job}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
             if not placed:

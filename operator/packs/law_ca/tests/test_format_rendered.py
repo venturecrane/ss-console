@@ -1,4 +1,4 @@
-"""Readers see the labels Word shows (rendered.py), the writer never moves a label, and every reader of a
+"""Readers see the labels Word shows (rendered.py), a label is structure, and every reader of a
 document's reference takes it from one place (reference.py). Proof 4 of #4523, 2026-12-10.
 
 Three propounded sets numbered their requests with Word's list numbering ("REQUEST FOR ADMISSION NO. %1:" in
@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import code_checks, format_apply, format_check, format_strict, job, propounded, reference
+from packs.law_ca.documents import code_checks, format_check, format_strict, propounded, reference, subkinds
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_format_numbering import NS, _with
 
@@ -70,7 +69,7 @@ def typed_set(label: str = "REQUEST FOR ADMISSION", n: int = 3, spacing: str = D
 )
 def test_a_set_numbered_by_word_is_read_as_its_kind_with_every_request_counted(label: str, kind: str) -> None:
     data = numbered_set(label, 4)
-    assert format_strict.subkind(data) == kind
+    assert subkinds.of(data) == kind
     made = propounded.made(code_checks.paragraphs(data) or [])
     assert made is not None and made.labels == (1, 2, 3, 4) and made.requests[2] == "Admit fact 2 of the incident."
 
@@ -91,34 +90,28 @@ def test_the_format_check_reads_a_numbered_label_as_a_request_heading_underlined
     assert found and "underline" in found[0]["say"]
 
 
-# -- the writer never adds or removes a list number: the label is structure ----------------------------------
+# -- a list number is structure ------------------------------------------------------------------------------
 
 
-def test_a_numbered_draft_against_a_typed_example_keeps_its_labels_and_is_held_as_a_structure_difference() -> None:
+def test_a_numbered_draft_against_a_typed_example_is_held_as_a_structure_difference() -> None:
     draft, example = numbered_set(), typed_set()
-    lib = format_strict.library([example])
-    out = format_apply.apply(draft, format_check.firm_uses([example]), lib)
-    made = propounded.made(code_checks.paragraphs(out) or [])
-    assert made is not None and made.labels == (1, 2, 3)  # every label still shows
-    assert format_strict.offenders(out, lib.ref)[0]  # held: the drafter is sent back to the example's structure
+    made = propounded.made(code_checks.paragraphs(draft) or [])
+    assert made is not None and made.labels == (1, 2, 3)  # every label shows
+    assert format_strict.offenders(draft, format_strict.library([example]).ref)[
+        0
+    ]  # held: the drafter is sent back to the example's structure
 
 
-def test_a_numbered_draft_against_a_numbered_example_passes_and_keeps_its_labels() -> None:
+def test_a_numbered_draft_against_a_numbered_example_passes() -> None:
     draft, example = numbered_set(n=5), numbered_set()
-    lib = format_strict.library([example])
-    out = format_apply.apply(draft, format_check.firm_uses([example]), lib)
-    assert format_strict.offenders(out, lib.ref)[0] == {}
-    made = propounded.made(code_checks.paragraphs(out) or [])
+    assert format_strict.offenders(draft, format_strict.library([example]).ref)[0] == {}
+    made = propounded.made(code_checks.paragraphs(draft) or [])
     assert made is not None and made.labels == (1, 2, 3, 4, 5)
 
 
-# -- one reference for the writer and both checks -------------------------------------------------------------
+# -- one reference for both checks ----------------------------------------------------------------------------
 
-READERS = {
-    "documents/format_apply.py": (),
-    "documents/revise/flow.py": (),
-    "documents/job.py": ("_library",),  # the hold before any draft exists reads the kinds the request names
-}
+READERS: dict[str, tuple[str, ...]] = {"general/handover/checks.py": ()}
 #: The calls that make a reference; only reference.py (and the modules that define them) may make one.
 MAKERS = {"firm_uses", "library", "reference", "Examples"}
 
@@ -141,8 +134,8 @@ def _calls(path: Path, allowed: tuple[str, ...]) -> list[str]:
     return out
 
 
-def test_the_writer_and_both_checks_take_their_reference_only_from_reference_py() -> None:
-    found = [c for rel, allowed in READERS.items() for c in _calls(HERE.parent / rel, allowed)]
+def test_both_checks_take_their_reference_only_from_reference_py() -> None:
+    found = [c for rel, allowed in READERS.items() for c in _calls(HERE.parents[1] / rel, allowed)]
     assert found == []
 
 
@@ -152,23 +145,19 @@ def test_the_guard_finds_a_reference_made_another_way(tmp_path: Path) -> None:
     assert _calls(planted, ()) == ["planted.py:2 write calls fc.firm_uses"]
 
 
-def test_the_writer_writes_to_what_the_check_reads_where_kinds_differ() -> None:
-    """Proof 4 of #4523: the writer wrote body paragraphs double while the check wanted single. With the
-    examples of two kinds of set spaced differently, a draft is written to its own kind's, and its own kind's
-    check, from the same reference, finds nothing."""
+def test_a_set_is_checked_against_its_own_kinds_examples_where_kinds_differ() -> None:
+    """With the examples of two kinds of set spaced differently, a draft is held to its own kind's spacing."""
     rfa_single = typed_set(spacing=SINGLE)
     srog_double = typed_set("SPECIAL INTERROGATORY")
     refs = reference.References([rfa_single, srog_double], held=True)
     draft = typed_set(n=5)  # requests for admission, double spaced like the other kind
     assert refs.of(draft).examples == [rfa_single]
-    assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # held before the writer
-    kept: dict[str, bytes] = {}
-    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731 - a one-line stand-in for the job's keep callback, read only by this test
-    format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
-    assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
+    assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # held
+    single = typed_set(n=5, spacing=SINGLE)
+    assert reference.findings([{"name": "R.docx"}], lambda _d: single, refs) == []
 
 
-# -- a copied paragraph renders through the firm's own styles (proof 5 of #4523) --------------------------------
+# -- spacing is read through the file's own styles (proof 5 of #4523) ------------------------------------------
 
 
 def _with_styles(data: bytes, line: str, body_style_line: str | None = None) -> bytes:
@@ -206,10 +195,9 @@ def _plain_set(n: int) -> bytes:
 
 
 @pytest.mark.parametrize("by", ["defaults", "normal style"])
-def test_a_draft_whose_styles_space_unlike_the_firms_renders_as_the_firms_after_the_writer(by: str) -> None:
+def test_a_draft_whose_styles_space_unlike_the_firms_is_held_by_the_format_check(by: str) -> None:
     """The firm's body is single spaced by its styles, the drafter's template double spaces every paragraph:
-    strict.py's rule passes the draft (no paragraph has spacing of its own), the format check holds it. The
-    writer brings the firm's style definitions across, so every paragraph renders as the firm's does."""
+    strict.py's rule passes the draft (no paragraph has spacing of its own), the format check holds it."""
     firm_line, ours = ("240", "480")
     example = (
         _with_styles(_plain_set(3), firm_line) if by == "defaults" else _with_styles(_plain_set(3), "480", firm_line)
@@ -218,45 +206,3 @@ def test_a_draft_whose_styles_space_unlike_the_firms_renders_as_the_firms_after_
     refs = reference.References([example], held=True)
     assert format_strict.offenders(draft, refs.of(draft).lib.ref)[0] == {}  # type: ignore[union-attr]
     assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # the check holds the spacing
-    kept: dict[str, bytes] = {}
-    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731 - a one-line stand-in for the job's keep callback, read only by this test
-    format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
-    assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
-    assert code_checks.paragraphs(kept["R.docx"]) == code_checks.paragraphs(draft)  # every word as it was
-
-
-# -- a label-structure difference goes back to the drafter once within the job, then holds (proof 6) -----------
-
-
-def _structure_ctx(tmp: Path, first: bytes, fixed: bytes) -> Any:
-    from packs.law_ca.tests.test_document_job import Ctx
-
-    (tmp / "examples").mkdir()
-    (tmp / "examples" / "examples-1 RFA Set One.docx").write_bytes(typed_set())
-    listed = {"documents": [{"file": "A.docx", "set_type": "requests_for_admission", "requests": ["1", "2", "3"]}]}
-    verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2, 3)]
-    clean = {"check.json": {"documents": [{"file": "A.docx", "requests": verdicts}]}}
-    runs = {"draft": {"A.docx": first, "result.json": listed}, "redraft": {"A.docx": first, "result.json": listed}}
-    runs |= {"holdfix": {"A.docx": fixed, "result.json": listed}, "check": clean, "recheck": clean}
-    return Ctx(runs=runs, tmp=tmp)
-
-
-def _through(ctx: Any) -> Any:
-    from workrunner.core.registry import load_plugin
-
-    j = load_plugin(HERE.parent / "kinds" / "discovery_set" / "plugin.py", "_format_rendered_set").JOB
-    ctx.results["draft"] = j.run_step("draft", ctx).result
-    return j.run_step("check", ctx)
-
-
-def test_a_numbered_draft_of_a_typed_example_goes_back_once_with_the_reason_and_is_filed_typed(tmp_path: Path) -> None:
-    ctx = _structure_ctx(tmp_path, numbered_set(), typed_set())
-    checked = _through(ctx)
-    assert "as a paragraph of its own" in ctx.brief_of["holdfix"]  # the one revision, with the reason
-    assert isinstance(checked, job.Done), getattr(checked, "tried", "")
-
-
-def test_a_draft_still_numbered_after_the_revision_is_held_and_nothing_is_filed(tmp_path: Path) -> None:
-    ctx = _structure_ctx(tmp_path, numbered_set(), numbered_set())
-    checked = _through(ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []

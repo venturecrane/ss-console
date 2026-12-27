@@ -92,11 +92,11 @@ def test_a_runner_state_laid_out_by_a_rehearsals_folder_route_is_never_relayed_t
     assert readiness_replay.laid_by_folder(folder, 1) and not readiness_replay.laid_by_folder(seat_laid, 1)
 
     class Row:
-        id, kind, state = 1, "demand_letter", "finished"
-        inputs = {"matter": "M-9", "ask": "a demand please", "request_ref": "<r1@mail.example>"}
+        id, kind, state = 1, "legal_memo", "finished"
+        inputs = {"matter": "M-9", "ask": "a memo please", "request_ref": "<r1@mail.example>"}
 
     def seat(op: str, args: dict[str, object]) -> dict[str, object]:
-        return {"ok": True, "job_id": "01JDEMANDSEATJOB0000000000"}
+        return {"ok": True, "job_id": "01JMEMOSEATJOB000000000000"}
 
     got = readiness_replay.relay(folder, Row(), tmp_path / "out", seat, 60, tmp_path / "none")
     assert got is not None and got["ending"] == "relay_route_mismatch"

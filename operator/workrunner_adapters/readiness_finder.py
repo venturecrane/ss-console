@@ -111,18 +111,17 @@ def rows_of(db: Path) -> list[Row]:
 
 def lane_kinds() -> dict[str, str]:
     """A lane's kept envelope file (each lane module's own name for it) -> the switched-on kind of its jobs."""
-    from workrunner_adapters import demand_sitting, litigation_sitting, negotiation_sitting
+    from workrunner_adapters import litigation_sitting, negotiation_sitting
 
     return {
         negotiation_sitting.ENVELOPE: seat_job.NEGOTIATION,
-        demand_sitting.ENVELOPE: seat_job.DEMAND,
         litigation_sitting.ENVELOPE: seat_job.LITIGATION,
     }
 
 
 def seat_job_id(home: Path, rows: list[Row], fallback: str) -> tuple[str, str]:
     """(the seat job id, where it was read) of a seat job's home, from its own saved records: its kept lane
-    envelope's ``job_id``; else the submit key of its seat-submitted runner job, which seat_job ``run_runner``
+    envelope's ``job_id``; else the submit key of its seat-submitted runner job, which the seat driver
     writes as the envelope's ``job_id``, the broker's id (drafting_ledger ``_ulid``, the ledger's ``id``); the
     folder's name (``fallback``) only when neither says. A folder named otherwise (a hand-driven run kept under
     another name, a case copy) is never looked up on the seat by its folder's name."""

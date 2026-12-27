@@ -53,8 +53,8 @@ STOP_KEYS = TEXT_KEYS | {"second", "owner"}
 # kind of a pack declares it on every stop (workrunner_adapters/tests/test_stop_owners.py). Absent: ``smd``.
 STOP_OWNERS = ("workspace", "smd")
 # A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
-# ``choices`` and whether one or ``some`` may be picked (``pick``). The firm's workspace reads the firm's
-# reply against it (workrunner_adapters/firm_answer.py); a question that declares none waits for SMD.
+# ``choices`` and whether one or ``some`` may be picked (``pick``). It is the declaration alone: which reply
+# answers it is the caller's to judge, and a question that declares none waits for SMD.
 QUESTION_KEYS = TEXT_KEYS | {"answer", "choices", "pick"}
 #: library: the firm's Document Library holding it; text: the reply's own words; choice: one (or some) of
 #: ``choices`` named in the reply; attachment_or_text: a file attached to the reply, or words saying where.

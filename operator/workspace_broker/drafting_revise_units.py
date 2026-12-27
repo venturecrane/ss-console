@@ -89,8 +89,8 @@ def collect(
             if notes is None and notes_from is not None and notes_from(row) and f.get("role") == "attorney_notes":
                 notes = {k: f[k] for k in ("file_id", "name", "size", "sha256")} | {"folder_id": str(row["folder_id"])}
             if f.get("role") == FORM_ROLE and f["file_id"] not in forms:
-                # A court form code filled: named to the runner, never a unit it revises (a revision that would
-                # change it stops for SMD: packs/law_ca/documents/forms_step.py ``revise_stop``).
+                # A court form code filled: named to the runner, never a unit it revises (a change to
+                # a filed form is SMD's by hand).
                 keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")}
                 forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_job_id": str(row["id"])}
             if f.get("role") != "draft" or f["file_id"] in units:

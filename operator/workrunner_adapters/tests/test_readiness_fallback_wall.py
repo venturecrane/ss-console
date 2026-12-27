@@ -4,7 +4,7 @@ fallback keeps its own failure (readiness_fallback ``judged``).
 
 The cases that showed it (2026-12-13), each reproduced here by an invented kind of the same shape:
 * a discovery set replayed from a rehearsal older than the request planner: the planner's pick run
-  (packs/law_ca/work_order/job.py ``read``: ``pick`` then ``pick:again``) had no saved answer, got the stub's
+  (``pick`` then ``pick:again``; the planner was removed on 2026-12-27) had no saved answer, got the stub's
   empty session twice, left no pleadings.json, and the step stopped ``work_failed``; the runner's second consult
   (``second-1``) got an empty answer too: fallbacks pick 2, second-1 1, read as ``help_work_failed``;
 * a medical chronology: its facts calls answered by fallback (2), then its sort calls (2), and the sort step

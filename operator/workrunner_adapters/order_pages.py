@@ -1,12 +1,11 @@
-"""The request planner's two economies on the workspace (PR #4611, design D): the saved emails that may show a
+"""Two economies on the workspace: the saved emails that may show a
 dismissal, found at $0, and a scanned page read from every store that already holds it before anyone pays.
 
 * ``email_hits`` (the doorway's read ``{matter, records: [names]}``): every saved email the job laid out (a
   .msg or .eml), read as text (doc_pages ``email_text``), is a hit when it holds a dismissal word (dismiss,
   dismissal, dismissed) and a word of one of the other side's party records the kind passes. The hits, newest
-  first by the email's own date, are opened beside the planner's pick (packs/law_ca/work_order/papers.py
-  ``chosen``, outside the cap). An email no reader opens is counted (``unread``), never a hold. A dismissal
-  signed and not yet filed is known only from one: the pick no longer has to guess which email, by its name.
+  first by the email's own date, are listed. An email no reader opens is counted (``unread``), never a hold. A dismissal
+  signed and not yet filed is known only from one.
 * ``Chained``: page stores asked in turn for a scanned page's reading (doc_pages ``transcribed``): the seat's
   own (seat_order ``SeatPageStore``), then the workspace's (``workspace_store``, the chronology's store,
   chron_page_store ``STORE_DIR``, a gone-means-gone layer), each asked only for the pages the ones before it did
@@ -134,7 +133,7 @@ def chained(first: Any, root: Path | None = None) -> Chained:
     return Chained(first, workspace_store(root))
 
 
-#: The doorway's read that keeps the planner's paid page readings (packs/law_ca/work_order/page_read.py).
+#: The doorway's read that keeps a job's paid page readings.
 KEEP = "keep_pages"
 _METHOD = frozenset("0123456789abcdef")
 

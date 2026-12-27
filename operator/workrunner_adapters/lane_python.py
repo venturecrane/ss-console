@@ -57,17 +57,11 @@ FRAME = ("workrunner", "workrunner_adapters")
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
-    # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
-    # own rule (packs/law_ca/documents/revise/pairing.py); every made Word file is checked and scrubbed for
-    # marks of ours before it is filed (documents/code_checks.py, job.py: records_contract.file_marks). The demand
-    # is one of them: it drafts on the shared document job, its lay-out is the jobs runner's own code
-    # (jobs/demand/workspace_layout.py), and it walls a transcribed page by the contract's rule
-    # (packs/law_ca/demand/steps.py).
-    # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
-    # contract's matter reader and the work order's checks.
-    # A discovery set's form interrogatories are filled and gated on the firm's own fillable copy of the
+    # A hand-finished document filed from its dry-run folder (finish_document.py): every made Word file is checked
+    # for marks of ours before it is filed (records_contract.file_marks), its matter pages read by the contract's
+    # own rules (doc_pages.py, result_cites.py), and a served form filled on the firm's own fillable copy of the
     # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy
-    # (jobs/drafting/forms/propound.py).
+    # (jobs/drafting/forms/propound.py). No drafting or demand kind runs here.
     "drafting": (
         *COMMON,
         "docx",
@@ -76,8 +70,6 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract",
         "records_contract.file_marks",
         "records_contract.file_names",
-        "records_contract.relate",
-        "records_contract.matters",
         "records_contract.order",
         "records_contract.order_rules",
         "records_contract.set_names",
@@ -111,7 +103,6 @@ LANE_OF_KIND = {
     "negotiation_offers": "negotiation",
     "litigation_status": "litigation_list",
     "as_asked": "handover",
-    "work_order": "drafting",
 }
 
 

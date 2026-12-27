@@ -1,8 +1,6 @@
-# The model every agent run of a drafting job runs on, by the run's call key: one setting per step
-# (documents/models.py reads this file; documents/job.py and documents/revise/flow.py ask for the runs).
+# The model each paid read on the firm's workspace runs on, by its call key: one setting per read
+# (documents/models.py reads this file).
 #
-# Set 2026-12-11 to what each ran on: the firm's drafting setting writes, checks and fixes on Opus 5.5 (the
-# seat's drafting lane), the model the workspace's subscription runs took by default. No step changed tier.
 # A change of tier is a change to this table, and a call key with no line here is refused.
 # 2026-12-22: every Opus 5.5 line moved to Opus 5.6 and every Sonnet 5.5 line to Sonnet 5.6 (same prices; no tier changed),
 # except the prepare: page reading and summaries, whose model is part of the stored reading's key
@@ -11,36 +9,6 @@
 # document checked before is checked once more; no stored page reading is lost.
 
 [models]
-# The first draft and the exhibit list a draft run rewrites.
-draft = "claude-opus-5-6"
-draft-exhibits = "claude-opus-5-6"
-# The check, the one revision and its recheck, and code's own hold-fix.
-check = "claude-opus-5-6"
-redraft = "claude-opus-5-6"
-redraft-exhibits = "claude-opus-5-6"
-recheck = "claude-opus-5-6"
-holdfix = "claude-opus-5-6"
-holdfix-exhibits = "claude-opus-5-6"
-# The revision path: the changes proposed, asked again, checked and re-asked.
-propose = "claude-opus-5-6"
-propose_again = "claude-opus-5-6"
-check_again = "claude-opus-5-6"
-repropose = "claude-opus-5-6"
-# The request planner's independent reads (work_order/set_reads.py, design of #4611): read B and the answer's second
-# read on a cheaper model, blind to the papers read (Sonnet 5.5 to start: the recorded-reads test decides whether a
-# cheaper one passes the key); the tiebreak, the stand-in for a v4 job's read A and the answer's first read on Opus;
-# a claimed dismissal's second read on B's model.
-"sets:a" = "claude-opus-5-6"
-"sets:b" = "claude-sonnet-5-6"
-"sets:c" = "claude-opus-5-6"
-"sets:answer:a" = "claude-opus-5-6"
-"sets:answer:b" = "claude-sonnet-5-6"
-"sets:answer:c" = "claude-opus-5-6"
-"dismissal:b" = "claude-sonnet-5-6"
-# A revision request about formatting, read twice before anything else is paid for (revise/format_reads.py): the
-# tier of the planner's second set read (#4611), text only.
-"format:a" = "claude-sonnet-5-6"
-"format:b" = "claude-sonnet-5-6"
 # Preparing a matter once for the job runner's agent (workrunner_adapters/prepare_matter.py), at batch half price:
 # a scanned page read as the seat's chronology reads it, and each file's summary (Opus for a chronology's records).
 "prepare:vision" = "claude-opus-5-5"

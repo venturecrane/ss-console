@@ -11,12 +11,9 @@ import io
 import json
 import zipfile
 from pathlib import Path
-from typing import Any
 
-from packs.law_ca.documents import format_check, format_tie, job, subkinds
+from packs.law_ca.documents import format_check, format_tie
 from packs.law_ca.tests.test_format_check import EXAMPLE, SINGLE_EXAMPLE
-from packs.law_ca.tests.test_format_kinds import KINDS, RFA_BOLD_1, RFA_BOLD_2, SROG_1, _LibraryCtx, _typed
-from workrunner.core.registry import load_plugin
 
 SPACING = (format_check.REQUEST_TEXT, format_check.SPACING)
 
@@ -83,71 +80,12 @@ def test_the_writer_and_the_checks_read_the_same_settled_value() -> None:
     assert format_check.firm_uses(examples).settled[SPACING] == format_check.firm_uses(list(examples)).settled[SPACING]
 
 
-def test_the_note_names_each_settled_role_and_its_rule() -> None:
-    lines = format_tie.why([(format_check.REQUEST_TEXT, format_check.SPACING, format_tie.NEWEST)])
-    assert lines == ["The spacing of the request text followed the newest example."]
-    assert job.notes_of(KINDS / "discovery_responses")[format_tie.NOTE] == format_tie.NOTE_TEXT  # every kind's note
-
-
-# -- a response is held only to the kinds served -------------------------------------------------------------
-
-SROG_TIE = [SROG_1, _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>")]  # one underlined, one bold
-
-
-class _ServedCtx(_LibraryCtx):
-    """The library step's ctx over a matter whose served papers are ``served`` (one text file each), or none."""
-
-    def __init__(self, tmp: Path, ask: str, examples: list[bytes], served: dict[str, str] | None) -> None:
-        tmp.mkdir(parents=True, exist_ok=True)
-        super().__init__(tmp, ask, examples)
-        self.served = served
-        if served is not None:
-            (tmp / "matter_files").mkdir()
-            for name in served:
-                (tmp / "matter_files" / name).write_text("served")
-
-    def read(self, target: str, query: dict[str, Any]) -> Any:
-        if target == "matter_files" and self.served is None:
-            raise RuntimeError("the matter's files cannot be read")
-        if target == "file_text":
-            return {"text": (self.served or {})[query["file"]]}
-        return super().read(target, query)
-
-
-def _responses_library(tmp: Path, ask: str, examples: list[bytes], served: dict[str, str] | None) -> Any:
-    j = load_plugin(KINDS / "discovery_responses" / "plugin.py", "_format_tie_responses").JOB
-    return j.run_step("library", _ServedCtx(tmp, ask, examples, served))
-
-
-def test_a_response_naming_no_kind_is_voted_only_on_the_kinds_served(tmp_path: Path) -> None:
-    examples = [*SROG_TIE, RFA_BOLD_1, RFA_BOLD_2]
-    served = {"Requests for Admission, Set One.pdf": "REQUEST FOR ADMISSION NO. 1: Admit the light was red.\n"}
-    done = _responses_library(tmp_path / "a", "Please respond to the discovery served.", examples, served)
-    assert isinstance(done, job.Done) and "format_decided" not in done.result  # the unserved kind's tie is no vote
-    assert subkinds.served_kinds(_ServedCtx(tmp_path / "b", "", examples, served)) == {"requests_for_admission"}
-
-
-def test_served_kinds_that_cannot_be_read_vote_every_kind_as_before(tmp_path: Path) -> None:
-    examples = [*SROG_TIE, RFA_BOLD_1, RFA_BOLD_2]
-    done = _responses_library(tmp_path, "Please respond to the discovery served.", examples, served=None)
-    assert isinstance(done, job.Done) and done.result["format_decided"]  # every group voted, the tie settled
-    assert subkinds.served_kinds(_ServedCtx(tmp_path / "b", "", examples, None)) is None
-
-
-def test_a_request_that_names_its_kind_is_voted_on_that_kind_whatever_was_served(tmp_path: Path) -> None:
-    served = {"Requests for Admission, Set One.pdf": "REQUEST FOR ADMISSION NO. 1: Admit it.\n"}
-    done = _responses_library(
-        tmp_path, "Please respond to the special interrogatories.", [*SROG_TIE, RFA_BOLD_1], served
-    )
-    assert isinstance(done, job.Done) and done.result["format_decided"]
-
-
 # -- review of #4617 -----------------------------------------------------------------------------------------
 
 
 def test_a_split_layout_stays_absent_and_only_spacing_and_underline_take_the_rule(tmp_path: Path) -> None:
     """The rule settles what used to hold the job (each role's spacing and underline); a paragraph layout the
-    examples split on stays absent, left as drafted and never checked (format_apply), as before."""
+    examples split on stays absent, left as drafted and never checked, as before."""
     firm = format_check.firm_uses([EXAMPLE, SINGLE_EXAMPLE])
     assert SPACING in firm.settled and any(d[:2] == SPACING for d in firm.decided)
     assert "line" not in firm.layout.get(format_check.REQUEST_TEXT, {})  # split: never written by the rule
@@ -174,8 +112,3 @@ def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Pa
     by_job = format_check.firm_uses(format_check.references(folder))
     assert by_handover.settled == by_job.settled and by_handover.decided == by_job.decided
     assert (*SPACING, format_tie.ATTORNEY_OWN) in by_job.decided and by_job.settled[SPACING] == 1.0
-
-
-def test_the_notes_sentence_claims_only_what_is_sourced() -> None:
-    text = format_tie.NOTE_TEXT
-    assert "\u2014" not in text and "every document" not in text and "one kind" not in text

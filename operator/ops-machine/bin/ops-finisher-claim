@@ -147,8 +147,7 @@
 set -uo pipefail
 CLAIMS="$HOME/finisher/claims"
 FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
-# The work runner's wall: its kind's own step timeouts (draft 7200 s, check 14400 s,
-# packs/law_ca/kinds/discovery_responses/kind.toml) and the seat pulls before them.
+# The work runner's wall: long enough for a kind's own step timeouts and the seat pulls before them.
 WR_WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
 # How often a job asked for a library example is offered again: each offer reads the firm's
 # library once and nothing more until an example is there (workrunner_adapters/seat_job.py).

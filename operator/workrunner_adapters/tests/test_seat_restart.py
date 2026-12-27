@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import seat_calls, seat_job
+from workrunner_adapters import seat_calls
 from workrunner_adapters.seat_errors import SeatUnreachable, unreachable
 from workrunner_adapters.sitting_end import read_ending
 
@@ -226,37 +226,6 @@ def test_a_take_write_that_timed_out_after_the_seat_restarted_is_never_sent_agai
     monkeypatch.setattr(seat, "op_negotiation_end", script)
     assert seat("negotiation_end", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
     assert len(script.tries) == 2
-
-
-class DraftingSeat:
-    """A drafting job's seat, stood in: the attorney read answers ``attorney``; every op kept."""
-
-    def __init__(self, attorney: dict[str, Any]) -> None:
-        self.attorney, self.ops = attorney, []  # type: ignore[var-annotated]
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        self.ops.append(op)
-        return self.attorney if op == "matter_attorney" else {"ok": True}
-
-
-@pytest.mark.parametrize(
-    ("attorney", "error"),
-    [
-        ({"ok": False, "error": "seat_unreachable:no_answer_from_the_seat"}, "continue:inputs_seat_unreachable_no_answer_from_the_seat"),
-        ({"ok": False, "error": "connection_refused_error"}, "continue:inputs_connection_refused_error"),
-        ({"ok": False, "error": "refused"}, "inputs_not_pulled"),  # the seat saying no: unchanged, held
-    ],
-)  # fmt: skip
-def test_a_drafting_job_whose_inputs_could_not_reach_the_seat_waits_and_is_never_held(
-    tmp_path: Path, attorney: dict[str, Any], error: str
-) -> None:
-    """The variation: a document kind (drafting), not the negotiation slot the fix was built from. A read
-    that could not reach the seat after the restart wait ends ``continue:`` (offered again, nothing mailed,
-    held only on the third time running), as a timed-out read already did; any other failure is held."""
-    seat = DraftingSeat(attorney)
-    job = {"job_id": JOB, "matter_id": "m-1", "document_class": "memo", "request_text": "A memo."}
-    laid = seat_job.lay_out(seat, job, tmp_path / "inputs")
-    assert laid["ok"] is False and laid["error"] == error and seat.ops == ["matter_attorney"]
 
 
 def test_read_ending_waits_only_on_a_seat_out_of_reach() -> None:

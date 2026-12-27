@@ -14,8 +14,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import chosen, format_strict, job, reference
-from packs.law_ca.tests.test_format_every_kind import _memo_ctx, _memo_job
+from packs.law_ca.documents import chosen, format_strict, reference
 from packs.law_ca.tests.test_format_kinds import _typed
 from workrunner_adapters import library_choice as lc
 from workrunner_adapters.seat_calls import RealSeat
@@ -157,18 +156,3 @@ def test_a_request_about_lees_matter_gets_lees_rules_whoever_sent_it(tmp_path: P
     seat.op_rules("discovery_set", str(tmp_path / "rules.txt"), requester=requester, whose=whose)
     text = (tmp_path / "rules.txt").read_text()
     assert "Lee's own rule." in text and "The firm's rule." in text and "Ann's own rule." not in text
-
-
-# -- (4) the brief names the attorney, and the job keeps the choice ----------------------------------------------
-
-
-def test_the_brief_names_the_attorney_and_the_draft_step_keeps_the_choice(tmp_path: Path) -> None:
-    from packs.law_ca.tests.test_format_every_kind import MEMO_KEPT
-
-    ctx = _memo_ctx(tmp_path, MEMO_KEPT, MEMO_KEPT)
-    record = {"attorney": lc.Whose("lee park", "Lee Park", lc.FROM_MATTER).to_json(), "examples": [], "base": []}
-    (tmp_path / "examples" / chosen.CHOICE).write_text(json.dumps(record))
-    j = _memo_job()
-    drafted = j.run_step("draft", ctx)
-    assert isinstance(drafted, job.Done) and drafted.result["examples_choice"] == record
-    assert "Lee Park, the matter's responsible attorney" in ctx.brief_of["draft"]
