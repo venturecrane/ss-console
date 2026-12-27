@@ -6,8 +6,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from operator_connector_sdk import seat_stop
-
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 
 
@@ -15,7 +13,11 @@ def sticky_level(db_path: str) -> str | None:
     """The seat's worst persisted sticky-stop level, read-only; None when no
     state file exists yet (a fresh Machine); 'unknown' on a read error (never
     a fabricated OK). The connector SDK's reader, the one every caller outside
-    the gateway shares."""
+    the gateway shares. Loaded when asked, not with this module: the lane-proofs
+    validator loads ``lane_proof`` (which loads this) where the SDK is not
+    installed (the Deploy publish step, the overlay's tests), and reads no seat."""
+    from operator_connector_sdk import seat_stop
+
     return seat_stop.level(db_path)
 
 
