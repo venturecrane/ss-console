@@ -1,7 +1,6 @@
 """The request and its whole conversation, laid out as files the agents read, and whether anyone has written since.
 
-The client's words go into files under the row's home and nowhere else: what is said (``say``) is ids, times,
-addresses, counts, codes and paths. Every function here only reads the seat.
+The client's words go into files under the row's home alone: what is said (``say``) is ids, times, counts and paths.
 """
 
 from __future__ import annotations

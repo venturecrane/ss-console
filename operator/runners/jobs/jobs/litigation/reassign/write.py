@@ -27,6 +27,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from ...workspace_seat import SeatPaused
+
 JOURNAL = "writes.jsonl"
 #: Bounded: ATTEMPTS writes per item, each followed by up to POLLS reads.
 ATTEMPTS = 3
@@ -82,6 +84,8 @@ class Writer:
         try:
             self.client.request(method, path, json=body)
             status, ok = 200, True
+        except SeatPaused:  # never sent: no retry clears a pause, and the job goes on from here after resume
+            raise
         except Exception as exc:  # noqa: BLE001 - a refused write is journaled and retried, never raised mid-sweep
             status, ok = getattr(exc, "status", None), False
         self.journal.append({"phase": "result", "method": method, "path": path, "status": status, "ok": ok})

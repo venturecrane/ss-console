@@ -2,8 +2,7 @@
 ``__init__.py`` names them, the answer the seat's own dict.
 
 The one thing added is a look at the answer's shape. An ``ok`` with a key missing, or of another type, is no answer:
-it comes back as ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off". So a caller of
-a read never works from a guess, and the caller of a write looks whether it happened.
+it comes back as ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off".
 """
 
 from __future__ import annotations

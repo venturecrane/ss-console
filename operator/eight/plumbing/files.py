@@ -1,8 +1,7 @@
 """The client's file on the request's matter: the matter found and set, its files listed and fetched, their pages read.
 
-Only the row's own matter is ever read: a file of another cannot be fetched, and what was fetched before the matter was
-changed is taken away. Setting the matter is the one write here. Nothing is paid for: a page nobody has read yet, and
-that has no text of its own, is said to be unread."""
+Only the row's own matter is ever read: what was fetched before the matter was changed is taken away. Setting the matter
+is the one write here. Nothing is paid for: a page with no text that nobody has read yet is said to be unread."""
 
 from __future__ import annotations
 

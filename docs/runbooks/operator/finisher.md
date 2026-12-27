@@ -567,6 +567,7 @@ If a person holding the row finds the staged result wrong, file nothing: end the
 then finish it by hand. The hourly triage reads the seat's row by one rule: while it is open and the
 workspace's it is listed as waiting on SMD's check, and a MISS (`handover_staged_waiting`) once it has waited
 an hour; it is gone however the row ends (delivered, ended back to SMD, closed in `work-health-closed.yaml`).
+While the client has the Operator paused it is listed as "paused, waiting on resume" instead: nobody finishes it.
 The seat needs the release with the `handover_stage` verb: before it, the row keeps its 3-hour deadline.
 
 ### A firm's job request, done by the workspace's roles

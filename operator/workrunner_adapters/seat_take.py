@@ -15,19 +15,33 @@ command again finishes it: sent once more here). Every line is built in one func
 
 A lane's own delivery (the chronology's record, a seat writer's record, runners/jobs/jobs/workspace_write.py) is a dry run, then ``--confirm``
 with the dry run's digest; ``confirmed_answer`` reads either answer.
+
+While the client has the Operator paused the seat answers a take, and a writer's confirm, with the code
+``seat_paused`` and starts nothing. That is no refusal of the job: the program waits and asks again (``Pause``).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from records_contract import plan_refusals
 
-from workrunner_adapters.seat_errors import CRASHED, SeatUnreachable
+from workrunner_adapters.seat_errors import (
+    CAUGHT,
+    CRASHED,
+    SeatUnreachable,
+    call_seconds_left,
+    error_code,
+    extend_call_deadline,
+    transport_codes,
+)
 
 #: Who every line names (``--by``): the work runner, the same on every command.
 BY = "workrunner"
@@ -38,6 +52,50 @@ DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
 TAKE_VERBS = ("take", "progress", "release", "end")
 #: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
 CHANGED = 5
+#: The seat's code while the client has the Operator paused (runners/jobs/jobs/lane_proof.py ``SEAT_PAUSED``).
+SEAT_PAUSED = "seat_paused"
+#: How long between two asks of a paused seat, and how many asks in a row may be lost on their way before the wait ends.
+PAUSE_ASK_S, PAUSE_LOST_MOST = 120.0, 30
+#: Set in a program the workspace started on its own (eight/plumbing/ready_made.py): no claim's wall stops it.
+OWN_PROGRAM = "OPS_SIDE_RUN"
+#: The seconds this process has waited on a paused seat, which are no part of its own working time.
+_waited = [0.0]
+
+
+def paused_s() -> float:
+    """What a clock counted from this process's start adds for the time it waited on a paused seat."""
+    return _waited[0]
+
+
+class Pause:
+    """One act's wait while the client has the Operator paused, for as long as that lasts. The time waited is given
+    back to the job's own clocks (:func:`paused_s`, the call deadline). A job under a claim's wall cannot be given it:
+    there the wait ends at the job's deadline. Hold no lock another job needs while waiting."""
+
+    def __init__(self, log: Callable[[str], None]) -> None:
+        self.log, self.seen, self.lost = log, False, 0
+
+    def again(self, code: object, asked_at: float) -> bool:
+        """Whether to ask again, once the wait is over: ``code`` is what the ask made at ``asked_at`` (monotonic)
+        answered. An ask lost on its way ends no wait that has begun: a pause of days outlasts a release."""
+        if code == SEAT_PAUSED:
+            self.lost = 0
+        elif self.seen and self.lost < PAUSE_LOST_MOST and str(code).split(":", 1)[0] in transport_codes():
+            self.lost += 1
+        else:
+            return False
+        own, left = bool(os.environ.get(OWN_PROGRAM)), call_seconds_left()
+        if not own and (left is None or left <= PAUSE_ASK_S):
+            return False
+        if not self.seen:
+            self.log("the Operator is paused on the seat: waiting for its resume")
+        self.seen = True
+        time.sleep(PAUSE_ASK_S)
+        if own:
+            spent = time.monotonic() - asked_at
+            _waited[0] += spent
+            extend_call_deadline(spent)
+        return True
 
 
 @dataclass(frozen=True)
@@ -167,8 +225,23 @@ class TakeOps:
     ``_ssh_seat`` and ``layout``."""
 
     layout: dict[str, str]
+    log: Callable[[str], None] = staticmethod(lambda _line: None)
 
-    def lane_call(self, lane: Lane, verb: str, job: str, *args: str) -> dict[str, Any]:
+    def lane_call(self, lane: Lane, verb: str, job: str, *args: str, wait: bool = True) -> dict[str, Any]:
+        """One take command's answer; with ``wait``, a paused seat's is waited out (:class:`Pause`)."""
+        pause = Pause(self.log)
+        while True:
+            asked_at = time.monotonic()
+            try:
+                got = self._lane_asked(lane, verb, job, *args)
+            except CAUGHT as exc:
+                if not pause.again(error_code(exc), asked_at):
+                    raise
+                continue
+            if not (wait and pause.again(got.get("code"), asked_at)):
+                return got
+
+    def _lane_asked(self, lane: Lane, verb: str, job: str, *args: str) -> dict[str, Any]:
         argv = take_argv(self.layout, lane, verb, job, *args)
         done = self._root(argv)  # type: ignore[attr-defined]
         if done.returncode == PARTWAY:
@@ -178,11 +251,13 @@ class TakeOps:
             raise SeatUnreachable(f"no {verb} answer from the seat")  # asked again through a restart (seat_calls)
         if done.returncode in (DONE, ALREADY):
             return {**got, "ok": True}
+        if got.get("code") == SEAT_PAUSED:
+            return {"ok": False, "error": f"{verb}_{SEAT_PAUSED}", "code": SEAT_PAUSED}
         why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
         return {"ok": False, "error": f"{verb.replace('-', '_')}_{why}"}
 
-    def lane_take(self, lane: Lane, job: str) -> dict[str, Any]:
-        return self.lane_call(lane, "take", job)
+    def lane_take(self, lane: Lane, job: str, wait: bool = True) -> dict[str, Any]:
+        return self.lane_call(lane, "take", job, wait=wait)
 
     def lane_progress(self, lane: Lane, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
         """The stage note, with the job's recorded cost so far (the month budget sees a running job)."""

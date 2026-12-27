@@ -204,9 +204,13 @@ def voice_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> l
 
 
 def items(
-    repo: Path, now: datetime, cache_path: Path, run: disk.Runner = disk._run
+    repo: Path,
+    now: datetime,
+    cache_path: Path,
+    run: disk.Runner = disk._run,
+    paused: frozenset[str] = frozenset(),
 ) -> tuple[list[wh.Item], dict[str, list[str]]]:
-    """(items, gaps) over every workspace."""
+    """(items, gaps) over every workspace. ``paused``: the seats whose client has the Operator paused."""
     out: list[wh.Item] = []
     gaps: dict[str, list[str]] = {}
     try:
@@ -238,18 +242,24 @@ def items(
         last = cache.get(ws["app"])
         if last is not None:
             out += task_items(ws, last, now) + voice_items(ws, last, now) + structure.items(ws, last, now)
-            out += prefs.items(ws, last, now) + eight.items(ws, last, now)
+            out += prefs.items(ws, last, now) + eight.items(ws, last, now, ws["seat"] in paused)
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps
 
 
-def check(repo: Path, now: datetime, out: list[wh.Item], gaps: dict[str, list[str]]) -> None:
+def check(
+    repo: Path,
+    now: datetime,
+    out: list[wh.Item],
+    gaps: dict[str, list[str]],
+    paused: frozenset[str] = frozenset(),
+) -> None:
     """work-health.py --machines: add this hour's waiting-task items and gaps in place."""
     if shutil.which("fly") is None:
         gaps.setdefault("ops workspaces", []).append("hand-work tasks not checked: no fly CLI on this host.")
         return
-    found, found_gaps = items(repo, now, default_cache())
+    found, found_gaps = items(repo, now, default_cache(), paused=paused)
     out[:] = eight.once(out + found)
     for seat, lines in found_gaps.items():
         gaps.setdefault(seat, []).extend(lines)

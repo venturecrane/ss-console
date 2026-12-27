@@ -1,9 +1,8 @@
 """What the Coordinator asks of the seat, the money and the firm's ready-made runs (:class:`Route`), and the finish: the
 work readied, saved once (save.py), replied to once (reply.py).
 
-One try goes in this order: what the client or we wrote since the Lead read is looked for, once; the documents are
-stripped and accepted; the request is staged; then saved, read back and replied to. From the first receipt on, nothing
-goes back: an email that comes then is the next request's."""
+In this order: what was written since the Lead read is looked for, once; the documents are stripped and accepted; the
+request is staged, saved, read back and replied to. An email that comes after the first receipt is the next request's."""
 
 from __future__ import annotations
 
@@ -30,8 +29,7 @@ FORMS = ("new_document", "revision", "answer")
 
 
 def not_yet(code: str) -> bool:
-    """A code the Coordinator asks again on: the seat out of reach, a send not seen yet, the reply not out yet, or a
-    person holding the request. Nothing is done twice for it."""
+    """A code asked again on: the seat out of reach, a send not seen or a reply not out yet, a person holding it."""
     return code.startswith(("seat_error_", "reply_")) or code == HELD or _later(code)
 
 
@@ -67,8 +65,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def _row(self) -> Row:
         row = thread.still_ours(self.seat, self.rec.home)
         if isinstance(row, Row):
-            if row.raw.get("seat_turn_open") is True:
-                raise Stop("seat_turn_open")
+            if held := row.raw.get("seat_paused") or (row.raw.get("seat_turn_open") is True and "seat_turn_open"):
+                raise Stop(held)
             return row
         if row == "held_by_person":
             raise Stop(HELD)
@@ -163,9 +161,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 "message": plan["message"]}  # fmt: skip
 
     def _nothing_new(self, row: Row) -> None:
-        """No email, and no reply of ours, that the Lead has not read. A reply it has read is no bar to this one: the
-        seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now. One the
-        Lead was never shown, Sent Items unread as its step began, goes back to it."""
+        """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
+        the seat, which sends nothing in a thread answered since the claim, is told by moving the claim to now."""
         if not (read := thread._after(self.rec.home)):
             raise Stop("mailbox_unread")
         got = asked(ops.answer_thread(self.seat, request_ref=row.request_ref, since=read["read_to"]))

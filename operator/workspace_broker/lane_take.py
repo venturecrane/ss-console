@@ -20,14 +20,19 @@ chronology's.
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import time
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 #: Every row of an open take carries a reason starting with this.
 WORKRUNNER_PREFIX = "workrunner"
 #: The waiting note a release returns the row to (``jobs.lane_proof.HOLD_PREFIX``).
 WAITING_PREFIX = "lane_unproven: "
+#: How old a lane's heartbeat may be and still say whether the seat is paused; the daemon writes one every poll.
+HEARTBEAT_FRESH_S = 600
 
 #: A record field (root's lane record only): date the row's debit now.
 #:
@@ -52,6 +57,19 @@ def debit_now(fields: dict[str, Any], state: str, row: dict[str, Any] | None) ->
 #: The two same-state notes on a lane the workspace takes that get audit rows of their own
 #: (:func:`note_kind`).
 LANE_HELD, PROGRESS = "lane_held", "progress"
+
+
+def seat_paused(queue_dir: Path, heartbeat: str) -> bool:
+    """Whether the client has the Operator paused, as the root lane daemon last said in ``heartbeat`` beside this
+    queue (runners/jobs/jobs/daemon.py; an unreadable stop file is a pause there). The broker cannot ask the stop file:
+    it lies under the gateway's home, which is closed to the broker's uid. No fresh heartbeat is no pause."""
+    path = queue_dir.parent / heartbeat
+    try:
+        fresh = time.time() - path.stat().st_mtime < HEARTBEAT_FRESH_S
+        said = json.loads(path.read_text(encoding="utf-8")) if fresh else {}
+    except (OSError, ValueError):
+        return False
+    return isinstance(said, dict) and said.get("seat_paused") is True
 
 
 def note_kind(waiting: str, state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
@@ -96,6 +114,7 @@ __all__ = [
     "WAITING_PREFIX",
     "WORKRUNNER_PREFIX",
     "debit_now",
+    "seat_paused",
     "guard_release",
     "note_kind",
     "release_table",

@@ -166,8 +166,9 @@ class NegotiationLane(DraftingLane):
         One that gave way leaves nothing here: its queue copy set aside, what it had read removed, its job dir
         ended so the wipe takes it. One cut short while entering is finished (:meth:`_finish`), and so is any
         run whose row is delivered and whose write is not finished here: its emails are not all asked for yet.
-        Each waits for the next tick while a confirm of it runs."""
-        from . import job_lock, smd_stop, workspace_take, workspace_write
+        Each waits for the next tick while a confirm of it runs, and a finish while the client has the Operator
+        paused: tried then, it would use up the slot's ask and wait after resume for another slot."""
+        from . import job_lock, lane_proof, smd_stop, workspace_take, workspace_write
         from .negotiation import plan_budget
         from .negotiation.enter_apply import FINISH, GAVE_WAY
 
@@ -179,7 +180,7 @@ class NegotiationLane(DraftingLane):
             try:
                 row = self.broker.status(job_id) or {}
                 cut = row.get("reason") == FINISH or row.get("state") == "delivered"
-                if cut and workspace_write.busy(st) and not quiesce.active(self):
+                if cut and workspace_write.busy(st) and not quiesce.active(self) and not lane_proof.seat_paused(self):
                     self._finish(job_id, slot_waits=row.get("reason") == FINISH)
                 if not str(row.get("reason") or "").startswith(GAVE_WAY):
                     continue
@@ -193,8 +194,9 @@ class NegotiationLane(DraftingLane):
     def _finish(self, job_id: str, *, slot_waits: bool) -> None:
         """The run's entry finished from its saved plan by the confirm's own writes, then the slot refused for it
         submitted again. Not finished, it stays as it was and the next slot asks again; one whose delivery is
-        recorded already is tried again at the next tick, since only its emails are left."""
-        from . import workspace_write
+        recorded already is tried again at the next tick, since only its emails are left; one a pause stopped
+        keeps the slot's ask, for the first tick after resume."""
+        from . import lane_proof, workspace_write
         from .negotiation.enter_apply import ENTERING
         from .negotiation.enter_by_workspace import WRITER
 
@@ -204,7 +206,7 @@ class NegotiationLane(DraftingLane):
                 logger.info(
                     "negotiation slot after %s: accepted=%s job=%s", job_id, got.get("accepted"), got.get("job_id")
                 )
-        elif (self.broker.status(job_id) or {}).get("state") == "running":
+        elif not lane_proof.seat_paused(self) and (self.broker.status(job_id) or {}).get("state") == "running":
             self.broker.record(job_id, "running", {"reason": ENTERING})
 
     def _report(self, job_id: str, code: int, out: str) -> str:

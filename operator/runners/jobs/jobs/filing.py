@@ -49,6 +49,7 @@ from typing import Any, Callable
 from records_contract import file_marks
 
 from .proof import readback
+from .workspace_seat import SeatPaused
 
 Log = Callable[[str], None]
 
@@ -651,6 +652,10 @@ def _send_once(seat: Any, matter_id: str, folder_id: str, name: str, blob: bytes
     rec.save()
     try:
         seat.add_file(matter_id, folder_id, name, blob)
+    except SeatPaused:  # the client paused the Operator: refused before anything was sent, so it is sent after resume
+        rec.doc["pending"] = False
+        rec.save()
+        raise
     except Exception as exc:  # noqa: BLE001 - the outcome is unknown; the intent row stays, never resent, the read-back decides
         log(f"the send raised ({type(exc).__name__}); the read-back decides")
     else:

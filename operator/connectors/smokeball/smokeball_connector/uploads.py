@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .write_record import WriteNotRecorded, WriteRecord, refuse_proof_run_write
+from .write_record import WriteNotRecorded, WriteRecord, refuse_paused_write, refuse_proof_run_write
 
 #: An upload's audit path (:meth:`SmokeballClient._begin_upload`): the file it writes is its own.
 _UPLOAD_PATH = re.compile(r"/matters/[^/]+/documents/files/([^/]*)/content")
@@ -87,6 +87,7 @@ class UploadHalves:
         if why:
             raise _write_error()(f"add_file_version: file {file_id!r}: {'; '.join(why)}; nothing sent")
         refuse_proof_run_write("PUT", "presigned upload")  # after the compare: its own refusal and words stand
+        refuse_paused_write("PUT", "presigned upload")  # the address is asked for with a GET, so request() does not
         info = self.request("GET", f"/matters/{matter_id}/documents/files/{file_id}/upload")
         if not isinstance(info, dict) or info.get("fileId") != file_id or not info.get("uploadUrl"):
             raise _write_error()(

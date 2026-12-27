@@ -1,7 +1,6 @@
 """The contract of the plumbing: every call the eight components make to a client's seat, and the shapes they share.
 
-Call shapes only, no logic. The code behind them is in this folder's other modules (README.md names each); the
-recording fake every test uses is ``eight/tests/plumbing/fake_seat.py``.
+Call shapes only, no logic. The fake every test uses is ``eight/tests/plumbing/fake_seat.py``.
 
 THE ONE DOOR. Everything goes through ``Seat.call(op, **args)``. It answers a dict, always with ``ok``; when not ok,
 ``error`` is a code. It does not raise for a seat out of reach. Paths in ``args`` are on the workspace's own disk.
@@ -14,6 +13,7 @@ THE REQUEST (op, arguments [optional], what a good answer holds)
   handover_row [READ]       owed_id -> row, supports. The first read is the claim, made once.
       row: id kind reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id
       inferred_matter_number deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open
+      seat_paused (the word of PAUSED it holds with, absent when none)
       tasks: each ask the seat accepted (id lane matter_id envelope). matter_id is the one the agents' tools read
       refuses: already_delivered (closed), not_the_workspaces (ended or gone to SMD), no_such_row, bad_id
   handover_mail [READ]      owed_id -> request, thread. The conversation up to the claim. Each message:
@@ -114,8 +114,10 @@ OPS: dict[str, Op] = {
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
+#: The client has the Operator paused, or the seat cannot read whether they have: held until that is over.
+PAUSED = frozenset({"seat_paused", "seat_stop_unread"})
 #: Nothing was sent: safe to ask again, a write too. Look here BEFORE UNREACHABLE, whose first word one shares.
-NOTHING_SENT = frozenset({"seat_unreachable:nothing_placed", "record_not_placed"})
+NOTHING_SENT = PAUSED | {"seat_unreachable:nothing_placed", "record_not_placed"}
 #: The seat cannot be reached now, each perhaps with ``:cause`` after it. A WRITE MAY HAVE HAPPENED.
 UNREACHABLE = frozenset(
     {"seat_unreachable", "seat_error", "seat_draining", "connection_error", "broken_pipe_error"}

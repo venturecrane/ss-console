@@ -80,8 +80,9 @@ class LitigationOps(TakeOps):
     def op_litigation_envelope(self, job: str) -> dict[str, Any]:
         return self.lane_envelope(LITIGATION, job)
 
-    def op_litigation_take(self, job: str) -> dict[str, Any]:
-        return self.lane_take(LITIGATION, job)
+    def op_litigation_take(self, job: str, wait: bool = True) -> dict[str, Any]:
+        """``wait``: False for a sitting, which waits a pause out itself, with the lane's lock let go."""
+        return self.lane_take(LITIGATION, job, wait)
 
     def op_litigation_progress(
         self, job: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None

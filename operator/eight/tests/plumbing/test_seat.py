@@ -301,9 +301,12 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Client:
 
     class SearchFailed(Exception): ...
 
+    class WriteNotRecorded(RuntimeError): ...
+
     parts: dict[str, dict[str, Any]] = {
         "": {},
         ".client": {"build_client_from_env": lambda: made},
+        ".write_record": {"WriteNotRecorded": WriteNotRecorded},
         ".form_letter_facts": {"responsible_attorney": lambda _c, m: "Avery Quill" if m else None},
         ".server": {"_attach_captions_to_list": lambda _c, rows: [m.update(caption="c") for m in rows["value"]]},
         ".matter_resolution": {"SearchFailed": SearchFailed, "MAX_NAME_CONTACTS": 9}

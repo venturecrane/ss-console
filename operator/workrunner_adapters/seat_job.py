@@ -94,6 +94,7 @@ from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
 from workrunner_adapters.sitting_end import read_ending
+from workrunner_adapters.seat_take import paused_s
 
 #: The paid route (the real job a firm's request starts):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
@@ -617,7 +618,7 @@ def main(argv: list[str] | None = None) -> int:
         args.job_id,
         home_root=Path(args.home),
         seat=seat,
-        make_worker=lambda: walled(deadline=deadline),
+        make_worker=lambda: walled(deadline=deadline + paused_s()),  # asked once the job is taken
         cap_usd=args.cap_usd,
     )
     pulled = Path(args.home) / args.job_id / "pull.json"

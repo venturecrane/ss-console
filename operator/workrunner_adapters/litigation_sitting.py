@@ -60,6 +60,7 @@ from workrunner.ports.worker import Worker
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_take import SEAT_PAUSED, Pause, paused_s
 from workrunner_adapters.sitting_end import read_ending
 from workspace_broker import handover
 
@@ -322,15 +323,29 @@ def run_litigation(
     lay_scratch(seat, home)
     if envelope is not None and not (home / ENVELOPE).is_file():
         write_whole(home / ENVELOPE, json.dumps(envelope))
-    with alone(home):
-        return _sit(job_id, home, seat, run, deadline)
+    pause = Pause(lambda line: print(line, file=sys.stderr))
+    while True:  # a pause is waited out here, with the lock let go: a request's own list may be built meanwhile
+        asked_at = time.monotonic()
+        with alone(home):
+            taken = seat("litigation_take", {"job": job_id, "wait": False})
+            code = taken.get("code") or taken.get("error")
+            if taken.get("ok"):
+                asked_at, end = time.monotonic(), _sit(job_id, home, seat, run, deadline)
+                if end != SEAT_PAUSED:
+                    return end
+                code, asked_at = end, time.monotonic()  # its work until then was work
+        if not pause.again(code, asked_at):
+            return f"take_{taken.get('error') or code}"
+
+
+def _paused(v: dict[str, Any]) -> bool:
+    """A run whose write the seat refused because the client paused the Operator: nothing of that write was sent
+    (jobs/workspace_seat.py ``SeatPaused``), and the job goes on from the stage it was in."""
+    return v.get("verdict") == "failed" and str(v.get("reason") or "").startswith("unexpected: SeatPaused at ")
 
 
 def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | None) -> str:
     env = json.loads((home / ENVELOPE).read_text(encoding="utf-8"))
-    taken = seat("litigation_take", {"job": job_id})
-    if not taken.get("ok"):
-        return f"take_{taken.get('error')}"
     got = seat("litigation_inputs", {"job": job_id, "with_state": not (state_dir(home) / SEEDED).is_file()})
     if not got.get("ok"):
         return read_ending("litigation", got.get("error"))
@@ -355,12 +370,14 @@ def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | No
     if deadline is None:
         from workrunner_adapters.seat_job import DELIVER_MARGIN_S, STARTED, WALL_S
 
-        deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+        deadline = STARTED + WALL_S - DELIVER_MARGIN_S + paused_s()
     probe = str(getattr(seat, "probe", ""))
     v = run_child(home, jd, job_id, probe, deadline - time.monotonic(), run, child_doors(seat))
     measures(seat, jd, job_id)
     if v is None:
         return f"continue:stages_{stages_done(jd)}"
+    if _paused(v):
+        return SEAT_PAUSED
     return ended(seat, home, job_id, v)
 
 

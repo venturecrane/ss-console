@@ -2,8 +2,7 @@
 
 On disk under the request's home: ``cap_usd``, its limit, written once when it is taken; and for each paid run
 ``worker-runs/<kind>-<n>.given``, what it was given, with ``<kind>-<n>.json`` beside it once what it spent is known.
-A run that left no spend counts at all it was given, so a death never makes money look unspent. Whatever ran for the
-request counts: an earlier agent, a ready-made run, a run before a restart. Spend that cannot be read leaves nothing.
+Whatever ran for the request counts, one that left no spend at all it was given. Spend that cannot be read leaves nothing.
 """
 
 from __future__ import annotations
@@ -27,12 +26,16 @@ OPERATOR = Path(__file__).resolve().parents[2]
 PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 
-def settings(repo: Path, seat_app: str) -> dict[str, Any]:
-    """This firm's ``eight`` block of workspaces.json, with the checkout and the seat its programs are started with."""
+def firm(repo: Path, seat_app: str, block: str) -> dict[str, Any]:
+    """One block of what this firm's workspace has set (workspaces.json); empty for a seat it does not name."""
     path = repo / "operator" / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-    own = next((w.get("eight") or {} for w in spaces if w.get("seat_app") == seat_app), {})
-    return {**own, "repo": str(repo), "seat_app": seat_app}
+    return next((w.get(block) or {} for w in spaces if w.get("seat_app") == seat_app), {})
+
+
+def settings(repo: Path, seat_app: str) -> dict[str, Any]:
+    """This firm's ``eight`` block, with the checkout and the seat its programs are started with."""
+    return {**firm(repo, seat_app, "eight"), "repo": str(repo), "seat_app": seat_app}
 
 
 def limit(settings: dict[str, Any], raw: dict[str, Any]) -> float:

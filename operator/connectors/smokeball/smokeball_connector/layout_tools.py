@@ -53,6 +53,7 @@ from .layout_sections import (
     section_of,
 )
 from .layout_shape import layout_values
+from .write_record import SeatPaused
 from . import seat_config
 
 #: Read-back waits after the PATCH, in seconds; module-level so tests shorten them.
@@ -329,6 +330,8 @@ def _write_and_confirm(client: Any, path: str, writes: dict[str, Any]) -> dict[s
         )
     try:
         client.request("PATCH", path, json={"values": [{"key": k, "value": v} for k, v in writes.items()]})
+    except SeatPaused:
+        raise  # a pause only holds it: reported as refused, the entry would be given up for good
     except Exception as exc:  # noqa: BLE001 - a refused write is reported as one
         return _refused(
             f"Smokeball refused the write ({exc.__class__.__name__}: {str(exc)[:200]}); nothing confirmed written"
@@ -604,6 +607,8 @@ def _patch_details(client: Any, path: str, expected: str, details: str) -> dict[
         return _refused("the summary on the tab changed while it was being updated; nothing was written")
     try:
         client.request("PATCH", path, json={"values": [{"key": DETAILS_KEY, "value": details}]})
+    except SeatPaused:
+        raise
     except Exception as exc:  # noqa: BLE001 - a refused write is reported as one
         return _refused(f"Smokeball refused the write ({exc.__class__.__name__}); nothing confirmed written")
     reads: Any = None

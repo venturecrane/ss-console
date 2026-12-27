@@ -1,7 +1,6 @@
 """The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
 
-Each is ``name(seat, **args)``, named as its call in ``__init__.py``, and ``RealSeat.call`` finds it by that name. "It is
-not there" and "it could not be looked at" are always two answers here: the second is an error, never a nothing.
+``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here.
 """
 
 from __future__ import annotations

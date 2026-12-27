@@ -6,7 +6,6 @@ Lead, Worker, Checker; Worker and Checker once more when something was WRONG, an
 Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
 anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
 A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for.
-finish.py ``Route`` is how the client's file, the money and the firm's programs are reached, and saves and replies.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from pathlib import Path
 from eight import agents, finish
 from eight.asks import AGAIN, CHECKER, LEAD, WORKER
 from eight.finish import Route
-from eight.plumbing import Seat, ready_made, take
+from eight.plumbing import PAUSED, Seat, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
@@ -57,7 +56,7 @@ class Coordinator:
         self.rec, self.sleep, self.route = rec, sleep, Route(rec, seat)
 
     def settled(self, ask: Callable[[], str]) -> str:
-        """The answer once it is one: a seat that cannot be reached now is asked again, for half an hour."""
+        """The answer once it is one: a seat out of reach is asked again for half an hour, a paused one by the Supervisor."""
         code = ""
         for n in range(TRIES):
             try:
@@ -69,6 +68,8 @@ class Coordinator:
                 raise Elsewhere
             if not finish.not_yet(code):
                 return code
+            if code.removeprefix("seat_error_") in PAUSED:
+                break
             if n < TRIES - 1:
                 self.sleep(WAIT_S)
         raise agents.Stopped(code)

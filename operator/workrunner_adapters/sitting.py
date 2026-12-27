@@ -40,6 +40,7 @@ from workrunner_adapters.sitting_end import NEXT_SLOT as NEXT_SLOT
 from workrunner_adapters.sitting_end import read_ending as read_ending
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import unreachable
+from workrunner_adapters.seat_take import paused_s
 
 #: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
 PAUSE_BEFORE_S = 2400
@@ -61,8 +62,8 @@ def end_code(end: str) -> str:
 
 
 def pause_time(pause_at: float | None) -> float:
-    """When the drain is asked: the caller's time, else PAUSE_BEFORE_S before the claim's wall."""
-    return pause_at if pause_at is not None else seat_job.STARTED + seat_job.WALL_S - PAUSE_BEFORE_S
+    """When the drain is asked: the caller's time, else PAUSE_BEFORE_S before the claim's wall, less a pause waited out."""
+    return pause_at if pause_at is not None else seat_job.STARTED + seat_job.WALL_S - PAUSE_BEFORE_S + paused_s()
 
 
 def spent_in(db: Path) -> int:
