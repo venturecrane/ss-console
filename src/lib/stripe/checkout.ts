@@ -45,9 +45,10 @@ const SAAS_TAX_CODE = 'txcd_10103000'
 
 const PRODUCT_MARKER = { key: 'smd_product', value: 'hosted-agent' } as const
 /** What the buyer reads on Checkout and receipts (ADR 0100 W6: one product, the
- * Operator; the self-serve plan was "SMD Hosted Agent" until 2026-10-31). The
- * marker above, not the name, is the product's identity. */
-const PRODUCT_NAME = 'SMD Self-serve Operator'
+ * Operator; called "SMD Hosted Agent" until 2026-10-31 and "SMD Self-serve
+ * Operator" until 2026-12-27). The marker above, not the name, is the product's
+ * identity; a changed name reaches Stripe at the next checkout. */
+const PRODUCT_NAME = 'SMD Operator'
 /** Fixed coupon id — Stripe treats coupon ids as idempotent identities. */
 const FOUNDING_COUPON_ID = 'hosted-agent-founding'
 
