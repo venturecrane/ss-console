@@ -42,7 +42,7 @@ export const SKILL_SUMMARIES: Record<string, string> = {
   'couples-checkin':
     'Asks each of you, privately, about the topics you chose together. Your answers stay yours.',
   'couples-settings':
-    'Set your check-ins, reminders and quiet hours by telling the agent. Either of you can change anything.',
+    'Set your check-ins, reminders and quiet hours by telling the Operator. Either of you can change anything.',
   'marketing-analytics-note':
     'Sends a short monthly note on website visits, top pages, posts published and episodes, and says plainly what it could not read.',
   'marketing-request-router':
@@ -50,7 +50,7 @@ export const SKILL_SUMMARIES: Record<string, string> = {
   'marketing-topic-slate':
     'Proposes about fifteen marketing topics each month, each with a reason and sources, for you to pick ten.',
   'partner-messages':
-    'Ask the agent to tell your partner something and it reaches them at once, in their own chat, as from you.',
+    'Ask the Operator to tell your partner something and it reaches them at once, in their own chat, as from you.',
   'daily-needs-you-digest':
     'One batched daily digest of what across your matters genuinely needs attention. Never acts, never manufactures urgency.',
   'date-night-planner':

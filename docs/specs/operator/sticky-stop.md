@@ -37,14 +37,14 @@ Until 2026-09-02 the ladder had two more rungs, `WARN` and `SOFT_STOP`. Neither 
 
 - The trust plugin's `pre_tool_call` refuses every tool call (`_paused_hard()` in `plugins/hermes-smd-trust/__init__.py`, re-read every 2 seconds).
 - The webhook gate (`webhook_gate.py`) answers 503 "operator paused" and parks inbound wakes (`shared/gate_inbound_cap.py`).
-- Queued jobs stop: the job segment loop dead-letters to `needs_review`, and the jobs daemon holds its jobs until the clear (`operator/runners/jobs/jobs/daemon.py`).
-- The heartbeat reports `sticky_stop_level` and the cause, the fleet alert `hard_stop` fires, and the admin console shows the level and the clear form.
+- Queued tasks stop: the job segment loop dead-letters to `needs_review`, and the jobs daemon holds its tasks until the clear (`operator/runners/jobs/jobs/daemon.py`).
+- The heartbeat reports `sticky_stop_level` and the cause, the fleet alert `hard_stop` fires, and the admin portal shows the level and the clear form.
 
 ## Clearing
 
 `clear()` is the only way back to `OK`. It zeroes the failure and refusal counters and keeps `cost_cents_today`, so a cleared cost stop trips again on the next cent until the UTC day rolls over.
 
-- Captain: admin console clear form, `POST /api/admin/operator/<slug>/clear-stop`, which calls the gate's `POST /sticky-stop/clear` and records the row in D1 `operator_stop_clears`.
+- Captain: admin portal clear form, `POST /api/admin/operator/<slug>/clear-stop`, which calls the gate's `POST /sticky-stop/clear` and records the row in D1 `operator_stop_clears`.
 - Client admin: the portal resume control (`src/lib/portal/operator/pause-control.ts`), same gate call, recorded in D1 `operator_pause_events` with the pause.
 
 The gate cannot write the seat's ledger, so a clear writes no `AGENT_RESUMED` row there. It is recorded on the control plane, where the person was authenticated.

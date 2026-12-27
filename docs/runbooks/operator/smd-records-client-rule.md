@@ -15,7 +15,7 @@ email is recorded by the seat itself in that turn, from their own words, through
 these same checks and this same install path (`workspace_broker/rule_record_stated.py`,
 the agent's `rule_record_stated` verb; its audit row is `RULE_RECORDED_BY_SMD`
 with `automatic: true`, recorded by `team@smd.services`). The reply says "Got it,
-we'll do it that way from now on." only once the rule is installed, and a job
+we'll do it that way from now on." only once the rule is installed, and a task
 already running for the request reads it before it drafts
 (`runners/jobs/jobs/firm_wording.refresh`). Anyone else's rule is not recorded,
 and the reply says nothing about later work. SMD hears of a stated rule only
@@ -76,7 +76,7 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.rule_record --probe <rule id>
 ```
 
-`installed_at` set and `in_wording_store: true` mean the drafting lanes read it
+`installed_at` set and `in_wording_store: true` mean the drafting tasks read it
 from the next document. `install_failed` names a failed install; it is also
 recorded as owed to SMD, so the hourly triage lists it.
 
@@ -122,7 +122,7 @@ draft"). Such a rule is for the firm to state again, not for SMD to retire.
 Name the rule that stays with `--duplicate-of`. It must be installed under the
 same property and reach every document the duplicate did: the same document
 kinds or more, every set type the duplicate named or none, and no narrower
-attorney or reader. When the firm's drafting file stops jobs for the duplicate
+attorney or reader. When the firm's drafting file stops tasks for the duplicate
 (`rules_without_code`, under its id or an id it replaced), the survivor must be
 listed there for at least the same set types first. Root reads that file, so
 run the command as root. Find both ids in the firm's rule list or with
@@ -159,11 +159,11 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 ```
 
 `retired: true` means the store no longer carries the duplicate and still
-carries the survivor. A job already running keeps the rules it started with
-(each job freezes them when it starts); the next job reads the store without
+carries the survivor. A task already running keeps the rules it started with
+(each task freezes them when it starts); the next task reads the store without
 the duplicate.
 
-Jobs rank the firm's rules by when each was said. When the duplicate is the
+Tasks rank the firm's rules by when each was said. When the duplicate is the
 newer copy, the survivor takes the duplicate's date and its place in the list
 (the dry run says so: `survivor_takes_date: true`), so a different rule the
 firm stated between the two copies never outranks what the firm said last. A
@@ -173,7 +173,7 @@ before the retire.
 
 Refused, with nothing written: an unknown id, a survivor missing or under
 another property, a survivor that reaches fewer documents, two rules that say
-different things, a missing or wrong fingerprint, a job stop the survivor would
+different things, a missing or wrong fingerprint, a task stop the survivor would
 not keep, a retire naming either rule still waiting (including a second retire
 of the same rule), the same id twice, or any caller but root. The audit row
 records the two ids, the match, the property, the run, who retired it and the

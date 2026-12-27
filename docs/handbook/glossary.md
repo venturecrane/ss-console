@@ -39,7 +39,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 ## The business and the people
 
-**Captain.** The human principal who authorizes decisions. In this venture the Captain is Scott Durgan, the founder. A decision becomes canon only when the Captain authorizes it; the agent can propose but never self-govern (ADR 0030).
+**Captain.** The person who authorizes decisions. In this venture the Captain is Scott Durgan, the founder. A decision becomes canon only when the Captain authorizes it; the agent can propose but never self-govern (ADR 0030).
 
 **The fleet.** Two uses. In agent tooling, the set of machines and agent sessions that do the venture's work; tasks can be dispatched to fleet machines (`crane_fleet_dispatch`) and run in parallel. In Operator operations (a "fleet release", the "fleet dashboard"), the set of all client and SMD seats (`operator/fleet/rings.yaml`).
 
@@ -239,7 +239,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Routine.** A standing task that starts without anyone asking. Its definition lives in six artifacts, from the agreement's schedule to `routine-grid.yaml` and the skill body (`docs/runbooks/operator/routine-lifecycle.md`, ADR 0075).
 
-**Request.** A task someone asked for. One email is one request, and it can hold several tasks.
+**Request.** One message asking for work. It holds one or more tasks.
 
 ### Accountability: how do I know what it did?
 
@@ -282,7 +282,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **vertical pack.** A quick-start template that configures an Operator for a specific industry (law, marketing, insurance, etc.). Packs turn the universal capability into something recognizable to a customer (ADR 0037 Tenet 5; architecture in ADR 0022). A pack is a starting point, not a claim of expertise in the client's business. See [Vertical Packs](/admin/playbook/vertical-packs).
 
-**role (`seat.role`).** A packaged Operator offering: persona and safety rules, skills, default routines, privacy model, required connections and seat template, kept at `operator/roles/<role>/` and selected by `seat.role` (ADR 0090). It is a different axis from `seat.product` (how a seat is sold and governed), a surface (the interface, ADR 0084) and a vertical pack (an industry). The roles are couples, marketing and guide (ADR 0090, ADR 0098, ADR 0105). It is not the roles of the Document Deliverables System (Lead, Worker, Checker and the rest), and it never means a permission role.
+**role (`seat.role`).** A packaged Operator offering: persona and safety rules, skills, default routines, privacy model, required client systems and seat template, kept at `operator/roles/<role>/` and selected by `seat.role` (ADR 0090). It is a different axis from `seat.product` (how a seat is sold and governed), a surface (the interface, ADR 0084) and a vertical pack (an industry). The roles are couples, marketing and guide (ADR 0090, ADR 0098, ADR 0105). It is not the roles of the Document Deliverables System (Lead, Worker, Checker and the rest), and it never means a permission role.
 
 **space.** On a seat shared by several people, the privacy partition a turn runs in: `shared`, or one person's own space. A person sees the shared space plus their own; the shared space sees only itself (ADR 0091).
 
@@ -292,7 +292,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Named Administrator.** The client's person, named in the signed agreement, who may administer their Operator: apply client-wide rules, establish its voice, and change routine levels. In configuration these people are `scope.admins` (ADR 0085). Today a client-wide rule from anyone else waits for one of them to answer. The decided behavior, not built yet, is no administrator approval: the rule is said back to the person who asked, done, and easy to undo.
 
-**hosted agent.** Retired name for the Operator's self-serve offering: a published-price personal agent subscription bought at `/agent` and set up by SMD from the self-serve preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. The stored value `hosted-agent` survives as a `subscriptions.product_slug` and a `seat.product` value, read as an Operator.
+**hosted agent.** Retired name for the Operator bought online: a published-price personal agent subscription bought at `/agent` and set up by SMD from the online-purchase preset (ADR 0067). It is the same Operator, not a second product (ADR 0100); only its commercial terms differ. The stored value `hosted-agent` survives as a `subscriptions.product_slug` and a `seat.product` value, read as an Operator.
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
@@ -312,7 +312,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **taint gate.** An injection defense: a turn that has been fed untrusted external content is marked (a sticky session taint) and cannot then autonomously send, destroy, or execute. It is an integrity control, not a permission - authoring it off opens a hole and grants no capability (ADR 0027).
 
-**sticky stop / HARD_STOP / cost stop.** The seat's automated circuit breaker. It moves from `OK` to `HARD_STOP` on recorded conditions such as cost spend or repeated tool failures, and the stopped seat stays stopped until someone investigates and uses the **Clear stop** form in the admin console. A stop caused by spending is a cost stop, and only the Captain clears it (ADR 0062; `docs/runbooks/operator/sticky-stop-clear.md`).
+**sticky stop / HARD_STOP / cost stop.** The seat's automated circuit breaker. It moves from `OK` to `HARD_STOP` on recorded conditions such as cost spend or repeated tool failures, and the stopped seat stays stopped until someone investigates and uses the **Clear stop** form in the admin portal. A stop caused by spending is a cost stop, and only the Captain clears it (ADR 0062; `docs/runbooks/operator/sticky-stop-clear.md`).
 
 **routine level: flag-only, prepare-and-route, auto-handle.** How far one routine may go, in the three steps the product has today. On the permission scale they are Surfaces it, Prepares it and Handles it; Asks first has no routine level yet. Flag-only reads and tells someone; prepare-and-route drafts for a person to send; auto-handle acts on its own. Anything touching deadlines or money, or sending to opposing counsel or a court, never auto-handles (ADR 0075). Flag-only is a rule the skill follows and the audit record checks; the hard enforcement is the limit check at every tool call.
 
@@ -324,7 +324,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **demotion rule.** The rule, decided in advance, that any SEV1 pauses the seat and drops every routine involved to the bottom rung until the root cause is fixed and the incident has been rehearsed against the fix ([Incident Response](/admin/playbook/incident-response)).
 
-**DWD (domain-wide delegation).** A Google Workspace (Google's office suite, not one of the Operator's workspaces) mechanism that lets a service account act as a specific user for a specific operation. The Operator uses per-operation DWD subjects, validated by the broker against the authored managed-mailbox list, to manage a principal's mailbox.
+**DWD (domain-wide delegation).** A Google Workspace (Google's office suite, not one of the Operator's workspaces) mechanism that lets a service account act as a specific user for a specific operation. The Operator uses per-operation DWD subjects, validated by the broker against the authored managed-mailbox list, to manage a person's mailbox.
 
 ## Infrastructure and connectivity
 
@@ -344,7 +344,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Infisical.** The one secrets vault for SMD; every credential is stored at the `/ss` path and pushed from there to the runtime stores. See [Secrets & Access](/admin/playbook/secrets-access).
 
-**Clerk.** The identity service behind sign-in for both the admin console and the client portal (`src/middleware.ts`).
+**Clerk.** The identity service behind sign-in for both the admin portal and the client portal (`src/middleware.ts`).
 
 ## The two-layer taxonomy
 

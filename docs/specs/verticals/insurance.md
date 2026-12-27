@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the insurance pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the service/renewal desk), not with software; the agency management system is a **connection target, not a competitor**.
+The brief that drives the insurance pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the service/renewal desk), not with software; the agency management system is a **client system it connects to, not a competitor**.
 
 The substance is here: the domain read, the personas, the twelve specified skills, and the connector map. The manifest (`operator/verticals/insurance/vertical.yaml`) declares the identifiers; the runtime skill bodies and the AMS BUILD adapter are built from this spec in `hermes-smd-overlay`.
 
@@ -32,7 +32,7 @@ That coordination is a real seat, the customer service representative or account
 
 ## Skill catalog
 
-Twelve insurance-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve insurance-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### New business intake
 
@@ -93,7 +93,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 
 - **Coverage-advice boundary** — connective service only. Never coverage advice, never a recommended limit or carrier, never an opinion on whether a loss is covered. The twelve skills are intake, renewal logistics, certificates, endorsement relay, document retrieval, billing status, FNOL routing, and retention nudges. This scope discipline is the insurance analog of the law pack's UPL boundary.
 - **No binding authority** — the Operator never binds, changes, cancels, or reinstates coverage. Those acts route to a licensed producer or the carrier.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035). For certificates and any representation of coverage to a third party the pack's **recommended** posture is `draft_for_review` — a misstated certificate is direct E&O exposure — and the content-sensitivity floor (ADR 0031) narrows money/contract content to draft even under an authored autonomous ceiling.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035). For certificates and any representation of coverage to a third party the pack's **recommended** posture is `draft_for_review` — a misstated certificate is direct E&O exposure — and the content-sensitivity floor (ADR 0031) narrows money/contract content to draft even under an authored autonomous ceiling.
 - **Nonpublic personal information** — agencies hold a great deal of NPI (Social Security numbers, dates of birth, license numbers, VINs, property details) under GLBA and, in the states that have adopted it, the NAIC Insurance Data Security Model Law. NPI stays inside the agency's surfaces; the Operator does not exfiltrate it.
 - **Licensed-producer routing** — quotes, binding, coverage questions, and claims-coverage questions route to a licensed producer; the Operator handles logistics only.
 
@@ -105,9 +105,9 @@ We do not presume which pressure applies to a given agency: some cannot keep the
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets, not rivals; only a true employee-replacer counts; and the seat is closed only when the business stops needing the employee.** Insurance has many AI vendors and an unfilled seat at the same time. Those are different facts, and conflating them is the trap. The seat is closed when an agency no longer needs a CSR. Insurance is the opposite of that: it cannot hire the CSR it needs (see "Labor-market context").
+Per the corrected lens: **system-features belong to client systems it connects to, not rivals; only a true employee-replacer counts; and the seat is closed only when the business stops needing the employee.** Insurance has many AI vendors and an unfilled seat at the same time. Those are different facts, and conflating them is the trap. The seat is closed when an agency no longer needs a CSR. Insurance is the opposite of that: it cannot hire the CSR it needs (see "Labor-market context").
 
-- **Connection targets (zero threat):** AMS-native AI, EZLynx Virtual Assistant (account summarization, coverage-gap surfacing), Applied's embedded vertical AI, AI-assisted rating. Features inside the AMS we connect across. They make a CSR faster inside one system; they do not run the cross-system connective desk.
+- **Client systems it connects to (zero threat):** AMS-native AI, EZLynx Virtual Assistant (account summarization, coverage-gap surfacing), Applied's embedded vertical AI, AI-assisted rating. Features inside the AMS we connect across. They make a CSR faster inside one system; they do not run the cross-system connective desk.
 - **Slice-automators (vendors, not seat-replacers):** the funded crowd is here, and it automates slivers. AI quoting agents take the new-business quoting slice; point-automation vendors take a single endorsement type (reported handle time of roughly fourteen minutes down to about two, with human approval); training and call-assist tools augment a human CSR rather than replace the seat. None of them runs the whole connective service desk across the agency's systems. The connective seat is unfilled twice over: by humans (the agency cannot hire it) and by competitors (who only take slices).
 
 The honest read: insurance is a hot market with a wide-open seat. The vendor crowd is evidence of demand and willingness to pay, not evidence the seat is taken. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

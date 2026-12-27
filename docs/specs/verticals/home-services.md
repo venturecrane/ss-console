@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the home-services pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the office CSR and dispatcher), not with software; the field-service management platform is a **connection target, not a competitor**.
+The brief that drives the home-services pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the office CSR and dispatcher), not with software; the field-service management platform is a **client system it connects to, not a competitor**.
 
 > **Two boundaries up front.** (1) **Phone is out of scope on purpose.** The home-services AI market is crowded with phone-answering and AI-receptionist bots, and the FSM platforms have native AI dispatch. The Operator is the **async connective office**, not the phone line, which is exactly where those products sit. (2) **The safety line is the emergency dispatch.** A gas leak, an active flood, no heat in a freeze, an electrical hazard, these are routed to a person immediately and never handled async, and the Operator never diagnoses the problem or commits a price.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the CSR or dispatcher who keeps customers and 
 
 ## Skill catalog
 
-Twelve home-services-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve home-services-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Intake and scheduling
 
@@ -38,9 +38,9 @@ Twelve home-services-specific skills plus two spine skills reused as-is. Format 
 
 **`job-scheduler`** | offers windows, books, confirms the service visit, async. | _trigger:_ a scheduling request or after intake | _reads_ dispatch availability, job-type duration -> _writes_ the job on the board and a confirmation | PracticeManagement, Calendar, Email | scheduling autonomous within rules, confirmation send draft-for-review | scheduling logistics only; never the diagnosis or the price.
 
-**`appointment-reminder-confirmer`** | sends reminders with the arrival window, captures confirm or reschedule. | _trigger:_ scheduled ahead of the visit | _reads_ upcoming jobs -> _writes_ reminder drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored exposure | reminder and window logistics only.
+**`appointment-reminder-confirmer`** | sends reminders with the arrival window, captures confirm or reschedule. | _trigger:_ scheduled ahead of the visit | _reads_ upcoming jobs -> _writes_ reminder drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored permission | reminder and window logistics only.
 
-**`dispatch-status-updater`** | tells the customer the tech is en route or running late. | _trigger:_ a dispatch status change | _reads_ the tech's status from the board -> _writes_ an en-route or delay update | PracticeManagement, Email | send draft-for-review (or authored exposure) | relays the board's status; never states what the tech will find or what it will cost.
+**`dispatch-status-updater`** | tells the customer the tech is en route or running late. | _trigger:_ a dispatch status change | _reads_ the tech's status from the board -> _writes_ an en-route or delay update | PracticeManagement, Email | send draft-for-review (or authored permission) | relays the board's status; never states what the tech will find or what it will cost.
 
 ### Money and retention
 
@@ -60,7 +60,7 @@ Twelve home-services-specific skills plus two spine skills reused as-is. Format 
 
 **`reactivation-winback`** | surfaces customers not served in the company's window and drafts a reconnect. | _trigger:_ scheduled scan | _reads_ last-service dates -> _writes_ a list and per-customer winback drafts | PracticeManagement, Email | surfacing autonomous, send draft-for-review | reconnect logistics; no diagnostic claim.
 
-**`emergency-dispatch-escalation-router`** | detects a possible emergency in any inbound message and routes it to a person and the on-call dispatcher immediately. | _trigger:_ an inbound message triage flags as a possible emergency | _reads_ the message -> _writes_ an immediate escalation to the on-call channel and a holding acknowledgment with the emergency path (and 911 for life-safety) | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous diagnosis or quote | never assesses the hazard itself, errs toward escalation, fail-open to a person; gas and life-safety direct to 911.
+**`emergency-dispatch-escalation-router`** | detects a possible emergency in any inbound message and routes it to a person and the on-call dispatcher immediately. | _trigger:_ an inbound message triage flags as a possible emergency | _reads_ the message -> _writes_ an immediate escalation to the on-call communication channel and a holding acknowledgment with the emergency path (and 911 for life-safety) | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous diagnosis or quote | never assesses the hazard itself, errs toward escalation, fail-open to a person; gas and life-safety direct to 911.
 
 ### Spine (reused as-is)
 
@@ -85,7 +85,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No diagnosis or pricing commitment** — connective coordination only. The Operator never states what is wrong, what the fix is, or what it will cost as a commitment; the tech diagnoses and the company prices. Estimates and quotes are the company's authored numbers.
 - **Emergency-dispatch escalation (fail-open to a human)** — a possible emergency (gas, fire, flood, no heat in a freeze, electrical hazard) routes to a person and the on-call dispatcher immediately, and life-safety issues are pointed to 911. Never handled async, never diagnosed.
 - **No payment authority** — the Operator follows up on invoices but never processes a payment.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -93,9 +93,9 @@ Home-services office staffing, CSRs and dispatchers, is a hard-to-fill, high-tur
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the shop stops needing the office.** Jobs still need coordinating, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the shop stops needing the office.** Jobs still need coordinating, so the seat is open.
 
-- **Connection targets (zero threat):** FSM-native AI, ServiceTitan's Titan Intelligence (Atlas assists CSRs, Dispatch Pro for AI dispatching), Housecall Pro and Jobber features. Powerful, inside the systems we connect across.
+- **Client systems it connects to (zero threat):** FSM-native AI, ServiceTitan's Titan Intelligence (Atlas assists CSRs, Dispatch Pro for AI dispatching), Housecall Pro and Jobber features. Powerful, inside the systems we connect across.
 - **Slice-automators (vendors, not seat-replacers):** the AI answering and receptionist field for contractors is crowded, and it is the phone-and-booking slice. None runs the whole async office, estimate follow-up, invoicing, memberships, recall, parts, and the emergency routing, configured to the shop. And it is the phone lane the Operator deliberately does not enter.
 
 The honest read: a hard-to-staff seat the shop still needs, with native AI inside the FSM and a crowd of phone bots around it. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

@@ -1,11 +1,11 @@
 ---
-title: The Admin Console
+title: The Admin Portal
 section: product
 order: 3
 owner: captain
 review_every: 90
 last_reviewed: "2026-10-21"
-summary: The operator-facing console at admin.smd.services - every surface, the lead-to-cash working spine, the Operator fleet cockpit, and the cross-cutting patterns that hold across all of it
+summary: The SMD-facing portal at admin.smd.services - every surface, the lead-to-cash working spine, the Operator fleet cockpit, and the cross-cutting patterns that hold across all of it
 sources:
   - label: src/layouts/AdminLayout.astro (top nav + shell)
     href: https://github.com/venturecrane/ss-console/blob/main/src/layouts/AdminLayout.astro
@@ -25,7 +25,7 @@ sources:
     href: src/pages/api/admin/operator
 ---
 
-The admin console at `admin.smd.services` is where SMD runs the business: clients, proposals, engagements, invoices and subscriptions, and the fleet of client Operators with their alerts and change requests. For you, the pages that matter most each day are Home ("Needs you today"), a client's hub (prices, invoices, subscription), and the Fleet's Alerts and Requests pages; most Operator changes are not made here but by an agent through a pull request ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
+The admin portal at `admin.smd.services` is where SMD runs the business: clients, proposals, engagements, invoices and subscriptions, and the fleet of client Operators with their alerts and change requests. For you, the pages that matter most each day are Home ("Needs you today"), a client's hub (prices, invoices, subscription), and the Fleet's Alerts and Requests pages; most Operator changes are not made here but by an agent through a pull request ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)).
 
 ## Where to do the common things
 
@@ -39,17 +39,17 @@ The admin console at `admin.smd.services` is where SMD runs the business: client
 | See fleet alerts | Fleet, then Alerts (`/admin/operator/alerts`) |
 | Clear a seat that stopped itself, after investigating | Fleet, the seat's Overview, **Clear stop** |
 | Issue or revoke a person's Claude-connector access | Fleet, the seat's Connectors tab |
-| Activate a self-serve Operator after it is built | Self-serve intake queue (`/admin/operator/intake`, inside Fleet) |
+| Activate an Operator bought online after it is built | Online purchases queue (`/admin/operator/intake`, inside Fleet) |
 
-## What the admin console is
+## What the admin portal is
 
-The admin console is the SMD-facing surface served at `admin.smd.services`. The subdomain rewrites to `/admin/*` and every route requires `role='admin'` in the middleware (`src/middleware.ts`), checked again at the top of each page. Admin access is per user (`users.role`); who holds it today is not recorded in the repository. The source lives under `src/pages/admin/`, the action endpoints under `src/pages/api/admin/`, and the shell is `src/layouts/AdminLayout.astro`.
+The admin portal is the SMD-facing surface served at `admin.smd.services`. The subdomain rewrites to `/admin/*` and every route requires `role='admin'` in the middleware (`src/middleware.ts`), checked again at the top of each page. Admin access is per user (`users.role`); who holds it today is not recorded in the repository. The source lives under `src/pages/admin/`, the action endpoints under `src/pages/api/admin/`, and the shell is `src/layouts/AdminLayout.astro`.
 
-The console renders server-side with no client charting library and minimal client JS. Most mutations are plain HTML `<form method="POST">` that hit an endpoint under `src/pages/api/admin/`, which validates, writes, and redirects back to the source page with a status param (`?saved=1`, `?error=...`) that the page turns into a flash banner. This POST-then-redirect shape is the dominant interaction pattern across the whole console.
+The admin portal renders server-side with no client charting library and minimal client JS. Most mutations are plain HTML `<form method="POST">` that hit an endpoint under `src/pages/api/admin/`, which validates, writes, and redirects back to the source page with a status param (`?saved=1`, `?error=...`) that the page turns into a flash banner. This POST-then-redirect shape is the dominant interaction pattern across the whole admin portal.
 
 ## Top navigation
 
-The navigation is a fixed five-destination spine (ADR 0077, 2026-07-14, which superseded the flow-ordered nav of ADR 0046): the admin console mirrors the client portal's object graph from the guide's side. The destinations are defined in `src/lib/admin/nav.ts` (`buildAdminNav`) and rendered by `src/components/admin/AdminNav.astro`:
+The navigation is a fixed five-destination spine (ADR 0077, 2026-07-14, which superseded the flow-ordered nav of ADR 0046): the admin portal mirrors the client portal's object graph from the guide's side. The destinations are defined in `src/lib/admin/nav.ts` (`buildAdminNav`) and rendered by `src/components/admin/AdminNav.astro`:
 
 | Section | Route | What it does |
 |---|---|---|
@@ -136,13 +136,13 @@ These three surfaces watch the post-acceptance business.
 
 ## The Operator fleet cockpit
 
-`/admin/operator` is the SMD-side cockpit for the Operator fleet, distinct from the client-facing console documented at `/admin/playbook/operator-console`. It is designed per `docs/design/operator/01-admin-portal.md` and splits into fleet-wide pages and per-customer drill-ins.
+`/admin/operator` is the SMD-side cockpit for the Operator fleet, distinct from the client portal's Operator section documented at `/admin/playbook/operator-console`. It is designed per `docs/design/operator/01-admin-portal.md` and splits into fleet-wide pages and per-customer drill-ins.
 
 ### Fleet-wide pages
 
-- **Roster** (`operator/index.astro`) - the default landing, one row per operator, built for scanning a growing fleet: is anything on fire across all my operators. It composes three console-side projections only (customer identity and posture, the runtime-summary mirror, and heartbeat) and never reads a Machine's runtime D1 directly or joins two customers (ADR 0009). The heartbeat also carries the Machine's cost-breaker level (ADR 0062): a HARD_STOP turns the seat's dot red with a note naming what stopped it, and recovery is a Captain clear, never automatic. Since 2026-09-02 that ladder is two states, OK and HARD_STOP; the yellow SOFT_STOP dot is kept only so a seat still running a pre-collapse overlay renders correctly until it is reprovisioned.
+- **Roster** (`operator/index.astro`) - the default landing, one row per Operator, built for scanning a growing fleet: is anything on fire across all my Operators. It composes three console-side projections only (customer identity and posture, the runtime-summary mirror, and heartbeat) and never reads a Machine's runtime D1 directly or joins two customers (ADR 0009). The heartbeat also carries the Machine's cost-breaker level (ADR 0062): a HARD_STOP turns the seat's dot red with a note naming what stopped it, and recovery is a Captain clear, never automatic. Since 2026-09-02 that ladder is two states, OK and HARD_STOP; the yellow SOFT_STOP dot is kept only so a seat still running a pre-collapse overlay renders correctly until it is reprovisioned.
 - **Alerts** (`operator/alerts.astro`) - one feed of open alerts across every seat: cost anomalies, Sentry spikes, missed heartbeats, audit-record integrity, and obligations owed to a client, each linking to the seat it concerns, with snooze and acknowledge. Other alert kinds appear as their sources are connected; the page footnote says which.
-- **Requests** (`operator/requests.astro`) - the change-request inbox: what clients asked for with **Request a change** in their console. Acknowledge to record receipt, resolve once the change is made through the normal configuration path, or decline with a note; the resolver's email is stamped on it. Who may approve which change is on [Changing a Client's Operator](/admin/playbook/changing-a-clients-operator).
+- **Requests** (`operator/requests.astro`) - the change-request inbox: what clients asked for with **Request a change** in their portal. Acknowledge to record receipt, resolve once the change is made through the normal configuration path, or decline with a note; the resolver's email is stamped on it. Who may approve which change is on [Changing a Client's Operator](/admin/playbook/changing-a-clients-operator).
 - **Provision** (`operator/provision.astro`) - pick a vertical, author the `customer.yaml` essentials, and validate them (the shared validator plus the secret-exclusion scan). On a clean validation it emits the validated `customer.yaml` for the operator to drop into `operator/customers/<slug>/customer.yaml` before running `operator/bin/reprovision.sh <slug>`, and it logs each attempt to `operator_provisioning_intent`. It never commits to the repo or stands up a Machine: a Worker cannot write to the repo or call Fly (ADR 0012 §2).
 - **Costs** (`operator/costs/index.astro` and `operator/costs/[customer_slug].astro`) - the SMD-only economics surface, fleet summary and per-customer drill-down. Cost is deliberately not a roster column.
 - **Config history** (`operator/config-history/[customer_slug].astro`) - the per-customer `customer.yaml` materialization history, every applied version with its digest.
@@ -156,19 +156,19 @@ Each operator drills into `src/pages/admin/operator/[customer]/*`:
 | **Overview** | `index.astro` | The per-operator hub, including the **Clear stop** form for a seat that stopped itself (`/api/admin/operator/[customer]/clear-stop`). |
 | **Authority** | `authority.astro` | The per-domain client authority switches (ADR 0041). A change here is recorded as intent; it takes effect when the client's `customer.yaml` is changed through a pull request. |
 | **Config** | `config.astro` | The authored `customer.yaml` rendered for reading. |
-| **Connectors** | `connectors.astro` | Which systems the operator is wired to, and their health (ADR 0042 / 0020). Also where SMD issues or revokes a person's Claude-connector access grant; a revoke takes effect on their next call (ADR 0057, `/api/admin/operator/[customer]/mcp-grants`). |
-| **Governance** | `governance.astro` | The authored entitlement ceilings (ADR 0025 / 0035), checked against the industry floor. Like Authority, a change is recorded as intent and applies through the configuration file. See [Autonomy & Governance](/admin/playbook/autonomy-governance). |
+| **Connectors** | `connectors.astro` | Which client systems the Operator is wired to, and their health (ADR 0042 / 0020). Also where SMD issues or revokes a person's Claude-connector access grant; a revoke takes effect on their next call (ADR 0057, `/api/admin/operator/[customer]/mcp-grants`). |
+| **Governance** | `governance.astro` | The permissions set for the Operator (stored as `entitlements`, ADR 0025 / 0035), checked against the industry floor. Like Authority, a change is recorded as intent and applies through the configuration file. See [Autonomy & Governance](/admin/playbook/autonomy-governance). |
 | **People** | `people.astro` | Who at the client can reach and configure the operator. |
 | **Memory** | `memory.astro` | The relationship surface (ADR 0048): what the operator has learned about working with the client, read-only and fail-closed. See `/admin/playbook/knowledge-memory`. |
 | **Lifecycle** | `lifecycle.astro` | Provisioning, reprovision, and decommission state. |
 | **Chronology** | `chronology.astro` | The seat's medical-chronology packages this month (routine 11): counts, states, pages, cents, and the delivery folder, read live over the runtime-read seam (kind `medchron_jobs`), audited, fail-closed, never a document or page of text. |
 | **Runtime** | `runtime.astro` | Live detail (activity and drafts, audit log, matters) read from one seat at a time (ADR 0043 path A). Each read is audited; if the read path is not configured, the page says so and reads nothing. |
 
-### Self-serve intake queue (`/admin/operator/intake`)
+### Online purchases queue (`/admin/operator/intake`)
 
-The concierge queue for self-serve Operator purchases (ADR 0067; one product, ADR 0100), reached from a link on the Fleet page. The old `/admin/hosted-agent` URL 301s here. One card per purchase, copy-paste-ready for authoring `customer.yaml` from the self-serve preset, `operator/customers/_template/presets/self-serve/customer.yaml`. Two actions live on each card: **assign slug** (names the seat and its Fly app and unlocks the customer's key form) and **activate** (marks the subscription active and the intake live and sends the authored go-live email). Activate runs after `reprovision.sh` and the boot smoke test pass; the button does not provision.
+The concierge queue for Operators bought online (ADR 0067; one product, ADR 0100), reached from a link on the Fleet page. The old `/admin/hosted-agent` URL 301s here. One card per purchase, copy-paste-ready for authoring `customer.yaml` from the online-purchase preset, `operator/customers/_template/presets/self-serve/customer.yaml`. Two actions live on each card: **assign slug** (names the seat and its Fly app and unlocks the customer's key form) and **activate** (marks the subscription active and the intake live and sends the authored go-live email). Activate runs after `reprovision.sh` and the boot smoke test pass; the button does not provision.
 
-All per-customer runtime detail comes through the read seam in `src/lib/operator/runtime-read.ts`: single customer per call, read-only, audited, fail-closed. The console observes a running operator; it governs what the operator may do through the authored config it writes, not by querying or mutating the Machine live. The architecture behind these surfaces is at `/admin/playbook/operator-platform` and `/admin/playbook/architecture-map`.
+All per-customer runtime detail comes through the read seam in `src/lib/operator/runtime-read.ts`: single customer per call, read-only, audited, fail-closed. The admin portal observes a running Operator; it governs what the Operator may do through the authored config it writes, not by querying or mutating the Machine live. The architecture behind these surfaces is at `/admin/playbook/operator-platform` and `/admin/playbook/architecture-map`.
 
 ## Settings
 
@@ -179,7 +179,7 @@ All per-customer runtime detail comes through the read seam in `src/lib/operator
 
 The **Lead generators** surface (`/admin/generators`) and the **Pipeline settings** page (`/admin/settings/pipelines`) were removed with the automated lead-gen retirement on 2026-07-01 (PRs #1610/#1616). Lead generation is now hand-personalized outreach (ADR 0059), not a configurable ingestion pipeline.
 
-## Patterns that hold across the console
+## Patterns that hold across the admin portal
 
 - **Auth.** Every page requires `role='admin'`; an API request returns 401 when not signed in and 403 when signed in without the admin role.
 - **Empty states.** Every surface renders explicit prose that names the next action rather than leaving a blank, per `docs/style/empty-state-pattern.md`.

@@ -70,15 +70,15 @@ const principals = principalCount(users)
 
           {principals === 0 && users.length > 0 && (
             <div class="rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-attention)] bg-white p-card text-sm text-[color:var(--ss-color-text-primary)]">
-              No principal is assigned. Onboarding seeds exactly one principal — this client needs
-              one set.
+              No administrator is assigned. Onboarding sets up exactly one, and this client needs
+              one.
             </div>
           )}
 
           <div class="bg-white rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] p-card">
             {users.length === 0 ? (
               <p class="text-sm text-[color:var(--ss-color-text-secondary)]">
-                No client users have Operator roles yet. Onboarding seeds the first principal.
+                No client users have Operator roles yet. Onboarding sets up the first administrator.
               </p>
             ) : (
               <table class="w-full text-sm">

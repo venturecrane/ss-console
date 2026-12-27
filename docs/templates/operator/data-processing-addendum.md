@@ -51,7 +51,7 @@
 
 2.2 **Special categories.** Personal Data may include attorney work product, health information, financial account information, or other categories subject to specific legal protection, depending on Customer's vertical. The BAA-Equivalent Confidentiality Addendum (Exhibit C to the Service Agreement) applies where such categories are present.
 
-2.3 **Categories of Data Subjects.** Data Subjects include Customer's personnel, Customer's clients and counterparties, and any other natural person whose Personal Data is contained in Customer-connected systems the Operator is authorized to access.
+2.3 **Categories of Data Subjects.** Data Subjects include Customer's personnel, Customer's clients and counterparties, and any other natural person whose Personal Data is contained in Customer's own systems the Operator is authorized to access.
 
 ## 3. Purposes of Processing
 
@@ -91,7 +91,7 @@ Substantive communication content (matter records, client emails, documents) is 
 
 4.3 **Session-bounded substantive reads.** Substantive Customer content (matter records, client emails, documents) is read by the Operator at active draft time only. Substantive reads are not persisted into the Memory Artifact or any Sub-processor's storage; they exist only within the active draft session.
 
-4.4 **Authored send posture.** The Operator's external-send and identity posture is governed by the Entitlement Configuration Customer authors under the Service Agreement (Section 2; [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)). The enforcement mechanism is architectural: the configuration is enforced in code by the per-Customer trust-ceiling gate, audited, and not raisable by the Operator. The posture itself is what Customer authors. Where Customer authors `draft_for_review` for an external-send class (and where the applicable regulated-vertical pack pins draft_for_review as a non-raisable floor, as the law pack does), no outbound customer-bound message in that class is sent under the Operator's identity: every such message is drafted into a Reviewer's drafts folder for the Reviewer to send under the Reviewer's own identity, as documented in [ADR 0005](../../adr/0005-external-send-identity.md).
+4.4 **Authored send posture.** The Operator's external-send and identity posture is governed by the Permissions Customer sets under the Service Agreement (Section 2; [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)). The enforcement mechanism is architectural: the Permissions are enforced in code on Customer's own Machine, recorded, and cannot be loosened by the Operator. The posture itself is what Customer sets. Where Customer sets "prepares it" for a kind of external sending (and where the applicable regulated-vertical pack limits external sending to "prepares it", as the law pack does), no outbound customer-bound message of that kind is sent under the Operator's identity: every such message is drafted into a Reviewer's drafts folder for the Reviewer to send under the Reviewer's own identity, as documented in [ADR 0005](../../adr/0005-external-send-identity.md).
 
 4.5 **Per-Customer Machine isolation.** Customer's runtime, storage namespaces, and credentials are exclusive to Customer's Machine. No cross-Machine query path exists. The boot-time invariant check refuses to start Customer's Machine if its storage bindings include namespaces outside Customer's slug. This is enforced architecturally per [ADR 0007](../../adr/0007-per-customer-machine-isolation.md) and [ADR 0009](../../adr/0009-cross-machine-query-prohibition.md), with the runtime check recorded as Safety Substrate invariant #7 per Platform PRD §7.5.
 
@@ -132,7 +132,7 @@ Substantive communication content (matter records, client emails, documents) is 
 
 (a) **Per-Customer credential isolation**: Customer's connector credentials (OAuth tokens, API keys for systems Customer has authorized) are stored at per-Customer paths in SMD's managed secrets vault. No literal secret value is permitted in `customer.yaml` per the secret-detector enforcement described in Platform PRD §13.6.
 
-(b) **Encryption in transit**: TLS for all network communication between Sub-processor endpoints, the Machine, and Customer-connected systems.
+(b) **Encryption in transit**: TLS for all network communication between Sub-processor endpoints, the Machine, and Customer's own systems.
 
 (c) **Encryption at rest**: storage-backend-level encryption at the D1, R2, and Vectorize layer per Sub-processor defaults.
 

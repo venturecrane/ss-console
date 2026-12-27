@@ -12,7 +12,7 @@
  *   01 Overview                 docs/enablement/bundle/01-overview.md
  *   02 Website main pages       the built site (see below)
  *   03 Website industry pages   the built site, every /packs/ page
- *   04 Website security, trust and the self-serve agent, with prices removed
+ *   04 Website security, trust and the Operator bought online, with prices removed
  *   05 Product library          operator/skills/product-guide/references (INDEX first)
  *   06 Sales enablement kit     docs/enablement/figures-src/gen3.body.html, then docs/enablement/01..04
  *   07 Training and practice    operator/skills/{rep-training,pitch-practice}/references
@@ -23,7 +23,7 @@
  * directory under dist/, `astro preview` to serve it in workerd, and each public page
  * fetched and reduced to its visible text (scripts/lib/rep-bundle/site.ts). The
  * page list comes from the built sitemap, and a public page with no place in
- * the bundle fails the build. On the self-serve agent page the pricing section
+ * the bundle fails the build. On the online sign-up page the pricing section
  * is skipped by id, any line still carrying a dollar amount is dropped, and the
  * build fails if one remains in 02 to 04.
  *
@@ -152,12 +152,12 @@ function websiteFiles(site: Awaited<ReturnType<typeof readSite>>): BundleFile[] 
       ),
     },
     {
-      name: '04 Website - security, trust and the self-serve agent.md',
+      name: '04 Website - security, trust and the Operator bought online.md',
       sources: [`the built site, pages ${pages(site.trust)} (prices removed)`],
       body: withoutDollars(
         sitePages(
-          'The SMD Services website: security, trust, AI disclosure and the self-serve agent',
-          'The security, trust and AI disclosure pages, and the self-serve agent page with its pricing section removed. Read from the built site.',
+          'The SMD Services website: security, trust, AI disclosure and the Operator bought online',
+          'The security, trust and AI disclosure pages, and the online sign-up page with its pricing section removed. Read from the built site.',
           site.trust
         )
       ),

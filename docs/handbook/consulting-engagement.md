@@ -19,17 +19,17 @@ sources:
     href: docs/adr/decision-stack.md
 ---
 
-A consulting engagement is one bounded project: we learn where a business is trying to go, design the right solution, build it, train the team and hand it off, for one fixed price. This page explains how the project runs and what is and is not promised, so you can follow one through the admin console and answer a client's questions about it.
+A consulting engagement is one bounded project: we learn where a business is trying to go, design the right solution, build it, train the team and hand it off, for one fixed price. This page explains how the project runs and what is and is not promised, so you can follow one through the admin portal and answer a client's questions about it.
 
 ## What it is
 
-Consulting is one of SMD's three offers, beside the Operator in its two offers (the flagship, a monthly managed worker built with a business, and the same Operator bought self-serve; see [The Operator Thesis](/admin/playbook/operator-thesis) and [Business Model](/admin/playbook/business-model)). It is one project, one scope, one price; not a retainer and not a subscription. On the website a prospect reaches it through the assessment, which may end in a recommendation, a project, or an Operator (`docs/marketing/positioning-spine.md`).
+Consulting is one of the two things SMD sells, beside the Operator (one product, set up with a business or bought online; see [The Operator Thesis](/admin/playbook/operator-thesis) and [Business Model](/admin/playbook/business-model)). It is one project, one scope, one price; not a retainer and not a subscription. On the website a prospect reaches it through the assessment, which may end in a recommendation, a project, or an Operator (`docs/marketing/positioning-spine.md`).
 
 The buyer is an owner-led business that has outgrown how it runs today, with real operational load and the ability to pay. There is no revenue-band gate (ADR 0003); we qualify in conversation.
 
 The work draws on the six solution categories: process design, custom internal tools, systems integration, operational visibility, vendor/platform selection, and AI & automation. A single engagement usually combines two or three ([Business Model](/admin/playbook/business-model)).
 
-As of 2026-10-21 SMD's one paying client is an Operator client (`operator/customers/`), and the website's case study comes from that client (`src/pages/case-studies/personal-injury-law-firm.astro`). The consulting process below is built into the admin console and documented in the collateral; whether a consulting engagement is under way at any moment is visible in the admin console under Clients, not recorded here.
+As of 2026-10-21 SMD's one paying client is an Operator client (`operator/customers/`), and the website's case study comes from that client (`src/pages/case-studies/personal-injury-law-firm.astro`). The consulting process below is built into the admin portal and documented in the collateral; whether a consulting engagement is under way at any moment is visible in the admin portal under Clients, not recorded here.
 
 ## The assessment call is the product
 
@@ -75,6 +75,6 @@ A signed proposal carries specific timeframes and amounts because it is a contra
 
 The price on a proposal, any discount, and any change to scope or terms are the Captain's. Once a SOW is signed, invoices at the agreed amounts are yours to send or present ([Who Does What](/admin/playbook/who-does-what), [Money](/admin/playbook/money)).
 
-## How it maps onto the admin console
+## How it maps onto the admin portal
 
-A prospect moves through stages in the admin console; the assessment is a meeting; solution design produces a quote and SOW; signing turns the record into a client with an engagement; billing and the client portal handle money and the client's view. The step-by-step walk, including what happens automatically at signing, is [Customer Lifecycle](/admin/playbook/customer-lifecycle).
+A prospect moves through stages in the admin portal; the assessment is a meeting; solution design produces a quote and SOW; signing turns the record into a client with an engagement; billing and the client portal handle money and the client's view. The step-by-step walk, including what happens automatically at signing, is [Customer Lifecycle](/admin/playbook/customer-lifecycle).

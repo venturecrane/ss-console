@@ -25,7 +25,7 @@ sources:
     href: src/pages/admin/operator/costs/index.astro
 ---
 
-Clients pay SMD in three ways: a monthly Operator subscription the client starts themselves, invoices SMD issues from the admin console, and self-serve Operator checkout. The amounts are set in each client's signed agreement and are never published; this page covers how money moves and who may move it.
+Clients pay SMD in three ways: a monthly Operator subscription the client starts themselves, invoices SMD issues from the admin portal, and online checkout for the Operator. The amounts are set in each client's signed agreement and are never published; this page covers how money moves and who may move it.
 
 ## What you may approve
 
@@ -38,10 +38,10 @@ When an amount on an invoice does not match what was agreed, stop and take it to
 
 ## How an Operator client starts paying
 
-1. The client's principal clicks **Start monthly subscription** in their portal. That opens a Stripe Checkout page where the first month is paid; Stripe charges the same method every month after.
+1. The client's administrator clicks **Start monthly subscription** in their portal. That opens a Stripe Checkout page where the first month is paid; Stripe charges the same method every month after.
 2. It only works when the seat is being set up, has no subscription yet, and has a monthly price authored. Nobody at SMD can start a subscription for a client; the old admin-started version was removed on 2026-08-29.
 3. Each seat has one payment method, set by the Captain: **bank debit (ACH), the default**, or **card, which adds a 3% processing fee** as its own line on checkout and every monthly invoice. Bank debit has no fee.
-4. The one-time stand-up fee is a separate implementation invoice.
+4. The one-time onboarding fee is a separate onboarding invoice (stored as type `implementation`).
 
 ## Invoices you issue
 
@@ -60,7 +60,7 @@ Invoices are bank-debit only unless they carry the card-fee line, in which case 
 - **Signing the SOW** creates the deposit invoice in Stripe and emails it to the client, due in 3 days (`src/lib/sow/outbox-jobs.ts`).
 - **Marking a payment milestone complete** creates and emails that milestone's invoice at once (`src/lib/stripe/milestone-invoicing.ts`). Marking a milestone complete is therefore sending an invoice.
 
-Invoice types: consulting deposit, milestone, completion and assessment; the Operator's monthly retainer (created by Stripe and copied into the console); and the Operator's implementation (stand-up) invoice. Consulting is paid 50% at signing and 50% at completion; for engagements of 40 hours or more, Decision #14 says to consider 40/30/30 with the mid-point named in the SOW; the deposit invoice is created and sent when the SOW is signed.
+Invoice types: consulting deposit, milestone, completion and assessment; the Operator's monthly retainer (created by Stripe and copied into the console); and the Operator's onboarding invoice. Consulting is paid 50% at signing and 50% at completion; for engagements of 40 hours or more, Decision #14 says to consider 40/30/30 with the mid-point named in the SOW; the deposit invoice is created and sent when the SOW is signed.
 
 Billing lives at **`/admin/billing`** (Quotes, Invoices, Recurring, with real monthly recurring revenue and any seat missing a price flagged).
 
@@ -81,5 +81,5 @@ A client may cancel with no notice period; it takes effect at the end of the mon
 - **Per-seat cost** (mostly AI model usage) is on **`/admin/operator/costs`**: each Operator's last 30 days of cost against its monthly price, banded healthy (under 30%), watch (30 to 40%), and kill (40% or more). The kill line comes from ADR 0062 (cost above 40% of the price for two months running); the dashboard shows it, nothing acts on it automatically, and acting on it is the Captain's call.
 - **A daily cost cap per seat** stops the seat when its spend for the day reaches twice the cap; there is no warning or slow-down level before that (ADR 0062, amended 2026-09-02). Clearing a cost stop lets the seat spend again, so it is the Captain's call; see the [sticky-stop runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/sticky-stop-clear.md).
 - **A daily cost-anomaly digest** goes to the Captain's inbox.
-- **What every job used, and work past a firm's limits.** Every job's row on the seat keeps its cost, the pages it read, the documents it made and the limits it ran under (its cost cap, the month's budget and what was spent of it, the page allowance left, a per-cycle document count). `python3 -m workspace_broker.job_measures --month YYYY-MM`, run on the seat, prints each of the month's jobs and each lane's totals, with what each job went past worked out from those figures. A seat whose `customer.yaml` sets `limits.mode: proceed` never stops, holds or refuses a job for the chronology page allowance, a lane's monthly budget, the per-job cost cap or a per-cycle document count, so the same read is what the work past them is priced and charged from. The ashton-price seat carries it (the Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge for them"). The daily cost cap per seat above is not one of them and still stops the seat.
+- **What every task used, and work past a firm's limits.** Every task's row on the seat keeps its cost, the pages it read, the documents it made and the limits it ran under (its cost cap, the month's budget and what was spent of it, the page allowance left, a per-cycle document count). `python3 -m workspace_broker.job_measures --month YYYY-MM`, run on the seat, prints each of the month's tasks and each kind of work's totals, with what each task went past worked out from those figures. A seat whose `customer.yaml` sets `limits.mode: proceed` never stops, holds or refuses a task for the chronology page allowance, a kind of work's monthly budget, the per-task cost cap or a per-cycle document count, so the same read is what the work past them is priced and charged from. The ashton-price seat carries it (the Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge for them"). The daily cost cap per seat above is not one of them and still stops the seat.
 - **Vendors SMD pays** include Anthropic, Fly.io, Cloudflare, Stripe, Clerk, Resend, SignWell, AgentMail, Groq, Brave Search, Sentry, healthchecks.io and Infisical (the names come from the system's own configuration). What each costs each month, the bank, the books and the tax calendar are in the private companion (`admin/vendor-billing.md`, `admin/entity.md`), where the amounts are still blank for the Captain to fill ([Handoff Companion](/admin/playbook/handoff-companion)).

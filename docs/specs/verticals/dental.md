@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the dental pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the front-desk and treatment coordinator), not with software; the practice-management system is a **connection target, not a competitor**.
+The brief that drives the dental pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the front-desk and treatment coordinator), not with software; the practice-management system is a **client system it connects to, not a competitor**.
 
 > **Read this first, dental is the most contested vertical in the dozen.** The seat is open by the labor test (42% of practices carry a front-desk vacancy, 45-60 days to fill, structural shortage). But unlike the others, dental has a real, funded, multi-function competitor: Arini (YC-backed, deployed across hundreds of DSOs) answers calls and handles scheduling, insurance verification, and recall with bidirectional integration into Dentrix, Eaglesoft, and Open Dental. That is not a slice, it is a genuine front-desk product. Our honest wedge is the **async connective whole Arini's phone-first product does not run**, treatment-plan follow-up, claims and billing follow-up, reactivation, records, and the cross-system glue, plus a configurable substrate rather than a fixed receptionist. We enter against a real incumbent here, not an open field. See "Competitive read."
 
@@ -30,15 +30,15 @@ That coordination is two real seats, the front-desk coordinator who runs schedul
 
 ## Skill catalog
 
-Twelve dental-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve dental-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### New patient and scheduling
 
 **`new-patient-intake`** | a new-patient inquiry becomes a structured patient record plus a drafted acknowledgment, with the intake forms and an offer to book. | _trigger:_ inbound inquiry (web form / email / referral) | _reads_ the inquiry, PMS patients (dedupe), the practice's services -> _writes_ a draft patient, a draft reply with forms, an internal log | PracticeManagement, Email | record and forms autonomous, send draft-for-review | no clinical advice; routes a dental emergency to a person (see `emergency-escalation-router`).
 
-**`appointment-scheduler`** | offers times, books, confirms, async (not by phone, that is the competitor's lane). | _trigger:_ a booking request, or after intake | _reads_ provider and operatory availability, appointment-type duration -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within rules, confirmation per authored exposure | schedules by the appointment type the practice defines; never assigns clinical urgency.
+**`appointment-scheduler`** | offers times, books, confirms, async (not by phone, that is the competitor's lane). | _trigger:_ a booking request, or after intake | _reads_ provider and operatory availability, appointment-type duration -> _writes_ the appointment and a confirmation | PracticeManagement, Calendar, Email | booking autonomous within rules, confirmation per authored permission | schedules by the appointment type the practice defines; never assigns clinical urgency.
 
-**`appointment-reminder-confirmer`** | sends reminders, captures confirm or reschedule, works the ASAP/short-call list. | _trigger:_ scheduled ahead of appointments, or an opening | _reads_ upcoming appointments, the ASAP list -> _writes_ reminder and fill drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored exposure | reminder and fill logistics only.
+**`appointment-reminder-confirmer`** | sends reminders, captures confirm or reschedule, works the ASAP/short-call list. | _trigger:_ scheduled ahead of appointments, or an opening | _reads_ upcoming appointments, the ASAP list -> _writes_ reminder and fill drafts, applies confirm or reschedule | PracticeManagement, Email | send per authored permission | reminder and fill logistics only.
 
 **`no-show-rebooker`** | follows up on a missed appointment to rebook. | _trigger:_ a no-show or late cancellation | _reads_ the missed appointment -> _writes_ a rebooking outreach draft | PracticeManagement, Email | send draft-for-review | rebooking logistics; no clinical judgment.
 
@@ -89,7 +89,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **Benefits relay, never a coverage guarantee** — `insurance-verification-relay` relays what the payer returns; it never guarantees coverage or states a patient's out-of-pocket as a promise.
 - **Emergency escalation (fail-open to a human)** — a possible dental emergency goes to a person immediately, never handled async and never answered with clinical content.
 - **HIPAA / PHI** — protected health information stays inside the practice's surfaces; the Operator does not exfiltrate it.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -97,9 +97,9 @@ Dental front-desk staffing is a structural shortage, not a cycle. A large share 
 
 ## Competitive read (a real incumbent, and an honest wedge)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the practice stops needing the front desk.** The practice still cannot hire the seat, so by the labor test it is open. But dental is the one vertical where a funded competitor genuinely covers a large part of it, and we say that plainly.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the practice stops needing the front desk.** The practice still cannot hire the seat, so by the labor test it is open. But dental is the one vertical where a funded competitor genuinely covers a large part of it, and we say that plainly.
 
-- **Connection targets (zero threat):** PMS-native and bolt-on patient comms (Weave, Dental Intelligence, NexHealth reminders). Clinical AI in a different lane entirely (Pearl, Overjet read radiographs, that is not the front desk). Slices and adjacent products.
+- **Client systems it connects to (zero threat):** PMS-native and bolt-on patient comms (Weave, Dental Intelligence, NexHealth reminders). Clinical AI in a different lane entirely (Pearl, Overjet read radiographs, that is not the front desk). Slices and adjacent products.
 - **The real competitor:** Arini (YC-backed, hundreds of DSO deployments) is a phone-first AI receptionist that also schedules, verifies insurance, and runs recall, with bidirectional PMS integration. This is a genuine front-desk product, not a slice. The phone-answering category around it (a long list of voice vendors) is crowded.
 
 The honest wedge: Arini owns the phone and the live-call slice of the seat. The Operator runs the **async connective whole that a phone receptionist does not**, the treatment-plan follow-up that recovers unscheduled production, the claims and patient-billing follow-up, reactivation, forms and records, and the cross-system glue, configured to the practice's protocols and voice, under human review. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):
