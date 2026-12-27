@@ -102,7 +102,7 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bo
             found = _paused(ws, got, since)
         elif got["how"] == "open" and paused:
             found = _paused(ws, got, since) if waited >= UNMOVED_AFTER else None
-        elif got["how"] == "open":
+        elif got["how"] == "open" or hold:  # their pause, on a seat read as not paused: it goes on at the next look
             found = _stalled(ws, got, since, waited) if waited >= UNMOVED_AFTER else None
         else:
             found = _given(ws, got, since) if waited <= WITHIN else None

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from eight import save
-from eight.plumbing import cost, ready_made, take
+from eight.plumbing import PAUSED, cost, ready_made, take
 from eight.plumbing.thread import whole
 
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}$")
@@ -121,22 +121,23 @@ class Record:
 
 def listed(place: Place) -> list[str]:
     """``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->`` for every request that has a record
-    or an open task; then ``EIGHTLISTED``, without which the list is not whole. ``run``: a ready-made run goes on. A record
-    that cannot be read has the step ``unreadable``. Open is told by the inbox alone, tasks nobody claimed included."""
+    or an open task, then ``EIGHTLISTED``. ``run``: a ready-made run goes on. Step ``unreadable``: its record cannot be read.
+    An open one, told by the inbox alone, that its seat holds is ``stopped:<a word of PAUSED>``, and still goes on."""
     at, waiting = place.home / "state" / "monitor" / "eight", sorted((place.home / "inbox").glob("monitor-*.md"))
     tasks = {m.group(): t for t in waiting if (m := ROW.search(t.stem))} | dict(place.tasks())
     out = []
     for row in sorted({p.name for p in at.glob("*") if ROW.fullmatch(p.name)} | set(tasks)):
         try:
             state = Record(place, row).state
-            step, moved, how = state["step"] or "-", state.get("at"), state.get("ended") or "closed"
+            step, moved, how, stop = state["step"] or "-", state.get("at"), state.get("ended"), state.get("stopped", "")
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            step, moved, how = "unreadable", None, "closed"
+            step, moved, how, stop = "unreadable", None, "", ""
         if moved is None:  # taken, and not begun
             left = (at / row / take.ROUTE, tasks.get(row), at / row)  # none: its task was claimed as this was read
             moved = next((p.stat().st_mtime for p in left if p and p.exists()), time.time())
         run = "run" if ready_made.running(place.home / "workrunner" / row) else "-"
-        how = "open" if row in tasks else how
+        now = f"stopped:{stop}" if f"{stop}".removeprefix("seat_error_") in PAUSED else "open"
+        how = now if row in tasks else how or "closed"
         out.append(f"EIGHT {row} {step.replace(' ', '-')} {time.time() - moved:.0f} {how} {run}")
     return [*out, "EIGHTLISTED"]
 

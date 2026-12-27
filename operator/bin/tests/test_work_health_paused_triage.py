@@ -139,6 +139,15 @@ def test_a_request_the_seat_itself_holds_says_the_seat_is_what_to_mend(
     assert old.key == new.key == it.key
 
 
+@pytest.mark.parametrize("by", ["", "seat_error_"])
+def test_the_clients_pause_on_a_seat_read_as_not_paused_is_an_open_request(by: str) -> None:
+    """They resumed and the next look has not come, or the heartbeat is behind. FALSIFIER: read it as a request that
+    failed, and SMD is told to finish by hand one that goes on by itself."""
+    assert _request(f"stopped:{by}seat_paused", hours=1) == []
+    (was,), (it,) = _request("open"), _request(f"stopped:{by}seat_paused")
+    assert (it.kind, it.what, it.todo, it.key) == (was.kind, was.what, was.todo, was.key)
+
+
 # -- from the console's own row ----------------------------------------------------------------------------------------
 
 

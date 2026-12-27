@@ -115,7 +115,7 @@ OPS: dict[str, Op] = {
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
 #: The client has the Operator paused, or the seat's limit refuses saves, or one of the two cannot be read: held till over.
-PAUSED = frozenset({"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread"})
+PAUSED = frozenset({"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread", "seat_held"})
 #: Nothing was sent: safe to ask again, a write too. Look here BEFORE UNREACHABLE, whose first word one shares.
 NOTHING_SENT = PAUSED | {"seat_unreachable:nothing_placed", "record_not_placed"}
 #: The seat cannot be reached now, each perhaps with ``:cause`` after it. A WRITE MAY HAVE HAPPENED.
