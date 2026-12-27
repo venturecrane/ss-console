@@ -1,6 +1,39 @@
 # Step 4: the console database uses the Product Definition's names
 
-Waiting for the Captain's approval. Designed 2026-12-27 against the live schema.
+Approved by the Captain 2026-12-27. Designed against the live schema, then corrected by a fault review the same day.
+**Where this section and the design below differ, this section holds.**
+
+## The order as built
+
+One release restarts Operators, and it goes with the settings-reader clean-up (`settings-readers.md`, groups 1 to 4).
+
+| Change | What                                                                                                                                                                                                                              | Restarts Operators |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1      | Remove the unused runtime-summary endpoint and its readers; stop naming `voice_library_json`; teach the code both invoice words. No migration                                                                                     | no                 |
+| 2      | Add the new columns on `operator_request_cards` and `fleet_status`, fill them, and write both sets. Readers and `heartbeat-fields.json` stay on the old names. Drop `promotion_card_dismissals`, which no code or inventory names | no                 |
+| 3      | Turn the stored invoice word to `onboarding`; fill any new column an old Worker left empty                                                                                                                                        | no                 |
+| 4      | Rename the two small tables, keeping the old names as views; drop `operator_runtime_summary`; every reader, the inventory, `runtime-controls.yaml` and `heartbeat-fields.json` move to the new names, no fallback                 | yes, once          |
+| 5      | The Worker stops writing the old columns, once smd-ops has moved past change 4                                                                                                                                                    | no                 |
+| 6      | Drop the old columns and the two views                                                                                                                                                                                            | no                 |
+
+Before change 4 merges: production shows the new columns, and change 3's catch-up count is zero. No decommission runs during
+that release.
+
+Corrections from the review, each reproduced in a local copy of the schema:
+
+- **Drops never share a merge with the code that stops using them.** The migration runs before the Worker deploys, so the
+  live Worker would refuse every card and heartbeat until the deploy ended, and for good if it failed.
+- **A view gives an omitted column NULL, not the table's default.** The insert triggers fill each default themselves
+  (`created_at` on the permission changes; `status`, `spend_limit_confirmed`, `anthropic_key_status` and both times on the
+  intake). The staging test runs the live Worker's own statements, not a full insert.
+- **No `COALESCE(new, old)` in readers.** It fails whole where the column is missing, and shows stale counts under an old
+  Worker.
+- **No table rebuild.** `DROP COLUMN` works on every column here. The `kind` CHECK stays until steps 5 to 7.
+- **Rollback files say "put the Worker back first",** and change 4's way back leaves a view under the new name.
+- **Invoices:** change 4 waits for zero rows of the old word, and change 6 repeats the update.
+- **A permission change writes its entry before the Operator is changed** (`submitted`, then `applied`). Today the entry
+  comes second, so a database error loses it. Fixed in change 4, which opens that file. The activity feed lists only `applied` entries: a change the Operator refused becomes `abandoned` and is never shown to a client as made. An entry left at `submitted` means the outcome is unknown, so it raises the same error SMD sees today.
+- **A seat-keyed table and the decommission inventory change together,** because a test compares the two.
 
 ## For the Captain
 
