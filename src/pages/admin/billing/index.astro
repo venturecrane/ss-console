@@ -9,11 +9,10 @@
  * Tabs: Quotes (money-in-waiting) · Invoices (one-time) · Recurring.
  */
 import AdminLayout from '../../../layouts/AdminLayout.astro'
-import { listInvoices } from '../../../lib/db/invoices'
+import { invoiceTypeLabel, listInvoices } from '../../../lib/db/invoices'
 import { listQuotes } from '../../../lib/db/quotes'
 import { listEntities } from '../../../lib/db/entities'
 import { listFleetRoster } from '../../../lib/admin/fleet-roster'
-import { listRuntimeSummary } from '../../../lib/admin/runtime-summary'
 import { listOperatorSeatCommercials } from '../../../lib/db/services'
 import {
   oneTimeTotals,
@@ -21,6 +20,7 @@ import {
   operatorRecurring,
   seatLines,
 } from '../../../lib/admin/billing-view'
+import { seatStatuses, seatSubscription } from '../../../lib/admin/services-list'
 import { formatDollarsHalfUp } from '../../../lib/format/money'
 import { formatDate } from '../../../lib/admin/entity-detail-page'
 import { statusBadgeClass } from '../../../lib/ui/status-badge'
@@ -28,23 +28,23 @@ import { env } from 'cloudflare:workers'
 
 const session = Astro.locals.session!
 
-const [invoices, quotes, entities, roster, runtime, operatorSeats] = await Promise.all([
+const [invoices, quotes, entities, roster, operatorSeats] = await Promise.all([
   listInvoices(env.DB, session.orgId),
   listQuotes(env.DB, session.orgId),
   listEntities(env.DB, session.orgId),
   listFleetRoster(env.DB),
-  listRuntimeSummary(env.DB),
   listOperatorSeatCommercials(env.DB, session.orgId),
 ])
 
 const nameById = new Map(entities.map((e) => [e.id, e.name]))
-const runtimeEntities = new Set(runtime.map((r) => r.entity_id))
 const totals = oneTimeTotals(invoices)
 const sortedInvoices = sortInvoicesForBilling(invoices)
 
 // Recurring revenue: iterate the authoritative roster, price each SEAT from
 // the service it points at (migration 0126), each service counted once.
 const lineBySeat = seatLines(operatorSeats)
+const statusBySeat = seatStatuses(operatorSeats)
+const subscriptionOf = (slug: string) => seatSubscription(statusBySeat.get(slug) ?? null)
 const recurring = operatorRecurring(
   roster.map((r) => r.customer_slug),
   lineBySeat
@@ -181,7 +181,7 @@ const REC_COLS = 'grid-cols-[1.6fr_1.6fr_0.9fr_1fr]'
                 {clientName(inv.entity_id)}
               </span>
               <span class="text-[color:var(--ss-color-text-secondary)]">
-                {inv.description ?? inv.type}
+                {inv.description ?? invoiceTypeLabel(inv.type)}
               </span>
               <span class="text-right font-mono font-medium">
                 {formatDollarsHalfUp(inv.amount)}
@@ -264,8 +264,15 @@ const REC_COLS = 'grid-cols-[1.6fr_1.6fr_0.9fr_1fr]'
               <span class="font-semibold text-[color:var(--ss-color-text-primary)]">
                 {r.entity_name ?? r.customer_slug}
               </span>
-              <span class="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[color:var(--ss-color-text-secondary)]">
-                {runtimeEntities.has(r.entity_id) ? 'Active' : 'Provisioning'}
+              <span
+                class:list={[
+                  'font-mono text-[11px] font-bold uppercase tracking-[0.08em]',
+                  subscriptionOf(r.customer_slug).warn
+                    ? 'text-[color:var(--ss-color-primary)]'
+                    : 'text-[color:var(--ss-color-text-secondary)]',
+                ]}
+              >
+                {subscriptionOf(r.customer_slug).label}
               </span>
               {operatorPrice(r.customer_slug) == null ? (
                 <span class="text-right font-mono text-[13px] text-[color:var(--ss-color-primary)]">

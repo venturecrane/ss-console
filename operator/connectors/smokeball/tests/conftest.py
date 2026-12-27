@@ -25,6 +25,32 @@ def _outcome_rows_stay_in_the_test(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("SMD_POST_JOURNAL_DIR", str(tmp_path / "post-journal"))
 
 
+@pytest.fixture(scope="session")
+def _a_seats_settings(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("seat") / "customer.yaml"
+    path.write_text(
+        "customer_id: example-seat\n"
+        "personas:\n"
+        "  - {slug: operator, status: active, entitlements: {exposure: {internal_write: draft_for_review}}}\n"
+    )
+    return path
+
+
+@pytest.fixture(autouse=True)
+def _on_a_seat_whose_limit_allows_saves(
+    _a_seats_settings: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The shape every live seat has: one active persona whose saves run. In the reader's own defaults, so a test that
+    names a settings file of its own still does; what a seat's limit refuses is in test_seat_limit_writes.py."""
+    try:
+        from operator_connector_sdk import seat_limit
+    except ImportError:  # the goldens job lays these tests over the merge base, whose saves ask no limit
+        return
+
+    monkeypatch.setattr(seat_limit, "SETTINGS", str(_a_seats_settings))
+    monkeypatch.setattr(seat_limit, "STORE", str(tmp_path / "no-change.db"))
+
+
 @pytest.fixture
 def logic_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every ``logic_in_code`` switch at ``enforce``. Absent, a seat observes, so

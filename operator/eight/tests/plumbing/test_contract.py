@@ -254,7 +254,9 @@ def test_one_lanes_documents_need_their_own_block(seat: FakeSeat) -> None:
     assert seat.deliveries[ROW][name] == good and "unheard_of" not in seat.deliveries[ROW]
 
 
-def test_the_record_holds_what_the_seat_passes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_record_holds_what_the_seat_passes_on(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "customer.yaml").write_text(fake_seat.SETTINGS.format(exposure=fake_seat.ALLOWS))
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "customer.yaml"))
     theirs, asked = _today("jobs.handover_seat"), []
     monkeypatch.setattr(theirs.handover_attach, "prepare", lambda *_a, **_k: {"ok": True, "files": [{"file_id": "f"}]})
     known = {*fake_seat.RECORD, fake_seat._block_name()}

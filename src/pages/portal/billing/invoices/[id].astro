@@ -2,7 +2,7 @@
 import PortalShell from '../../../../layouts/PortalShell.astro'
 import { getPortalClient } from '../../../../lib/portal/session'
 import { loadPortalInvoiceDetail } from '../../../../lib/portal/invoice-detail'
-import { invoiceTypeLabel } from '../../../../lib/db/invoices'
+import { invoiceTitle } from '../../../../lib/db/invoices'
 import PortalPageHead from '../../../../components/portal/PortalPageHead.astro'
 import PortalDetailTable from '../../../../components/portal/PortalDetailTable.astro'
 import PortalDetailRow from '../../../../components/portal/PortalDetailRow.astro'
@@ -96,8 +96,7 @@ const stripeUrl =
 const isPayable = stripeUrl !== null
 
 // Title + period
-const typeLabel = invoiceTypeLabel(invoice.type)
-const invoiceTitle = typeLabel ? `${typeLabel} invoice` : 'Invoice'
+const title = invoiceTitle(invoice.type)
 // Subtitle comes only from the invoice's own authored description. We never
 // borrow `engagement.scope_summary` — that is an internal operations field,
 // not client-facing authored content. Pattern B per CLAUDE.md (#398).
@@ -133,7 +132,7 @@ const headMeta =
     crumbHref="/portal/billing"
     crumbLabel="Billing"
     tag={`Invoice № ${invoice.id.slice(0, 2).toUpperCase()}${isPaid ? ' · Paid' : ''}`}
-    h1={invoiceTitle}
+    h1={title}
     meta={headMeta}
   />
 

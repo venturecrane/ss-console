@@ -15,12 +15,7 @@ import {
   personaStatusDisplay,
   skillCountLabel,
 } from '../../../../lib/admin/operator-overview'
-import { getRuntimeSummary } from '../../../../lib/admin/runtime-summary'
-import {
-  listFleetStatus,
-  heartbeatDisplay,
-  relativeTimestamp,
-} from '../../../../lib/admin/fleet-status'
+import { listFleetStatus, heartbeatDisplay } from '../../../../lib/admin/fleet-status'
 import { getCustomerConfig, type CustomerConfigRow } from '../../../../lib/portal/customer-config'
 import { getProductSubscription } from '../../../../lib/portal/product-access'
 import { env } from 'cloudflare:workers'
@@ -66,7 +61,6 @@ if (notFound) {
   Astro.response.status = 404
 }
 
-const summary = config ? await getRuntimeSummary(env.DB, slug) : null
 const fleetRows = config ? await listFleetStatus(env.DB) : []
 // Slug-first since migration 0093 re-keyed fleet_status on customer_slug (many
 // seats per entity fan out the entity match); entity is the legacy fallback.
@@ -80,7 +74,6 @@ const clearStatus = Astro.url.searchParams.get('clear')
 const health = rosterHealth(
   hb.color,
   hb.label,
-  summary?.summary_status ?? null,
   fleet?.sticky_stop_level ?? null,
   seatSignals(fleet ?? null)
 )
@@ -88,7 +81,6 @@ const posture = config ? posturePill(config.authority) : null
 const domainRows = config ? domainAuthoritySummary(config.authority) : []
 const smdOnly = smdOnlyDomains()
 const sub = subscriptionState(subscription?.status ?? null)
-const lastActivity = summary?.last_activity_ts ? relativeTimestamp(summary.last_activity_ts) : null
 
 const headerName = slug
 const personas = config?.personas ?? []
@@ -228,36 +220,6 @@ const personas = config?.personas ?? []
                     A reason is required to clear.
                   </p>
                 )}
-                <dl class="text-sm space-y-1">
-                  <div class="flex justify-between gap-4">
-                    <dt class="text-[color:var(--ss-color-text-secondary)]">Open alerts</dt>
-                    <dd
-                      class={
-                        summary && summary.open_alerts > 0
-                          ? 'font-semibold text-[color:var(--ss-color-error)]'
-                          : 'text-[color:var(--ss-color-text-primary)]'
-                      }
-                    >
-                      {summary ? summary.open_alerts : '—'}
-                    </dd>
-                  </div>
-                  <div class="flex justify-between gap-4">
-                    <dt class="text-[color:var(--ss-color-text-secondary)]">Last activity</dt>
-                    <dd class="text-[color:var(--ss-color-text-primary)]">{lastActivity ?? '—'}</dd>
-                  </div>
-                  <div class="flex justify-between gap-4">
-                    <dt class="text-[color:var(--ss-color-text-secondary)]">Draft queue</dt>
-                    <dd class="text-[color:var(--ss-color-text-primary)]">
-                      {summary && summary.draft_queue_depth !== null
-                        ? summary.draft_queue_depth
-                        : '—'}
-                    </dd>
-                  </div>
-                </dl>
-                <p class="text-xs text-[color:var(--ss-color-text-muted)] mt-3">
-                  Health reads the per-customer summary mirror and heartbeat. A "—" draft queue
-                  means no skill is authored to draft, not zero pending.
-                </p>
               </div>
 
               {/* Persona roster (built for N, shows one at v1) */}

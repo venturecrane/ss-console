@@ -24,6 +24,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -37,9 +38,10 @@ ACTOR = "workrunner"
 #: The seat's Fly app for a slug (``hermes-<slug>``).
 APP_PREFIX = "hermes-"
 TIMEOUT_S = 900
-#: In the output of a write the seat refused because it is paused (the connector's ``write_record.SEAT_PAUSED_TOKEN``).
+#: In the output of a write the seat holds (the connector's ``write_record.SEAT_PAUSED_TOKEN``), the reason's word after it.
 #: Read there and not imported: a workspace may run beside a seat's connector older or newer than its own.
 PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
+_WHY = re.compile(re.escape(PAUSED_TOKEN) + r" refused \((\w+)\)")
 
 #: One connector call on the seat: argv[1] is base64 JSON {"method", "path", "params", "json"}.
 _CALL_SCRIPT = r"""
@@ -77,6 +79,29 @@ print("@@SEAT@@" + json.dumps({"ok": True, "value": r if isinstance(r, dict) els
 class SeatPaused(SeatError):
     """The seat began no write: the client has the Operator paused. Nothing was sent. Raised with no message, so its
     code (``eight/plumbing/seat.py`` ``error_code``) is ``seat_paused`` alone."""
+
+
+class SeatNotPermitted(SeatPaused):
+    """The seat began no write: its limit does not allow one. A ``SeatPaused``, so whoever holds for a pause holds."""
+
+
+class SeatLimitUnread(SeatPaused):
+    """The seat began no write: its limit cannot be read. Held as ``SeatNotPermitted`` is."""
+
+
+def hold_named(name: str) -> type[SeatPaused] | None:
+    """The class of a held write by its name: ``SeatPaused`` or any made from it, however far down. None for another."""
+    kinds: list[type[SeatPaused]] = [SeatPaused]
+    for kind in kinds:
+        kinds.extend(kind.__subclasses__())
+    return next((kind for kind in kinds if kind.__name__ == name), None)
+
+
+def _held(said: str) -> SeatPaused:
+    """The refusal in a held write's output, as the class its word names (``seat_not_permitted``: ``SeatNotPermitted``).
+    A word with no class, or none (an older connector's), is ``SeatPaused``."""
+    why = _WHY.search(said)
+    return ((hold_named(why[1].title().replace("_", "")) if why else None) or SeatPaused)()
 
 
 class RemoteApiError(SeatError):
@@ -128,8 +153,8 @@ class WorkspaceSeat(SshSeat):
             text=True,
             env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S, self.mark)},
         )
-        if PAUSED_TOKEN in done.stdout or PAUSED_TOKEN in done.stderr:
-            raise SeatPaused
+        if PAUSED_TOKEN in (said := f"{done.stdout}\n{done.stderr}"):
+            raise _held(said)
         if SENTINEL not in done.stdout:
             raise SeatError(f"seat call returned no payload: {done.stderr.strip()[-300:]}")
         got = json.loads(done.stdout.split(SENTINEL, 1)[1].strip().splitlines()[0])
@@ -165,4 +190,14 @@ class WorkspaceSeat(SshSeat):
         return dict(got.get("value") or {})
 
 
-__all__ = ["ACTOR", "PAUSED_TOKEN", "RemoteApiError", "RemoteClient", "SeatPaused", "WorkspaceSeat"]
+__all__ = [
+    "ACTOR",
+    "PAUSED_TOKEN",
+    "RemoteApiError",
+    "RemoteClient",
+    "SeatLimitUnread",
+    "SeatNotPermitted",
+    "SeatPaused",
+    "WorkspaceSeat",
+    "hold_named",
+]

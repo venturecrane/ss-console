@@ -37,8 +37,8 @@ export type FacetPlane =
   /** Authored in customer.yaml but DROPPED from the projection — needs a
    *  projection extension or an R2/git read before a viewer is real. */
   | 'config_unprojected'
-  /** Central console table fed by Machine heartbeat push (fleet_status,
-   *  operator_runtime_summary) — readable now. */
+  /** Central console table fed by Machine heartbeat push (fleet_status) —
+   *  readable now. */
   | 'central_runtime'
   /** Per-customer Machine D1, reachable only through the ADR 0043 runtime read
    *  seam, which is unwired today (some also need a resolver / new read-kind). */

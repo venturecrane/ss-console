@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildServiceList,
+  operatorInputs,
   serviceListStats,
   type OperatorInput,
 } from '../src/lib/admin/services-list'
 import type { Engagement } from '../src/lib/db/engagements'
 import type { Quote } from '../src/lib/db/quotes'
+import type { RosterCustomer } from '../src/lib/admin/fleet-roster'
+import type { OperatorSeatCommercial } from '../src/lib/db/services'
 
 const NOW = new Date('2026-06-10T12:00:00Z')
 
@@ -39,22 +42,20 @@ describe('buildServiceList', () => {
     expect(rows.map((r) => r.title === 'Ops cleanup' && r.statusLabel)).toEqual(['Active'])
   })
 
-  it('sorts by risk: alerting operator, then overdue handoff, then safety-net soon', () => {
+  it('sorts by risk: overdue handoff, then config issue and safety-net soon, then the rest', () => {
     const operators: OperatorInput[] = [
       {
         entityId: 'op1',
         clientName: 'Alpha',
-        configError: null,
-        openAlerts: 2,
-        hasRuntime: true,
+        configError: 'personas_json is malformed',
+        subscriptionStatus: 'active',
         recurringPrice: null,
       },
       {
         entityId: 'op2',
         clientName: 'Bravo',
         configError: null,
-        openAlerts: 0,
-        hasRuntime: true,
+        subscriptionStatus: 'active',
         recurringPrice: null,
       },
     ]
@@ -79,12 +80,14 @@ describe('buildServiceList', () => {
       operators,
       now: NOW,
     })
-    // alerting operator first, healthy operator last
-    expect(rows[0].kind).toBe('operator')
-    expect(rows[0].statusLabel).toBe('Alerting')
-    expect(rows[1].risk).toContain('Handoff overdue')
+    expect(rows[0].risk).toContain('Handoff overdue')
+    expect(rows[1].statusLabel).toBe('Config issue')
     expect(rows[2].risk).toContain('Safety-net ends')
-    expect(rows[rows.length - 1].statusLabel).toBe('Healthy')
+    expect(rows[3]).toMatchObject({
+      clientName: 'Bravo',
+      statusLabel: 'Subscription active',
+      riskTone: 'muted',
+    })
   })
 
   it('draws consulting value from the quote; operator value from the spine price', () => {
@@ -98,8 +101,7 @@ describe('buildServiceList', () => {
           entityId: 'op1',
           clientName: 'Op',
           configError: null,
-          openAlerts: 0,
-          hasRuntime: true,
+          subscriptionStatus: 'active',
           recurringPrice: 1200,
         },
       ],
@@ -121,8 +123,7 @@ describe('buildServiceList', () => {
           entityId: 'op1',
           clientName: 'Op',
           configError: null,
-          openAlerts: 0,
-          hasRuntime: true,
+          subscriptionStatus: 'active',
           recurringPrice: null,
         },
       ],
@@ -145,9 +146,8 @@ describe('serviceListStats', () => {
         {
           entityId: 'op1',
           clientName: 'Op',
-          configError: null,
-          openAlerts: 1,
-          hasRuntime: true,
+          configError: 'malformed',
+          subscriptionStatus: 'active',
           recurringPrice: null,
         },
       ],
@@ -157,6 +157,84 @@ describe('serviceListStats', () => {
     expect(s.inMotion).toBe(3)
     expect(s.consulting).toBe(2)
     expect(s.operator).toBe(1)
-    expect(s.atRisk).toBe(2) // overdue handoff + alerting operator
+    expect(s.atRisk).toBe(2) // overdue handoff + config issue
+  })
+})
+
+describe('operatorInputs', () => {
+  const customer = (slug: string) =>
+    ({
+      entity_id: 'e1',
+      entity_name: 'Firm',
+      customer_slug: slug,
+      config_error: null,
+    }) as unknown as RosterCustomer
+  const seat = (slug: string, status: string, price: number) =>
+    ({
+      instance_slug: slug,
+      subscription_status: status,
+      service_id: `svc-${slug}`,
+      service_status: 'active',
+      recurring_price: price,
+    }) as unknown as OperatorSeatCommercial
+
+  it('gives two seats of one client their own status and price', () => {
+    const inputs = operatorInputs(
+      [customer('firm'), customer('firm-marketing')],
+      [seat('firm', 'active', 5000), seat('firm-marketing', 'paused', 900)]
+    )
+    expect(inputs.map((o) => [o.subscriptionStatus, o.recurringPrice])).toEqual([
+      ['active', 5000],
+      ['paused', 900],
+    ])
+  })
+
+  const rowsFor = (...statuses: string[]) =>
+    buildServiceList({
+      engagements: [],
+      entityName: () => '',
+      quotesById: new Map(),
+      operators: operatorInputs(
+        statuses.map((s) => customer(s)),
+        statuses.map((s) => seat(s, s, 100))
+      ),
+      now: NOW,
+    })
+
+  it.each(['active', 'provisioning', 'paused', 'cancelled'])(
+    'a %s subscription speaks of the subscription and is never green: the Operator may be stopped',
+    (status) => {
+      expect(rowsFor(status)[0]).toMatchObject({
+        statusLabel: `Subscription ${status}`,
+        risk: `Subscription ${status}`,
+        tone: 'muted',
+        riskTone: 'muted',
+      })
+    }
+  )
+
+  it.each([
+    ['past_due', 'Subscription past due'],
+    ['some_new_word', 'Subscription needs checking'],
+  ])('%s warns in words, above a healthy row, and counts as at risk', (status, label) => {
+    const rows = rowsFor('active', status)
+    expect(rows[0]).toMatchObject({
+      statusLabel: label,
+      risk: label,
+      tone: 'attention',
+      riskTone: 'warn',
+    })
+    expect(serviceListStats(rows).atRisk).toBe(1)
+  })
+
+  it('a seat with no subscription in the read shows a dash, never a made-up state', () => {
+    const rows = buildServiceList({
+      engagements: [],
+      entityName: () => '',
+      quotesById: new Map(),
+      operators: operatorInputs([customer('bought-online')], []),
+      now: NOW,
+    })
+    expect(rows[0]).toMatchObject({ statusLabel: '—', risk: '—', value: null })
   })
 })

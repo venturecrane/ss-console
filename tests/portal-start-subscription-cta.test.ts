@@ -16,9 +16,8 @@
  *
  * This pins:
  *   1. ONE predicate (canStartOperatorSubscription) decides the door.
- *   2. Home's Operator card carries the door as its needs-you action, ahead
- *      of the draft queue, with the authored price, linking to the
- *      subscription page.
+ *   2. Home's Operator card carries the door as its needs-you action,
+ *      with the authored price, linking to the subscription page.
  *   3. The Operator hero links to the same page; it does not POST.
  *   4. Billing renders subscriptions as PortalListItem rows stamped by
  *      subscriptionStamp, with no inline start button and no KPI pair.
@@ -66,13 +65,11 @@ function row(over: Partial<SubscriptionRow> = {}): SubscriptionRow {
 
 /**
  * Fake of every D1 read the Home cards issue, dispatched on SQL text:
- * the operator service (price), fleet_status (aliveness), the runtime
- * summary (draft queue), and the invoice ledger. Anything else throws so
- * a new read cannot pass unnoticed.
+ * the operator service (price), fleet_status (aliveness), and the invoice
+ * ledger. Anything else throws so a new read cannot pass unnoticed.
  */
 function makeDb(opts: {
   recurringPrice?: number | null
-  draftQueueDepth?: number
   invoices?: Array<Record<string, unknown>>
 }): D1Database {
   const db = {
@@ -94,9 +91,6 @@ function makeDb(opts: {
                 )
               }
               if (sql.includes('FROM fleet_status')) return Promise.resolve(null)
-              if (sql.includes('operator_runtime_summary')) {
-                return Promise.resolve({ draft_queue_depth: opts.draftQueueDepth ?? null })
-              }
               throw new Error(`unexpected first() for sql: ${sql}`)
             },
             all() {
@@ -218,24 +212,14 @@ describe('Home: the Operator card carries the start door', () => {
     })
   })
 
-  it('the door outranks the draft queue: money first, drafts after', async () => {
+  it('once started, the card is the live status again and asks for nothing', async () => {
     const cards = await loadHomeCards(
-      makeDb({ recurringPrice: 5000, draftQueueDepth: 3 }),
-      input(row())
-    )
-    expect(cards.find((c) => c.key === 'operator')?.needsYou?.label).toBe(
-      'Start monthly subscription'
-    )
-  })
-
-  it('once started, the card is the live status again and the drafts action returns', async () => {
-    const cards = await loadHomeCards(
-      makeDb({ recurringPrice: 5000, draftQueueDepth: 2 }),
+      makeDb({ recurringPrice: 5000 }),
       input(row({ status: 'active', stripe_subscription_id: 'sub_x' }))
     )
     const operator = cards.find((c) => c.key === 'operator')
     expect(operator?.statusLabel).toBe('Active')
-    expect(operator?.needsYou?.label).toBe('2 drafts waiting for review')
+    expect(operator?.needsYou).toBeNull()
   })
 
   it('unpriced: no door, the honest setup posture stays', async () => {

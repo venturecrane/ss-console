@@ -13,6 +13,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { parseAuditWriteFailureReasons } from '../operator/heartbeat-parsers'
 import type { ParsedFleetRelease } from '../operator/heartbeat-parsers'
+import { underBothNames } from './renamed-columns'
 
 export const DEFAULT_PERIOD_SECONDS = 60
 export const DEFAULT_GRACE_MINUTES = 5
@@ -69,6 +70,8 @@ export interface FleetStatusUpsert {
   release: ParsedFleetRelease
 }
 
+const RENAMED = underBothNames(['scheduler_job_count', 'jobs_running', 'jobs_queued'])
+
 /**
  * The upsert, and the two update disciplines it deliberately mixes.
  *
@@ -84,10 +87,11 @@ export interface FleetStatusUpsert {
 // entity, so ON CONFLICT(entity_id) would collide them into one row. entity_id
 // is now a plain column and is refreshed from the request on every upsert.
 const FLEET_STATUS_UPSERT_SQL = `INSERT INTO fleet_status (
+       ${RENAMED.columns},
        entity_id, customer_slug, last_heartbeat_ts, last_audit_ts, last_skill_ts,
        process_uptime_seconds, version, heartbeat_status, sticky_stop_level,
        sticky_stop_reason, sticky_stop_condition,
-       scheduler_ok, scheduler_job_count, scheduler_max_overdue_seconds,
+       scheduler_ok, scheduler_max_overdue_seconds,
        connectors_json, connector_check_ok, connector_token_age_json,
        spec_control_json, spec_control_ok,
        webhook_surface_json, webhook_surface_ok, cron_containment,
@@ -97,10 +101,11 @@ const FLEET_STATUS_UPSERT_SQL = `INSERT INTO fleet_status (
        send_refusals, send_refusals_last_ts, send_refusals_json, tool_failures_json,
        shortfalls, shortfalls_last_ts, shortfalls_json,
        image_ref, skills_version, config_digest,
-       jobs_running, jobs_queued, wakes_pending, selftest_json, spec_json, bundles_json, firm_inputs_json, sender_enrollment_json, audit_write_failures_rose_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? > 0 THEN datetime('now') END, datetime('now'))
+       wakes_pending, selftest_json, spec_json, bundles_json, firm_inputs_json, sender_enrollment_json, audit_write_failures_rose_at, updated_at
+     ) VALUES (${RENAMED.marks}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? > 0 THEN datetime('now') END, datetime('now'))
      ON CONFLICT(customer_slug) DO UPDATE SET
+       ${RENAMED.updates},
        entity_id               = excluded.entity_id,
        last_heartbeat_ts       = excluded.last_heartbeat_ts,
        last_audit_ts           = COALESCE(excluded.last_audit_ts, fleet_status.last_audit_ts),
@@ -112,7 +117,6 @@ const FLEET_STATUS_UPSERT_SQL = `INSERT INTO fleet_status (
        sticky_stop_reason      = excluded.sticky_stop_reason,
        sticky_stop_condition   = excluded.sticky_stop_condition,
        scheduler_ok                  = excluded.scheduler_ok,
-       scheduler_job_count           = excluded.scheduler_job_count,
        scheduler_max_overdue_seconds = excluded.scheduler_max_overdue_seconds,
        connectors_json         = excluded.connectors_json,
        connector_check_ok      = excluded.connector_check_ok,
@@ -143,8 +147,6 @@ const FLEET_STATUS_UPSERT_SQL = `INSERT INTO fleet_status (
        image_ref               = excluded.image_ref,
        skills_version          = excluded.skills_version,
        config_digest           = excluded.config_digest,
-       jobs_running            = excluded.jobs_running,
-       jobs_queued             = excluded.jobs_queued,
        wakes_pending           = excluded.wakes_pending,
        selftest_json           = excluded.selftest_json,
        spec_json               = excluded.spec_json,
@@ -157,6 +159,11 @@ export async function upsertFleetStatus(db: D1Database, u: FleetStatusUpsert): P
   await db
     .prepare(FLEET_STATUS_UPSERT_SQL)
     .bind(
+      ...RENAMED.values({
+        scheduler_job_count: u.schedulerJobCount,
+        jobs_running: u.release.jobsRunning,
+        jobs_queued: u.release.jobsQueued,
+      }),
       u.entityId,
       u.slug,
       u.beat.heartbeatTs,
@@ -169,7 +176,6 @@ export async function upsertFleetStatus(db: D1Database, u: FleetStatusUpsert): P
       u.stickyStopReason,
       u.stickyStopCondition,
       u.schedulerOk,
-      u.schedulerJobCount,
       u.schedulerMaxOverdueSeconds,
       u.connectorsJson,
       u.connectorCheckOk,
@@ -197,8 +203,6 @@ export async function upsertFleetStatus(db: D1Database, u: FleetStatusUpsert): P
       u.release.imageRef,
       u.release.skillsVersion,
       u.release.configDigest,
-      u.release.jobsRunning,
-      u.release.jobsQueued,
       u.release.wakesPending,
       u.selftestJson,
       u.specJson,

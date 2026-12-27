@@ -1421,6 +1421,7 @@ pyyaml==6.0.4 \
     --hash=sha256:f617e4e5c619fef5284335b24e3af3a77ce08dc5c389ff4b25033bb2749032b7
     # via
     #   jobs (operator/runners/jobs/pyproject.toml)
+    #   operator-connector-sdk
     #   smokeball-connector
 red-black-tree-mod==1.22 \
     --hash=sha256:38e3652903a2bf96379c27c2082ca0b7b905158662dd7ef0c97f4fd93a9aa908

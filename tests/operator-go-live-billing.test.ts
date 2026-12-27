@@ -42,6 +42,8 @@ import { handleRetainerInvoicePaid } from '../src/lib/webhooks/stripe-subscripti
 import {
   createInvoice,
   invoiceIsCardPayable,
+  INVOICE_TYPES,
+  invoiceTitle,
   invoiceTypeLabel,
   isInvoiceType,
   listLineItemsForInvoice,
@@ -121,7 +123,7 @@ describe('go-live: the promotion primitive (offerings.ts hasBillingRelationship)
   })
 })
 
-describe('the stand-up fee is an implementation invoice, born presentable (migration 0110)', () => {
+describe('the stand-up fee is an onboarding invoice, born presentable (migration 0110)', () => {
   let db: D1Database
 
   beforeEach(async () => {
@@ -130,22 +132,37 @@ describe('the stand-up fee is an implementation invoice, born presentable (migra
     await seed(db)
   })
 
-  it('implementation is in the vocabulary with a client-readable label', () => {
-    expect(isInvoiceType('implementation')).toBe(true)
-    expect(invoiceTypeLabel('implementation')).toBe('Onboarding')
+  it.each(['onboarding', 'implementation'])(
+    'an %s invoice is accepted and titled Onboarding',
+    async (type) => {
+      if (!isInvoiceType(type)) throw new Error(`${type} refused`)
+      const invoice = await createInvoice(db, ORG, { entity_id: ENTITY, type, amount: 4000 })
+      expect(invoiceTypeLabel(invoice.type)).toBe('Onboarding')
+      expect(invoiceTitle(invoice.type)).toBe('Onboarding invoice')
+    }
+  )
+
+  it('the issue form offers onboarding once, never the old word', () => {
+    const labels = INVOICE_TYPES.map((t) => t.label)
+    expect(labels.filter((l) => l === 'Onboarding')).toHaveLength(1)
+    expect(INVOICE_TYPES.map((t) => t.value)).not.toContain('implementation')
+  })
+
+  it('an unknown type is refused and reads as a plain Invoice', () => {
     expect(isInvoiceType('surcharge')).toBe(false)
-    expect(invoiceTypeLabel('surcharge')).toBeNull()
+    expect(invoiceTypeLabel('surcharge')).toBe('Invoice')
+    expect(invoiceTitle('surcharge')).toBe('Invoice')
   })
 
   it('creates the invoice with its authored line and passes the send-gate', async () => {
     const invoice = await createInvoice(db, ORG, {
       entity_id: ENTITY,
-      type: 'implementation',
+      type: 'onboarding',
       amount: 4000,
       description: 'Operator implementation',
       line_items: [{ description: 'Operator implementation and stand-up', amount_cents: 400000 }],
     })
-    expect(invoice.type).toBe('implementation')
+    expect(invoice.type).toBe('onboarding')
     const lines = await listLineItemsForInvoice(db, invoice.id)
     expect(lines).toHaveLength(1)
     expect(lines[0].amount_cents).toBe(400000)
@@ -157,7 +174,7 @@ describe('the stand-up fee is an implementation invoice, born presentable (migra
   it('a line-less invoice is still unsendable (gate unchanged)', async () => {
     const invoice = await createInvoice(db, ORG, {
       entity_id: ENTITY,
-      type: 'implementation',
+      type: 'onboarding',
       amount: 4000,
     })
     await expect(updateInvoiceStatus(db, ORG, invoice.id, 'sent')).rejects.toThrow(

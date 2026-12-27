@@ -19,7 +19,8 @@ records a gated write the matter-resolution gate would have refused while it
 runs in observe mode (``record_resolution_observation``).
 
 A PAUSED SEAT. While the client has the Operator paused, a write by anyone
-named below is refused before it starts (``refuse_paused_write``).
+named below is refused before it starts (``refuse_paused_write``). So is one on
+a seat whose limit does not allow it, or whose limit cannot be read.
 
 WHO IS WRITING. Decided from the process, never from anything the model sends:
 
@@ -107,8 +108,18 @@ class SeatPaused(WriteNotRecorded):
     """A new write while the client has the Operator paused. Nothing was sent."""
 
 
+class SeatNotPermitted(SeatPaused):
+    """A new write the seat's limit does not allow. A ``SeatPaused``, so whoever holds a write for a pause holds this
+    one, and no client's person is told it was turned down for good. Nothing was sent."""
+
+
+class SeatLimitUnread(SeatPaused):
+    """A new write on a seat whose limit cannot be read. Held as ``SeatNotPermitted`` is. Nothing was sent."""
+
+
 def refuse_paused_write(method: str, path: str) -> None:
-    """Raise when a named writer would start a write on a paused seat, or on one whose stop file cannot be read.
+    """Raise when a named writer would start a write on a paused seat, on one whose limit does not allow it, or on one
+    whose stop file or limit cannot be read.
 
     Asked once for each save, before its first request, and never again within it: a file whose record is made still
     gets its bytes, so a pause leaves no empty record and no second file. Only a writer named by ``ACTOR_ENV`` is
@@ -119,13 +130,19 @@ def refuse_paused_write(method: str, path: str) -> None:
     if _exempt() or _is_operator():
         return
     # Here, not at the top: the SDK package loads the MCP server base, which no read and no Operator call needs.
-    from operator_connector_sdk import seat_stop
+    from operator_connector_sdk import seat_limit, seat_stop
 
     why = seat_stop.held()
     if why:
         raise SeatPaused(
             f"{SEAT_PAUSED_TOKEN} refused ({why}): {method.upper()} {path[:120]} while the Operator is paused on this "
             "seat. Nothing was sent."
+        )
+    why = seat_limit.refused("internal_write")
+    if why:
+        raise (SeatLimitUnread if why == seat_limit.UNREAD else SeatNotPermitted)(
+            f"{SEAT_PAUSED_TOKEN} refused ({why}): {method.upper()} {path[:120]} under this seat's limit for saves. "
+            "Nothing was sent."
         )
 
 
@@ -351,6 +368,8 @@ __all__ = [
     "ACTION_TYPE",
     "PHASE_WOULD_REFUSE",
     "SEAT_PAUSED_TOKEN",
+    "SeatLimitUnread",
+    "SeatNotPermitted",
     "SeatPaused",
     "VERB",
     "WriteNotRecorded",

@@ -18,6 +18,7 @@
 #   operator/hermes-smd-overlay/shared/seat_layout.py  the overlay (gateway, appliers)
 #   operator/bin/lib/seat_layout.py                fleet tools on the laptop and in CI
 #   operator/connectors/smokeball/smokeball_connector/seat_layout.py  the Smokeball connector (its own venv)
+#   operator/connectors/_sdk/operator_connector_sdk/seat_layout.py  the connector SDK (the seat-limit reader)
 #   src/lib/operator/seat-layout.generated.ts      the console (the record-store fence)
 #
 # Shell reads a path as ${SMD_LAYOUT_<ID>} after sourcing the generated file

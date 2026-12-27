@@ -30,6 +30,7 @@ from jobs.workspace_seat import RemoteApiError, WorkspaceSeat
 
 from eight.plumbing import seat as real
 from eight.plumbing.scripts import PROGRAMS
+from eight.tests.plumbing.fake_seat import ALLOWS, SETTINGS
 
 REPO = Path(__file__).resolve().parents[3]
 CONNECTORS = REPO / "operator" / "connectors"
@@ -73,6 +74,8 @@ class Here:
 
     def __init__(self, at: Path) -> None:
         self.at, self.log, self.db = at, at / "asked.txt", at / "sticky_stop.db"
+        self.settings = at / "customer.yaml"
+        self.settings.write_text(SETTINGS.format(exposure=ALLOWS))
         self.done: list[subprocess.CompletedProcess[Any]] = []
 
     def run(self, argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
@@ -92,6 +95,8 @@ class Here:
             "PYTHONPATH": os.pathsep.join(str(CONNECTORS / d) for d in ("smokeball", "_sdk", "_contract")),
             "SMD_DIRECT_WRITE_ACTOR": f"seat-probe:{workspace_seat.ACTOR}@example",
             "SMD_STICKY_STOP_DB_PATH": str(self.db),
+            "SMD_CUSTOMER_YAML_PATH": str(self.settings),
+            "SMD_EXPOSURE_OVERRIDE_DB_PATH": str(self.at / "exposure_override.db"),
             "FIRM_LOG": str(self.log),
         }
         # A path already under ``at`` is kept as it is: on Linux ``at`` is itself under /tmp.

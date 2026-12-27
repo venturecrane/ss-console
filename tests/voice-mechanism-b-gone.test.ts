@@ -5,8 +5,8 @@
  *
  * The keys are named in exactly one place in src/, the retired-fields list the
  * validator refuses them by (`RETIRED_TOP_LEVEL_FIELDS`). The D1 column
- * `voice_library_json` stays until a later migration drops it, and nothing writes
- * it; that name is allowed and the key itself is not. The Python twin is
+ * `voice_library_json` stays until a later migration drops it, and no code in src/
+ * names it any more. The Python twin is
  * operator/hermes-smd-overlay/tests/test_voice_mechanism_b_gone.py.
  */
 
@@ -18,7 +18,7 @@ import { validate } from '../src/lib/operator/customer-yaml/index.js'
 
 const RETIRED = ['voice_library', 'voice_cohorts'] as const
 const FORBIDDEN = [
-  /\bvoice_library\b(?!_json)/,
+  /\bvoice_library(_json)?\b/,
   /\bvoice_cohorts\b/,
   /\bVoiceLibrary\b/,
   /\bVoiceCohorts\b/,
@@ -63,7 +63,7 @@ describe('the sample-transform voice mechanism is gone from the console', () => 
 
   it('the check can fail: a planted line is caught', () => {
     expect(FORBIDDEN.some((p) => p.test("  const raw = root['voice_library']"))).toBe(true)
-    expect(FORBIDDEN.some((p) => p.test('    voice_library_json: null,'))).toBe(false)
+    expect(FORBIDDEN.some((p) => p.test('    voice_library_json: null,'))).toBe(true)
   })
 
   it('no seat, preset or template authors a retired key', () => {
