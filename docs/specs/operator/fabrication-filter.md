@@ -2,7 +2,7 @@
 
 **Status:** current, checked against the code 2026-12-15.
 
-The outbound integrity gate (ADR 0028). Before a draft is written or a message is sent, the gate reads the text the tool is about to carry and blocks three kinds of fabrication. It runs in code on the trust plugin's `pre_tool_call` hook, after the ceiling check, so the model cannot skip it.
+The outbound integrity gate (ADR 0028). Before a draft is written or a message is sent, the gate reads the text the tool is about to carry and blocks three kinds of fabrication. It runs in code on the trust plugin's `pre_tool_call` hook, after the permission check, so the model cannot skip it.
 
 ## What it blocks
 
@@ -16,7 +16,7 @@ The policy is `shared/outbound_gate.py` (`evaluate`). The wiring is `plugins/her
 - `check_outbound_send` covers every tool mapped as an outside send, and scans every body field (subject, text, html, body and the rest). A mail send whose body it cannot find is blocked.
 - `check_outbound_attachment` covers the text of a file attached to `smd_send_message`.
 
-The reply channel's end-of-turn text goes through the same gate (`shared/tool_gate.py`).
+The reply path's end-of-turn text goes through the same gate (`shared/tool_gate.py`).
 
 ## What it records
 

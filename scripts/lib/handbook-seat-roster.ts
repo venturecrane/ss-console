@@ -86,7 +86,7 @@ export function renderSeatRoster(entries: SeatEntry[]): string {
   const lines = [
     BEGIN,
     '',
-    'Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.',
+    'Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin portal (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.',
     '',
   ]
   const kinds = [

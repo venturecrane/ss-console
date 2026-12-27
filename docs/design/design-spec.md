@@ -27,7 +27,7 @@
 | Host                  | Serves                                   | Auth role |
 | --------------------- | ---------------------------------------- | --------- |
 | `smd.services`        | Marketing                                | Public    |
-| `admin.smd.services`  | Admin console (rewritten to `/admin/*`)  | `admin`   |
+| `admin.smd.services`  | Admin portal (rewritten to `/admin/*`)   | `admin`   |
 | `portal.smd.services` | Client portal (rewritten to `/portal/*`) | `client`  |
 
 Routing handled by `src/middleware.ts`. Cookies are per-host (no `Domain` attribute).

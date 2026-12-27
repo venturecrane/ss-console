@@ -28,7 +28,7 @@ tool surface both genuinely need it); the send credential is materialized to a
 file only the workspace broker can read and is stripped from the agent's
 environment before the agent starts. That split is only worth anything if the two
 credentials belong to **different registrations with different grants** — which is
-the only way this channel gets the vendor-enforced fence that a rogue in-agent
+the only way this communication channel gets the vendor-enforced fence that a rogue in-agent
 path cannot talk its way around.
 
 Proven live on the `smdopslab` sandbox seat, 2026-08-13

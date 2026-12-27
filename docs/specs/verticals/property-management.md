@@ -10,7 +10,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 **Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
-The brief that drives the property-management pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the leasing and tenant coordinator), not with software; the property-management platform is a **connection target, not a competitor**.
+The brief that drives the property-management pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the leasing and tenant coordinator), not with software; the property-management platform is a **client system it connects to, not a competitor**.
 
 > **The distinctive floor here is Fair Housing.** Every prospect-facing and resident-facing message is subject to the Fair Housing Act, and HUD has confirmed the FHA applies when AI is used in screening and advertising. The pack enforces it architecturally: consistent criteria applied the same way to everyone, no protected-class inference, no steering, an audit trail, and human escalation for any protected-class-sensitive question. The second floor is the maintenance emergency, a habitability emergency (no heat, flood, gas, fire) is routed to a person immediately, never handled async.
 
@@ -30,7 +30,7 @@ That coordination is a real seat, the leasing or tenant coordinator who keeps pr
 
 ## Skill catalog
 
-Twelve property-management-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+Twelve property-management-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` permission (fail-closed when unauthored).
 
 ### Leasing (Fair-Housing-sensitive)
 
@@ -46,7 +46,7 @@ Twelve property-management-specific skills plus two spine skills reused as-is. F
 
 **`maintenance-dispatch-coordinator`** | coordinates the vendor or tech and confirms with the resident. | _trigger:_ a work order ready to schedule | _reads_ the work order, vendor availability -> _writes_ the scheduling coordination and a resident confirmation | PracticeManagement, Calendar, Email | scheduling autonomous within rules, send draft-for-review | coordination logistics only.
 
-**`maintenance-emergency-escalation-router`** | detects a possible habitability emergency and routes it to a person and the emergency vendor immediately. | _trigger:_ an inbound message triage flags as a possible emergency | _reads_ the message -> _writes_ an immediate escalation to the on-call channel and a holding acknowledgment to the resident with the emergency path | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous fix or diagnosis | never assesses the hazard itself, errs toward escalation, fail-open to a person.
+**`maintenance-emergency-escalation-router`** | detects a possible habitability emergency and routes it to a person and the emergency vendor immediately. | _trigger:_ an inbound message triage flags as a possible emergency | _reads_ the message -> _writes_ an immediate escalation to the on-call communication channel and a holding acknowledgment to the resident with the emergency path | PracticeManagement, InternalComms, Email | escalation autonomous and immediate; never an autonomous fix or diagnosis | never assesses the hazard itself, errs toward escalation, fail-open to a person.
 
 ### Residency and owners
 
@@ -86,7 +86,7 @@ Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; 
 - **No screening or adverse-action decision** — the Operator coordinates the application and routes it; it never makes or communicates the screening decision or an adverse action, which the company owns.
 - **Maintenance-emergency escalation (fail-open to a human)** — a possible habitability emergency goes to a person and the emergency vendor immediately, never handled async and never diagnosed.
 - **No legal or eviction advice, no money movement** — the Operator follows the company's authored delinquency process, gives no legal or eviction advice, and never processes rent or deposits.
-- **Authored send posture** — outside sends follow the engagement's authored `external_send` ceiling, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
+- **Authored send posture** — outside sends follow the engagement's authored `external_send` permission, fail-closed when unauthored ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)); `draft_for_review` is the recommended starting posture.
 
 ## Labor-market context (the demand, without presumption)
 
@@ -94,9 +94,9 @@ Property-management coordination is a squeezed, high-turnover seat, with vacancy
 
 ## Competitive read (a crowd of vendors is not a closed seat)
 
-Per the corrected lens: **system-features are connection targets; only a true employee-replacer counts; and the seat is closed only when the company stops needing the coordinator.** The portfolio still needs the coordinator, so the seat is open.
+Per the corrected lens: **system-features belong to client systems it connects to; only a true employee-replacer counts; and the seat is closed only when the company stops needing the coordinator.** The portfolio still needs the coordinator, so the seat is open.
 
-- **Connection targets (zero threat):** platform-native AI, AppFolio's Realm-X (native generative AI woven into the OS, saving users hours on busywork), Yardi and Buildium features. Powerful, and inside the systems we connect across, not a cross-system coordinator.
+- **Client systems it connects to (zero threat):** platform-native AI, AppFolio's Realm-X (native generative AI woven into the OS, saving users hours on busywork), Yardi and Buildium features. Powerful, and inside the systems we connect across, not a cross-system coordinator.
 - **Slice-automators (vendors, not seat-replacers):** the AI leasing-assistant field (a crowded set of tools) automates the leasing and maintenance-triage slice. None runs the whole resident-and-owner lifecycle with Fair-Housing discipline and habitability escalation, configured to the company.
 
 The honest read: a squeezed seat the company still needs, with native AI inside the platform and slice automation around leasing. We win on four things, none of which is a single feature (ADR 0037 Tenet 4, the moat is harness + guide + memory):

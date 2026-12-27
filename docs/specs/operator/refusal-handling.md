@@ -6,7 +6,7 @@ What happens on a seat when the trust gate will not let a tool call run. The gat
 
 ## The decision
 
-For each tool call the gate resolves the action class (`shared/action_classes.py`, then the recipient type for a send), reads the persona's authored exposure from the trusted `customer.yaml` (ADR 0056), narrows it by any vertical floor, and returns one of four decisions:
+For each tool call the gate resolves the action class (`shared/action_classes.py`, then the recipient type for a send), reads the persona's authored permission from the trusted `customer.yaml` (ADR 0056), narrows it by any vertical floor, and returns one of four decisions:
 
 - `allow`: the tool runs.
 - `draft`: the class is authored at `draft_for_review`; the call is routed to a draft instead of going out.

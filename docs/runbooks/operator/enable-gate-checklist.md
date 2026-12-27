@@ -9,7 +9,7 @@ Routines used to graduate informally: crons switched off at go-live, `draft_for_
 
 Two things are being gated, and they are different:
 
-1. **Per-routine exposure** (this file's ladder). A routine climbs from rehearsed, to drafting on the client seat under review, to acting on its own. Every routine climbs separately. Nothing climbs by default and nothing climbs by age.
+1. **Per-routine permission** (this file's ladder). A routine climbs from rehearsed, to drafting on the client seat under review, to acting on its own. Every routine climbs separately. Nothing climbs by default and nothing climbs by age.
 2. **Platform preconditions** (Gates A, B, C at the bottom). Defense-in-depth items that are dormant while every routine drafts, and become **required for the whole seat** the moment any routine reaches Rung 3 with an external send, or a persona is exposed to `code_execution`. A single routine's readiness does not open these; they are seat-wide.
 
 The point is honesty in both directions. A routine that has not produced its evidence is not held back by caution, it is held back by a missing artifact anyone can look for. And a shelved platform item is legitimately shelved _because_ it is gated here, not because it was forgotten.
@@ -18,13 +18,13 @@ The point is honesty in both directions. A routine that has not produced its evi
 
 ## The exposure ladder
 
-The rungs map onto the exposure vocabulary the seat actually enforces (`refused` / `draft_for_review` / `confirm` / `autonomous`, resolved per action class in `src/lib/operator/entitlement-compiler.ts:133`) and onto the routine grid's tier vocabulary (`flag-only` / `prepare-and-route` / `auto-handle`, `operator/customers/ashton-price/routine-grid.yaml`). The ladder does not add a new setting. It states what evidence has to exist before an existing setting is changed.
+The rungs map onto the permission values the seat actually enforces (`refused` / `draft_for_review` / `confirm` / `autonomous`, resolved per action class in `src/lib/operator/entitlement-compiler.ts:133`) and onto the routine grid's tier vocabulary (`flag-only` / `prepare-and-route` / `auto-handle`, `operator/customers/ashton-price/routine-grid.yaml`). The ladder does not add a new setting. It states what evidence has to exist before an existing setting is changed.
 
 | Rung                         | Live posture                                                                      | Evidence slot (the artifact that must exist)                                                                                                                                | Who records it                               |
 | ---------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | **1. Rehearsed**             | Not on the client seat. Runs against a staging or probe seat only.                | **Shadow-firm run id** for a green run of this routine's scenario, on the candidate overlay ref.                                                                            | Shadow-firm runner (`operator/rehearsal/`)   |
 | **2. Drafting under review** | `draft_for_review` on the client seat for every action class the routine touches. | **Dated review-period observations**: one line per drafted output actually reviewed, with the date, the reviewer, and whether it was sent as drafted, edited, or discarded. | The reviewing human, in the promotion record |
-| **3. Acting on its own**     | `autonomous` (or `confirm`) for the named action class.                           | **Captain sign-off**: a dated line naming the routine, the action class, the rung-2 observation window it rests on, and the Captain as the person accepting the exposure.   | Captain                                      |
+| **3. Acting on its own**     | `autonomous` (or `confirm`) for the named action class.                           | **Captain sign-off**: a dated line naming the routine, the action class, the rung-2 observation window it rests on, and the Captain as the person accepting the risk.       | Captain                                      |
 
 Rules that hold across all three rungs:
 
@@ -32,7 +32,7 @@ Rules that hold across all three rungs:
 - **A rung is claimed by its artifact, never by a report.** "We rehearsed it" is not a run id. "It has been drafting for weeks" is not a dated observation list. If the slot is empty, the routine is on the rung below.
 - **The rung is per action class, not per routine.** A routine that is autonomous for `internal_write` and drafting for `external_send` is at Rung 3 for the first and Rung 2 for the second, and each carries its own evidence.
 - **Rung 3 also requires the seat-wide preconditions** for the posture being opened (Gate A for autonomous external send, Gate B for `code_execution`, Gate C before a second paying customer shares control-plane paths).
-- **A ceiling in the routine grid is a permission to climb, never a schedule.** Where `ceiling_tier` is `auto-handle` and the day-one value is `draft_for_review`, the client authorized the climb; the evidence still has to exist first. This is stated in the grid's own header (`operator/customers/ashton-price/routine-grid.yaml`, CEILING vs LIVE).
+- **A highest permission in the routine grid allows a climb, never a schedule.** Where `ceiling_tier` is `auto-handle` and the day-one value is `draft_for_review`, the client authorized the climb; the evidence still has to exist first. This is stated in the grid's own header (`operator/customers/ashton-price/routine-grid.yaml`, CEILING vs LIVE).
 - **Rung 2 has seat preconditions: the seat must already carry every incident fix the routine class has accrued, proven for THIS firm's data shapes.** A routine pause is not a steady state; routines that are off pending client approval will turn on, and they must turn on into a seat that predates none of their known failure classes. Two named preconditions as of 2026-08-24, both from the degraded-digest incident (`docs/runbooks/operator/incidents/2026-08-24-degraded-digest-and-inert-handoff.md`):
   1. **The seat carries the 2026-08-24 fixes** (pre-run handoff binds live, matter numbers projected in code, empty-register refusal without the removal hatch, degraded-run withhold-and-page). They shipped in the old overlay repo at `f16d4920`; every image built since the fold (ADR 0095) carries them.
   2. **The identifier and fence machinery is proven against the firm's own matter-number format.** Bare-digit numbers (Ashton & Price's `979788`, `4013`; ss#2458) are handled by MEMBERSHIP, never by shape: the pre-run handoff's seeding seam accepts a bare `\d{3,10}` `matterNumber` from the gate's own connector pull, the provenance register scans the body only for numbers seeded via `add_record`, and the matter gate's citation pass searches only the membership's number aliases. No extraction pattern was widened — a bare digit run that was never read still matches nothing. The probe for this slot therefore expects THREE observations on the firm's own data shapes: (a) a seeded bare number mispaired with another matter's date is flagged (and the correctly paired line passes), (b) unseeded bare digit runs (zips, page counts, invoice numbers) produce zero hits — the collision guard, and (c) the stated residual: a FABRICATED bare-digit number that was never read stays invisible to the identifier gate — the gate's claim shrinks to what it measures, and promotion rests on (a)+(b) plus the drafting-review rung, never on a claim of fabrication coverage for bare digits. Evidence slot: a `crane_verify` id per firm.
@@ -54,7 +54,7 @@ One table per seat, kept next to that seat's `routine-grid.yaml`. A routine appe
 | ----------------- | ------------ | ---- | -------- | ----- |
 | _(none recorded)_ |              |      |          |       |
 
-No seat keeps this table today. Which job lanes are proven on a seat is recorded separately, in `operator/customers/<slug>/lane-proofs.yaml`.
+No seat keeps this table today. Which kinds of task are proven on a seat is recorded separately, in `operator/customers/<slug>/lane-proofs.yaml`.
 
 ---
 
@@ -64,12 +64,12 @@ Decided in advance so that the decision is not made by whoever is holding the in
 
 > **Any SEV1 pauses the seat and demotes every routine involved in the incident to Rung 1, and the routine stays there until BOTH of the following are true: (a) the root cause has landed as a merged change with its own evidence, and (b) the incident exists as a shadow-firm scenario that is observed to fail against the unfixed state before it passes against the fixed one.**
 
-SEV1 is defined by the ADR 0064 ladder as rendered in the handbook (`docs/handbook/incident-response.md`): the Operator is down past the heartbeat threshold, or it acted outside authorized entitlements.
+SEV1 is defined by the ADR 0064 ladder as rendered in the handbook (`docs/handbook/incident-response.md`): the Operator is down past the heartbeat threshold, or it acted outside its permissions.
 
 Mechanically:
 
 1. **Pause first, investigate second.** `operator/bin/pause-customer.sh <slug> --reason "<text>"` writes the `/opt/data/.paused` sentinel; `bootstrap.sh` halts the agent loop while keeping the Machine warm for diagnosis. Resume is `--resume` on the same script.
-2. **Demote the involved routines** to Rung 1 in the promotion record, with the incident note's filename as the reason. Demotion is a config change on the seat, not a note: the exposure value moves back to `draft_for_review` or `refused` for the affected action class.
+2. **Demote the involved routines** to Rung 1 in the promotion record, with the incident note's filename as the reason. Demotion is a config change on the seat, not a note: the permission moves back to `draft_for_review` or `refused` for the affected action class.
 3. **Write the post-incident note** the same day, from the template in `docs/runbooks/operator/incidents/_TEMPLATE.md`.
 4. **Root cause lands** as a merged change carrying the evidence its own acceptance criteria demand. A repo-layer fix satisfies (a) only for a repo-layer cause; a runtime cause needs a runtime observation (Law 9, `docs/doctrine/agent-operating-doctrine.md`).
 5. **The incident becomes a scenario** in the shadow-firm registry, and the scenario is shown to FAIL against the unfixed state before it is trusted. A scenario that has never failed has measured nothing.

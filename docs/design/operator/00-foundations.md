@@ -50,18 +50,18 @@ Conflating them is the single most common way this gets designed wrong. They are
 | --------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **0. SMD-internal access**  | Which SMD _staff_ may do what across the fleet                               | SMD                                                | admin RBAC (today: Captain-only)                                                                                                             | exists, coarse                                                                                                                                          |
 | **1. Authority posture**    | For a given client, may the **client org** operate this domain, or only SMD? | SMD (per client, per domain)                       | new `authority` block → `customer_configs`                                                                                                   | **net-new (this design)**                                                                                                                               |
-| **2. Client-internal RBAC** | Among the client's _own people_, who may do what                             | Client principal (+ SMD)                           | `customer.yaml.users[].role` → `principal`/`staff`/`compliance` (`staff` renamed from legacy `operator` to avoid the product-name collision) | role idea re-derived; see [`02-client-portal.md`](02-client-portal.md) §2                                                                               |
-| **3. Entitlements**         | What the **operator itself** may do (autonomous / drafted / gated / refused) | Whoever holds the config pen at the chosen posture | `customer.yaml` skills + ceilings                                                                                                            | exists ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md), [0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)) |
+| **2. Client-internal RBAC** | Among the client's _own people_, who may do what                             | Client administrator (+ SMD)                       | `customer.yaml.users[].role` → `principal`/`staff`/`compliance` (`staff` renamed from legacy `operator` to avoid the product-name collision) | role idea re-derived; see [`02-client-portal.md`](02-client-portal.md) §2                                                                               |
+| **3. Permissions**          | What the **Operator itself** may do (autonomous / drafted / gated / refused) | Whoever holds the config pen at the chosen posture | `customer.yaml` skills + permissions                                                                                                         | exists ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md), [0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)) |
 
 **The composition rule for any client-side action:** permitted **iff** Layer 1 grants the client org that domain
 **AND** Layer 2 grants the acting user that capability. SMD staff (Layer 0) can always act regardless of Layer 1.
 Layer 3 bounds what the _operator_ does and is independent of who is watching.
 
 **Layer 1 vs Layer 3 is the distinction we will not blur** (see [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)):
-authority posture decides _who turns the dial_; entitlements decide _what the dial is set to_. Neither portal ever
-assumes a gate (human or automated) that the entitlements did not author. A skill authored `EXTERNAL_SEND: autonomous`
+authority posture decides _who turns the dial_; permissions decide _what the dial is set to_. Neither portal ever
+assumes a gate (human or automated) that the permissions did not author. A skill authored `EXTERNAL_SEND: autonomous`
 sends with no review surface at all; a skill authored to draft produces a review surface. The portal renders whatever
-the entitlements produce — it never imposes a stage.
+the permissions produce — it never imposes a stage.
 
 ---
 
@@ -74,7 +74,7 @@ that hosts **N Hermes profiles**. A Hermes **profile** is a fully isolated agent
 its own `config.yaml`, `SOUL.md` (identity), `memories/`, and `skills/` under `~/.hermes/profiles/<slug>/`; managed by
 `hermes profile list|use|create|delete|show` and the `-p/--profile` flag; profiles are parallel-capable (per-profile
 container lifecycle). **A persona is a Hermes profile.** All profiles on a Machine share the connectors and the
-per-customer memory namespace, but each keeps its own identity, skill set, voice, and trust ceilings.
+per-customer memory namespace, but each keeps its own identity, skill set, voice, and permissions.
 
 This maps the client's preference order exactly:
 
@@ -117,13 +117,13 @@ is the better model for "operators serving different roles" regardless.
 
 1. **SMD's control is a constant, not a posture.** SMD always retains full write-control over every domain for every
    client, in every state. We may decline to touch something, but if a client cannot or needs help, we can always step
-   in. Non-negotiable, non-removable. The admin console never renders read-only to us.
-2. **Client authority is additive and per-domain.** The configurable thing is a set of per-domain **client-self-serve
+   in. Non-negotiable, non-removable. The admin portal never renders read-only to us.
+2. **Client authority is additive and per-domain.** The configurable thing is a set of per-domain **client-controlled
    switches**, each default **off**. Flipping one on grants the client org operable controls for that domain _in addition
    to_ SMD's — never instead of.
 3. **Client read access is on for everything from day one** (their own tenant). The single hard wall is **COGS/cost
    economics** — clients never see our cost basis, by nature, not by posture.
-4. **Launch posture: every client-self-serve switch is off.** SMD operates everything; clients watch. We **build the
+4. **Launch posture: every client-control switch is off.** SMD operates everything; clients watch. We **build the
    seams now** so flipping any one domain to client-operable is a config change, not a code change.
 
 "Managed / Co-Managed / Self-Managed" are **labels for switch patterns** (none on / some on / most on) and useful as
@@ -134,18 +134,18 @@ onboarding presets — not three rigid SKUs. The substance is the per-domain swi
 The switch set covers the client-operable capability domains. Two domains are **SMD-only always** (never a client
 switch): provisioning/lifecycle and cost. Each domain maps to real surfaces:
 
-| Domain                   | Controls                                                                                                         | Client-switchable?                                          | Governing specs                                                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Provisioning & lifecycle | stand up / pin / resize / pause / decommission                                                                   | **No — SMD only**                                           | [decommission-customer.md](../../specs/operator/decommission-customer.md)                                                                          |
-| Cost & economics         | COGS, COGS/MRR, anomalies                                                                                        | **No — SMD only**                                           | [cost-telemetry-events.md](../../specs/operator/cost-telemetry-events.md)                                                                          |
-| Configuration authoring  | personas, skills on/off, scope, business hours                                                                   | Yes                                                         | [customer-yaml-schema.md](../../specs/operator/customer-yaml-schema.md)                                                                            |
-| Trust & governance       | entitlement ceilings _within authored floors_                                                                    | Yes                                                         | [audit-emit-points.md](../../specs/operator/audit-emit-points.md)                                                                                  |
-| Connectors & credentials | connect / reconnect / custody (see §5)                                                                           | Yes                                                         | [oauth-lifecycle.md](../../specs/operator/oauth-lifecycle.md)                                                                                      |
-| Runtime operations       | whatever controls the authored entitlements expose (e.g. a draft-review queue _if_ a skill is authored to draft) | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
-| Memory & agent-skills    | review / dismiss / enable observations + agent-authored skills                                                   | Yes                                                         | [memory-ingestion.md](../../archive/specs/memory-ingestion.md)                                                                                     |
-| People & access          | users, roles, PTO, voice profiles                                                                                | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
-| Compliance & audit       | evidence packets, retention posture (read), holds                                                                | Yes (read always on)                                        | [compliance-evidence-packet.md](../../specs/operator/compliance-evidence-packet.md), [audit-retention.md](../../specs/operator/audit-retention.md) |
-| Observability & health   | heartbeat, connector health, sticky-stop state                                                                   | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../archive/specs/connector-smoke-tests.md)                    |
+| Domain                   | Controls                                                                                                        | Client-switchable?                                          | Governing specs                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provisioning & lifecycle | stand up / pin / resize / pause / decommission                                                                  | **No — SMD only**                                           | [decommission-customer.md](../../specs/operator/decommission-customer.md)                                                                          |
+| Cost & economics         | COGS, COGS/MRR, anomalies                                                                                       | **No — SMD only**                                           | [cost-telemetry-events.md](../../specs/operator/cost-telemetry-events.md)                                                                          |
+| Configuration authoring  | personas, skills on/off, scope, business hours                                                                  | Yes                                                         | [customer-yaml-schema.md](../../specs/operator/customer-yaml-schema.md)                                                                            |
+| Trust & governance       | permissions _within authored floors_                                                                            | Yes                                                         | [audit-emit-points.md](../../specs/operator/audit-emit-points.md)                                                                                  |
+| Connectors & credentials | connect / reconnect / custody (see §5)                                                                          | Yes                                                         | [oauth-lifecycle.md](../../specs/operator/oauth-lifecycle.md)                                                                                      |
+| Runtime operations       | whatever controls the authored permissions expose (e.g. a draft-review queue _if_ a skill is authored to draft) | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
+| Memory & agent-skills    | review / dismiss / enable observations + agent-authored skills                                                  | Yes                                                         | [memory-ingestion.md](../../archive/specs/memory-ingestion.md)                                                                                     |
+| People & access          | users, roles, PTO, voice profiles                                                                               | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
+| Compliance & audit       | evidence packets, retention posture (read), holds                                                               | Yes (read always on)                                        | [compliance-evidence-packet.md](../../specs/operator/compliance-evidence-packet.md), [audit-retention.md](../../specs/operator/audit-retention.md) |
+| Observability & health   | heartbeat, connector health, sticky-stop state                                                                  | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../archive/specs/connector-smoke-tests.md)                    |
 
 ### 4.3 How the posture manifests
 
@@ -254,19 +254,19 @@ Two honest boundaries:
 - **Runtime state lives in the per-customer Hermes D1**, not the console DB. The 11 tables
   ([d1-schema.md](../../specs/operator/d1-schema.md)) both portals display:
 
-  | Table                   | Holds                                                 | Portal use                                                                                                                          |
-  | ----------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-  | `audit_log`             | append-only action record                             | audit surfaces (both); immutable ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)) |
-  | `draft_queue`           | pending review items _(when authored)_                | client review surface, admin observe                                                                                                |
-  | `skill_state`           | per-skill ceiling, activation, `operator_may_approve` | skills surfaces                                                                                                                     |
-  | `memory_rules`          | sourced hard rules (soft-delete)                      | memory surfaces                                                                                                                     |
-  | `person_mappings`       | names/roles/emails                                    | matter + memory context                                                                                                             |
-  | `voice_samples`         | R2 keys, cohort, blind-test status                    | voice/calibration                                                                                                                   |
-  | `recipient_cohorts`     | voice audience taxonomy                               | voice                                                                                                                               |
-  | `escalation_events`     | red-flag/failure/invariant triggers                   | health/notifications                                                                                                                |
-  | `cost_telemetry`        | daily cost rollup per driver                          | **admin only**                                                                                                                      |
-  | `captain_time_events`   | event-sourced SMD time                                | **admin only**                                                                                                                      |
-  | `invariant_boot_checks` | boot-time safety results                              | admin health                                                                                                                        |
+  | Table                   | Holds                                                    | Portal use                                                                                                                          |
+  | ----------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+  | `audit_log`             | append-only action record                                | audit surfaces (both); immutable ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)) |
+  | `draft_queue`           | pending review items _(when authored)_                   | client review surface, admin observe                                                                                                |
+  | `skill_state`           | per-skill permission, activation, `operator_may_approve` | skills surfaces                                                                                                                     |
+  | `memory_rules`          | sourced hard rules (soft-delete)                         | memory surfaces                                                                                                                     |
+  | `person_mappings`       | names/roles/emails                                       | matter + memory context                                                                                                             |
+  | `voice_samples`         | R2 keys, cohort, blind-test status                       | voice/calibration                                                                                                                   |
+  | `recipient_cohorts`     | voice audience taxonomy                                  | voice                                                                                                                               |
+  | `escalation_events`     | red-flag/failure/invariant triggers                      | health/notifications                                                                                                                |
+  | `cost_telemetry`        | daily cost rollup per driver                             | **admin only**                                                                                                                      |
+  | `captain_time_events`   | event-sourced SMD time                                   | **admin only**                                                                                                                      |
+  | `invariant_boot_checks` | boot-time safety results                                 | admin health                                                                                                                        |
 
 - **The runtime read path is a component we design, not a dependency we wait on.** Runtime state lives in each
   Machine's isolated D1; the console cannot query it directly across the isolation boundary
@@ -288,7 +288,7 @@ We adopt these because they are right for a product that runs an operator inside
 because a prior spec mandated them. Where an existing spec happens to state the same thing well, reuse is a bonus; where
 it doesn't, these govern:
 
-1. **Audit everything.** Every config or operational action (ceiling change, skill toggle, role grant, draft action,
+1. **Audit everything.** Every config or operational action (permission change, skill toggle, role grant, draft action,
    pause, connector change) writes an `audit_log` row with `actor` + `actor_role` + metadata
    ([audit-emit-points.md](../../specs/operator/audit-emit-points.md)). The log is append-only and immutable
    ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)).
@@ -301,7 +301,7 @@ it doesn't, these govern:
    ([audit-retention.md](../../specs/operator/audit-retention.md)).
 5. **Sticky-stop is read + limited-action from the client.** The circuit-breaker state is system-driven; only Captain
    can `clear()` ([sticky-stop.md](../../specs/operator/sticky-stop.md)). Clients see state; pause/resume is Layer-2 gated.
-6. **Entitlements are never assumed.** No portal renders a review/approval stage the entitlements did not author. The
+6. **Permissions are never assumed.** No portal renders a review/approval stage the permissions did not author. The
    review surface is conditional on a skill being authored to draft — see §2 and the drift note in §8.
 
 ---
@@ -323,7 +323,7 @@ it doesn't, these govern:
 
 **Net-new work this design introduces (each gets an ADR in this package):**
 
-- **`authority`-block model** (§4) — per-domain client-self-serve switches; schema addition + `customer_configs`
+- **`authority`-block model** (§4) — per-domain client-control switches; schema addition + `customer_configs`
   projection. ADR: [0041](../../adr/0041-operator-authority-posture.md) (proposed).
 - **Per-connector credential custody** (§5) — delegated vs self-held + the write-only static-secret client-entry path.
   ADR: [0042](../../adr/0042-operator-credential-custody.md) (proposed).
@@ -334,7 +334,7 @@ it doesn't, these govern:
   drill-ins). Specced and built first; until built, runtime surfaces render empty states. See
   [`01-admin-portal.md`](01-admin-portal.md) §7.
 - **`/handoff` verification** (§3.3) against the pinned `hermes_ref` before any multi-persona switching UX is built.
-- **Trust model = action-class, not scalar.** Governance surfaces target the action-class ceiling model
+- **Trust model = action-class, not scalar.** Governance surfaces target the action-class permission model
   ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md)); the data layer's per-skill
   scalar `trust_ceiling` is legacy and the surface should drive the data layer toward the action-class model, not the
   reverse.
@@ -347,7 +347,7 @@ it doesn't, these govern:
   & lifecycle; config authoring + floor-setting; the change-request inbox; monitoring (health, connectors, audit, cost,
   sticky-stop); decommission. SMD-operable everywhere (Layer 0).
 - **[02-client-portal.md](02-client-portal.md)** — the persona roster; the per-domain Operable / Read+Request surfaces
-  driven by the authority posture; the reconciled operator dashboard IA; team/roles/PTO/voice; credentials self-service;
+  driven by the authority posture; the reconciled operator dashboard IA; team/roles/PTO/voice; credentials the client manages;
   audit/compliance. Gated by Layers 1 + 2.
 
 Both read the same `customer_configs` and the same per-customer Hermes D1 (via the runtime read path, §6), enforce the same RBAC, and emit

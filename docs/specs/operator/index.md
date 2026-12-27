@@ -10,7 +10,7 @@ A spec marked **Archived** near its top describes something removed or never bui
 
 ## Doing the work a client asks for
 
-A request arrives by email, is acknowledged, becomes a job, and ends with one filing and one reply. The kinds of work are declared in `operator/contracts/job-lanes.yaml`. The Document Deliverables System is being rebuilt, and its own page is the authority on what is built: [the Document Deliverables System's map](../../plans/job-runner/map.md). Decision: [ADR 0050](../../adr/0050-operator-task-execution-framework.md).
+A request arrives by email, is acknowledged, becomes a task, and ends with one filing and one reply. The kinds of task are declared in `operator/contracts/job-lanes.yaml`. The Document Deliverables System is being rebuilt, and its own page is the authority on what is built: [the Document Deliverables System's map](../../plans/job-runner/map.md). Decision: [ADR 0050](../../adr/0050-operator-task-execution-framework.md).
 
 Detail: [demand drafting](demand-drafting-routine.md).
 
@@ -24,7 +24,7 @@ Detail: [inbound trust boundary](inbound-trust-boundary.md), [fabrication filter
 
 ## Stopping
 
-Each seat has one stop switch, `shared/sticky_stop.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin console or the portal.
+Each seat has one stop switch, `shared/sticky_stop.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin portal or the client portal.
 
 Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [sticky stop](sticky-stop.md).
 
@@ -38,13 +38,13 @@ Detail: [what is written](audit-emit-points.md), [the ledger's columns](d1-schem
 
 ## Client configuration
 
-Each client's settings live in one file, `customer.yaml`, changed by PR. The console (`src/lib/operator/customer-yaml/`) and the seat (`bootstrap/validate.py`) each check it, and tests keep the two in step. One CI job publishes it and the seat picks up what can change live.
+Each client's settings live in one file, `customer.yaml`, changed by PR. The admin portal's validator (`src/lib/operator/customer-yaml/`) and the seat (`bootstrap/validate.py`) each check it, and tests keep the two in step. One CI job publishes it and the seat picks up what can change live.
 
 Decisions: [ADR 0094](../../adr/0094-customer-configuration-as-built.md), [0026](../../adr/0026-config-surface-is-a-security-boundary.md). Detail: [customer.yaml](customer-yaml-schema.md), [vertical manifest](vertical-manifest-schema.md).
 
 ## Who can do what in the portal
 
-The portal is where a client directs, accounts for and administers its Operator. It never shows client work. Roles are in `src/lib/portal/operator/client-rbac.ts`.
+The client portal is where a client directs, accounts for and administers its Operator. It never shows client work. Roles are in `src/lib/portal/operator/client-rbac.ts`.
 
 Decision: [ADR 0052](../../adr/0052-operator-portal-management-console-not-data-surface.md). Detail: [portal roles](dashboard-roles.md).
 
@@ -74,7 +74,7 @@ Decisions: [ADR 0016](../../adr/0016-honcho-disposition.md), [0017](../../adr/00
 
 ## Cost
 
-A nightly worker (`workers/cost-telemetry`) records each seat's AI spend, a second (`workers/cost-anomaly`) flags a sudden jump, and the admin costs page sets it against what the client pays. The per-job budget and the daily stop run on the seat, separately.
+A nightly worker (`workers/cost-telemetry`) records each seat's AI spend, a second (`workers/cost-anomaly`) flags a sudden jump, and the admin costs page sets it against what the client pays. The per-task budget and the daily stop run on the seat, separately.
 
 Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [cost telemetry](cost-telemetry-events.md).
 

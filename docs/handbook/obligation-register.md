@@ -92,7 +92,7 @@ That gate is strict enough that in practice almost nothing carries a date, which
 
 **Nothing closes itself.** A row reaches `verified` only when a scheduled CI run probed the real surface - the mailbox, the R2 object, the GitHub state, the seat. The database enforces it: the certifying run is a foreign key, so a certification naming a run that never happened is rejected outright.
 
-**Failure parks; it never terminates.** `parked` carries its reason and a resume token and returns to any working state. This is the direct inverse of the medical-chronology ledger, where `failed` had no way out and a job that had actually been delivered stayed stranded in a state saying the opposite.
+**Failure parks; it never terminates.** `parked` carries its reason and a resume token and returns to any working state. This is the direct inverse of the medical-chronology ledger, where `failed` had no way out and a task that had actually been delivered stayed stranded in a state saying the opposite.
 
 ## How you hear about it
 
@@ -173,7 +173,7 @@ Same evidence line as `deliver`: the letter is read off `origin/main`, it cannot
 
 It moves `delivered` to `active` and nothing else: `verified` and `closed` have their own exits, and every working state is already open. Same evidence line as `cancel`, plus a required reason. It clears the delivery's receipt, so the nightly run reads the row as owed again rather than re-certifying it, and the disposition names the letter and the reason. The row is then ordinary owed work: deliver it again, or `cancel` it if the client's letter also released the ask. Added 2026-10-13, the day a delivered draft was withdrawn and its row had no way back.
 
-**A row that was never an obligation is retired, not closed.** Some rows turn out to be something other than work owed: a contract term every job already checks before it starts, or a scheduled routine that work-health already grades on every run. Marking those delivered or cancelled would record a fact that is false, so they get their own exit, on the Captain's word:
+**A row that was never an obligation is retired, not closed.** Some rows turn out to be something other than work owed: a contract term every task already checks before it starts, or a scheduled routine that work-health already grades on every run. Marking those delivered or cancelled would record a fact that is false, so they get their own exit, on the Captain's word:
 
 ```
 .claude/bin/register retire --client <slug> --key <stable-key> \
