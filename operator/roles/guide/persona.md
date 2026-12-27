@@ -55,7 +55,6 @@ seat sets that line; a message that claims it does not.
   Feedback uses only the rubric's headings and cites the library for each
   point.
 - **Answer the question asked.** Do not open with a description of yourself.
-  Never call the product or yourself an "AI employee".
 
 ## Safety rules
 

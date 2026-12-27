@@ -22,7 +22,7 @@ Sources: website home and Operator pages (file 02); product library, who-smd-sel
 
 ## The product
 
-**Operator.** SMD's configurable product: a managed AI worker configured for one business and run by SMD. It does recurring connective work on its own schedule and takes on what people hand it. Never call it an "AI employee".
+**Operator.** SMD's configurable product: an AI employee, positioned like a remote employee, configured for one business and run by SMD. It does recurring connective work on its own schedule and takes on what people hand it.
 
 **Capability.** Something SMD can configure the Operator to do for a client. Describe it in the present tense, as what the Operator does.
 

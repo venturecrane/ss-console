@@ -388,7 +388,6 @@ def test_every_tone_rule_fires_on_a_planted_draft_and_a_clean_draft_has_none() -
     planted = {
         "no-amount": "It costs $500 a month.",
         "no-timeframe": "We finish in two weeks.",
-        "no-ai-employee": "Meet your new AI employee.",
         "no-ai-powered": "An AI-powered firm.",
         "solution-not-systems": "We build better systems.",
         "collaborative-not-diagnostic": "First we audit your operations.",
@@ -583,7 +582,7 @@ def test_a_forwarded_draft_is_checked_and_nothing_is_recorded(seat) -> None:
     out = _call(seat, "material_check", {}, s)
     assert out["ok"] is True and out["forwarded_included"] is True
     rules = {m["rule"] for m in out["rules_missed"]}
-    assert {"no-ai-employee", "no-guarantee", "no-replace-people", "no-timeframe"} <= rules
+    assert {"no-guarantee", "no-replace-people", "no-timeframe"} <= rules
     assert "no-exclamation" in rules
     # Both parts were read, once each: the own words are not counted twice.
     assert out["chars_checked"] == len(own) + 2 + len(FORWARDED_POST)
@@ -591,6 +590,28 @@ def test_a_forwarded_draft_is_checked_and_nothing_is_recorded(seat) -> None:
     assert "Attached files are not read" in out["checked"]
     # Nothing is written: no progress record, so readiness cannot move.
     assert not seat["progress"].exists() or not any(seat["progress"].iterdir())
+
+
+#: SMD's own definition of the product (ADR 0040, amended 2026-12-26).
+DEFINITION = "The SMD Operator is an AI employee, positioned like a remote employee."
+
+
+@pytest.mark.parametrize(
+    ("draft", "broken"),
+    [
+        (DEFINITION, set()),
+        (f"{DEFINITION} You direct AI workers and an AI staff member like any coworker.", set()),
+        (f"{DEFINITION} We are an AI-driven firm.", {"no-ai-powered"}),
+        (f"{DEFINITION} It is replacing paralegals.", {"no-replace-people"}),
+    ],
+)
+def test_calling_the_operator_an_ai_employee_is_no_miss_and_the_other_rules_hold(
+    seat, draft: str, broken: set[str]
+) -> None:
+    for tool in ("material_check", "tone_check"):
+        out = _call(seat, tool, {}, _email(seat, A, draft))
+        assert out["ok"] is True, tool
+        assert {m["rule"] for m in out["rules_missed"]} == broken, tool
 
 
 def test_the_quoted_history_of_an_ordinary_reply_is_not_material(seat) -> None:

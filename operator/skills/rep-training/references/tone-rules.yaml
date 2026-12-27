@@ -28,11 +28,6 @@ rules:
     pattern: '\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)[- ](minute|hour|day|week|month)s?\b'
     fix: Leave out fixed durations. How long anything takes is scoped with each business; say "we start with a conversation" instead.
 
-  - id: no-ai-employee
-    kind: regex
-    pattern: '\bAI[- ](employee|worker|staff member)s?\b'
-    fix: Do not open with "AI employee". Lead with the outcome for the business and a worker configured for one business, run by SMD.
-
   - id: no-ai-powered
     kind: regex
     pattern: '\bAI[- ](powered|driven|first)\b'

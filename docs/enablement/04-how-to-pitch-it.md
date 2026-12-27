@@ -50,11 +50,10 @@ Our rule on discovery: **objectives over problems.** Start with where the busine
 
 ## Words to use, words to avoid
 
-| Use                                                     | Avoid                                                   | Why                                            |
-| ------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
-| "a worker", "a staff member who happens to be software" | "AI employee" as an opener                              | It lowers trust and raises replacement fear.   |
-| "paralegal and coordinator work"                        | "we don't do legal work"                                | The second is inaccurate.                      |
-| "solution"                                              | "systems"                                               | "Systems" sounds like one more thing to learn. |
-| "we work alongside you"                                 | "we audit your operations"                              | We're a peer, not an auditor.                  |
-| "we start with a conversation"                          | specific durations or dollar amounts in public material | Both are scoped per engagement.                |
-| the gap between people and software                     | anything that disparages their staff or their software  | Both are capable. The gap is the enemy.        |
+| Use                                 | Avoid                                                   | Why                                            |
+| ----------------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
+| "paralegal and coordinator work"    | "we don't do legal work"                                | The second is inaccurate.                      |
+| "solution"                          | "systems"                                               | "Systems" sounds like one more thing to learn. |
+| "we work alongside you"             | "we audit your operations"                              | We're a peer, not an auditor.                  |
+| "we start with a conversation"      | specific durations or dollar amounts in public material | Both are scoped per engagement.                |
+| the gap between people and software | anything that disparages their staff or their software  | Both are capable. The gap is the enemy.        |

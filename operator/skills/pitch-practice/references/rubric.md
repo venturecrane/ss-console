@@ -7,7 +7,6 @@ These are the headings the seat uses when it steps out of the buyer's role and g
 - A good opening leads with the outcome for the business: a worker that takes on the connecting work between its people and its systems, built and run by SMD. See how-the-operator-works.md, "Before and after: what changes for the business".
 - It describes the Operator in plain words a busy owner can repeat, as one worker configured for one business. See what-it-is.md, "Definition".
 - Use "solution" when talking about what the business gets, and keep "system" for a specific tool the business already uses.
-- Common miss: opening with "AI employee". It lowers trust and raises the fear of replacement. Lead with the seat and the outcome; the AI stays downstream.
 - Common miss: jargon about agents, models, gates and runtimes before the buyer has asked how it works.
 
 ## Accurate to the product reference

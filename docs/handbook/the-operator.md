@@ -53,7 +53,7 @@ The Operator competes with a hire, not with software. Every system a business ru
 
 It has no fixed job. Each client's Operator is set up for that client: which skills it has, what it may do, how it writes, which systems it reaches, and what it remembers (ADR 0037, Tenet 2). Industry starting points are called packs ([Vertical Packs](/admin/playbook/vertical-packs)).
 
-How SMD talks about it is set by ADR 0040. The line is "it runs on your firm's expertise and keeps getting better at your firm": the client is the expert, SMD builds and runs the worker, and the firm teaches it. It keeps what the firm's people teach it, so a correction holds the next time. For a law firm it does paralegal and coordinator work, never independent legal judgment, advice or representation. In sales and marketing, do not open with "AI employee"; lead with the role it fills and the outcome ([Positioning & Voice](/admin/playbook/positioning-voice)). Inside SMD, and in the portal design, "the client's AI employee" is used as plain shorthand (ADR 0052).
+How SMD talks about it is set by ADR 0040. The line is "it runs on your firm's expertise and keeps getting better at your firm": the client is the expert, SMD builds and runs the worker, and the firm teaches it. It keeps what the firm's people teach it, so a correction holds the next time. For a law firm it does paralegal and coordinator work, never independent legal judgment, advice or representation. It is an AI employee, positioned like a remote employee (ADR 0040, amended 2026-12-26). Lead with the role it fills and the outcome ([Positioning & Voice](/admin/playbook/positioning-voice)).
 
 ## The shapes it comes in
 
