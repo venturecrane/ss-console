@@ -94,7 +94,9 @@ class Here:
             "SMD_STICKY_STOP_DB_PATH": str(self.db),
             "FIRM_LOG": str(self.log),
         }
-        line = [sys.executable, "-c", PRELUDE + code.replace("/tmp/", f"{self.at}/")]
+        # A path already under ``at`` is kept as it is: on Linux ``at`` is itself under /tmp.
+        kept = code.replace(str(self.at), "\0").replace("/tmp/", f"{self.at}/").replace("\0", str(self.at))
+        line = [sys.executable, "-c", PRELUDE + kept]
         done = RUN(line, capture_output=True, text=kw.get("text"), env=env, timeout=60, check=False)
         self.done.append(done)
         return done

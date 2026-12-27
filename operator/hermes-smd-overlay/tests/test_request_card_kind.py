@@ -48,7 +48,13 @@ def _trees():
     only, then restore sys.path and drop every module the imports added."""
     saved_path = list(sys.path)
     saved_modules = dict(sys.modules)
-    sys.path.extend([str(_OPERATOR), str(_OPERATOR / "runners" / "jobs")])
+    sys.path.extend(
+        [
+            str(_OPERATOR),
+            str(_OPERATOR / "runners" / "jobs"),
+            str(_OPERATOR / "connectors" / "_sdk"),
+        ]
+    )
     try:
         _M.lane_proof = importlib.import_module("jobs.lane_proof")
         _M.drafting_ledger = importlib.import_module("workspace_broker.drafting_ledger")
