@@ -27,6 +27,7 @@ import {
   isPlainObject,
   secretFindingToError,
 } from './helpers'
+import { authoredSettingsPath, canonicalSettings, settingsNameConflicts } from './settings-names'
 import {
   type AddonSpec,
   type CustomerYaml,
@@ -222,11 +223,31 @@ export function validate(input: unknown, options: ValidateOptions = {}): Validat
     errors.push(secretFindingToError(f))
   }
 
-  const parsed = validateSections(input, errors)
+  for (const { newPath, oldPath } of settingsNameConflicts(input)) {
+    errors.push({
+      code: 'SettingNamedTwice',
+      path: newPath,
+      message: `${newPath} and ${oldPath} are the same setting; keep one of them`,
+    })
+  }
+
+  // The sections read one form. What they refuse is reported at the path the
+  // author wrote; a list of accepted values is still in the old words.
+  const canonical = canonicalSettings(input)
+  if (!isPlainObject(canonical)) return { ok: false, errors }
+  const refused: ValidationError[] = []
+  const parsed = validateSections(canonical, refused)
+  errors.push(...(canonical === input ? refused : refused.map((e) => asAuthored(input, e))))
   if (errors.length > 0) {
     return { ok: false, errors }
   }
-  return { ok: true, value: assembleCustomerYaml(input, parsed) }
+  return { ok: true, value: assembleCustomerYaml(canonical, parsed) }
+}
+
+function asAuthored(input: unknown, error: ValidationError): ValidationError {
+  const path = authoredSettingsPath(input, error.path)
+  if (path === error.path) return error
+  return { ...error, path, message: error.message.replaceAll(error.path, path) }
 }
 
 interface ParsedSections {

@@ -1,0 +1,266 @@
+"""Every program that reads a seat's settings does the same on a file in the new words as on the same file in the old.
+
+Run, not read: each row of the caller table (contracts/seat-config-callers.json) over every real customer.yaml in both
+spellings, then the four readers whose answer a client feels first: what the gate allows, what a save outside the gate
+is allowed, what Hermes is configured with, and what the live config applier does with the renamed file.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from bin.lib.seat_callers.capture import _brief, run_site
+from bin.lib.seat_callers.canon import Normaliser, digest
+from bin.lib.seat_callers.discover import SiteSpec, discover
+from bin.tests import settings_words as words
+from bin.tests import test_seat_limit_parity as parity
+from bootstrap.translate import translate_customer_yaml
+from bootstrap.validate import validate_customer_yaml
+from config_applier import applier
+from operator_connector_sdk import seat_limit
+from safety_substrate.invariants import trust_plugin
+from shared import exposure_override, seat_doc
+from workspace_broker import litigation_intake, send_as_acts
+
+REPO = words.OPERATOR.parent
+CHANGES = (None, "autonomous", "confirm", "draft_for_review", "refused")
+
+
+def _id(path: Path) -> str:
+    return str(words.EVERY.index(path))
+
+
+live = pytest.mark.parametrize("path", words.LIVE, ids=_id)
+
+
+def _spells_a_renamed_setting(site: SiteSpec) -> list[str]:
+    """The old words written, as strings, by a reader that hands on the file as parsed and by whatever calls it."""
+    called = re.compile(rf"\b(?:{Path(site.file).stem}|_H)\.{site.qualname}\(")
+    old = [k["old"] for k in words.CONTRACT["keys"]]
+    old += [word for rule in words.CONTRACT["values"] for word in rule["map"].values()]
+    spelled = re.compile(rf"""["'](?:{"|".join(old)})["']""")
+    found = []
+    for source in words.OPERATOR.rglob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        if source == REPO / site.file or (called.search(text) and "tests" not in source.parts):
+            found += [f"{source.relative_to(REPO)}: {hit}" for hit in spelled.findall(text)]
+    return found
+
+
+def test_every_reader_answers_alike_in_both_spellings() -> None:
+    """FALSIFIER: parse the file with ``yaml.safe_load`` in any reader of a renamed setting and its row differs.
+
+    One kind of row may differ: a loader whose whole answer is the file as parsed. It may only while neither it nor
+    anything that calls it spells a renamed setting, since what is never asked for cannot be read as unset."""
+    assert len(words.LIVE) >= 8
+    pairs = [words.pair(path) for path in words.EVERY]
+    old, new = ([(f"real-{i}", spelled[n]) for i, spelled in enumerate(pairs)] for n in (0, 1))
+    as_parsed = [{i: digest(words.yaml.safe_load(t), Normaliser([])) for i, t in reals} for reals in (old, new)]
+    sites = [s for s in discover(REPO)[1] if s.concept == "customer-yaml" and "/tests" not in s.file]
+    assert len(sites) > 90
+    with ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as pool:
+        jobs = [(site, reals) for site in sites for reals in (old, new)]
+        ran = list(pool.map(lambda job: run_site(job[0], REPO, sys.executable, job[1]), jobs))
+    differ, answered, handed_on = [], 0, []
+    for n, site in enumerate(sites):
+        one, other = (
+            {r["input"]: _brief(r, True) for r in ran[2 * n + k].get("runs", []) if r.get("real")} for k in (0, 1)
+        )
+        assert set(one) == set(other), site
+        answered += any(said.startswith("return") for said in one.values())
+        changed = [i for i in one if one[i] != other[i]]
+        if changed and all(as_parsed[0][i] in one[i] and as_parsed[1][i] in other[i] for i in changed):
+            handed_on.append(site)
+            continue
+        differ += [f"{site.file} {site.qualname} {i}: {one[i]} / {other[i]}" for i in changed]
+    assert not differ, "\n".join(differ)
+    assert [line for site in handed_on for line in _spells_a_renamed_setting(site)] == []
+    assert answered > 80  # the comparison is of answers, not of the same refusal twice
+
+
+# ------------------------------------------------------------- the gate and the save outside it
+
+
+@live
+def test_the_gate_and_the_save_outside_it_agree_whatever_the_client_changed(path: Path, tmp_path, monkeypatch) -> None:
+    doc = words.read(path)
+    seat, gate = doc["customer_id"], trust_plugin.enforce_module()
+    levels = set()
+    for who in [p["slug"] for p in doc["personas"]]:
+        env = {"HERMES_ACTIVE_PROFILE": who, "SMD_CUSTOMER_SLUG": seat}
+        for change in CHANGES:
+            answers = []
+            for spelled in words.pair(path):
+                folder = tmp_path / f"{who}-{change}-{len(answers)}"
+                folder.mkdir()
+                kinds = sorted(exposure_override._OVERRIDABLE_ACTIONS)
+                rows = tuple((seat, who, kind, change) for kind in kinds) if change else None
+                laid = parity.Seat(folder, monkeypatch, parity.Case("", "", rows=rows, text=spelled, gateway=env))
+                laid._env(env)
+                effective = {k.value: v.value for k, v in gate._resolve_persona_exposure(who).items()}
+                save = laid.reader(env)
+                assert (save == parity.OK) == laid.gate_allows()
+                answers.append((effective, save))
+            assert answers[0] == answers[1] and answers[0][0]
+            levels |= set(answers[0][0].values())
+    assert len(levels) > 1
+
+
+def test_a_level_in_the_new_words_is_not_read_as_unwritten(tmp_path, monkeypatch) -> None:
+    """The failure this exists for: an unread word is an absent permission, and an absent one is a refusal."""
+    persona = {"slug": "operator", "status": "active", "permissions": {"set": {parity.KIND: "handles_it"}}}
+    seat = parity.Seat(tmp_path, monkeypatch, parity.Case("", "", [persona]))
+    assert seat.reader(parity.GATEWAY) == seat_limit.refused(parity.KIND) == parity.OK
+    assert seat.gate_allows()
+
+
+# ------------------------------------------------------------- what Hermes is given
+
+
+def _translated(tmp: Path, spelled: str) -> dict[str, bytes]:
+    """The whole of Hermes' home as the boot writes it, from the same paths each time."""
+    home = tmp / "hermes"
+    shutil.rmtree(home, ignore_errors=True)
+    source = tmp / "customer.yaml"
+    source.write_text(spelled, encoding="utf-8")
+    slugs = translate_customer_yaml(
+        customer_yaml_path=str(source),
+        hermes_home=str(home),
+        skills_dir=str(words.OPERATOR / "skills"),
+        roles_dir=str(words.OPERATOR / "roles"),
+    )
+    assert slugs
+    return {str(p.relative_to(home)): p.read_bytes() for p in sorted(home.rglob("*")) if p.is_file()}
+
+
+@live
+def test_hermes_is_configured_byte_for_byte_alike(path: Path, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SMD_SPEC_ROOT", str(tmp_path / "no-specs"))
+    old, new = (_translated(tmp_path, spelled) for spelled in words.pair(path))
+    assert sorted(old) == sorted(new) and any(name.endswith("config.yaml") for name in old)
+    assert [name for name in old if old[name] != new[name]] == []
+
+
+def test_the_memory_switch_reaches_hermes_under_hermes_own_name(tmp_path: Path) -> None:
+    """``user_profile_enabled`` is Hermes' key, not ours: the new word must never reach it."""
+    for path in words.LIVE:
+        doc = words.read(path)
+        if doc.get("people"):
+            continue  # a couple's seat has it forced off
+        for flag in (True, False):
+            doc["memory"]["user_profile_enabled"] = flag
+            spelled = words.text(words.in_new_words(doc))
+            assert "relationships_enabled" in spelled
+            written = _translated(tmp_path, spelled)
+            for name in (n for n in written if n.endswith("config.yaml") and n.count("/") == 2):
+                memory = words.yaml.safe_load(written[name])["memory"]
+                assert memory["user_profile_enabled"] is flag and "relationships_enabled" not in memory
+        return
+    raise AssertionError("no seat to ask")
+
+
+# ------------------------------------------------------------- the renamed file arriving on a running seat
+
+
+@live
+def test_the_renamed_file_applies_live_and_changes_nothing(path: Path, tmp_path: Path) -> None:
+    """A rename touches rebuild-class places (memory, people), so a diff that saw words would hold it for a rebuild."""
+    old, new = (s.encode("utf-8") for s in words.pair(path))
+    volume = tmp_path / "customer.yaml"
+    for before, after in ((old, new), (new, old)):
+        volume.write_bytes(before)
+        s3 = SimpleNamespace(get_object=lambda after=after, **_: {"Body": io.BytesIO(after)})
+        rows: list[tuple[Any, ...]] = []
+        audit = SimpleNamespace(execute=lambda *row, rows=rows: rows.append(row))
+        done = applier.apply(s3_client=s3, bucket="b", slug="example-seat", volume_path=volume, audit_client=audit)
+        assert (done.outcome, done.changed, done.reasons) == (applier.ApplyOutcome.APPLIED, (), ())
+        assert volume.read_bytes() == after
+        assert json.loads(rows[0][-1])["changed_count"] == 0
+
+
+@pytest.mark.parametrize("text", ["a: [", "x: 2026-02-30", "[" * 5000], ids=["syntax", "date", "nesting"])
+def test_a_file_yaml_cannot_read_is_an_error_not_a_crash(text: str, tmp_path: Path) -> None:
+    """The live applier refuses a file by the validator's errors; an exception would escape it."""
+    source = tmp_path / "customer.yaml"
+    source.write_text(text, encoding="utf-8")
+    (error,) = validate_customer_yaml(source)
+    assert "not valid YAML" in error
+
+
+# ------------------------------------------------------------- one setting under both words
+
+
+@live
+def test_a_bad_level_is_refused_as_often_in_the_new_words(path: Path, tmp_path: Path) -> None:
+    """FALSIFIER: hand the checks after the conflict check the file as written and the new spelling passes clean."""
+    source = tmp_path / "customer.yaml"
+
+    def errors(level: str, limit: str | None) -> list[int]:
+        doc = words.read(path)
+        persona = doc["personas"][0]["entitlements"]
+        persona["exposure"]["internal_write"] = level
+        if limit:
+            persona["exposure_ceiling"] = {**(persona.get("exposure_ceiling") or {}), "internal_write": limit}
+        counts = []
+        for spelled in (doc, words.in_new_words(doc)):
+            source.write_text(words.text(spelled), encoding="utf-8")
+            counts.append(len(validate_customer_yaml(source)))
+        return counts
+
+    sound = errors("draft_for_review", "draft_for_review")
+    assert sound == [0, 0]
+    for level, limit in (("bogus", None), ("autonomous", "draft_for_review")):  # no such level; a level above the limit
+        old, new = errors(level, limit)
+        assert old == new > 0, (level, limit)
+
+
+@live
+def test_the_document_the_gateway_plugins_share_is_in_the_old_words(path: Path, tmp_path: Path, monkeypatch) -> None:
+    """``shared.capabilities.read`` hands on the file as parsed, so ``seat_doc`` is where it is translated."""
+    source = tmp_path / "customer.yaml"
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(source))
+    for spelled in words.pair(path):
+        source.write_text(spelled, encoding="utf-8")
+        assert seat_doc.live_doc() == words.read(path)
+
+
+@live
+def test_a_file_with_both_words_is_refused_and_a_running_reader_takes_the_old(path: Path, tmp_path: Path) -> None:
+    doc = words.read(path)
+    persona = doc["personas"][0]
+    persona["entitlements"]["exposure"]["external_send_as_staff"] = "confirm"
+    persona["permissions"] = {"set": {"external_send_as_staff": "handles_it"}}
+    source = tmp_path / "customer.yaml"
+    source.write_text(words.text(doc), encoding="utf-8")
+    (error,) = validate_customer_yaml(source)
+    assert "personas[0].permissions" in error and "personas[0].entitlements" in error
+    assert send_as_acts._authors_confirm(send_as_acts._seat(source))
+    del persona["entitlements"]
+    source.write_text(words.text(doc), encoding="utf-8")
+    assert not send_as_acts._authors_confirm(send_as_acts._seat(source))
+
+
+def test_sending_as_a_staff_member_is_read_in_the_new_words(tmp_path: Path) -> None:
+    source = tmp_path / "customer.yaml"
+    source.write_text("personas: [{permissions: {set: {external_send_as_staff: asks_first}}}]\n")
+    assert send_as_acts._authors_confirm(send_as_acts._seat(source))
+
+
+def test_the_broker_reads_a_routines_cap_in_the_new_word_and_a_firm_file_as_written(tmp_path, monkeypatch) -> None:
+    source = tmp_path / "customer.yaml"
+    source.write_text("personas: [{skills: [{name: litigation-status, settings: {per_task_cap_usd: 7}}]}]\n")
+    assert litigation_intake.settings_of(litigation_intake.skill_entry(source)) == {"per_job_cap_usd": 7}
+    firm = tmp_path / "litigation-firm.yaml"
+    firm.write_text("per_job_cap_usd: 7\nbudget: {per_job_cap_usd: 7}\nmonthly_budget_usd: 70\n")
+    assert litigation_intake.firm_config(firm) == words.as_written(firm)

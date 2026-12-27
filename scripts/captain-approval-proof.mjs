@@ -10,10 +10,13 @@
  * What it reads, from the PR's changed files and their patches:
  *
  * - A SPEND LIMIT RAISED OR REMOVED. A money-limit name (`per_job_cap_usd`,
- *   `cost_cap_daily_cents`, `monthly_budget_usd`, `REVISE_CAP_USD`) on a
- *   client surface whose number goes up between a removed line and an added
+ *   `cost_cap_daily_cents`, `monthly_budget_usd`, `REVISE_CAP_USD`,
+ *   or one in micros, `cap_micros`) in any form a line may set it, on a client
+ *   surface whose number goes up between a removed line and an added
  *   line, or whose line is removed and appears on no added line of that file.
- *   A limit lowered, or a new limit added, is not held.
+ *   A limit lowered, or a new limit added, is not held. A limit whose name moved
+ *   to the setting's other word (operator/contracts/client-settings-names.yaml)
+ *   is the same limit: held when its number changed at all, silent when it did not.
  * - ENGAGEMENT TEXT CHANGED. An added or removed line in a file that holds
  *   what a client reads about scope, price or terms (ENGAGEMENT_TEXT_RE).
  *
@@ -34,18 +37,52 @@ export const ENGAGEMENT_TEXT_RE =
   /^(src\/lib\/pdf\/sow-template[\w-]*\.tsx|src\/lib\/portal\/agreement-documents\.ts)$/
 
 /** A name that is a limit ... */
-const LIMIT_WORD_RE = /(cap|limit|ceiling|fence|budget|max)/i
-/** ... on money. */
-const MONEY_WORD_RE = /(usd|cents|cost|spend|dollar|price)/i
-/** `name: 12`, `NAME = 12.5`, `"name": 1_000` with an optional trailing comment. */
-const ASSIGN_RE =
-  /^\s*(?:-\s+)?["']?([A-Za-z_][\w.-]*)["']?\s*(?::|=)\s*["']?(\d[\d_]*(?:\.\d+)?)["']?\s*,?\s*(?:(?:#|\/\/).*)?$/
+const LIMIT_WORD_RE = /(cap|limit|ceiling|fence|budget|max|allowance)/i
+/** ... on money: a money word, or money's unit here, micros (millionths of a dollar; never microseconds). */
+const MONEY_WORD_RE = /(usd|cents|cost|spend|dollar|price|micros(?![a-z]))/i
+/** `1_000`, `1,000`, `12.5`, `3e7`: a comma between digits is part of the number, never its end. */
+const NUMBER = String.raw`\d(?:[\d_]|,(?=\d))*(?:\.\d+)?(?:e\d+)?`
+/** What a value is: a number, or numbers multiplied (`5 * 1_000_000`), then the end of that value. */
+const VALUE = String.raw`(${NUMBER}(?:\s*\*\s*${NUMBER})*)["']?(?=\s*(?:,(?!\d)|[;)}\]\\]|$))`
+/**
+ * Every `name: 12`, `NAME = 12.5`, `name: int = 1_000`, `"name": 12` and
+ * `name=12` on a line, however many there are, and a command's `--name 12`.
+ */
+const ASSIGN_RE = new RegExp(
+  String.raw`(?<![\w$.-])["']?([A-Za-z_][\w.-]*)["']?\s*(?::\s*[A-Za-z_][\w.|[\] ]*=|[:=])\s*["']?${VALUE}`,
+  'g'
+)
+const FLAG_RE = new RegExp(String.raw`(?<![\w$.-])--([a-z][\w-]*)(?:\s+|=)["']?${VALUE}`, 'gi')
+const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/?\*)/
+const COMMENT_TAIL_RE = /\s(?:#|\/\/).*$/
 
-/** The money-limit assignment on a line, or null. */
-function limitOn(text) {
-  const m = ASSIGN_RE.exec(text)
-  if (!m || !LIMIT_WORD_RE.test(m[1]) || !MONEY_WORD_RE.test(m[1])) return null
-  return { name: m[1], value: Number(m[2].replace(/_/g, '')) }
+/**
+ * new word -> old word, from the settings-name contract's one-line `keys`. Read
+ * by pattern because this gate runs from a bare checkout with nothing installed.
+ */
+const SETTINGS_NAMES_URL = new URL(
+  '../operator/contracts/client-settings-names.yaml',
+  import.meta.url
+)
+const RENAMED = new Map(
+  [
+    ...readFileSync(SETTINGS_NAMES_URL, 'utf8').matchAll(
+      /^\s*-\s*\{\s*at:.*,\s*new:\s*(\w+),\s*old:\s*(\w+)\s*\}/gm
+    ),
+  ].map((m) => [m[1], m[2]])
+)
+const settingOf = (name) => RENAMED.get(name) ?? name
+
+const valueOf = (text) =>
+  text.split('*').reduce((product, n) => product * Number(n.trim().replace(/[_,]/g, '')), 1)
+
+/** The money limits a line sets. */
+function limitsOn(text) {
+  if (COMMENT_LINE_RE.test(text)) return []
+  const code = text.replace(COMMENT_TAIL_RE, '')
+  return [...code.matchAll(ASSIGN_RE), ...code.matchAll(FLAG_RE)]
+    .filter((m) => LIMIT_WORD_RE.test(m[1]) && MONEY_WORD_RE.test(m[1]))
+    .map((m) => ({ name: m[1], value: valueOf(m[2]) }))
 }
 
 /** Removed and added money limits in one patch, by name, with new-file line numbers. */
@@ -63,10 +100,45 @@ function limitsIn(patch) {
     const sign = raw[0]
     if (sign !== '-') newLine++
     if (sign !== '+' && sign !== '-') continue
-    const limit = limitOn(raw.slice(1))
-    if (limit) (sign === '+' ? added : removed).push({ ...limit, line: newLine })
+    for (const limit of limitsOn(raw.slice(1)))
+      (sign === '+' ? added : removed).push({ ...limit, line: newLine })
   }
   return { removed, added }
+}
+
+/** What became of each removed limit: the added line it is now, by its own name first, then by its other word. */
+function fates(removed, added) {
+  const left = [...added]
+  const now = new Map()
+  const pair = (same) => {
+    for (const was of removed) {
+      const i = now.has(was) ? -1 : left.findIndex((a) => same(a.name, was.name))
+      if (i !== -1) now.set(was, left.splice(i, 1)[0])
+    }
+  }
+  pair((a, b) => a === b)
+  pair((a, b) => settingOf(a) === settingOf(b))
+  return removed.map((was) => ({ was, now: now.get(was) }))
+}
+
+/**
+ * Added limits above the highest removed one of the same setting, whatever each
+ * pairs with: an added copy of the old amount never hides the raise beside it.
+ */
+function above(removed, added) {
+  return added.flatMap((now) => {
+    const were = removed.filter((r) => settingOf(r.name) === settingOf(now.name))
+    const was = were.reduce((top, r) => (top && top.value >= r.value ? top : r), were[0])
+    return was && now.value > was.value ? [{ was, now }] : []
+  })
+}
+
+/** Why one limit is held, or null. */
+function heldWhy(was, now) {
+  if (!now) return `removes the limit ${was.name} (was ${was.value})`
+  if (now.name !== was.name && now.value !== was.value)
+    return `renames ${was.name} to ${now.name} and changes it from ${was.value} to ${now.value}`
+  return now.value > was.value ? `raises ${now.name} from ${was.value} to ${now.value}` : null
 }
 
 /**
@@ -79,25 +151,14 @@ export function scanSpendRaises(files) {
   for (const f of files ?? []) {
     if (!f?.patch || isTestPath(f.filename) || classifyPath(f.filename) === 'none') continue
     const { removed, added } = limitsIn(f.patch)
-    const left = [...added]
-    for (const was of removed) {
-      const i = left.findIndex((a) => a.name === was.name)
-      if (i === -1) {
-        out.push({
-          file: f.filename,
-          line: was.line,
-          what: `removes the limit ${was.name} (was ${was.value})`,
-        })
-        continue
-      }
-      const [now] = left.splice(i, 1)
-      if (now.value > was.value) {
-        out.push({
-          file: f.filename,
-          line: now.line,
-          what: `raises ${now.name} from ${was.value} to ${now.value}`,
-        })
-      }
+    const pairs = fates(removed, added)
+    const paired = new Set(pairs.filter((p) => heldWhy(p.was, p.now)).map((p) => p.now))
+    for (const { was, now } of [
+      ...pairs,
+      ...above(removed, added).filter((p) => !paired.has(p.now)),
+    ]) {
+      const what = heldWhy(was, now)
+      if (what) out.push({ file: f.filename, line: (now ?? was).line, what })
     }
   }
   return out

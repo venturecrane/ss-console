@@ -45,11 +45,12 @@ def _clean_env(tmp: Path) -> dict[str, str]:
     }
 
 
-def run_site(spec: SiteSpec, repo: Path, python: str) -> dict[str, Any]:
+def run_site(spec: SiteSpec, repo: Path, python: str, reals: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+    """The site over every input; ``reals`` (id, text) stands in for the real customer.yaml files."""
     tmp = Path(tempfile.mkdtemp(prefix="seatcall-")).resolve()
     sockdir = Path(tempfile.mkdtemp(prefix="sc", dir="/tmp")).resolve()
     try:
-        payload = {**asdict(spec), "repo": str(repo), "tmp": str(tmp), "sockdir": str(sockdir)}
+        payload = {**asdict(spec), "repo": str(repo), "tmp": str(tmp), "sockdir": str(sockdir), "reals": reals}
         spec_file = tmp / "spec.json"
         spec_file.write_text(json.dumps(payload), encoding="utf-8")
         proc = subprocess.run(  # noqa: S603 - argv is this interpreter plus the tracked child script and a spec file this run wrote

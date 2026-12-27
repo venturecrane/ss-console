@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import { SETTINGS_NAMES } from '../src/lib/operator/customer-yaml'
 import {
   LANE_INPUTS,
   canonicalJson,
@@ -253,6 +254,114 @@ describe('compileSpec: golden cases', () => {
     const after = specBytes(compileSpec(inputs({ lanes: ['demand'] })).spec)
     expect(after).toEqual(before)
     expect(new TextDecoder().decode(before)).not.toMatch(/"lanes":\{"demand":\{[^}]*sha256/)
+  })
+})
+
+describe('a config in the new settings names goes only where it can be read', () => {
+  const renamed = Buffer.from(`${CONFIG}machine:\n  work_memory_mb: 1024\n`)
+  const old = Buffer.from(`${CONFIG}machine:\n  lane_memory_mb: 1024\n`)
+  const reads = { settings_names: SETTINGS_NAMES.version }
+  const version = '202611030000-0123abcd'
+  const pointer = {
+    version,
+    manifest_key: `fleet/bundles/jobs/${version}.json`,
+    manifest_sha256: 'f'.repeat(64),
+  }
+  const refused = (over: Partial<CompileInputs>) =>
+    compileSpec(inputs({ customerYaml: renamed, ...over })).imageRefusals.join('\n')
+  const CAPS_NEW = { ...CAPS_ALL, ...reads }
+
+  it('refused while the running image does not declare it', () => {
+    for (const settings_names of [undefined, 1, '2', true, 2.5]) {
+      const text = refused({ imageCapabilities: { ...CAPS_ALL, settings_names } })
+      expect(text).toContain('running image does not declare')
+    }
+  })
+
+  it('published once the image and the bundle both declare it', () => {
+    expect(refused({ imageCapabilities: CAPS_NEW })).toBe('')
+    const bundle = {
+      jobsBundlePointer: pointer,
+      jobsBundleManifest: { version, ...reads },
+      jobsBundleReported: { jobs: version },
+    }
+    expect(refused({ imageCapabilities: CAPS_NEW, ...bundle })).toBe('')
+    const later = { settings_names: SETTINGS_NAMES.version + 1 }
+    expect(refused({ imageCapabilities: { ...CAPS_ALL, ...later } })).toBe('')
+  })
+
+  it('refused while the mounted bundle does not declare it, or its declaration cannot be read', () => {
+    const on = (over: Partial<CompileInputs>) => refused({ imageCapabilities: CAPS_NEW, ...over })
+    expect(on({ jobsBundlePointer: pointer, jobsBundleManifest: { version } })).toContain(
+      `jobs bundle ${version} does not declare`
+    )
+    const unread: Partial<CompileInputs>[] = [
+      { jobsBundlePointer: pointer },
+      { jobsBundlePointer: pointer, jobsBundleManifest: new Error('unreadable') },
+      { jobsBundlePointer: new Error('unreadable'), jobsBundleManifest: reads },
+      { jobsBundlePointer: { version: 'x' }, jobsBundleManifest: reads },
+      { jobsBundleManifest: new Error('the bundle pointer could not be read') },
+    ]
+    for (const over of unread) expect(on(over)).toContain('cannot determine')
+  })
+
+  it('refused while the seat reports running another bundle than the one it is pointed at', () => {
+    const on = (jobsBundleReported: unknown, over: Partial<CompileInputs> = {}) =>
+      compileSpec(
+        inputs({
+          customerYaml: renamed,
+          imageCapabilities: CAPS_NEW,
+          jobsBundlePointer: pointer,
+          jobsBundleManifest: { version, ...reads },
+          jobsBundleReported,
+          published: old,
+          ...over,
+        })
+      )
+    const reports: [unknown, string][] = [
+      [{ jobs: '202610010000-89abcdef' }, 'last reported running 202610010000-89abcdef'],
+      [{ jobs: 'image' }, "last reported running the image's own copy"],
+      [undefined, 'has not reported'],
+      [{}, 'has not reported'],
+      [{ jobs: 7 }, 'has not reported'],
+      [new Error('not JSON'), 'has not reported'],
+    ]
+    for (const [report, why] of reports) {
+      expect(on(report).imageRefusals.join('\n')).toContain(why)
+      expect(on(report, { customerYaml: old }).imageRefusals).toEqual([])
+      // Already on the new names (a paused seat whose pointer moved): its later edits still publish.
+      const again = on(report, { published: renamed })
+      expect(again.imageRefusals).toEqual([])
+      expect(again.notes.join('\n')).toContain('already uses the new settings names')
+    }
+    expect(on({ jobs: version }).imageRefusals).toEqual([])
+  })
+
+  it('with the image unreadable, only a seat already on the new names keeps publishing', () => {
+    for (const imageCapabilities of [undefined, new Error('not JSON')]) {
+      expect(refused({ imageCapabilities, published: old })).toContain('cannot determine')
+      const again = compileSpec(
+        inputs({ customerYaml: renamed, imageCapabilities, published: renamed })
+      )
+      expect(again.imageRefusals).toEqual([])
+      expect(again.notes.join('\n')).toContain('already uses the new settings names')
+    }
+  })
+
+  it('a config in the old names is judged exactly as before, whatever is declared', () => {
+    const cases: Partial<CompileInputs>[] = [
+      {},
+      { jobsBundlePointer: pointer },
+      { jobsBundlePointer: pointer, jobsBundleManifest: new Error('unreadable') },
+      { jobsBundleManifest: new Error('unreadable') },
+    ]
+    for (const over of cases) {
+      const r = compileSpec(inputs({ customerYaml: old, ...over }))
+      expect(r.imageRefusals).toEqual([])
+      expect(r.notes).toEqual(
+        compileSpec(inputs({ customerYaml: old, jobsBundlePointer: over.jobsBundlePointer })).notes
+      )
+    }
   })
 })
 

@@ -26,6 +26,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
+import { canonicalSettings, canonicalSettingsPath } from '../../src/lib/operator/customer-yaml'
+
 const IDENTITY_KEYS = ['slug', 'name', 'skill', 'address', 'email'] as const
 
 export interface TwinDeclaration {
@@ -120,14 +122,21 @@ export interface TwinDriftReport {
   stale: string[]
 }
 
-/** Compare a twin's customer.yaml with its client's against the declaration. */
+/**
+ * Compare a twin's customer.yaml with its client's against the declaration. Both
+ * files and the declared paths are read in one form of the settings names, so the
+ * two files can move to the new words at different times.
+ */
 export function twinDrift(customersRoot: string, decl: TwinDeclaration): TwinDriftReport {
   const load = (slug: string) =>
-    parseYaml(readFileSync(join(customersRoot, slug, 'customer.yaml'), 'utf8')) as Json
+    canonicalSettings(parseYaml(readFileSync(join(customersRoot, slug, 'customer.yaml'), 'utf8')))
   const diffs = diffPaths(load(decl.twinOf), load(decl.twin))
-  const declared = decl.differences.map((d) => d.path)
+  const declared = decl.differences.map((d) => ({
+    path: d.path,
+    covers: canonicalSettingsPath(d.path),
+  }))
   return {
-    undeclared: diffs.filter((p) => !declared.some((d) => covers(d, p))),
-    stale: declared.filter((d) => !diffs.some((p) => covers(d, p))),
+    undeclared: diffs.filter((p) => !declared.some((d) => covers(d.covers, p))),
+    stale: declared.filter((d) => !diffs.some((p) => covers(d.covers, p))).map((d) => d.path),
   }
 }

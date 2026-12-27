@@ -18,6 +18,8 @@ from pathlib import Path
 
 import yaml
 
+from bin.lib import seat_config
+
 _OP = Path(__file__).resolve().parents[2]
 _REGISTRY = _OP / "contracts" / "customer-yaml-blocks.yaml"
 _CUSTOMERS = _OP / "customers"
@@ -37,7 +39,8 @@ def _customer_files() -> list[Path]:
 
 
 def _load(path: Path) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    # As every reader of the file sees it: a block has one entry in the registry, whichever word a file uses for it.
+    return seat_config.load(path, encoding="utf-8", on_missing="raise") or {}
 
 
 def test_registry_entries_are_well_formed() -> None:

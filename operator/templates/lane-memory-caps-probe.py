@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -55,6 +56,16 @@ def default_caps(doc: dict) -> dict[str, int]:
         return defaults
     defaults.update({k: int(v) for k, v in authored_bytes(doc).items()})
     return defaults
+
+
+def runners_words() -> Callable[[dict], dict]:
+    """What puts the settings under the words the runner reads, whichever the file uses.
+    A bundle from before the runner translated them reads the file as written."""
+    try:
+        from jobs.seat_config import canonical
+    except ImportError:
+        return dict
+    return canonical
 
 
 def runnable_lanes(cfg: Path) -> dict[str, bool]:
@@ -86,8 +97,9 @@ def counted_caps(defaults: dict[str, int], runnable: dict[str, bool], cgroup_roo
 def main() -> int:
     root = _root()
     cfg = Path(f"{root}/var/lib/smd-config")
+    in_its_words = runners_words()
     with open(cfg / "customer.yaml", encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh) or {}
+        doc = in_its_words(yaml.safe_load(fh) or {})
     mb = int((doc.get("machine") or {}).get("memory_mb") or 0)
     if mb <= 0:
         print("machine.memory_mb is not authored", file=sys.stderr)

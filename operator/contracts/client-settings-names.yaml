@@ -1,0 +1,38 @@
+# The words a customer.yaml uses for a client's settings, old and new: the one
+# table (docs/plans/product-definition/client-settings.md).
+#
+# A reader translates the new words to the old ones where the file is parsed, so
+# every program keeps seeing one form. Two implementations are pinned to this
+# file by tests: canonical() in operator/hermes-smd-overlay/shared/seat_config.py
+# (stamped into every seat process) and settings-names.ts in
+# src/lib/operator/customer-yaml/.
+#
+# Paths are anchored at the root of customer.yaml; [] is every item of a list.
+# Nothing off these paths is touched: a firm file's budget.per_job_cap_usd and a
+# police agency's channel under form_letters are different settings.
+#
+# A file carrying both words for one setting is refused by both validators. A
+# running program that meets one anyway takes the old word and, when the two
+# differ, logs it.
+version: 2
+
+# Applied in order, parents first: a path is written with the OLD words above it.
+keys:
+  - { at: 'personas[]', new: permissions, old: entitlements }
+  - { at: 'personas[].entitlements', new: set, old: exposure }
+  - { at: 'personas[].entitlements', new: limit, old: exposure_ceiling }
+  - { at: 'people[]', new: communication_channel, old: channel }
+  - { at: 'memory', new: relationships_enabled, old: user_profile_enabled }
+  - { at: 'personas[].skills[].settings', new: per_task_cap_usd, old: per_job_cap_usd }
+  - { at: 'machine', new: work_memory_mb, old: lane_memory_mb }
+
+# Values, at the old path. each_value: every value of the mapping at that path.
+values:
+  - at: 'personas[].entitlements.exposure'
+    each_value: true
+    map: { handles_it: autonomous, asks_first: confirm, prepares_it: draft_for_review }
+  - at: 'personas[].entitlements.exposure_ceiling'
+    each_value: true
+    map: { handles_it: autonomous, asks_first: confirm, prepares_it: draft_for_review }
+  - at: 'users[].role'
+    map: { administrator: principal }

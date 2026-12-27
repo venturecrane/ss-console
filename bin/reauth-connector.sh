@@ -173,7 +173,8 @@ fi
 
 CUSTOMER_EMAIL="${REAUTH_CUSTOMER_EMAIL:-}"
 if [ -z "$CUSTOMER_EMAIL" ]; then
-  # Look up principal user from the canonical customer.yaml. In
+  # Look up the principal (either word: users[].role principal or
+  # administrator) from the canonical customer.yaml. In
   # production this lives in the configs repo; for now we read from
   # operator/customers/<slug>/customer.yaml when present and fall
   # back to printing the URL only.
@@ -183,7 +184,7 @@ if [ -z "$CUSTOMER_EMAIL" ]; then
       awk '
         /^users:/ { in_users = 1; next }
         in_users && /^[^ -]/ { in_users = 0 }
-        in_users && /role:[[:space:]]*principal/ { found = 1 }
+        in_users && /role:[[:space:]]*(principal|administrator)/ { found = 1 }
         in_users && /^[[:space:]]*-/ {
           if (found && email) { print email; exit }
           email = ""; found = 0
@@ -217,7 +218,7 @@ fi
 
 if [ -z "$CUSTOMER_EMAIL" ]; then
   echo "FATAL: cannot send — principal email not resolved." >&2
-  echo "       Set REAUTH_CUSTOMER_EMAIL or populate users[].role: principal in customer.yaml." >&2
+  echo "       Set REAUTH_CUSTOMER_EMAIL or name one in customer.yaml (users[].role: administrator, or principal)." >&2
   exit 1
 fi
 

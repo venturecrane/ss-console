@@ -7,7 +7,8 @@ Run once at image build, LAST, after every COPY into /app and /opt. Writes
      "paths": ["/app/...", "/opt/..."],          # files a skill may cite
      "tools": ["email_search", ...],             # tools the trust plugin gates
      "verbs": ["medchron_job_submit", ...],      # workspace-broker verbs
-     "action_classes": ["read", ...]}            # the closed action vocabulary
+     "action_classes": ["read", ...],            # the closed action vocabulary
+     "settings_names": 2}                        # which words for a client's settings it reads
 
 WHY. Skills now reach a seat separately from its image: `fleet release --skills
 <version>` repoints the seat at a new skill set without a restart. A skill that
@@ -25,6 +26,9 @@ AUTHORITATIVE SOURCES, imported or parsed rather than restated:
   * verbs: the broker's own verb table, ``workspace_broker/verbs.py``, read by
     the same ``Verb("name"`` shape tests/broker-verb-registry.test.ts reads.
     Parsed, not imported, because the broker lives in its own venv.
+  * settings names: ``shared.seat_config.SETTINGS_NAMES``, the version of the
+    settings-name table this image's readers carry (operator/contracts/
+    client-settings-names.yaml). The jobs bundle's manifest declares its own.
   * paths: a walk of the image's real tree, minus the volume mount (/opt/data,
     which shadows anything baked there), the Hermes source tree (a skill cites
     its venv's bin, never its source), and package internals no skill names.
@@ -109,6 +113,13 @@ def tools_and_classes() -> tuple[list[str], list[str]]:
     return tools, classes
 
 
+def settings_names() -> int:
+    """The settings-name table this image's readers carry."""
+    from shared.seat_config import SETTINGS_NAMES
+
+    return SETTINGS_NAMES
+
+
 DEFAULT_BUNDLE_PATHS = "/app/jobs-bundle-paths.txt"
 
 
@@ -140,6 +151,7 @@ def build(
         "tools": tools,
         "verbs": verbs,
         "action_classes": action_classes,
+        "settings_names": settings_names(),
         # Read from the walked tree, never asserted: `fleet release --verify
         # selftest` trusts an image's heartbeat self-test only when the image
         # carries the runner and its check list; any other image is verified by

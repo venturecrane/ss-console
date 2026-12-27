@@ -87,3 +87,12 @@ export {
   type LogShip,
   type SchemaVersion,
 } from './validator'
+
+export {
+  SETTINGS_NAMES,
+  canonicalSettings,
+  canonicalSettingsPath,
+  settingsNameConflicts,
+  usesNewSettingsNames,
+  type SettingsNameConflict,
+} from './settings-names'

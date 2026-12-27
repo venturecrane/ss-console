@@ -21,6 +21,8 @@ from typing import Any
 
 import yaml
 
+from bin.lib import seat_config
+
 from .args import Ctx, NoValue
 
 
@@ -28,7 +30,7 @@ def parsed(ctx: Ctx) -> Any:
     if ctx.text is None:
         raise NoValue("cfg (this input has no text)", inapplicable=True)
     try:
-        return yaml.safe_load(ctx.text)
+        return seat_config.parse(ctx.text)
     except yaml.YAMLError:
         raise NoValue("cfg (this input does not parse)", inapplicable=True) from None
 
