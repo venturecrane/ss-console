@@ -7,6 +7,7 @@ import EngagementMilestoneRow from '../../../components/admin/EngagementMileston
 import EngagementAddMilestoneForm from '../../../components/admin/EngagementAddMilestoneForm.astro'
 import EngagementFilesSection from '../../../components/admin/EngagementFilesSection.astro'
 import { statusBadgeClass } from '../../../lib/ui/status-badge'
+import { invoiceTypeLabel } from '../../../lib/db/invoices'
 import {
   contextTypeEyebrowClass,
   formatDate,
@@ -411,8 +412,8 @@ const {
               <div class="px-6 py-3 flex items-center justify-between text-sm">
                 <div class="flex items-center gap-row">
                   <span class={statusBadgeClass(inv.status)}>{inv.status}</span>
-                  <span class="text-[color:var(--ss-color-text-primary)] capitalize">
-                    {inv.type}
+                  <span class="text-[color:var(--ss-color-text-primary)]">
+                    {invoiceTypeLabel(inv.type)}
                   </span>
                 </div>
                 <div class="flex items-center gap-stack text-[color:var(--ss-color-text-secondary)]">

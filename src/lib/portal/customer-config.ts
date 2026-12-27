@@ -187,7 +187,6 @@ export interface CustomerConfigDbRow {
   customer_slug: string
   schema_version: string
   personas_json: string
-  voice_library_json: string | null
   seat_json: string | null
   output_classes_json: string | null
   escalation_json: string | null

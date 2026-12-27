@@ -9,7 +9,7 @@
  *      never throws and blanks the whole fleet view.
  *   2. Posture + health derivations never read calmer than reality: posture
  *      labels follow the switch pattern (foundations §4.1) and `rosterHealth`
- *      takes the more alarming of heartbeat vs summary rollup.
+ *      is the heartbeat, raised by any worse signal.
  *
  * DB-touching tests seed `customer_configs` + `entities` directly via the test
  * D1 (same posture as customer-config.test.ts — CI sync lands separately).
@@ -198,63 +198,42 @@ describe('posturePill', () => {
 })
 
 describe('rosterHealth', () => {
-  it('takes the more alarming of heartbeat vs summary rollup', () => {
-    // Heartbeat green but summary red → red.
-    expect(rosterHealth('green', '20s ago', 'red').color).toBe('red')
-    // Heartbeat red but summary green → red (heartbeat is worse).
-    expect(rosterHealth('red', 'stale 9m', 'green').color).toBe('red')
-    // Both benign → green.
-    expect(rosterHealth('green', '5s ago', 'green').color).toBe('green')
-  })
-
-  it('keeps the heartbeat label and adds a note only for non-green summaries', () => {
-    expect(rosterHealth('green', '20s ago', null).note).toBeNull()
-    expect(rosterHealth('green', '20s ago', 'red').note).toMatch(/problem/)
-    expect(rosterHealth('green', '20s ago', 'yellow').note).toMatch(/warning/)
-    expect(rosterHealth('green', '20s ago', 'yellow').label).toBe('20s ago')
-  })
-
-  it('a missing summary (null) leaves the heartbeat color unchanged', () => {
-    expect(rosterHealth('yellow', '3m ago', null).color).toBe('yellow')
-    expect(rosterHealth('gray', 'no signal yet', null).color).toBe('gray')
-  })
-
-  it('a green summary never paints an un-heartbeating (gray) Machine green', () => {
-    // The regression: no liveness signal must not read calmer than reality.
-    // A stale/green summary can only leave the gray verdict standing, never
-    // upgrade it — only a yellow/red summary escalates.
-    expect(rosterHealth('gray', 'no signal yet', 'green').color).toBe('gray')
-    expect(rosterHealth('gray', 'no signal yet', 'red').color).toBe('red')
-    expect(rosterHealth('gray', 'no signal yet', 'yellow').color).toBe('yellow')
+  it('no signal leaves the heartbeat color and label as they are', () => {
+    for (const [color, label] of [
+      ['green', '20s ago'],
+      ['yellow', '3m ago'],
+      ['red', 'stale 9m'],
+      ['gray', 'no signal yet'],
+    ] as const) {
+      expect(rosterHealth(color, label)).toEqual({ color, label, note: null })
+    }
   })
 
   it('the cost breaker escalates: SOFT_STOP → yellow, HARD_STOP → red (ADR 0062)', () => {
-    expect(rosterHealth('green', '5s ago', null, 'HARD_STOP').color).toBe('red')
-    expect(rosterHealth('green', '5s ago', null, 'HARD_STOP').note).toMatch(/hard stop/)
-    expect(rosterHealth('green', '5s ago', null, 'SOFT_STOP').color).toBe('yellow')
-    expect(rosterHealth('green', '5s ago', null, 'SOFT_STOP').note).toMatch(/soft stop/)
+    expect(rosterHealth('green', '5s ago', 'HARD_STOP').color).toBe('red')
+    expect(rosterHealth('green', '5s ago', 'HARD_STOP').note).toMatch(/hard stop/)
+    expect(rosterHealth('green', '5s ago', 'SOFT_STOP').color).toBe('yellow')
+    expect(rosterHealth('green', '5s ago', 'SOFT_STOP').note).toMatch(/soft stop/)
     // OK / WARN / unknown / absent never change the dot.
-    expect(rosterHealth('green', '5s ago', null, 'OK').color).toBe('green')
-    expect(rosterHealth('green', '5s ago', null, 'WARN').color).toBe('green')
-    expect(rosterHealth('green', '5s ago', null, 'unknown').color).toBe('green')
+    expect(rosterHealth('green', '5s ago', 'OK').color).toBe('green')
+    expect(rosterHealth('green', '5s ago', 'WARN').color).toBe('green')
+    expect(rosterHealth('green', '5s ago', 'unknown').color).toBe('green')
     // The breaker can never CALM a dot (a red heartbeat stays red at OK).
-    expect(rosterHealth('red', 'stale 9m', null, 'OK').color).toBe('red')
-    // Breaker note wins over the summary note when both fire.
-    expect(rosterHealth('green', '5s ago', 'yellow', 'HARD_STOP').note).toMatch(/hard stop/)
+    expect(rosterHealth('red', 'stale 9m', 'OK').color).toBe('red')
   })
 
   it('the stop note names the meter that tripped, and no meter when none was reported', () => {
     // Four meters drive this ladder. On 2026-09-01 ashton-price stopped on a
     // bad credential and this note read "cost breaker hard stop" -- naming a
     // meter the roster had never measured.
-    const withCause = rosterHealth('green', '5s ago', null, 'HARD_STOP', {
+    const withCause = rosterHealth('green', '5s ago', 'HARD_STOP', {
       ok: null,
       maxOverdueSeconds: null,
       stickyStopCondition: 'consecutive_tool_failures',
     })
     expect(withCause.note).toBe('hard stop: consecutive tool failures')
 
-    const soft = rosterHealth('green', '5s ago', null, 'SOFT_STOP', {
+    const soft = rosterHealth('green', '5s ago', 'SOFT_STOP', {
       ok: null,
       maxOverdueSeconds: null,
       stickyStopCondition: 'cost_threshold',
@@ -263,25 +242,25 @@ describe('rosterHealth', () => {
 
     // A seat still running a pre-cause overlay reports no condition. The note
     // must degrade to the level and assert nothing about why.
-    const noCause = rosterHealth('green', '5s ago', null, 'HARD_STOP')
+    const noCause = rosterHealth('green', '5s ago', 'HARD_STOP')
     expect(noCause.note).toBe('hard stop')
     expect(noCause.note).not.toMatch(/cost|refusal|runtime|tool/)
   })
 
   it('the scheduler self-check escalates: ok=0 → red, overdue past threshold → yellow (WP-2)', () => {
     // scheduler_ok === 0 is a broken cron store: red, on an otherwise-live seat.
-    const broken = rosterHealth('green', '5s ago', null, null, { ok: 0, maxOverdueSeconds: null })
+    const broken = rosterHealth('green', '5s ago', null, { ok: 0, maxOverdueSeconds: null })
     expect(broken.color).toBe('red')
     expect(broken.note).toMatch(/scheduler broken/)
     // Overdue past 900s → yellow.
-    const overdue = rosterHealth('green', '5s ago', null, null, { ok: 1, maxOverdueSeconds: 901 })
+    const overdue = rosterHealth('green', '5s ago', null, { ok: 1, maxOverdueSeconds: 901 })
     expect(overdue.color).toBe('yellow')
     expect(overdue.note).toMatch(/work overdue/)
     // Just under threshold stays calm. cronContainment is stated (0 = reported
     // "not contained") rather than omitted, so this asserts the overdue
     // threshold alone — an omitted field is its own yellow under ss#2295.
     expect(
-      rosterHealth('green', '5s ago', null, null, {
+      rosterHealth('green', '5s ago', null, {
         ok: 1,
         maxOverdueSeconds: 899,
         cronContainment: 0,
@@ -292,17 +271,15 @@ describe('rosterHealth', () => {
   it('scheduler NULLs participate in nothing and never calm a worse color', () => {
     // NULL scheduler_ok + NULL overdue leave the heartbeat verdict standing.
     expect(
-      rosterHealth('yellow', '3m ago', null, null, { ok: null, maxOverdueSeconds: null }).color
+      rosterHealth('yellow', '3m ago', null, { ok: null, maxOverdueSeconds: null }).color
     ).toBe('yellow')
-    expect(rosterHealth('green', '5s ago', null, null, null).note).toBeNull()
+    expect(rosterHealth('green', '5s ago', null, null).note).toBeNull()
     // A healthy scheduler (ok=1, no overdue) never downgrades a red heartbeat.
-    expect(rosterHealth('red', 'stale 9m', null, null, { ok: 1, maxOverdueSeconds: 0 }).color).toBe(
+    expect(rosterHealth('red', 'stale 9m', null, { ok: 1, maxOverdueSeconds: 0 }).color).toBe('red')
+    // A broken scheduler can only escalate, never calm — red stays red.
+    expect(rosterHealth('red', 'stale 9m', null, { ok: 0, maxOverdueSeconds: null }).color).toBe(
       'red'
     )
-    // A broken scheduler can only escalate, never calm — red stays red.
-    expect(
-      rosterHealth('red', 'stale 9m', null, null, { ok: 0, maxOverdueSeconds: null }).color
-    ).toBe('red')
   })
 })
 
@@ -355,7 +332,7 @@ describe('connector health signals (ADR 0080)', () => {
   })
 
   it('a failing connector escalates the dot to red with a named note', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ok: 1,
       maxOverdueSeconds: null,
       connectorsJson: failing,
@@ -365,7 +342,7 @@ describe('connector health signals (ADR 0080)', () => {
   })
 
   it('a broken connector CHECK escalates to red (outages not being counted)', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ok: 1,
       maxOverdueSeconds: null,
       connectorCheckOk: 0,
@@ -375,7 +352,7 @@ describe('connector health signals (ADR 0080)', () => {
   })
 
   it('NULL connector signals participate in nothing', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ok: 1,
       maxOverdueSeconds: null,
       connectorCheckOk: null,
@@ -389,7 +366,7 @@ describe('connector health signals (ADR 0080)', () => {
   })
 
   it('note precedence: scheduler broken outranks connector failing', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ok: 0,
       maxOverdueSeconds: null,
       connectorsJson: failing,
@@ -405,7 +382,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   it('a wedged loop is red and outranks every other note, including the breaker', () => {
     // The Operator is not answering on any channel. That is worse than a
     // breaker stop, which at least leaves a seat that can explain itself.
-    const health = rosterHealth('green', '20s ago', null, 'HARD_STOP', {
+    const health = rosterHealth('green', '20s ago', 'HARD_STOP', {
       ...base,
       gatewayLoopOk: 1,
       gatewayLoopAgeSeconds: 400,
@@ -415,7 +392,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   })
 
   it('ok=1 with a NULL age is NOT a wedge (arming latch / boot suppression)', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ...base,
       gatewayLoopOk: 1,
       gatewayLoopAgeSeconds: null,
@@ -425,7 +402,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   })
 
   it('a fresh beat leaves the dot green', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ...base,
       gatewayLoopOk: 1,
       gatewayLoopAgeSeconds: 7,
@@ -434,7 +411,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   })
 
   it('ok=0 is attention-yellow, named as unreadable, never as a wedge', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ...base,
       gatewayLoopOk: 0,
       gatewayLoopAgeSeconds: 5,
@@ -444,7 +421,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   })
 
   it('a refusing supervisor is red and names the human', () => {
-    const health = rosterHealth('green', '20s ago', null, null, {
+    const health = rosterHealth('green', '20s ago', null, {
       ...base,
       gatewaySupervisorState: 'refusing',
     })
@@ -454,7 +431,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
 
   it('inert and not-watching are attention-yellow: self-recovery is silently absent', () => {
     for (const state of ['inert', 'not-watching']) {
-      const health = rosterHealth('green', '20s ago', null, null, {
+      const health = rosterHealth('green', '20s ago', null, {
         ...base,
         gatewaySupervisorState: state,
       })
@@ -465,7 +442,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
 
   it('armed / not-armed / NULL participate in nothing', () => {
     for (const state of ['armed', 'not-armed', null]) {
-      const health = rosterHealth('green', '20s ago', null, null, {
+      const health = rosterHealth('green', '20s ago', null, {
         ...base,
         gatewaySupervisorState: state,
       })
@@ -475,7 +452,7 @@ describe('gateway loop + supervisor signals (ss#2488 part 2)', () => {
   })
 
   it('escalate-only: a wedge cannot be calmed, and NULL cannot calm a red seat', () => {
-    const red = rosterHealth('red', 'stale 12m', null, null, {
+    const red = rosterHealth('red', 'stale 12m', null, {
       ...base,
       gatewayLoopOk: 1,
       gatewayLoopAgeSeconds: 7,

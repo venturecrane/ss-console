@@ -115,7 +115,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **present vs send (invoice).** **Present** makes an invoice payable in the client's portal without emailing anyone. **Send** has Stripe email the invoice and the system send its own notice (`src/pages/api/admin/invoices/[id].ts`; [Money](/admin/playbook/money)).
 
-**onboarding fee (stand-up fee).** The one-time fee for **Onboarding** (below), billed as its own invoice (stored as type `implementation`), separate from the monthly retainer ([Money](/admin/playbook/money)).
+**onboarding fee (stand-up fee).** The one-time fee for **Onboarding** (below), billed as its own invoice (stored as type `onboarding`; `implementation` on older ones), separate from the monthly retainer ([Money](/admin/playbook/money)).
 
 **ACH (bank debit).** Paying straight from a bank account. It is each seat's default payment method and carries no fee; a card adds a 3% processing fee ([Money](/admin/playbook/money)).
 

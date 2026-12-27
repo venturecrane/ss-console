@@ -10,7 +10,17 @@ import {
   buildProjectionSql,
   escapeSqlLiteral,
 } from '../src/lib/portal/customer-config-projection'
-import { projectRow, type PersonaConfig } from '../src/lib/portal/customer-config'
+import {
+  getCustomerConfigBySlug,
+  projectRow,
+  type PersonaConfig,
+} from '../src/lib/portal/customer-config'
+import {
+  createTestD1,
+  runMigrations,
+  discoverNumericMigrations,
+} from '@venturecrane/crane-test-harness'
+import { ORG_ID } from '../src/lib/constants'
 
 const CTX = {
   entityId: 'entity-123',
@@ -200,5 +210,23 @@ describe('customer-config projection: SQL document', () => {
     // No-op guard + prev_git_sha lineage.
     expect(sql).toContain('WHERE NOT EXISTS')
     expect(sql).toContain('ORDER BY id DESC LIMIT 1')
+  })
+
+  it('writes and rewrites a row on the real schema, leaving the retired column empty', async () => {
+    const db = createTestD1()
+    await runMigrations(db, { files: discoverNumericMigrations(resolve('migrations')) })
+    await db
+      .prepare('INSERT INTO entities (id, org_id, name, slug) VALUES (?, ?, ?, ?)')
+      .bind(CTX.entityId, ORG_ID, 'SMD', 'smd')
+      .run()
+    for (const gitSha of ['sha-1', 'sha-2']) {
+      const row = projectCustomerYamlToConfigRow(smdYaml(), { ...CTX, orgId: ORG_ID, gitSha })
+      await db.exec(buildProjectionSql(row, 'scott@smd.services'))
+      expect((await getCustomerConfigBySlug(db, 'smd'))?.git_sha).toBe(gitSha)
+    }
+    const stored = await db
+      .prepare('SELECT voice_library_json FROM customer_configs')
+      .all<{ voice_library_json: string | null }>()
+    expect(stored.results).toEqual([{ voice_library_json: null }])
   })
 })
