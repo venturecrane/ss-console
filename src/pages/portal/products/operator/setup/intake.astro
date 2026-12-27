@@ -58,7 +58,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
 ---
 
 <PortalShell
-  title="Agent Setup"
+  title="Operator Setup"
   clientName={access.client.name}
   orgId={access.client.org_id}
   entityId={access.client.id}
@@ -68,7 +68,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
     crumbHref="/portal/products/operator/setup"
     crumbLabel="Operator"
     tag="Setup"
-    h1="Agent Setup"
+    h1="Operator Setup"
     meta={null}
   />
 
@@ -89,7 +89,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
     class="mt-8 flex flex-col gap-6"
   >
     <div>
-      <Field label="What should your agent be called?">
+      <Field label="What should your Operator be called?">
         <TextInput
           id="agent_name"
           name="agent_name"
@@ -128,7 +128,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
           mono
         />
       </Field>
-      <p class={hintClass}>Telegram is the fastest way to talk to your agent.</p>
+      <p class={hintClass}>Telegram is the fastest way to talk to your Operator.</p>
     </div>
 
     <div>
@@ -147,7 +147,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
     </div>
 
     <div>
-      <Field label="Email addresses your agent should accept mail from">
+      <Field label="Email addresses your Operator should accept mail from">
         <TextArea
           id="allowed_senders"
           name="allowed_senders"
@@ -160,7 +160,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
         />
       </Field>
       <p class={hintClass}>
-        One address per line. Your agent has its own inbox and only accepts mail from this list.
+        One address per line. Your Operator has its own inbox and only accepts mail from this list.
         That is a safety feature: no stranger can reach it.
       </p>
     </div>

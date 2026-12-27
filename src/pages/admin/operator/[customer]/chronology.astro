@@ -111,8 +111,8 @@ const statePill: Record<string, string> = {
               Chronology packages
             </h2>
             <p class="text-sm text-[color:var(--ss-color-text-secondary)] mt-1">
-              Every chronology job the runner on this seat took, read live from its ledger. Counts
-              and states only; the documents stay on the matter.
+              Every chronology task this seat took, read live from its ledger. Counts and states
+              only; the documents stay on the matter.
             </p>
           </header>
 
@@ -122,7 +122,7 @@ const statePill: Record<string, string> = {
                 The runtime read path is not enabled yet.
               </p>
               <p class="text-xs text-[color:var(--ss-color-text-muted)] mt-1">
-                Jobs appear here once a Machine read endpoint is wired (
+                Tasks appear here once a Machine read endpoint is wired (
                 <code>OPERATOR_RUNTIME_READ_URL</code>). The view is dark, not empty: no data has
                 been read.
               </p>
@@ -140,7 +140,7 @@ const statePill: Record<string, string> = {
           ) : result.status === 'empty' ? (
             <div class="bg-white rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] p-card">
               <p class="text-sm text-[color:var(--ss-color-text-secondary)]">
-                No chronology jobs have been submitted on this seat.
+                No chronology tasks have been submitted on this seat.
               </p>
             </div>
           ) : (
@@ -149,8 +149,8 @@ const statePill: Record<string, string> = {
                 <div class="bg-white rounded-[var(--ss-radius-card)] border border-[color:var(--ss-color-border)] p-card mb-card">
                   <p class="text-sm text-[color:var(--ss-color-text-primary)]">
                     This seat authors a billing cycle that cannot be read, so the seat refuses every
-                    chronology job and the totals below are counted over the calendar month instead.
-                    The two do not agree until it is fixed.
+                    chronology task and the totals below are counted over the calendar month
+                    instead. The two do not agree until it is fixed.
                   </p>
                   <p class="text-sm text-[color:var(--ss-color-text-secondary)] mt-2">
                     {cycleInvalid}
@@ -168,8 +168,8 @@ const statePill: Record<string, string> = {
                 {[
                   {
                     label: result.month.cycleAnchored
-                      ? `Jobs in ${result.month.month}`
-                      : `Jobs in ${result.month.month} (calendar month)`,
+                      ? `Tasks in ${result.month.month}`
+                      : `Tasks in ${result.month.month} (calendar month)`,
                     value: String(result.month.jobs),
                   },
                   {
@@ -192,7 +192,7 @@ const statePill: Record<string, string> = {
                       ]
                     : []),
                   {
-                    label: 'Runner spend (this period, all jobs)',
+                    label: 'Spend (this period, all tasks)',
                     value: formatCentsUngrouped(result.month.centsUsed),
                   },
                 ].map((tile) => (
@@ -253,12 +253,12 @@ const statePill: Record<string, string> = {
                   </table>
                 </div>
                 <p class="text-xs text-[color:var(--ss-color-text-muted)] mt-3">
-                  Pages and spend above count every job that recorded a cost in this period,
+                  Pages and spend above count every task that recorded a cost in this period,
                   whatever state it ended in, which is the same rule the seat meters the allowance
-                  by. Spend is the runner's own ledger, priced from the seat's pricing table. The
+                  by. Spend is the seat's own ledger, priced from the seat's pricing table. The
                   nightly cost plane books the same tokens to this customer's workspace on the costs
                   page; the two are separate lanes and are never added together. The monthly cost
-                  budget and the per-job cap are seat posture and are not shown here.
+                  budget and the per-task cap are seat posture and are not shown here.
                 </p>
               </div>
             </>

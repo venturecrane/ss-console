@@ -32,7 +32,7 @@ if (!intake) {
 const cs = Astro.url.searchParams.get('cs')
 const banner: { tone: 'complete' | 'error'; text: string } | null =
   cs === 'saved'
-    ? { tone: 'complete', text: 'Your key was relayed to your agent vault.' }
+    ? { tone: 'complete', text: "Your key was relayed to your Operator's vault." }
     : cs === 'not_enabled'
       ? {
           tone: 'error',
@@ -41,7 +41,7 @@ const banner: { tone: 'complete' | 'error'; text: string } | null =
       : cs === 'not_ready'
         ? {
             tone: 'error',
-            text: 'Your agent vault is not ready for the key yet. This unlocks during setup; check back from your portal home.',
+            text: "Your Operator's vault is not ready for the key yet. This unlocks during setup; check back from your portal home.",
           }
         : cs === 'empty_secret'
           ? { tone: 'error', text: 'The key field was empty.' }
@@ -87,15 +87,15 @@ const keyReceived = intake.anthropic_key_status === 'received'
   <div class="mt-8 flex flex-col gap-6">
     <div class="border-[3px] border-[color:var(--ss-color-text-primary)] p-6 md:p-8">
       <p class="font-body text-base text-[color:var(--ss-color-text-primary)]">
-        Your agent runs on your own Anthropic API key. Create a dedicated key in your Anthropic
+        Your Operator runs on your own Anthropic API key. Create a dedicated key in your Anthropic
         console, set a monthly spend limit on it there, and paste it below. The key relays straight
-        into your agent's isolated vault: it is never stored on this site, never shown back to you,
-        and never visible to anyone here.
+        into your Operator's isolated vault: it is never stored on this site, never shown back to
+        you, and never visible to anyone here.
       </p>
       {
         keyReceived && (
           <p class="mt-4 font-mono text-label uppercase tracking-[0.18em] font-bold text-[color:var(--ss-color-complete)]">
-            A key is on file for your agent
+            A key is on file for your Operator
           </p>
         )
       }
