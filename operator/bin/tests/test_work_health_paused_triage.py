@@ -120,6 +120,34 @@ def test_a_request_of_a_seat_nobody_paused_reads_as_today(how: str) -> None:
     assert (it.what, it.todo, it.key) == (was.what, was.todo, was.key)
 
 
+@pytest.mark.parametrize("paused", [False, True])
+@pytest.mark.parametrize("by", ["", "seat_error_"])
+@pytest.mark.parametrize(
+    "code", ["seat_not_permitted", "seat_limit_unread", "seat_stop_unread", "seat_word_added_later"]
+)
+def test_a_request_the_seat_itself_holds_says_the_seat_is_what_to_mend(
+    monkeypatch: pytest.MonkeyPatch, code: str, by: str, paused: bool
+) -> None:
+    """FALSIFIER: the line of a request that failed, and SMD is sent to finish by hand what the seat refuses by hand too.
+    Listed at any age, one line from hour to hour. The last word is one no code here names."""
+    monkeypatch.setattr(eight, "PAUSED", eight.PAUSED | {"seat_word_added_later"})
+    (it,) = _request(f"stopped:{by}{code}", paused=paused)
+    said = f"{it.what} {it.todo}"
+    assert f"({code})" in it.what and "Mend the seat" in it.todo and SAYS not in said
+    assert "Finish the request" not in said and "finish it by hand" not in said and it.job == ROW
+    (old,), (new,) = (_request(f"stopped:{by}{code}", hours=h, paused=paused) for h in (200, 0))
+    assert old.key == new.key == it.key
+
+
+@pytest.mark.parametrize("by", ["", "seat_error_"])
+def test_the_clients_pause_on_a_seat_read_as_not_paused_is_an_open_request(by: str) -> None:
+    """They resumed and the next look has not come, or the heartbeat is behind. FALSIFIER: read it as a request that
+    failed, and SMD is told to finish by hand one that goes on by itself."""
+    assert _request(f"stopped:{by}seat_paused", hours=1) == []
+    (was,), (it,) = _request("open"), _request(f"stopped:{by}seat_paused")
+    assert (it.kind, it.what, it.todo, it.key) == (was.kind, was.what, was.todo, was.key)
+
+
 # -- from the console's own row ----------------------------------------------------------------------------------------
 
 
