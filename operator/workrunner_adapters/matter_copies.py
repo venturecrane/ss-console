@@ -275,6 +275,20 @@ def keep(raw: list[Any], files: list[Any], on: Against) -> tuple[list[Any], list
     return [f for f, k in zip(files, kept, strict=True) if k], found, notes, carried
 
 
+def keep_each(raw: list[Any], files: list[Any], seat: SeatCall | None, row: dict[str, Any], home: Path) -> Any:
+    """:func:`keep`, each file against the matter of the task it is for: the row's, unless its task has another."""
+    on = {t["id"]: t["matter_id"] for t in row.get("tasks") or [] if t["matter_id"]}
+    apart: dict[str, list[tuple[Any, Any]]] = {}
+    for pair in zip(raw, files, strict=True):
+        apart.setdefault(on.get(pair[1].task) or str(row.get("matter_id") or ""), []).append(pair)
+    out: tuple[list[Any], list[dict], list[dict], list[dict]] = ([], [], [], [])
+    for matter, pairs in apart.items():
+        got = keep([r for r, _f in pairs], [f for _r, f in pairs], on_seat(seat, {**row, "matter_id": matter}, home))
+        for every, some in zip(out, got, strict=True):
+            every.extend(some)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     """``python -m workrunner_adapters.matter_copies <code>``: the finish's words for its ending ``code`` on one line
     (bin/ops-monitor's resume), or an empty line for any other."""
@@ -290,5 +304,5 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 
-__all__ = ["CODES", "COPY", "IDENTITY_UNPROVEN", "SHAS", "WAITS", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "keep", "on_seat",
+__all__ = ["CODES", "COPY", "IDENTITY_UNPROVEN", "SHAS", "WAITS", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "keep", "keep_each", "on_seat",
            "sort_out", "unchanged"]  # fmt: skip

@@ -448,29 +448,44 @@ marks "already saved or sent" is looked for on the matter before anything is fil
 holds several tasks. It checks the person's files with code's check and then saves and replies through the system's own
 finish (`operator/eight/finish.py`), so each document goes on its own task's matter and one reply is sent:
 
-    python -m workrunner_adapters.hand_finish read <row> --seat-app hermes-<slug>
-    python -m workrunner_adapters.hand_finish save <row> <result.json> --seat-app hermes-<slug>
-    python -m workrunner_adapters.hand_finish save <row> --seat-app hermes-<slug>
+```
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish read <row> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> <result.json> --seat-app hermes-<slug>
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_finish save <row> --seat-app hermes-<slug>
+```
 
 - `read` lays the conversation out and prints each task's id, kind of work and matter. Read the conversation then: an
   email or a task that comes after it stops the save (`new_email_from_the_client`) until `read` is run again.
 - `save` takes the Worker's own `result.json` (`operator/eight/pages/worker.md`), each file with its `task` where there
   are several, its documents in `~/work/<slug>/handover-<row>/`. It prints what the check refused, noted, and had
   nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
+  It makes the same paid read of the facts as the older command below.
+- Where the request asks for a chronology and the result brings none from the measured run, the result is refused
+  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one matter are refused
+  (`same_document_twice`).
 - `save` with no result goes on with a save that was cut short (`save_begun_go_on_without_a_result`,
-  `seat_error_...`, `reply_failed`): it sends nothing twice. Before anything was saved it refuses
+  `seat_error_...`, `reply_failed`): it sends nothing twice, checks nothing and makes no paid read. A save the system
+  itself began was never checked here, and is said to be `NOT CHECKED`. Before anything was saved it refuses
   (`nothing_begun_give_a_result`): give the result again.
+- A save that stops for good with part of it saved (`client_changed_a_file_after_part_was_saved`, or
+  `seat_error_not_read_back` or `seat_error_folder_not_seen` each time it is run) is answered by the older two commands
+  below, whatever the number of tasks: a result of `"form": "answer"` with no `files`, whose `message` says what is on
+  the matter and what is not. Look on the matter first. It saves nothing, sends the one reply and closes the request.
 - It refuses a request still open here (`still_open_here`), being worked on (`being_worked_on`) or not given back
   (`not_given_back`). The last line is `HAND <row> <code>`; `delivered` is the end, and the waiting task is set aside.
 - A document for a task on another matter than the request's is saved only when that task's ready-made run made it, the
   system's own rule. For one made by hand, say in the reply and under `left` that it was not made.
-- More of the file is read with `python -m eight.tool <list|fetch|read|library> <row>`, which refuses while an open hand
-  task (`~/inbox/task-*.md`) names the request.
+- More of the file is read with `eight.tool`, which refuses while an open hand task (`~/inbox/task-*.md`) names the
+  request:
 
-**A request of one task, by the older two commands.** The rest of this section. A request that holds several tasks is
-refused there before anything is held (`request_holds_tasks_use_hand_finish`). In what follows "the lead" is that
-person's own session, and where the text says the lead is resumed or the monitor tries again, the person reads what was
-printed and runs the command again: no program does it.
+```
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m eight.tool <list|fetch|read|library> <row> --seat-app hermes-<slug>
+```
+
+**A request of one task, by the older two commands.** The rest of this section. Files for a request that holds several
+tasks are refused there before anything is held (`request_holds_tasks_use_hand_finish`). In what follows "the lead" is
+that person's own session, and where the text says the lead is resumed or the monitor tries again, the person reads
+what was printed and runs the command again: no program does it.
 
 The result is staged before anything is filed (`workrunner_adapters/handover_staged.py`):
 `handover_from_worker` runs code's check on the lead's result first (`result_check.py`, writing

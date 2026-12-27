@@ -85,7 +85,7 @@ import json
 import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -296,8 +296,8 @@ def laid(home: Path, row: dict[str, Any]) -> dict[str, str]:
 
 
 def typed(name: str, made: str) -> str:
-    """A live file's name with the kind of file it is: the practice system lists names without their extension, and
-    a revision named without it is neither checked as a Word file nor filed as a version of one (2026-12-18)."""
+    """A file's name with the kind of file it is: the practice system lists names without their extension, and
+    a file named without it is neither checked as a Word file nor filed as a version of one (2026-12-18)."""
     ext = Path(made).suffix
     return name if not ext or name.lower().endswith(ext.lower()) else name + ext
 
@@ -327,7 +327,7 @@ def resolve(
             out.append(File(str(src), src.read_bytes(), typed(hit["name"], src.name), file_id=hit["file_id"],
                             base_sha256=hit["sha256"], base=hit["data"], task=task))  # fmt: skip
             continue
-        name = shown(str(f.get("name") or "")) or src.name
+        name = typed(shown(str(f.get("name") or "")) or src.name, src.name)  # as it is saved, so every check sees it
         if (again := filed_as_new(name, home, live)) is not None:
             findings.append(again)
             continue
@@ -487,6 +487,17 @@ def _file_checks(
     return out + whose + refused, [n for i, n in enumerate(said) if n not in said[:i]], held
 
 
+def _bar(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[File], replay: bool) -> Any:
+    """The bar of a request that asks for a chronology, held to every file whichever task it names: a chronology handed
+    back under another task's id is one all the same. Only a result that says what it left out (``left``) may bring none,
+    and the bar is then said to be skipped."""
+    held = result_bar.check(home, row, result, [replace(f, task="") for f in files], replay=replay)
+    if held[0] and str(result.get("left") or "").strip():
+        found, notes, bases, _skipped = result_bar.check(home, row, result, files, replay=replay)
+        return held if found else (found, notes, bases, True)
+    return held
+
+
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
         replay: bool = False, looks: list[Look] | None = None,
         fetch: Callable[[str], str] | None = None, seat: matter_copies.SeatCall | None = None) -> Checked:  # fmt: skip
@@ -531,7 +542,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     examples: dict[bytes, result_format.Near] = {}
     seen: dict[str, int] = {}
     raw, (more, noted, files) = files, _file_checks(files, row, pack, home, examples, result, seen)
-    files, copied, unproven, carried = matter_copies.keep(raw, files, matter_copies.on_seat(seat, row, home))
+    files, copied, unproven, carried = matter_copies.keep_each(raw, files, seat, row, home)
     more, noted = more + copied, noted + unproven
     if looks is not None:
         for f in files:
@@ -539,7 +550,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
             looks.append(Look(f.name, f.data, near.example, near.name) if near else Look(f.name, f.data, None))
     findings, notes = findings + more, notes + noted
     # A chronology is staged only as a finished recipe run's measured output, corrected (result_bar.py).
-    more, noted, bar_bases, bar_skipped = result_bar.check(home, row, result, files, replay=replay)
+    more, noted, bar_bases, bar_skipped = _bar(home, row, result, files, replay)
     findings, notes, skipped = findings + more, notes + noted, skipped + (["chronology_bar"] if bar_skipped else [])
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.

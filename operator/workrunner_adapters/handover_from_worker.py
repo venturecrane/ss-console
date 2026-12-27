@@ -62,7 +62,8 @@ MATTER_UNREAD = "matter_unread"
 UNREAD = (VERIFY_UNREAD, "reply_not_read")
 
 
-#: The request holds more than one task, each with a matter of its own: finished with hand_finish.py.
+#: The request holds more than one task, each with a matter of its own: its files are saved with hand_finish.py. An
+#: answer, which files nothing, is taken: the way out of a save that stopped for good with part of it saved.
 SEVERAL = "request_holds_tasks_use_hand_finish"
 
 
@@ -159,7 +160,7 @@ def _stage_locked(
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
-    if len((row["row"].get("envelope") or {}).get("tasks") or []) > 1:
+    if result.get("files") and len((row["row"].get("envelope") or {}).get("tasks") or []) > 1:
         return SEVERAL  # before anything is held: this route files every document on the row's one matter
     checked = (check or result_check.run)(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
     if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):

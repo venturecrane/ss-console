@@ -9,9 +9,10 @@ by code as the older hand tools check them (result_check.py), then saved and rep
 ``read`` lays the conversation out and names each task. ``result.json`` is the Worker's own form (eight/pages/worker.md):
 where a request has more than one task, each file gives its ``task``. The last line is ``HAND <row> <code>``.
 
-Only a request given back (``person:<why>``) and not open here again, under the lock every run of it takes. What is
-saved is what the check passed, byte for byte, or nothing is. A person's own hold on the request stops the system's
-runs; it is set aside here for this command alone.
+Only a request given back (``person:<why>``) and not open here again, under the lock every run of it takes. A result
+is saved as the check passed it, byte for byte, or not at all; the check makes its paid read. With no result, a save
+that was begun is gone on with as it was planned and nothing is checked: one the system itself began never was, and is
+said so. A person's own hold on the request stops the system's runs; it is set aside here for this command alone.
 """
 
 from __future__ import annotations
@@ -30,12 +31,18 @@ from eight.finish import FOR_SMD, Route
 from eight.plumbing import Row, Seat, thread
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
-from workrunner_adapters import hand_closed, handover_from_worker, handover_finish, library_choice, result_check
+from workrunner_adapters import hand_closed, handover_from_worker, handover_finish, library_choice
+from workrunner_adapters import result_bar, result_check
 from workrunner_adapters.seat_home import keep_as_delivered
 
 OPEN, NOT_GIVEN_BACK, WORKING = "still_open_here", "not_given_back", "being_worked_on"
 #: Part of it is saved: only what was checked then may be finished. And with nothing begun, there is nothing to go on with.
 BEGUN, NOTHING_BEGUN = "save_begun_go_on_without_a_result", "nothing_begun_give_a_result"
+NEVER_CHECKED = (
+    "NOT CHECKED: any of it. The system began this save itself, and it goes on with those documents and that reply: "
+    "{names}. Read them on the matter."
+)
+CHRONOLOGY_LEFT = "If the chronology was not made, say so in the reply and in the result's `left`."
 NOT_LOOKED = (
     "NOT CHECKED: whether the signer's voice was laid out before the work was written, and whose papers it took. "
     "This request's library was not laid out by the older tools, which keep that record: look yourself."
@@ -49,6 +56,10 @@ class Hand(Route):
         plan = super()._readied(row)
         if not handover_finish.checked(self.rec.home, {"filings": plan["files"]}):
             raise saves.Stop("finish_not_checked", "A file is not the one the check passed: run `save` again with it.")
+        held = [(f["matter_id"], f["sha256"]) for f in plan["files"]]
+        if twice := [f["name"] for f, at in zip(plan["files"], held, strict=True) if held.count(at) > 1]:
+            raise saves.Stop("same_document_twice", f"The same bytes for one matter, where they are saved once and under "
+                             f"one name: {', '.join(twice)}. Hand back one, and name it alone in the reply.")  # fmt: skip
         return plan
 
 
@@ -96,6 +107,8 @@ def save(rec: Record, door: Seat, result: dict[str, Any] | None) -> str:
         route = Hand(rec, door)
         if result is not None and (refused := _check(route, result)):
             return refused
+        if begun:
+            _say_unchecked(rec.home)
         code = route.finish()
         if code == "delivered":
             keep_as_delivered(rec.home)
@@ -121,9 +134,17 @@ def _check(route: Hand, result: dict[str, Any]) -> str:
     _say(rec.home, got, bool(result.get("files")))
     if refused := handover_from_worker.refusal(got):
         print(handover_from_worker.sent_back(rec.home, refused) or f"See {rec.home / result_check.CHECK_JSON}")
+        if any(f["code"] == result_bar.NOT_MEASURED for f in got.findings):
+            print(CHRONOLOGY_LEFT)
         return refused
     thread.whole(rec.work / "result.json", json.dumps(result, indent=1))
     return ""
+
+
+def _say_unchecked(home: Path) -> None:
+    files = saves.load(home / saves.PLAN)["files"]
+    if not handover_finish.checked(home, {"filings": files}):
+        print(NEVER_CHECKED.format(names=", ".join(f["name"] for f in files)))
 
 
 def _say(home: Path, got: result_check.Checked, files: bool) -> None:
