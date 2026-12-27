@@ -20,7 +20,8 @@
 #   fleet/bundles/jobs/<version>.tar.zst   root: jobs/ and connectors/smokeball/
 #   fleet/bundles/jobs/<version>.json      {"name","version","sha256","size","layout",
 #                                           "ss_console_sha","ss_console_seq",
-#                                           "base_image_ref","python","lane_fingerprints"}
+#                                           "base_image_ref","python","lane_fingerprints",
+#                                           "settings_names"}
 #   fleet/bundles/jobs/layout-<n>/latest.json
 #                                          {"version","manifest_key","manifest_sha256"}
 #
@@ -41,6 +42,12 @@
 # reads it from the mounted bundle (jobs.lane_fingerprint) and the release
 # controller from the manifest: a running job is paused and resumed on a new
 # bundle only while its own lane's fingerprint is unchanged.
+#
+# settings_names is which version of operator/contracts/client-settings-names.yaml
+# the bundle's programs read, as the built runner itself answers
+# (jobs.seat_config.SETTINGS_NAMES). The
+# config publisher and `fleet release` keep a customer.yaml in newer words away
+# from a bundle that does not declare it reads them.
 #
 # ss_console_seq is AFTER_SHA's commit number (`fleet commit-seq`, rev-list
 # --count, refused on a shallow clone). A seat has no git, so its self-test
@@ -116,11 +123,14 @@ docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
     cp /out/lane-fingerprints.json "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
     chmod 0644 "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
     "$SMD_LAYOUT_JOBS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
+    "$SMD_LAYOUT_JOBS_PYTHON" -c "from jobs import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
     tar --numeric-owner -C /opt -cf /out/bundle.tar jobs connectors/smokeball
   '
 
 PYTHON_VERSION="$(tr -d '[:space:]' < "${work}/out/python")"
 [[ "$PYTHON_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the bundle venv reports python ${PYTHON_VERSION}"; exit 1; }
+names_read="$(tr -d '[:space:]' < "${work}/out/settings-names")"
+[[ "$names_read" =~ ^[1-9][0-9]*$ ]] || { echo "::error::the bundle's runner reports settings names ${names_read}"; exit 1; }
 # List once into a file, then search it: `tar -tf | grep -q` under pipefail
 # fails on a FOUND entry, because grep exits at the first match and tar dies
 # writing to the closed pipe (the first real publish, 2026-10-31, run 41238271283).
@@ -146,14 +156,14 @@ SHA256="$(sha256sum "${work}/bundle.tar.zst" | awk '{print $1}')"
 SIZE="$(wc -c < "${work}/bundle.tar.zst" | tr -d ' ')"
 
 python3 - "$NAME" "$VERSION" "$SHA256" "$SIZE" "$LAYOUT" "$AFTER" "$SEQ" "$BASE_IMAGE" "$PYTHON_VERSION" \
-  "${work}/out/lane-fingerprints.json" > "${work}/manifest.json" <<'PY'
+  "$names_read" "${work}/out/lane-fingerprints.json" > "${work}/manifest.json" <<'PY'
 import json, sys
-name, version, sha, size, layout, src, seq, base, python, prints = sys.argv[1:]
+name, version, sha, size, layout, src, seq, base, python, names, prints = sys.argv[1:]
 with open(prints, encoding="utf-8") as fh:
     lane_fingerprints = json.load(fh)
 print(json.dumps({"name": name, "version": version, "sha256": sha, "size": int(size), "layout": int(layout),
                   "ss_console_sha": src, "ss_console_seq": int(seq), "base_image_ref": base, "python": python,
-                  "lane_fingerprints": lane_fingerprints},
+                  "lane_fingerprints": lane_fingerprints, "settings_names": int(names)},
                  indent=1, sort_keys=True))
 PY
 MANIFEST_SHA256="$(sha256sum "${work}/manifest.json" | awk '{print $1}')"

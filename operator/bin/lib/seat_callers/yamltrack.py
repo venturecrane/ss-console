@@ -10,10 +10,16 @@ is an observation, not a reading of the site's code.
 Tracking is used only in the probe pass; recorded behaviour always comes from
 plain dicts, because a dict subclass is not byte-for-byte a dict (yaml.safe_dump
 refuses one).
+
+A reader that asks seat_config for the older settings words (``canonical``) works
+on the translated document, not the parsed one. In the probe pass that module's
+own walk is hidden and its answer is tracked, so what is recorded is still what
+the reader read.
 """
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from .sandbox import STATE
@@ -103,6 +109,35 @@ def _is_current_input(stream: Any) -> bool:
     return getattr(stream, "name", None) == STATE.yaml_target
 
 
+def _plain(value: Any) -> Any:
+    """The document a tracker holds, taken without noting a read."""
+    return dict(dict.items(value)) if isinstance(value, TrackDict) else value
+
+
+def _through(function: Any) -> Any:
+    """``function`` over the plain document; a document it answers is tracked again."""
+
+    def call(doc: Any, *rest: Any) -> Any:
+        if not isinstance(doc, TrackDict):
+            return function(doc, *rest)
+        answer = function(_plain(doc), *rest)
+        return _wrap(answer, ()) if isinstance(answer, dict) else answer
+
+    call.tracked = True  # type: ignore[attr-defined]
+    return call
+
+
+def _hide_translation() -> None:
+    """Every loaded seat_config copy: its walk over a tracked document is not the site's read."""
+    for module in list(sys.modules.values()):
+        names = getattr(module, "__dict__", {})
+        if "SETTINGS_NAMES" not in names:
+            continue
+        for name in ("_translate", "canonical", "name_conflicts", "uses_new_names"):
+            if callable(names.get(name)) and not hasattr(names[name], "tracked"):
+                setattr(module, name, _through(names[name]))
+
+
 def install() -> bool:
     """Wrap yaml.load (safe_load and full_load call it). False when PyYAML is absent."""
     try:
@@ -114,6 +149,8 @@ def install() -> bool:
     def load(stream: Any, Loader: Any = None, **kwargs: Any) -> Any:
         mine = STATE.track and _is_current_input(stream)
         result = original(stream, Loader, **kwargs) if Loader is not None else original(stream, **kwargs)
+        if mine:
+            _hide_translation()
         return _wrap(result, ()) if mine else result
 
     yaml.load = load

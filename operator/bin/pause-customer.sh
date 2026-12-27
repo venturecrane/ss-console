@@ -29,6 +29,11 @@ log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] [pause/${SLUG}] $*"; }
 
 case "${ACTION}" in
   --resume)
+    # Its customer.yaml may have changed while it was paused.
+    HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    # shellcheck source=lib/settings-names-guard.sh
+    source "${HERE}/lib/settings-names-guard.sh"
+    assert_settings_names_read "${HERE}" "${SLUG}" --published || { log "NOT resumed; still paused (reason above)" >&2; exit 4; }
     log "Resuming ${APP_NAME}..."
     fly ssh console -a "${APP_NAME}" --command "rm -f /opt/data/.paused"
     fly machine restart -a "${APP_NAME}" --select

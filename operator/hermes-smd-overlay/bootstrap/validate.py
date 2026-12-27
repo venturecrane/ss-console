@@ -37,8 +37,8 @@ except ImportError as exc:  # pragma: no cover - import-time guard
     ) from exc
 
 from bootstrap import scope_people, skill_settings_rules
-from bootstrap.secret_scan import finding_to_error, scan_parsed_value, scan_raw_yaml
-from shared import logic_in_code
+from bootstrap.secret_scan import finding_to_error, parsed_value_errors, scan_raw_yaml
+from shared import logic_in_code, seat_config
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +230,8 @@ def validate_customer_yaml(customer_yaml: Path) -> list[str]:
 
     try:
         cfg = yaml.safe_load(raw_text)
-    except yaml.YAMLError as exc:
+    # ValueError: an impossible date. RecursionError: nesting without end.
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
         _err(f"customer.yaml not valid YAML: {exc}", errors)
         return errors
 
@@ -244,7 +245,17 @@ def validate_customer_yaml(customer_yaml: Path) -> list[str]:
     # Secret scan, parsed pass — JSONPath context per finding (e.g.
     # connectors.PracticeManagement.token_ref). Deduped against the raw pass so a
     # leak detected both ways is reported once.
-    _scan_parsed_secrets(cfg, errors)
+    for message in parsed_value_errors(cfg, errors):
+        _err(message, errors)
+
+    # One setting under both its words says two things; nothing below could tell
+    # which was meant. Everything after this reads the old words.
+    conflicts = seat_config.name_conflicts(cfg)
+    for new, old in conflicts:
+        _err(f"{new} and {old} are two words for one setting; keep one of them", errors)
+    if conflicts:
+        return errors
+    cfg = seat_config.canonical(cfg)
 
     _validate_top_level(cfg, errors)
     _validate_personas(cfg, errors)
@@ -356,20 +367,6 @@ def _validate_people_roster(cfg: dict[str, Any], errors: list[str]) -> None:
             f"emails exactly; missing: {', '.join(missing)}",
             errors,
         )
-
-
-def _scan_parsed_secrets(cfg: dict[str, Any], errors: list[str]) -> None:
-    """Append parsed-value secret findings, skipping ones the raw pass already
-    reported (same category+reason text) so a leak is not double-counted."""
-    already = set(errors)
-    for finding in scan_parsed_value(cfg):
-        msg = finding_to_error(finding)
-        # The raw and parsed passes describe the same leak differently (line vs
-        # path); dedupe on the path-keyed message, and skip if the value-shape
-        # reason already appears from the raw pass for an unkeyed line.
-        if msg not in already:
-            _err(msg, errors)
-            already.add(msg)
 
 
 # ---- Credential-custody guard (ADR 0044 Decision 8 / ADR 0045 §7, ss #1841) ----

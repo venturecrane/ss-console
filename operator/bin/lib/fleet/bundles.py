@@ -94,6 +94,7 @@ from .r2 import R2, bundle_manifest_key, bundle_pointer_key, bundle_tarball_key
 from .rings import Ring
 from .rollout import SeatOutcome
 from .runner import ToolingError
+from .settings_names import SettingsNames
 from .skills import image_capabilities
 from .smoke import Check
 
@@ -258,6 +259,7 @@ class BundleRollout:
         # The holder of each seat's lease (waves.SeatLease, taken by the caller with
         # this same holder). None: nothing to renew (a test, or a dry run).
         self.holder = holder
+        self.names = SettingsNames(store, r2)
 
     def _mark(self, rid: str, state: str) -> None:
         """Best effort: the deploying/smoking row only holds boot-shaped pages; it never decides an outcome."""
@@ -294,6 +296,9 @@ class BundleRollout:
     def _run(self, seat: str, rid: str, manifest: dict[str, Any], key: str, sha: str, dry_run: bool) -> SeatOutcome:
         name, version = manifest["name"], manifest["version"]
         pointer = bundle_pointer_key(seat, name)
+        held = self.names.bundle_refusal(seat, manifest)
+        if held:
+            return SeatOutcome(seat, "failed", f"refused, the pointer was not moved: {held}")
         previous = self.r2.get_json(pointer)
         row = self.store.seat_status(seat) or {}
         if reported(row, name) == version:
@@ -323,6 +328,10 @@ class BundleRollout:
             self.gate.clear(seat)
             return SeatOutcome(seat, "waiting_idle", "still busy after the idle wait: " + "; ".join(verdict.reasons))
         try:
+            # Again: the file may have been published during the idle wait.
+            held = self.names.bundle_refusal(seat, manifest)
+            if held:
+                return SeatOutcome(seat, "failed", f"refused, the pointer was not moved: {held}")
             return self._swap(seat, rid, {"version": version, "manifest_key": key, "manifest_sha256": sha},
                               (name, pointer, previous), row, selftest)  # fmt: skip
         finally:
@@ -345,10 +354,10 @@ class BundleRollout:
         self.r2.put_json(pointer, target)
         restart = self._restart_and_settle(seat)
         if restart.outcome in UNSENT:
-            said = self._restore(pointer, previous)
+            said, _ = self._restore(seat, pointer, previous)
             return SeatOutcome(seat, "tooling_error", f"{UNSENT[restart.outcome]}: {restart.words}; {said}")
         if restart.outcome == "down":
-            said = self._restore(pointer, previous)
+            said, _ = self._restore(seat, pointer, previous)
             return SeatOutcome(seat, "rolled_back", f"SEAT DOWN: {restart.words}; {said}; not restarted again")
         self._mark(rid, "smoking")
         self.gate.restarted(seat, self.log)  # the read-back can outlast the marker's expiry
@@ -487,7 +496,7 @@ class BundleRollout:
             return SeatOutcome(
                 seat, "done", f"already ran {name} {version}; pointer written, no restart; {check.detail}"
             )
-        said = self._restore(pointer, previous)
+        said, _ = self._restore(seat, pointer, previous)
         state = "rolled_back" if check.cls in ("fail", "timeout") else "tooling_error"
         return SeatOutcome(seat, state, f"{check.cls}: {check.detail}; {said}; the seat was not restarted")
 
@@ -508,14 +517,21 @@ class BundleRollout:
             return Check("tooling_error", f"{got.detail}; self-test: no verdict ({test.detail})")
         return Check(test.cls, f"{got.detail}; {test.detail}")
 
-    def _restore(self, pointer: str, previous: dict[str, Any] | None) -> str:
-        """Put the previous pointer back (or remove it when there was none), and say which."""
+    def _restore(self, seat: str, pointer: str, previous: dict[str, Any] | None) -> tuple[str, bool]:
+        """Put the previous pointer back (or remove it when there was none): (what was done, whether it was).
+
+        Not done when what the seat would then run cannot read its customer.yaml:
+        the bundle that pointer names or, with none, the image's own copy.
+        """
+        held = self.names.restore_refusal(seat, previous)
+        if held:
+            return f"pointer NOT restored: {held}", False
         if previous:
             self.r2.put_json(pointer, previous)
         else:
             self.r2.delete(pointer)
         back = (previous or {}).get("version")
-        return f"pointer restored to {back}" if back else "pointer removed (there was none)"
+        return (f"pointer restored to {back}" if back else "pointer removed (there was none)"), True
 
     def _roll_back(self, seat: str, rid: str, name: str, pointer: str, previous: dict[str, Any] | None) -> RolledBack:
         """Restore the pointer, then restart so the seat runs what it ran.
@@ -526,7 +542,9 @@ class BundleRollout:
         (its probe would raise, and those words would hide these). Gone: SEAT
         DOWN. Unreadable, or still in transition at the bound: no restart.
         """
-        said = self._restore(pointer, previous)
+        said, restored = self._restore(seat, pointer, previous)
+        if not restored:
+            return RolledBack(f"{said}; so no rollback restart", False, False)
         machine = self._at_rest(ids.app_name(seat))
         if machine is None:
             return RolledBack(f"{said}; the Machine could not be read, so no rollback restart: its next boot takes it",

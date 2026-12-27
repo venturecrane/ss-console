@@ -14,15 +14,23 @@ an absent file says so in its own text. Every call site's behaviour is pinned by
 operator/contracts/seat-config-callers.json, which runs each one over fixed
 inputs.
 
+A customer.yaml may name a client's settings in the Product Definition's words
+or in the older ones the programs read (operator/contracts/
+client-settings-names.yaml is the one table). :func:`parse` and :func:`load`
+hand back the older words whichever the file uses, so no reader spells both.
+
 Stdlib only at import time: PyYAML is imported when a document is parsed, so a
 process that only asks which seat it is never needs it.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any, Literal, NamedTuple, overload
+
+logger = logging.getLogger(__name__)
 
 #: The environment variable every seat process reads to learn which seat it is.
 SLUG_VAR = "CUSTOMER_SLUG"
@@ -46,6 +54,128 @@ SLUG_ALTERNATE = ("none", "first", "after")
 #:   none    None
 #:   empty   {}
 FILE_MISSING = ("raise", "none", "empty")
+
+#: The version of the settings-name table below. An image and a jobs bundle each
+#: declare it, so a release that cannot read the new words is told apart.
+SETTINGS_NAMES = 2
+#: (where, new word, old word): the contract's ``keys``. Embedded because no seat
+#: process can read the contract; a test pins the two together.
+SETTING_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("personas[]", "permissions", "entitlements"),
+    ("personas[].entitlements", "set", "exposure"),
+    ("personas[].entitlements", "limit", "exposure_ceiling"),
+    ("people[]", "communication_channel", "channel"),
+    ("memory", "relationships_enabled", "user_profile_enabled"),
+    ("personas[].skills[].settings", "per_task_cap_usd", "per_job_cap_usd"),
+    ("machine", "work_memory_mb", "lane_memory_mb"),
+)
+_LEVEL_WORDS = {
+    "handles_it": "autonomous",
+    "asks_first": "confirm",
+    "prepares_it": "draft_for_review",
+}
+#: (where, every value of the mapping there, {new word: old word}): its ``values``.
+SETTING_VALUES: tuple[tuple[str, bool, dict[str, str]], ...] = (
+    ("personas[].entitlements.exposure", True, _LEVEL_WORDS),
+    ("personas[].entitlements.exposure_ceiling", True, _LEVEL_WORDS),
+    ("users[].role", False, {"administrator": "principal"}),
+)
+
+
+class _Rule:
+    """What the table says about one place in the document."""
+
+    def __init__(self) -> None:
+        self.keys: dict[str, str] = {}  # new word -> old, for a mapping here
+        self.words: dict[str, str] = {}  # new word -> old, for a value here
+        self.under: dict[str, _Rule] = {}  # by the key's old word
+        self.each: _Rule | None = None  # every value of a mapping here
+        self.item: _Rule | None = None  # every item of a list here
+
+
+def _rules() -> _Rule:
+    root = _Rule()
+
+    def at(where: str) -> _Rule:
+        rule = root
+        for step in where.split("."):
+            name = step.removesuffix("[]")
+            rule = rule.under.setdefault(name, _Rule())
+            if name != step:
+                rule.item = rule = rule.item or _Rule()
+        return rule
+
+    for where, new, old in SETTING_KEYS:
+        at(where).keys[new] = old
+    for where, each, words in SETTING_VALUES:
+        rule = at(where)
+        if each:
+            rule.each = rule.each or _Rule()
+            rule = rule.each
+        rule.words.update(words)
+    return root
+
+
+_RULES = _rules()
+
+
+class _Both(NamedTuple):
+    """One setting a document carries under both words."""
+
+    new: str
+    old: str
+    differs: bool
+
+
+class _Seen:
+    """What one translation met."""
+
+    def __init__(self) -> None:
+        self.renamed = False
+        self.both: list[_Both] = []
+
+
+def _differs(one: Any, other: Any) -> bool:
+    try:
+        return bool(one != other)
+    except RecursionError:  # a YAML alias may make a value hold itself
+        return True
+
+
+def _translate(value: Any, rule: _Rule | None, where: str, seen: _Seen) -> Any:
+    """``value`` in the old words; ``value`` itself when nothing in it changes."""
+    if rule is None:
+        return value
+    if isinstance(value, dict):
+        return _translate_mapping(value, rule, where, seen)
+    if isinstance(value, list):
+        items = [_translate(v, rule.item, f"{where}[{i}]", seen) for i, v in enumerate(value)]
+        return items if any(a is not b for a, b in zip(items, value, strict=True)) else value
+    if isinstance(value, str) and value in rule.words:
+        seen.renamed = True
+        return rule.words[value]
+    return value
+
+
+def _translate_mapping(value: dict[Any, Any], rule: _Rule, where: str, seen: _Seen) -> Any:
+    out: dict[Any, Any] = {}
+    dropped: list[tuple[str, str, Any]] = []
+    changed = False
+    prefix = f"{where}." if where else ""
+    for key, item in value.items():
+        name: Any = rule.keys.get(key, key)
+        done = _translate(item, rule.under.get(name, rule.each), f"{prefix}{key}", seen)
+        if name != key:
+            seen.renamed = changed = True
+            if name in value:
+                dropped.append((key, name, done))
+                continue
+        changed = changed or done is not item
+        out[name] = done
+    for key, name, done in dropped:
+        both = _Both(f"{prefix}{key}", f"{prefix}{name}", _differs(done, out[name]))
+        seen.both.append(both)
+    return out if changed else value
 
 
 def _primary(on_missing: str) -> str | None:
@@ -89,12 +219,52 @@ def persona() -> str:
     return os.environ.get("HERMES_ACTIVE_PROFILE") or os.environ.get("SMD_ACTIVE_PERSONA") or ""
 
 
+def canonical(doc: Any) -> Any:
+    """``doc`` (a parsed customer.yaml) with each setting under its old word.
+
+    Only the table's own places are touched; everything else, of whatever shape,
+    comes back as it was. A new object, and ``doc`` is never changed. Where both
+    words are carried the old one stands (:func:`name_conflicts`).
+    """
+    out = _translate(doc, _RULES, "", _Seen())
+    return dict(doc) if out is doc and isinstance(doc, dict) else out
+
+
+def name_conflicts(doc: Any) -> list[tuple[str, str]]:
+    """(new, old) paths, as written in the file, of every setting carried under
+    both words. A validator refuses these; their values are never returned."""
+    seen = _Seen()
+    _translate(doc, _RULES, "", seen)
+    return [(both.new, both.old) for both in seen.both]
+
+
+def uses_new_names(doc: Any) -> bool:
+    """Whether any setting in ``doc`` is written in a new word. ``doc`` is the
+    parsed document or its YAML as text or bytes, which raises what :func:`parse` raises."""
+    if isinstance(doc, str | bytes):
+        import yaml
+
+        doc = yaml.safe_load(doc)
+    seen = _Seen()
+    _translate(doc, _RULES, "", seen)
+    return seen.renamed
+
+
 def parse(source: Any) -> Any:
     """A YAML document (text, bytes or an open stream) parsed safely; what
-    ``yaml.safe_load`` returns or raises."""
+    ``yaml.safe_load`` returns or raises, its settings in the old words."""
     import yaml
 
-    return yaml.safe_load(source)
+    doc = yaml.safe_load(source)
+    seen = _Seen()
+    out = _translate(doc, _RULES, "", seen)
+    differ = [f"{both.new} and {both.old}" for both in seen.both if both.differs]
+    if differ:
+        logger.warning(
+            "customer.yaml carries both words for a setting and they differ; the old word is used: %s",
+            "; ".join(differ),
+        )
+    return out
 
 
 def load(path: str | os.PathLike[str], *, encoding: str | None, on_missing: str) -> Any:
@@ -117,4 +287,18 @@ def load(path: str | os.PathLike[str], *, encoding: str | None, on_missing: str)
     return parse(text)
 
 
-__all__ = ["ALT_SLUG_VAR", "FILE_VAR", "SLUG_VAR", "load", "parse", "persona", "slug"]
+__all__ = [
+    "ALT_SLUG_VAR",
+    "FILE_VAR",
+    "SETTINGS_NAMES",
+    "SETTING_KEYS",
+    "SETTING_VALUES",
+    "SLUG_VAR",
+    "canonical",
+    "load",
+    "name_conflicts",
+    "parse",
+    "persona",
+    "slug",
+    "uses_new_names",
+]

@@ -17,11 +17,13 @@ import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 
 
 import { parse as parseYaml } from 'yaml'
 
+import { usesNewSettingsNames } from '../../src/lib/operator/customer-yaml/settings-names'
 import {
   LANE_INPUTS,
   SPEC_SCHEMA_VERSION,
   canonicalJson,
   capabilityNeeds,
+  declaresSettingsNames,
   enabledSkills,
   imagePathOf,
   imageRequirements,
@@ -63,6 +65,17 @@ export interface CompileInputs {
    * the seat mounts a jobs bundle at boot (ADR 0100 W5).
    */
   jobsBundlePointer?: MaybeJson
+  /**
+   * The manifest that pointer names. An Error here also stands for a pointer
+   * that could not be read, so "could not tell" is never taken for "no bundle".
+   */
+  jobsBundleManifest?: MaybeJson
+  /**
+   * The seat's last heartbeat `bundles_json`, e.g. {"jobs": "<version>"}. A seat
+   * that cannot install the bundle it is pointed at boots its previous one, so
+   * the pointer alone does not say what runs.
+   */
+  jobsBundleReported?: MaybeJson
   /** The jobs bundle's guaranteed absolute paths, from the compiling checkout. */
   jobsBundlePaths?: string[]
   /** The customer.yaml the seat boots from now, for the cannot-determine fallback. */
@@ -203,6 +216,78 @@ function checkCapabilities(
   ]
 }
 
+/** Whether the object the seat boots from is already in the new names; says so in a note. */
+function alreadyRenamed(inputs: CompileInputs, notes: string[], unknown: string): boolean {
+  const before = publishedConfig(inputs)
+  if ('error' in before || !usesNewSettingsNames(before.config)) return false
+  notes.push(`${unknown}; the object the seat boots from already uses the new settings names`)
+  return true
+}
+
+/** Why the seat's image is not known to read the new settings names, or null when it is. */
+function imageNamesProblem(inputs: CompileInputs, notes: string[]): string | null {
+  const caps = inputs.imageCapabilities
+  if (isObj(caps)) {
+    return declaresSettingsNames(caps)
+      ? null
+      : "the seat's running image does not declare that it reads them"
+  }
+  const why = caps instanceof Error ? `unreadable (${caps.message})` : 'not available'
+  if (alreadyRenamed(inputs, notes, `the image's capabilities are ${why}`)) return null
+  return `cannot determine whether the seat's running image reads them (its capabilities are ${why})`
+}
+
+/**
+ * Why the seat is not known to run the bundle it is pointed at, or null when it
+ * is. The report is the seat's last one, which a paused seat keeps: it is held
+ * here only for its first config in the new names, never for a later one.
+ */
+function bundleRunningProblem(
+  version: string,
+  inputs: CompileInputs,
+  notes: string[]
+): string | null {
+  const report = inputs.jobsBundleReported
+  const running = isObj(report) ? report.jobs : undefined
+  if (running === version) return null
+  const why =
+    typeof running === 'string'
+      ? `the seat is pointed at jobs bundle ${version} but last reported running ${running === 'image' ? "the image's own copy" : running}`
+      : `the seat has not reported which jobs bundle it runs, or its report could not be read (it is pointed at ${version})`
+  return alreadyRenamed(inputs, notes, why) ? null : why
+}
+
+/** The same for its jobs bundle. No pointer means no bundle: the image's own copy runs. */
+function bundleNamesProblem(inputs: CompileInputs, notes: string[]): string | null {
+  const { jobsBundlePointer: pointer, jobsBundleManifest: manifest } = inputs
+  if (pointer === undefined && manifest === undefined) return null
+  if (isJobsBundlePointer(pointer) && isObj(manifest)) {
+    return declaresSettingsNames(manifest)
+      ? bundleRunningProblem(pointer.version, inputs, notes)
+      : `the seat's jobs bundle ${String(manifest.version)} does not declare that it reads them`
+  }
+  const why = manifest instanceof Error ? manifest.message : 'its pointer or manifest is missing'
+  return `cannot determine whether the seat's jobs bundle reads them (${why})`
+}
+
+/**
+ * A config in the new settings names is read only by an image and a jobs bundle
+ * built since the names were added; an older one would silently read every
+ * renamed setting as unset. A config in the old names is never held here.
+ */
+function checkSettingsNames(config: unknown, inputs: CompileInputs, notes: string[]): string[] {
+  if (!usesNewSettingsNames(config)) return []
+  const problems = [imageNamesProblem(inputs, notes), bundleNamesProblem(inputs, notes)].filter(
+    (p) => p !== null
+  )
+  if (problems.length === 0) return []
+  return [
+    'this config uses the new settings names, and:',
+    ...problems.map((p) => `  ${p}`),
+    'Release the seat onto an image and a jobs bundle that read them, then publish this config.',
+  ]
+}
+
 function checkLanes(inputs: CompileInputs, lanes: string[]): string[] {
   const out: string[] = []
   const image = isObj(inputs.imageLaneInputs) ? inputs.imageLaneInputs : null
@@ -282,6 +367,7 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
     : [
         ...checkImage(config, inputs, notes),
         ...checkCapabilities(imageNeeds, config, inputs, notes),
+        ...checkSettingsNames(config, inputs, notes),
       ]
   const laneRefusals = inputs.unchecked ? [] : checkLanes(inputs, lanes)
   if (inputs.unchecked) {
