@@ -179,7 +179,8 @@ _STAGED_MISS = (
 )
 _STAGED_TODO = (
     "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
-    "~/workrunner/{owed}/staged/staged.json and the one finish command. If the check fails, end the row back "
+    "~/workrunner/{owed}/staged/staged.json and the one finish command. With no staged.json its save was cut short: "
+    "go on with workrunner_adapters.hand_finish save {owed}. If the check fails, end the row back "
     "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
 )
 #: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and

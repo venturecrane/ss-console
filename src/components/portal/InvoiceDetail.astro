@@ -27,6 +27,7 @@ import MoneyDisplay from './MoneyDisplay.astro'
 import StatusPill from './StatusPill.astro'
 import { resolveInvoiceTone } from '../../lib/portal/status'
 import type { Tone } from '../../lib/portal/status'
+import { invoiceTitle } from '../../lib/db/invoices'
 
 export interface Props {
   client: { name: string }
@@ -121,7 +122,7 @@ const pathname = `/portal/invoices/${invoice.id}`
       <div>
         <div class="flex items-center gap-row">
           <p class="text-label uppercase text-[color:var(--ss-color-text-secondary)]">
-            {invoice.type.charAt(0).toUpperCase() + invoice.type.slice(1)} invoice
+            {invoiceTitle(invoice.type)}
           </p>
           <StatusPill tone={pillTone} label={invoice.pillLabel} size="base" />
         </div>

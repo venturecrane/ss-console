@@ -43,6 +43,7 @@ def test_a_staged_row_inside_the_hour_waits_on_the_check_and_is_no_miss() -> Non
     (it,) = _items(_row(staged=NOW - timedelta(minutes=20)))
     assert it.kind == owed_wh.KIND and "staged for SMD's check" in it.what
     assert f"~/workrunner/{OWED}/staged/staged.json" in it.todo
+    assert f"hand_finish save {OWED}." in it.todo  # a save cut short leaves none
 
 
 def test_a_staged_row_past_the_hour_is_a_miss() -> None:

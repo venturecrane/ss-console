@@ -11,6 +11,8 @@ related-adr: docs/adr/0007-per-customer-machine-isolation.md, docs/adr/0009-cros
 
 **Status:** Accepted (Captain decision, 2026-06-08). The shared component both Operator portals depend on; built first. **Amended by [ADR 0052](0052-operator-portal-management-console-not-data-surface.md) (2026-06-20):** the read path serves the **governance record** (the operator's own actions, as metadata with opaque object references), not client-data surfaces. There is no "matter timeline" / case-content drill-in; the `matter` read-kind and the per-vertical `matterRef` are removed in favor of grouping the governance log by opaque ref (ADR 0052 §2/§6). "matters/workstreams" below should be read in that light.
 
+**Amended 2026-12-27:** mechanism B's summary mirror was built on the console side but nothing posts to it, and its table is empty. Its endpoint and readers are removed; the fleet view reads the heartbeat (`fleet_status`) instead.
+
 ## Context
 
 Each client's operator keeps its runtime state — audit log, activity, matters/workstreams, memory observations — on that

@@ -36,7 +36,7 @@ const { invoices, hubUrl } = Astro.props
           <span class={statusBadgeClass(inv.status)}>{inv.status}</span>
           <span class="font-mono">{formatDollarsHalfUp(inv.amount)}</span>
           <span class="text-xs text-[color:var(--ss-color-text-muted)]">
-            {invoiceTypeLabel(inv.type) ?? inv.type}
+            {invoiceTypeLabel(inv.type)}
             {inv.due_date && ` · due ${formatDate(inv.due_date)}`}
           </span>
           {inv.status === 'draft' && (

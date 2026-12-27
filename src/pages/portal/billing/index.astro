@@ -250,7 +250,7 @@ const csTone = startStatus === 'done' ? 'success' : 'error'
               serial={String(invoices.length - idx).padStart(2, '0')}
               tone={resolveInvoiceTone(inv.status)}
               toneLabel={resolveInvoiceStampLabel(inv.status)}
-              title={invoiceTypeLabel(inv.type) ?? 'Invoice'}
+              title={invoiceTypeLabel(inv.type)}
               amountCents={Math.round(inv.amount * 100)}
               metaCaption={inv.status === 'paid' ? 'Settled' : 'Amount'}
               metaLabel={resolveDateLabel(inv)}

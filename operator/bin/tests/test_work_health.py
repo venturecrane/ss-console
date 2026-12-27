@@ -965,6 +965,11 @@ def test_a_self_serve_seat_gets_the_same_checks_as_any_seat(monkeypatch):
     ]
     assert "smd-office" in hosted
     # smd-office is paused (seat.yaml); this test is about the product branch.
+    for var in (
+        "OPERATOR_RUNTIME_READ_URL",
+        "OPERATOR_RUNTIME_READ_SECRET",
+    ):  # a shell that holds them reads the live seat
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(cli.seat_dirs, "paused_slugs", lambda root: {})
     rows = [_inbound(NOW - timedelta(hours=1)), _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=5))]
     for seat in hosted:

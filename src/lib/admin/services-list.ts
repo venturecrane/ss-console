@@ -4,7 +4,7 @@
  * The global, cross-client delivery view. The `service` spine table does
  * not exist yet, so this composes a unified list view-side from the two
  * delivery sources that do: consulting engagements and operators
- * (customer_configs + runtime summary). Risk-sorted so what needs
+ * (customer_configs + subscriptions). Risk-sorted so what needs
  * attention floats to the top.
  *
  * Pure and deterministic — `now` is injected, never read from the clock,
@@ -15,6 +15,10 @@ import type { Engagement, EngagementStatus } from '../db/engagements'
 import { ENGAGEMENT_STATUSES } from '../db/engagements'
 import type { Quote } from '../db/quotes'
 import type { ServiceTone } from './client-hub'
+import { subscriptionState } from './operator-overview'
+import type { RosterCustomer } from './fleet-roster'
+import { seatLines } from './billing-view'
+import type { OperatorSeatCommercial } from '../db/services'
 import { formatDollarsHalfUp } from '../format/money'
 
 export type ServiceKind = 'consulting' | 'operator'
@@ -55,15 +59,57 @@ export interface OperatorInput {
   entityId: string
   clientName: string
   configError: string | null
-  /** From the runtime summary; null when no runtime row has been pushed. */
-  openAlerts: number | null
-  hasRuntime: boolean
+  /**
+   * The seat's `subscriptions.status`. Null when the seat read found none: a
+   * seat bought online is not in that read, so null is "not known here".
+   */
+  subscriptionStatus: string | null
   /**
    * Monthly price from the spine (`services.recurring_price`), joined by
    * entity_id. Null when no operator service exists yet or its price is
    * unauthored — rendered as "unpriced", never fabricated. (ADR 0046.)
    */
   recurringPrice: number | null
+}
+
+/**
+ * One input per roster seat, priced and labelled from the service and the
+ * subscription its own row points at (migration 0126), never from another seat
+ * of the same client. Home and Services both build their operators here.
+ */
+export function operatorInputs(
+  roster: RosterCustomer[],
+  seats: OperatorSeatCommercial[]
+): OperatorInput[] {
+  const lineBySeat = seatLines(seats)
+  const statusBySeat = seatStatuses(seats)
+  return roster.map((r) => ({
+    entityId: r.entity_id,
+    clientName: r.entity_name ?? r.customer_slug,
+    configError: r.config_error,
+    subscriptionStatus: statusBySeat.get(r.customer_slug) ?? null,
+    recurringPrice: lineBySeat.get(r.customer_slug)?.price ?? null,
+  }))
+}
+
+/** Seat (customer_slug) to its live subscription's status. */
+export function seatStatuses(
+  seats: ReadonlyArray<Pick<OperatorSeatCommercial, 'instance_slug' | 'subscription_status'>>
+): Map<string | null, string> {
+  return new Map(seats.map((s) => [s.instance_slug, s.subscription_status]))
+}
+
+/**
+ * The subscription state in words that say it is the subscription's, not the
+ * Operator's ("Subscription active"), or a dash when it is not known here.
+ */
+export function seatSubscription(status: string | null): { label: string; warn: boolean } {
+  if (status === null) return { label: '—', warn: false }
+  const state = subscriptionState(status)
+  return {
+    label: `Subscription ${state.label.toLowerCase()}`,
+    warn: state.needsAttention === true,
+  }
 }
 
 export interface BuildServiceListInput {
@@ -130,26 +176,12 @@ interface OperatorStatus {
   riskRank: number
 }
 
+/**
+ * An operator row says what the subscription says. Whether the seat is up is
+ * the fleet page's to say (its heartbeat), so this list never claims health
+ * and never shows the row green.
+ */
 function operatorStatus(op: OperatorInput): OperatorStatus {
-  if (!op.hasRuntime) {
-    return {
-      statusLabel: 'Provisioning',
-      tone: 'muted',
-      risk: 'No runtime yet',
-      riskTone: 'muted',
-      riskRank: 4,
-    }
-  }
-  if ((op.openAlerts ?? 0) > 0) {
-    const n = op.openAlerts ?? 0
-    return {
-      statusLabel: 'Alerting',
-      tone: 'alert',
-      risk: `${n} alert${n === 1 ? '' : 's'}`,
-      riskTone: 'alert',
-      riskRank: 0,
-    }
-  }
   if (op.configError) {
     return {
       statusLabel: 'Config issue',
@@ -159,7 +191,14 @@ function operatorStatus(op: OperatorInput): OperatorStatus {
       riskRank: 2,
     }
   }
-  return { statusLabel: 'Healthy', tone: 'good', risk: 'Healthy', riskTone: 'muted', riskRank: 6 }
+  const { label, warn } = seatSubscription(op.subscriptionStatus)
+  return {
+    statusLabel: label,
+    tone: warn ? 'attention' : 'muted',
+    risk: label,
+    riskTone: warn ? 'warn' : 'muted',
+    riskRank: warn ? 2 : 4,
+  }
 }
 
 function operatorRow(op: OperatorInput): ServiceListRow {

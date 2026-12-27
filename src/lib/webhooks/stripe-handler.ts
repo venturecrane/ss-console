@@ -27,6 +27,7 @@ import { sendEmail } from '../email/resend'
 import { paymentConfirmationEmailHtml } from '../email/templates'
 import { failedResponse } from '../api/failures'
 import { captureError } from '../observability/sentry'
+import { invoiceTypeLabel } from '../db/invoices'
 import { alertTeam, ok } from './stripe-subscription-shared'
 
 const AREA = 'webhook/stripe/invoice'
@@ -205,7 +206,7 @@ async function announcePayment(
     `Payment received — ${clientName}, ${formattedAmount}`,
     `<p>A one-time invoice was paid.</p>` +
       `<ul><li>Customer: ${clientName}</li><li>Amount: ${formattedAmount}</li>` +
-      `<li>Invoice type: ${invoice.type}</li>` +
+      `<li>Invoice type: ${invoiceTypeLabel(invoice.type)}</li>` +
       `<li>Stripe invoice: ${stripeInvoiceId}</li>` +
       `<li>Local invoice: ${invoice.id}</li></ul>`
   )

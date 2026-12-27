@@ -128,11 +128,28 @@ describe('subscriptionState', () => {
     expect(subscriptionState('provisioning').label).toBe('Provisioning')
     expect(subscriptionState('paused').label).toBe('Paused')
     expect(subscriptionState(null).label).toBe('No subscription yet')
-    expect(subscriptionState('weird').label).toBe('weird')
+    expect(subscriptionState('cancelled').label).toBe('Cancelled')
+  })
+
+  it('payment trouble and an unknown status ask for attention, in words', () => {
+    expect(subscriptionState('past_due')).toMatchObject({ label: 'Past due', needsAttention: true })
+    expect(subscriptionState('weird')).toMatchObject({
+      label: 'Needs checking',
+      needsAttention: true,
+    })
+    expect(subscriptionState('active').needsAttention).toBeFalsy()
   })
 
   it('every state carries a token-based color class', () => {
-    for (const s of ['active', 'provisioning', 'paused', null, 'weird'] as const) {
+    for (const s of [
+      'active',
+      'provisioning',
+      'paused',
+      'cancelled',
+      'past_due',
+      null,
+      'weird',
+    ] as const) {
       expect(subscriptionState(s).colorClass).toContain('var(--ss-color-')
     }
   })

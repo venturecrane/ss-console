@@ -82,7 +82,6 @@ interface SeedOptions {
   customer_slug?: string
   schema_version?: string
   personas?: PersonaConfig[]
-  voice_library?: unknown
   escalation?: unknown
   business_hours?: unknown
   connectors?: unknown
@@ -99,9 +98,9 @@ async function seedConfig(db: D1Database, opts: SeedOptions = {}): Promise<void>
     .prepare(
       `INSERT INTO customer_configs
         (entity_id, org_id, customer_slug, schema_version,
-         personas_json, voice_library_json, escalation_json, business_hours_json,
+         personas_json, escalation_json, business_hours_json,
          connectors_json, scope_json, mcp_connector_json, git_sha, synced_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       opts.entity_id ?? ENTITY_ID,
@@ -109,7 +108,6 @@ async function seedConfig(db: D1Database, opts: SeedOptions = {}): Promise<void>
       opts.customer_slug ?? CUSTOMER_SLUG,
       opts.schema_version ?? '1.0.0',
       JSON.stringify(personas),
-      opts.voice_library === undefined ? null : JSON.stringify(opts.voice_library),
       opts.escalation === undefined ? null : JSON.stringify(opts.escalation),
       opts.business_hours === undefined ? null : JSON.stringify(opts.business_hours),
       opts.connectors === undefined ? null : JSON.stringify(opts.connectors),

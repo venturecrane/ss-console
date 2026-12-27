@@ -8,6 +8,7 @@ import EntityStageActions from '../../../components/admin/EntityStageActions.ast
 import EntityTimelineEntry from '../../../components/admin/EntityTimelineEntry.astro'
 import LogReplyDialog from '../../../components/admin/LogReplyDialog.astro'
 import { statusBadgeClass } from '../../../lib/ui/status-badge'
+import { invoiceTypeLabel } from '../../../lib/db/invoices'
 import { ENTITY_STAGES, type EntityStage } from '../../../lib/db/entities'
 import { formatDate, loadEntityDetailPage } from '../../../lib/admin/entity-detail-page'
 import { env } from 'cloudflare:workers'
@@ -302,7 +303,7 @@ function renderCollapsedSectionTitle(stage: EntityStage, count: number): string 
                       ${invoice.amount.toLocaleString()}
                     </span>
                     <span class="text-xs text-[color:var(--ss-color-text-muted)]">
-                      {invoice.type}
+                      {invoiceTypeLabel(invoice.type)}
                     </span>
                     {invoice.due_date && (
                       <span class="text-xs text-[color:var(--ss-color-text-muted)]">

@@ -99,7 +99,7 @@ Two domains are never handed over: `provisioning` (stand up, resize, pause from 
 
 ## Honest when there is nothing to show
 
-Several pages read live state from the client's seat through the runtime read path (ADR 0043). The activity log comes from the seat's own audit log, the "where is it right now" line comes from the seat's heartbeat (ADR 0023; `src/lib/portal/operator/aliveness.ts`), and the drafts-waiting count comes from the seat's pushed `draft_queue_depth` (`src/lib/portal/operator/home.ts`). Each fails closed: if the seat cannot be reached or has not reported yet, the page shows an honest empty state, never invented content ([Security & Trust](/admin/playbook/security-trust)).
+Several pages read live state from the client's seat through the runtime read path (ADR 0043). The activity log comes from the seat's own audit log, and the "where is it right now" line comes from the seat's heartbeat (ADR 0023; `src/lib/portal/operator/aliveness.ts`). Each fails closed: if the seat cannot be reached or has not reported yet, the page shows an honest empty state, never invented content ([Security & Trust](/admin/playbook/security-trust)).
 
 ## The Operator page (the one-pager)
 
@@ -114,7 +114,7 @@ The rule is one page to read, one page to act: changes happen in Settings. Each 
 
 Retired pages redirect so old links keep working: `work/` and `people/` go to the matching one-pager section, `account/` goes to Settings, `configure/` goes to the one-pager, and `scope/` goes to People.
 
-The client's home card shows "N drafts waiting for review" when the seat reports drafts waiting (`src/lib/portal/home-cards.ts`). That is a count, not a queue; there is no draft list here (ADR 0052 section 4).
+There is no draft list or draft count here or on the client's home card (ADR 0052 section 4).
 
 ## Account: the record of what it did
 
