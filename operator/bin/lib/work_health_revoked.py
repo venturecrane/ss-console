@@ -10,7 +10,11 @@ and only once the wait is long enough to mean something.
 
 What it reads: the authored ``revoked:`` keys for the seat, from this checkout
 (the hand-over writes every revocation there as well as at runtime on the seat;
-a revocation made only at runtime is not seen here and the job reads as before).
+a revocation made only at runtime is not seen here and the job reads as before),
+and, for a job nothing takes any more, ``lane_takers`` (generated from the
+workspace's switched-on kinds and the seat's own commands): its ``taken_by`` may
+outlive the workspace kind it named, so the table says who takes it, never the
+file (2026-12-27).
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import yaml
+
+from bin.lib import lane_takers
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 #: The ops machine offers a waiting job within the hour; past this it is worth a line.
@@ -118,13 +124,34 @@ def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], O
 def closed_wait(
     seat: str, job: Any, name: str, lane_key: Optional[str], closed: set[str], now: datetime, item: Callable[..., Any]
 ) -> Optional[list[Any]]:
-    """None when the job does not wait on a revoked lane; else its line ([] while the
-    wait is short). The lane is the job's own note (medchron), else the seat's card's key."""
+    """None when the job does not wait on a revoked lane, or on one nothing takes; else its
+    line ([] while a wait for the work runner is short). The lane is the job's own note
+    (medchron), else the seat's card's key."""
     key = (hold_key(job) or lane_key) if lane_key else None
+    if key and _KEY.match(key) and lane_takers.nothing_takes(key):
+        return [hand_finish_item(seat, job, name, key, job.last[0], now, item)]
     if key not in closed:
         return None
     line = waiting_item(seat, job, name, str(key), job.last[0], now, item)
     return [line] if line else []
+
+
+def hand_finish_item(
+    seat: str, job: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
+) -> Any:
+    """The line for a queued job of a kind nothing takes, at once: no pickup is coming to wait for."""
+    waited = int((now - ts).total_seconds() // 60)
+    return item(
+        seat,
+        "job_held",
+        f"{job.lane}:{job.job_id}:hand_finish",
+        ts,
+        f"The {name} needs a hand finish: {key} (waiting {waited} min). Nothing on the seat or in the firm's "
+        "workspace takes this kind of job once it is queued, and repairing the seat's switch file does not release it.",
+        "Finish it by hand, then withdraw the queued job: operator/bin/lane-proof.sh "
+        f'{seat} withdraw {job.lane} {job.job_id} --by <you> --why "<reason>".',
+        job=job.job_id,
+    )
 
 
 def waiting_item(
@@ -151,6 +178,7 @@ __all__ = [
     "PAGE",
     "PICKUP_MINUTES",
     "closed_wait",
+    "hand_finish_item",
     "hold_key",
     "lane_hold",
     "note_key",

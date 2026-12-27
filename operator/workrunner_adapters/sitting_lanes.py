@@ -3,7 +3,8 @@ the seat, one row of ``LANE_JOBS`` each (lane_sitting.py ``LaneJob``).
 
 A job already sat once keeps its lane's envelope in its home and goes straight to that lane. Otherwise the
 document queue is read first (``envelope``); a job not queued there is looked for in each lane's queue in
-the table's order, each read only when the one before has no such job.
+the table's order, each read only when the one before has no such job. Last, the queues the seat still has and
+no driver here takes (``lane_queues.LANE_QUEUES``): a job found in one ends ``kind_not_built:<kind>`` (seat_job.py).
 
 Adding a lane the firm's workspace runs is one row here (and its seat ops, its kind, its row in
 ops-machine/finisher/candidates.py); nothing else in this file changes.
@@ -19,6 +20,7 @@ from workrunner.ports.worker import Worker
 from workrunner_adapters import litigation_sitting
 from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
+from workrunner_adapters.lane_queues import LANE_QUEUES, queue_kind
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import read_ending
@@ -75,17 +77,21 @@ def lane_of_home(home: Path) -> LaneJob | None:
 def run_lane(
     job_id: str, *, home: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
 ) -> tuple[str | None, dict[str, Any]]:
-    """(the ending, {}) when the job is one of a lane in ``LANE_JOBS``; else (None, the document queue's
-    answer for it) for seat_job to go on with."""
+    """(the ending, {}) when the job is one of a lane in ``LANE_JOBS``; else (None, the answer of the queue that
+    holds it, or that none does) for seat_job to go on with."""
     kept = lane_of_home(home)
     if kept is not None:
         return kept.run(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd), {}
     got = seat("envelope", {"job": job_id})
     if got.get("ok") or got.get("error") != "not_queued":
         return None, got
-    for lane in LANE_JOBS:
-        found = seat(lane.envelope_op, {"job": job_id})
+    drivers = {lane.envelope_op: lane for lane in LANE_JOBS}
+    for op in dict.fromkeys((*drivers, *LANE_QUEUES)):
+        found = seat(op, {"job": job_id})
+        lane = drivers.get(op)
         if found.get("ok") and isinstance(found.get("job"), dict):
+            if lane is None:
+                return None, {**found, "not_built": queue_kind(op)}
             return lane.run(
                 job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=found["job"]
             ), {}

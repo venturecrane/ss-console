@@ -10,10 +10,11 @@ the seat job is left waiting, and the ending is returned as a code for the claim
 which the tick mails to team@ and the hourly check shows.
 
 A DOCUMENT job (a drafting class, a demand) has no kind here: the firm's workspace roles make and answer those
-requests (eight/README.md). One offered all the same ends ``kind_not_built:<class>``, held and mailed.
+requests (eight/README.md). One offered all the same, from whichever of the seat's queues holds it, ends
+``kind_not_built:<class>`` (a lane's own queue has no class: its kind, ``demand_letter``), held and mailed.
 
-``--finish-from`` files a hand-finished document from its dry-run folder (finish_from.py, finish_document.py),
-and its delivery is recorded by :func:`deliver`: the seat's queued job ended (``jobs.stop``) and the filed
+``--finish-from`` files a hand-finished document from a dry-run folder that already exists (finish_from.py
+``finish_document``: no new one can be made), and its delivery is recorded by :func:`deliver`: the seat's queued job ended (``jobs.stop``) and the filed
 documents recorded with the Operator's own bound reply in the requester's thread (``deliver_by_smd --notify``,
 dry run, then confirm). ``--dry`` is dry_sitting.py.
 
@@ -266,7 +267,7 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         return "envelope_mismatch"
     # A document job's requests go to the firm's workspace roles, which make and answer them (eight/plumbing/take.py):
     # no kind here makes a document, so one offered to this driver all the same ends named, held and mailed.
-    return f"kind_not_built:{job.get('document_class')}"
+    return f"kind_not_built:{got.get('not_built') or job.get('document_class')}"
 
 
 def build_parser() -> argparse.ArgumentParser:

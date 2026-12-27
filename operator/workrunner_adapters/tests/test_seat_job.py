@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.errors import ReceiverError
-from workrunner_adapters import seat_job
+from workrunner_adapters import lane_queues, seat_job, sitting_lanes
 
 JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
@@ -95,6 +95,43 @@ def test_a_document_job_offered_here_ends_named_and_touches_nothing(tmp_path: Pa
         seat = Other()
         end = seat_job.run_job(JOB, home_root=tmp_path / given, seat=seat, make_worker=no_worker, cap_usd=20.0)
         assert end == f"kind_not_built:{given}" and seat.ops == ["envelope"]
+
+
+def _undriven() -> dict[str, str]:
+    """Every lane queue no driver takes, and what its job is called: read from the two tables."""
+    driven = {lane.envelope_op for lane in sitting_lanes.LANE_JOBS}
+    return {op: lane_queues.queue_kind(op) for op in lane_queues.LANE_QUEUES if op not in driven}
+
+
+def _queued_in(holds: str) -> tuple[list[str], Any]:
+    ops: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        ops.append(op)
+        return {"ok": True, "job": {"job_id": JOB}} if op == holds else {"ok": False, "error": "not_queued"}
+
+    return ops, seat
+
+
+def test_a_job_in_a_queue_no_driver_takes_ends_by_its_kind(tmp_path: Path, monkeypatch: Any) -> None:
+    """A demand has its own queue and no document class: it ended ``envelope_not_found``. One rule for every
+    queue the seat has and no driver takes, a lane whose driver goes later included."""
+    assert _undriven() == {"demand_envelope": "demand_letter"}
+    monkeypatch.setitem(lane_queues.LANE_QUEUES, "later_envelope", lane_queues.LANE_QUEUES["demand_envelope"])
+    monkeypatch.setattr(sitting_lanes, "LANE_JOBS", sitting_lanes.LANE_JOBS[:1])  # the other drivers removed too
+    undriven = _undriven()
+    assert set(undriven) >= {"demand_envelope", "negotiation_envelope", "later_envelope"}
+    for op, kind in undriven.items():
+        ops, seat = _queued_in(op)
+        end = seat_job.run_job(JOB, home_root=tmp_path / op, seat=seat, make_worker=lambda: None, cap_usd=1.0)
+        assert end == f"kind_not_built:{kind}", op
+        assert all(o.endswith("envelope") for o in ops)  # read only: nothing taken, run, filed, stopped or sent
+
+
+def test_a_job_no_queue_holds_is_still_not_found(tmp_path: Path) -> None:
+    _ops, seat = _queued_in("no queue")
+    end = seat_job.run_job(JOB, home_root=tmp_path, seat=seat, make_worker=lambda: None, cap_usd=1.0)
+    assert end == "envelope_not_found"
 
 
 def test_an_example_that_arrives_later_keeps_its_attorney_and_its_voice(tmp_path: Path) -> None:

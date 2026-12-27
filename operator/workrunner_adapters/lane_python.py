@@ -57,7 +57,7 @@ FRAME = ("workrunner", "workrunner_adapters")
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
-    # A hand-finished document filed from its dry-run folder (finish_document.py): every made Word file is checked
+    # A hand-finished document filed from a dry-run folder that already exists (finish_from.py): every made Word file is checked
     # for marks of ours before it is filed (records_contract.file_marks), its matter pages read by the contract's
     # own rules (doc_pages.py, result_cites.py), and a served form filled on the firm's own fillable copy of the
     # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy

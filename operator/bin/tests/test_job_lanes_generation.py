@@ -13,6 +13,7 @@ Run::
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,7 +21,7 @@ from types import ModuleType
 
 import pytest
 
-from bin.lib import job_lanes_gen as gen
+from bin.lib import job_lanes, lane_takers, lane_takers_gen, job_lanes_gen as gen
 
 ROOT = gen.repo_root()
 
@@ -43,7 +44,14 @@ def test_every_python_output_is_the_same_module() -> None:
 
 
 def test_a_hand_edit_to_an_output_fails_the_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for rel in (gen.CONTRACT_REL, gen.SHELL_REL, gen.TS_REL, *gen.PYTHON_RELS):
+    for rel in (
+        gen.CONTRACT_REL,
+        gen.SHELL_REL,
+        gen.TS_REL,
+        *gen.PYTHON_RELS,
+        *lane_takers_gen.PYTHON_RELS,
+        lane_takers_gen.TS_REL,
+    ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
     monkeypatch.setattr(gen, "repo_root", lambda: tmp_path)
@@ -54,6 +62,36 @@ def test_a_hand_edit_to_an_output_fails_the_check(tmp_path: Path, monkeypatch: p
     assert cli.main(["gen-job-lanes.py", "--check"]) == 1
     assert cli.main(["gen-job-lanes.py"]) == 0
     assert cli.main(["gen-job-lanes.py", "--check"]) == 0
+
+
+def _enabled() -> set[str]:
+    spaces = json.loads((lane_takers_gen.OPERATOR / "ops-machine/workspaces.json").read_text())["workspaces"]
+    return {k for ws in spaces.values() for k in (ws.get("workrunner") or {}).get("enabled_kinds") or []}
+
+
+def test_a_lane_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
+    """The committed copy against the workspace's switched-on kinds, for every lane with a queue."""
+    path = lane_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
+    kinds = lane_takers_gen._module("_candidates_under_test", path).LANE_KINDS
+    enabled, seat = _enabled(), lane_takers_gen.seat_run_keys()
+    assert enabled and seat
+    for key, kind in kinds.items():
+        runs = any(key == k or key.startswith(f"{k}.") for k in seat)
+        assert lane_takers.nothing_takes(key) is (kind not in enabled and not runs), key
+    said = {lane_takers.nothing_takes(job_lanes.LANE_SKILL[lane]) for lane in job_lanes.QUEUED_LANES}
+    assert said == {True, False}  # both answers are held by today's lanes, so neither half is vacuous
+    assert lane_takers.nothing_takes("document-drafter.a_class_added_later")
+
+
+def test_switching_a_kind_on_gives_its_lane_a_taker() -> None:
+    """A kind of a lane's own and a drafting class, neither written anywhere in the generator."""
+    lanes = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
+    assert lane_takers_gen.workspace_keys({"some_kind", "new_paper"}, lanes) == (
+        "document-drafter.new_paper",
+        "some-skill",
+        "some-skill.again",
+    )
+    assert lane_takers_gen.workspace_keys(set(), lanes) == ()
 
 
 def test_the_generated_python_reads_back_the_declaration() -> None:

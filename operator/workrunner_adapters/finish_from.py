@@ -29,12 +29,13 @@ A STAGED HAND-OVER (its manifest says ``lane: handover``; handover_staged.py) is
 (``handover_finish.finish_handover``): the same output checks and the same filing, once, read back, then the
 row's delivery on the seat, which sends the one reply.
 
-A DOCUMENT JOB (a dry run of a drafting job, a first draft or a revision; its manifest says ``lane:
-drafting``) is finished the same way through its own lane (``finish_document``): no take (the drafting
-lane's job waits queued until its delivery stops it), its envelope from the drafting queue, a revision's
-documents filed as new versions of the delivered files with the bytes the dry run read them at (the seat's
-compare-and-stop refuses a file the firm changed since), and the delivery recorded by the drafting lane's own
-path (seat_job ``deliver``).
+A DOCUMENT JOB (its manifest says ``lane: drafting``) is finished only from a dry-run folder that ALREADY
+EXISTS. No new one can be made: since 2026-12-27 a dry run of a document job ends ``kind_not_built:<class>``
+and leaves nothing to file. An existing folder of a drafting job (a first draft or a revision) is finished
+the same way through its own lane (``finish_document``): no take (the drafting lane's job waits queued until
+its delivery stops it), its envelope from the drafting queue, a revision's documents filed as new versions of
+the delivered files with the bytes the dry run read them at (the seat's compare-and-stop refuses a file the
+firm changed since), and the delivery recorded by the drafting lane's own path (seat_job ``deliver``).
 """
 
 from __future__ import annotations
@@ -428,7 +429,8 @@ def _given_back(seat: SeatCall, job_id: str, taken: dict[str, Any], home: Path, 
 
 
 def finish_document(job_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None) -> str:
-    """A document job's dry run filed for real (a first draft, or a revision's new versions): the same checks
+    """A document job's dry run, from a folder that already exists (no new one can be made: the module's words),
+    filed for real (a first draft, or a revision's new versions): the same checks
     of the dry run, its envelope read from the drafting queue (the same matter and request), each document
     filed once (a revision's as a new version of the delivered file, refused if the firm changed it since the
     dry run read it), and the delivery recorded by the drafting lane's own path (seat_job ``deliver``: the

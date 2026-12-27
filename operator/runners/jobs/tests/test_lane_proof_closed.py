@@ -28,7 +28,9 @@ KEY = "demand-letter-drafter"
 @pytest.fixture
 def pages(monkeypatch) -> list[str]:
     said: list[str] = []
-    monkeypatch.setattr(job_notes, "tell", lambda d, job_id, *, why, recorded=None: said.append(why) or "sent")
+    monkeypatch.setattr(
+        job_notes, "tell", lambda d, job_id, *, why, recorded=None, hand_finish=False: said.append(why) or "sent"
+    )
     return said
 
 

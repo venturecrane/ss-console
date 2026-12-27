@@ -118,10 +118,23 @@
 #   orphans [<job> ...]  the jobs the seat still offers this workspace (the tick's
 #                        candidates): a work-runner continue or retry claim not
 #                        among them is ended held "workrunner_claim_stale" now.
-#                        This is the ONE way a continue or retry claim ends
-#                        without being started: never for its age, never on a
+#                        This (and `kinds`, below) is the only way a continue or retry claim
+#                        ends without being started: never for its age, never on a
 #                        SKIP or WAIT answer from `start` (neither changes the
 #                        claim), so a seat outage or a full disk only delays it.
+#   kinds <kind> [...]   the kinds this workspace still runs (its workrunner.enabled_kinds,
+#                        passed by the tick before it starts anything): a claim of any
+#                        other kind that has not ended is ended held now, whatever state it
+#                        is in (continue, retry, waiting, asked, or running when its run
+#                        cannot be alive: started under another boot, or past its wall and
+#                        grace), prints "REMOVED <job> <kind>", and is mailed once. Nothing
+#                        would ever start it again, so before 2026-12-27 it stood for good,
+#                        and one that counts as live (running, a usage limit's wait) held
+#                        back every new request of its group. The reason is
+#                        "workrunner_kind_removed", or "workrunner_kind_removed_filed" when a
+#                        filing had begun. A hand-over (as_asked) is offered by its reason,
+#                        not its kind, so it is never ended here. A run still alive is left
+#                        to end; what it leaves behind is ended on the next tick.
 #   A usage limit's wait (`waiting` with reason waiting_usage:<marker>) is offered
 #   again after 30 minutes, never counts toward the no-progress hold, and is
 #   listed by `report` once, only after the same marker has waited 3 hours.
@@ -518,7 +531,7 @@ cmd_report() {
   done
   # A continue or retry claim is never ended here for its age: a seat the tick could not read, or a disk
   # under the floor, can keep it waiting for hours. Only `orphans` ends one, on a tick that read the seat
-  # and found its job no longer offered.
+  # and found its job no longer offered, or `kinds`, when the workspace no longer runs its kind.
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
     jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
@@ -548,6 +561,31 @@ cmd_orphans() {
     case " $* " in *" $job "*) continue ;; esac
     write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
     echo "ORPHANED $job"
+  done
+}
+
+# kinds <kind> [...]: end every claim of a kind this workspace no longer runs (the header).
+cmd_kinds() {
+  local f job kind state started boot reason k
+  [ $# -ge 1 ] || die "usage: ops-finisher-claim kinds <kind> [...]"
+  for k in "$@"; do [[ "$k" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $k"; done
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    job=$(jq -r 'select((.state // "") | IN("running", "continue", "retry", "waiting", "asked")) | .job' "$f" 2>/dev/null)
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    kind=$(field "$job" kind); state=$(field "$job" state)
+    [[ "$kind" =~ $HANDOVER ]] && continue
+    case " $* " in *" $kind "*) continue ;; esac
+    if [ "$state" = running ]; then
+      started=$(field "$job" started_at); boot=$(field "$job" boot)
+      # Its run may be alive: started under this boot (or one that cannot be told), inside its wall.
+      if { [ -z "$BOOT" ] || [ -z "$boot" ] || [ "$boot" = "$BOOT" ]; } \
+        && [ $((now - ${started:-0})) -le $((WR_WALL + GRACE)) ]; then continue; fi
+    fi
+    reason=workrunner_kind_removed
+    nothing_filed "$job" || reason=workrunner_kind_removed_filed
+    write "$job" '.state = "held" | .reason = $r | .ended_at = $t | .reported = false' --arg r "$reason" --argjson t "$now"
+    echo "REMOVED $job $kind"
   done
 }
 
@@ -609,5 +647,6 @@ case "$sub" in
   list) cmd_list ;;
   waiting) cmd_waiting ;;
   orphans) cmd_orphans "$@" ;;
-  *) die "usage: ops-finisher-claim start|end|report|ack|list|waiting|orphans" ;;
+  kinds) cmd_kinds "$@" ;;
+  *) die "usage: ops-finisher-claim start|end|report|ack|list|waiting|orphans|kinds" ;;
 esac
