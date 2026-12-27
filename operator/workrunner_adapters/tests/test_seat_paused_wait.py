@@ -47,7 +47,16 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     from jobs import seat_bound
     from workrunner_adapters import seat_errors
 
-    for module in (seat_take, seat_calls, seat_negotiation, seat_errors, seat_bound, litigation_sitting):
+    for module in (
+        seat_take,
+        seat_calls,
+        seat_negotiation,
+        seat_errors,
+        seat_bound,
+        litigation_sitting,
+        seat_job,
+        sitting,
+    ):
         monkeypatch.setattr(module, "time", made)
     monkeypatch.setattr(seat_take, "_waited", [0.0])
     monkeypatch.setattr(seat_job, "STARTED", 0.0)
