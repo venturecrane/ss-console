@@ -19,6 +19,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing.scripts import PROGRAMS
+
 from workrunner_adapters import firm_rules
 from workrunner_adapters.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, error_code
 
@@ -33,57 +35,7 @@ NOT_OWN = "not root's own"
 #: bytes] as it then stands, the state its sha256, ``none``, or why it is not taken. /opt/data is the agent's, so every
 #: verb takes one walk (``folder``): each part opened from the one above it, no link followed, nothing taken that
 #: another than root can write (as runners/supervisor/root_ledger.py); a note changed since is left as it is.
-SEAT = f"""
-import base64, hashlib, json, os, stat, sys
-verb, root, cap, names = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
-def look(path, flags, kind, at=None):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | flags, dir_fd=at)
-    st = os.fstat(fd)
-    if not kind(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022:
-        raise PermissionError
-    return fd
-def folder(make):
-    at = None
-    for part in os.path.split(root):
-        try:
-            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
-        except FileNotFoundError:
-            if not make:
-                raise
-            os.mkdir(part, 0o700, dir_fd=at)
-            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
-    return at
-def note(name, make=False):
-    try:
-        data = os.read(look(name + ".txt", 0, stat.S_ISREG, folder(make)), cap + 1)
-    except FileNotFoundError:
-        return ["none", ""]
-    except OSError:
-        return [{NOT_OWN!r}, ""]
-    if len(data) > cap:
-        return ["over %d bytes" % cap, ""]
-    return [hashlib.sha256(data).hexdigest(), base64.b64encode(data).decode()]
-def gone(name, at):
-    try:
-        os.unlink(name, dir_fd=at)
-    except FileNotFoundError:
-        pass
-if verb != "read":
-    (name, was, new), data = names, sys.stdin.buffer.read() if verb == "put" else b""
-    names = [name]
-    whole = verb == "remove" or hashlib.sha256(data).hexdigest() == new
-    if whole and was != {NOT_OWN!r} and note(name, verb == "put")[0] == was:
-        at = folder(False)
-        if verb == "remove":
-            gone(name + ".txt", at)
-        else:
-            gone(".new", at)
-            fd = os.open(".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
-print("@@SEAT@@" + json.dumps({{"working_notes": {{n: note(n) for n in names}}}}))
-"""
+SEAT = PROGRAMS["working_notes"]
 
 
 def names(kind: str) -> list[str]:

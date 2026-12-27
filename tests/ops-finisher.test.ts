@@ -894,9 +894,10 @@ esac
     expect(t.read('acked')).toContain(`ops-finisher-claim ack ${JOB_B}`)
   })
 
-  it('a hold where a filing may be on the matter is mailed "do not finish by hand"', () => {
-    // MUTATION: mail every hold as SMD's to finish by hand and SMD files beside the Operator.
-    for (const reason of ['finisher_partial', 'filing_in_flight', 'sent_unanswered']) {
+  it.each(['finisher_partial', 'filing_in_flight', 'sent_unanswered'])(
+    'a hold where a filing may be on the matter is mailed "do not finish by hand": %s',
+    (reason) => {
+      // MUTATION: mail every hold as SMD's to finish by hand and SMD files beside the Operator.
       const t = run({ cands: '', report: `HELD ${JOB_B} memo 1 ${reason}\n`, started: true })
       const body = t.read('sent-body')
       expect(body).toContain('Do not finish by hand')
@@ -905,6 +906,9 @@ esac
       // The finisher's pending claims, and the settle that ended them, are gone.
       expect(t.read('fly.log')).not.toContain('ops-finisher-claim settle')
     }
+  )
+
+  it("any other hold is mailed as SMD's to finish by hand", () => {
     const plain = run({ cands: '', report: `HELD ${JOB_B} memo 1 no_submit\n`, started: true })
     expect(plain.read('sent-body')).toContain("SMD's to finish by hand")
   })

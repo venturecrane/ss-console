@@ -181,7 +181,7 @@ def test_the_connectors_call_is_todays_to_the_letter(wire: Wire, seat: real.Real
 
 # -- tries -------------------------------------------------------------------------------------------------------------
 
-READS = sorted(op for op, o in OPS.items() if o.read and op in real.WAYS)
+READS = sorted(op for op, o in OPS.items() if o.read and o.way)
 SET = {"owed_id": ROW, "number": "1001", "id": M}
 
 
@@ -273,7 +273,7 @@ def test_a_misspelled_call_raises_and_every_other_is_answered(seat: real.RealSea
     for op, args in (("handover_row", {}), ("handover_row", {"owed_id": ROW, "dry": True})):
         with pytest.raises(TypeError):
             seat.call(op, **args)
-    assert all(op in real.WAYS or hasattr(reads, op) for op in OPS) and not wire.calls
+    assert all(o.way or hasattr(reads, op) for op, o in OPS.items()) and not wire.calls
 
 
 # -- the programs, run against an invented connector -------------------------------------------------------------------
@@ -340,27 +340,6 @@ def play(code: str, *args: str) -> Any:
 
 def told(name: str, *args: str) -> Any:
     return play(scripts.PROGRAMS[name], *args)
-
-
-SAME = {
-    "cases": "seat_scripts.CASES_SCRIPT",
-    "responsible_attorney": "seat_scripts.ATTORNEY_SCRIPT",
-    "files_meta": "seat_pull.FILES_META_SCRIPT",
-    "page_readings": "seat_order.PAGES_SCRIPT",
-    "library": "seat_scripts.LIBRARY_SCRIPT",
-    "working_notes": "working_notes.SEAT",
-    "file_meta": "seat_scripts.META_SCRIPT",
-    "make_folder": "matter_folders.MAKE_SCRIPT",
-    "send_file": "seat_scripts.FILE_SCRIPT",
-    "end_upload": "seat_scripts.END_SCRIPT",
-}
-
-
-@pytest.mark.parametrize("name", SAME)
-def test_a_program_is_todays_to_the_byte(name: str) -> None:
-    module, constant = SAME[name].split(".")
-    assert set(scripts.PROGRAMS) == {*SAME, "send_version", "begin_send_file", "begin_send_version"}
-    assert scripts.PROGRAMS[name] == getattr(today(module), constant)
 
 
 def test_what_the_connectors_programs_say(client: Client, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch) -> None:

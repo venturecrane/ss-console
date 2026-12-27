@@ -1,5 +1,5 @@
-"""Each call in the contract as a plain function: ``ops.<call>(seat, **args)``, the arguments exactly as the table in
-``__init__.py`` names them, the answer the seat's own dict.
+"""Each call in the contract as a plain function: ``ops.<call>(seat, **args)``, the arguments exactly as ``OPS``
+names them, the answer the seat's own dict.
 
 The one thing added is a look at the answer's shape. An ``ok`` with a key missing, or of another type, is no answer:
 it comes back as ``no_payload`` (``malformed`` names the keys), which the contract reads as "cut off".
@@ -9,36 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from eight.plumbing import Seat
+from eight.plumbing import OPS, Seat
 
 Answer = dict[str, Any]
-
-#: What a good answer must hold for the caller to work from it.
-SHAPES: dict[str, dict[str, type]] = {
-    "handover_row": {"row": dict},
-    "handover_mail": {"request": dict, "thread": list},
-    "answer_thread": {"requester": str, "messages": list},
-    "answer_file": {"name": str, "sha256": str, "bytes": int},
-    "handover_matter": {"matter_id": str},
-    "handover_answered": {"answered": bool},
-    "handover_stage": {"staged": bool},
-    "handover_attach": {"files": list},
-    "handover_deliver": {"delivered": bool, "already": bool, "reply": str},
-    "handover_prefer": {"accepted": bool},
-    "cases": {"more": bool, "matters": list},
-    "matter_listing": {"files": list},
-    "pull_files": {"sha256": dict, "created": dict, "failed": dict},
-    "matter_folders": {"folders": list, "files": list},
-    "read_sha": {"version": str, "folder_id": str, "name": str, "sha256": str},
-    "make_folder": {"folder_id": str},
-    "send_file": {"folder_id": str},
-    "send_version": {},
-    "page_readings": {"pages": dict},
-    "library": {"files": list, "kinds": list, "attorneys": list},
-    "firm_files": {"files": dict},
-    "responsible_attorney": {"name": str},
-    "working_notes": {"notes": dict},
-}
 
 
 def _ask(seat: Seat, op: str, **args: Any) -> Answer:
@@ -48,7 +21,7 @@ def _ask(seat: Seat, op: str, **args: Any) -> Answer:
     if not got["ok"]:
         said = isinstance(got.get("error"), str) and got["error"]
         return got if said else {**got, "error": "no_payload", "malformed": ["error"]}
-    shape = {"claimed_at": str} if args.get("reclaim") else SHAPES[op]
+    shape = {"claimed_at": str} if args.get("reclaim") else OPS[op].holds
     wrong = [k for k, kind in shape.items() if type(got.get(k)) is not kind]
     return {"ok": False, "error": "no_payload", "malformed": wrong} if wrong else got
 

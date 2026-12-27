@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
-import re
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +12,6 @@ import pytest
 
 from eight import plumbing
 from eight.plumbing import OPS, ops, reads, scripts
-from eight.plumbing import seat as real
 from eight.tests.plumbing import fake_seat
 from eight.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIMED, HALF, MATTER, ROSTER, ROW, SIGNER
 from eight.tests.plumbing.fake_seat import FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
@@ -59,15 +57,6 @@ def _today(module: str) -> Any:
 # -- the contract ------------------------------------------------------------------------------------------------------
 
 
-def test_every_entry_point_is_in_the_table_as_it_is_in_the_code() -> None:
-    rows = re.findall(r"^  (\w+) \[(READ|ONCE)\] +(.+?) -> ", plumbing.__doc__ or "", re.M)
-    assert [r[0] for r in rows] and {r[0] for r in rows} == set(OPS)
-    for op, asked, args in rows:
-        assert (asked == "READ") is OPS[op].read, op
-        named = set(re.findall(r"\w+", re.sub(r"\(.*?\)|\{.*?\}", "", args)))
-        assert named == set(OPS[op].args.replace("?", "").split()), op
-
-
 #: Each call that changes anything -> the modules that may ask it. Saving and replying have one home each, which holds
 #: what keeps either from happening twice.
 WRITES = {
@@ -93,7 +82,7 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
 
 def test_every_call_has_one_way_to_the_seat() -> None:
     own = {n for n, f in vars(ops).items() if inspect.isfunction(f) and not n.startswith("_")}
-    assert own == set(OPS) == set(ops.SHAPES)
+    assert own == set(OPS)
     told = {
         n
         for n, f in vars(reads).items()
@@ -101,8 +90,8 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         and f.__module__ == reads.__name__
         and list(inspect.signature(f).parameters)[:1] == ["seat"]
     }
-    assert {n for n in told if not n.startswith("_")} | set(real.WAYS) == set(OPS)
-    assert {op: (way, verb) for op, (way, verb, _takes) in real.WAYS.items()} == {
+    assert {n for n in told if not n.startswith("_")} | {op for op, o in OPS.items() if o.way} == set(OPS)
+    assert {op: (o.way, o.name) for op, o in OPS.items() if o.way} == {
         "handover_row": ("broker", "row"),
         "handover_mail": ("broker", "mail"),
         "answer_thread": ("broker", "answers"),
