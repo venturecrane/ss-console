@@ -14,6 +14,7 @@ Ids and codes only. An item, with a stable key per request, NEW once and "still 
   cannot be read once it is closed, so how it ended is not known, for :data:`WITHIN` after it ended;
 * :data:`STALLED_KIND`: a request still open that has not moved for :data:`UNMOVED_AFTER`. A run going counts as moving
   at the time of the listing: those take hours. A stopped Machine runs nothing, so its last listing ages into an item.
+  So is one its seat holds for a reason of its own (a limit that refuses saves, a file it cannot read), at any age.
 
 A ROUTINE (a scheduled run the seat queued, 2026-12-25) is listed the same way and ends ``closed:routine_done``. Its row is the
 seat's own job, which the seat's reading lists too when it is stuck, waiting or failed: :func:`once` keeps the line here,
@@ -32,15 +33,15 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_paused as paused_wh
+from eight.plumbing import PAUSED
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
 #: The seat's own lines about a job (work_health.job_items).
 SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed", paused_wh.KIND})
-#: How a request the pause stopped is listed (operator/eight/plumbing ``PAUSED``): supervisor.py begins it again.
-PAUSED = frozenset(
-    {f"stopped:{by}{code}" for by in ("", "seat_error_") for code in ("seat_paused", "seat_stop_unread")}
-)
+#: The one hold that is the client's own. Any other word of ``PAUSED`` is the seat's, and SMD's to mend: the rule
+#: operator/eight/supervisor.py ``resume`` tells SMD by.
+CLIENTS_PAUSE = "seat_paused"
 RANK = 23
 UNMOVED_AFTER = timedelta(hours=2)
 #: How long after it ended a request given to SMD is listed, as a held or failed job is.
@@ -94,11 +95,14 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bo
     for got in (reading.get("eight") or {}).get("requests") or []:
         since = read_at if got["run"] else read_at - timedelta(seconds=got["idle"])
         waited = now - since
-        if got["how"] in PAUSED and paused:
+        hold = _hold(got["how"])
+        if hold and hold != CLIENTS_PAUSE:
+            found = _held(ws, got, since, hold)
+        elif hold and paused:
             found = _paused(ws, got, since)
         elif got["how"] == "open" and paused:
             found = _paused(ws, got, since) if waited >= UNMOVED_AFTER else None
-        elif got["how"] == "open":
+        elif got["how"] == "open" or hold:  # their pause, on a seat read as not paused: it goes on at the next look
             found = _stalled(ws, got, since, waited) if waited >= UNMOVED_AFTER else None
         else:
             found = _given(ws, got, since) if waited <= WITHIN else None
@@ -106,6 +110,27 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bo
             found.rank = RANK  # beside a held job: a request nobody is finishing
             out.append(found)
     return out
+
+
+def _hold(how: str) -> str:
+    """The word a request is held by, which supervisor.py begins again at every look, or ""."""
+    word, _, code = how.partition(":")
+    code = code.removeprefix("seat_error_")
+    return code if word == "stopped" and code in PAUSED else ""
+
+
+def _held(ws: dict[str, str], got: dict[str, Any], since: datetime, hold: str) -> wh.Item:
+    """Held by the seat itself. Never "finish it": a save by hand is refused at the same place."""
+    what = (
+        f"MISS: request {got['row']} on the ops workspace {ws['app']} is held by its seat ({hold}): nothing is saved or "
+        "sent for it until the seat allows it."
+    )
+    todo = (
+        f"Mend the seat {ws['seat']}, not the request: its limit for saves, or the settings or stop file it could not "
+        f"read, as {hold} says. Saving by hand is refused at the same place. The request goes on by itself once the "
+        f"seat allows saves and the task about it in that workspace's ~/inbox (ops {ws['slug']}) is ended."
+    )
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
 
 
 def _paused(ws: dict[str, str], got: dict[str, Any], since: datetime) -> wh.Item:
