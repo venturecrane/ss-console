@@ -16,7 +16,7 @@ One release restarts Operators, and it goes with the settings-reader clean-up (`
 | 5      | The Worker stops writing the old columns, once smd-ops has moved past change 4                                                                                                                                                    | no                 |
 | 6      | Drop the old columns and the two views                                                                                                                                                                                            | no                 |
 
-Before change 4 merges: production shows the new columns, and change 3's catch-up count is zero. No decommission runs during
+Before change 4 merges: production shows the new columns, and the catch-up count is zero on both tables. Change 4's own migration repeats the catch-up and the count is read again after it, because a Worker put back in between recreates the gap and a request card never repairs itself. The catch-up compares every pair (`new IS NOT old`), never only looks for NULL: a report the old Worker writes leaves a stale value, not an empty one. No decommission runs during
 that release.
 
 Corrections from the review, each reproduced in a local copy of the schema:
