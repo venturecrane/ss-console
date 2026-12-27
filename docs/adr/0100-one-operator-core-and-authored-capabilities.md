@@ -62,3 +62,4 @@ An artifact built at commit S (a skills release or a bundle) may go to a seat wh
 ## Amendments
 
 - 2026-11-04: the runner package is `jobs` (ADR 0103). The seat path this ADR names as `/opt/medchron` is `/opt/jobs`, and the runner tests live under `operator/runners/jobs/tests/`.
+- 2026-12-26: the Captain's vocabulary settles what core is. The **Core System** has nine components: Operator Agent, Gatekeeper, Scheduler, Knowledge Base, Connectors, Broker, Enforcer, Recorder and Caretaker. The job runner is not one of them: it is the **Document Deliverables System** (Coordinator, Lead, Worker, Checker, Supervisor and Library), a separate system added when a client needs documents made. Where decision 1 lists "the job-runner service" as core, read it by this note; the `jobs` bundle and the rule that a seat with no job lane runs no runner stand as written.

@@ -1,11 +1,15 @@
-# The eight components
+# The Document Deliverables System
+
+This is what used to be called the job runner. It has six components:
+Coordinator, Lead, Worker, Checker, Supervisor and Library.
 
 This is the whole design. If something is not on these pages, it is not built.
 No page names a kind of document, a trade, or a client.
 
 A request is one email from a person at the client. Each thing it asks for is a
-task of it, with an id and the matter that was named for it. The request passes
-through the components in this order and comes back as one reply in the same
+task of it, with an id and the matter that was named for it. The request comes
+from the Operator Agent on the seat, passes through the Coordinator, the Lead,
+the Worker and the Checker in that order, and comes back as one reply in the same
 conversation, with every document already saved, each on its own task's matter.
 A task added once the work is planned sends the request back to the Lead, until
 saving begins. Whatever the email asked for that was not made, the reply says so
@@ -13,26 +17,33 @@ in the Worker's words, or in the seat's own line for what a ready-made run was t
 make, and SMD is told by the seat. The agents read one matter: a
 file for a task on another is saved only when a ready-made run made it.
 
-## 1. The Operator
+## Where a request comes from, and how it goes back
 
-Reads the client's email. Answers simple questions itself. Anything that needs
-work on the client's files it hands over, whole and unchanged. When the work
-comes back it saves each document once in the client's system, a later draft as
-a new version of the file it came from, sends one reply in the same
-conversation, and never sends a second.
+Two things here are not components of this system.
+
+**The Operator Agent**, on the seat, is part of the Core System. It reads the
+client's email and does the smaller tasks itself. Anything that needs work on
+the client's files it hands over, whole and unchanged.
+
+**The save and the reply** are plain code in this folder, not an agent. The code
+runs in the Coordinator's own process and acts through the seat, so the client
+sees one Operator. When the work is done it saves each document once in the
+client's system, a later draft as a new version of the file it came from, sends
+one reply in the same conversation, and never sends a second.
 
 The reply can carry papers that are already in the matter's file. The Worker
-names each one, with its pages, and the Operator says before the reply is kept
+names each one, with its pages, and before the reply is kept the seat says
 whether each can go (`attach.py`). One that cannot goes back to the Worker once,
-with the reason. The Operator checks them again as it sends, and never sends the
+with the reason. The seat checks them again as it sends, and never sends the
 words without the papers.
 
-## 2. Hand-off Coordinator
+## 1. Coordinator
 
-One record per request. Takes the request from the Operator, starts the Lead,
-and passes work from each agent to the next in the order below. Holds the cost
-limit. Gives the finished work back to the Operator. If the request cannot be
-finished it says so to SMD; it never leaves a request silent.
+Code, not an agent. One record per request. Takes the request from the Operator
+Agent, starts the Lead, and passes work from each role to the next in the order
+below. Holds the cost limit. Saves the finished work and sends the reply. If
+the request cannot be finished it says so to SMD; it never leaves a request
+silent.
 
 It also starts the routines. A routine is a run the seat queues, on a schedule or
 for something a person asked for that is done whole by a program the client's
@@ -41,13 +52,13 @@ seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
 ending.
 
-## 3. Lead (pages/lead.md)
+## 2. Lead (pages/lead.md)
 
 Reads the request and the client's file and writes the plan: what is being
-asked for, for whom, which Document Library papers to start from, which
-User Profile applies, and what the Worker must gather.
+asked for, for whom, which Library papers to start from, which of the client's
+Standards apply, and what the Worker must gather.
 
-## 4. Worker (pages/worker.md)
+## 3. Worker (pages/worker.md)
 
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
@@ -55,31 +66,53 @@ starts from that. Some of those runs make the document whole: it is handed back
 as the run left it. Fixes what the Checker sends back, once, and what the save
 refuses, once.
 
-## 5. Checker (pages/checker.md)
+## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
 finding. Sorts findings into wrong and could-be-better. One round.
 
-## 6. Supervisor (pages/supervisor.md)
+## 5. Supervisor (pages/supervisor.md)
 
-Does not judge documents. Looks at every open request on a timer and makes sure
-it is moving. Restarts a step that died, and tells SMD about one it cannot move.
+Keeps every request moving and tells SMD when one is stuck. It does not judge
+the work. It is code with an agent it can ask. Every five minutes the code looks
+at each open request and starts a new one's Coordinator. It asks the agent only
+when a request has stopped, or once an hour while any is open. The agent
+answers restart, tell SMD, or nothing; the code carries that out. A stopped
+request is started again once, answer or no answer, unless the agent says to
+tell SMD. One that stops a second time goes to SMD.
 
 It watches the routines too, and there code decides alone: a routine that stopped
 is started again, and after three starts SMD is told once and the record closed.
 
-## 7. Document Library
+## 6. Library
 
-The client's own papers, by kind. The firm-wide paper of a kind is the base.
+The client's own finished examples, which the Worker starts from. It is also
+part of the client's Standards (below). Files and settings call it the Document
+Library, and today it holds Word documents only.
+
+The papers are kept by kind. The client-wide paper of a kind is the base.
 A person's own paper sits on top only where that person has one. A kind is an
 entry: a name, a plain description, and its papers. Adding a kind is adding an
 entry. The Library keeps itself stocked from the client's system.
 
-## 8. User Profile
+## What the roles read about how the client wants things
 
-How the client and each person there want things written. Firm-wide
-preferences are the base; a person's own sit on top. A preference is added when
-someone states one in a request, and from that person's own writing.
+There is no User Profile. The roles read the client's Standards, laid out for
+the person who signs by `eight.tool library`:
+
+- **Format:** the client's recorded rules for the document, client-wide first,
+  then the person's own (`rules.txt`).
+- **Style:** the voice to write in, taken from finished papers and the person's
+  own stated preferences (`voice.txt`).
+- **Library:** the papers themselves.
+
+SMD's own notes for a kind sit beside them (`smd-notes.txt`). The rules file is
+not sorted into Format and Style: a rule about wording is in it too. A lasting
+preference is added when the signer states one in a request.
+
+The roles do not read Relationships, what the Operator has learned about how a
+person likes to work. That stays on the seat for now. The agents' pages and
+their tool still say "User Profile"; they mean the Standards above.
 
 ## What is code and what is instructions
 
@@ -99,7 +132,9 @@ A mistake on a real request is fixed in a page. Code changes only for the five.
 
 ## Where the code is
 
-`coordinator.py` is component 2 and `supervisor.py` component 6. `finish.py` is
+`coordinator.py` is the Coordinator and `supervisor.py` the Supervisor. Notes in
+the code number them 2 and 6 and say "the eight components": that is the older
+count, which also held the Operator and the User Profile. `finish.py` is
 how they reach the client's file, the money and the ready-made runs, and it
 readies the work: `strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
@@ -129,5 +164,5 @@ Two things are accepted as they are:
 
 ## What makes it this client's
 
-Their Document Library, their User Profiles, and the connection to the system
-they keep their work in. Nothing else.
+Their Standards, the Library among them, and the client system they keep their
+work in. Nothing else.
