@@ -23,7 +23,7 @@ from jobs import handover_attach, handover_seat
 from eight.plumbing import OPS
 from eight.plumbing import seat as real
 from eight.plumbing.scripts import PROGRAMS
-from eight.tests.plumbing.fake_seat import RECORD, ROW, _block_name
+from eight.tests.plumbing.fake_seat import ALLOWS, RECORD, ROW, SETTINGS, _block_name
 
 REPO = Path(__file__).resolve().parents[4]
 FROZEN = json.loads((REPO / "operator/runners/jobs/tests/goldens/wire.json").read_text(encoding="utf-8"))["verbs"]
@@ -95,6 +95,8 @@ def far(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Seat:
     monkeypatch.setattr(subprocess, "run", made.run)
     monkeypatch.setattr(real.time, "sleep", lambda _s: None)
     monkeypatch.setattr(handover_seat.seat_stop, "held", lambda: "")
+    (tmp_path / "customer.yaml").write_text(SETTINGS.format(exposure=ALLOWS))
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "customer.yaml"))
     return made
 
 

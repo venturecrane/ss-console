@@ -14,6 +14,8 @@ dependencies = [
     # the jobs runner) would break at the import.
     "mcp>=2,<3",
     "pydantic>=2.6",
+    # The seat's settings file (seat_config.py, seat_limit.py).
+    "pyyaml>=6",
 ]
 
 [build-system]

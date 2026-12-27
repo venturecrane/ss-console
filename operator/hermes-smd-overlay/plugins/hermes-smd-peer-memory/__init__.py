@@ -45,6 +45,7 @@ import os
 from collections import OrderedDict
 from typing import Any
 
+from shared import seat_config
 from shared import space as space_mod
 from shared.d1_client import D1Client
 from shared.inbound import SESSION_TAINT, origin_of_turn
@@ -177,7 +178,7 @@ def _persona_slug(args: Any = None) -> str:
     slug is stored as-is and read back as the all-persona superset, so capture
     and inject stay consistent within a Machine.
     """
-    persona = os.getenv("HERMES_ACTIVE_PROFILE") or os.getenv("SMD_ACTIVE_PERSONA") or ""
+    persona = seat_config.persona()
     if not persona and isinstance(args, dict):
         candidate = args.get("persona_slug") or args.get("persona")
         if isinstance(candidate, str) and candidate.strip():

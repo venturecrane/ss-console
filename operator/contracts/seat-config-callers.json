@@ -51,7 +51,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/write_record.py:148 broker_socket.send_frame(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
+      "operator/connectors/smokeball/smokeball_connector/write_record.py:200 broker_socket.send_frame(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/write_record.py",
      "kind": "function",
@@ -1594,7 +1594,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/skills/negotiation-watch/pre_run.py:50 sock.connect(path)"
+      "operator/skills/negotiation-watch/pre_run.py:52 sock.connect(path)"
      ],
      "file": "operator/skills/negotiation-watch/pre_run.py",
      "kind": "function",
@@ -2731,6 +2731,7 @@
     "operator/bin/voice-fetch-corpus.py",
     "operator/bin/webhook_reconcile.py",
     "operator/bin/work-health.py",
+    "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
     "operator/connectors/msgraph-mail/msgraph_mail_connector/staff_mailboxes.py",
     "operator/connectors/smokeball/smokeball_connector/digest_home.py",
     "operator/connectors/smokeball/smokeball_connector/form_letter_facts.py",
@@ -3663,6 +3664,17 @@
      "tree": "bin"
     },
     {
+     "calls": [
+      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:92 seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "file": "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
+     "kind": "function",
+     "reason": "no synthetic value for parameter action_class",
+     "status": "not-executable",
+     "symbol": "_level",
+     "tree": "connector"
+    },
+    {
      "behaviour": {
       "block-malformed": "return value:StaffMailboxes cf0dfd0b4247345b reads=1",
       "block-malformed-deep": "return value:StaffMailboxes cf0dfd0b4247345b reads=1",
@@ -3877,7 +3889,7 @@
       "yaml-syntax-error": "return empty:str 12ae32cb1ec02d01 reads=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/layout_tools.py:82 seat_config.parse(fh)"
+      "operator/connectors/smokeball/smokeball_connector/layout_tools.py:83 seat_config.parse(fh)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/layout_tools.py",
      "kind": "function",
@@ -6630,7 +6642,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/templates/skill_helpers.py:389 yaml.safe_load(handle)"
+      "operator/templates/skill_helpers.py:372 yaml.safe_load(handle)"
      ],
      "file": "operator/templates/skill_helpers.py",
      "kind": "function",
@@ -7513,7 +7525,7 @@
       "yaml-syntax-error": "raise ParserError reads=1"
      },
      "calls": [
-      "operator/workspace_broker/records_verbs.py:79 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/records_verbs.py:78 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/records_verbs.py",
      "kind": "function",
@@ -7750,6 +7762,7 @@
    ],
    "files": [
     "operator/adapter/d1_env.py",
+    "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
     "operator/hermes-smd-overlay/bundle_installer/__main__.py",
     "operator/hermes-smd-overlay/config_applier/__main__.py",
     "operator/hermes-smd-overlay/establish_intake/__main__.py",
@@ -7821,6 +7834,17 @@
      "status": "executable",
      "symbol": "namespaced_executor_from_env",
      "tree": "adapter"
+    },
+    {
+     "calls": [
+      "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py:96 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+     ],
+     "file": "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py",
+     "kind": "function",
+     "reason": "no synthetic value for parameter action_class",
+     "status": "not-executable",
+     "symbol": "_level",
+     "tree": "connector"
     },
     {
      "behaviour": {
@@ -8601,7 +8625,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:697 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:699 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
@@ -8837,7 +8861,7 @@
       "whitespace": "return false fcbcf165908dd18a connects=1"
      },
      "calls": [
-      "operator/skills/negotiation-watch/pre_run.py:66 os.environ.get(\"CUSTOMER_SLUG\", \"\")"
+      "operator/skills/negotiation-watch/pre_run.py:68 os.environ.get(\"CUSTOMER_SLUG\", \"\")"
      ],
      "file": "operator/skills/negotiation-watch/pre_run.py",
      "kind": "function",
@@ -9029,7 +9053,7 @@
       "whitespace": "return value:dict 26982f0d28563172"
      },
      "calls": [
-      "operator/templates/skill_helpers.py:221 os.environ.get(\"CUSTOMER_SLUG\", \"\")"
+      "operator/templates/skill_helpers.py:204 os.environ.get(\"CUSTOMER_SLUG\", \"\")"
      ],
      "file": "operator/templates/skill_helpers.py",
      "kind": "function",
@@ -9189,12 +9213,13 @@
   },
   "customer-yaml": {
    "by_status": {
-    "executable": 92
+    "executable": 92,
+    "not-executable": 1
    },
    "by_tree": {
     "bin": 20,
     "broker": 20,
-    "connector": 16,
+    "connector": 17,
     "overlay": 18,
     "rehearsal": 1,
     "runner": 2,
@@ -9202,25 +9227,26 @@
     "templates": 10
    },
    "fail_open": 56,
-   "files": 81,
-   "sites": 92
+   "files": 82,
+   "sites": 93
   },
   "slug": {
    "by_status": {
     "executable": 37,
-    "not-executable": 5
+    "not-executable": 6
    },
    "by_tree": {
     "adapter": 1,
     "broker": 2,
+    "connector": 1,
     "overlay": 23,
     "runner": 1,
     "skill": 13,
     "templates": 2
    },
    "fail_open": 14,
-   "files": 40,
-   "sites": 42
+   "files": 41,
+   "sites": 43
   }
  }
 }

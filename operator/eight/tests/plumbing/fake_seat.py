@@ -33,6 +33,15 @@ REQUESTER, SIGNER = "robin@example.test", "Avery Quill"
 ROSTER = "attorneys/attorneys.json"  # its name in firm_files
 CLAIMED = "2026-01-05T10:00:00.000Z"
 NOTE_BYTES = 4000
+#: The seat's settings, as much as the limit's reader needs: ``{exposure}`` is the persona's own.
+SETTINGS = """customer_id: example-seat
+personas:
+  - slug: rowan
+    status: active
+    entitlements:
+      exposure: {exposure}
+"""
+ALLOWS = "{internal_write: draft_for_review}"
 BEFORE, HALF, AFTER = "before", "half", "after"
 
 

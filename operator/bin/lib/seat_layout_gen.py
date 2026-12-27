@@ -35,6 +35,7 @@ PYTHON_RELS = (
     "operator/hermes-smd-overlay/shared/seat_layout.py",
     "operator/bin/lib/seat_layout.py",
     "operator/connectors/smokeball/smokeball_connector/seat_layout.py",
+    "operator/connectors/_sdk/operator_connector_sdk/seat_layout.py",
 )
 
 _ID = re.compile(r"\A[a-z][a-z0-9_]*\Z")
