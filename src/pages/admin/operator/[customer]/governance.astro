@@ -32,12 +32,12 @@ const config = entityId ? await readGovernanceConfig(env.DB, slug) : null
 
 const status = Astro.url.searchParams.get('status')
 const STATUS_MESSAGES: Record<string, { text: string; ok: boolean }> = {
-  saved: { text: 'Exposure change recorded. It applies on the next config sync.', ok: true },
+  saved: { text: 'Permission change recorded. It applies on the next config sync.', ok: true },
   floor_blocked: {
-    text: 'Rejected: that value would raise the ceiling above the vertical floor.',
+    text: 'Rejected: that permission is looser than the vertical floor allows.',
     ok: false,
   },
-  invalid_level: { text: 'Invalid exposure value.', ok: false },
+  invalid_level: { text: 'Invalid permission value.', ok: false },
   invalid_action_class: { text: 'Invalid action class.', ok: false },
   not_found: { text: 'Operator or skill not found.', ok: false },
   malformed: { text: 'Config projection is malformed.', ok: false },
@@ -89,10 +89,9 @@ const formAction = `/api/admin/operator/${encodeURIComponent(slug)}/governance`
               Trust &amp; governance — {slug}
             </h2>
             <p class="text-sm text-[color:var(--ss-color-text-secondary)] mt-1">
-              Per persona exposure and skill initiation: the floor SMD pins (non-raisable), the
-              authored exposure, and the effective exposure. An action class with no authored
-              exposure is unconfigured and fail-closed — never a default. Floors come from the
-              vertical pack.
+              Permissions and skill initiation, per persona: the floor SMD sets, which cannot be
+              loosened, the permission that is set, and the one in effect. Where no permission is
+              set, the answer is no. Floors come from the vertical pack.
             </p>
           </header>
 
@@ -137,7 +136,7 @@ const formAction = `/api/admin/operator/${encodeURIComponent(slug)}/governance`
           ))}
 
           <p class="text-xs text-[color:var(--ss-color-text-muted)]">
-            Floors are pinned by the vertical pack and are not editable here. An exposure change is
+            Floors are pinned by the vertical pack and are not editable here. A permission change is
             floor-checked and recorded to the config-change ledger; it applies on the next config
             sync (the live config is not edited directly).
           </p>

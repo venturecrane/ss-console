@@ -188,7 +188,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
       <div class="mt-8 flex flex-col gap-8">
         {isPrincipalOnly && (
           <section
-            aria-label="Principal read-only notice"
+            aria-label="Administrator read-only notice"
             class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)] p-5 md:p-6"
           >
             <p class="font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-primary)]">
@@ -320,8 +320,8 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
             </p>
             <p class="mt-4 text-sm text-[color:var(--ss-color-text-secondary)]">
               A packet is assembled and signed by SMD on request, because the redaction check and
-              the signing key are part of producing it. Ask your principal to request one. To verify
-              a packet you already hold, see{' '}
+              the signing key are part of producing it. Ask your administrator to request one. To
+              verify a packet you already hold, see{' '}
               <a
                 href="https://smd.services/trust"
                 class="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2 rounded"
