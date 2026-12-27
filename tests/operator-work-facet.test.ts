@@ -178,7 +178,7 @@ describe('resolveOperatorWork — grid mode', () => {
     )
     if (model.mode !== 'grid') throw new Error('expected grid mode')
     const today = model.sections[0].routines.map((r) => r.todaySentence)
-    expect(today).toEqual(['Surfaces it', 'Prepares it for you', 'Handles it'])
+    expect(today).toEqual(['Surfaces it', 'Prepares it', 'Handles it'])
   })
 
   it('renders the LIVE level, not the grid start, when a client has moved the dial', () => {
@@ -204,7 +204,7 @@ describe('resolveOperatorWork — grid mode', () => {
 
     const authored = resolveOperatorWork(config, { confirmed: true, overrides: {} })
     if (authored.mode !== 'grid') throw new Error('expected grid mode')
-    expect(authored.sections[0].routines[0].todaySentence).toBe('Prepares it for you')
+    expect(authored.sections[0].routines[0].todaySentence).toBe('Prepares it')
     expect(authored.sections[0].routines[0].canBecomeSentence).toBe('Handles it')
     expect(authored.sections[0].routines[0].levelUnconfirmed).toBe(false)
 
@@ -371,9 +371,9 @@ describe('authority view (console blueprint §4 — entitlements as one honest v
       ])
     )
     expect(model.authority).toEqual([
-      { label: 'Writing inside your systems', sentence: 'Handles it on its own' },
+      { label: 'Writing inside your systems', sentence: 'Handles it' },
       { label: 'Sending outside the firm', sentence: 'Asks first' },
-      { label: 'Email to your clients', sentence: 'Prepares it for a person' },
+      { label: 'Email to your clients', sentence: 'Prepares it' },
       { label: 'Deleting or changing records', sentence: 'Never' },
     ])
   })
@@ -402,7 +402,7 @@ describe('authority view (console blueprint §4 — entitlements as one honest v
     } as unknown as CustomerConfigRow)
     expect(model.mode).toBe('grid')
     expect(model.authority).toEqual([
-      { label: 'Writing inside your systems', sentence: 'Prepares it for a person' },
+      { label: 'Writing inside your systems', sentence: 'Prepares it' },
     ])
   })
 })

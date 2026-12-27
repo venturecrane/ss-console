@@ -132,7 +132,7 @@ describe('the stand-up fee is an implementation invoice, born presentable (migra
 
   it('implementation is in the vocabulary with a client-readable label', () => {
     expect(isInvoiceType('implementation')).toBe(true)
-    expect(invoiceTypeLabel('implementation')).toBe('Implementation')
+    expect(invoiceTypeLabel('implementation')).toBe('Onboarding')
     expect(isInvoiceType('surcharge')).toBe(false)
     expect(invoiceTypeLabel('surcharge')).toBeNull()
   })

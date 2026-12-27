@@ -65,7 +65,7 @@ describe('custody labels', () => {
     expect(connectionCareNote({ ...base, custody: 'self_held' })).toContain('Only you')
     // SMD-held credential: SMD really can re-establish alone.
     expect(connectionCareNote({ ...base, custody: 'delegated' })).toContain(
-      're-establish it for you'
+      're-establish them for you'
     )
     // authorization_code: the firm approves a fresh authorization; SMD only sends the link.
     const oauth = connectionCareNote({
@@ -75,7 +75,7 @@ describe('custody labels', () => {
       custody: 'delegated',
     })
     expect(oauth).toContain('authorization link')
-    expect(oauth).not.toContain('re-establish it for you')
+    expect(oauth).not.toContain('re-establish them for you')
   })
 })
 

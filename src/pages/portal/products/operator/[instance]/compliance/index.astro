@@ -160,7 +160,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
           Compliance view not enabled
         </p>
         <p class="mt-3 font-mono text-label uppercase tracking-[0.14em] text-[color:var(--ss-color-text-secondary)]">
-          Your organization has not opted in to the dedicated Compliance dashboard. The audit log is
+          Your organization has not opted in to the dedicated Compliance dashboard. The Record is
           still available directly to authorized roles.
         </p>
         <p class="mt-6 font-mono text-label uppercase tracking-[0.14em] text-[color:var(--ss-color-text-secondary)]">
@@ -168,7 +168,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
             href={`${operatorBase}/activity`}
             class="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2 rounded"
           >
-            Go to audit log
+            Go to the Record
           </a>
         </p>
         <p class="mt-3 font-mono text-label uppercase tracking-[0.14em] text-[color:var(--ss-color-text-secondary)]">
@@ -176,7 +176,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
             href={`${operatorBase}/compliance/audit-record`}
             class="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2 rounded"
           >
-            Pull the audit record for one reference
+            Pull the Record for one reference
           </a>
         </p>
       </section>
@@ -202,11 +202,11 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
         )}
 
         <section
-          aria-label="Audit log"
+          aria-label="The Record"
           class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)]"
         >
           <div class="bg-[color:var(--ss-color-text-primary)] text-[color:var(--ss-color-background)] px-5 py-2.5 font-mono text-label uppercase tracking-[0.18em] font-bold">
-            Audit log
+            The Record
           </div>
           <div class="px-5 md:px-7 py-6">
             <p class="text-sm text-[color:var(--ss-color-text-secondary)]">
@@ -219,18 +219,18 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
                 href={`${operatorBase}/activity`}
                 class="inline-flex items-center min-h-11 px-4 py-2 border-[3px] border-[color:var(--ss-color-text-primary)] font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-primary)] hover:bg-[color:var(--ss-color-text-primary)] hover:text-[color:var(--ss-color-background)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2"
               >
-                Open audit log
+                Open the Record
               </a>
             </p>
           </div>
         </section>
 
         <section
-          aria-label="Audit retention"
+          aria-label="Record retention"
           class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)]"
         >
           <div class="bg-[color:var(--ss-color-text-primary)] text-[color:var(--ss-color-background)] px-5 py-2.5 font-mono text-label uppercase tracking-[0.18em] font-bold">
-            Audit retention
+            Record retention
           </div>
           <div class="px-5 md:px-7 py-6">
             {view.retention === null ? (
@@ -279,11 +279,11 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
         </section>
 
         <section
-          aria-label="Audit record"
+          aria-label="The Record for one reference"
           class="border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-background)]"
         >
           <div class="bg-[color:var(--ss-color-text-primary)] text-[color:var(--ss-color-background)] px-5 py-2.5 font-mono text-label uppercase tracking-[0.18em] font-bold">
-            Audit record
+            The Record for one reference
           </div>
           <div class="px-5 md:px-7 py-6">
             <p class="text-sm text-[color:var(--ss-color-text-secondary)]">
@@ -298,7 +298,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
                 href={`${operatorBase}/compliance/audit-record`}
                 class="inline-flex items-center min-h-11 px-4 py-2 border-[3px] border-[color:var(--ss-color-text-primary)] font-mono text-label uppercase tracking-[0.14em] font-bold text-[color:var(--ss-color-text-primary)] hover:bg-[color:var(--ss-color-text-primary)] hover:text-[color:var(--ss-color-background)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ss-color-action)] focus-visible:ring-offset-2"
               >
-                Open audit record
+                Open the Record for one reference
               </a>
             </p>
           </div>
@@ -314,7 +314,7 @@ const agreements = await listAgreementsForInstance(env.DB, client.id, instance)
           <div class="px-5 md:px-7 py-6">
             <p class="text-sm text-[color:var(--ss-color-text-secondary)]">
               The full archive documenting how the Operator operated inside this organization during
-              a chosen window: plain-language summary, structured audit log, redacted configuration,
+              a chosen window: plain-language summary, structured Record, redacted configuration,
               signed addenda. It carries a detached signature from SMDurgan, LLC, so a recipient can
               confirm it came from us and was not altered after export.
             </p>

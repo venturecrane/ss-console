@@ -36,7 +36,7 @@ export const SKILL_SUMMARIES: Record<string, string> = {
   'conflict-intake-router':
     'Captures conflict checks and routes them to the person who must clear them. Surfaces conflicts, never clears them.',
   'connector-auth-check':
-    'Verifies daily that the connection to your practice management system is alive, so a broken connection is caught before it interrupts work. Checks the connection only; reads and writes no matter data.',
+    'Verifies daily that the credentials for your practice management system work, so broken credentials are caught before they interrupt work. Checks the credentials only; reads and writes no matter data.',
   'consult-scheduler':
     'Offers consult times within your rules and drafts the confirmation for a human to send.',
   'couples-checkin':
@@ -131,11 +131,11 @@ export const SKILL_SUMMARIES: Record<string, string> = {
   'operator-help':
     'Answers "how do we work together?" for anyone at your firm: how to ask for things, the requests that person may make, and when to send examples to train it. Never changes your files.',
   'operator-introduce':
-    'Introduces itself on request: connections, matter count, voice-establishment status per kind of writing, and every routine with its schedule and on/off state. States only what it observed or read.',
+    'Introduces itself on request: client systems, matter count, voice-establishment status per kind of writing, and every routine with its schedule and on/off state. States only what it observed or read.',
   'operator-self-initiation':
     'Sets itself up for your firm on an admin request: self-test, learning your writing voice, and building your document library, pausing for your blessing at each step. Creates nothing unblessed.',
   'operator-self-test':
-    'Runs a one-page self-check on request: connections, a counted read, document output, and a live demonstration that it refuses identifiers it has not read. Reports to the requester only.',
+    'Runs a one-page self-check on request: client systems, a counted read, document output, and a live demonstration that it refuses identifiers it has not read. Reports to the requester only.',
   'opposing-response-deficiency-review':
     "Reads the opposing side's discovery responses and surfaces candidate gaps for an attorney. An assist, never a legal finding.",
   'pitch-practice':

@@ -110,7 +110,7 @@ export function formatCustody(custody: CredentialCustody): string {
  */
 export function connectionDefaultNote(row: ConnectionRow): string | null {
   if (row.adapter === 'agentmail') {
-    return "This is a mailbox of its own, provided by SMD as the default. Your operator can work in your firm's own email system instead once that connection is authorized."
+    return "This is a mailbox of its own, provided by SMD as the default. Your operator can work in your firm's own email system instead once that client system is authorized."
   }
   return null
 }
@@ -125,10 +125,10 @@ export function connectionDefaultNote(row: ConnectionRow): string | null {
  */
 export function connectionCareNote(row: ConnectionRow): string {
   if (row.custody === 'self_held') {
-    return 'Only you can re-establish this connection. SMD cannot read or rotate the secret.'
+    return 'Only you can re-establish these credentials. SMD cannot read or rotate the secret.'
   }
   if (row.authMode === 'authorization_code') {
-    return 'SMD monitors this connection. If it ever needs re-authorizing, SMD sends a fresh authorization link and someone at your firm approves it.'
+    return 'SMD monitors these credentials. If they ever need re-authorizing, SMD sends a fresh authorization link and someone at your firm approves it.'
   }
-  return 'SMD monitors this connection and can re-establish it for you.'
+  return 'SMD monitors these credentials and can re-establish them for you.'
 }

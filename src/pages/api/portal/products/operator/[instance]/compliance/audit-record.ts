@@ -107,7 +107,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
 
   if (record.unavailable !== null) {
     return bad(
-      'The audit record could not be read from this Operator right now ' +
+      'The Record could not be read from this Operator right now ' +
         `(${record.unavailable}). No file was produced. Try again, and contact ` +
         'SMD if it persists.',
       503

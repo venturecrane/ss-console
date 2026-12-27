@@ -234,7 +234,11 @@ describe('authorizationOf', () => {
       ceiling: 'draft_for_review',
     })
     expect(describeAuthorization(basis)).toBe(
-      'Scheduled routine "medical-records-chaser" (permission level: draft_for_review)'
+      'Scheduled routine "medical-records-chaser" (permission level: Prepares it)'
+    )
+    // A stored level the shared wording does not know shows as recorded, never as a guess.
+    expect(describeAuthorization({ ...basis, ceiling: 'some_other_level' })).toContain(
+      '(permission level: some_other_level)'
     )
   })
 

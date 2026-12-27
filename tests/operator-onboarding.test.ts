@@ -42,9 +42,9 @@ describe('deriveOnboardingState', () => {
     expect(someOk.steps.find((s) => s.key === 'connect')!.status).toBe('done')
   })
 
-  it('reports "no systems configured" when there are no connectors at all', () => {
+  it('reports "no client systems configured" when there are no connectors at all', () => {
     const { steps } = deriveOnboardingState(ZERO, SLUG)
-    expect(steps.find((s) => s.key === 'connect')!.detail).toMatch(/no systems/i)
+    expect(steps.find((s) => s.key === 'connect')!.detail).toMatch(/no client systems/i)
   })
 
   it('every step links into the operator instance', () => {
