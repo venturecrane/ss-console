@@ -6,7 +6,7 @@ wrong) is measured by the chronology's own ``measure`` step, which only the reci
 freehand, and nothing in the check measured it: it was filed with 41% of sampled key facts missing.
 
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
-row with a medical chronology among its tasks (handover_job ``row_kind`` of each) also a Word file that keeps half the paragraphs of
+row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file that keeps half the paragraphs of
 a finished run's file. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
 new version of a live chronology whose changed, added and removed paragraphs are at most :data:`SHARE` of the live
 file's is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
@@ -48,6 +48,7 @@ from eight.plumbing.cost import by_task
 from packs.law_ca.chronology import short_form
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_drafts import word
+from workrunner_adapters.row_home import File, chronology_record, row_kind
 
 NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED = (
     "chronology_not_measured",
@@ -55,7 +56,7 @@ NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED = (
     "chronology_entry_removed",
 )
 CODES = (NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED)
-#: The kind a medical chronology row is (handover_job ``LANE_KINDS``, chron_layout ``LIBRARY_KIND``).
+#: The kind a medical chronology row is (row_home ``LANE_KINDS``, chron_layout ``LIBRARY_KIND``).
 CHRONOLOGY_KIND = "medical_chronology"
 #: The share of a measured file's paragraphs a lead may change or add; a revision of a delivered chronology within it
 #: is a correction, not a new chronology.
@@ -198,7 +199,6 @@ def check(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, bytes], bool]:
     """(findings, notes, each matched file's run bytes by its ``src``: the base its corrections are swept against,
     whether the bar was skipped)."""
-    from workrunner_adapters.handover_job import row_kind
     from workrunner_adapters.row_recipe import refused
 
     if replay:
@@ -260,9 +260,6 @@ def main(argv: list[str] | None = None) -> int:
     """The bar as a program, for a save that is not result_check's (eight/plumbing/ready_made.py ``accept``): the row's
     home as its argument, ``{row, result, files}`` on its stdin. Exit 0: passed, the chronology's debit printed as JSON.
     1: the lead fixes what is printed; 3: it is SMD's. A crash prints nothing, which is no judgment."""
-    from workrunner_adapters.handover_job import chronology_record
-    from workrunner_adapters.result_check import File
-
     (where,), asked = argv if argv is not None else sys.argv[1:], json.load(sys.stdin)
     home, row = Path(where), asked["row"]
     files = [

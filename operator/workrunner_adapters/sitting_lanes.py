@@ -11,12 +11,13 @@ ops-machine/finisher/candidates.py); nothing else in this file changes.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
-from workrunner_adapters import demand_ask, litigation_sitting
+from workrunner_adapters import demand_sitting, litigation_sitting
 from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
@@ -35,6 +36,13 @@ def _chronology(
 ) -> str:
     """The chronology's own driver (its clients each run a runner job; its cap is the seat's, per client)."""
     return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker, envelope=envelope)
+
+
+def _demand(job_id: str, **how: Any) -> str:
+    """The demand's own driver, loaded when a demand is sat: no other lane needs the question path to run."""
+    from workrunner_adapters import demand_ask
+
+    return demand_ask.drive(job_id, **how)
 
 
 #: Every lane with its own queue on the seat, in the order a job not yet sat is looked for.
@@ -59,7 +67,7 @@ LANE_JOBS: tuple[LaneJob, ...] = (
     ),
     # The demand and its gap audit: one runner job, the lane's own recorder its delivery; a variant with no
     # example in the firm's library asks the firm once (demand_ask.py), every other stop held for SMD.
-    demand_ask.LANE,
+    dataclasses.replace(demand_sitting.PIECES, driver=_demand),
     # The litigation status list and its reports: the jobs runner's own litigation job, unchanged, through the seat
     # and the workspace's model wrapper; its verdict recorded by the lane's own report on the seat (litigation_sitting.py).
     litigation_sitting.LANE,
