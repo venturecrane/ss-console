@@ -488,7 +488,7 @@ class FakeSeat:
         self._did(once=f"folder {matter_id} {parent_id} {name}", folder_id=fid)
         return {"ok": True, "folder_id": fid}
 
-    def _op_send_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
+    def _op_send_file(self, matter_id: str, folder_id: str, folder_name: str, path: str, name: str) -> dict[str, Any]:
         if folder_id not in self.matters[matter_id]["folders"]:
             return no("no_folder")
         data = Path(path).read_bytes()

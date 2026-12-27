@@ -31,7 +31,7 @@ MATTER, SHA = "id-given", "a" * 64  # the matter's id is what ``handover_matter`
 PAPER = {"file_id": "paper-given", "pages": "3-11", "sha256": SHA, "task": "task-given"}
 PIECE = 4  # the largest file this broker answers whole
 #: The ways that end in the seat's command. The others run a program this side carries whole (``PROGRAMS``).
-THERE = sorted(op for op, (way, _verb, _takes) in real.WAYS.items() if way in ("broker", "record"))
+THERE = sorted(op for op, o in OPS.items() if o.way in ("broker", "record"))
 
 
 class NotFound(Exception):
@@ -162,7 +162,7 @@ def papers(seat: real.RealSeat, far: Seat, op: str, args: dict[str, Any]) -> Non
 
 
 def test_every_way_ends_in_the_seats_command_or_in_a_program_of_this_sides_own() -> None:
-    assert THERE and all(real.WAYS[op][1] in PROGRAMS for op in set(real.WAYS) - set(THERE))
+    assert THERE and all(o.name in PROGRAMS for op, o in OPS.items() if o.way and op not in THERE)
 
 
 @pytest.mark.parametrize("every", [False, True], ids=["what it must have", "every argument"])

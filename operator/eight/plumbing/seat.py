@@ -1,6 +1,6 @@
 """The real seat: ``call(op, **args)`` reaches the client's Operator from its workspace. The contract is ``__init__.py``.
 
-Three ways in, ``WAYS`` says which each call takes: root over ssh, for the broker's own command (``jobs.handover_seat``)
+Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``jobs.handover_seat``)
 and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the jobs runner's own
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
 on the seat before we stop waiting here (jobs.seat_bound). Only an op's name and its code are ever logged.
@@ -43,24 +43,6 @@ SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat ca
 #: More than this never goes in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
 MOST_BYTES = 25 * 1024 * 1024
 CRASHED = b"Traceback (most recent call last)"
-
-#: op -> its way in, the broker's verb or the program in ``scripts.py``, and the arguments it takes, in order. An op not
-#: here is a function of ``reads.py``.
-WAYS: dict[str, tuple[str, str, str]] = {
-    "handover_row": ("broker", "row", "owed_id"),
-    "handover_mail": ("broker", "mail", "owed_id"),
-    "answer_thread": ("broker", "answers", "request_ref since"),
-    "handover_matter": ("record", "matter", "owed_id number id"),
-    "handover_answered": ("broker", "answered", "owed_id reclaim"),
-    "handover_stage": ("broker", "stage", "owed_id tasks"),
-    "handover_attach": ("record", "attach", "owed_id attach"),
-    "handover_deliver": ("record", "deliver", "record"),
-    "handover_prefer": ("record", "prefer", "owed_id quote kind signer about"),
-    "cases": ("connector", "cases", "words"),
-    "make_folder": ("write", "make_folder", "matter_id name parent_id"),
-    "send_file": ("write", "send_file", "matter_id folder_id folder_name path name"),
-    "send_version": ("write", "send_version", "matter_id file_id version folder_id name path"),
-}
 
 
 def error_code(exc: BaseException) -> str:
@@ -151,9 +133,9 @@ class RealSeat:
             time.sleep(pause)
 
     def _ask(self, op: str, args: Answer) -> Answer:
-        if op not in WAYS:
+        takes, way, name = OPS[op].args.replace("?", ""), OPS[op].way, OPS[op].name
+        if not way:
             return getattr(reads, op)(self, **args)
-        way, name, takes = WAYS[op]
         held = {k: args[k] for k in takes.split() if k in args}
         if way == "record":
             return self._record(name, held.get("record", held))

@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing.scripts import PROGRAMS
+
 from workrunner_adapters.seat_errors import SeatUnreachable, why_not_read
 
 #: Ids to one connector call: their text stays far under a command line's limit, the reads under the call's bound.
@@ -35,21 +37,7 @@ NOT_READ = "seat_unreachable:file_details_not_read"
 
 #: Each file's own record by id, the fields a listing row carries (jobs/seat.py ``normalize_file``). One id the
 #: vendor refuses is that id's row, never the batch's.
-FILES_META_SCRIPT = """
-import json, sys, time
-from smokeball_connector.client import build_client_from_env
-mid, fids = sys.argv[1:3]
-KEYS = ("name", "fileName", "sizeBytes", "size", "fileExtension", "folder", "dateCreated", "dateModified", "isDeleted")
-c, out = build_client_from_env(), []
-for fid in fids.split(","):
-    try:
-        m = c.request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
-        out.append({"id": fid, "file": {k: m.get(k) for k in KEYS} if m else None})
-    except Exception as exc:
-        out.append({"id": fid, "status": getattr(exc, "status", None)})
-    time.sleep(0.25)
-print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
-"""
+FILES_META_SCRIPT = PROGRAMS["files_meta"]
 
 
 #: Refusals a second read can clear: the vendor's rate limit, a timeout, and a token being renewed. Any other 4xx is

@@ -28,6 +28,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing.scripts import PROGRAMS
 from records_contract import file_marks
 
 from workrunner_adapters.seat_errors import SeatUnreachable, shown_name
@@ -58,17 +59,7 @@ print("@@SEAT@@" + json.dumps({"ok": bool(m), "parties": out}))
 
 #: A seat on an image whose store has no ``any_reading`` (before #4551) answers no_reader, never a silence that
 #: would be read as a dropped connection and asked again.
-PAGES_SCRIPT = """
-import json, sys
-from jobs.matter.store import PageStore
-root, sha = sys.argv[1], sys.argv[2]
-pages = [int(p) for p in sys.argv[3].split(",") if p]
-held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
-if not hasattr(held, "any_reading"):
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
-    raise SystemExit
-print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
-"""
+PAGES_SCRIPT = PROGRAMS["page_readings"]
 
 
 class OrderOps:

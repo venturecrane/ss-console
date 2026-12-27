@@ -24,8 +24,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from eight.plumbing.scripts import LEDGER_HEAD
+
 from workrunner_adapters import firm_rules
-from workrunner_adapters.seat_scripts import LEDGER_HEAD
 
 #: The examples folder's voice subfolder, its brief and its record.
 FOLDER, TEXT, RECORD = "voice", "voice.txt", "voice.json"
