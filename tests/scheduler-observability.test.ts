@@ -39,7 +39,7 @@ function migration0093(): string[] {
   return allMigrations().filter((f) => f.includes('0093_scheduler_observability'))
 }
 function before0093(): string[] {
-  return allMigrations().filter((f) => !f.includes('0093_scheduler_observability'))
+  return allMigrations().filter((f) => Number(path.basename(f).slice(0, 4)) < 93)
 }
 
 async function seedOrg(db: D1Database): Promise<void> {

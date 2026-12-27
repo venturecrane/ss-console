@@ -46,6 +46,7 @@ import {
   JOB_LANES as CAPABILITY_JOB_LANES,
   type JobLane,
 } from './customer-yaml/sections-capabilities'
+import { underBothNames } from '../db/renamed-columns'
 import { HANDED_KINDS, parseHandover, type CardHandover } from './request-card-handover'
 
 export const CARD_KINDS = [
@@ -565,12 +566,13 @@ export async function recordCard(
   slug: string,
   card: RequestCard
 ): Promise<{ alreadySent: boolean }> {
+  const renamed = underBothNames(['job_lane', 'job_state', 'lane_key', 'jobs_queued'])
   await db
     .prepare(
       `INSERT INTO operator_request_cards
          (customer_slug, card_key, kind, received_at, event_at, minutes, tools_count,
-          replies, refused, failed, job_lane, job_state, lane_key, jobs_queued, could_not)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          replies, refused, failed, could_not, ${renamed.columns})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${renamed.marks})
        ON CONFLICT (customer_slug, card_key) DO NOTHING`
     )
     .bind(
@@ -584,13 +586,15 @@ export async function recordCard(
       card.replies,
       card.refused,
       card.failed,
-      card.job?.lane ?? card.lane?.jobLane ?? card.handover?.lane ?? null,
-      card.job?.state ?? null,
-      // A lane_unproven card's lane, else a job card's request kind. LANE_KEY_RE
-      // caps a key at 105 characters, the column's CHECK (migration 0145).
-      card.lane?.key ?? card.job?.kind ?? null,
-      jobsQueued(card.tools),
-      card.couldNot
+      card.couldNot,
+      ...renamed.values({
+        job_lane: card.job?.lane ?? card.lane?.jobLane ?? card.handover?.lane ?? null,
+        job_state: card.job?.state ?? null,
+        // A lane_unproven card's lane, else a job card's request kind. LANE_KEY_RE
+        // caps a key at 105 characters, the column's CHECK (migration 0145).
+        lane_key: card.lane?.key ?? card.job?.kind ?? null,
+        jobs_queued: jobsQueued(card.tools),
+      })
     )
     .run()
   const row = await db
