@@ -28,9 +28,9 @@ lays out is for reading: write only in your work folder. It saves nothing on the
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,7 @@ VERBS: dict[str, tuple[int, int | None]] = {
     **{"thread": (0, 0), "new": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
+firm = partial(cost.firm, block="workrunner")  # what the Library's work is given
 STOP = {
     "not_here": "This workspace has no open request by that name. Use the one in your instructions, copied exactly.",
     "held_by_person": "A person at SMD has taken this request over. Do nothing more on it: finish by saying so.",
@@ -74,13 +75,6 @@ def new(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     else:
         say("Nothing new since the conversation was last laid out.")
     return True
-
-
-def firm(repo: Path, seat_app: str) -> dict[str, Any]:
-    """What this firm's workspace has set for the work (workspaces.json); empty for a seat it does not name."""
-    path = repo / "operator" / "ops-machine" / "workspaces.json"
-    spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
-    return next((w.get("workrunner") or {} for w in spaces if w.get("seat_app") == seat_app), {})
 
 
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",

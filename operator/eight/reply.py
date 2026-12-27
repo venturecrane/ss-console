@@ -1,7 +1,6 @@
 """The one reply to a request, and the two endings that send none.
 
-Never two replies: the record is on the disk before it is given to the seat, every later try gives that same record, and
-the seat sends one reply a row. So a try that got no answer is simply asked again."""
+Never two: the record is on the disk before the seat has it, every later try gives that one, and a row gets one reply."""
 
 from __future__ import annotations
 

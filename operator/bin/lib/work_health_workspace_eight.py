@@ -31,11 +31,16 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from bin.lib import work_health as wh
+from bin.lib import work_health_paused as paused_wh
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
 #: The seat's own lines about a job (work_health.job_items).
-SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed"})
+SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed", paused_wh.KIND})
+#: How a request the pause stopped is listed (operator/eight/plumbing ``PAUSED``): supervisor.py begins it again.
+PAUSED = frozenset(
+    {f"stopped:{by}{code}" for by in ("", "seat_error_") for code in ("seat_paused", "seat_stop_unread")}
+)
 RANK = 23
 UNMOVED_AFTER = timedelta(hours=2)
 #: How long after it ended a request given to SMD is listed, as a held or failed job is.
@@ -81,14 +86,19 @@ def gap(reading: Optional[dict[str, Any]]) -> str:
     return f"{n} request line(s) of the workspace's roles not read: not ids and codes." if n else ""
 
 
-def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
-    """An item for each request of the listing that ended with SMD, or is open and has not moved."""
+def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bool = False) -> list[wh.Item]:
+    """An item for each request of the listing that ended with SMD, or is open and has not moved. ``paused``: the client
+    has the Operator paused, so an open one, and one the pause stopped, waits on their resume."""
     read_at = wh.parse_ts(reading.get("read_at")) or now
     out = []
     for got in (reading.get("eight") or {}).get("requests") or []:
         since = read_at if got["run"] else read_at - timedelta(seconds=got["idle"])
         waited = now - since
-        if got["how"] == "open":
+        if got["how"] in PAUSED and paused:
+            found = _paused(ws, got, since)
+        elif got["how"] == "open" and paused:
+            found = _paused(ws, got, since) if waited >= UNMOVED_AFTER else None
+        elif got["how"] == "open":
             found = _stalled(ws, got, since, waited) if waited >= UNMOVED_AFTER else None
         else:
             found = _given(ws, got, since) if waited <= WITHIN else None
@@ -96,6 +106,12 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
             found.rank = RANK  # beside a held job: a request nobody is finishing
             out.append(found)
     return out
+
+
+def _paused(ws: dict[str, str], got: dict[str, Any], since: datetime) -> wh.Item:
+    what = f"Request {got['row']} on the ops workspace {ws['app']}: "
+    key = f"{ws['app']}:{got['row']}"
+    return paused_wh.waits(wh.item(ws["seat"], STALLED_KIND, key, since, what, "", job=got["row"]))
 
 
 def once(found: list[wh.Item]) -> list[wh.Item]:

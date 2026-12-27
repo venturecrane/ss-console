@@ -18,6 +18,9 @@ is reported on stderr instead of raised. A third kind of row, ``would_refuse``,
 records a gated write the matter-resolution gate would have refused while it
 runs in observe mode (``record_resolution_observation``).
 
+A PAUSED SEAT. While the client has the Operator paused, a write by anyone
+named below is refused before it starts (``refuse_paused_write``).
+
 WHO IS WRITING. Decided from the process, never from anything the model sends:
 
 * the Operator: this process's parent is the running gateway, read from
@@ -92,6 +95,38 @@ def refuse_proof_run_write(method: str, path: str) -> None:
         f"refused: {method.upper()} {path[:120]} during a proof run; a proof run writes nothing "
         "to the firm's Smokeball. Nothing was sent."
     )
+
+
+#: How a refusal by the pause is told apart by a caller that sees only a
+#: process's output (runners/jobs/jobs/workspace_seat.py). First in the
+#: message, so an error cut short still carries it.
+SEAT_PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
+
+
+class SeatPaused(WriteNotRecorded):
+    """A new write while the client has the Operator paused. Nothing was sent."""
+
+
+def refuse_paused_write(method: str, path: str) -> None:
+    """Raise when a named writer would start a write on a paused seat, or on one whose stop file cannot be read.
+
+    Asked once for each save, before its first request, and never again within it: a file whose record is made still
+    gets its bytes, so a pause leaves no empty record and no second file. Only a writer named by ``ACTOR_ENV`` is
+    asked (the firm's workspace, a person on the seat, the webhook reconciler). The Operator's own turns are held in
+    the gateway, and a seat job's child by its daemon before it starts, whose uid cannot read the stop file."""
+    if method.upper() in _READ_METHODS or not os.environ.get(ACTOR_ENV, "").strip():
+        return
+    if _exempt() or _is_operator():
+        return
+    # Here, not at the top: the SDK package loads the MCP server base, which no read and no Operator call needs.
+    from operator_connector_sdk import seat_stop
+
+    why = seat_stop.held()
+    if why:
+        raise SeatPaused(
+            f"{SEAT_PAUSED_TOKEN} refused ({why}): {method.upper()} {path[:120]} while the Operator is paused on this "
+            "seat. Nothing was sent."
+        )
 
 
 def _proc_cmdline(pid: int) -> str:
@@ -315,10 +350,13 @@ def record_resolution_observation(tool: str, matter_id: str | None, reason: str)
 __all__ = [
     "ACTION_TYPE",
     "PHASE_WOULD_REFUSE",
+    "SEAT_PAUSED_TOKEN",
+    "SeatPaused",
     "VERB",
     "WriteNotRecorded",
     "WriteRecord",
     "body_digest",
     "record_resolution_observation",
+    "refuse_paused_write",
     "resolve_actor",
 ]

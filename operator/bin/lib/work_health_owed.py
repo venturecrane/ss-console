@@ -51,6 +51,7 @@ import re
 from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
+from bin.lib import work_health_paused as paused_wh
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
 from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
@@ -304,7 +305,9 @@ def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]]
     return {"owed_jobs": open_owed["owed_jobs"]}
 
 
-def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetime] = None) -> Item:
+def _line(
+    seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetime] = None, paused: bool = False
+) -> Item:
     kind = str(md.get("kind") or "")
     what = _WHAT.get(kind, "SMD owes a firm person an answer, recorded at {at} ({detail}). Request email {ref}.")
     todo = _TODO.get(
@@ -346,6 +349,10 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
         )
         miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
         return miss
+    if paused and reason and taker == "workspace":
+        # Its own kind: not the Captain's "still waiting" reminder, which asks for it to be finished (work_health_waiting).
+        at_rest = item(seat, paused_wh.KIND, f"owed:{owed_id}", ts, what.format(**fill), "", job=owed_id)
+        return paused_wh.waits(at_rest)
     staged = parse_ts(md.get("staged_at")) if md.get("staged_at") else None
     if reason and taker == "workspace" and staged is not None:
         return _staged_line(seat, owed_id, ts, what, fill, staged, now)
@@ -379,10 +386,12 @@ def smd_owed_items(
     now: datetime,
     closed: Optional[set[tuple[str, str]]] = None,
     open_owed: Optional[dict] = None,
+    paused: bool = False,
 ) -> list[Item]:
     """One line per open owed item (keyed on its id, so the email names it new
     once and then as still open). From the broker's open read when given; else
-    from the ledger window's audit rows."""
+    from the ledger window's audit rows. ``paused``: the client has the Operator
+    paused, so what the workspace has waits on their resume."""
     proven: dict[str, datetime] = {}
     owed: dict[str, tuple[datetime, dict]] = {}
     for ts, row in stamped(rows):
@@ -398,7 +407,7 @@ def smd_owed_items(
         if row.get("id") and ts is not None:
             owed.setdefault(str(row["id"]), (ts, row))
     return [
-        _line(seat, owed_id, ts, md, now)
+        _line(seat, owed_id, ts, md, now, paused)
         for owed_id, (ts, md) in owed.items()
         if not (closed and (seat, owed_id) in closed) and not (owed_id in proven and proven[owed_id] >= ts)
     ]

@@ -172,8 +172,7 @@ def _stands(home: Path, entry: dict[str, Any], settings: dict[str, Any]) -> tupl
 
 
 def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict[str, Any]) -> str:
-    """The program's own last line: what it made and where, or why not. Only the last: what it says above that is meant
-    for whoever ran it before, and may promise what nobody here does."""
+    """The program's own last line: what it made and where, or why not. The lines above it are for others."""
     if "status" in entry:
         text = _ask(entry["status"], home, settings).stdout
     else:

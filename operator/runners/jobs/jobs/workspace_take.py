@@ -71,6 +71,12 @@ class Already(Exception):
     """The act is already so; nothing was written."""
 
 
+class Paused(Refused):
+    """The client has the Operator paused: nothing was taken, and the job stays as it is."""
+
+    code = lane_proof.SEAT_PAUSED
+
+
 @dataclass(frozen=True)
 class Binding:
     """What one lane is: its words, its waiting state, what a release keeps."""
@@ -135,12 +141,21 @@ def ours(row: dict[str, Any]) -> bool:
     return row.get("state") == "running" and str(row.get("reason") or "").startswith(PREFIX)
 
 
+def _not_paused(d: Any, job_id: str) -> None:
+    """A take, a first one or one asked again by a program that goes on, waits for the resume: nothing is read or
+    spent for the job while the client has the Operator paused."""
+    if lane_proof.seat_paused(d):
+        raise Paused(f"the Operator is paused on this seat; job {job_id} stays as it is")
+
+
 def take(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
     st = d._daemon_state(job_id)
     if st.get("state") == STATE:
         if st.get("taken_by") != by:
             raise Refused(f"job {job_id} is already taken by {st.get('taken_by')}")
         row = row_of(d, job_id, b)
+        if ours(row) or row.get("state") == b.waiting:
+            _not_paused(d, job_id)
         if ours(row) and b.retake is not None and b.retake(row):
             return _record_take(d, job_id, st["lane_key"])
         if ours(row):
@@ -152,6 +167,7 @@ def take(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
     queued = d.queue / f"{job_id}.json"
     if row.get("state") != b.waiting or not queued.is_file() or st.get("claimed"):
         raise Refused(f"job {job_id} is {row.get('state')} and not waiting in the queue; only a waiting job is taken")
+    _not_paused(d, job_id)
     key = lane_proof.lane_key(d.LANE, envelope(d, job_id))
     jd = d.job_dir(job_id)
     jd.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -370,6 +386,7 @@ __all__ = [
     "DONE",
     "PARTWAY",
     "PREFIX",
+    "Paused",
     "REFUSED",
     "Refused",
     "STATE",

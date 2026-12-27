@@ -84,6 +84,11 @@ tell SMD. One that stops a second time goes to SMD.
 It watches the routines too, and there code decides alone: a routine that stopped
 is started again, and after three starts SMD is told once and the record closed.
 
+While the client has the Operator paused, code decides alone as well: a request
+the pause stopped is asked after at every look and goes on when the pause is
+over. No agent is started for it, it is never given up on, and SMD is told only
+when the seat cannot read whether it is paused. A routine waits by itself.
+
 ## 6. Library
 
 The client's own finished examples, which the Worker starts from. It is also

@@ -48,7 +48,7 @@ import httpx
 
 from . import draft_budget
 from .uploads import UploadHalves
-from .write_record import WriteRecord, refuse_proof_run_write
+from .write_record import WriteRecord, refuse_paused_write, refuse_proof_run_write
 
 # /matters/{id} paths take the matter's UUID, never its human matter number.
 # Guarded in request() - see the docstring there for the 2026-09-01 incident.
@@ -397,8 +397,9 @@ class SmokeballClient(UploadHalves):
         url = f"{self.api_host}{prefix}{path}"
         # A write is recorded in the seat's audit ledger before it is sent, or it
         # is not sent (write_record.py). Reads pass straight through. A proof
-        # run sends no write at all.
+        # run sends no write at all, and a paused seat starts none.
         refuse_proof_run_write(method, path)
+        refuse_paused_write(method, path)
         record = WriteRecord(method, path, seg.group(1) if seg else None, json)
         record.begin()
         refreshed = False
@@ -610,7 +611,10 @@ class SmokeballClient(UploadHalves):
     def _put_presigned(self, url: str, data: bytes) -> None:
         """PUT raw bytes to a presigned S3 upload URL. The URL is pre-authenticated
         by its signature, so we send NO ``x-api-key``/``Authorization`` and an
-        EMPTY ``Content-Type`` (the header is not part of the signed request)."""
+        EMPTY ``Content-Type`` (the header is not part of the signed request).
+
+        A pause is not asked about here: the save was allowed to begin, and
+        stopping it now would leave a file without its bytes."""
         refuse_proof_run_write("PUT", "presigned upload")
         try:
             resp = self._http.put(url, content=data, headers={"Content-Type": ""}, timeout=_timeout(self._http))

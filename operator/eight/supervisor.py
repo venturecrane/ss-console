@@ -19,7 +19,7 @@ import uuid
 from eight import agents
 from eight.coordinator import place_from
 from eight.finish import Route
-from eight.plumbing import take, thread
+from eight.plumbing import PAUSED, take, thread
 from eight.record import Place, Record
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
@@ -68,7 +68,8 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def begin(rec: Record, rows: list[str]) -> None:
-    """A new request started, once no other of its conversation is open before it: the second reads the first's reply."""
+    """A new request started, once no other of its conversation is open before it: the second reads the first's reply.
+    One that waits is read on the seat at each look: the seat ends a request nobody reads (its deadline)."""
 
     def talk(row: str) -> str:
         return take.conversation(rec.home.parent / row)
@@ -77,6 +78,8 @@ def begin(rec: Record, rows: list[str]) -> None:
     if same[0] == rec.row and not any("at" in Record(rec.place, row).state for row in same):
         rec.save()
         start(rec.place, rec.row)
+    else:
+        Route(rec, Route.open_seat(rec)).ours()
 
 
 def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
@@ -104,6 +107,18 @@ def again(rec: Record, name: str) -> None:
     rec.close(f"person:{UNFINISHED}")
 
 
+def resume(rec: Record, why: str) -> None:
+    """A request a pause holds, begun again at every look, and it goes on when the pause is over. Its row is read first, as
+    ``begin`` does: a Coordinator with only the reply left does not. No agent is asked and no restart is counted."""
+    if why == "seat_stop_unread" and not (told := rec.dir / why).exists():
+        rec.tell_smd(
+            why, "Its seat cannot read whether the client has the Operator paused. Mend that, then end this task."
+        )
+        told.touch()
+    Route(rec, Route.open_seat(rec)).ours()
+    start(rec.place, rec.row)
+
+
 def look(place: Place) -> bool:
     """False when a request could not be looked at: the others were, and bin/ops-monitor tells SMD."""
     recs: list[tuple[Record, bool]] = []
@@ -115,6 +130,8 @@ def look(place: Place) -> bool:
             rec = Record(place, row)
             if "at" not in rec.state:
                 begin(rec, rows)
+            elif (why := rec.state["stopped"].removeprefix("seat_error_")) in PAUSED and not running(rec):
+                resume(rec, why)
             elif name := take.routine(rec.home):
                 if not running(rec):
                     again(rec, name)

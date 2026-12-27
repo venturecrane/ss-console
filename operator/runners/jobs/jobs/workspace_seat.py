@@ -37,6 +37,9 @@ ACTOR = "workrunner"
 #: The seat's Fly app for a slug (``hermes-<slug>``).
 APP_PREFIX = "hermes-"
 TIMEOUT_S = 900
+#: In the output of a write the seat refused because it is paused (the connector's ``write_record.SEAT_PAUSED_TOKEN``).
+#: Read there and not imported: a workspace may run beside a seat's connector older or newer than its own.
+PAUSED_TOKEN = "@@SMD-SEAT-PAUSED@@"
 
 #: One connector call on the seat: argv[1] is base64 JSON {"method", "path", "params", "json"}.
 _CALL_SCRIPT = r"""
@@ -69,6 +72,11 @@ os.remove(path)
 r = build_client_from_env().add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "value": r if isinstance(r, dict) else {}}))
 """
+
+
+class SeatPaused(SeatError):
+    """The seat began no write: the client has the Operator paused. Nothing was sent. Raised with no message, so its
+    code (``eight/plumbing/seat.py`` ``error_code``) is ``seat_paused`` alone."""
 
 
 class RemoteApiError(SeatError):
@@ -120,6 +128,8 @@ class WorkspaceSeat(SshSeat):
             text=True,
             env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S, self.mark)},
         )
+        if PAUSED_TOKEN in done.stdout or PAUSED_TOKEN in done.stderr:
+            raise SeatPaused
         if SENTINEL not in done.stdout:
             raise SeatError(f"seat call returned no payload: {done.stderr.strip()[-300:]}")
         got = json.loads(done.stdout.split(SENTINEL, 1)[1].strip().splitlines()[0])
@@ -155,4 +165,4 @@ class WorkspaceSeat(SshSeat):
         return dict(got.get("value") or {})
 
 
-__all__ = ["ACTOR", "RemoteApiError", "RemoteClient", "WorkspaceSeat"]
+__all__ = ["ACTOR", "PAUSED_TOKEN", "RemoteApiError", "RemoteClient", "SeatPaused", "WorkspaceSeat"]

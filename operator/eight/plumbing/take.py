@@ -3,8 +3,7 @@
     python -m eight.plumbing.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
-The mail, the file and the Library are not laid out here: the Lead does that with its tool. With ``--routine`` nobody
-asked for the work: the seat is asked nothing, and the route alone is written, with the entry of ready_made.py it starts.
+With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
 
 Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
 bin/ops-monitor finds the request by.
@@ -63,8 +62,7 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
 
 
 def conversation(home: Path) -> str:
-    """The email conversation the request is in, as one word: two requests of one conversation are done one after the
-    other, the second having read the first's reply. One not known is a conversation of its own."""
+    """The email conversation the request is in, as one word. One not known is a conversation of its own."""
     path = home / CONVERSATION
     return (path.read_text(encoding="utf-8").strip() if path.is_file() else "") or home.name
 

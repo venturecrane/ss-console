@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,18 @@ def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedP
 def set_call_deadline(monotonic_deadline: float) -> None:
     """A job driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
     _rule().set_call_deadline(monotonic_deadline)
+
+
+def call_seconds_left() -> float | None:
+    """How long until the job's own deadline for its seat calls (``set_call_deadline``); None when it set none."""
+    until = _rule().call_deadline()
+    return None if until is None else until - time.time()
+
+
+def extend_call_deadline(seconds: float) -> None:
+    """That deadline moved on by time the job did not work; nothing where none was set."""
+    if (left := call_seconds_left()) is not None:
+        set_call_deadline(time.monotonic() + left + seconds)
 
 
 def case_turns() -> Any:

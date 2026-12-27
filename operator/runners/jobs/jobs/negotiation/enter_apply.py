@@ -20,6 +20,7 @@ import sys
 from typing import Any
 
 from smokeball_connector.layout_sections import norm
+from smokeball_connector.write_record import SeatPaused
 
 from .. import arrivals, run_record, smd_stop, workspace_take
 from ..hand_delivery import Refused
@@ -76,7 +77,8 @@ def _mapped(status: str, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str, Any]:
-    """One file's rows: the tab read again, then one connector call for what is still to write."""
+    """One file's rows: the tab read again, then one connector call for what is still to write, then the summary.
+    A try cut short between the rows and the summary finds its rows in, and still has the summary to write."""
     tab = next((t for t in seat_view.tabs(layout, seat, mid, _log) if t["plaintiff_index"] == g["pidx"]), None)
     if tab is None:
         return {
@@ -96,7 +98,7 @@ def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str
             out.append(None)
             args.append({"row": e["row"], **e["fields"]})
             where.append(i)
-    stale = False
+    view: dict[str, Any] | None = tab
     if args:
         details = g["details"] if not tab["rows"] and not tab.get("details") else ""
         res = layout.add_negotiation_rows(mid, args, plaintiff_index=g["pidx"], details=details)
@@ -105,20 +107,24 @@ def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str
         for k, i in enumerate(where):
             got = _mapped(str(status), entries[k] if k < len(entries) else {})
             out[i] = {**got, "row": g["entries"][i]["row"], "read_back": got["status"] == "written"}
-        if status == "written":
-            stale = not _refresh_summary(layout, mid, g["pidx"], res)
+        if status != "nothing_to_write":  # nothing written: the tab is as it was read
+            view = res.get("negotiation") or {} if status == "written" else None
+    entered = any(e is not None and e["status"] == "written" for e in out)
+    stale = entered and view is not None and not _refresh_summary(layout, mid, g["pidx"], view)
     return {"entries": out, "summary_stale": stale}
 
 
-def _refresh_summary(layout: Any, mid: str, pidx: int, res: dict[str, Any]) -> bool:
+def _refresh_summary(layout: Any, mid: str, pidx: int, view: dict[str, Any]) -> bool:
     """An Operator-written summary brought in line with the tab (``summary``); False only when such a
-    summary was left stale. A firm-written summary is never touched."""
-    view = res.get("negotiation") or {}
+    summary was left stale. A firm-written summary is never touched. A pause is raised, so the file is not kept
+    as done and the same confirm writes the summary after resume."""
     new = summary_mod.refreshed(view.get("details"), view.get("rows") or [], {})
     if new is None:
         return True
     try:
         got = layout.refresh_operator_details(mid, new, view.get("details"), plaintiff_index=pidx)
+    except SeatPaused:
+        raise
     except Exception as exc:  # noqa: BLE001 - the rows are in; a stale summary is reported, never a crash
         got = {"status": "refused", "reason": type(exc).__name__}
     return isinstance(got, dict) and got.get("status") in ("written", "nothing_to_write")

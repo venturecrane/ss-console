@@ -222,6 +222,8 @@ class Daemon(BackOff):
             "wakes_failed": self.wakes_failed,
             "quiesced": quiesce.active(self),
             "paused_for_release": release_drain.listed(self, TERMINAL),
+            # The broker's uid may not read the stop file; it reads this (workspace_broker/lane_take.py ``seat_paused``).
+            "seat_paused": lane_proof.seat_paused(self),
         }
         tmp = self.run_dir / f".{self.HEARTBEAT}.tmp"
         try:

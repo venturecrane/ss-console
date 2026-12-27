@@ -6,8 +6,7 @@ One rule for each thing that must never happen:
                   by its bytes, later too, and never sent again.
   wrong matter    each file goes to the matter of the task it is for, which the plan takes from the seat's row alone.
   client's edit   a new version goes only over the bytes the work was made from.
-Everything kept is in ``<home>/saves``: the plan, the receipts and the record sent. Once a receipt is there the plan is
-fixed, and nothing reopens the work.
+The plan, the receipts and the record sent are in ``<home>/saves``. From the first receipt on, the plan is fixed.
 """
 
 from __future__ import annotations

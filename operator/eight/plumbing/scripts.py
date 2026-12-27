@@ -224,10 +224,13 @@ print("@@SEAT@@" + json.dumps({"ok": True, "url": p.url, "write": p.write}))
     "begin_send_version": """
 import json, sys
 from smokeball_connector.client import build_client_from_env
+from smokeball_connector.write_record import WriteNotRecorded
 mid, fid, version, folder, name, sha = sys.argv[1:7]
 c = build_client_from_env()
 try:
     p = c.begin_add_file_version(mid, fid, sha, expected_version=version, expected_folder=folder, expected_name=name)
+except WriteNotRecorded:
+    raise
 except Exception:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "version_refused"}))
     raise SystemExit

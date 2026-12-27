@@ -31,6 +31,10 @@ ONE AT A TIME (review item 7, 2026-12-09). A confirm holds the job's lock (``job
 last write; a second confirm of the job meanwhile writes nothing and exits 3, and the daemon's state writes
 (``Daemon._write_state``) wait for it.
 
+WHILE THE CLIENT HAS THE OPERATOR PAUSED (``lane_proof.seat_paused``) no confirm starts writing: exit 3 with
+``"retry": true`` and ``"code": "seat_paused"``, the one retry that names a code, so its caller waits on it. A
+write that had begun stays begun, and the same confirm goes on after resume.
+
 A dry run writes nothing, so it needs no take: it runs for a job still waiting (a hold-and-check run reads
 one before anything is taken) or one the work runner holds.
 
@@ -43,16 +47,18 @@ written, the workspace reads again.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
+import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, job_lock, smd_stop, workspace_take
+from . import hand_delivery, job_lock, lane_proof, seat_bound, smd_stop, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -71,6 +77,10 @@ class Changed(Exception):
 
 class Transient(Exception):
     """A read of the seat failed for now (a 5xx, a 429, a timeout): the same command again goes on."""
+
+
+class Paused(Transient):
+    """The client has the Operator paused: nothing was started, and the same command after resume goes on."""
 
 
 @dataclass(frozen=True)
@@ -181,6 +191,25 @@ def apply(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> None:
     lane._write_state(job_id, **{WRITTEN: p["digest"]})
 
 
+#: Who the seat's own finish writes as. The daemon's environment names nobody, and the connector refuses an unnamed
+#: writer's every write, which the negotiation entry would report to the firm as "not entered" for good. Named, its
+#: writes are recorded, and held by a pause like any other writer's.
+FINISHER = "jobs-daemon:finish"
+
+
+@contextlib.contextmanager
+def _named() -> Iterator[None]:
+    before = os.environ.get(seat_bound.ACTOR_ENV)
+    os.environ[seat_bound.ACTOR_ENV] = FINISHER
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(seat_bound.ACTOR_ENV, None)
+        else:
+            os.environ[seat_bound.ACTOR_ENV] = before
+
+
 def finish(lane: Any, job_id: str, w: Writer) -> bool:
     """The write a confirm began and never finished, finished on the seat from its saved plan, as that confirm
     run again would (:func:`plan` ``finishing``): the job's lock, SMD's stop, the same writes. True once every
@@ -191,7 +220,8 @@ def finish(lane: Any, job_id: str, w: Writer) -> bool:
             return False
         try:
             _not_stopped(lane, job_id)
-            apply(lane, job_id, begun, w)
+            with _named():
+                apply(lane, job_id, begun, w)
         except Exception as exc:  # noqa: BLE001 - whatever stopped it, the write stays begun and is asked for again
             why = type(exc).__name__
             logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, job_id, why)
@@ -247,7 +277,7 @@ def run(
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
         return CHANGED
     except Transient as exc:
-        print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
+        print(json.dumps({"ok": False, "retry": True, "reason": str(exc), **_pause_code(lane, exc)}))
         return PARTWAY
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc)}))
@@ -258,9 +288,19 @@ def run(
 
 def _not_stopped(lane: Any, job_id: str) -> None:
     """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
-    them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09)."""
+    them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). The
+    client's pause only holds them."""
     if smd_stop.read(lane.job_dir(job_id)) is not None:
         raise Refused(f"SMD stopped job {job_id}; nothing was written")
+    if lane_proof.seat_paused(lane):
+        raise Paused(f"the Operator is paused on this seat; job {job_id} goes on from here after resume")
+
+
+def _pause_code(lane: Any, exc: Transient) -> dict[str, str]:
+    """The fixed code of a retry the pause caused: one refused before it wrote, or one whose next write the seat
+    refused because the pause came after it began."""
+    paused = isinstance(exc, Paused) or lane_proof.seat_paused(lane)
+    return {"code": lane_proof.SEAT_PAUSED} if paused else {}
 
 
 def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:
@@ -283,7 +323,7 @@ def _write(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> int:
     try:
         apply(lane, job_id, p, w)
     except Transient as exc:
-        print(json.dumps({"ok": False, "partway": str(exc), "retry": True}))
+        print(json.dumps({"ok": False, "partway": str(exc), "retry": True, **_pause_code(lane, exc)}))
         return PARTWAY
     except (BrokerError, OSError) as exc:
         print(json.dumps({"ok": False, "partway": str(exc)}))
@@ -338,6 +378,7 @@ __all__ = [
     "Changed",
     "DONE",
     "PARTWAY",
+    "Paused",
     "REFUSED",
     "Transient",
     "WORKRUNNER",

@@ -3,10 +3,7 @@
 Three ways in, ``WAYS`` says which each call takes: root over ssh, for the broker's own command (``jobs.handover_seat``)
 and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the jobs runner's own
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
-on the seat before we stop waiting here (jobs.seat_bound).
-
-A READ is asked again when the connection fails, and waits out a restart. A WRITE is asked once: an answer that never
-came is its own code, never "nothing happened". Only an op's name and its code are ever logged.
+on the seat before we stop waiting here (jobs.seat_bound). Only an op's name and its code are ever logged.
 """
 
 from __future__ import annotations

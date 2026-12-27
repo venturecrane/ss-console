@@ -1,0 +1,243 @@
+"""A pause holds the runs the seat queues for the firm's workspace: while the client has the Operator paused a waiting
+run is offered to nobody and taken by nobody, and once the pause lifts it is taken once.
+
+Over the real lane gate, lanes, take and broker, with the rows they write read by the real ops machine pickup
+(ops-machine/finisher/candidates.py). Every matter, name and word is made up (the kits' own)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from negotiation_ws_kit import read, three
+from test_litigation_workspace import seat as litigation_seat  # noqa: F401 - the litigation seat fixture, which pytest finds by name
+from test_negotiation_give_way import OFFER, Watch
+
+from jobs import job_notes, lane_proof, negotiation_lane, workspace_take
+from jobs.litigation import workspace_job as litigation_job
+from workspace_broker import lane_take, negotiation_verbs
+from workspace_broker.tests import test_litigation_verbs as lv
+
+pytestmark = pytest.mark.usefixtures("real_lane_gate")
+CANDIDATES = Path(__file__).resolve().parents[3] / "ops-machine" / "finisher" / "candidates.py"
+STOPS = ["HARD_STOP", "unreadable"]
+
+
+def stop(lane, level: str) -> None:
+    """The seat's persisted stop, as the Pause button leaves it (``unreadable``: a file that is no database)."""
+    db = Path(lane.sticky_db)
+    db.unlink(missing_ok=True)
+    if level == "unreadable":
+        db.write_bytes(b"not a database" * 100)
+        return
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE sticky_stop_state (level TEXT)")
+    conn.execute("INSERT INTO sticky_stop_state VALUES (?)", (level,))
+    conn.commit()
+    conn.close()
+
+
+def close_route(lane, key: str) -> None:
+    """The seat's own route for this kind closed, the firm's workspace takes it: how a seat's file says it."""
+    doc = {
+        "schema": 1,
+        "lanes": {},
+        "revoked": [{"key": key, "why": "the workspace runs it", "taken_by": "workrunner"}],
+    }
+    (Path(lane.run_dir) / lane_proof.AUTHORED_NAME).write_text(yaml.safe_dump(doc))
+
+
+def offered(tmp: Path, rows: list[dict], kind: str) -> list[str]:
+    """The jobs the ops machine's pickup would start, an hour after these audit rows were written."""
+    ws = {"app": "ops-x", "seat_app": "hermes-x", "finisher": {"enabled_kinds": []}}
+    ws["workrunner"] = {"enabled_kinds": [kind]}
+    (tmp / "ws.json").write_text(json.dumps({"workspaces": {"x": ws}}))
+    (tmp / "rows").mkdir(exist_ok=True)
+    stamped = [{**r, "ts": f"2031-03-04T11:00:{n:02d}Z"} for n, r in enumerate(rows)]
+    (tmp / "rows" / "x.json").write_text(json.dumps(stamped))
+    argv = [sys.executable, str(CANDIDATES), "--workspaces", str(tmp / "ws.json"), "--rows-dir", str(tmp / "rows")]
+    done = subprocess.run([*argv, "--now", "2031-03-04T12:00:00Z"], capture_output=True, text=True, check=True)  # noqa: S603 - this interpreter, the script under test and temp paths; no shell
+    return [line.split("\t")[3] for line in done.stdout.splitlines()]
+
+
+@pytest.fixture
+def seat(tmp_path, monkeypatch) -> Watch:
+    made = Watch(tmp_path, monkeypatch)
+    close_route(made.lane, "negotiation-watch")
+    return made
+
+
+def ticks(lane, n: int = 3) -> None:
+    for _ in range(n):
+        assert lane.tick() is None
+
+
+def test_the_two_sides_name_the_pause_alike():
+    assert negotiation_verbs.HEARTBEAT == f"{negotiation_lane.NegotiationLane.HEARTBEAT}.json"
+    assert lane_take.note_kind("queued", "queued", {"reason": ""}, {"reason": lane_proof.SEAT_PAUSED}) is None
+
+
+@pytest.mark.parametrize("level", STOPS)
+def test_a_slot_due_while_paused_waits_and_is_taken_and_entered_once_after(seat, tmp_path, capsys, level):
+    stop(seat.lane, level)
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    assert seat.row(job)["state"] == "queued" and (seat.queue / f"{job}.json").is_file()
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == []
+    with pytest.raises(workspace_take.Paused):
+        seat.take(job)
+    assert seat.sb.writes == [] and seat.wakes() == [] and seat.owed() == [] and seat.pages() == []
+
+    stop(seat.lane, "OK")
+    ticks(seat.lane)
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+    assert seat.client.audit_types().count("NEGOTIATION_JOB_LANE_HELD") == 1
+    seat.take(job)
+    with pytest.raises(workspace_take.Already):
+        seat.take(job)
+    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert seat.enter(job, rec, capsys)[0] == workspace_take.DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(job)) == len(seat.wakes()) == 1
+    assert seat.owed() == []
+
+
+def test_every_later_slot_of_a_long_pause_leaves_the_first_one_waiting_and_tells_smd_nothing(seat, tmp_path):
+    """FALSIFIER: let a paused run give way as a stuck one does, and SMD gets one item for each slot of the pause."""
+    stop(seat.lane, "HARD_STOP")
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    for day in (8, 9, 10):
+        assert seat.fire(day)["accepted"] is False
+        ticks(seat.lane)
+    assert seat.row(job)["state"] == "queued" and seat.owed() == [] and seat.pages() == []
+    stop(seat.lane, "OK")
+    ticks(seat.lane)
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+    # The pause is over: one nobody takes gives way to the next slot as before.
+    assert seat.fire(11)["accepted"] is True and seat.row(job)["state"] == "failed" and len(seat.owed()) == 1
+
+
+def test_a_slot_offered_just_before_the_pause_is_not_taken_during_it(seat):
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    stop(seat.lane, "HARD_STOP")
+    said = workspace_take.run(seat.lane, lambda _d: seat.take(job), None)
+    assert said == workspace_take.REFUSED and seat.row(job)["state"] == "queued"
+    stop(seat.lane, "OK")
+    seat.take(job)
+    assert seat.row(job)["state"] == "running"
+
+
+@pytest.mark.parametrize("level", ["OK", "WARN", "SOFT_STOP", None])
+def test_only_a_pause_holds_a_slot(seat, tmp_path, level):
+    if level:
+        stop(seat.lane, level)
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+
+
+@pytest.mark.parametrize("level", STOPS)
+def test_a_litigation_run_the_seat_queues_waits_the_same_way(litigation_seat, tmp_path, monkeypatch, level):
+    broker, lane, db = litigation_seat
+    close_route(lane, "litigation-status")
+    pages: list[str] = []
+    monkeypatch.setattr(job_notes, "tell", lambda _d, job_id, **_k: pages.append(job_id))
+
+    def rows() -> list[dict]:
+        return [{"action_type": t, "metadata": json.dumps(m)} for t, m in lv.audit_rows(db)]
+
+    stop(lane, level)
+    job = lv.submit(broker, message_ref="<req-9@mail.firm.example>")["job_id"]
+    ticks(lane)
+    assert offered(tmp_path, rows(), "litigation_status") == [] and pages == []
+    with pytest.raises(workspace_take.Paused):
+        litigation_job.take(lane, job, by="workrunner")
+    assert broker.litigation._db.read(job)["state"] == "queued"
+
+    stop(lane, "OK")
+    ticks(lane)
+    assert offered(tmp_path, rows(), "litigation_status") == [job] and pages == [job]
+    litigation_job.take(lane, job, by="workrunner")
+    assert broker.litigation._db.read(job)["state"] == "running"
+    ticks(lane)
+    assert pages == [job]
+
+
+def test_a_run_already_taken_is_not_gone_on_with_during_a_pause_and_is_after(seat):
+    """A program started again, or asking whether it may go on, is told of the pause; the run stays its own."""
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    seat.take(job)
+    stop(seat.lane, "HARD_STOP")
+    with pytest.raises(workspace_take.Paused):
+        seat.take(job)
+    assert seat.row(job)["state"] == "running" and seat.owed() == []
+    stop(seat.lane, "OK")
+    with pytest.raises(workspace_take.Already):
+        seat.take(job)
+
+
+@pytest.mark.parametrize("level", STOPS)
+def test_a_taken_run_keeps_its_place_through_three_slots_of_a_pause_and_is_entered_once_after(seat, capsys, level):
+    """FALSIFIER: exempt only a run nobody was offered, and the first slot of the pause ends the taken one: SMD gets an
+    item and the same offer is read, and paid for, again by the next run."""
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    seat.take(job)
+    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(job, rec, capsys)
+    stop(seat.lane, level)
+    ticks(seat.lane)
+    before = seat.row(job)
+    for day in (8, 9, 10):
+        assert seat.fire(day)["accepted"] is False
+        ticks(seat.lane)
+        assert seat.enter(job, rec, capsys, dry=dry)[0] == workspace_take.PARTWAY
+    assert (seat.row(job)["state"], seat.row(job)["reason"]) == (before["state"], before["reason"])
+    assert seat.owed() == [] and seat.pages() == [] and seat.sb.writes == []
+
+    stop(seat.lane, "OK")
+    ticks(seat.lane)
+    assert seat.enter(job, rec, capsys, dry=dry)[0] == workspace_take.DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(job)) == 1 and seat.owed() == []
+    assert seat.fire(11)["accepted"] is True
+
+
+def test_a_run_offered_and_not_yet_taken_keeps_its_place_too(seat):
+    job = seat.fire(7)["job_id"]
+    ticks(seat.lane)
+    stop(seat.lane, "HARD_STOP")
+    for day in (8, 9, 10):
+        ticks(seat.lane)
+        assert seat.fire(day)["accepted"] is False
+    assert seat.row(job)["state"] == "queued" and seat.owed() == []
+    stop(seat.lane, "OK")
+    seat.take(job)
+
+
+@pytest.mark.parametrize("said", ["not paused", "nothing", "long ago", "no JSON", "a list"])
+def test_a_stuck_run_gives_way_as_before_unless_the_seat_says_now_that_it_is_paused(seat, said):
+    job = seat.fire(7)["job_id"]
+    seat.take(job)
+    beat = seat.queue.parent / negotiation_verbs.HEARTBEAT
+    if said == "not paused":
+        ticks(seat.lane)
+    elif said == "long ago":
+        stop(seat.lane, "HARD_STOP")
+        ticks(seat.lane)
+        old = time.time() - lane_take.HEARTBEAT_FRESH_S - 1
+        os.utime(beat, (old, old))
+    elif said != "nothing":
+        beat.write_text({"no JSON": "{", "a list": "[1]"}[said])
+    assert seat.fire(8)["accepted"] is True
+    assert seat.row(job)["state"] == "failed" and seat.row(job)["reason"].startswith("gave_way: ")
+    assert len(seat.owed()) == len(seat.pages()) == 1

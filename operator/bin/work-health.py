@@ -58,7 +58,7 @@ from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
 from bin.lib import work_health_workspace_disk as disk_wh
 from bin.lib import work_health_workspace_tasks as tasks_wh
-from bin.lib import seat_config, seat_dirs
+from bin.lib import seat_config, seat_dirs, work_health_paused as paused_wh
 
 EXIT_OK = 0
 EXIT_SEND_FAILED = 2
@@ -177,10 +177,7 @@ class Console:
     def _load(self, d1) -> None:
         since = (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%d")
         week = (datetime.now(timezone.utc) - timedelta(days=9)).strftime("%Y-%m-%d")
-        for row in d1.execute(
-            "SELECT customer_slug, last_heartbeat_ts, process_uptime_seconds, connectors_json FROM fleet_status"
-        ):
-            self.status[str(row["customer_slug"])] = row
+        self.status = {str(row["customer_slug"]): row for row in d1.execute(paused_wh.STATUS_SQL)}
         for row in d1.execute(
             "SELECT customer_slug, job_lane, lane_key, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
             f"WHERE kind = 'lane_unproven' AND job_lane IS NOT NULL AND event_at >= '{week}'"
@@ -332,10 +329,12 @@ def _operator_items(
     open_owed = owed_wh.read_open_owed(slug)
     items = wh.request_items(slug, rows, cfg, now, closed)
     items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed))
-    items += wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
+    paused = slug in paused_wh.seats(console.status)
+    jobs = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
+    items += paused_wh.jobs(jobs, console.status.get(slug) or {}, cfg, now)
     owed_jobs = owed_wh.owed_jobs_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)
-    items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed)
+    items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).
     listed_jobs = frozenset(it.job for it in items if it.job)
@@ -579,7 +578,7 @@ def _evaluate_all(
             _machine_check(slug, now, items, gaps)
     if machines:
         disk_wh.check(CUSTOMERS.parents[1], now, items, gaps)
-        tasks_wh.check(CUSTOMERS.parents[1], now, items, gaps)
+        tasks_wh.check(CUSTOMERS.parents[1], now, items, gaps, paused_wh.seats(console.status))
     return items, gaps, resolved
 
 
