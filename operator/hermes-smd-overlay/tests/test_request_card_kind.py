@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import sqlite3
@@ -48,13 +49,16 @@ def _trees():
     only, then restore sys.path and drop every module the imports added."""
     saved_path = list(sys.path)
     saved_modules = dict(sys.modules)
-    sys.path.extend(
-        [
-            str(_OPERATOR),
-            str(_OPERATOR / "runners" / "jobs"),
-            str(_OPERATOR / "connectors" / "_sdk"),
-        ]
-    )
+    sys.path.extend([str(_OPERATOR), str(_OPERATOR / "runners" / "jobs")])
+    # lane_proof reads the seat's stop level through the connector SDK's one reader. That file is standard library
+    # only, but its package imports mcp, which this venv does not hold: load the file alone, under its own name.
+    sdk = _OPERATOR / "connectors" / "_sdk" / "operator_connector_sdk"
+    if importlib.util.find_spec("mcp") is None:
+        package = types.ModuleType("operator_connector_sdk")
+        package.__path__ = [str(sdk)]
+        sys.modules["operator_connector_sdk"] = package
+    else:
+        sys.path.append(str(sdk.parent))
     try:
         _M.lane_proof = importlib.import_module("jobs.lane_proof")
         _M.drafting_ledger = importlib.import_module("workspace_broker.drafting_ledger")
