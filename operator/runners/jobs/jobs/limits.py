@@ -243,6 +243,20 @@ class Limits:
             )
 
 
+def check_count(limits: Limits, remaining: int | None, setting: str, what: str) -> None:
+    """A lane's per-cycle document count (drafting, demand), read once before the first paid stage: none
+    left (``remaining``, this job excluded) holds the job before anything is spent; None is no count.
+
+    Under the seat's ``limits.mode: proceed`` it never holds (a job past the count ran on 2026-12-09 only
+    after this check stopped one at 12:14 PM MST). The count as it stood is already on the job's row: the
+    broker's ledger wrote it in the queue's own transaction (``workspace_broker/job_measures.write``), and
+    the seat's read derives the crossing from it. Nothing here writes a second figure: a job queued inside
+    the count and run after later ones finds none left, and recording that would bill it as well."""
+    if remaining is None or remaining > 0 or limits.lifted:
+        return
+    raise LimitHold(setting, f"{setting}: {what}; nothing was spent")
+
+
 def keep(limits: Limits, *, pages: int | None = None) -> None:
     """Write the job's limits as they stood (and the pages its page check
     counted, the largest seen) to ``JOBS_LIMITS_FILE``; nothing without it."""
