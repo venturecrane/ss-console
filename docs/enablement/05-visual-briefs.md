@@ -17,7 +17,7 @@ Recommended sequence: make rough versions in the AI tools from these briefs, put
 
 - **Audience:** a small-law-firm managing partner and office manager, plus a sales rep who has sold enterprise technology for years. Plain words, no engineering vocabulary on V1 to V3 and V6 to V8.
 - **Never show:** dollar amounts, durations or timeframes, client or person names, vendor logos, robot or brain imagery, "AI-powered" badges, anything that disparages staff or software.
-- **Words:** "the Operator" (never "AI employee" as a headline), "solution" not "systems", "paralegal and coordinator work" (never "legal work").
+- **Words:** "the Operator", "solution" not "systems", "paralegal and coordinator work" (never "legal work").
 - **Look:** plainspoken, like good commercial signage. Flat, high-contrast, generous space, no gradients or stock illustration.
 - **Palette (SMD brand):** background cream `#f5f0e3`, text near-black `#1a1512`, secondary text `#4a423c`, accent burnt orange `#c5501e` (use for one emphasis per visual), green `#4a6b3e` for "done" or "result".
 

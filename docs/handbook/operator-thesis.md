@@ -56,7 +56,7 @@ ADR 0040 turns the thesis into the words we use with law firms, the first market
 
 - **The line the rest hangs from:** it runs on the firm's own expertise and gets better at that firm over time. The client is the expert; we build and run the worker.
 - **The boundary, stated correctly:** the Operator does paralegal and coordinator work, never independent legal judgment, advice or representation. Do not say "we don't do legal work"; that is inaccurate.
-- **Do not open with "AI employee."** Lead with the seat and the outcome.
+- **The Operator is an AI employee, positioned like a remote employee** (ADR 0040, amended 2026-12-26). Lead with the seat and the outcome.
 - **The managed service is half the offering:** we build it with the firm, implement it alongside the team, monitor it and support it.
 
 ## The six tenets of ADR 0037

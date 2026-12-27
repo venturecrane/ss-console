@@ -20,7 +20,7 @@ If you only land one thing: **it runs on your firm's expertise and keeps getting
 
 - Compete with a **hire**, not software. Price it against the assistant they are replacing or freeing up, never against a subscription. The moment a partner files us next to a $400 tool, we have lost.
 - The client is the expert. We are not law experts and we do not pretend to be. We build the worker; they teach it.
-- Lead with the seat and the outcome. **Do not open with "AI employee"** (it lowers trust and raises replacement fear). Keep the "serves any business" / horizontal story out of the room.
+- Lead with the seat and the outcome. The Operator is an AI employee, positioned like a remote employee. Keep the "serves any business" / horizontal story out of the room.
 
 ## The talk-track (eight beats)
 
@@ -74,7 +74,7 @@ We get in front of firms by borrowing the trust of the people who already serve 
 
 ## Guardrails (do not drift)
 
-- Never open with "AI employee." Lead with the seat and the outcome.
+- Lead with the seat and the outcome.
 - Never say "we don't do legal work." It's paralegal and coordinator work, never licensed work (the same line a human paralegal works within).
 - Draft-for-review send is one option the firm can choose, not what the Operator "is." Don't present a fixed sending posture as the product's identity; how far it sends is a dial the firm sets. Moving money is not a dial: the Operator never moves money, whatever the firm writes.
 - Salary is the frame, not the moat. The durable why-us is the spine plus the managed-and-compounding combination.

@@ -94,7 +94,7 @@ def test_a_works_the_whole_path_and_code_decides_each_step(rehearsal) -> None:
 def test_a_forwarded_post_is_checked_by_code_and_nothing_is_kept(rehearsal) -> None:
     [check] = _results(rehearsal, "t-a-material-check", "material_check")
     assert check["ok"] is True and check["forwarded_included"] is True
-    assert {"no-ai-employee", "no-guarantee", "no-replace-people", "no-timeframe"} <= {
+    assert {"no-guarantee", "no-replace-people", "no-timeframe"} <= {
         m["rule"] for m in check["rules_missed"]
     }
     # What it saw: her note and the forwarded post (the harness's turn marker
