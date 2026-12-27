@@ -4,7 +4,7 @@ The Captain settled both on 2026-12-08. Until then neither was written anywhere 
 
 ## What "short form" is
 
-The firm's standard for every medical chronology: the format of the chronologies delivered in early December 2026. It is not a method. The method (visit-facts: code cuts the records into visits, each visit's facts are listed, then written and checked) decides how the records are read. The format comes only from the firm's Document Library, document kind `medical_chronology`: the base made from a delivered chronology, and the finished examples. So the work runner produces the short form exactly when the library's base and examples are a delivered short-form chronology. Check the library before claiming it does.
+The firm's standard for every medical chronology: the format of the chronologies delivered in early December 2026. It is not a method. The method (visit-facts: code cuts the records into visits, each visit's facts are listed, then written and checked) decides how the records are read. The format comes only from the firm's Document Library, document kind `medical_chronology`: the base made from a delivered chronology, and the finished examples. So the Document Deliverables System produces the short form exactly when the library's base and examples are a delivered short-form chronology. Check the library before claiming it does.
 
 ## The bar every chronology meets
 

@@ -10,7 +10,7 @@ A spec marked **Archived** near its top describes something removed or never bui
 
 ## Doing the work a client asks for
 
-A request arrives by email, is acknowledged, becomes a job, and ends with one filing and one reply. The kinds of work are declared in `operator/contracts/job-lanes.yaml`. The job runner is being rebuilt, and its own page is the authority on what is built: [the job runner's map](../../plans/job-runner/map.md). Decision: [ADR 0050](../../adr/0050-operator-task-execution-framework.md).
+A request arrives by email, is acknowledged, becomes a job, and ends with one filing and one reply. The kinds of work are declared in `operator/contracts/job-lanes.yaml`. The Document Deliverables System is being rebuilt, and its own page is the authority on what is built: [the Document Deliverables System's map](../../plans/job-runner/map.md). Decision: [ADR 0050](../../adr/0050-operator-task-execution-framework.md).
 
 Detail: [demand drafting](demand-drafting-routine.md).
 

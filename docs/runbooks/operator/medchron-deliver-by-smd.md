@@ -70,7 +70,7 @@ covered set. A refusal writes nothing.
 recorded: the job, the folder, each file's id, name, size and sha256, the
 exhibits, the covered set, the pages read, the pages, the documents and the
 cost. A live run given `--confirm <digest>` refuses a record that differs from
-the dry run's. By hand it is optional; the work runner must give it.
+the dry run's. By hand it is optional; the Document Deliverables System must give it.
 
 ## Files added by hand to a chronology already delivered
 
@@ -90,10 +90,10 @@ cost, coverage or wake, and no email. The confirm digest is required. The same
 addition recorded again changes nothing; one naming a file the delivery already
 holds is refused.
 
-## The work runner's delivery (from the firm's workspace)
+## The Document Deliverables System's delivery (from the firm's workspace)
 
-A chronology the Operator finishes on the rebuilt job runner is recorded by the
-same tool, called by the work runner (`workrunner_adapters/seat_calls.py`), never
+A chronology the Operator finishes on the rebuilt Document Deliverables System is recorded by the
+same tool, called by the Document Deliverables System (`workrunner_adapters/seat_calls.py`), never
 by a person:
 
 ```bash
@@ -231,7 +231,7 @@ into a "lapsed unanswered" letter to the requester.
 Code: `operator/runners/jobs/jobs/medchron/deliver_by_smd.py`, with its
 lane-neutral half in `operator/runners/jobs/jobs/hand_delivery.py`, shared with
 [drafting-deliver-by-smd](drafting-deliver-by-smd.md) (tests:
-`operator/runners/jobs/tests/test_deliver_by_smd.py`, and for the work runner
+`operator/runners/jobs/tests/test_deliver_by_smd.py`, and for the Document Deliverables System
 `operator/runners/jobs/tests/test_medchron_deliver_workrunner.py`). The reply binds when
 the job's request reference is a mailbox Graph id as well as an RFC Message-ID
 (`operator/workspace_broker/reply_binding.py`, 2026-10-14).

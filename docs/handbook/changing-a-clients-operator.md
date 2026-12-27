@@ -41,7 +41,7 @@ A client's Operator does exactly what its configuration says, and that configura
 |---|---|
 | Clicks **Request a change** in their portal | It is recorded and emailed to team@ ("Operator change request"). It appears in the admin inbox at `/admin/operator/requests`. |
 | Emails their Operator with a request | The Operator answers it if it is allowed to, and a request card tells team@ what happened. |
-| Asks for a kind of job the seat has never done | The job waits, and team@ gets "NEW KIND OF ASK". An agent runs a proof; you read the result and accept it or decline. The Operator cannot approve its own new kinds of work. |
+| Asks for a kind of work it has never done | The request goes to the client's ops workspace, where it is planned, made, checked and answered like any other; nothing waits on a proof. If it cannot be finished, SMD is told once and an agent finishes it ([Client Ops Workspaces](/admin/playbook/ops-machine)). Only a new kind of work done on the seat itself still waits: team@ gets "NEW KIND OF ASK", an agent runs a proof, and you read the result and accept it or decline. |
 | Wants a routine itself changed (what it does, its limits) | That is a change to the agreement's list of routines, made in writing with the client. Work the agreement does not cover is new work, scoped and priced by the Captain. |
 
 ## 2. What the client changes alone
@@ -60,7 +60,7 @@ A routine's level is one of: flag-only (it reads and tells someone), prepare-and
 | Change | Approves |
 |---|---|
 | Fixing something so it works as already agreed | You |
-| A new kind of job the agreement already covers | You, after the proof run |
+| A new kind of work the agreement already covers | Nobody, when the client's ops workspace makes it; you, after the proof run, when the seat itself does it |
 | SMD raising a routine to acting on its own (a client may raise it themselves up to the agreed ceiling; see section 2) | The Captain |
 | Anything that adds scope, changes price or terms, or commits SMD to something new | The Captain |
 

@@ -1,6 +1,6 @@
 # Plumbing
 
-How the eight components read the client's system: their mail, their case files, their library and the request's own row
+How the Document Deliverables System's components read the client's system: their mail, their case files, their library and the request's own row
 on their seat. `finish.py` and the agents' tool ask plumbing, and plumbing asks the seat through one door, `Seat.call(op, ...)`. Every call, what it takes and what it answers is in the table at the top
 of `__init__.py`.
 
@@ -19,7 +19,7 @@ by `files.py`, files are saved by `eight/save.py`, the reply and the endings are
 | `scripts.py`    | the programs the seat's calls run                                                            |
 | `thread.py`     | the conversation and its files laid out, and new mail counted                                |
 | `files.py`      | the matter found and set, its files listed and fetched, and their pages as text              |
-| `library.py`    | the firm's own papers, rules and wording, the User Profile and SMD's notes, laid out         |
+| `library.py`    | the client's Standards (its papers, rules and wording) and SMD's notes, laid out             |
 | `cost.py`       | the spend set aside, settled and left                                                        |
 | `take.py`       | a new request, or a scheduled run, made into a record                                        |
 | `ready_made.py` | a program named in the settings started, one at a time, looked at, and asked to judge a save |
