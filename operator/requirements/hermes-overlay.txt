@@ -109,7 +109,6 @@ sentry-sdk==2.77.0 \
 # cffi
 # cryptography
 # pycparser
-# pyjwt
 # python-dateutil
 # six
 # urllib3

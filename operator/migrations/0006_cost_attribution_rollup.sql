@@ -11,8 +11,8 @@
 -- `(date, driver, amount_cents, units, unit_type) PRIMARY KEY (date, driver)`
 -- per the cost-telemetry-events.md spec on main. This migration adds the
 -- per-event Captain time table referenced by that spec but not yet created,
--- and supporting indexes that accelerate the monthly rollup query in
--- operator/adapter/cost_rollup.py.
+-- and supporting indexes for a monthly rollup query (the live rollup is
+-- src/lib/admin/cost-query.ts, over the central database).
 --
 -- Two changes:
 --
@@ -39,9 +39,8 @@
 --   Existing cost_telemetry rows are untouched and remain readable by the
 --   rollup module without further migration.
 --
--- Source spec: docs/specs/operator/cost-attribution-rollup.md (issue #884)
--- Refers to:   docs/specs/operator/cost-telemetry-events.md (issue #804)
---              docs/specs/operator/d1-schema.md (issue #800)
+-- Source spec: docs/specs/operator/cost-telemetry-events.md (issues #804, #884)
+-- Refers to:   docs/specs/operator/d1-schema.md (issue #800)
 -- ============================================================================
 
 -- ---------- 1. Captain time events (per-event audit) ----------

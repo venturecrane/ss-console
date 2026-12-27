@@ -118,10 +118,3 @@ def parts_without_repeats(parts: EP.Parts) -> tuple[EP.Parts, int]:
         if kept:
             sections.append(EP.Section(sec.heading, kept, sec.block))
     return EP.Parts(parts.date, parts.facility, sections, parts.head), n
-
-
-def entry_without_repeats(text: str) -> tuple[str, int]:
-    """One entry with its repeated paragraphs removed, and how many were."""
-    frag = {"text": text}
-    n = drop_repeats([frag])
-    return frag["text"], n

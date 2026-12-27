@@ -14,7 +14,7 @@ related-issue: TBD
 
 **Status (original):** Accepted (Captain decision 2026-05-26).
 
-> **Forward-note (2026-07-13).** The **cost-telemetry** portions of this ADR are now owned by [ADR 0062](./0062-operator-cost-plane.md) (Operator cost plane, 2026-07-03), the current source of truth for cost — it moves `cost_telemetry` + `captain_time_events` to the central console D1 with a `customer_slug` column and defines the sticky-stop breaker. The observability composition here (Sentry, heartbeat, fleet view, alert routing) stands; read 0062 for the cost plane.
+> **Forward-note (2026-07-13).** The **cost-telemetry** portions of this ADR are now owned by [ADR 0062](./0062-operator-cost-plane.md) (Operator cost plane, 2026-07-03), the current source of truth for cost — it moves `cost_telemetry` + `captain_time_events` to the central console D1 with a `customer_slug` column and defines the sticky-stop breaker. The observability composition here (Sentry, heartbeat, fleet view, alert routing) stands; read 0062 for the cost plane. The rollup this ADR names (`cost-attribution-rollup.md`, `compute_monthly_rollup` in `operator/adapter/cost_rollup.py`) read a per-customer D1 that was never built and was deleted 2026-12-26; the live one is `src/lib/admin/cost-query.ts`, described in [cost-telemetry-events.md](../specs/operator/cost-telemetry-events.md).
 
 **Source:** Per-customer Fly Machine isolation (ADR 0007) is the runtime architecture, but no ADR ties together what observability looks like across an engagement. Several detailed specs in `docs/specs/operator/` cover individual observability primitives — audit log, retention, cost telemetry, cost rollup, dashboard roles — but they were authored independently and there is no single document naming what composes the stack, what is genuinely new, and which cross-cutting calls are locked.
 
@@ -29,7 +29,7 @@ The substrate has five existing specs:
 - [`audit-log-immutability.md`](../specs/operator/audit-log-immutability.md) (issue #892) — D1 wrapper + Logpush mirror to R2 Object Lock + integrity check. **Pending rehome** to the overlay's `hermes-smd-audit` plugin per [ADR 0015](./0015-hermes-fork-vs-upstream.md).
 - [`audit-retention.md`](../specs/operator/audit-retention.md) (issue #893) — per-vertical retention defaults, `memory.retention.audit_log_days` override-up-only rule, decommission audit-log carve-out.
 - [`cost-telemetry-events.md`](../specs/operator/cost-telemetry-events.md) (issue #804) — 17 drivers, per-call emission, nightly Worker at `infra/workers/cost-telemetry/worker.ts`, COGS/MRR > 0.40 / two-consecutive-month threshold, Captain CLI `crane operator log-time`.
-- [`cost-attribution-rollup.md`](../specs/operator/cost-attribution-rollup.md) (issue #884) — `compute_monthly_rollup` reader contract, nine driver categories, basis-point math.
+- `cost-attribution-rollup.md` (issue #884) — `compute_monthly_rollup` reader contract, nine driver categories, basis-point math.
 - [`dashboard-roles.md`](../specs/operator/dashboard-roles.md) (issue #788) — principal / operator / compliance role schema, full permission matrix, `compliance_enabled` opt-in for the dedicated Compliance dashboard.
 
 Two surfaces in `ss-console` are already implemented:

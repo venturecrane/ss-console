@@ -224,11 +224,9 @@ function validateRows(resultRows: RawCostRow[]): CostTelemetryRow[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Driver categories that the dashboard groups raw drivers into. Mirrors
- * the buckets in operator/adapter/cost_rollup.py — keeping the two
- * lists in sync is intentional. The Worker side uses Python; this side
- * uses TypeScript; both read the same closed enum from
- * cost-telemetry-events.md "Drivers + emission sources".
+ * Driver categories that the dashboard groups raw drivers into. This is
+ * the one list; docs/specs/operator/cost-telemetry-events.md says which
+ * drivers are collected.
  *
  * Unknown drivers bucket into `other` so a new emitter doesn't silently
  * disappear; the dashboard surfaces the raw driver name in the

@@ -53,7 +53,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import firm_text, terms
+from . import terms
 from .house import HouseWriter, RenderError, _keep_next, _qn, _first_rpr, _run, out_name, parse
 from .house_numbered import _flags, _force, roman
 
@@ -212,34 +212,6 @@ def deadline(letter: date, days: int = 30) -> date:
 
 def long_date(d: date) -> str:
     return f"{d:%A}, {d:%B} {d.day}, {d.year}"
-
-
-def settle_expiry(md: str, days: int = 30) -> tuple[str, list[str]]:
-    """The deadline is code's: ``days`` after the front matter's date, on a
-    business day. Any other deadline the drafter wrote in ``expires:`` is
-    replaced through the letter. Returns the letter and attorney-notes lines."""
-    try:
-        front, _b, _n = parse(md, ("date",))
-    except RenderError:
-        return md, []
-    letter = _parse_date(front["date"])
-    if letter is None:
-        raise RenderError(f"the letter's date {front['date']!r} is not a date (Month D, YYYY)")
-    due = deadline(letter, days)
-    notes = []
-    if due != letter + timedelta(days=days):
-        notes.append(firm_text.NOTE_DEADLINE_WEEKEND.format(days=days, due=long_date(due)))
-    m = re.search(r"(?m)^expires:\s*(.*)$", md)
-    said = _parse_date(m.group(1)) if m else None
-    if said is not None and said != due:
-        for form in (long_date(said), f"{said:%B} {said.day}, {said.year}"):
-            md = md.replace(form, long_date(due) if form == long_date(said) else f"{due:%B} {due.day}, {due.year}")
-        notes.append(firm_text.NOTE_DEADLINE_WRITTEN.format(said=long_date(said), due=long_date(due)))
-    if m:
-        md = md[: m.start(1)] + long_date(due) + md[m.end(1) :]
-    else:
-        md = re.sub(r"(?m)^(date:.*)$", lambda x: x.group(1) + f"\nexpires: {long_date(due)}", md, count=1)
-    return md, notes
 
 
 # ---- the writer -------------------------------------------------------------------

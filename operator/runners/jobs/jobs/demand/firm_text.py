@@ -54,18 +54,6 @@ NOTE_CAPTION_MARKER = "caption: left as a marker in the letter"
 NOTE_CAPTION_SURNAME = "caption: {caption!r} does not carry the client's surname as the matter record writes it"
 NOTE_OPEN_ITEMS = "{count} open item(s) for the attorney: {items}"
 
-# ---- the attorney notes: the deadline (house, house_namec) ---------------------------------
-NOTE_EXPIRY_WEEKEND = (
-    "The demand's expiry fell on a {weekday} ({bare}); it is written as {now}, the next business day. "
-    "Public holidays are not checked: move it again if that Monday is one."
-)
-NOTE_EXPIRY_WEEKDAY = "The expiry's weekday was corrected to {now} (the letter had {was})."
-NOTE_DEADLINE_WEEKEND = (
-    "The deadline, {days} days after the letter, fell on a weekend; it is written as {due}, "
-    "the next business day. Public holidays are not checked: move it again if that day is one."
-)
-NOTE_DEADLINE_WRITTEN = "The letter's deadline was written as {said}; it is {due}."
-
 # ---- the gap audit: code's sections after the gate (run._wall_section, vendor.section) -----------
 QUOTES_REPAIRED_HEAD = "## Quotations repaired before filing"
 WALL_HEAD = "## Held out behind the privilege wall: {count} document(s)"

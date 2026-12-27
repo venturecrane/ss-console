@@ -120,7 +120,7 @@ READERS = {
     "documents/job.py": ("_library",),  # the hold before any draft exists reads the kinds the request names
 }
 #: The calls that make a reference; only reference.py (and the modules that define them) may make one.
-MAKERS = {"firm_uses", "library", "same_kind", "reference", "Examples"}
+MAKERS = {"firm_uses", "library", "reference", "Examples"}
 
 
 def _calls(path: Path, allowed: tuple[str, ...]) -> list[str]:

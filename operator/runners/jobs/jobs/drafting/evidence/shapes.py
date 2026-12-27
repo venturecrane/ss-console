@@ -15,7 +15,7 @@ a date, a transcript page and line) is set by code in ``verify``.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from typing import Any, Iterator, Literal, Mapping
 
 Kind = Literal["fact", "figure", "date", "quote", "testimony", "inference"]
@@ -152,9 +152,6 @@ class Fact:
             image_reading=d.get("image_reading"),
             note=str(d.get("note") or ""),
         )
-
-    def with_(self, **kw: Any) -> "Fact":
-        return replace(self, **kw)
 
 
 @dataclass(frozen=True)

@@ -95,10 +95,6 @@ def _read(path: Path) -> dict[str, Any] | None:
     return got if isinstance(got, dict) else None
 
 
-def saved_path(cache_dir: Path, kind: str, system: str, model: str, user: str) -> Path:
-    return Path(cache_dir) / f"{kind}-{request_hash(system, model, user)[:32]}.json"
-
-
 def saved(
     system: str, model: str, user: str, cache_dir: Path, kind: str, validate: Callable[[Any, int], Any] | None = None
 ) -> Any:

@@ -17,10 +17,10 @@
  * those databases were never provisioned (ADR 0062 context; ADR 0009's
  * wiring note), so the old path skipped every seat.
  *
- * Cloudflare D1/R2/Vectorize metering remains deferred to phase 2 per
- * the validation-spike outcome documented in
- * operator/adapter/cost_ingest.py. Token cost dominates the COGS
- * surface for v1.
+ * Cloudflare D1/R2/Vectorize metering is deferred to phase 2: checked
+ * 2026-05-23, its GraphQL Analytics gave account totals only, with no
+ * split per database, bucket or index to charge to one seat. Token
+ * cost dominates the COGS surface for v1.
  */
 
 import { AnthropicHttpSource } from './clients'
