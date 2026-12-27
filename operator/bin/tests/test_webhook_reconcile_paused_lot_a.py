@@ -1,4 +1,4 @@
-"""A webhook reconcile the pause refused is not remembered as done: the next boot asks again.
+"""A webhook reconcile the pause, or the seat's limit for saves, refused is not remembered as done: the next boot asks again.
 
 ``bin/webhook_reconcile.py`` keeps a hash of what it set up only when the vendor's half said it was applied. These hold
 that for the endings a refused write can have, so a seat that boots while paused registers its webhook once resumed.
@@ -37,6 +37,11 @@ CUSTOMER = {
     "webhook_triggers": [{"source": "smokeball", "event_type": "matter.updated", "skill": "x", "persona": "operator"}],
 }
 PAUSED = "smokeball_connector.write_record.SeatPaused: @@SMD-SEAT-PAUSED@@ refused: POST /webhooks. Nothing was sent.\n"
+NOT_PERMITTED = (
+    "smokeball_connector.write_record.SeatNotPermitted: @@SMD-SEAT-PAUSED@@ refused (seat_not_permitted): "
+    "POST /webhooks under this seat's limit for saves. Nothing was sent.\n"
+)
+UNREAD = NOT_PERMITTED.replace("SeatNotPermitted", "SeatLimitUnread").replace("seat_not_permitted", "seat_limit_unread")
 APPLIED = (0, json.dumps({"vendor": "smokeball", "status": "applied"}), "")
 
 
@@ -77,14 +82,20 @@ def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Seat:
     "said",
     [
         (1, "", PAUSED),
+        (1, "", NOT_PERMITTED),
+        (1, "", UNREAD),
         (0, json.dumps({"vendor": "smokeball", "status": "error:create_failed"}), ""),
         (0, json.dumps({"vendor": "smokeball", "status": "error:delete_failed"}), ""),
     ],
-    ids=["the refusal ended it", "its create was refused", "its delete was refused"],
+    ids=[
+        "the refusal ended it",
+        "the limit does not allow it",
+        "the limit could not be read",
+        "its create was refused",
+        "its delete was refused",
+    ],
 )
-def test_a_reconcile_refused_by_the_pause_is_asked_again_at_the_next_boot(
-    seat: Seat, said: tuple[int, str, str]
-) -> None:
+def test_a_reconcile_the_seat_refused_is_asked_again_at_the_next_boot(seat: Seat, said: tuple[int, str, str]) -> None:
     seat.says = [said, APPLIED]
     seat.boot()
     assert seat.remembered() == {} and len(seat.asked) == 1
