@@ -77,7 +77,7 @@ function inputFor(routine: string, targetTier: string) {
 }
 
 function deps() {
-  return { grid: grid(), live: live() }
+  return { grid: grid(), live: live(), liveRead: true }
 }
 
 /**
@@ -120,6 +120,18 @@ async function ledger(): Promise<{ status: string; to_tier: string }[]> {
     .all<{ status: string; to_tier: string }>()
   return results
 }
+
+/** The real database, refusing every statement that starts with `verb`. */
+const refusing = (verb: string): D1Database =>
+  new Proxy(db, {
+    get(target, key) {
+      if (key !== 'prepare') return Reflect.get(target, key) as unknown
+      return (sql: string) => {
+        if (sql.startsWith(verb)) throw new Error('database unavailable')
+        return target.prepare(sql)
+      }
+    },
+  })
 
 beforeEach(async () => {
   db = createTestD1()
@@ -261,18 +273,6 @@ describe('applyTierChange', () => {
     expect(await listPermissionChanges(db, 'ashton-price')).toHaveLength(0)
   })
 
-  /** The real database, refusing every statement that starts with `verb`. */
-  const refusing = (verb: string): D1Database =>
-    new Proxy(db, {
-      get(target, key) {
-        if (key !== 'prepare') return Reflect.get(target, key) as unknown
-        return (sql: string) => {
-          if (sql.startsWith(verb)) throw new Error('database unavailable')
-          return target.prepare(sql)
-        }
-      },
-    })
-
   it('a row that cannot be written means the Machine is never asked', async () => {
     const fetchSpy = mockGate()
     const row = graduatingRow()
@@ -293,5 +293,101 @@ describe('applyTierChange', () => {
     )
     expect(outcome.kind).toBe('unknown')
     expect(await ledger()).toEqual([{ status: 'submitted', to_tier: 'auto-handle' }])
+  })
+})
+
+describe('settling an earlier unconfirmed change', () => {
+  const row = graduatingRow()
+  const CEILING = { 'flag-only': 'refused', 'auto-handle': 'autonomous' } as const
+
+  /** What the console holds after reading a Machine that is at `tier`. */
+  const depsAt = (tier: keyof typeof CEILING, liveRead = true) => {
+    const l = live()
+    const exposure = { ...l.exposure, [sendActionClassOf(row)!]: CEILING[tier] }
+    return { grid: grid(), live: { ...l, exposure }, liveRead }
+  }
+  const ask = (tier: string, from = deps(), on = db) =>
+    applyTierChange(on, ENV, from, inputFor(row.routine, tier))
+
+  /** Ask for a level, lose the answer, and date the row before what follows. */
+  async function loseTheAnswer(tier: string, createdAt = '2026-01-01 00:00:00') {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('lost'))
+    const outcome = await ask(tier)
+    spy.mockRestore()
+    if (outcome.kind !== 'unknown') throw new Error(`expected unknown, got ${outcome.kind}`)
+    await db
+      .prepare('UPDATE operator_permission_changes SET created_at = ? WHERE id = ?')
+      .bind(createdAt, outcome.changeId)
+      .run()
+    return outcome.changeId
+  }
+  const listed = async () =>
+    (await listPermissionChanges(db, 'ashton-price')).map((r) => r.to_tier).reverse()
+
+  it('a retry that finds the level already there lists the change once', async () => {
+    await loseTheAnswer('auto-handle')
+    expect((await ask('auto-handle', depsAt('auto-handle'))).kind).toBe('noop')
+    expect((await ask('auto-handle', depsAt('auto-handle'))).kind).toBe('noop')
+    expect(await listed()).toEqual(['auto-handle'])
+  })
+
+  it('a later change to another level lists both, in order', async () => {
+    await loseTheAnswer('auto-handle')
+    mockGate()
+    expect((await ask('flag-only', depsAt('auto-handle'))).kind).toBe('applied')
+    expect(await listed()).toEqual(['auto-handle', 'flag-only'])
+  })
+
+  it('a change the Operator did not take stays out, even once a retry takes', async () => {
+    await loseTheAnswer('auto-handle')
+    mockGate()
+    expect((await ask('auto-handle')).kind).toBe('applied')
+    expect(await listed()).toEqual(['auto-handle'])
+    // The level is now there, but the retry is what put it there.
+    await ask('auto-handle', depsAt('auto-handle'))
+    expect(await listed()).toEqual(['auto-handle'])
+    expect((await ledger()).map((r) => r.status)).toEqual(['submitted', 'applied'])
+  })
+
+  it('of two unconfirmed asks for the same level, only the newer one is listed', async () => {
+    await loseTheAnswer('auto-handle')
+    await loseTheAnswer('auto-handle', '2026-01-02 00:00:00')
+    await ask('auto-handle', depsAt('auto-handle'))
+    expect((await ledger()).map((r) => r.status)).toEqual(['submitted', 'applied'])
+  })
+
+  it('settles nothing when the Operator did not give the level', async () => {
+    await loseTheAnswer('auto-handle')
+    await ask('auto-handle', depsAt('auto-handle', false))
+    expect(await listed()).toEqual([])
+  })
+
+  it.each([
+    ['routine', 'another-routine'],
+    ['customer_slug', 'another-seat'],
+  ])('leaves a row of another %s alone', async (column, value) => {
+    const id = await loseTheAnswer('auto-handle')
+    await db
+      .prepare(`UPDATE operator_permission_changes SET ${column} = ? WHERE id = ?`)
+      .bind(value, id)
+      .run()
+    await ask('auto-handle', depsAt('auto-handle'))
+    expect((await ledger()).map((r) => r.status)).toEqual(['submitted'])
+  })
+
+  it('a settling write that fails is said, and the change still goes through', async () => {
+    await loseTheAnswer('auto-handle')
+    mockGate()
+    const settling = "UPDATE operator_permission_changes SET status = 'applied'"
+    const failing = refusing(settling)
+    expect(await ask('auto-handle', depsAt('auto-handle'), failing)).toMatchObject({
+      kind: 'noop',
+      unsettled: 'database unavailable',
+    })
+    expect(await ask('flag-only', depsAt('auto-handle'), failing)).toMatchObject({
+      kind: 'applied',
+      unsettled: 'database unavailable',
+    })
+    expect(await listed()).toEqual(['flag-only'])
   })
 })

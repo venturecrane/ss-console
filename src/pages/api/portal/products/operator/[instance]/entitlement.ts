@@ -10,6 +10,7 @@ import {
   applyTierChange,
   readLiveOverrides,
   type TierChangeOutcome,
+  type TierChangeResult,
 } from '../../../../../../lib/portal/operator/permission-change'
 
 /**
@@ -34,7 +35,8 @@ import {
  *     must permit; unauthored authority = managed = refused (fail-closed)
  *  3. compileTierChange — letter ceiling + vertical floor, both non-raisable
  *  4. Written down first, then the Machine, then marked applied or abandoned;
- *     an outcome nobody could confirm is reported to SMD (the Machine re-clamps
+ *     an outcome nobody could confirm is reported to SMD, and settled by the
+ *     next request that finds the routine at that level (the Machine re-clamps
  *     as defense in depth)
  */
 
@@ -116,7 +118,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
       OPERATOR_MCP_WEBHOOK_SECRET: env.OPERATOR_MCP_WEBHOOK_SECRET,
       OPERATOR_RUNTIME_READ_URL: env.OPERATOR_RUNTIME_READ_URL,
     },
-    { grid: resolved.grid, live: resolved.live },
+    { grid: resolved.grid, live: resolved.live, liveRead: read.status === 'ok' },
     {
       entityId: access.client.id,
       customerSlug: instance,
@@ -154,8 +156,14 @@ function resolveGridAndExposure(
   }
 }
 
-/** A change nobody could confirm goes to SMD's error report; every other outcome is settled. */
-function reportUnconfirmed(outcome: TierChangeOutcome): void {
+/** A change nobody could confirm, now or earlier, goes to SMD's error report. */
+function reportUnconfirmed(outcome: TierChangeResult): void {
+  if (outcome.unsettled !== undefined) {
+    captureError(
+      new Error(`earlier permission change left unconfirmed: ${outcome.unsettled}`),
+      'portal/operator/permission-change'
+    )
+  }
   if (outcome.kind !== 'unknown') return
   captureError(
     new Error(`permission change ${outcome.changeId} left unconfirmed: ${outcome.error}`),

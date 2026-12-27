@@ -8,7 +8,6 @@
  * and after, and everything they return and store must be the same.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
   createTestD1,
@@ -28,10 +27,12 @@ const ALL = discoverNumericMigrations(path.resolve(__dirname, '../migrations'))
 const numberOf = (file: string) => Number(path.basename(file).slice(0, 4))
 const BEFORE = ALL.filter((f) => numberOf(f) < 158)
 const THIS = ALL.filter((f) => numberOf(f) === 158)
-const sql = (file: string) => readFileSync(path.resolve(__dirname, '../migrations', file), 'utf8')
-const migrate = (db: D1Database) => db.exec(sql('0158_product_definition_tables.sql'))
-const rollBack = (db: D1Database) =>
-  db.exec(sql('rollbacks/0158_product_definition_tables_down.sql'))
+const DOWN = path.resolve(
+  __dirname,
+  '../migrations/rollbacks/0158_product_definition_tables_down.sql'
+)
+const migrate = (db: D1Database) => runMigrations(db, { files: THIS })
+const rollBack = (db: D1Database) => runMigrations(db, { files: [DOWN] })
 
 const PERMISSIONS = { old: 'operator_entitlement_changes', now: 'operator_permission_changes' }
 const INTAKE = { old: 'hosted_agent_intake', now: 'operator_onboarding_intake' }
@@ -303,7 +304,7 @@ describe('migration 0158', () => {
   })
 
   it('the Worker that ships with it reads the renamed columns', async () => {
-    await runMigrations(db, { files: THIS })
+    await migrate(db)
     expect(await getIntakeByEntity(db, 'ent')).toMatchObject({
       operator_name: 'Sam',
       communication_channel_details: 'Call it',

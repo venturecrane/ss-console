@@ -1,5 +1,20 @@
 -- Rollback for 0158. PUT THE WORKER BACK FIRST, to a version from before 0158.
 --
+-- BEFORE THAT, deal with every permission change not `applied`. A Worker from
+-- before 0158 lists every status, so its activity feed would show a client a
+-- change that was refused, or that nobody confirmed, as one that was made:
+--
+--   SELECT * FROM operator_permission_changes WHERE status <> 'applied';
+--
+--   * Save that output; the deletes below remove the only record of those asks.
+--   * `submitted`: read the level the Operator is at for that routine. If it is
+--     the row's to_tier, and no later `applied` row for the same customer_slug
+--     and routine put it there, set the row to 'applied'. Otherwise delete it.
+--   * `abandoned`: the Operator refused it. Delete it.
+--
+-- Run the SELECT again once the Worker is back: the newer one could have written
+-- another row in between.
+--
 -- Gives both tables, their columns and their indexes the old names back, with
 -- every row, and leaves a view under each new name, so anything still using it
 -- (a newer checkout of the operator tools, a Worker not yet put back) keeps
