@@ -100,7 +100,7 @@ def fig2():
         o += [R(32, ys[k], 196, 44, "bx"), T(44, ys[k] + 18, "t", t), T(44, ys[k] + 34, "s", s)]
     mid = [("Front door", "verifies every inbound message"), ("Broker", "holds send credentials; checks recipients"),
            ("Audit record", "one entry per action; append-only, chained"), ("Memory + config", "what it has learned; config it cannot edit"),
-           ("Agent", "does the work; cannot send on its own keys"), ("Jobs runner", "queued jobs: cost-limited, reviewed, proven")]
+           ("Agent", "does the work; cannot send on its own keys"), ("Jobs runner", "queued tasks: cost-limited, reviewed, proven")]
     for k, (t, s) in enumerate(mid):
         o += [R(362, ys[k], 246, 44, "seat"), T(372, ys[k] + 18, "t", t), T(372, ys[k] + 34, "s", s)]
     right = [("Client portal", "pause, activity, limit settings"), ("Pager + hourly triage", "watches every seat"),
@@ -170,7 +170,7 @@ def fig3():
         c = y + 23
         o += [R(290, y, 380, 46, "seat"), C(312, c, i + 1, 11), T(334, y + 19, "t", t), T(334, y + 35, "s", s), T(658, y + 19, "tag", tag)]
         if i == 6:
-            o += [L(674, c - 12, 708, c - 12, m="a3"), T(716, c - 8, "s", "Long or costly work: queued job, Figure 5"),
+            o += [L(674, c - 12, 708, c - 12, m="a3"), T(716, c - 8, "s", "Long or costly work: queued task, Figure 5"),
                   L(674, c + 12, 708, c + 12, "lr", "r3"), T(716, c + 16, "x", fail[0]), T(716, c + 32, "x", fail[1])]
         else:
             o.append(L(674, c, 708, c, "lr", "r3"))
@@ -237,8 +237,8 @@ def fig5():
         ("Read back", ["delivered file", "fetched, compared", "to what was built"], ["mismatch: failed;", "SMD paged"]),
         ("Reply", ["to the original", "requester, and", "no one else"], ["not sent in 20", "minutes: SMD paged"]),
     ]
-    o = ['<svg viewBox="0 0 960 368" role="img" aria-label="Figure 5. Eight numbered stages of a queued job: submit, proof gate, estimate, run, review, file, read back, reply, each with the hold or failure that can stop it, above a strip of job states.">',
-         "<defs>" + mk("a5") + mk("r5", "hdr") + "</defs>", head(5, "LIFE OF A QUEUED JOB")]
+    o = ['<svg viewBox="0 0 960 368" role="img" aria-label="Figure 5. Eight numbered stages of a queued task: submit, proof gate, estimate, run, review, file, read back, reply, each with the hold or failure that can stop it, above a strip of task states.">',
+         "<defs>" + mk("a5") + mk("r5", "hdr") + "</defs>", head(5, "LIFE OF A QUEUED TASK")]
     for k, (t, cap, hold) in enumerate(st):
         x = 20 + 118 * k
         cx = x + 47
@@ -253,14 +253,14 @@ def fig5():
             o.append(L(cx, 168, cx, 186, "lr", "r5"))
             for j, h in enumerate(hold):
                 o.append(T(cx, 202 + 16 * j, "x m", h))
-    o += [T(20, 268, "zl", "JOB STATE"),
+    o += [T(20, 268, "zl", "TASK STATE"),
           P("M20,290 H940 M20,284 V296 M244,284 V296 M834,284 V296 M940,284 V296"),
           T(132, 282, "s m", "queued"), T(539, 282, "s m", "running"), T(887, 282, "s m", "delivered"),
           T(20, 318, "s", "<tspan class=\"sb\">held:</tspan> stopped at a red branch, before anything is filed"),
           T(480, 318, "s", "<tspan class=\"sb\">failed:</tspan> ended without a proven delivery"),
           L(20, 346, 52, 346, m="a5", extra=' data-legend="1"'), T(60, 350, "s", "next stage"),
           L(140, 346, 172, 346, "lr", "r5", ' data-legend="1"'), T(180, 350, "s", "hold or failure"),
-          T(290, 350, "pt2", "PROOF STEP"), T(362, 350, "s", "a job cannot skip it"),
+          T(290, 350, "pt2", "PROOF STEP"), T(362, 350, "s", "a task cannot skip it"),
           sw(500, 339, "seat"), T(530, 350, "s", "on the client's seat"),
           "</svg>"]
     return "\n    ".join(o)
@@ -268,13 +268,13 @@ def fig5():
 
 # ---------------------------------------------------------------- Figure 6
 def fig6():
-    o = ['<svg viewBox="0 0 960 526" role="img" aria-label="Figure 6. Three client seats side by side, each with its own machine, storage volume, memory, audit record and connection credentials, each with its own ops workspace, above one shared SMD Services layer.">',
+    o = ['<svg viewBox="0 0 960 526" role="img" aria-label="Figure 6. Three client seats side by side, each with its own machine, storage volume, memory, audit record and credentials, each with its own ops workspace, above one shared SMD Services layer.">',
          "<defs>" + mk("a6") + "</defs>", head(6, "ISOLATION AND WHAT IS SHARED")]
     for n, x0 in zip("ABC", (20, 340, 660)):
         o += ["<g>", R(x0, 40, 280, 252, "zone"), T(x0 + 12, 60, "zl", f"CLIENT {n}'S SEAT · THEIRS ALONE")]
         cells = [(x0 + 12, 72, 122, "Machine", "one per client"), (x0 + 146, 72, 122, "Storage volume", "one per client"),
                  (x0 + 12, 132, 122, "Memory", "this client's only"), (x0 + 146, 132, 122, "Audit record", "this client's only"),
-                 (x0 + 12, 192, 256, "Connection credentials", "stay on this machine; never in a shared store")]
+                 (x0 + 12, 192, 256, "Credentials", "stay on this machine; never in a shared store")]
         for (x, y, w, t, s) in cells:
             o += [R(x, y, w, 48, "seat"), T(x + w / 2, y + 20, "t m", t), T(x + w / 2, y + 37, "s m", s)]
         o += [T(x0 + 140, 262, "s m", "will not start if pointed at"), T(x0 + 140, 278, "s m", "another client's storage"),
@@ -284,8 +284,8 @@ def fig6():
               L(x0 + 238, 324, x0 + 238, 296, m="a6"), T(x0 + 230, 314, "lb e", "sealed access"),
               "</g>"]
     o += [SMD(20, 400, 920, 56), T(36, 423, "t", "SMD Services · one, shared across clients"),
-          T(36, 442, "s", "Client portal, SMD's console, pager and hourly triage, releases and config, audit archive: each kept apart by client"),
-          T(480, 484, "a m", "No two clients share a machine, a storage volume, connection credentials, memory or an audit record."),
+          T(36, 442, "s", "Client portal, admin portal, pager and hourly triage, releases and config, audit archive: each kept apart by client"),
+          T(480, 484, "a m", "No two clients share a machine, a storage volume, credentials, memory or an audit record."),
           sw(20, 497, "seat"), T(50, 508, "s", "on the client's seat"),
           sw(190, 497, "smd"), T(220, 508, "s", "run by SMD"),
           L(320, 504, 350, 504, "zone", extra=' data-legend="1"'), T(358, 508, "s", "zone boundary"),
@@ -300,7 +300,7 @@ def fig7():
     ys = [72, 148, 224, 300]
     o += [T(20, 58, "zl", "WHERE EACH RECORD LIVES"), T(560, 58, "zl", "WHO READS IT")]
     stores = [("seat", "Audit record", "on the client's seat; one entry per action, chained"),
-              ("smd", "Newest-entry fingerprint", "in SMD's console; a new one every minute"),
+              ("smd", "Newest-entry fingerprint", "in the admin portal; a new one every minute"),
               ("smd", "Daily audit archive", "a dated copy that cannot be overwritten"),
               ("smd", "Request notices", "in SMD's operations mailbox; one per staff request")]
     for y, (c, t, s) in zip(ys, stores):
@@ -319,7 +319,7 @@ def fig7():
           L(556, 264, 404, 252, m="a7"), C(480, 258, 6),
           L(404, 326, 556, 326, m="a7"), C(480, 326, 7),
           T(20, 384, "s", "<tspan class=\"sb\">An audit entry holds:</tspan> what was done, by which skill, under which limit, and the outcome. It does not hold the text of the client's documents."),
-          T(20, 402, "s", "<tspan class=\"sb\">Tamper-evident, not tamper-proof:</tspan> entries are chained, not signed. Every read SMD's console makes of a seat is itself logged."),
+          T(20, 402, "s", "<tspan class=\"sb\">Tamper-evident, not tamper-proof:</tspan> entries are chained, not signed. Every read the admin portal makes of a seat is itself logged."),
           sw(20, 417, "seat"), T(50, 428, "s", "on the client's seat"),
           sw(190, 417, "bx"), T(220, 428, "s", "client-owned, outside the seat"),
           sw(400, 417, "smd"), T(430, 428, "s", "run by SMD"),

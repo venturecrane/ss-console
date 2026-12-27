@@ -22,7 +22,7 @@ Use a label when a prospect asks what a client runs today or what SMD would set 
 - 01 What the Operator is, a plain overview for new representatives: the whole picture in one short read, written from the sources below.
 - 02 Website, main pages: the words on the smd.services home, Operator, case study, industries, about, assessment and contact pages.
 - 03 Website, industry pages: the industry pages, each showing the seat the Operator fills in that kind of business.
-- 04 Website, security, trust and the self-serve agent: the security, trust and AI disclosure pages, and the self-serve agent page with its prices removed.
+- 04 Website, security, trust and the Operator bought online: the security, trust and AI disclosure pages, and the online sign-up page with its prices removed.
 - 05 Product library: the source of product truth a representative's guide answers from.
 - 06 Sales enablement kit: How the Operator Works (seven views), then what it is, how it works, how an engagement goes, and how to pitch it.
 - 07 Representative training and pitch practice: the lesson curriculum, quiz, buyer types, practice scenarios, objection drills, rubric, tone rules and discovery approach.

@@ -1,14 +1,14 @@
-# Self-serve Operator: concierge runbook (ADR 0067)
+# The Operator bought online: concierge runbook (ADR 0067)
 
 **Status:** current, checked against the code 2026-12-15.
 
-The self-serve offering of the one Operator (ADR 0100). This folder keeps its old `hosted-agent/` name so links to it keep resolving.
+The one Operator, bought online (ADR 0100). This folder keeps its old `hosted-agent/` name so links to it keep resolving.
 
 Per-sale, Captain-side. The storefront and webhook automate everything up to the work item; this runbook is the manual half. Every numbered step is a named automation seam (ADR 0067 §Concierge seams).
 
 ## Trigger
 
-Email to team@smd.services ("Self-serve purchase") + a new row in the self-serve intake queue at `admin.smd.services/admin/operator/intake` (linked from the Fleet page; the old `/admin/hosted-agent` URL 301s there). The subscription row exists at `provisioning`; the buyer has portal access showing "Setup in progress."
+Email to team@smd.services ("Online purchase") + a new row in the online purchase queue at `admin.smd.services/admin/operator/intake` (linked from the Fleet page; the old `/admin/hosted-agent` URL 301s there). The subscription row exists at `provisioning`; the buyer has portal access showing "Setup in progress."
 
 ## Steps
 
@@ -17,10 +17,10 @@ Email to team@smd.services ("Self-serve purchase") + a new row in the self-serve
 3. **Key staging.** The provisioner stages the seat's model key from `ANTHROPIC_API_KEY__<CID>` in `/ss` (`<CID>` is the customer id upper-cased, `-` to `_`). Collect the buyer's key at go-live with `crane_secret_set` (clipboard path) under that name. Never ask for the key over chat or email in plaintext. The portal relay (`INFISICAL_UA_*`) is not wired, and when it is, it writes `/ss/hosted/<slug>/ANTHROPIC_API_KEY`, which the provisioner does not read yet ([keyless-build-handoff.md](../operator/keyless-build-handoff.md)).
 4. **AgentMail inbox.** Create the per-customer inbox in the AgentMail dashboard; register the webhook to `https://hermes-<slug>.fly.dev/webhooks/agentmail` (the path every live seat's `connectors.Email.webhook_url` names); stage the Svix signing secret as `WEBHOOK_SECRET_AGENTMAIL__<CID>` in `/ss`.
 5. **Telegram bot** (when the intake row has a handle): create via BotFather, stage `TELEGRAM_BOT_TOKEN` as a Fly secret, resolve the buyer's numeric Telegram id, set `telegram.enabled: true` and put it in `telegram.allow_from` (MANDATORY: empty allowlist fails open). `allowed_users` is a deprecated alias; do not author it.
-6. **Author customer.yaml** from the self-serve preset, `operator/customers/_template/presets/self-serve/customer.yaml`, using the queue row's fields. Validate: `npx tsx scripts/validate-customer-yaml.ts operator/customers/<slug>/customer.yaml`. Commit via PR (git is the config source of truth, ADR 0094).
+6. **Author customer.yaml** from the preset for an Operator bought online, `operator/customers/_template/presets/self-serve/customer.yaml`, using the queue row's fields. Validate: `npx tsx scripts/validate-customer-yaml.ts operator/customers/<slug>/customer.yaml`. Commit via PR (git is the config source of truth, ADR 0094).
 7. **Provision:** `operator/bin/reprovision.sh <slug>` ([first-boot.md](../operator/first-boot.md)). It ends with the boot smoke test.
 8. **Send-a-message check.** From an allowlisted sender, email the agent; confirm the digest cron is scheduled; confirm Telegram round-trip if wired.
-9. **Activate** in the admin queue: author the channel-details paragraph (bot handle, agent email address, allowlisted senders) and submit. This flips the subscription `active`, closes the work item, and emails the buyer.
+9. **Activate** in the admin queue: author the communication-channel paragraph (bot handle, agent email address, allowlisted senders) and submit. This flips the subscription `active`, closes the work item, and emails the buyer.
 
 ## Adding or removing senders on request
 
@@ -35,8 +35,8 @@ On the open-house seat, a new agent needs only `inbound_allow_from`: `owner_fiel
 
 ## Hard rules
 
-- `external_send: confirm` (ADR 0071, supersedes ADR 0067's launch draft-only posture) and a non-empty `inbound_allow_from` are the tier's channel constraint (ADR 0032 deferred list). `confirm` means the agent prepares the send and completes it only after an explicit in-turn owner approval over channel; the taint-gate still blocks even a confirmed send on a tainted turn. Do not raise to `autonomous` per customer during authoring — promotion is a per-skill control-plane act the owner performs later (ADR 0071 decision 5). Tightening to `draft_for_review` (agent never sends) is allowed if a customer asks for it.
-- The Machine's `ANTHROPIC_API_KEY` is the CUSTOMER'S key. Never stage an SMD org key on a self-serve seat.
+- `external_send: confirm` (ADR 0071, supersedes ADR 0067's launch draft-only posture) and a non-empty `inbound_allow_from` are its communication-channel constraint (ADR 0032 deferred list). `confirm` means the agent prepares the send and completes it only after an explicit in-turn owner approval over the same communication channel; the taint-gate still blocks even a confirmed send on a tainted turn. Do not raise to `autonomous` per customer during authoring — promotion is a per-skill control-plane act the owner performs later (ADR 0071 decision 5). Tightening to `draft_for_review` (agent never sends) is allowed if a customer asks for it.
+- The Machine's `ANTHROPIC_API_KEY` is the CUSTOMER'S key. Never stage an SMD org key on a seat bought online.
 - Payment failure handling follows ADR 0065: alert-and-wait, Captain decides, never a webhook side effect.
 
 ## Decommission

@@ -6,7 +6,7 @@ The packet SMD hands a firm or its outside counsel to show what the Operator did
 
 ## How it is made
 
-A person at SMD runs `operator/bin/generate-evidence-packet.sh`, which calls `operator/bin/lib/evidence.py`, which builds the packet with `operator/adapter/evidence/` (`packet.py`, `packet_sources.py`, `packet_render.py`, `pdf.py`, `manifest.py`, `signing.py`). There is no button for it in the console.
+A person at SMD runs `operator/bin/generate-evidence-packet.sh`, which calls `operator/bin/lib/evidence.py`, which builds the packet with `operator/adapter/evidence/` (`packet.py`, `packet_sources.py`, `packet_render.py`, `pdf.py`, `manifest.py`, `signing.py`). There is no button for it in the admin portal.
 
 ```
 generate-evidence-packet.sh --customer <slug> --matter <id|all> \

@@ -19,7 +19,7 @@ sources:
     href: src/pages/admin/operator/alerts.astro
 ---
 
-Every client the Operator serves runs on its own **seat**: an isolated machine with its own configuration, connections and records. This page lists the seats, says which ones serve clients and which are SMD's own, and shows you where to read what we owe each client.
+Every client the Operator serves runs on its own **seat**: an isolated machine with its own configuration, credentials and records. This page lists the seats, says which ones serve clients and which are SMD's own, and shows you where to read what we owe each client.
 
 ## The seats
 
@@ -27,7 +27,7 @@ The table below is generated from the seat folders in the repository, so it cann
 
 <!-- BEGIN GENERATED: seat roster. Regenerate with `npm run handbook:roster -- --write`; tests/handbook-integrity.test.ts fails while it is stale. -->
 
-Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.
+Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin portal (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.
 
 **Client seats**
 
@@ -72,7 +72,7 @@ Every seat declares a kind, and the kind never changes over the seat's life (`sr
 | sandbox | Disposable, realistic, no real data | No |
 | demo | SMD's demo seat: a fictional firm on SMD's own test systems, shown to a prospect | No |
 
-The **product** column says which offering's commercial terms the seat is on: `operator` (built with the client) or `hosted-agent` (the stored value for the self-serve offering). Both are the one Operator; nothing on a seat branches on this column (ADR 0100). A **role** is a packaged job, such as `couples` ([ADR 0090](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0090-hosted-agent-roles.md)).
+The **product** column says which commercial terms the seat is on: `operator` (built with the client) or `hosted-agent` (the stored value for an Operator bought online). Both are the one Operator; nothing on a seat branches on this column (ADR 0100). A **role** is a packaged job, such as `couples` ([ADR 0090](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0090-hosted-agent-roles.md)).
 
 Only `customer` seats appear in the hourly work-health checks as individual lines; SMD's own seats are counted together, so a problem on a client seat is never buried under test noise.
 
@@ -94,7 +94,7 @@ Every tool that used to name a seat now asks for a purpose instead, so renaming 
 Every piece of work SMD owes a client is a row in the obligation register (see [What We Owe Clients](/admin/playbook/obligation-register) for how it works).
 
 - **To read it,** ask an AI agent to run `.claude/bin/register list` (all clients) or `.claude/bin/register list --client <slug>` and summarize it for you. It is read from a terminal on purpose; there is no page for it. The agent needs a working copy of the repository and a signed-in Cloudflare tool, which the agent's own setup provides.
-- **Anything overdue or unprovable** is flagged every night and shows on the Operator alerts page in the admin console (`/admin/operator/alerts`), which also emails team@smd.services. You do not have to run anything to learn that something is late.
+- **Anything overdue or unprovable** is flagged every night and shows on the Operator alerts page in the admin portal (`/admin/operator/alerts`), which also emails team@smd.services. You do not have to run anything to learn that something is late.
 - **When a client's letter promises something,** the session that read the letter records the promise before it closes. If you read client correspondence yourself, tell an agent what was promised so it is recorded.
 
 ## Where the commercial detail is

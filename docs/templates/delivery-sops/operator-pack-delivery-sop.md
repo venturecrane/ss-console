@@ -17,7 +17,7 @@ How we take a customer from "yes" to a running Operator on a vertical pack. Gene
 - [ ] **Document storage** — where files live (SharePoint/OneDrive or Drive).
 - [ ] **Voice samples** — a folder of real sent messages so the Operator drafts in the firm's voice (per-reviewer where it matters).
 - [ ] **The seat definition** — which connective tasks this customer wants the Operator to own first (a subset of the pack's `templates[]`).
-- [ ] **Reviewers + exposure** — who reviews drafts, and which message classes may eventually go out autonomously vs. stay draft-for-review (the vertical floor is non-negotiable; everything above it is authored).
+- [ ] **Reviewers + permissions** — who reviews drafts, and which message classes may eventually go out autonomously vs. stay draft-for-review (the vertical floor is non-negotiable; everything above it is authored).
 - [ ] **Escalation contacts** — who gets the red-flag and failure notices.
 - [ ] **Scope blocks** — folders, domains, keywords, or matters the Operator must not touch.
 
@@ -35,11 +35,11 @@ npx tsx scripts/validate-customer-yaml.ts operator/customers/<slug>/customer.yam
 
 ### 2. Shadow
 
-Stand the Operator next to the work with its external exposure at the fail-closed floor (everything drafts, nothing sends). Let it watch real situations; check its drafts against what the team would have written. This is where the pack's voice and judgment get tuned to the customer.
+Stand the Operator next to the work with its external-send permission at the fail-closed floor (everything drafts, nothing sends). Let it watch real situations; check its drafts against what the team would have written. This is where the pack's voice and judgment get tuned to the customer.
 
-### 3. Author entitlements
+### 3. Author permissions
 
-As the team signs off on a class of message, raise that class's exposure in `customer.yaml` (never above the vertical floor; for law, client-bound and tribunal-bound mail stays draft-for-review). The Operator can never raise its own ceiling. Every change is principal-authenticated and audited.
+As the team signs off on a class of message, raise that class's permission in `customer.yaml` (never above the vertical floor; for law, client-bound and tribunal-bound mail stays draft-for-review). The Operator can never raise its own permission. Every change is principal-authenticated and audited.
 
 ### 4. Go
 
@@ -47,7 +47,7 @@ The Operator owns its scoped seat. Drafts it is not yet trusted on still route t
 
 ### 5. Hone
 
-Real use surfaces the firm-specific edges. Adjust the skills, the voice, the scope, the entitlements. The understanding the Operator builds is captured in per-customer memory that belongs to the customer.
+Real use surfaces the firm-specific edges. Adjust the skills, the voice, the scope, the permissions. The understanding the Operator builds is captured in per-customer memory that belongs to the customer.
 
 ## The one hard rule
 

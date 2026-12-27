@@ -10,7 +10,7 @@ Source: website Operator page, "How it compares" (file 02).
 
 ## "Another AI tool. I have watched people get burned by these."
 
-It is not a tool you run; it is a worker SMD configures for your business and runs for you. Each Operator is configured for one business: its skills, its limits, its voice, its connections, its memory. Point to real work: for a personal injury law firm it has delivered 18 medical chronologies from more than 29,000 pages of records, every entry cited to the page it came from.
+It is not a tool you run; it is a worker SMD configures for your business and runs for you. Each Operator is configured for one business: its skills, its limits, its voice, the client systems it may reach, its memory. Point to real work: for a personal injury law firm it has delivered 18 medical chronologies from more than 29,000 pages of records, every entry cited to the page it came from.
 
 Sources: enablement kit part 4, objections (file 06); website case study (file 02).
 
@@ -40,7 +40,7 @@ Source: enablement kit part 4, objections (file 06).
 
 ## "Can it do the work our business needs?"
 
-Very likely, because the Operator is configured for each business: SMD writes its skills, connects it to the systems the business runs, and builds a connection or a skill where one is needed. Ask what the business is trying to get done, then describe what the Operator does for that work, in the present tense. The industry pages on the website show the seat it fills in each kind of business.
+Very likely, because the Operator is configured for each business: SMD writes its skills, connects it to the client systems the business runs, and builds a connector or a skill where one is needed. Ask what the business is trying to get done, then describe what the Operator does for that work, in the present tense. The industry pages on the website show the seat it fills in each kind of business.
 
 Sources: product library, what-it-is.md and built-versus-planned.md (file 05); website industry pages (file 03).
 
@@ -52,7 +52,7 @@ Sources: How the Operator Works, views 3 and 4 (file 06); website Operator page 
 
 ## "Is my data safe? Who can see it?"
 
-Each business gets its own isolated machine with its own encrypted storage, shared with no other client. Your files stay in your own systems; SMD does not keep copies. The Operator's mailbox sits in your own mail system. No person at SMD reads your files: they are handled only by AI agents, your own Operator and SMD's agents working in a workspace sealed to your business. SMD's console shows health, settings and the audit record of actions, never your business content, and SMD receives a notice for each staff request so it can see every request is answered. Your data is never used to train AI models, and what your Operator learns never benefits another client.
+Each business gets its own isolated machine with its own encrypted storage, shared with no other client. Your files stay in your own systems; SMD does not keep copies. The Operator's mailbox sits in your own mail system. No person at SMD reads your files: they are handled only by AI agents, your own Operator and SMD's agents working in a workspace sealed to your business. The admin portal shows health, settings and the audit record of actions, never your business content, and SMD receives a notice for each staff request so it can see every request is answered. Your data is never used to train AI models, and what your Operator learns never benefits another client.
 
 Sources: How the Operator Works, views 2, 6 and 7 (file 06); product library, isolation-and-data-custody.md (file 05); website security page (file 04).
 
@@ -64,7 +64,7 @@ Sources: website Operator page, "One Operator, one memory. All yours" (file 02);
 
 ## "What if it gets something wrong?"
 
-AI output can be wrong, and the product is built so that your people review it before relying on it. Where the record does not support something, the Operator says so instead of guessing; where a check cannot complete, the action is refused. Big jobs go through an independent review before delivery. Responsibility follows the limits: the client is responsible for what the Operator does within limits the client wrote, and not for actions outside those limits or a failure by SMD to enforce them.
+AI output can be wrong, and the product is built so that your people review it before relying on it. Where the record does not support something, the Operator says so instead of guessing; where a check cannot complete, the action is refused. Big tasks go through an independent review before delivery. Responsibility follows the limits: the client is responsible for what the Operator does within limits the client wrote, and not for actions outside those limits or a failure by SMD to enforce them.
 
 Source: product library, what-smd-commits-to.md, "AI output and the client's review" and "Responsibility and liability" (file 05).
 

@@ -133,7 +133,7 @@ table above.
      mints a fresh per-seat key, records its hash in the console's `machine_credentials`
      table first (the previous key stays valid for 24 hours), then sets it as the seat's
      `MACHINE_HEARTBEAT_KEY` Fly secret. Setting it restarts the Machine at once and the
-     script runs no busy gate, so the agent first checks the seat has no job running or
+     script runs no busy gate, so the agent first checks the seat has no task running or
      held, then reads the heartbeat back. Running it is agent work (Captain, 2026-09-11);
      a Captain "not now" on that seat stands until lifted.
    - **The storage key:** after rotating the `R2_*` values in Infisical, place the three
@@ -172,10 +172,10 @@ names are the procedure.
   tokens (ADR 0007, ADR 0010); a credential for one customer never reaches another.
 - **Never grant or change access controls casually.** Modifying auth flows, sharing
   permissions, or access controls is a Captain decision, not an agent one.
-- **Client-reachable controls carry no git credential.** The entitlement dial
+- **Client-reachable controls carry no git credential.** The permission control
   (#2003 Q7) and the pause control both ride the console-proxy bearer
   (`OPERATOR_MCP_WEBHOOK_SECRET`-derived, per customer) to the Machine's gate;
-  neither path holds a GitHub token. The Machine clamps every entitlement set
+  neither path holds a GitHub token. The Machine clamps every permission set
   to the authored `exposure_ceiling` itself, so even a compromised console
   credential cannot raise the Operator above the letter commitment. (The
   fine-grained `OPERATOR_CONFIG_PR_TOKEN` this section previously described

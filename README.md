@@ -4,7 +4,7 @@ Operations consulting venture website + admin/portal infrastructure.
 
 ## What this repo is
 
-SMD Services is a solutions consulting venture under SMDurgan, LLC — not a SaaS product. This repo is the operational hub: the marketing site (`smd.services`), admin console (`admin.smd.services`), and client portal (`portal.smd.services`) all live here as a single Astro app deployed to a single Cloudflare Worker (`ss-web`) with three custom domains. Routing between subdomains is handled by `src/middleware.ts`, not by separate deployments.
+SMD Services is a solutions consulting venture under SMDurgan, LLC — not a SaaS product. This repo is the operational hub: the marketing site (`smd.services`), admin portal (`admin.smd.services`), and client portal (`portal.smd.services`) all live here as a single Astro app deployed to a single Cloudflare Worker (`ss-web`) with three custom domains. Routing between subdomains is handled by `src/middleware.ts`, not by separate deployments.
 
 See `CLAUDE.md` for full context on the business model, enterprise rules, and architecture decisions.
 
@@ -24,7 +24,7 @@ One Astro app, one Cloudflare Worker, three custom domains — routing is handle
 | Host                  | Serves                                   | Auth role |
 | --------------------- | ---------------------------------------- | --------- |
 | `smd.services`        | Marketing pages                          | Public    |
-| `admin.smd.services`  | Admin console (rewritten to `/admin/*`)  | `admin`   |
+| `admin.smd.services`  | Admin portal (rewritten to `/admin/*`)   | `admin`   |
 | `portal.smd.services` | Client portal (rewritten to `/portal/*`) | `client`  |
 
 See `CLAUDE.md` for routing implementation details, cookie boundaries, and backwards-compat redirects.

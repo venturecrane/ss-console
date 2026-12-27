@@ -38,7 +38,7 @@ Each line cites the decision; the full text is in [`docs/adr/decision-stack.md`]
 | #11 | Out-of-scope asks during a project go in a parking lot and are settled at the pre-handoff review | Never say yes or no to new scope on the spot |
 | #27 | After a consulting handoff there are two weeks of async support, then new work is a new scope | Route later asks to the Captain as a new scope |
 | #44, #50 | The Operator is a flat monthly fee plus a stand-up fee; the figures are internal and never published | You invoice at the agreed amounts; the figures are in the private repository |
-| #51 | The Hosted Agent is the one offer with a published price, on `/agent` only | Do not repeat that exception anywhere else |
+| #51 | The Operator bought online is the one offer with a published price, on `/agent` only | Do not repeat that exception anywhere else |
 | #52 | Client material (letters, proposals, agreements, dossiers) lives only in the private `venturecrane/engagements` repository | Never put client material in the public repository or a public page |
 | #30 | A case study that names or quotes a client needs the client's approval; an anonymized one does not (amended 2026-09-14) | Ask before publishing anything that names a client |
 
@@ -73,7 +73,7 @@ Decision #20, the "we" voice, sits above all six and applies to everything ([Pos
 The cross-layer decisions #42 to #56 came later. #42 to #49 tie business decisions to the Operator's architecture, each citing its ADR. #50 to #56 followed as the Operator went into service:
 
 - **#50** Operator launch pricing: flat monthly fee plus stand-up fee, internal (ADR 0063).
-- **#51** Hosted Agent: the one published price (ADR 0067).
+- **#51** The Operator bought online: the one published price (ADR 0067).
 - **#52** Repository visibility: `ss-console` and `hermes-smd-overlay` are public; client material is in the private `venturecrane/engagements` (ADR 0081). Recorded in the appendix index only.
 - **#53** The compliance evidence packet is signed by SMDurgan, LLC, not a named person, with its public key at a stable address on smd.services.
 - **#54** A client on Microsoft email registers two apps, one read-only for the agent and one able to send for the broker, each limited to the Operator's mailbox (ADR 0078).
