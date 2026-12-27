@@ -46,6 +46,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,7 @@ from eight import save
 from workrunner.ports.worker import Worker
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import type_code
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_take import SEAT_PAUSED, Pause, paused_s
 from workrunner_adapters.sitting_end import read_ending
@@ -330,18 +332,27 @@ def run_litigation(
             taken = seat("litigation_take", {"job": job_id, "wait": False})
             code = taken.get("code") or taken.get("error")
             if taken.get("ok"):
-                asked_at, end = time.monotonic(), _sit(job_id, home, seat, run, deadline)
-                if end != SEAT_PAUSED:
-                    return end
-                code, asked_at = end, time.monotonic()  # its work until then was work
+                try:
+                    return _sit(job_id, home, seat, run, deadline)
+                except Held as why:  # waited out as a pause, whatever its word; its work until then was work
+                    taken, code, asked_at = {"error": str(why)}, SEAT_PAUSED, time.monotonic()
         if not pause.again(code, asked_at):
             return f"take_{taken.get('error') or code}"
 
 
-def _paused(v: dict[str, Any]) -> bool:
-    """A run whose write the seat refused because the client paused the Operator: nothing of that write was sent
-    (jobs/workspace_seat.py ``SeatPaused``), and the job goes on from the stage it was in."""
-    return v.get("verdict") == "failed" and str(v.get("reason") or "").startswith("unexpected: SeatPaused at ")
+class Held(Exception):
+    """A run the seat holds; its message is the word why (:func:`_paused`)."""
+
+
+def _paused(v: dict[str, Any]) -> str:
+    """The word of a run whose write the seat held (``seat_paused``, or its limit's word), or "". Nothing of that write
+    was sent, and the job goes on from the stage it was in. Its verdict names the class that was raised: any class of
+    a held write is one (jobs/workspace_seat.py ``hold_named``)."""
+    from jobs import workspace_seat  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    said = re.match(r"unexpected: (\w+) at ", str(v.get("reason") or "")) if v.get("verdict") == "failed" else None
+    kind = workspace_seat.hold_named(said[1]) if said else None
+    return type_code(kind) if kind else ""
 
 
 def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | None) -> str:
@@ -376,8 +387,8 @@ def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | No
     measures(seat, jd, job_id)
     if v is None:
         return f"continue:stages_{stages_done(jd)}"
-    if _paused(v):
-        return SEAT_PAUSED
+    if why := _paused(v):
+        raise Held(why)
     return ended(seat, home, job_id, v)
 
 

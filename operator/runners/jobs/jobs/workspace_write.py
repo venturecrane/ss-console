@@ -31,9 +31,10 @@ ONE AT A TIME (review item 7, 2026-12-09). A confirm holds the job's lock (``job
 last write; a second confirm of the job meanwhile writes nothing and exits 3, and the daemon's state writes
 (``Daemon._write_state``) wait for it.
 
-WHILE THE CLIENT HAS THE OPERATOR PAUSED (``lane_proof.seat_paused``) no confirm starts writing: exit 3 with
-``"retry": true`` and ``"code": "seat_paused"``, the one retry that names a code, so its caller waits on it. A
-write that had begun stays begun, and the same confirm goes on after resume.
+WHILE THE SEAT HOLDS (:func:`held`: the client has the Operator paused, or the seat's limit does not allow a save or
+cannot be read) no confirm starts writing: exit 3 with ``"retry": true`` and the reason's word as ``"code"``
+(``seat_paused``, ``seat_not_permitted``, ``seat_limit_unread``), the one retry that names a code. A write that had
+begun stays begun, and the same confirm goes on when the seat no longer holds.
 
 A dry run writes nothing, so it needs no take: it runs for a job still waiting (a hold-and-check run reads
 one before anything is taken) or one the work runner holds.
@@ -80,7 +81,21 @@ class Transient(Exception):
 
 
 class Paused(Transient):
-    """The client has the Operator paused: nothing was started, and the same command after resume goes on."""
+    """The seat holds (``code``, the word of :func:`held`): nothing was started, and the same command goes on later."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def held(lane: Any) -> str:
+    """Why this lane may start no write on its seat now, or "": the client's pause, else the seat's limit for saves. The
+    SDK is loaded when asked, as ``seat_probes.sticky_level`` loads it."""
+    if lane_proof.seat_paused(lane):
+        return lane_proof.SEAT_PAUSED
+    from operator_connector_sdk import seat_limit
+
+    return seat_limit.refused("internal_write")
 
 
 @dataclass(frozen=True)
@@ -288,19 +303,19 @@ def run(
 
 def _not_stopped(lane: Any, job_id: str) -> None:
     """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
-    them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). The
-    client's pause only holds them."""
+    them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). What
+    the seat holds for only holds them."""
     if smd_stop.read(lane.job_dir(job_id)) is not None:
         raise Refused(f"SMD stopped job {job_id}; nothing was written")
-    if lane_proof.seat_paused(lane):
-        raise Paused(f"the Operator is paused on this seat; job {job_id} goes on from here after resume")
+    if why := held(lane):
+        raise Paused(f"this seat starts no write now ({why}); job {job_id} goes on from here once it may", why)
 
 
 def _pause_code(lane: Any, exc: Transient) -> dict[str, str]:
-    """The fixed code of a retry the pause caused: one refused before it wrote, or one whose next write the seat
-    refused because the pause came after it began."""
-    paused = isinstance(exc, Paused) or lane_proof.seat_paused(lane)
-    return {"code": lane_proof.SEAT_PAUSED} if paused else {}
+    """The word of a retry the seat's hold caused: one refused before it wrote, or one whose next write the seat
+    refused because the hold came after it began."""
+    why = exc.code if isinstance(exc, Paused) else held(lane)
+    return {"code": why} if why else {}
 
 
 def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:
@@ -389,6 +404,7 @@ __all__ = [
     "busy",
     "exit_on_signals",
     "finish",
+    "held",
     "main",
     "parser",
     "plan",

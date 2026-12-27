@@ -6,6 +6,7 @@ Through the connector's own client, layout tools and refusals; only the wire is 
 
 from __future__ import annotations
 
+import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -16,14 +17,16 @@ import pytest
 import yaml
 from smokeball_connector import write_record
 from smokeball_connector.layout_sections import DETAILS_KEY
-from test_negotiation_give_way import emails
+from test_negotiation_give_way import emails, queued
 from test_pause_before_summary import run_of, tab  # noqa: F401 - tab is a fixture, found by name
 from test_pause_between_offers import seat  # noqa: F401 - the fixture: the real layout tools over a wire double
 
 from jobs import workspace_seat
+from jobs.negotiation import enter_apply
 from jobs.workspace_write import DONE, FINISHER, PARTWAY
 
 HELD = ["refused", "unreadable"]
+WORD = {"refused": "seat_not_permitted", "unreadable": "seat_limit_unread"}
 
 
 @pytest.fixture
@@ -69,7 +72,7 @@ def test_an_entry_the_limit_holds_is_told_to_nobody_and_made_once_when_it_allows
     job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     lower_after(tab, after, lambda: limit(how)) if after else limit(how)
     code, said = tab.enter(job, rec, capsys, dry=dry)
-    assert (code, said["retry"]) == (PARTWAY, True)
+    assert (code, said["retry"], said["code"]) == (PARTWAY, True, WORD[how])
     assert len(tab.tab.writes) == after and tab.notices(job) == [] and tab.row(job)["state"] == "running"
     lower_after(tab, -1, lambda: None)
     limit("draft_for_review")
@@ -96,14 +99,51 @@ def test_the_seats_own_finish_is_asked_too_and_keeps_the_entry(
     monkeypatch.setenv(write_record.SOCKET_ENV, "/run/example.sock")
     monkeypatch.delenv(write_record.ACTOR_ENV)
     assert tab.fire(8)["accepted"] is False
-    tab.lane._later_slot_came()
-    assert rows == [] and len(tab.tab.writes) == 2 and tab.notices(job) == []
+    for _ in range(3):
+        tab.lane._later_slot_came()
+    assert rows == [] and len(tab.tab.writes) == 2 and tab.notices(job) == [] and queued(tab) == []
+    assert tab.row(job)["reason"] == enter_apply.FINISH  # the slot's ask is kept, for the first tick it may be done
     limit("autonomous")
-    assert tab.fire(9)["accepted"] is False  # not finished, the next slot asks again (``negotiation_lane._finish``)
     tab.lane._later_slot_came()
+    assert len(queued(tab)) == 1  # and that slot is submitted again
     assert {r["actor"] for r in rows} == {FINISHER}
     assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2
     assert not any("Not entered" in n["text"] for n in tab.notices(job))
+
+
+@pytest.mark.parametrize("how", HELD)
+def test_a_limit_lowered_inside_the_seats_own_finish_keeps_the_slots_ask(
+    tab: Any, capsys: Any, limit: Any, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    job, rec, dry = run_of(tab, capsys, "15,000", "18,500")
+    lower_after(tab, 1, lambda: limit(how))
+    assert tab.enter(job, rec, capsys, dry=dry)[0] == PARTWAY
+    limit("draft_for_review")
+    monkeypatch.delenv(write_record.ACTOR_ENV)
+    assert tab.fire(8)["accepted"] is False
+    lower_after(tab, 3, lambda: limit(how))  # after the first offer's summary and the second's row
+    tab.lane._later_slot_came()
+    assert tab.row(job)["reason"] == enter_apply.FINISH and tab.notices(job) == []
+    assert len(tab.tab.writes) == 3
+    limit("draft_for_review")
+    tab.lane._later_slot_came()
+    assert tab.tab.offers() == [15000.0, 18500.0] and len(emails(tab, job)) == 2 and len(queued(tab)) == 1
+
+
+@pytest.mark.parametrize("how", HELD)
+def test_a_refused_scheduled_entry_reaches_the_workspace_as_not_finished(
+    tab: Any, capsys: Any, limit: Any, how: str
+) -> None:
+    """The workspace waits on ``seat_paused`` alone, so a scheduled run's entry ends its try, never as delivered or
+    already delivered, and never as a job the seat turned down (exit 2)."""
+    from workrunner_adapters import seat_negotiation
+
+    job, rec, dry = run_of(tab, capsys, "15,000")
+    limit(how)
+    code, said = tab.enter(job, rec, capsys, dry=dry)
+    done = subprocess.CompletedProcess([], code, json.dumps(said).encode(), b"")
+    assert seat_negotiation.entered_answer(done) == {"ok": False, "error": "deliver_exit_3"}
+    assert tab.tab.writes == [] and tab.notices(job) == [] and tab.row(job)["state"] == "running"
 
 
 @pytest.mark.parametrize("how", HELD)
