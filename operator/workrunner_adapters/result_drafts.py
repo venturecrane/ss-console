@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.row_tools import CASE_FILES
+from workrunner_adapters.row_home import CASE_FILES
 
 
 def word(name: str) -> bool:

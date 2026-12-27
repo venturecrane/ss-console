@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from workrunner_adapters import chron_records, handover_job, row_tools
+from workrunner_adapters import chron_records, row_home, row_tools
 from workrunner_adapters.tests.chron_fakes import TEXT, FakeTools, fake_pdf
 
 HEAD = b"%PDF-1.4\n"
@@ -55,7 +55,7 @@ def _fetched(home: Path, name: str, data: bytes) -> Path:
 
 def test_a_fetched_pdf_with_no_ending_is_counted_and_its_pages_saved(home, tmp_path) -> None:
     path = _fetched(home, "F1 Records from clinic", _pdf(["Invented visit one.", "Invented visit two."]))
-    assert handover_job._page_count(home, "F1") == 2
+    assert row_home._page_count(home, "F1") == 2
     reading = tmp_path / "reading.txt"
     reading.write_text("Invented visit two, read by the lead.")
     assert row_tools.save(home, "F1", "2", reading) == "saved 1"
@@ -96,14 +96,14 @@ def test_a_pdf_with_bytes_before_its_header_is_counted(home, before) -> None:
     """FALSIFIER (#4733's review): only a header at the start, after a BOM or whitespace, was taken; poppler, mupdf
     and pypdf read a PDF whose header is within its first 1024 bytes, and main counted it."""
     path = _fetched(home, "F7 Records from clinic", before + _pdf(["Invented one.", "Invented two."]))
-    assert chron_records.is_pdf(path) and handover_job._page_count(home, "F7") == 2
+    assert chron_records.is_pdf(path) and row_home._page_count(home, "F7") == 2
 
 
 def test_an_image_file_keeps_its_ending_rule(home) -> None:
     _fetched(home, "F6 Wound photo.jpg", b"\xff\xd8\xff invented")
-    assert handover_job._page_count(home, "F6") == 1
+    assert row_home._page_count(home, "F6") == 1
     _fetched(home, "F8 Scan.jpg", _pdf(["Invented page."]))  # a PDF named a picture keeps the picture's route
-    assert handover_job._page_count(home, "F8") == 1
+    assert row_home._page_count(home, "F8") == 1
 
 
 class _Headed(FakeTools):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 
 import pytest
@@ -15,15 +16,23 @@ NUMBER = "123-45-6789"
 def office(body: str, part: str = "word/document.xml", **more: str) -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr("[Content_Types].xml", "<Types/>")
-        z.writestr(part, body)
+        # A named entry carries no clock time, so the same words are the same bytes whenever they are made.
+        z.writestr(zipfile.ZipInfo("[Content_Types].xml"), "<Types/>")
+        z.writestr(zipfile.ZipInfo(part), body)
         for name, text in more.items():
-            z.writestr(name.replace("__", "/") + ".xml", text)
+            z.writestr(zipfile.ZipInfo(name.replace("__", "/") + ".xml"), text)
     return out.getvalue()
 
 
 def word(text: str, **more: str) -> bytes:
     return office(f"<w:document><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>", **more)
+
+
+def test_the_same_words_are_the_same_bytes_at_any_hour(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = word("The work.")
+    later = time.time() + 7200
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert word("The work.") == first
 
 
 def test_a_clean_file_keeps_its_words_and_our_name_in_its_properties_goes() -> None:

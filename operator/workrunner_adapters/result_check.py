@@ -99,8 +99,7 @@ from workrunner_adapters import attorney_marks, exhibit_check, library_lead, res
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.result_sums import PAID, SUMS, file_sums, sum_findings
-from workrunner_adapters.handover_job import row_kind
-from workrunner_adapters.row_tools import CASE_FILES
+from workrunner_adapters.row_home import CASE_FILES, File, row_kind
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
@@ -239,23 +238,6 @@ def prepared(home: Path) -> Prepared | None:
 
 
 # -- the files, named and resolved by code ---------------------------------------------------------------
-
-
-@dataclass
-class File:
-    """One file to file: its bytes, the name and folder code gives it, and for a new version the file it replaces."""
-
-    src: str
-    data: bytes
-    name: str
-    folder: str = ""
-    file_id: str = ""
-    base_sha256: str = ""
-    base: bytes | None = None
-    task: str = ""
-
-    def doc(self, matter: str) -> filing_check.Document:
-        return filing_check.Document(self.name, self.data, matter, revises=self.file_id)
 
 
 class Look(NamedTuple):

@@ -13,7 +13,7 @@ import pytest
 
 from records_contract import first_copy
 
-from workrunner_adapters import handover_job, row_tools
+from workrunner_adapters import handover_job, row_home, row_tools
 from workspace_broker import handover, handover_chron
 
 OWED = "01JREQUEST0000000000000000"
@@ -91,10 +91,10 @@ def test_a_row_with_no_matter_lays_out_its_request(tmp_path) -> None:
 
 def _prepared(home: Path, files: list[dict[str, Any]], manifest: list[dict[str, Any]]) -> None:
     (home / "prepared").mkdir(parents=True)
-    handover_job.matter_records(home).mkdir(parents=True)
+    row_home.matter_records(home).mkdir(parents=True)
     index = {"matter": MATTER, "files": files, "pages_read": {}}
     (home / "prepared" / "index.json").write_text(json.dumps(index))
-    (handover_job.matter_records(home) / "manifest.json").write_text(json.dumps({"files": manifest}))
+    (row_home.matter_records(home) / "manifest.json").write_text(json.dumps({"files": manifest}))
 
 
 def test_a_chronologys_record_is_its_covered_set_and_pages_read(tmp_path) -> None:

@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +17,7 @@ import pytest
 from packs.law_ca.chronology import paper
 from packs.law_ca.tests import chron_support as cs
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import handover_job, rehearse_seat, result_bar, result_check
+from workrunner_adapters import rehearse_seat, result_bar, result_check, row_home
 
 MATTER = "matter-0812-invented"
 CODES = set(result_bar.CODES)
@@ -225,7 +228,7 @@ def test_the_page_debit_is_the_recipes_reading_when_the_lead_read_little(tmp_pat
               "read": [{"file_id": "f-11", "pages": [1, 2, 3]}, {"file_id": "f-12", "pages": [1]}]}  # fmt: skip
     recipe(home, 1, "", chronology(MEASURED), record=record)
     recipe(home, 2, "failed:deadline", record={"covered": {"covered": ["f-99"]}})  # an unfinished run debits nothing
-    assert handover_job.chronology_now(home) == {
+    assert row_home.chronology_now(home) == {
         "covered": {"covered": ["f-11", "f-12"], "uncovered": ["f-13"], "pulled": 3},
         "read": [{"file_id": "f-11", "pages": [1, 2, 3]}, {"file_id": "f-12", "pages": [1]}],
     }
@@ -283,13 +286,13 @@ def test_the_program_passes_a_measured_run_with_its_debit_and_other_work_with_no
 ) -> None:
     home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
     recipe(home, 1, "", chronology(MEASURED))
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
     result = staged(tmp_path, chronology(MEASURED))
     assert program(home, row(), result, monkeypatch, capsys) == (0, [json.dumps({"chronology": debit})])
     answer = {"form": "answer", "files": [], "message": "Yes."}
     assert program(home, row(), answer, monkeypatch, capsys) == (0, ["{}"])
     assert program(home, row("drafting"), answer, monkeypatch, capsys) == (0, ["{}"])
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: "chronology_unread")
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: "chronology_unread")
     code, (line,) = program(home, row(), result, monkeypatch, capsys)
     assert code == 3 and "chronology_unread" in line
 
@@ -305,7 +308,7 @@ def test_the_program_says_who_puts_an_unmeasured_one_right(tmp_path, monkeypatch
 def test_the_program_reads_the_clients_copy_of_a_small_correction(tmp_path, monkeypatch, capsys) -> None:
     home, base = home_of(tmp_path), tmp_path / "theirs.docx"
     base.write_bytes(chronology(MEASURED))
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: {})
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: {})
     result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
     assert program(home, row(), result, monkeypatch, capsys, str(base))[0] == 0
     assert program(home, row(), result, monkeypatch, capsys)[0] == 1
@@ -330,7 +333,7 @@ def test_each_file_is_held_to_its_own_task_whatever_opened_the_request(tmp_path,
     """FALSIFIER: go by the row's one kind: a memo handed back alone is refused, or a chronology that joined a memo's
     request goes out with no debit. Or go by the task it names, and one named for the memo is never measured."""
     home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
     lanes = {"memo": "drafting", "chron": "medchron"}
     r = row(lanes[order[0]])
     r["tasks"] = [{"id": t, "lane": lanes[t], "matter_id": MATTER, "envelope": {}} for t in order]
@@ -364,7 +367,7 @@ def test_a_file_that_names_no_task_is_held_and_debited_as_the_chronologys(
     """The seat gives every row a task with an id, and SMD's own hand finish names none on its file. FALSIFIER: look the
     file's task up and it breaks; pass over one not found and a letter ends a chronology's request, unmeasured."""
     home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
 
     def asked(lanes: list[str], data: bytes) -> tuple[int, str]:
         r = row(lanes[0])
@@ -384,7 +387,53 @@ def test_a_file_that_names_no_task_is_held_and_debited_as_the_chronologys(
 def test_a_small_correction_that_names_no_task_is_debited_too(tmp_path, monkeypatch, capsys) -> None:
     home, base, debit = home_of(tmp_path), tmp_path / "theirs.docx", {"covered": {}, "read": []}
     base.write_bytes(chronology(MEASURED))
-    monkeypatch.setattr(handover_job, "chronology_now", lambda _home: debit)
+    monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
     result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
     r = {**row(), "tasks": [{"id": "t-1", "lane": "medchron", "matter_id": MATTER, "envelope": {}}]}
     assert program(home, r, result, monkeypatch, capsys, str(base)) == (0, [json.dumps({"chronology": debit})])
+
+
+# -- what the bar loads --------------------------------------------------------------------------------------------------
+
+OLD_ROUTE = ("result_check", "handover_job", "seat_job")
+
+
+def loaded(code: str, *args: str, stdin: str = "") -> tuple[str, set[str]]:
+    """What the code prints in a process of its own, and the modules of ours it has loaded by its end."""
+    tell = "print('LOADED', *(m.partition('.')[2] for m in sys.modules if m.startswith('workrunner_adapters.')))"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    run = subprocess.run(  # noqa: S603 - this python, on code written in the tests below
+        [sys.executable, "-c", f"import sys\n{code}\n{tell}", *args],
+        input=stdin, capture_output=True, text=True, check=True, env=env, timeout=120,
+    )  # fmt: skip
+    said, _, modules = run.stdout.rpartition("LOADED ")
+    return said, set(modules.split())
+
+
+def test_the_bar_judges_and_debits_a_chronology_with_none_of_the_older_route(tmp_path) -> None:
+    """Loaded, and then run as the save runs it. FALSIFIER: import one of these at the top of the module, or inside what
+    it calls, and taking the older route away would stop every chronology."""
+    home = home_of(tmp_path)
+    record = {"covered": {"covered": ["f-11"], "uncovered": []}, "read": [{"file_id": "f-11", "pages": [1]}]}
+    recipe(home, 1, "", chronology(MEASURED), record=record)
+    files = [{**f, "name": Path(f["path"]).name, "file_id": "", "base": ""}
+             for f in staged(tmp_path, chronology(MEASURED))["files"]]  # fmt: skip
+    asked = json.dumps(
+        {"row": row(), "result": {"form": "new_document", "message": "", "files": files}, "files": files}
+    )
+    _, on_import = loaded("import workrunner_adapters.result_bar")
+    said, on_run = loaded(
+        "from workrunner_adapters import result_bar as b\nassert b.main() == 0", str(home), stdin=asked
+    )
+    assert json.loads(said)["chronology"]["covered"]["covered"] == ["f-11"]
+    assert "result_bar" in on_import <= on_run
+    assert sorted(on_run & set(OLD_ROUTE)) == []
+
+
+@pytest.mark.parametrize(
+    ("module", "never"),
+    [("sitting_lanes", {"demand_ask"}), ("row_tools", {"row_library", "row_files", "thread_lines"})],
+)
+def test_a_live_runs_module_loads_an_older_tool_only_when_it_is_used(module: str, never: set[str]) -> None:
+    _, on_import = loaded(f"import workrunner_adapters.{module}")
+    assert module in on_import and sorted(on_import & never) == []

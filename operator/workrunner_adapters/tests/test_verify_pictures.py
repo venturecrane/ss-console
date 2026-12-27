@@ -254,10 +254,10 @@ def test_saved_keeps_the_leads_header_in_the_body_and_files_it_under_the_folder_
 
 
 def test_row_tools_save_writes_the_mark_the_pictures_look_for(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workrunner_adapters import handover_job, row_tools
+    from workrunner_adapters import row_home, row_tools
 
     fetched(home, "fid-s", "Scan.pdf", pdf(2))
-    monkeypatch.setattr(handover_job, "_page_count", lambda h, fid: 2)
+    monkeypatch.setattr(row_home, "_page_count", lambda h, fid: 2)
     reading = home / "reading.txt"
     reading.write_text(LEAD)
     assert row_tools.save(home, "fid-s", "2", reading) == "saved 1"
