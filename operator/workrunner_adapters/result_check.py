@@ -312,7 +312,7 @@ def resolve(
     stamp, live = folder.date_stamp(time.localtime()), _live(home, row, prep)
     out, findings = [], []
     for f in result.get("files") or []:
-        src = Path(str(f["path"]))
+        src, task = Path(str(f["path"])), str(f.get("task") or "")  # which task of the request, for result_bar
         if revision_base.revises(result, f):
             hit = revision_base.target(f, live)
             if isinstance(hit, dict) and not revision_base.begun_from(home, f, hit, replay):
@@ -325,14 +325,14 @@ def resolve(
                 findings.append({"code": hit, "file": src.name})
                 continue
             out.append(File(str(src), src.read_bytes(), typed(hit["name"], src.name), file_id=hit["file_id"],
-                            base_sha256=hit["sha256"], base=hit["data"]))  # fmt: skip
+                            base_sha256=hit["sha256"], base=hit["data"], task=task))  # fmt: skip
             continue
         name = shown(str(f.get("name") or "")) or src.name
         if (again := filed_as_new(name, home, live)) is not None:
             findings.append(again)
             continue
         given = str(f.get("folder_name") or "").strip() or folder.folder_name(_title(row, name), stamp, owed)
-        out.append(File(str(src), src.read_bytes(), name, folder=given))
+        out.append(File(str(src), src.read_bytes(), name, folder=given, task=task))
     return out, findings
 
 
@@ -469,7 +469,7 @@ def _file_checks(
     held = []
     for f in files:
         kept = File(f.src, filing_check.ready(f.doc(matter), checks).data, f.name, f.folder, f.file_id,
-                    f.base_sha256, f.base)  # fmt: skip
+                    f.base_sha256, f.base, f.task)  # fmt: skip
         if word(f.name):  # Word checks on Word files only: any other file is filed as the lead made it
             out += _word_findings(f.name, kept.data)
         held.append(kept)

@@ -440,11 +440,37 @@ scored. Cases are still kept by `ops-case-save` as `<lane>/<job>/miss.json`, eac
 ### Finishing a request by hand: the staged result, and its finish
 
 Since 2026-12-24 no request the roles make comes through this section: they save and reply through their own code
-(below, "A firm's job request, done by the workspace's roles"). These older tools are what a person at SMD uses to
-finish a request the roles gave back. First read the task the roles left (`~/inbox/pending-<stamp>-<row>-person.md`):
-a document it marks "already saved or sent" is looked for on the matter before anything is filed. In this section
-"the lead" is that person's own session, and where the text says the lead is resumed or the monitor tries again, the
-person reads what was printed and runs the command again: no program does it.
+(below, "A firm's job request, done by the workspace's roles"). What the Document Deliverables System gives back is
+finished by a person at SMD. First read the task it left (`~/inbox/pending-<stamp>-<row>-person.md`): a document it
+marks "already saved or sent" is looked for on the matter before anything is filed.
+
+**A request of one task or several: `hand_finish`** (`workrunner_adapters/hand_finish.py`), the only way for one that
+holds several tasks. It checks the person's files with code's check and then saves and replies through the system's own
+finish (`operator/eight/finish.py`), so each document goes on its own task's matter and one reply is sent:
+
+    python -m workrunner_adapters.hand_finish read <row> --seat-app hermes-<slug>
+    python -m workrunner_adapters.hand_finish save <row> <result.json> --seat-app hermes-<slug>
+    python -m workrunner_adapters.hand_finish save <row> --seat-app hermes-<slug>
+
+- `read` lays the conversation out and prints each task's id, kind of work and matter. Read the conversation then: an
+  email or a task that comes after it stops the save (`new_email_from_the_client`) until `read` is run again.
+- `save` takes the Worker's own `result.json` (`operator/eight/pages/worker.md`), each file with its `task` where there
+  are several, its documents in `~/work/<slug>/handover-<row>/`. It prints what the check refused, noted, and had
+  nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
+- `save` with no result goes on with a save that was cut short (`save_begun_go_on_without_a_result`,
+  `seat_error_...`, `reply_failed`): it sends nothing twice. Before anything was saved it refuses
+  (`nothing_begun_give_a_result`): give the result again.
+- It refuses a request still open here (`still_open_here`), being worked on (`being_worked_on`) or not given back
+  (`not_given_back`). The last line is `HAND <row> <code>`; `delivered` is the end, and the waiting task is set aside.
+- A document for a task on another matter than the request's is saved only when that task's ready-made run made it, the
+  system's own rule. For one made by hand, say in the reply and under `left` that it was not made.
+- More of the file is read with `python -m eight.tool <list|fetch|read|library> <row>`, which refuses while an open hand
+  task (`~/inbox/task-*.md`) names the request.
+
+**A request of one task, by the older two commands.** The rest of this section. A request that holds several tasks is
+refused there before anything is held (`request_holds_tasks_use_hand_finish`). In what follows "the lead" is that
+person's own session, and where the text says the lead is resumed or the monitor tries again, the person reads what was
+printed and runs the command again: no program does it.
 
 The result is staged before anything is filed (`workrunner_adapters/handover_staged.py`):
 `handover_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
@@ -595,13 +621,14 @@ With no request running, each tick brings the checkout to main's newest and then
 
 ### The older tools, for a request finished by hand
 
-The roles use none of these, except that they start `recipe` and `prepare` as ready-made runs. A person's session on a row it holds runs `python -m workrunner_adapters.row_tools <thread|new|matter|list|fetch|read|prepare|recipe|library|related|check> <row>`: `thread` lists each message's id, time, sender and whether this mailbox sent it; `matter` sets a row's matter when it names none (lead_seat `set_matter`); `read` gives saved pages, then a paid read that is saved once `prepare` (the half-price reading of the whole matter, started detached, never waited on) has laid the file out; `recipe <row> chronology [-- <client name words>]` runs the seat chronology's own route for one client of the row's matter, detached, filing and sending nothing and keeping the firm's page allowance, its output in the row's `recipe/recipe-<n>/filed/` (it runs to its own end); `prepare` and `recipe` hold a row one at a time (`workrunner_adapters/side_run.py`); one that raises or is killed is counted at its whole limit, and a recipe ends when its route stops moving or at one wall for all its sittings; `library` lays out the Document Library's forms and examples for a kind, by a lane's name, the kind's or one slot's, and prints the names the library does hold when it holds nothing under that one (`no_such_name`, `0 empty_slot` for a kind code knows, `library_unread` when the seat gave no names: ask again); `check` names what differs in format from one example (the signer's own, else the newest; `workrunner_adapters/result_format.py`), and each table with rows on none of the document's rendered pages, in one `format_differs` finding that refuses once and passes the second time; it also prints, and notes in check.json without refusing, one line for each other attorney whose full name, bar number, email, phone or initials a Word file has and where (phone and initials by the example it could have been copied from; what the firm's caption block prints is nobody's; `workrunner_adapters/attorney_marks.py`); it also draws pages 1 and 2 and the last two of each filed Word document, and of each PDF made from one, beside its example's as pictures in the row's `pairs/` folder (`workrunner_adapters/page_pairs.py`), with a line for every file saying where they are or why it has none, inside one time limit for them all; filing's own check does not. It never stages, files, sends or ends a row.
+The roles use none of these, except that they start `recipe` and `prepare` as ready-made runs. On a request the system gave back, `row_tools` refuses every verb (`not_this_sessions_row`): use `hand_finish` and `eight.tool` (above, "Finishing a request by hand"). A person's session on a row still open here runs `python -m workrunner_adapters.row_tools <thread|new|matter|list|fetch|read|prepare|recipe|library|related|check> <row>`: `thread` lists each message's id, time, sender and whether this mailbox sent it; `matter` sets a row's matter when it names none (lead_seat `set_matter`); `read` gives saved pages, then a paid read that is saved once `prepare` (the half-price reading of the whole matter, started detached, never waited on) has laid the file out; `recipe <row> chronology [-- <client name words>]` runs the seat chronology's own route for one client of the row's matter, detached, filing and sending nothing and keeping the firm's page allowance, its output in the row's `recipe/recipe-<n>/filed/` (it runs to its own end); `prepare` and `recipe` hold a row one at a time (`workrunner_adapters/side_run.py`); one that raises or is killed is counted at its whole limit, and a recipe ends when its route stops moving or at one wall for all its sittings; `library` lays out the Document Library's forms and examples for a kind, by a lane's name, the kind's or one slot's, and prints the names the library does hold when it holds nothing under that one (`no_such_name`, `0 empty_slot` for a kind code knows, `library_unread` when the seat gave no names: ask again); `check` names what differs in format from one example (the signer's own, else the newest; `workrunner_adapters/result_format.py`), and each table with rows on none of the document's rendered pages, in one `format_differs` finding that refuses once and passes the second time; it also prints, and notes in check.json without refusing, one line for each other attorney whose full name, bar number, email, phone or initials a Word file has and where (phone and initials by the example it could have been copied from; what the firm's caption block prints is nobody's; `workrunner_adapters/attorney_marks.py`); it also draws pages 1 and 2 and the last two of each filed Word document, and of each PDF made from one, beside its example's as pictures in the row's `pairs/` folder (`workrunner_adapters/page_pairs.py`), with a line for every file saying where they are or why it has none, inside one time limit for them all; filing's own check does not. It never stages, files, sends or ends a row.
 
 **What a tool says of its own lines.** A rule needed only once a tool has printed something is printed by that tool, beside the line or finding it explains: a queued message, a message of ours that answers an email, a file not fetched, a row with no case, and how to use the Operator's note beside `SEAT NOTE <path>` (`thread`; the note file holds the Operator's note alone, so the check never reads code's words as a source); no case matched (`cases`); carrying on while `prepare` or `recipe` runs (start and `status`); following the rules file (`library`); each kind of line `check` prints, and the render command for each Word file it checked; what to do with an exhibit's left-out and review lines (`exhibit`). In a person's session every rule is printed every time (the once-a-run record, `tool-said.txt`, was kept for the lead's runs). The words are in `workrunner_adapters/tool_says.py`, counted by the instruction ratchet; `operator/workrunner_adapters/tests/test_lead_brief_homes.py` (`CUT_TO_TOOL`) runs each tool and finds them in its output.
 
 **Whose examples stay in a row.** A row laid out before 2026-12-24 holds every attorney's finished examples of its kind in `inputs/examples/`, named by whose they are. Once a `library` call gives the signer's own or the firm's examples of that kind, the other attorneys' copies, and their forms in `inputs/base/`, are taken out of the row there and then (the slot paired with the claim's folder by the names it may be asked by, `handover_job.same_slot`), and their count is kept beside the slot in `others_removed.json` and in its `choice.json` (`others_removed`, no names), surviving a later call that stops early; a second call removes nothing more. Once a slot has an answer, no check reads what the claim laid out of it. Nothing is taken out when the signer could not be read (the slot's record says `signer_unread`) or has neither their own nor the firm's (the other attorneys' stay, and `others/` holds them for content and structure). `check` refuses each new document of a drafting kind while another attorney's copy is still there (`other_attorney_examples_present`, an older row or a copy put back; running `library` again fixes it) and notes `whose_signer_unread` once when the signer was not read (`workrunner_adapters/library_lead.py`, `retire` and `whose_findings`).
 
-The check and the finish, by hand:
+The check and the finish, by hand, for a request of one task (one of several is finished with `hand_finish`, above,
+"Finishing a request by hand"):
 
     python -m workrunner_adapters.handover_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
     python -m workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner

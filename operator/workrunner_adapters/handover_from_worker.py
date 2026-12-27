@@ -62,6 +62,20 @@ MATTER_UNREAD = "matter_unread"
 UNREAD = (VERIFY_UNREAD, "reply_not_read")
 
 
+#: The request holds more than one task, each with a matter of its own: finished with hand_finish.py.
+SEVERAL = "request_holds_tasks_use_hand_finish"
+
+
+def refusal(checked: result_check.Checked) -> str:
+    """The ending of a check that did not pass, "" for one that did."""
+    if checked.ok:
+        return ""
+    codes = {str(f.get("code")) for f in checked.findings}
+    if codes <= set(UNREAD):
+        return VERIFY_UNAVAILABLE
+    return MATTER_UNREAD if codes <= {*UNREAD, matter_copies.UNREAD} else CHECK_FAILED
+
+
 def _refusals(home: Path) -> list[dict[str, Any]]:
     """What the last check refused, as check.json has it; none when it passed, or does not read."""
     try:
@@ -145,14 +159,13 @@ def _stage_locked(
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
+    if len((row["row"].get("envelope") or {}).get("tasks") or []) > 1:
+        return SEVERAL  # before anything is held: this route files every document on the row's one matter
     checked = (check or result_check.run)(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
     if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):
         write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's
-    if not checked.ok:
-        codes = {str(f.get("code")) for f in checked.findings}
-        if codes <= set(UNREAD):
-            return VERIFY_UNAVAILABLE
-        return MATTER_UNREAD if codes <= {*UNREAD, matter_copies.UNREAD} else CHECK_FAILED
+    if no := refusal(checked):
+        return no
     if cut is not None and finish.exists():  # passed: the cut-short finish set aside, its receipts kept
         finish.rename(home / f"{handover_staged.FINISH_HOME}-cut-{time.time_ns()}")
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
