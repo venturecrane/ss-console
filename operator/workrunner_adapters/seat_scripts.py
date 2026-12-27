@@ -99,6 +99,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
 BEGIN_FILE_SCRIPT = (
     FOLDER_HEAD
     + """
+from smokeball_connector.write_record import WriteNotRecorded
 mid, folder_id, folder_name, name, sha = sys.argv[1:6]
 if not hasattr(c, "begin_add_file"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "seat_older"}))
@@ -106,6 +107,8 @@ if not hasattr(c, "begin_add_file"):
 folder_id = folder(mid, folder_id, folder_name)
 try:
     p = c.begin_add_file(mid, name, sha, folder_id=folder_id)
+except WriteNotRecorded:
+    raise
 except Exception as exc:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": type(exc).__name__}))
     raise SystemExit
@@ -183,6 +186,7 @@ print("@@SEAT@@" + json.dumps({"ok": True}))
 BEGIN_VERSION_SCRIPT = """
 import json, sys
 from smokeball_connector.client import build_client_from_env
+from smokeball_connector.write_record import WriteNotRecorded
 mid, fid, version, folder, name, sha = sys.argv[1:7]
 c = build_client_from_env()
 if not hasattr(c, "begin_add_file_version"):
@@ -190,6 +194,8 @@ if not hasattr(c, "begin_add_file_version"):
     raise SystemExit
 try:
     p = c.begin_add_file_version(mid, fid, sha, expected_version=version, expected_folder=folder, expected_name=name)
+except WriteNotRecorded:
+    raise
 except Exception as exc:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": type(exc).__name__}))
     raise SystemExit
