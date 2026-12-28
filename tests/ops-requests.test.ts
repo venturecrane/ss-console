@@ -265,6 +265,7 @@ exit 0
     const got = spawnSync(path.join(tools, 'ops-requests'), args, {
       env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` },
       encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
     })
     return { status: got.status ?? -1, stdout: got.stdout }
   }
@@ -274,6 +275,13 @@ exit 0
     expect(got.status).toBe(0)
     expect(got.stdout).toContain('REQUESTS RECEIVED: 0')
     expect(got.stdout).not.toContain('ops-requests-exit')
+  })
+
+  it('a read that came back is never called failed because the day was long', () => {
+    const long = 'Reply:   sent\n'.repeat(200_000)
+    const got = call(['ap'], `READ CHECK: 61 requests\n${long}ops-requests-exit=0\n`)
+    expect(got.stdout).not.toContain('REQUEST CHECK FAILED')
+    expect(got.status).toBe(0)
   })
 
   it('sends the digest script itself and runs it on the seat as hermes, with the day', () => {

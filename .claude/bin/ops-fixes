@@ -41,7 +41,7 @@ names() {
   else
     out=$(remote "sh -c 'echo reachable; ls $DIR 2>/dev/null; true'") || return 1
   fi
-  printf '%s\n' "$out" | tr -d '\r' | grep -q '^reachable$' || return 1
+  printf '%s\n' "$out" | tr -d '\r' | grep '^reachable$' >/dev/null || return 1
   printf '%s\n' "$out" | tr -d '\r' | grep -E "$TRIAGE|$COLLECTOR" | sort
   return 0
 }
@@ -112,7 +112,7 @@ case "${1:-}" in
       [[ "$n" =~ $COLLECTOR ]] || continue
       text=$(body "$n") || fail
       printf '%s\n' "$text" | collector_ok || continue
-      printf '%s\n' "$text" | grep -qx "lane: $2" || continue
+      grep -qx "lane: $2" <<<"$text" || continue
       printf '%s\n' "$text" | awk -F': ' '$1=="status"{s=$2} $1=="slug"{g=$2} $1=="replay"{r=$2} END{print s, g, "replay: " r}'
     done
     ;;
@@ -124,7 +124,7 @@ case "${1:-}" in
     [[ "${2:-}" =~ $TRIAGE ]] || { echo "usage: ops-fixes done <name from list>" >&2; exit 1; }
     if [ -n "${OPS_FIXES_DIR:-}" ]; then rm -f "${OPS_FIXES_DIR:?}/$2"; else remote "rm -f $DIR/$2" >/dev/null || fail; fi
     all=$(names) || fail
-    if printf '%s\n' "$all" | grep -qx "$2"; then echo "ops-fixes: $2 is still there" >&2; exit 1; fi
+    if grep -qx "$2" <<<"$all"; then echo "ops-fixes: $2 is still there" >&2; exit 1; fi
     echo "cleared $2"
     ;;
   *)

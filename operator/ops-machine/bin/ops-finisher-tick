@@ -341,7 +341,7 @@ while IFS=$'\t' read -r ws app; do
   # A work-runner claim between runs (continue, retry) whose job the seat no longer offers is ended held
   # now, so it is mailed and frees the workspace's one chronology place. Only when this tick READ the
   # seat: an unread seat offers nothing and would end every such claim.
-  if [ "$rc" -eq 0 ] && ! printf '%s\n' "$cands" | grep -q "^UNREAD"$'\t'"$ws"$'\t'; then
+  if [ "$rc" -eq 0 ] && ! grep -q "^UNREAD"$'\t'"$ws"$'\t' <<<"$cands"; then
     offered=$(printf '%s\n' "$cands" | awk -F'\t' -v w="$ws" '$1 == "CAND" && $2 == w && ($6 == "workrunner_queued" || $6 == "handover") {print $4}' \
       | grep -E '^[0-9A-HJKMNP-TV-Z]{26}$' | tr '\n' ' ')
     ans=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim orphans $offered"); arc=$?
