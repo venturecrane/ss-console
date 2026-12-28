@@ -1,17 +1,17 @@
 /**
- * Chronology-package jobs read (routine 11, ss#2614). The four properties the
+ * Chronology tasks read (routine 11, ss#2614). The four properties the
  * admin page rests on: a dark read path performs no read, a malformed row is
  * dropped rather than invented, an unreachable seat reports unreachable, and
- * the month's totals count delivered jobs only.
+ * the month's totals count delivered tasks only.
  */
 
 import { describe, it, expect } from 'vitest'
 import {
   allowanceFromPersonas,
-  loadMedchronJobsView,
+  loadChronologyTasksView,
   monthTotals,
   parseCreditRow,
-  parseJobRow,
+  parseTaskRow,
 } from '../src/lib/admin/medchron-jobs-read'
 import { cycleWindow } from '../src/lib/admin/cycle-window'
 
@@ -39,43 +39,43 @@ function row(over: Record<string, unknown> = {}) {
   }
 }
 
-describe('parseJobRow', () => {
+describe('parseTaskRow', () => {
   it('parses a well-formed ledger row', () => {
-    const r = parseJobRow(row())
+    const r = parseTaskRow(row())
     expect(r?.state).toBe('delivered')
     expect(r?.documents).toBe(40)
     expect(r?.folderId).toBe('f-1')
   })
 
   it('drops a row without an id or with an unknown state, and zeroes junk counts', () => {
-    expect(parseJobRow(row({ id: '' }))).toBeNull()
-    expect(parseJobRow(row({ state: 'done' }))).toBeNull()
-    expect(parseJobRow('nope')).toBeNull()
-    expect(parseJobRow(row({ pages: 'many', cents: -5 }))?.pages).toBe(0)
-    expect(parseJobRow(row({ pages: 'many', cents: -5 }))?.cents).toBe(0)
+    expect(parseTaskRow(row({ id: '' }))).toBeNull()
+    expect(parseTaskRow(row({ state: 'done' }))).toBeNull()
+    expect(parseTaskRow('nope')).toBeNull()
+    expect(parseTaskRow(row({ pages: 'many', cents: -5 }))?.pages).toBe(0)
+    expect(parseTaskRow(row({ pages: 'many', cents: -5 }))?.cents).toBe(0)
   })
 })
 
 describe('monthTotals', () => {
-  it('counts delivered jobs only, in the month asked for', () => {
-    const jobs = [
-      parseJobRow(row())!,
-      parseJobRow(row({ id: '02', state: 'held', reason: 'seat paused', documents: 99 }))!,
-      parseJobRow(row({ id: '03', created_at: '2026-07-02T00:00:00.000Z', documents: 7 }))!,
+  it('counts delivered tasks only, in the month asked for', () => {
+    const tasks = [
+      parseTaskRow(row())!,
+      parseTaskRow(row({ id: '02', state: 'held', reason: 'seat paused', documents: 99 }))!,
+      parseTaskRow(row({ id: '03', created_at: '2026-07-02T00:00:00.000Z', documents: 7 }))!,
     ]
-    const m = monthTotals(jobs, monthOf('2026-08'))
+    const m = monthTotals(tasks, monthOf('2026-08'))
     expect(m).toEqual({
       month: '2026-08',
       cycleStart: '2026-08-01T00:00:00.000Z',
       cycleEnd: '2026-09-01T00:00:00.000Z',
       cycleAnchored: false,
-      jobs: 2,
+      tasks: 2,
       delivered: 1,
       held: 1,
       documents: 40,
       pages: 900,
       cents: 4100,
-      // The held job also recorded cents, so it debits the month even though
+      // The held task also recorded cents, so it debits the month even though
       // it delivered nothing.
       pagesUsed: 1800,
       centsUsed: 8200,
@@ -84,22 +84,22 @@ describe('monthTotals', () => {
   })
 
   // 2026-09-09: the tiles read pagesUsed/centsUsed, which follow the BROKER's
-  // debit rule. Counting delivered jobs only would let a run that read 3,000
+  // debit rule. Counting delivered tasks only would let a run that read 3,000
   // pages and spent real money show as zero on the page a person checks the
   // month against, because it held after the money had moved.
-  it('counts pages and spend for every job that recorded a cost, not delivered ones only', () => {
-    const jobs = [
-      parseJobRow(row({ id: '01', pages: 100, cents: 500 }))!,
-      parseJobRow(
+  it('counts pages and spend for every task that recorded a cost, not delivered ones only', () => {
+    const tasks = [
+      parseTaskRow(row({ id: '01', pages: 100, cents: 500 }))!,
+      parseTaskRow(
         row({ id: '02', state: 'held', pages: 3000, cents: 2000, reason: 'per_job_cap_usd: ...' })
       )!,
-      parseJobRow(row({ id: '03', state: 'failed', pages: 40, cents: 90 }))!,
-      parseJobRow(
+      parseTaskRow(row({ id: '03', state: 'failed', pages: 40, cents: 90 }))!,
+      parseTaskRow(
         row({ id: '04', state: 'held', pages: 9000, cents: 0, reason: 'the matter is too big' })
       )!,
     ]
-    const m = monthTotals(jobs, monthOf('2026-08'))
-    expect(m.pagesUsed, 'a held or failed job that spent money still debits the month').toBe(3140)
+    const m = monthTotals(tasks, monthOf('2026-08'))
+    expect(m.pagesUsed, 'a held or failed task that spent money still debits the month').toBe(3140)
     expect(m.centsUsed).toBe(2590)
     // A hold at zero cents read nothing and spent nothing: not a debit.
     expect(m.pagesUsed).not.toBe(12140)
@@ -111,13 +111,13 @@ describe('monthTotals', () => {
   // 2026-12-07: the firm's workspace reads a chronology on SMD's Claude subscription, so its delivery
   // carries no metered cost. Its pages debit the month as the seat's rule does; its money does not.
   it('debits the pages of a delivery recorded with pages_debit at zero cents, and no money', () => {
-    const jobs = [
-      parseJobRow(row({ id: '01', pages: 100, cents: 500 }))!,
-      parseJobRow(
+    const tasks = [
+      parseTaskRow(row({ id: '01', pages: 100, cents: 500 }))!,
+      parseTaskRow(
         row({ id: '05', matter_number: '2026-PI-105', pages: 400, cents: 0, pages_debit: 1 })
       )!,
     ]
-    const m = monthTotals(jobs, monthOf('2026-08'))
+    const m = monthTotals(tasks, monthOf('2026-08'))
     expect(m.pagesUsed).toBe(500)
     expect(m.centsUsed).toBe(500)
   })
@@ -125,13 +125,13 @@ describe('monthTotals', () => {
   // A delivery recorded before the flag existed counts exactly as it did: by its cents. Whether such a
   // row's pages count is a decision about past work, not this rule's.
   it('leaves a zero-cent delivery recorded without pages_debit out of the debit', () => {
-    const jobs = [
-      parseJobRow(row({ id: '01', pages: 100, cents: 500 }))!,
-      parseJobRow(row({ id: '06', matter_number: '2026-PI-106', pages: 2474, cents: 0 }))!,
+    const tasks = [
+      parseTaskRow(row({ id: '01', pages: 100, cents: 500 }))!,
+      parseTaskRow(row({ id: '06', matter_number: '2026-PI-106', pages: 2474, cents: 0 }))!,
     ]
-    expect(monthTotals(jobs, monthOf('2026-08')).pagesUsed).toBe(100)
-    expect(parseJobRow(row({ pages_debit: 1 }))?.pagesDebit).toBe(true)
-    expect(parseJobRow(row())?.pagesDebit).toBe(false)
+    expect(monthTotals(tasks, monthOf('2026-08')).pagesUsed).toBe(100)
+    expect(parseTaskRow(row({ pages_debit: 1 }))?.pagesDebit).toBe(true)
+    expect(parseTaskRow(row())?.pagesDebit).toBe(false)
   })
 
   // The keying half of the debit rule, shared with the broker. A month-of-
@@ -139,8 +139,8 @@ describe('monthTotals', () => {
   // PROJECTION, and PROJECTION's shape is pinned by the overlay this release,
   // so this surface could never see it: the seat would debit one month and the
   // console would show the other. `createdAt` is a column both surfaces have.
-  it('counts a job against the month it was created in, not the month it finished', () => {
-    const spanning = parseJobRow(
+  it('counts a task against the month it was created in, not the month it finished', () => {
+    const spanning = parseTaskRow(
       row({
         id: '01',
         created_at: '2026-08-31T23:50:00.000Z',
@@ -160,47 +160,47 @@ describe('monthTotals', () => {
   // client seat sat as three cents>0 rows and the tile read 10,704 of 15,000.
   it('counts one piece of work once however many launches it took, and sums their cents', () => {
     const digest = 'sha256:46a30e67'
-    const jobs = [
-      parseJobRow(
+    const tasks = [
+      parseTaskRow(
         row({ id: '01', state: 'failed', pages: 3568, cents: 1323, work_digest: digest })
       )!,
-      parseJobRow(
+      parseTaskRow(
         row({ id: '02', state: 'failed', pages: 3568, cents: 6201, work_digest: digest })
       )!,
-      parseJobRow(
+      parseTaskRow(
         row({ id: '03', state: 'delivered', pages: 3568, cents: 6280, work_digest: digest })
       )!,
     ]
-    const m = monthTotals(jobs, monthOf('2026-08'))
+    const m = monthTotals(tasks, monthOf('2026-08'))
     expect(m.pagesUsed, 'the SUM rule read 10,704 here').toBe(3568)
     expect(m.centsUsed, 'every launch spent money').toBe(13804)
   })
 
   it("takes the largest attempt as the work's pages, and an update is its own debit", () => {
-    const jobs = [
-      parseJobRow(
+    const tasks = [
+      parseTaskRow(
         row({ id: '01', state: 'failed', pages: 1200, cents: 300, work_digest: 'sha256:run' })
       )!,
-      parseJobRow(row({ id: '02', pages: 3568, cents: 900, work_digest: 'sha256:run' }))!,
+      parseTaskRow(row({ id: '02', pages: 3568, cents: 900, work_digest: 'sha256:run' }))!,
       // The update names new document ids in its selection: a different digest.
-      parseJobRow(row({ id: '03', pages: 40, cents: 20, work_digest: 'sha256:update' }))!,
+      parseTaskRow(row({ id: '03', pages: 40, cents: 20, work_digest: 'sha256:update' }))!,
     ]
-    expect(monthTotals(jobs, monthOf('2026-08')).pagesUsed).toBe(3608)
+    expect(monthTotals(tasks, monthOf('2026-08')).pagesUsed).toBe(3608)
   })
 
   it('treats a row without a work digest as its own group, never guessed into another', () => {
-    const jobs = [
-      parseJobRow(row({ id: '01', pages: 100, cents: 50, work_digest: null }))!,
-      parseJobRow(row({ id: '02', pages: 100, cents: 50, work_digest: null }))!,
-      parseJobRow(row({ id: '03', pages: 100, cents: 50 }))!, // an overlay that does not project the column
+    const tasks = [
+      parseTaskRow(row({ id: '01', pages: 100, cents: 50, work_digest: null }))!,
+      parseTaskRow(row({ id: '02', pages: 100, cents: 50, work_digest: null }))!,
+      parseTaskRow(row({ id: '03', pages: 100, cents: 50 }))!, // an overlay that does not project the column
     ]
-    expect(monthTotals(jobs, monthOf('2026-08')).pagesUsed).toBe(300)
+    expect(monthTotals(tasks, monthOf('2026-08')).pagesUsed).toBe(300)
   })
 
   it("never counts an SMD redo's pages as the firm's, whatever it ended in, but counts its cents", () => {
-    const jobs = [
-      parseJobRow(row({ id: '01', pages: 900, cents: 4100, work_digest: 'sha256:run' }))!,
-      parseJobRow(
+    const tasks = [
+      parseTaskRow(row({ id: '01', pages: 900, cents: 4100, work_digest: 'sha256:run' }))!,
+      parseTaskRow(
         row({
           id: '02',
           state: 'held',
@@ -210,7 +210,7 @@ describe('monthTotals', () => {
           redo_of: '01',
         })
       )!,
-      parseJobRow(
+      parseTaskRow(
         row({
           id: '03',
           state: 'failed',
@@ -221,7 +221,7 @@ describe('monthTotals', () => {
         })
       )!,
     ]
-    const m = monthTotals(jobs, monthOf('2026-08'))
+    const m = monthTotals(tasks, monthOf('2026-08'))
     expect(m.pagesUsed).toBe(900)
     expect(m.centsUsed).toBe(5100)
   })
@@ -262,7 +262,7 @@ describe('allowanceFromPersonas', () => {
   })
 })
 
-describe('loadMedchronJobsView', () => {
+describe('loadChronologyTasksView', () => {
   it('returns not_enabled without reading when the seam is dark', async () => {
     let reads = 0
     const transport = {
@@ -271,7 +271,7 @@ describe('loadMedchronJobsView', () => {
         return { data: { entries: [row()] } }
       },
     }
-    const result = await loadMedchronJobsView(
+    const result = await loadChronologyTasksView(
       { transport, audit: noopAudit },
       'example',
       ACTOR,
@@ -296,7 +296,7 @@ describe('loadMedchronJobsView', () => {
         }
       },
     }
-    const result = await loadMedchronJobsView(
+    const result = await loadChronologyTasksView(
       { transport, audit: noopAudit },
       'example',
       ACTOR,
@@ -305,8 +305,8 @@ describe('loadMedchronJobsView', () => {
     )
     expect(result.status).toBe('items')
     if (result.status !== 'items') return
-    expect(result.jobs.map((j) => j.id)).toEqual(['new', 'old'])
-    expect(result.month.jobs).toBe(2)
+    expect(result.tasks.map((j) => j.id)).toEqual(['new', 'old'])
+    expect(result.month.tasks).toBe(2)
     expect(result.month.delivered).toBe(1)
   })
 
@@ -316,7 +316,7 @@ describe('loadMedchronJobsView', () => {
         throw new Error('boom')
       },
     }
-    const result = await loadMedchronJobsView(
+    const result = await loadChronologyTasksView(
       { transport, audit: noopAudit },
       'example',
       ACTOR,
@@ -327,7 +327,7 @@ describe('loadMedchronJobsView', () => {
 
   it('is empty when the ledger has no rows', async () => {
     const transport = { read: async () => ({ data: { entries: [] } }) }
-    const result = await loadMedchronJobsView(
+    const result = await loadChronologyTasksView(
       { transport, audit: noopAudit },
       'example',
       ACTOR,
@@ -339,8 +339,8 @@ describe('loadMedchronJobsView', () => {
 
 // 2026-10-29: SMD's page credits. The seat's rule (operator/workspace_broker/
 // medchron_credits.py): used = debited minus credited in the window, floored at
-// 0; the window is the credit's `applies_at` (the job's own created_at for a
-// job-linked credit). The figures mirror the broker's
+// 0; the window is the credit's `applies_at` (the task's own created_at for a
+// task-linked credit). The figures mirror the broker's
 // test_medchron_page_credits.py cases so the two surfaces cannot disagree.
 describe('monthTotals with page credits', () => {
   const credit = (over: Record<string, unknown> = {}) =>
@@ -352,7 +352,7 @@ describe('monthTotals with page credits', () => {
       job_id: null,
       ...over,
     })!
-  const one = [parseJobRow(row({ cents: 10 }))!]
+  const one = [parseTaskRow(row({ cents: 10 }))!]
 
   it('reduces pages used in its window, pages only', () => {
     const m = monthTotals(one, monthOf('2026-08'), [credit()])
@@ -372,7 +372,7 @@ describe('monthTotals with page credits', () => {
     expect(m.pagesCredited).toBe(0)
   })
 
-  it("a job credit written next month lands in the job's month, by applies_at", () => {
+  it("a task credit written next month lands in the task's month, by applies_at", () => {
     const late = credit({
       created_at: '2026-09-01T09:00:00Z',
       applies_at: '2026-08-29T10:00:00.000Z',
@@ -389,7 +389,7 @@ describe('monthTotals with page credits', () => {
     expect(parseCreditRow('nope')).toBeNull()
   })
 
-  it('reads the credits the seat sends beside the jobs', async () => {
+  it('reads the credits the seat sends beside the tasks', async () => {
     const transport = {
       read: async () => ({
         data: {
@@ -407,7 +407,7 @@ describe('monthTotals with page credits', () => {
         },
       }),
     }
-    const result = await loadMedchronJobsView(
+    const result = await loadChronologyTasksView(
       { transport, audit: noopAudit },
       'example',
       ACTOR,

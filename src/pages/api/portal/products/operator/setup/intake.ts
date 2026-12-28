@@ -1,17 +1,18 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { resolveHostedAgentAccess } from '../../../../../lib/portal/hosted-agent-access'
+import { captureError } from '../../../../../../lib/observability/sentry'
+import { resolveOperatorSetupAccess } from '../../../../../../lib/portal/operator-setup-access'
 import {
   getIntakeByEntity,
-  submitHostedAgentIntake,
-} from '../../../../../lib/db/hosted-agent-intake'
-import { isValidEmail, trimString } from '../../../../../lib/api/helpers'
-import { sendEmail } from '../../../../../lib/email/resend'
-import { hostedAgentIntakeNotificationEmailHtml } from '../../../../../lib/email/hosted-agent-templates'
-import { getAdminBaseUrl } from '../../../../../lib/config/app-url'
+  submitOnboardingIntake,
+} from '../../../../../../lib/db/onboarding-intake'
+import { isValidEmail, trimString } from '../../../../../../lib/api/helpers'
+import { sendEmail } from '../../../../../../lib/email/resend'
+import { onboardingIntakeNotificationEmailHtml } from '../../../../../../lib/email/online-purchase-templates'
+import { getAdminBaseUrl } from '../../../../../../lib/config/app-url'
 
 /**
- * POST /api/portal/products/hosted-agent/intake (ADR 0067)
+ * POST /api/portal/products/operator/setup/intake (ADR 0067)
  *
  * Persists the setup questionnaire. Plain 0-JS form; 303s back to the
  * product landing with a `?st=` status the surface renders as a banner.
@@ -60,7 +61,7 @@ function parseIntakeForm(form: FormData): ParsedIntakeForm | null {
 }
 
 export const POST: APIRoute = async ({ locals, request }) => {
-  const access = await resolveHostedAgentAccess(env.DB, locals, { allowedRoles: ['principal'] })
+  const access = await resolveOperatorSetupAccess(env.DB, locals, { allowedRoles: ['principal'] })
   if (access.kind === 'redirect') {
     return new Response(null, { status: 303, headers: { Location: access.to } })
   }
@@ -72,12 +73,13 @@ export const POST: APIRoute = async ({ locals, request }) => {
   if (!parsed) return back('invalid')
 
   try {
-    await submitHostedAgentIntake(env.DB, intake.id, {
+    await submitOnboardingIntake(env.DB, intake.id, {
       ...parsed,
       spendLimitConfirmed: true,
     })
   } catch (err) {
-    console.error('[hosted-agent/intake] save failed:', err)
+    console.error('[operator/setup/intake] save failed:', err)
+    captureError(err, 'portal.operator-setup.intake')
     return back('error')
   }
 
@@ -88,14 +90,15 @@ export const POST: APIRoute = async ({ locals, request }) => {
     await sendEmail(env.RESEND_API_KEY, {
       to: 'team@smd.services',
       subject: `Setup questionnaire submitted: ${access.client.name}`,
-      html: hostedAgentIntakeNotificationEmailHtml({
+      html: onboardingIntakeNotificationEmailHtml({
         entityName: access.client.name,
         agentName: parsed.agentName,
         adminQueueUrl: `${adminBase}/admin/operator/intake`,
       }),
     })
   } catch (err) {
-    console.error('[hosted-agent/intake] team notification failed:', err)
+    console.error('[operator/setup/intake] team notification failed:', err)
+    captureError(err, 'portal.operator-setup.intake-email')
   }
   return back('saved')
 }

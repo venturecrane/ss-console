@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { requireAdminSession } from '../../../../../lib/auth/admin-session'
-import { getIntakeById, setIntakeCustomerSlug } from '../../../../../lib/db/hosted-agent-intake'
-import { trimString } from '../../../../../lib/api/helpers'
+import { requireAdminSession } from '../../../../../../lib/auth/admin-session'
+import { getIntakeById, setIntakeCustomerSlug } from '../../../../../../lib/db/onboarding-intake'
+import { trimString } from '../../../../../../lib/api/helpers'
 
 /**
- * POST /api/admin/hosted-agent/:id/assign-slug (ADR 0067)
+ * POST /api/admin/operator/intake/:id/assign-slug (ADR 0067)
  *
  * Captain names the per-customer slug (Fly app hermes-<slug>, Infisical
  * path /ss/hosted/<slug>). Assigned BEFORE the customer is asked for
@@ -45,7 +45,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
       .bind(slug, intake.subscription_id)
       .run()
   } catch (err) {
-    console.error('[admin/hosted-agent] assign-slug failed:', err)
+    console.error('[admin/operator/intake] assign-slug failed:', err)
     return back('error')
   }
   return back('slug_saved')

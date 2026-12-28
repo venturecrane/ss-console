@@ -6,9 +6,9 @@
 import {
   ACCEPTED_SCHEMA_VERSIONS,
   ACCEPTED_USER_ROLES,
-  LANE_MEMORY_MB_BOUNDS,
+  WORK_MEMORY_MB_BOUNDS,
   SLUG_PATTERN,
-  type LaneMemoryMb,
+  type WorkMemoryMb,
   type MachineSpec,
   type User,
   type UserRole,
@@ -262,17 +262,17 @@ function checkMachineFields(
     })
     ok = false
   }
-  const lanes = checkLaneMemory(m['lane_memory_mb'], errors)
-  if (lanes === false || !ok) return null
+  const workMemory = checkWorkMemory(m['lane_memory_mb'], errors)
+  if (workMemory === false || !ok) return null
   const spec: MachineSpec = { size: size as string, memory_mb: mem as number }
-  if (lanes) spec.lane_memory_mb = lanes
+  if (workMemory) spec.lane_memory_mb = workMemory
   return spec
 }
 
-const LANE_MEMORY_KEYS = ['medchron', 'demand'] as const
+const WORK_MEMORY_KEYS = ['medchron', 'demand'] as const
 
-function checkLaneMemoryValue(
-  key: (typeof LANE_MEMORY_KEYS)[number],
+function checkWorkMemoryValue(
+  key: (typeof WORK_MEMORY_KEYS)[number],
   v: unknown,
   errors: ValidationError[]
 ): boolean {
@@ -281,11 +281,11 @@ function checkLaneMemoryValue(
     errors.push({ code: 'TypeMismatch', path, message: `${path} must be an integer (MiB)` })
     return false
   }
-  if (v < LANE_MEMORY_MB_BOUNDS.min || v > LANE_MEMORY_MB_BOUNDS.max) {
+  if (v < WORK_MEMORY_MB_BOUNDS.min || v > WORK_MEMORY_MB_BOUNDS.max) {
     errors.push({
       code: 'EnumViolation',
       path,
-      message: `${path} must be between ${LANE_MEMORY_MB_BOUNDS.min} and ${LANE_MEMORY_MB_BOUNDS.max}`,
+      message: `${path} must be between ${WORK_MEMORY_MB_BOUNDS.min} and ${WORK_MEMORY_MB_BOUNDS.max}`,
     })
     return false
   }
@@ -293,13 +293,13 @@ function checkLaneMemoryValue(
 }
 
 /**
- * `machine.lane_memory_mb`: optional; each lane optional, an integer MiB in
+ * `machine.lane_memory_mb`: optional; each kind of work optional, an integer MiB in
  * bounds. Returns undefined when unauthored, false when invalid (errors pushed).
  */
-function checkLaneMemory(
+function checkWorkMemory(
   raw: unknown,
   errors: ValidationError[]
-): LaneMemoryMb | undefined | false {
+): WorkMemoryMb | undefined | false {
   if (raw === undefined || raw === null) return undefined
   if (!isPlainObject(raw)) {
     errors.push({
@@ -311,20 +311,20 @@ function checkLaneMemory(
   }
   let ok = true
   for (const key of Object.keys(raw)) {
-    if (!(LANE_MEMORY_KEYS as readonly string[]).includes(key)) {
+    if (!(WORK_MEMORY_KEYS as readonly string[]).includes(key)) {
       errors.push({
         code: 'EnumViolation',
         path: `machine.lane_memory_mb.${key}`,
-        message: `machine.lane_memory_mb.${key}: unknown lane (known: ${LANE_MEMORY_KEYS.join(', ')})`,
+        message: `machine.lane_memory_mb.${key}: unknown kind of work (known: ${WORK_MEMORY_KEYS.join(', ')})`,
       })
       ok = false
     }
   }
-  const out: LaneMemoryMb = {}
-  for (const key of LANE_MEMORY_KEYS) {
+  const out: WorkMemoryMb = {}
+  for (const key of WORK_MEMORY_KEYS) {
     const v = raw[key]
     if (v === undefined) continue
-    if (checkLaneMemoryValue(key, v, errors)) out[key] = v as number
+    if (checkWorkMemoryValue(key, v, errors)) out[key] = v as number
     else ok = false
   }
   return ok ? out : false

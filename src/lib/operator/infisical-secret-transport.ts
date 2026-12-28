@@ -1,5 +1,5 @@
 /**
- * Infisical write transport for the Hosted Agent BYO Anthropic key
+ * Infisical write transport for the bought-online BYO Anthropic key
  * (ADR 0067; custody model per ADR 0042's write-only core).
  *
  * The customer's key is staged at the per-customer Infisical path the

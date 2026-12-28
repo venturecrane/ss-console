@@ -1,7 +1,7 @@
 ---
 import PortalShell from '../../../../../layouts/PortalShell.astro'
-import { resolveHostedAgentAccess } from '../../../../../lib/portal/hosted-agent-access'
-import { getIntakeByEntity } from '../../../../../lib/db/hosted-agent-intake'
+import { resolveOperatorSetupAccess } from '../../../../../lib/portal/operator-setup-access'
+import { getIntakeByEntity } from '../../../../../lib/db/onboarding-intake'
 import PortalPageHead from '../../../../../components/portal/PortalPageHead.astro'
 import Field from '../../../../../components/portal/form/Field.astro'
 import TextInput from '../../../../../components/portal/form/TextInput.astro'
@@ -22,7 +22,7 @@ import { env } from 'cloudflare:workers'
 
 export const prerender = false
 
-const access = await resolveHostedAgentAccess(env.DB, Astro.locals, {
+const access = await resolveOperatorSetupAccess(env.DB, Astro.locals, {
   allowedRoles: ['principal'],
 })
 if (access.kind === 'redirect') {
@@ -85,7 +85,7 @@ const hintClass = 'mt-1 font-body text-sm text-[color:var(--ss-color-text-second
 
   <form
     method="POST"
-    action="/api/portal/products/hosted-agent/intake"
+    action="/api/portal/products/operator/setup/intake"
     class="mt-8 flex flex-col gap-6"
   >
     <div>

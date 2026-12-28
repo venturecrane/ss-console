@@ -283,25 +283,27 @@ describe("a change to a lane prints that lane's open miss causes", () => {
     'replayed: -',
   ].join('\n')
 
-  it('the lane list is the one operator/contracts/job-lanes.yaml names', async () => {
-    const { LANES } = await import('../scripts/tier.mjs')
+  it('the list of kinds is the one operator/contracts/job-lanes.yaml names', async () => {
+    const { WORK_KINDS } = await import('../scripts/tier.mjs')
     const yaml = readFileSync(resolve(ROOT, 'operator/contracts/job-lanes.yaml'), 'utf8')
     const body = yaml.slice(yaml.indexOf('\nlanes:\n'))
     const named = [...body.matchAll(/^ {2}([a-z_]+):$/gm)].map((m) => m[1])
-    expect([...LANES].sort()).toEqual(named.sort())
+    expect([...WORK_KINDS].sort()).toEqual(named.sort())
   })
 
-  it('names the lane from runner, broker and template paths, and none from elsewhere', async () => {
-    const { lanesOf } = await import('../scripts/tier.mjs')
+  it('names the kind of work from runner, broker and template paths, and none from elsewhere', async () => {
+    const { workKindsOf } = await import('../scripts/tier.mjs')
     expect(
-      lanesOf([
+      workKindsOf([
         'operator/runners/jobs/jobs/drafting/served_find.py',
         'operator/runners/jobs/jobs/medchron_lane.py',
         'operator/workspace_broker/records_verbs.py',
         'operator/templates/demand/letter.md',
       ])
     ).toEqual(['medchron', 'demand', 'drafting', 'records'])
-    expect(lanesOf(['operator/runners/jobs/jobs/library_setup/job.py', 'docs/x.md'])).toEqual([])
+    expect(workKindsOf(['operator/runners/jobs/jobs/library_setup/job.py', 'docs/x.md'])).toEqual(
+      []
+    )
   })
 
   it('prints each cause with its replay, after every other line', () => {

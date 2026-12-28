@@ -14,11 +14,11 @@
  *   hard_stop       — the Machine-reported cost-breaker ladder (ADR 0062) is
  *                     at HARD_STOP.
  *   scheduler_error — the gate's per-beat scheduler self-check reports the
- *                     cron store is unreadable or a job is in an error state
+ *                     cron store is unreadable or a routine is in an error state
  *                     (scheduler_ok=0). This is the 8-day-silent-death class:
  *                     the gate lives (heartbeats green) but scheduled work
  *                     cannot fire.
- *   work_overdue    — the cron store is readable but a job is past its
+ *   work_overdue    — the cron store is readable but a routine is past its
  *                     next_run_at by more than WORK_OVERDUE_RED_SECONDS
  *                     (default 900s).
  *   connector_down:<server> — per-MCP-server outage (ADR 0080 / ss#1990): the
@@ -107,7 +107,7 @@ export interface Env {
   ALERT_TO_EMAIL?: string
   HEARTBEAT_RED_SECONDS?: string
   /**
-   * Seconds a job may be past its next_run_at before work_overdue fires.
+   * Seconds a routine may be past its next_run_at before work_overdue fires.
    * Default 900. MUST match the admin roster's WORK_OVERDUE_RED_SECONDS
    * (src/lib/admin/fleet-status.ts) — the two live in separate wrangler/app
    * packages, so the shared literal is a documented contract, not an import.
@@ -476,7 +476,7 @@ export function evaluateConditions(
         customer_slug: row.customer_slug,
         condition: 'scheduler_error',
         active: row.scheduler_ok === 0,
-        detail: `scheduler_ok=${row.scheduler_ok} (cron store unreadable or a job is in error state)`,
+        detail: `scheduler_ok=${row.scheduler_ok} (cron store unreadable or a routine is in error state)`,
       })
     }
     // work_overdue — per-field NULL-hold, independent of scheduler_ok: only

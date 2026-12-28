@@ -296,6 +296,49 @@ describe('middleware runtime: behavior', () => {
       expect(res.headers.get('Location')).toBe('/products/operator')
     })
 
+    // A page opened before the routes moved still posts to the old address. The
+    // whole trip: the middleware answers 308 (the browser re-sends the same
+    // method and body) and the address it names is a route that answers it.
+    it.each([
+      [
+        'https://portal.smd.services/api/portal/products/hosted-agent/intake',
+        'POST',
+        '/api/portal/products/operator/setup/intake',
+        () => import('../src/pages/api/portal/products/operator/setup/intake'),
+      ],
+      [
+        'https://portal.smd.services/api/portal/products/hosted-agent/anthropic-key',
+        'POST',
+        '/api/portal/products/operator/setup/anthropic-key',
+        () => import('../src/pages/api/portal/products/operator/setup/anthropic-key'),
+      ],
+      [
+        'https://admin.smd.services/api/admin/hosted-agent/i-1/assign-slug',
+        'POST',
+        '/api/admin/operator/intake/i-1/assign-slug',
+        () => import('../src/pages/api/admin/operator/intake/[id]/assign-slug'),
+      ],
+      [
+        'https://admin.smd.services/api/admin/hosted-agent/i-1/activate',
+        'POST',
+        '/api/admin/operator/intake/i-1/activate',
+        () => import('../src/pages/api/admin/operator/intake/[id]/activate'),
+      ],
+      [
+        'https://smd.services/api/checkout/hosted-agent',
+        'GET',
+        '/api/checkout/operator',
+        () => import('../src/pages/api/checkout/operator'),
+      ],
+    ])('308s an open page at %s to the route that answers it', async (url, method, to, load) => {
+      const { res, next } = await invoke({ url })
+      expect(res.status).toBe(308)
+      expect(res.headers.get('Location')).toBe(to)
+      expect(next).not.toHaveBeenCalled()
+      const route: Record<string, unknown> = await load()
+      expect(typeof route[method]).toBe('function')
+    })
+
     it('301s a legacy auth path to the unified sign-in, preserving the query', async () => {
       const { res } = await invoke({ url: 'https://smd.services/auth/login?status=signed_out' })
       expect(res.status).toBe(301)

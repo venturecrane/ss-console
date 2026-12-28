@@ -26,30 +26,30 @@
 #       seat's heartbeat image_ref through D1 (wrangler); the manifest falls back
 #       to vaults/<slug>/image-manifest.json, which the entrypoint uploads at boot.
 #   skills-pointer.json and the skills release it names (fleet/skills/ only).
-#   jobs-bundle-pointer.json   vaults/<slug>/bundles/jobs-pointer.json, present
-#                       only on a seat that mounts a jobs bundle at boot; the
+#   tasks-bundle-pointer.json   vaults/<slug>/bundles/jobs-pointer.json, present
+#                       only on a seat that mounts a tasks bundle at boot; the
 #                       compiler then counts the bundle's guaranteed paths
 #                       (operator/templates/jobs-bundle-paths.txt) as provided.
 #                       Absent or unreadable means "no bundle": the image alone
 #                       must provide, so a failed read can only refuse.
-#   jobs-bundle-manifest.json   the manifest that pointer names
+#   tasks-bundle-manifest.json   the manifest that pointer names
 #                       (fleet/bundles/jobs/ only), for its settings_names. When
 #                       the pointer or the manifest could not be read, or the
 #                       pointer names no such key, the file holds the reason in
 #                       plain text, which the compiler reads as "unreadable": a
 #                       config in the new settings names is then refused, and
 #                       any other config is judged as if it were not there.
-#   jobs-bundle-reported.json   what the seat's last heartbeat says it runs
+#   tasks-bundle-reported.json   what the seat's last heartbeat says it runs
 #                       (fleet_status.bundles_json, with FLEET_IMAGE_LOOKUP=1),
 #                       read only for a seat with a bundle pointer. Absent means
 #                       "not reported". Only a config in the new settings names
 #                       is judged by it.
 #   published.yaml      the customer.yaml the seat boots from now.
 #   spec-pointer.json and the spec it names (fleet/specs/<slug>/ only).
-#   <lane>.lane         an empty marker per lane whose firm-input manifest is
+#   <kind>.kind         an empty marker per kind whose firm-input manifest is
 #                       in the vault: PRESENCE only, by head-object, so no firm
 #                       input byte is read here (2026-11-05). The spec pins the
-#                       schema a staged lane is read by, never the inputs, which
+#                       schema a staged kind is read by, never the inputs, which
 #                       publish on an engagements merge and adopt live.
 #
 # Contract with the caller: scripts/lib/r2-creds.sh sourced (r2, r2_bucket,
@@ -145,11 +145,11 @@ _fetch_skills_inputs() {
   _fetch_soft "$mkey" "${dir}/skills-manifest.json"
 }
 
-# The jobs bundle pointer and the manifest it names (see the header).
+# The tasks bundle pointer and the manifest it names (see the header).
 _fetch_bundle_inputs() {
   local slug="$1" dir="$2" rc=0 mkey pointer manifest reported=""
-  pointer="${dir}/jobs-bundle-pointer.json"
-  manifest="${dir}/jobs-bundle-manifest.json"
+  pointer="${dir}/tasks-bundle-pointer.json"
+  manifest="${dir}/tasks-bundle-manifest.json"
   r2_fetch_optional "vaults/${slug}/bundles/jobs-pointer.json" "$pointer" || rc=$?
   [[ "$rc" -eq 1 ]] && return 0
   if [[ "$rc" -eq 2 ]]; then echo "the bundle pointer could not be read" > "$manifest"; return 0; fi
@@ -162,7 +162,7 @@ _fetch_bundle_inputs() {
   if [[ "${FLEET_IMAGE_LOOKUP:-}" == "1" ]]; then
     reported="$(_seat_d1_one "SELECT bundles_json FROM fleet_status WHERE customer_slug = '${slug}'")"
   fi
-  [[ -z "$reported" ]] || printf '%s' "$reported" > "${dir}/jobs-bundle-reported.json"
+  [[ -z "$reported" ]] || printf '%s' "$reported" > "${dir}/tasks-bundle-reported.json"
 }
 
 # The spec pointer and the spec it names. A read that fails other than by 404
@@ -183,39 +183,39 @@ _fetch_spec_inputs() {
 }
 
 seat_spec_inputs() {
-  local slug="$1" dir="$2" rc lane key
+  local slug="$1" dir="$2" rc kind key
   mkdir -p "$dir"
   _fetch_image_inputs "$slug" "$dir"
   _fetch_skills_inputs "$slug" "$dir"
   _fetch_bundle_inputs "$slug" "$dir"
   _fetch_soft "vaults/${slug}/customer.yaml" "${dir}/published.yaml"
   _fetch_spec_inputs "$slug" "$dir" || return 2
-  while read -r lane key; do
-    [[ -n "$lane" ]] || continue
+  while read -r kind key; do
+    [[ -n "$kind" ]] || continue
     rc=0
     r2_exists "$key" || rc=$?
-    [[ "$rc" -eq 0 ]] && : > "${dir}/${lane}.lane"
+    [[ "$rc" -eq 0 ]] && : > "${dir}/${kind}.kind"
     if [[ "$rc" -eq 2 ]]; then
-      echo "::error::${slug}: could not tell whether ${key} exists; refusing to compile a spec that may omit a lane" >&2
+      echo "::error::${slug}: could not tell whether ${key} exists; refusing to compile a spec that may omit a kind of work" >&2
       return 2
     fi
-  done < <(_seat_tsx "$SEAT_SPEC_COMPILER" lanes --slug "$slug")
+  done < <(_seat_tsx "$SEAT_SPEC_COMPILER" kinds --slug "$slug")
   return 0
 }
 
 seat_spec_compile() {
-  local slug="$1" cfg="$2" dir="$3" out="$4" lane f
+  local slug="$1" cfg="$2" dir="$3" out="$4" kind f
   shift 4
   local args=(compile --slug "$slug" --repo "$(pwd)" --config "$cfg" --out "$out")
-  for f in image-manifest image-capabilities skills-pointer skills-manifest jobs-bundle-pointer jobs-bundle-manifest jobs-bundle-reported current-spec; do
+  for f in image-manifest image-capabilities skills-pointer skills-manifest tasks-bundle-pointer tasks-bundle-manifest tasks-bundle-reported current-spec; do
     [[ -f "${dir}/${f}.json" ]] && args+=("--${f}" "${dir}/${f}.json")
   done
-  [[ -f "${dir}/lane-inputs.json" ]] && args+=(--image-lane-inputs "${dir}/lane-inputs.json")
+  [[ -f "${dir}/lane-inputs.json" ]] && args+=(--image-kind-inputs "${dir}/lane-inputs.json")
   [[ -f "${dir}/published.yaml" ]] && args+=(--published "${dir}/published.yaml")
-  for f in "${dir}"/*.lane; do
+  for f in "${dir}"/*.kind; do
     [[ -f "$f" ]] || continue
-    lane="$(basename "$f" .lane)"
-    args+=(--lane "${lane}")
+    kind="$(basename "$f" .kind)"
+    args+=(--kind "${kind}")
   done
   _seat_tsx "$SEAT_SPEC_COMPILER" "${args[@]}" ${1+"$@"}
 }
