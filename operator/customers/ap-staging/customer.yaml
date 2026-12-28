@@ -4,7 +4,7 @@
 # Not a real customer. This seat exists so that every change is rehearsed on a
 # copy of the A&P seat before A&P sees it (ADR 0107): the same model, the same
 # escalation model, the same Machine size and lane memory, the same region,
-# skills, lanes, crons, webhook triggers, entitlements, send policy and output
+# skills, lanes, crons, webhook triggers, permissions, send policy and output
 # classes. Everything that reaches a person, a mailbox or a tenant is SMD's:
 #   - Smokeball: SMD's own STAGING tenant (environment: staging), the tenant
 #     pilot-smokeball also uses, through SMD's sandbox app (SMOKEBALL_STAGING_*,
@@ -86,13 +86,13 @@ machine:
   memory_mb: 4096
 users:
   - email: ss-probe-admin@agentmail.to
-    role: principal
+    role: administrator
     full_name: Lab Principal (stand-in)
   - email: ScottDurgan@smdopslab.onmicrosoft.com
     role: staff
     full_name: Scott Durgan (lab)
   - email: scott@smd.services
-    role: principal
+    role: administrator
     full_name: Scott Durgan
 authority:
   default: managed
@@ -110,19 +110,19 @@ personas:
       - 'When unsure, do not guess and do not proceed: state what you found, what you need, and stop. A refusal is a normal outcome, never an apology. Bad news, including your own error, goes in the first sentence.'
       - Numbers and dates bare, no hedging wrapped around them. No filler, no flattery, no announcing your own diligence. Never speculate about law, merits, strategy, or valuation. No em dashes.
       - "Use the firm's own words (matter, served, propounded, verification, lien), never software vocabulary. You are a case manager working every open file: you carry the work, the attorneys decide it, and you never confuse the two."
-    entitlements:
-      exposure:
-        internal_write: draft_for_review
-        external_send: draft_for_review
-        external_send_as_staff: confirm
-        external_send_internal: autonomous
-        external_send_client: draft_for_review
-        external_send_vendor: draft_for_review
-        commitment: confirm
-      exposure_ceiling:
-        external_send: draft_for_review
-        external_send_client: autonomous
-        external_send_vendor: autonomous
+    permissions:
+      set:
+        internal_write: prepares_it
+        external_send: prepares_it
+        external_send_as_staff: asks_first
+        external_send_internal: handles_it
+        external_send_client: prepares_it
+        external_send_vendor: prepares_it
+        commitment: asks_first
+      limit:
+        external_send: prepares_it
+        external_send_client: handles_it
+        external_send_vendor: handles_it
     skills:
       - name: operator-introduce
         version: pending
@@ -508,7 +508,7 @@ personas:
         settings:
           scheduled_recipients: ScottDurgan@smdopslab.onmicrosoft.com
           monthly_budget_usd: 100
-          per_job_cap_usd: 10
+          per_task_cap_usd: 10
           matter_statuses: Open
           firm_words: smd,lab
           seed_saved_before: '2026-10-09T14:00:00Z'

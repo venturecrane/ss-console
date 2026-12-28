@@ -56,6 +56,9 @@ const sql = (yaml: CustomerYaml): string =>
     'test'
   )
 
+/** The seat's file as every program reads it: in the old names, whichever it is written in. */
+const asRead = (slug: string): unknown => canonicalSettings(seatConfig(slug))
+
 /** A seeded coin, so a failing mix can be run again. */
 function coin(seed: number): () => boolean {
   let s = seed
@@ -89,15 +92,17 @@ describe('the table', () => {
   })
 })
 
-describe('a file in the old names', () => {
+describe('every real file', () => {
   it('there are live seats to judge', () => {
     expect(LIVE.length).toBeGreaterThan(1)
   })
 
-  it.each(SEATS)('%s is the same object after the translation', (slug) => {
+  it.each(SEATS)('%s is read in one form, and a file in the old names is untouched', (slug) => {
     const doc = seatConfig(slug)
-    expect(canonicalSettings(doc)).toBe(doc)
-    expect(usesNewSettingsNames(doc)).toBe(false)
+    const read = canonicalSettings(doc)
+    expect(usesNewSettingsNames(read)).toBe(false)
+    expect(canonicalSettings(read)).toBe(read)
+    if (!usesNewSettingsNames(doc)) expect(read).toBe(doc)
     expect(settingsNameConflicts(doc)).toEqual([])
   })
 })
@@ -110,7 +115,7 @@ describe('the same file in the new names', () => {
   })
 
   it.each(LIVE)('%s validates to the same value and projects to the same SQL', (slug) => {
-    const doc = seatConfig(slug)
+    const doc = asRead(slug)
     const renamed = inNewNames(doc)
     expect(usesNewSettingsNames(renamed)).toBe(true)
     const before = valid(doc)
@@ -122,7 +127,7 @@ describe('the same file in the new names', () => {
   })
 
   it.each(LIVE)('%s renamed in only some places, forty random mixes, reads the same', (slug) => {
-    const doc = seatConfig(slug)
+    const doc = asRead(slug)
     const want = JSON.stringify(canonicalSettings(doc))
     let mixed = 0
     for (let seed = 1; seed <= 40; seed++) {
@@ -180,7 +185,7 @@ describe('both words for one setting', () => {
 
 describe('an error names the path the author wrote', () => {
   it('for a bad value under renamed keys', () => {
-    const doc = structuredClone(seatConfig(LIVE[0])) as {
+    const doc = structuredClone(asRead(LIVE[0])) as {
       personas: { entitlements: { exposure: Record<string, unknown> } }[]
     }
     doc.personas[0].entitlements.exposure.internal_write = 'sometimes'
