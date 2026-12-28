@@ -47,13 +47,11 @@ LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
-#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_JOB_RELEASED``).
+#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_TASK_RELEASED``).
 IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
-#: Every lane's audit rows, from the one declaration (job-lanes.yaml audit_prefix).
-_JOB_TYPE = re.compile(rf"^({'|'.join(sorted(LANE_PREFIXES))})_JOB_([A-Z_]+)$")
 _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 _ULID = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -286,11 +284,11 @@ class Job:
     events: list[tuple[datetime, str, Optional[str]]] = field(default_factory=list)
     matter: Optional[str] = None
     scheduled: bool = False
-    #: When a person asked the lane to resume this job (``*_JOB_RESUME_REQUESTED``).
+    #: When a person asked the lane to resume this job (``*_TASK_RESUME_REQUESTED``).
     #: Not a state, so it never enters ``events``; it is how a delivered job is
     #: known to have needed a hand.
     resumes: list[datetime] = field(default_factory=list)
-    #: When a running job last MOVED (``*_JOB_PROGRESS``: its stage or its
+    #: When a running job last MOVED (``*_TASK_PROGRESS``: its stage or its
     #: files-pulled count changed, 2026-11-24). A long pull that keeps moving is
     #: not stuck; one whose count froze is, from the last move. Not a state.
     moved: Optional[datetime] = None
@@ -334,21 +332,33 @@ def ulid_time(value: str) -> Optional[datetime]:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
 
 
+def task_entry(row: dict) -> Optional[tuple[str, str]]:
+    """The kind of work and what happened, for a Record entry about one task; None for any other entry.
+
+    The one reading of these names in the hourly checks and the miss collector. An entry keeps the name it
+    was written under, so both names are read and what comes back is always today's word
+    (``job_lanes.current_action``): ``DEMAND_JOB_LANE_HELD`` is ("demand", "KIND_HELD")."""
+    found = re.fullmatch(job_lanes.NEW_ACTION, job_lanes.current_action(str(row.get("action_type") or "")))
+    lane = LANE_PREFIXES.get(found.group(1)) if found else None
+    return (lane, found.group(2)) if found and lane else None
+
+
 def jobs_from_rows(rows: list[dict]) -> list[Job]:
     """Every job the window shows, keyed (lane, job_id), events in ledger order.
-    A resume note (``*_JOB_RESUME_REQUESTED``) is not a state: it goes to
+    A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
     jobs: dict[tuple[str, str], Job] = {}
     moved: dict[tuple[str, str], datetime] = {}
     for ts, row in stamped(rows):
-        match = _JOB_TYPE.match(str(row.get("action_type") or ""))
-        if not match:
+        entry = task_entry(row)
+        if entry is None:
             continue
-        state = work_health_revoked.row_state(LANE_PREFIXES[match.group(1)], match.group(2), meta(row))
+        lane, happened = entry
+        state = work_health_revoked.row_state(lane, happened, meta(row))
         if state == PROGRESS:
             md = meta(row)
             if isinstance(md.get("job_id"), str) and md["job_id"]:
-                key = (LANE_PREFIXES[match.group(1)], md["job_id"])
+                key = (lane, md["job_id"])
                 moved[key] = max(ts, moved.get(key, ts))
             continue
         if state not in IN_FLIGHT and state not in ENDED_BAD and state not in ("DELIVERED", "RESUME_REQUESTED"):
@@ -357,7 +367,6 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not job_id:
             continue
-        lane = LANE_PREFIXES[match.group(1)]
         job = jobs.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
         if state == "RESUME_REQUESTED":
             job.resumes.append(ts)

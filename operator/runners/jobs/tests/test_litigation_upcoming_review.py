@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 
 from jobs.litigation import courtdays, depos, discsets, respdue, upcoming
+from litigation_testkit import read_as
 
 TODAY = dt.date(2026, 11, 1)
 
@@ -18,8 +19,9 @@ def _m(**kw) -> dict:
     return m
 
 
-def _ev(subject: str, day: str) -> dict:
-    return {"subject": subject, "startTime": f"{day}T09:00:00", "isDeleted": False, "ltb": False}
+def _ev(who: str, day: str, **reads) -> dict:
+    return {"subject": f"Depo of {who}", "startTime": f"{day}T09:00:00", "isDeleted": False, "ltb": False,
+            "reading": read_as("deposition", who=who, **reads)}  # fmt: skip
 
 
 def _received(name: str, date: str | None = None, fid: str = "f1") -> dict:
@@ -147,78 +149,52 @@ def test_the_roll_cites_ccp_2016_060():
 
 
 # ---- depositions --------------------------------------------------------------------------------
-def test_noticed_by_and_confirmed_entries_are_the_deposition():
-    events = [_ev("Depo of Gamma Example, noticed by Defendant", "2026-11-20"),
-              _ev("Deposition of Delta Example - CONFIRMED", "2026-11-25")]  # fmt: skip
-    rows = {r["deponent"]: r for r in depos.depositions(_m(), events, [], [], TODAY)["rows"]}
-    assert rows["Gamma Example"]["date_set"]["date"] == "2026-11-20"
-    assert rows["Delta Example"]["date_set"]["date"] == "2026-11-25"
+def test_an_entry_about_the_deposition_or_taken_off_sets_no_date():
+    for reads in ({"itself": False}, {"off": True}):
+        assert depos.depositions(_m(), [_ev("Gamma Example", "2026-11-20", **reads)], [], [], TODAY)["rows"] == []
 
 
-def test_a_notice_of_deposition_entry_is_not_the_deposition():
-    events = [_ev("Notice of Depo of Gamma Example", "2026-10-01"), _ev("NOD - Depo of Gamma Example", "2026-10-02")]
-    assert depos.depositions(_m(), events, [], [], TODAY)["rows"] == []
-
-
-def test_a_cancelled_or_moved_deposition_sets_no_date():
-    events = [_ev(s, "2026-10-15") for s in (
-        "CANCELLED - Depo of Gamma Example", "Depo of Gamma Example VACATED", "Depo of Gamma Example - off calendar",
-        "Depo of Gamma Example continued to 12/1", "Depo of Gamma Example rescheduled to 12/1",
-        "Depo of Gamma Example reset to 12/1")]  # fmt: skip
-    events += [_ev("Depo of Gamma Example cancelled", "2026-11-20")]
-    assert depos.depositions(_m(), events, [], [], TODAY)["rows"] == []
-    for words in ("Cancelled", "Vacated by stipulation", "Off calendar"):
-        screen = [{"tab": "Depositions", "deponent": "Gamma Example", "description": words, "date": "10/15/2026"}]
-        [row] = depos.depositions(_m(), [], screen, [], TODAY)["rows"]
-        assert row["date_taken"]["date"] is None and row["date_set"]["date"] is None, words
-
-
-def test_a_deposition_moved_from_another_day_keeps_its_date():
-    for subject in ("Depo of Gamma Example (continued from 10/5)", "RESCHEDULED - Depo of Gamma Example",
-                    "Depo of Gamma Example - reset from 10/5"):  # fmt: skip
-        [row] = depos.depositions(_m(), [_ev(subject, "2026-12-10")], [], [], TODAY)["rows"]
-        assert row["date_set"]["date"] == "2026-12-10", subject
-    # On the screen only cancelled, vacated or off calendar clears the row's date.
-    for words in ("Continued from 10/5 by stipulation", "Continued to 12/10 by stipulation"):
+def test_on_the_screen_only_cancelled_vacated_or_off_calendar_clears_a_date():
+    for words, date in (
+        ("Cancelled", None), ("Vacated by stipulation", None), ("Off calendar", None),
+        ("Continued from 10/5 by stipulation", "2026-12-10"), ("Continued to 12/10 by stipulation", "2026-12-10"),
+    ):  # fmt: skip
         screen = [{"tab": "Depositions", "deponent": "Gamma Example", "description": words, "date": "12/10/2026"}]
         [row] = depos.depositions(_m(), [], screen, [], TODAY)["rows"]
-        assert row["date_set"]["date"] == "2026-12-10", words
+        assert row["date_set"]["date"] == date, words
 
 
-def test_serving_or_sending_the_depo_notice_is_not_the_deposition():
-    for subject in ("Depo notice served - Gamma Example", "Send depo notice to Gamma Example",
-                    "Depo re-notice - Gamma Example", "Serve depo notice - Gamma Example",
-                    "Depo of Gamma Example - served", "Send Depo of Gamma Example to reporter"):  # fmt: skip
-        assert depos.depositions(_m(), [_ev(subject, "2026-10-20")], [], [], TODAY)["rows"] == [], subject
-    [row] = depos.depositions(_m(), [_ev("Depo of Gamma Example, noticed by Defendant", "2026-10-20")], [], [], TODAY)[
-        "rows"
-    ]
-    assert row["date_taken"]["date"] == "2026-10-20"
+def test_a_two_letter_surname_is_a_name():
+    li = {"tab": "Depositions", "deponent": "Jane Li"}
+    [row] = depos.depositions(_m(), [_ev("J. Li", "2026-11-20")], [li], [], TODAY)["rows"]
+    assert (row["deponent"], row["role"], row["date_set"]["date"]) == ("Jane Li", "witness", "2026-11-20")
+    [row] = depos.depositions(_m(case_name="Li v. Delta"), [_ev("J. Li", "2026-11-20")], [], [], TODAY)["rows"]
+    assert (row["deponent"], row["role"]) == ("J. Li", "plaintiff")
 
 
 def test_a_surname_only_entry_beside_two_screen_deponents_dates_neither():
     rows = [{"tab": "Depositions", "deponent": "Alice Quillon"}, {"tab": "Depositions", "deponent": "Bob Quillon"}]
-    got = depos.depositions(_m(), [_ev("Deposition of Quillon", "2027-01-10")], rows, [], TODAY)["rows"]
+    got = depos.depositions(_m(), [_ev("Quillon", "2027-01-10")], rows, [], TODAY)["rows"]
     by = {r["deponent"]: r for r in got}
     assert by["Alice Quillon"]["date_set"] == depos.NONE and by["Bob Quillon"]["date_set"] == depos.NONE
     assert by["Quillon"]["date_set"] == depos.NONE and by["Quillon"]["note"] == depos.AMBIGUOUS
 
 
 def test_a_surname_only_entry_that_fits_two_deponents_joins_neither():
-    events = [_ev("Depo of Jane Smith", "2026-10-01"), _ev("Depo of Robert Smith", "2026-10-02"),
-              _ev("Depo of Dr. Smith", "2026-11-20")]  # fmt: skip
+    events = [_ev("Jane Smith", "2026-10-01"), _ev("Robert Smith", "2026-10-02"),
+              _ev("Dr. Smith", "2026-11-20")]  # fmt: skip
     for order in (events, events[::-1]):
         rows = {r["deponent"]: r for r in depos.depositions(_m(), order, [], [], TODAY)["rows"]}
         assert rows["Jane Smith"]["date_set"]["date"] is None and rows["Robert Smith"]["date_set"]["date"] is None
         assert rows["Jane Smith"]["date_taken"]["date"] == "2026-10-01"
         assert rows["Dr. Smith"]["date_set"] == depos.NONE and rows["Dr. Smith"]["note"] == depos.AMBIGUOUS
     # One deponent with that surname: the short name is that person.
-    one = [_ev("Depo of Jane Smith", "2026-10-01"), _ev("Depo of Smith", "2026-11-20")]
+    one = [_ev("Jane Smith", "2026-10-01"), _ev("Smith", "2026-11-20")]
     [row] = depos.depositions(_m(), one, [], [], TODAY)["rows"]
     assert row["deponent"] == "Jane Smith" and row["date_set"]["date"] == "2026-11-20"
     # The unplaced row takes no side-only entry: "Depo of Plaintiff" goes to the one plaintiff named.
-    sides = [_ev("Depo of Plaintiff Jane Smith", "2026-10-01"), _ev("Depo of Robert Smith", "2026-10-02"),
-             _ev("Depo of Plaintiff Smith", "2026-11-20"), _ev("Depo of Plaintiff", "2026-11-25")]  # fmt: skip
+    sides = [_ev("Plaintiff Jane Smith", "2026-10-01"), _ev("Robert Smith", "2026-10-02"),
+             _ev("Plaintiff Smith", "2026-11-20"), _ev("Plaintiff", "2026-11-25")]  # fmt: skip
     rows = {r["deponent"]: r for r in depos.depositions(_m(), sides, [], [], TODAY)["rows"]}
     assert rows["Jane Smith"]["date_set"]["date"] == "2026-11-25" and rows["Smith"]["note"] == depos.AMBIGUOUS
 
@@ -228,7 +204,7 @@ def test_a_future_served_or_response_date_is_refused_before_it_is_shown():
     rs = {"value": "yes", "date": "2026-12-01", "source": {"file_id": "f2", "name": "Responses.pdf"}}
     s = {**_received("Form Interrogatories Set One.pdf", "2026-11-20"), "responses_served": rs}
     shown = [_m(discovery_served_on_client=[s])]
-    events = [_ev("Depo of Gamma Example", "2026-11-20")]
+    events = [_ev("Gamma Example", "2026-11-20")]
     upcoming.add(shown, {"m1": events}, {}, lambda _mid: [], lambda _m, _f: MAILED, TODAY)
     row = shown[0]["discovery"]["rows"][0]
     assert row["served"]["date"] is None and row["served"]["refused"] == "future date"

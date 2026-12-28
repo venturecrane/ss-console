@@ -23,7 +23,7 @@ A new name follows one form: what it is about, then what happened, in the past t
 | C       | The one reader on the seat, `medchron_take.py`                                                                                                                     | yes, with another release |
 | D       | The seat writes the new names: SMD's own seats first, with no task open                                                                                            | yes                       |
 
-D waits until A, B and C are live everywhere. While any seat writes the new names, a reader change is never undone; the writer is undone first.
+The hourly checks and C are one change: both build a seat image, so they take one release. In the hourly checks one function reads the names, `work_health.task_entry`. D waits until A, B and C are live everywhere. While any seat writes the new names, a reader change is never undone; the writer is undone first.
 
 ## Left alone
 

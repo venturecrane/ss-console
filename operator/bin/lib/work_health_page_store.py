@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from bin.lib.work_health import LANE_PREFIXES, Config, Item, _JOB_TYPE, hhmm, item, meta, stamped
+from bin.lib.work_health import Config, Item, hhmm, item, meta, stamped, task_entry
 
 ENDED = ("DELIVERED", "HELD", "FAILED")
 
@@ -36,15 +36,14 @@ def _runs(rows: list[dict]) -> dict[str, list[tuple[datetime, str, dict]]]:
     """{lane: [(when, job id, page_store)]}, oldest first, one per job (its last row)."""
     by_job: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
     for ts, row in stamped(rows):
-        match = _JOB_TYPE.match(str(row.get("action_type") or ""))
-        if not match or match.group(2) not in ENDED:
+        entry = task_entry(row)
+        if entry is None or entry[1] not in ENDED:
             continue
         md = meta(row)
         store, job_id = md.get("page_store"), md.get("job_id")
         if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(job_id, str):
             continue
-        lane = LANE_PREFIXES[match.group(1)]
-        by_job[(lane, job_id)] = (ts, job_id, store)
+        by_job[(entry[0], job_id)] = (ts, job_id, store)
     out: dict[str, list[tuple[datetime, str, dict]]] = {}
     for (lane, _job), run in sorted(by_job.items(), key=lambda kv: kv[1][0]):
         out.setdefault(lane, []).append(run)

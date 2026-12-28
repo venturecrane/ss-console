@@ -63,7 +63,9 @@ from typing import Any, Protocol
 
 SEND_VERBS = frozenset({"msgraph_send", "agentmail_send"})
 REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_bound"})
-_JOB_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_JOB_[A-Z_]+$")
+#: A task's entry under its older name (JOB) or today's (TASK). This file runs alone on a seat, so it
+#: cannot import the rule (``job_lanes.current_action``).
+_JOB_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
 _JOB_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
 JOB_TABLE = {"demand_job": "demand_jobs", "medchron_job": "medchron_jobs", "drafting_job": "drafting_jobs"}
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import book, respdue
+from . import book, courtdates, respdue
 from .discdetails import SCREEN as FIRM_ENTRY  # the tag of a due date the firm entered itself
 from .discsets import PROPOUNDED, RECEIVED
 from .layout import NOT_IN_FILE
@@ -48,11 +48,11 @@ DISC_KEYS = ("served", "due", "responses_served")
 DEPO_KEYS = ("date_set", "date_taken", "transcript_in")
 
 
-def held(v: Any, sourced: bool = False) -> str:
-    """A held date with its paper inline; "Not in file" when none is held."""
+def held(v: Any, sourced: bool = False, none: str = NOT_IN_FILE) -> str:
+    """A held date with its paper inline; ``none`` when none is held."""
     from .printpage import inline  # printpage imports this module
 
-    return inline(v, sourced) or NOT_IN_FILE
+    return inline(v, sourced) or none
 
 
 def _d12(m: dict[str, Any]) -> dict[str, Any] | None:
@@ -158,13 +158,28 @@ def discovery_html(m: dict[str, Any], esc: Any, table: Any, sourced: bool = Fals
 
 
 # ---- Depositions ----------------------------------------------------------------------------------
+#: A case whose calendar was not read, or not all of it: the section's line, and
+#: the cell of a date the calendar might hold. Neither says "Not in file".
+DEPO_UNREAD = "The calendar could not be read for this case; a deposition on it may be missing here."
+CELL_UNREAD, CELL_PARTLY = "Calendar not read", "Calendar partly read"
+
+
+def _calendar_said(m: dict[str, Any]) -> tuple[str, str]:
+    """(the section's line, an undated calendar cell), as the case's calendar was read."""
+    got = m.get("depositions")
+    if not isinstance(got, dict) or got.get("calendar_read", True):
+        return "", NOT_IN_FILE
+    return (courtdates.CAL_PARTLY, CELL_PARTLY) if got.get("calendar_partly_read") else (DEPO_UNREAD, CELL_UNREAD)
+
+
 def depo_rows(m: dict[str, Any], sourced: bool = False) -> list[list[str]]:
     """One row per deponent, by name (``DEPO_HDR``): plaintiffs, then defendants, then witnesses."""
     got = m.get("depositions")
     if isinstance(got, dict):
+        none = _calendar_said(m)[1]
         return [
-            [str(r.get("deponent") or r.get("role") or ""), held(r.get("date_set"), sourced),
-             held(r.get("date_taken"), sourced), held(r.get("transcript_in"), sourced)]
+            [str(r.get("deponent") or r.get("role") or ""), held(r.get("date_set"), sourced, none),
+             held(r.get("date_taken"), sourced, none), held(r.get("transcript_in"), sourced)]
             for r in got.get("rows") or []
         ]  # fmt: skip
     es = _d12_entries(m, depositions=True)
@@ -183,8 +198,12 @@ def depositions_html(m: dict[str, Any], esc: Any, table: Any, sourced: bool = Fa
     why = "" if isinstance(m.get("depositions"), dict) else disc_unread(m)
     if why:
         return "".join([*parts, f"<p>{esc(why)}</p>"])
-    rows = depo_rows(m, sourced)
-    return "".join([*parts, table(DEPO_HDR, rows) if rows else f"<p>{esc(NOT_IN_FILE)}</p>"])
+    rows, unread = depo_rows(m, sourced), _calendar_said(m)[0]
+    if rows:
+        parts.append(table(DEPO_HDR, rows))
+    if unread or not rows:
+        parts.append(f"<p>{esc(unread or NOT_IN_FILE)}</p>")
+    return "".join(parts)
 
 
 # ---- Defendants -----------------------------------------------------------------------------------

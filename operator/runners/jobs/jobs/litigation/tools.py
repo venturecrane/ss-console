@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -423,6 +425,6 @@ def _json_answer(message: Any) -> dict[str, Any] | None:
 
 
 def dump(path: Path, obj: Any) -> None:
-    tmp = path.with_name(f".{path.name}.tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")  # two writers never share one
     tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8")
     tmp.replace(path)

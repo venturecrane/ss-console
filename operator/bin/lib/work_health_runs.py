@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 
-LANE_PREFIX = "MEDCHRON_JOB_"
+LANE = "medchron"
 SAME_MATTER_WINDOW = timedelta(days=7)
 DEFAULT_DAYS = 30
 
@@ -67,15 +67,15 @@ def runs_from_rows(rows: list[dict]) -> list[Run]:
     broker wrote for a resume request (``resume_requested``) is a RUNNING row."""
     runs: dict[str, Run] = {}
     for ts, row in wh.stamped(rows):
-        kind = str(row.get("action_type") or "")
-        if not kind.startswith(LANE_PREFIX):
+        entry = wh.task_entry(row)
+        if entry is None or entry[0] != LANE:
             continue
         md = wh.meta(row)
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not job_id:
             continue
         run = runs.setdefault(job_id, Run(job_id=job_id))
-        run.rows.append((ts, kind[len(LANE_PREFIX) :], md))
+        run.rows.append((ts, entry[1], md))
         matter = row.get("matter_ref") or md.get("matter_number")
         if run.matter is None and isinstance(matter, str) and matter:
             run.matter = matter[:64]

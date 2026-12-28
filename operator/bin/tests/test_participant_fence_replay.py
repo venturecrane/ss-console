@@ -101,12 +101,13 @@ def test_a_routine_rides_its_authored_lane(seat) -> None:
     assert (escalator.lane, escalator.decision) == ("escalation", "allowed")
 
 
-def test_the_incident_is_refused_naming_the_attorney(seat) -> None:
+@pytest.mark.parametrize("held", ["MEDCHRON_JOB_HELD", "MEDCHRON_TASK_HELD"])
+def test_the_incident_is_refused_naming_the_attorney(seat, held) -> None:
     """A chronology's held wake emailed the requester AND an attorney who was
     not on her request (a law-firm seat, 2026-10-07)."""
     conn = _conn()
     conn.execute("INSERT INTO medchron_jobs VALUES (?,?,?)", (JOB, ALICE, "<jobreq@firm.example>"))
-    _row(conn, "2026-10-07T21:22:03Z", "MEDCHRON_JOB_HELD", {"job_id": JOB})
+    _row(conn, "2026-10-07T21:22:03Z", held, {"job_id": JOB})
     _row(conn, "2026-10-07T21:22:13Z", "TOOL_CALL_COMPLETED", {"session_id": "20261007_212208_x"})
     _send(conn, "2026-10-07T21:23:15Z", [ALICE, BRUNO], session="20261007_212208_x")
     (v,) = _verdicts(conn, seat, FakeMail())
