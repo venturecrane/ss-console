@@ -341,7 +341,7 @@ def test_thanks_above_the_quoted_digest_parses_to_nothing(env):
     assert out["status"] == "nothing_parsed"
     assert out["acked"] == []
     assert out["confirmation_text"] == (
-        "Which of the numbered lines do you have? Nothing has changed yet."
+        "I couldn't tell which of the numbered lines you have, so nothing has changed yet."
     )
     assert env.requests == []
 

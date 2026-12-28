@@ -105,8 +105,9 @@ run is recorded.
 
 A reply to the list is a new rostered request, and `combined-post-intake`
 answers it (its step 6): the subject carries the list's reference, and
-`get_post_list` gives each numbered line's email, attachment and pages. The
-matter number comes only from her reply.
+`get_post_list` gives each numbered line's email, attachment and pages. Her
+reply names the matter, or says yes to the one matter the list named for
+that letter.
 
 ## Rules that do not bend
 

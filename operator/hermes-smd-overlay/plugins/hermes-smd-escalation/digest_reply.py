@@ -44,8 +44,9 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from shared import casework_ledger, sent_lines
+from shared import casework_ledger, inbound_bodies, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, COMPLETED
+from shared.reply_text import split_reply
 
 from . import reply_items
 from .casework_rules import _REPLIES, _append, _event, _queued_note
@@ -56,6 +57,9 @@ DIGEST = "digest"
 WRITES_QUEUED = "writes_queued"
 DONE = "done"
 ASK = "ask"
+#: Said after a "done" that named no line, as a statement (a reply to firm staff asks nothing,
+#: ``shared.firm_question``). A choice of lines that answers it names finished lines.
+WHICH_ARE_DONE = "I couldn't tell which of the numbered lines are done, so nothing has changed yet."
 
 _OWNER_RE = re.compile(r";\s*owner\s+(.+?)\s*$")
 
@@ -127,7 +131,7 @@ def _write_for(row: dict):
 
 def _selections(verdicts: dict, valid: list[int]) -> tuple[list[int], list[int], list[int]]:
     """``(complete, ack, uncertain)`` numbers, each sorted, holds removed."""
-    holds = set(verdicts["hold"])
+    holds = verdicts["hold"] | verdicts["doubted"]
     uncertain = set(verdicts["uncertain"])
     if verdicts["all"]:
         chosen = [n for n in valid if n not in holds and n not in uncertain]
@@ -137,6 +141,13 @@ def _selections(verdicts: dict, valid: list[int]) -> tuple[list[int], list[int],
     complete = set(verdicts["complete"]) - holds - uncertain
     ack = set(verdicts["approve"]) - complete - holds - uncertain
     return sorted(complete), sorted(ack), sorted(uncertain)
+
+
+def asked_which_are_done(origin: Any) -> bool:
+    """Whether the message this reply answers said :data:`WHICH_ARE_DONE`: the newest
+    message quoted under it, never older history. False when nothing is quoted."""
+    body = inbound_bodies.body_for(getattr(origin, "message_id", ""))
+    return "which of the numbered lines are done" in " ".join(split_reply(body)[1].split())
 
 
 def _label(names: dict[int, str], number: int) -> str:
@@ -219,7 +230,7 @@ def render_digest_confirmation(state: dict, outcomes: dict[str, str]) -> str:
         parts.append(f"Still open: {named(state['still_open'])}.")
     if state.get("uncertain"):
         for number in state["uncertain"]:
-            parts.append(f"Is {_label(names, number)} done, or still open?")
+            parts.append(f"{_label(names, number)} isn't marked done, so it stays open.")
     return " ".join(["Got it.", *parts]) if parts else "Got it."
 
 
@@ -310,14 +321,14 @@ def handle(
     if verdicts["bare_complete"] and len(valid) == 1:
         complete = [valid[0]]
     elif verdicts["bare_complete"]:
-        return _reply(ASK, "Which of the numbered lines are done? Nothing has changed yet.")
+        return _reply(ASK, WHICH_ARE_DONE)
     unknown = sorted({*complete, *ack, *uncertain, *verdicts["hold"]} - set(valid))
     if unknown:
         # All or nothing: one number off the list writes no row at all.
         return reply_items.render_unknown(unknown, valid)
     if not complete and not ack and not uncertain:
         return _reply(
-            ASK, "Which of the numbered lines do you have? Nothing has changed yet."
+            ASK, "I couldn't tell which of the numbered lines you have, so nothing has changed yet."
         )
 
     period = _period(reply_items.one_snooze(digest, [n for n in valid]))
@@ -403,4 +414,4 @@ def handle(
     return _confirmed(session_id, state, {})
 
 
-__all__ = ["handle", "render_digest_confirmation", "second_call"]
+__all__ = ["asked_which_are_done", "handle", "render_digest_confirmation", "second_call"]

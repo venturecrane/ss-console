@@ -434,8 +434,8 @@ def test_a_failed_write_is_named_in_the_confirmation(tmp_path, rows):
     [
         ("yes on 1 and 9", "unknown_numbers", "I don't see 9 on that list"),
         ("yes on 2, leave 2", "conflict", "both yes and leave it"),
-        ("yes", "nothing_parsed", "Which of the numbered lines should I"),
-        ("thanks", "nothing_parsed", "Which of the numbered lines"),
+        ("yes", "nothing_parsed", "to go ahead with, so nothing has changed yet."),
+        ("thanks", "nothing_parsed", "to go ahead with, so nothing has changed yet."),
         # A question about a line is not a yes to it: approving would close or
         # reassign a Smokeball task on a guess.
         ("Who is handling 3?", "nothing_parsed", "a question about 3, not a yes"),
@@ -569,3 +569,81 @@ def test_a_legacy_list_with_no_kept_labels_confirms_by_number(tmp_path, rows):
     broker: list = []
     _answer(path, broker)
     assert _close_one(path, broker)["confirmation_text"] == "Got it. Closed 1."
+
+
+# ---------------------------------------------------------------------------
+# A choice made in words
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "approve"),
+    [
+        ("The first one", [1]),
+        ("Number one", [1]),
+        ("the first two", [1, 2]),
+        ("The first and third", [1, 3]),
+        ("The first, second and third.", [1, 2, 3]),
+        ("Hi Sam, the last one please", [3]),
+        ("one and three", [1, 3]),
+        ("the 2nd one\nDana Whitfield\nParalegal\n(602) 555-1234", [2]),
+        # Not a choice, or not one that can be told from something else.
+        ("both", []),
+        ("the first one is wrong", []),
+        ("give me one day", []),
+        ("just two", []),
+        ("the first one, if the judge agrees", []),
+        ("the first ten days are the hard ones", []),
+        ("the second one\nWrong matter though", []),
+        ("First, look at 2", [2]),
+        ("do 2 first", [2]),
+    ],
+)
+def test_a_choice_in_words_is_read_only_when_the_reply_is_nothing_else(text, approve):
+    v = reply_items.parse_reply_verdicts(text, valid=[1, 2, 3], sender="dana.w@firm.example")
+    assert sorted(v["approve"]) == approve and not v["hold"] and not v["all"]
+
+
+@pytest.mark.parametrize(("valid", "approve"), [([1, 2], [1, 2]), ([4, 7], [4, 7]), ([1], [])])
+def test_both_needs_exactly_two_lines(valid, approve):
+    assert (
+        sorted(reply_items.parse_reply_verdicts("Both, please", valid=valid)["approve"]) == approve
+    )
+
+
+@pytest.mark.parametrize("text", ["is the first one closed?", "Is the first one closed"])
+def test_a_question_about_the_first_one_is_a_question(text):
+    v = reply_items.parse_reply_verdicts(text, valid=[1, 2])
+    assert v["asked"] == {1} and not v["approve"] and not v["complete"]
+
+
+@pytest.mark.parametrize("text", ["None", "None yet", "No", "no, thanks", "leave them as they are"])
+def test_none_leaves_a_list_as_it_is_and_asks_nothing(tmp_path, rows, text):
+    path, broker = _three(tmp_path), []
+    _reply_origin(text)
+    out = _answer(path, broker)
+    assert out["confirmation_text"] == "Got it. Leaving everything as it is."
+    assert broker == [] and CASEWORK_ACTS.pending(REPLY_SESSION) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't close 1",
+        "don\u2019t close 1",
+        "not yet done with 1",
+        "1 not yet",
+        "leave the first one",
+        "1 no 2 yes",
+        "I'll close 1 after the hearing",
+        "everything is not done",
+        "all but the memo",
+        "the first one is wrong",
+    ],
+)
+def test_a_line_the_words_hold_back_is_never_written(tmp_path, rows, text):
+    path, broker = _three(tmp_path), []
+    _reply_origin(text)
+    _answer(path, broker)
+    assert [e for e in broker if e["event"] == "approved"] == []
+    assert CASEWORK_ACTS.pending(REPLY_SESSION) == 0

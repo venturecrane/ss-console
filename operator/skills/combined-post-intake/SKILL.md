@@ -74,7 +74,7 @@ gated act. Every rule below falls out of that.
   separated, nothing is filed at all and the sender is told how many pages there
   were.
 - **Never decides a matter.** `resolve_invoice_matter` answers with a verdict.
-  A `unique` verdict files. Anything else asks.
+  A `unique` verdict files. Anything else is held, and the reply says why.
 - **Never sends anything outside the firm.** No reply to a carrier, a court, a
   records company, or anyone whose letter is in the bundle. The only message is
   one reply to the rostered sender, or none at all when the firm authored the
@@ -109,7 +109,7 @@ sending the scan is the instruction.
 - **A court paper inside the bundle IS filed, and flagged.** A captioned
   pleading, a summons, a proof of service, or a served discovery set is filed on
   its resolved matter under exactly the same rules as any letter (a `unique`
-  verdict, or the matter the sender named in their own reply, where a yes to the one matter asked about names it). Its line
+  verdict, or the matter the sender named in their own reply, where a yes to the one matter you named names it). Its line
   goes at the TOP of the reply, in the "needs a word from you" group, as
   "filed; court paper, needs calendaring". The Operator never sets a deadline
   from it: calendaring is a person's act.
@@ -388,11 +388,11 @@ Read the `status`:
 A `needs_contact` line follows the result's `reason`. When `candidates` carry a
 `row` (the reason names the Medicals tab), they are rows already on the tab
 whose names are not exactly the bill's: the line says "no Medicals row: the
-Medicals tab has <candidate names>, none exactly <provider>; is this bill one
-of them, or a different facility?" Only when `candidates` carry an `id` (the
+Medicals tab has <candidate names>, none exactly <provider>, so I left it
+for you to say" Only when `candidates` carry an `id` (the
 reason names the firm's contacts) are they contact records: the line says "no
 Medicals row: your contacts hold several records for <provider> (<candidate
-names>); which is it?" Never pick a candidate yourself.
+names>), so I left it for you to say" Never pick a candidate yourself.
 
 When a `written` result carries `contact_created: true`, the provider was in
 none of the firm's contacts and was added as a company named as the bill
@@ -480,7 +480,7 @@ printed>`, plus `, read from a scan, check the figure` when the filing said
   `fromScan`. Nothing else: never what the letter argues or asks.
 - `plaintiff_index` is left out. When the matter has a tab for each plaintiff
   the tool refuses and lists them; the offer is then not written, and its line
-  asks which plaintiff (never pick one, even when the letter names one).
+  says it could be either plaintiff's (never pick one, even when the letter names one).
 
 Read the result: `written` or `nothing_to_write` (every entry
 `already_present`) is placed and keyed. An entry `possible_duplicate` (the
@@ -563,7 +563,7 @@ the seat's config names for that scanner, so never re-address it yourself.
 Needs a word from you: pages 12-13, a summons, filed on matter <matter-number>; court paper, needs calendaring.
 Filed: pages 1-3, letter from Allstate, on matter <matter-number>.
 Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
-Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>. Should I file it there?
+Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>, and I have not filed it there yet.
 Filed: pages 9-11, letter from Mercury Insurance, on matter <matter-number>.
 13 pages, 5 letters, 3 filed, 1 court paper filed and needs calendaring, 1 waiting on you.
 ```
@@ -599,7 +599,7 @@ See `references/output-format.md` for the worked line shapes.
 
 ### 6. When the sender says which matter a held letter is for
 
-A reply that names the matter, or says yes to the one matter you asked about for
+A reply that names the matter, or says yes to the one matter you named for
 that letter, is a **new** rostered request, and it is the firm's act of deciding. Then, and only then:
 
 1. Find the letter. In the bundle's own thread it is the ORIGINAL message
@@ -621,11 +621,11 @@ that letter, is a **new** rostered request, and it is the firm's act of deciding
    she said, and nothing already entered is changed.
 
 **The matter must be the sender's own word.** Their yes counts only when your
-question named one matter for one letter; with two matters or two letters asked
-about, a yes does not say which, so ask which. Never feed back a number the
+reply named one matter for one letter; with two matters or two letters named, a
+yes does not say which, so say that and file nothing. Never feed back a number the
 Operator found in step 3 without that yes: that is one fact wearing two hats, and
 it would let any letter be filed anywhere. No matter named and no such yes: do
-not file, ask again.
+not file, and say so.
 
 ## Boundaries (never)
 

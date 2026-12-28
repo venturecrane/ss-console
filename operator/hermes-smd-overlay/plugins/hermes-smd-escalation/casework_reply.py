@@ -166,12 +166,12 @@ def render_reply_confirmation(state: dict, outcomes: dict[str, str]) -> str:
 
 
 def _resolve_numbers(verdicts: dict, valid: list[int]) -> tuple[set[int], set[int]]:
-    holds = set(verdicts["hold"])
+    holds = verdicts["hold"] | verdicts["doubted"]
     if verdicts["all"]:
         return {n for n in valid if n not in holds}, holds
     if verdicts["bare_yes"] and len(valid) == 1:
         return set(valid), holds
-    return set(verdicts["approve"]), holds
+    return verdicts["approve"] - verdicts["doubted"], holds
 
 
 def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -> str | None:
@@ -180,18 +180,18 @@ def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -
         both = sorted(verdicts["approve"] & verdicts["hold"])
         return _reply(
             CONFLICT,
-            f"I read {_numbers(both)} as both yes and leave it. Which did you mean? "
-            "Nothing has changed yet.",
+            f"I read {_numbers(both)} as both yes and leave it, so nothing has changed yet.",
         )
+    if verdicts["none"]:
+        return _reply(reply_items.LEFT_AS_IS, reply_items.LEFT_EVERYTHING)
     asked = sorted(n for n in verdicts.get("asked", ()) if n)
     if verdicts.get("asked"):
-        # A question about a line is not a yes to it (reply_items._asked_about):
+        # A question about a line is not a yes to it (reply_parse._asked_about):
         # approving here would close or reassign a task on a guess.
         about = f" about {_numbers(asked)}" if asked else ""
         return _reply(
             reply_items.NOTHING_PARSED,
-            f"I read that as a question{about}, not a yes, so nothing has changed yet. "
-            "Which of the numbered lines should I go ahead with?",
+            f"I read that as a question{about}, not a yes, so nothing has changed yet.",
         )
     unknown = sorted((approve | holds) - set(valid))
     if unknown:
@@ -203,10 +203,11 @@ def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -
             reply_items.UNKNOWN_NUMBERS,
             f"I don't see {_numbers(unknown, 'or')} on that list. {span} Nothing has changed yet.",
         )
-    if not approve and not holds:
+    # "I'll close 1 after the hearing": going ahead now is not what they said.
+    if not holds and (not approve or verdicts["uncertain"] & approve):
         return _reply(
             reply_items.NOTHING_PARSED,
-            "Which of the numbered lines should I go ahead with? Nothing has changed yet.",
+            "I couldn't tell which of the numbered lines to go ahead with, so nothing has changed yet.",
         )
     return None
 
@@ -320,7 +321,7 @@ def reply_verdicts(
         )
 
     valid = sorted(listing)
-    verdicts = reply_items.parse_reply_verdicts(getattr(origin, "reply_text", ""))
+    verdicts = reply_items.parse_of(origin, valid)
     approve, holds = _resolve_numbers(verdicts, valid)
     question = _ask(verdicts, approve, holds, valid)
     if question is not None:

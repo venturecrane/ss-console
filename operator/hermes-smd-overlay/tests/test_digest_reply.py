@@ -392,14 +392,14 @@ def test_a_replier_with_no_authored_name_closes_nothing(env):
     "text",
     ["not done with 1", "1 not done yet", "will get 1 done today", "I'll close 1 after the FSC"],
 )
-def test_a_guarded_completion_closes_nothing_and_asks(env, text):
+def test_a_guarded_completion_closes_nothing_and_says_so(env, text):
     _reply(text)
     out = _ack_call(env)
     assert out["status"] == "done"
     assert env.requests == []
     assert out["confirmation_text"].endswith(
-        "Is 1 (2026-PI-105 Okafor: Update exhibit list with Grand Valley incident photos, due "
-        "Sep 18, 2026) done, or still open?"
+        "1 (2026-PI-105 Okafor: Update exhibit list with Grand Valley incident photos, due "
+        "Sep 18, 2026) isn't marked done, so it stays open."
     )
 
 
@@ -410,7 +410,7 @@ def test_clear_numbers_are_acted_on_and_the_unclear_one_is_asked_about(env):
     assert _rows(env, "casework_event_append") == []
     text = out["confirmation_text"]
     assert "is a date; it clears when it passes." in text
-    assert text.endswith("done, or still open?")
+    assert text.endswith("isn't marked done, so it stays open.")
 
 
 def test_a_bare_done_on_a_long_digest_asks_which(env):
@@ -418,7 +418,8 @@ def test_a_bare_done_on_a_long_digest_asks_which(env):
     out = _ack_call(env)
     assert out["status"] == "ask" and env.requests == []
     assert (
-        out["confirmation_text"] == "Which of the numbered lines are done? Nothing has changed yet."
+        out["confirmation_text"]
+        == "I couldn't tell which of the numbered lines are done, so nothing has changed yet."
     )
 
 
@@ -515,3 +516,83 @@ def _verdicts(text):
 )
 def test_parse_completion_verdicts(text, expected):
     assert _verdicts(text) == expected
+
+
+# ---------------------------------------------------------------------------
+# The answer to "I couldn't tell which of the numbered lines are done"
+# ---------------------------------------------------------------------------
+
+ASKED = "I couldn't tell which of the numbered lines are\n> done, so nothing has changed yet."
+DIGEST_QUOTE = "1. matter 2026-PI-105, exhibit list\n> 2. matter 2026-PI-105, conference"
+
+
+def _answers(monkeypatch, text: str, *quoted: str) -> None:
+    """``text`` over the messages of the thread, newest first, as a mail client quotes them."""
+    from shared import inbound_bodies
+
+    body, marks = text, ">"
+    for at, message in enumerate(quoted, start=1):
+        marks = ">" * at
+        lines = message.replace("\n> ", "\n").split("\n")
+        body += f"\n\n{marks[1:]}On Mon, Oct 5, 2026 at 9:00 AM Desk <d@firm.example> wrote:\n"
+        body += "\n".join(f"{marks} {line}" for line in lines)
+    monkeypatch.setattr(inbound_bodies, "_BODIES", type(inbound_bodies._BODIES)())
+    inbound_bodies.note(f"msg-{SESSION}", body)
+    _reply(text)
+
+
+@pytest.mark.parametrize("text", ["1 and 2", "Just the first one", "Yes, 1.", "The first two"])
+def test_the_lines_named_to_which_are_done_are_closed_not_quieted(env, monkeypatch, text):
+    _answers(monkeypatch, text, ASKED, DIGEST_QUOTE)
+    out = _ack_call(env)
+    assert out["status"] == "writes_queued" and out["writes"] == 1
+    [approved] = _rows(env, "casework_event_append", "approved")
+    assert approved["item_key"] == CW_KEY
+
+
+@pytest.mark.parametrize(
+    ("text", "quoted"),
+    [
+        ("1", ()),  # nothing quoted: nothing shows what was asked
+        ("1", (DIGEST_QUOTE,)),
+        ("1", (DIGEST_QUOTE, ASKED)),  # asked once, and answered since
+        ("got it on 1", (ASKED,)),
+        ("I'll do 1 tomorrow", (ASKED,)),
+        ("1 needs more time", (ASKED,)),
+        ("1 is still open", (ASKED,)),
+        ("None yet", (ASKED,)),
+        ("don\u2019t close 1", (ASKED,)),
+        ("the first one is wrong", (ASKED,)),
+    ],
+)
+def test_nothing_closes_when_the_answer_or_the_question_is_another(env, monkeypatch, text, quoted):
+    _answers(monkeypatch, text, *quoted)
+    assert _ack_call(env)["status"] != "writes_queued"
+    assert _rows(env, "casework_event_append") == []
+
+
+@pytest.mark.parametrize("text", ["No", "None yet.", "Leave everything as it is", "leave 2"])
+def test_none_of_them_is_an_answer_and_is_not_asked_again(env, text):
+    _reply(text)
+    out = _ack_call(env)
+    assert env.requests == [] and out["status"] == "left_as_is"
+    assert out["confirmation_text"].startswith("Got it. Leaving")
+    assert "?" not in out["confirmation_text"] and out["still_open"] == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize("text", ["I haven't done it", "not finished with that"])
+def test_an_unfinished_line_on_a_one_line_digest_is_not_closed(env, text):
+    env.write_esc([_fired("aaaaaa", 1)])
+    _reply(text)
+    assert _ack_call(env)["status"] == "nothing_parsed" and env.requests == []
+
+
+def test_no_answer_to_a_list_asks_the_firm_anything(env, monkeypatch):
+    """FALSIFIER: word one as a question and the turn may not send it: the page that routes the email puts the
+    look-into sentence in its place, and SMD is paged for a reply the person could have answered."""
+    from shared.firm_question import question_in
+
+    for text in ("done", "thanks", "1 maybe done", "7", "got it on 1", "none yet"):
+        _reply(text)
+        said = _ack_call(env)["confirmation_text"]
+        assert said and "?" not in said and question_in(said) == "", (text, said)

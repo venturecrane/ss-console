@@ -48,6 +48,12 @@ def _task(db_path: str, append: Callable[[dict[str, Any]], Any] | None, row: dic
     from . import rule_owed_close, smd_owed
 
     proposal_id = str(row["proposal_id"])
+    # A rule is recorded only for the firm now, so no install is ever this row's when it was for one person.
+    ends = (
+        "close it in work-health-closed.yaml once that is done"
+        if row["scope"] == "person"
+        else "this closes itself, else close it in work-health-closed.yaml"
+    )
     envelope = {"proposal_id": proposal_id}
     key = json.dumps(envelope, sort_keys=True)
     smd_owed.record(
@@ -56,7 +62,7 @@ def _task(db_path: str, append: Callable[[dict[str, Any]], Any] | None, row: dic
         smd_owed.KIND_RULE,
         _email(db_path, row),
         f"{rule_owed_close.STATED_PREFIX} left waiting for a yes as rule {proposal_id}; record the words of its "
-        "pending_rules row unchanged and this closes itself, else close it in work-health-closed.yaml; "
+        f"pending_rules row unchanged and {ends}; "
         f"send them nothing; from {row['instructed_by']}",
         envelope=envelope,
         refuse_if=lambda conn: _handed(conn, key),

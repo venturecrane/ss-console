@@ -125,6 +125,21 @@ def test_a_crash_between_the_task_and_the_row_leaves_one_task_even_once_smd_clos
     assert broker.establishment.pending.get(proposal_id)["lapsed_at"] and len(_tasks(broker)) == 1
 
 
+@pytest.mark.parametrize(("scope", "closes_itself"), [("firm_adjust", True), ("person", False)])
+def test_the_task_says_it_closes_itself_only_when_it_does(tmp_path, scope, closes_itself):
+    """The recorder writes a firm rule, which is never the same rule as one kept for a person."""
+    broker = _broker(tmp_path)
+    _waiting(broker, scope=scope)
+    broker.establishment.sweep()
+    detail = _tasks(broker)[0]["detail"]
+    assert ("this closes itself" in detail) is closes_itself
+    assert "close it in work-health-closed.yaml" in detail and COLLEAGUE in detail
+    if scope == "person":
+        rule = _installed_as(broker, "Keep my memos to one page.")
+        rule_owed_close.close_for_installed(broker.db_path, rule, "")
+        assert _tasks(broker)[0]["closed_at"] is None
+
+
 def test_two_rules_of_one_email_are_two_tasks(tmp_path):
     broker = _broker(tmp_path)
     first, second = _waiting(broker), _waiting(broker, "Name the deadline in the first paragraph.")
