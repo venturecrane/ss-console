@@ -296,8 +296,9 @@ ENABLED_SKILLS=""
 ENABLED_READ=0
 read_enabled_skills() {
   ENABLED_SKILLS="$("${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3}" -I - "${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}" <<'PY' 2>/dev/null
-import sys, yaml
-doc = yaml.safe_load(open(sys.argv[1])) or {}
+import sys
+from shared import seat_config
+doc = seat_config.load(sys.argv[1], encoding=None, on_missing="raise") or {}
 for p in doc.get("personas") or []:
     for s in (p or {}).get("skills") or []:
         if isinstance(s, dict) and s.get("enabled") is not False and isinstance(s.get("name"), str):

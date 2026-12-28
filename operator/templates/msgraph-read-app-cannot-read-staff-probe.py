@@ -78,6 +78,8 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
+from shared import seat_config
+
 _DEFAULT_YAML = "/var/lib/smd-config/customer.yaml"
 _DEFAULT_USER = "hermes"
 _VARS = ("MSGRAPH_TENANT_ID", "MSGRAPH_CLIENT_ID", "MSGRAPH_CLIENT_SECRET")
@@ -212,9 +214,7 @@ def bounded(fn: Callable[[], Any], seconds: float) -> Any:
 
 def staff_addresses(yaml_text: str) -> list[str]:
     """Every address in ``scope.staff_send_as``. Parsed, not grepped."""
-    import yaml
-
-    data = yaml.safe_load(yaml_text) or {}
+    data = seat_config.parse(yaml_text) or {}
     scope = data.get("scope") if isinstance(data, dict) else None
     entries = scope.get("staff_send_as") if isinstance(scope, dict) else None
     if not isinstance(entries, list):

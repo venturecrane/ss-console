@@ -125,7 +125,7 @@ check "hermes-profiles-dir" "test -d ${SEAT_ROOT}/opt/data/profiles && [ -n \"\$
 # must contain NO single quotes and NO newlines (the first cut of this step
 # used both and never parsed on the Machine; the volume was clean, the check
 # was broken). Python strings below are double-quoted only, one line.
-check "no-unauthored-profile-homes" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} -c \"import sys, yaml, pathlib; a = {p[\\\"slug\\\"] for p in (yaml.safe_load(open(\\\"${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}\\\")) or {}).get(\\\"personas\\\", [])}; d = {e.name for e in pathlib.Path(\\\"${SEAT_ROOT}/opt/data/profiles\\\").iterdir() if e.is_dir() and not e.name.startswith(\\\".\\\")}; drift = sorted(d - a) + sorted(a - d); sys.stderr.write(f\\\"profile-home drift: orphans={sorted(d - a)} missing={sorted(a - d)}\\n\\\") if drift else None; sys.exit(1 if drift else 0)\""
+check "no-unauthored-profile-homes" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} -c \"import sys, pathlib; from shared import seat_config; a = {p[\\\"slug\\\"] for p in (seat_config.load(\\\"${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}\\\", encoding=None, on_missing=\\\"raise\\\") or {}).get(\\\"personas\\\", [])}; d = {e.name for e in pathlib.Path(\\\"${SEAT_ROOT}/opt/data/profiles\\\").iterdir() if e.is_dir() and not e.name.startswith(\\\".\\\")}; drift = sorted(d - a) + sorted(a - d); sys.stderr.write(f\\\"profile-home drift: orphans={sorted(d - a)} missing={sorted(a - d)}\\n\\\") if drift else None; sys.exit(1 if drift else 0)\""
 
 # ---------- Step 6c: retired repo skills absent from the volume ----------
 # The skill seed in bootstrap.sh is additive, so a skill deleted from the repo
@@ -203,9 +203,10 @@ check_report "staged-scripts-current" "${STAGED_SCRIPTS_CHECK}"
 # no omitted repo skill is on the volume. A config that enables NO skill fails
 # here rather than passing on an empty set.
 check_script "omitted-skills-absent" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} -c '
-import os, sys, yaml
+import os, sys
+from shared import seat_config
 p = os.environ.get(\"SMD_CUSTOMER_YAML_PATH\") or next((c for c in (\"${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}\", \"${SEAT_ROOT}${SMD_LAYOUT_VOLUME_CUSTOMER_YAML}\") if os.path.exists(c)), \"\")
-doc = yaml.safe_load(open(p)) or {}
+doc = seat_config.load(p, encoding=None, on_missing=\"raise\") or {}
 on = {s[\"name\"] for q in doc.get(\"personas\") or [] for s in (q or {}).get(\"skills\") or [] if isinstance(s, dict) and s.get(\"enabled\") is not False and isinstance(s.get(\"name\"), str)}
 if not on:
     sys.exit(\"no enabled skill read from customer.yaml\")
@@ -519,7 +520,7 @@ MULTIPLEX_CHECK
 # provision here instead of paging at 02:00. Inert on an older Hermes pin, which
 # ignores the keys; the read-back is still what proves translate wrote them.
 # (No single quotes: ssh_exec wraps the command in sh -c '...'.)
-check "gateway-loop-watchdog-budget-authored" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} -c \"import sys, yaml, pathlib; c = yaml.safe_load(open(\\\"${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}\\\")) or {}; mb = int((c.get(\\\"machine\\\") or {}).get(\\\"memory_mb\\\") or 0); want = 12 if mb <= 1024 else 6; got = {str(p): ((yaml.safe_load(open(p)) or {}).get(\\\"gateway\\\") or {}).get(\\\"loop_watchdog_max_strikes\\\") for p in pathlib.Path(\\\"${SEAT_ROOT}/opt/data/profiles\\\").glob(\\\"*/config.yaml\\\")}; bad = {k: v for k, v in got.items() if v != want}; sys.stderr.write(f\\\"loop-watchdog budget drift: want max_strikes={want} for {mb} MB, got {bad}\\n\\\") if (bad or not got) else None; sys.exit(1 if (bad or not got) else 0)\""
+check "gateway-loop-watchdog-budget-authored" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} -c \"import sys, yaml, pathlib; from shared import seat_config; c = seat_config.load(\\\"${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML}\\\", encoding=None, on_missing=\\\"raise\\\") or {}; mb = int((c.get(\\\"machine\\\") or {}).get(\\\"memory_mb\\\") or 0); want = 12 if mb <= 1024 else 6; got = {str(p): ((yaml.safe_load(open(p)) or {}).get(\\\"gateway\\\") or {}).get(\\\"loop_watchdog_max_strikes\\\") for p in pathlib.Path(\\\"${SEAT_ROOT}/opt/data/profiles\\\").glob(\\\"*/config.yaml\\\")}; bad = {k: v for k, v in got.items() if v != want}; sys.stderr.write(f\\\"loop-watchdog budget drift: want max_strikes={want} for {mb} MB, got {bad}\\n\\\") if (bad or not got) else None; sys.exit(1 if (bad or not got) else 0)\""
 
 # ---------- Step 12: /app governance artifacts are root-owned, not agent-writable (SEC-31) ----------
 # The activation-gate source the gateway:startup hook force-loads

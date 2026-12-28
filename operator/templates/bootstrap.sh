@@ -166,7 +166,7 @@ import socket
 import sqlite3
 import sys
 
-import yaml
+from shared import seat_config
 
 socket_path, customer_path, audit_socket, audit_db = sys.argv[1:]
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
@@ -176,7 +176,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
     response = json.loads(client.makefile("rb").readline())
 if response.get("ok") is not True or response.get("customer_ready") is not True:
     raise SystemExit("broker health check failed")
-customer = yaml.safe_load(open(customer_path, encoding="utf-8")) or {}
+customer = seat_config.load(customer_path, encoding="utf-8", on_missing="raise") or {}
 google_auth = customer.get("google_auth") or {}
 if google_auth and response.get("credential_ready") is not True:
     raise SystemExit("customer has google_auth but broker has no credential")
@@ -211,9 +211,10 @@ log "Workspace broker ready; gateway environment is credential-free"
 # (ENCRYPTION_KEY <- CLIO_ENCRYPTION_KEY remap), not from here.
 CLIO_ENABLED="$(${SMD_LAYOUT_HERMES_PYTHON3} - "${CUSTOMER_YAML}" <<'PY'
 import sys
-import yaml
 
-data = yaml.safe_load(open(sys.argv[1])) or {}
+from shared import seat_config
+
+data = seat_config.load(sys.argv[1], encoding=None, on_missing="raise") or {}
 conns = data.get("connectors") or {}
 for rec in conns.values():
     if (
@@ -498,9 +499,10 @@ fi # the image-catalog prunes, skipped when the release sync ran
 # the 2026-07-04 escalator double-fire (midnight PT + 7:00 AM PT).
 SEAT_TIMEZONE="$(${SMD_LAYOUT_HERMES_PYTHON3} - "${CUSTOMER_YAML}" <<'PY'
 import sys
-import yaml
 
-data = yaml.safe_load(open(sys.argv[1])) or {}
+from shared import seat_config
+
+data = seat_config.load(sys.argv[1], encoding=None, on_missing="raise") or {}
 hours = data.get("business_hours") or {}
 tz = hours.get("timezone") if isinstance(hours, dict) else ""
 print(tz.strip() if isinstance(tz, str) else "")
@@ -520,9 +522,10 @@ fi
 # names its own delivery chat, so nothing private is routed by this.
 SHARED_TELEGRAM_CHAT="$(${SMD_LAYOUT_HERMES_PYTHON3} - "${CUSTOMER_YAML}" <<'PY'
 import sys
-import yaml
 
-data = yaml.safe_load(open(sys.argv[1])) or {}
+from shared import seat_config
+
+data = seat_config.load(sys.argv[1], encoding=None, on_missing="raise") or {}
 spaces = data.get("spaces") if isinstance(data.get("spaces"), dict) else {}
 print(str(spaces.get("shared_telegram_chat") or "").strip() if data.get("people") else "")
 PY
@@ -676,9 +679,10 @@ fi
 # concern; until then we launch the single active persona's gateway.
 ACTIVE_PROFILE="$(${SMD_LAYOUT_HERMES_PYTHON3} - "${CUSTOMER_YAML}" <<'PY'
 import sys
-import yaml
 
-data = yaml.safe_load(open(sys.argv[1])) or {}
+from shared import seat_config
+
+data = seat_config.load(sys.argv[1], encoding=None, on_missing="raise") or {}
 personas = data.get("personas") or []
 active = [p for p in personas if p.get("status") == "active" and p.get("slug")]
 fallback = [p for p in personas if p.get("slug")]

@@ -42,6 +42,8 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
+from shared import seat_config
+
 _DEFAULT_YAML = "/var/lib/smd-config/customer.yaml"
 _DEFAULT_USER = "hermes"
 _VARS = ("MSGRAPH_TENANT_ID", "MSGRAPH_CLIENT_ID", "MSGRAPH_CLIENT_SECRET")
@@ -52,9 +54,7 @@ Mint = Callable[[str, str, str], str]
 
 def authors_staff_send_as(yaml_text: str) -> bool:
     """Whether the seat names anyone the Operator may send as. Parsed, not grepped."""
-    import yaml
-
-    data = yaml.safe_load(yaml_text) or {}
+    data = seat_config.parse(yaml_text) or {}
     scope = data.get("scope") if isinstance(data, dict) else None
     entries = scope.get("staff_send_as") if isinstance(scope, dict) else None
     return isinstance(entries, list) and any(isinstance(e, dict) and e.get("address") for e in entries)
