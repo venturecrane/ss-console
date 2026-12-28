@@ -78,12 +78,10 @@ the version and points it with no restart.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
+import sys
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Callable
 
 from . import drain, ids, ordering, smoke
@@ -99,7 +97,7 @@ from .skills import image_capabilities
 from .smoke import Check
 
 JOBS = "jobs"
-CAPABILITIES = "operator/hermes-smd-overlay/shared/capabilities.py"
+OVERLAY = str(Path(__file__).resolve().parents[3] / "hermes-smd-overlay")
 # Boot plus the bundle install (download, verify, extract, import check) before
 # the first beat that can report it. The image read-back allows 6 minutes for a
 # boot alone.
@@ -141,31 +139,23 @@ class RolledBack:
 
 
 # -- which seats -------------------------------------------------------------------
-@lru_cache(maxsize=4)
-def _capabilities(repo: str) -> ModuleType:
-    path = Path(repo) / CAPABILITIES
-    spec = importlib.util.spec_from_file_location("smd_capabilities", path)
-    if spec is None or spec.loader is None:
-        raise ToolingError(f"cannot load {path}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def authoring_seats(repo: Path, seats: list[str]) -> set[str]:
     """The seats whose repo customer.yaml authors at least one job lane.
 
     An unreadable customer.yaml is a tooling error, never "authors nothing":
     cannot evaluate must not read as a seat to leave behind (or to touch).
     """
-    caps = _capabilities(str(repo))
+    if OVERLAY not in sys.path:
+        sys.path.append(OVERLAY)  # appended: an installed overlay still wins
+    from shared import capabilities
+
     out: set[str] = set()
     for seat in seats:
         path = repo / "operator" / "customers" / ids.slug(seat) / "customer.yaml"
-        doc = caps.read(path)
+        doc = capabilities.read(path)
         if doc is None:
             raise ToolingError(f"cannot read {path}, so cannot tell whether {seat} authors a job lane")
-        if caps.authored_lanes(doc):
+        if capabilities.authored_lanes(doc):
             out.add(seat)
     return out
 
