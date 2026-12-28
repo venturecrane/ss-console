@@ -80,7 +80,7 @@ SENTENCES: dict[str, str] = {
     "item": "{n}. Matter {matter}, saved {saved}, file {file_id}",
     "item_no_matter": "{n}. Saved {saved}, file {file_id}",
     "question": (
-        "Which one should we use? Reply with its number. The file is made from that document with every "
+        "Which one should we use? The file is made from that document with every "
         "word of the case taken out and its look kept, and nothing changes until you say which."
     ),
     "none_firm": "We looked through the firm's own {many} and found none the firm's {one} file could be made from. Nothing was changed.",
@@ -88,7 +88,9 @@ SENTENCES: dict[str, str] = {
     "not_rostered": "{named} is not one of the attorneys the firm has given us, so we cannot set up a file in that name. Nothing was changed.",
     "ambiguous": "{named} matches more than one of the firm's attorneys. Please reply with the attorney's full name. Nothing was changed.",
     "outside": "Nothing has been sent to anyone outside the firm.",
-    "point": ("To use a document that is not listed, reply with its matter number or its name and we will look again."),
+    "point": (
+        "If you would rather use a document that is not listed, tell us its matter number or its name and we will look again."
+    ),
     # A list made from what the administrator pointed at.
     "pointed_matter_lead": "These are the documents on matter {matter} that the firm's {one} file could be made from, best first:",
     "pointed_name_lead": "These are the documents named as you wrote that the firm's {one} file could be made from, best first:",
@@ -115,17 +117,16 @@ SENTENCES: dict[str, str] = {
     "now_standard": "In use now: our standard format.",
     "demand_not_listed": "Demand letters are already written from the firm's own demand, so they are not on this list.",
     "library_question": (
-        'Reply with one line for each kind you want changed, for example "discovery sets: use 2" or '
-        '"memos: keep the current one". A kind you leave out stays as it is, and nothing changes until you '
-        "say which."
+        "Which of these would you like us to use? A kind you do not mention stays as it is, and nothing "
+        "changes until you say which."
     ),
     # The administrator's choice, answered by the choose tool on a switched-on seat.
     "chosen": "We are making the firm's {one} file from number {n}.",
     "chosen_attorney": "We are making {attorney}'s {one} file from number {n}.",
     # The choice's refusals: nothing is made.
-    "refused_no_choice": "Please reply with the number of the document to use.",
-    "refused_two": "Your reply names more than one of the documents. Please reply with just one number.",
-    "refused_not_listed": "Your reply names a number that is not on the list. Please reply with one of the numbers shown.",
+    "refused_no_choice": "Which of the listed documents should we use?",
+    "refused_two": "Your reply names more than one of the documents. Which one should we use?",
+    "refused_not_listed": "The number in your reply is not on the list. Which of the listed documents should we use?",
     "refused_not_requester": "Only the person who asked to set up these {many} can choose the document.",
     "refused_no_list": "There is no list of documents in this thread to choose from.",
     "refused_superseded": "A later request to set up these {many} replaced this list. Please choose from the newest one.",
@@ -162,11 +163,11 @@ SENTENCES: dict[str, str] = {
     ),
     "unusable": (
         "We could not make the file from that document without keeping words of its case, so nothing was "
-        "changed. You can reply with another number from the list."
+        "changed. Another document from the list can be used instead."
     ),
     "not_a_form": (
         "We could not make a file from that document because its layout does not give us the places to "
-        "write into, so nothing was changed. You can reply with another number from the list."
+        "write into, so nothing was changed. Another document from the list can be used instead."
     ),
     # A drafted document's reply, when the firm's own save of its library file was
     # not used. Said ONLY with logic_in_code.library_edit_notice: enforce (the
