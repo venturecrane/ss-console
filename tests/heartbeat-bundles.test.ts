@@ -22,6 +22,7 @@ import path from 'node:path'
 import { env as testEnv } from 'cloudflare:workers'
 import { seedMachineCredential } from './helpers/machine-credential'
 import { BUNDLES_MAX_ENTRIES, parseBundles } from '../src/lib/operator/heartbeat-parsers'
+import { reportedTasksBundle } from '../src/lib/operator/heartbeat-wire-names'
 import { POST } from '../src/pages/api/internal/heartbeat'
 
 installWorkerdPolyfills()
@@ -126,6 +127,21 @@ describe('bundles through the heartbeat ingest', () => {
   it('stores the reported map', async () => {
     expect(await post({ bundles: { jobs: V } })).toBe(200)
     expect(await stored()).toBe(`{"jobs":"${V}"}`)
+  })
+
+  it('stores the tasks bundle as the seat named it, and reads it back by either name', async () => {
+    const other = '202611010000-0badf00d'
+    for (const [bundles, running] of [
+      [{ jobs: V }, V],
+      [{ tasks: V }, V],
+      [{ jobs: other, tasks: V }, V],
+      [{ zeta: V }, undefined],
+    ] as const) {
+      expect(await post({ bundles })).toBe(200)
+      const map = JSON.parse((await stored())!) as Record<string, unknown>
+      expect(map).toEqual(bundles)
+      expect(reportedTasksBundle(map)).toBe(running)
+    }
   })
 
   it('an absent key overwrites to NULL (a stale version never reads back as mounted)', async () => {

@@ -1,11 +1,11 @@
 /**
  * The `firm_inputs` heartbeat field (migration 0149): which version of each
- * lane's firm inputs a seat runs, as the overlay's root firm-inputs applier
+ * kind of work's firm inputs a seat runs, as the overlay's root firm-inputs applier
  * records it (overlay firm_inputs_applier, shared/fleet_facts.py
  * read_firm_inputs). Its own module because heartbeat-parsers.ts sits at the
  * file-size ceiling.
  *
- * The lanes that have firm inputs, the version label (the first 8 hex of the
+ * The kinds that have firm inputs, the version label (the first 8 hex of the
  * marker object's ETag), and the two verdicts the seat reports: fetched (the
  * live copy is the vault's) and rejected (the vault holds a version the
  * validator refused; the live copy stands). The validator's own words never
@@ -13,12 +13,12 @@
  */
 
 import { isRecord } from '../api/helpers'
-import { FIRM_INPUT_EXTRAS, FIRM_INPUT_LANES as LANES } from './job-lanes.generated'
+import { FIRM_INPUT_EXTRAS, FIRM_INPUT_LANES } from './job-lanes.generated'
 
-// The firm-input lanes, and the firm's attorney roster: a firm input every
-// document path reads, not a job lane (operator_connector_sdk/library/roster.py).
+// The kinds with firm inputs, and the firm's attorney roster: a firm input every
+// document path reads, not a kind of work (operator_connector_sdk/library/roster.py).
 // Both from operator/contracts/job-lanes.yaml.
-const FIRM_INPUT_LANES = new Set([...LANES, ...FIRM_INPUT_EXTRAS])
+const FIRM_INPUT_NAMES = new Set([...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS])
 const FIRM_INPUT_VERDICTS = new Set(['fetched', 'rejected'])
 const ENTRY_KEYS = new Set(['etag8', 'verdict', 'applied_at', 'rejected_etag8'])
 const ETAG8_RE = /^[0-9a-f]{8}$/
@@ -50,21 +50,21 @@ function parseEntry(raw: unknown): Entry | null {
 
 /**
  * `{"litigation": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at": "<ISO>"}}`,
- * with `rejected_etag8` on a `rejected` lane, as canonical JSON text (keys
+ * with `rejected_etag8` on a `rejected` entry, as canonical JSON text (keys
  * sorted), or NULL. Validated whole, like `bundles`: one bad entry stores NULL
  * (unknown) rather than a partial map `fleet status` would misreport. etag8
- * and applied_at may be null (a lane with no live copy yet).
+ * and applied_at may be null (an entry with no live copy yet).
  */
 export function parseFirmInputs(value: unknown): string | null {
   if (!isRecord(value)) return null
   const entries = Object.entries(value)
-  if (entries.length > FIRM_INPUT_LANES.size) return null
+  if (entries.length > FIRM_INPUT_NAMES.size) return null
   const out: Record<string, Entry> = {}
-  for (const [lane, raw] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (!FIRM_INPUT_LANES.has(lane)) return null
+  for (const [name, raw] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (!FIRM_INPUT_NAMES.has(name)) return null
     const row = parseEntry(raw)
     if (row === null) return null
-    out[lane] = row
+    out[name] = row
   }
   return JSON.stringify(out)
 }

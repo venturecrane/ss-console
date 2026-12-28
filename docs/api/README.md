@@ -41,8 +41,6 @@ Hosts: admin routes are served on admin.smd.services, portal routes on portal.sm
 | `/api/admin/entities/:id/send-booking-link` | POST | admin session | Replaces the old "Book Assessment" stage-transition button with an action that actually matches its label (#467). | `src/pages/api/admin/entities/[id]/send-booking-link.ts` |
 | `/api/admin/entities/:id/stage` | POST | admin session | Generic stage transition endpoint. | `src/pages/api/admin/entities/[id]/stage.ts` |
 | `/api/admin/follow-ups/:id` | POST | admin session | Manages follow-up actions: complete, skip, or send email. | `src/pages/api/admin/follow-ups/[id].ts` |
-| `/api/admin/hosted-agent/:id/activate` | POST | admin session | The LAST concierge seam: after `reprovision.sh <slug>` and the boot smoke test pass, the Captain flips the seat live here. | `src/pages/api/admin/hosted-agent/[id]/activate.ts` |
-| `/api/admin/hosted-agent/:id/assign-slug` | POST | admin session | Captain names the per-customer slug (Fly app hermes-<slug>, Infisical path /ss/hosted/<slug>). | `src/pages/api/admin/hosted-agent/[id]/assign-slug.ts` |
 | `/api/admin/invoices` | POST | admin session | Creates a new invoice from form data. | `src/pages/api/admin/invoices/index.ts` |
 | `/api/admin/invoices/:id` | POST | admin session | Performs actions on an existing invoice: - action=send: Creates invoice in Stripe, sends it (Stripe's hosted-invoice email + our own notification email), upd... | `src/pages/api/admin/invoices/[id].ts` |
 | `/api/admin/operator/:customer/authority` | POST | admin session | SMD flips one per-domain authority switch (managed <-> client) for a customer (design §5.9, ADR 0041). | `src/pages/api/admin/operator/[customer]/authority.ts` |
@@ -51,6 +49,8 @@ Hosts: admin routes are served on admin.smd.services, portal routes on portal.sm
 | `/api/admin/operator/:customer/mcp-grants` | POST | admin session | SMD issues or revokes a Claude-connector access grant (ADR 0057). | `src/pages/api/admin/operator/[customer]/mcp-grants.ts` |
 | `/api/admin/operator/costs/anomalies/:action` | POST | admin session | Captain snooze/ack actions for cost anomaly alerts (#886). | `src/pages/api/admin/operator/costs/anomalies/[action].ts` |
 | `/api/admin/operator/costs/export` | GET | admin session | CSV export for the per-customer cost dashboard (#885). | `src/pages/api/admin/operator/costs/export.ts` |
+| `/api/admin/operator/intake/:id/activate` | POST | admin session | The LAST concierge seam: after `reprovision.sh <slug>` and the boot smoke test pass, the Captain flips the seat live here. | `src/pages/api/admin/operator/intake/[id]/activate.ts` |
+| `/api/admin/operator/intake/:id/assign-slug` | POST | admin session | Captain names the per-customer slug (Fly app hermes-<slug>, Infisical path /ss/hosted/<slug>). | `src/pages/api/admin/operator/intake/[id]/assign-slug.ts` |
 | `/api/admin/operator/requests/:action` | POST | admin session | SMD actions on a client change request (design §4.4). | `src/pages/api/admin/operator/requests/[action].ts` |
 | `/api/admin/quotes` | POST | admin session | Creates a new quote from form data. | `src/pages/api/admin/quotes/index.ts` |
 | `/api/admin/quotes/:id` | POST | admin session | Updates an existing quote from form data. | `src/pages/api/admin/quotes/[id].ts` |
@@ -71,8 +71,6 @@ Hosts: admin routes are served on admin.smd.services, portal routes on portal.sm
 | `/api/portal/operator/settings/output-class-specs` | POST | portal client, tenant-bound | The write half of the authoring surface (ADR 0083, #2089). | `src/pages/api/portal/operator/settings/output-class-specs.ts` |
 | `/api/portal/operator/settings/skill-toggle` | POST | portal client, tenant-bound | Enables or disables a single skill on the active persona (ADR 0026 / 0030 §4). | `src/pages/api/portal/operator/settings/skill-toggle.ts` |
 | `/api/portal/operator/settings/trust-ceiling` | POST | retired (410) | Retired scalar trust-ceiling endpoint. | `src/pages/api/portal/operator/settings/trust-ceiling.ts` |
-| `/api/portal/products/hosted-agent/anthropic-key` | POST | portal client, tenant-bound | Write-only entry for the customer's BYO Anthropic key. | `src/pages/api/portal/products/hosted-agent/anthropic-key.ts` |
-| `/api/portal/products/hosted-agent/intake` | POST | portal client, tenant-bound | Persists the setup questionnaire. | `src/pages/api/portal/products/hosted-agent/intake.ts` |
 | `/api/portal/products/operator/:instance/compliance/audit-record` | GET | portal client, tenant-bound | ?ref=<opaque-object-ref>&from=<ISO>&to=<ISO> The download half of the per-reference audit record (ss#2122). | `src/pages/api/portal/products/operator/[instance]/compliance/audit-record.ts` |
 | `/api/portal/products/operator/:instance/entitlement` | POST | portal client, tenant-bound | dial (#2003, A&P diligence reply Q7; agreement §2.4-2.5). | `src/pages/api/portal/products/operator/[instance]/entitlement.ts` |
 | `/api/portal/products/operator/:instance/pause` | POST | portal client, tenant-bound | switch (#2003, A&P diligence reply Q6/Q7). | `src/pages/api/portal/products/operator/[instance]/pause.ts` |
@@ -80,6 +78,8 @@ Hosts: admin routes are served on admin.smd.services, portal routes on portal.sm
 | `/api/portal/products/operator/connectors/:connector/secret` | POST | portal client, tenant-bound | Write-only static-secret entry (ADR 0042). | `src/pages/api/portal/products/operator/connectors/[connector]/secret.ts` |
 | `/api/portal/products/operator/invitations` | POST | portal client, tenant-bound | Creates a Clerk Organization invitation. | `src/pages/api/portal/products/operator/invitations.ts` |
 | `/api/portal/products/operator/role-action` | POST | portal client, tenant-bound | Action endpoint for granting and revoking Operator product roles. | `src/pages/api/portal/products/operator/role-action.ts` |
+| `/api/portal/products/operator/setup/anthropic-key` | POST | portal client, tenant-bound | Write-only entry for the customer's BYO Anthropic key. | `src/pages/api/portal/products/operator/setup/anthropic-key.ts` |
+| `/api/portal/products/operator/setup/intake` | POST | portal client, tenant-bound | Persists the setup questionnaire. | `src/pages/api/portal/products/operator/setup/intake.ts` |
 | `/api/portal/quotes/:id/sow` | GET | portal client, tenant-bound | Streams the SOW PDF from R2 for the authenticated portal client. | `src/pages/api/portal/quotes/[id]/sow.ts` |
 
 ## Machine to control plane (3)
@@ -122,7 +122,7 @@ Hosts: admin routes are served on admin.smd.services, portal routes on portal.sm
 
 | Path | Methods | Gate | Purpose | File |
 |---|---|---|---|---|
-| `/api/checkout/hosted-agent` | GET | portal client, tenant-bound | A plain anchor on /agent points here (0-JS storefront). | `src/pages/api/checkout/hosted-agent.ts` |
+| `/api/checkout/operator` | GET | portal client, tenant-bound | A plain anchor on /agent points here (0-JS storefront). | `src/pages/api/checkout/operator.ts` |
 
 ## Intake (1)
 

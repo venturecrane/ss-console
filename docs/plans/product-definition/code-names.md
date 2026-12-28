@@ -1,0 +1,130 @@
+# Step 7: code names, folders and stored names
+
+The Captain approved this plan on 2026-12-28 ("yes, approved, start on the consoles and our own tools"). Each restart of the firm's Operator needs his yes when it comes.
+
+**Changed since the design was written:**
+
+- **Piece 1 touches nothing under `operator/`.** Every file under `operator/bin` is on the image path list, so changing the release tool or a generator there builds an image and restarts the Operators. The release tool's second bundle key, and the two files `operator/bin` generates into `src/lib/operator/` (`job-lanes.generated.ts`, `lane-takers.generated.ts`), move to piece 2. That is soon enough: no Operator writes a new name before piece 3.
+- **The `readiness_*` files stay for now.** They are one program with other callers (`python -m workrunner_adapters.readiness_sweep`, run by hand on a firm's workspace), not loose files. Before piece 4, find out when it was last run and what its other callers still need.
+- **The test Operator is not a required first stop.** Stored-name moves are rehearsed on a copy of the data instead.
+
+## Counts
+
+Counts are (files, excluding archives, migrations, docs/reviews, lock files)
+lane 1,702 (1,382 under operator/) · work runner 799 · job runner 124 · entitlement 311 · ceiling/exposure 1,098 · handover 276 · finisher 111 · hosted agent 167 · persona 1,204 · job_id 670 · principal 354.
+Folders: operator/eight 67 files, runners/jobs 988, workrunner 143, workrunner_adapters 370, workspace_broker 426, hermes-smd-overlay 977, ops-machine 87.
+
+## Three facts that shape the order
+
+1. Both names are needed only where one side says a name and a differently-versioned side resolves it. There are four such seams; everything else is a plain rename inside one release.
+   a. Workspace image scripts name modules in the checkout: ops-machine/bin/ops-monitor:146 (`eight.supervisor`), ops-workrunner-run:241-254 (`workrunner_adapters.seat_job`, `eight.plumbing.take`), ops-library-keeper:26.
+   b. The workspace (on main, moves when idle) calls the seat (on its release) by module name and by main's copy of the seat paths: eight/plumbing/seat.py:173 (`JOBS_PYTHON -m jobs.handover_seat`), workrunner_adapters/seat_calls.py:598, 650, 671. About 25 distinct `-m jobs.X` spellings outside the package.
+   c. Seat to console and to the release tool: heartbeat `jobs_queued`, `jobs_running`, `jobs`, `bundles: {"jobs": v}`; card kinds `job_done`, `lane_unproven`; the read `medchron_jobs`. bin/lib/fleet/bundles.py judges a release by reading back the key `jobs`.
+   d. What is on disk: the task tables in audit.db, /opt/data/jobs (volume, guarded by operator/fleet/volume-epoch), /opt/jobs (bundle mount, guarded by BundleSpec.layout), jobs-pointer.json (read at boot only), ~/workrunner/<row> and state/monitor/eight/<row> on the workspace.
+2. Imports cannot prove code dead here. Of 931 non-test modules in the five packages, 32 are unreachable; the rest is one connected graph. What is closed is closed by switch (jobs/seat_verbs.py lists 9 commands; medchron/lane.py:69 RUNS_ON_SEAT False). So each piece deletes by a stated test, not by my list.
+3. Model-facing words are not this step's. Tool names, SKILL.md and operator/eight/pages change what a model reads on a live seat; job-lanes.yaml's order is the tool-registration order, and the console derives its queued count from tool names (src/lib/operator/request-card.ts jobsQueued). The rename excludes them; the Product session changes them deliberately.
+
+## The tool
+
+one committed, re-runnable rename script with the word map as data (old to new for identifiers, file names, folders), with a --check mode. Each piece runs one slice. The Product session runs the same script on any open branch before rebasing, which is how two sessions avoid colliding. It is deleted in piece 5. No allow-list: the only exemptions are the fixed "leave alone" set below.
+
+## Word map
+
+- job (one piece of work) to task: job_id to task_id, <kind>_jobs to <kind>_tasks, package `jobs` to `tasks`, operator/runners/jobs to operator/tasks, CLI `jobs` to `tasks`
+- lane to kind of work: `work_kind`; `<skill>[.<kind>]` key to `task_kind` (as migration 0157 named the columns); contracts/job-lanes.yaml to work-kinds.yaml; job_lanes.py to work_kinds.py; .claude/bin/lanes to .claude/bin/kinds
+- eight + workrunner + workrunner_adapters to one package, operator/document_deliverables
+- monitor (ops-monitor, `monitor.*` settings, state/monitor) to supervisor
+- /opt/data/jobs, /opt/jobs, /run/smd-jobs, /run/smd-lanes to /opt/data/tasks, /opt/tasks, /run/smd-tasks, /run/smd-kinds; unix user and group `jobs` to `tasks` (uid 10002 and gid 995 unchanged)
+- jobs-pointer.json to tasks-pointer.json; hosted-agent files and routes to operator
+
+## The pieces, in order
+
+### Piece 1. Console and repo tools. No restart
+
+What: src/, tests/, scripts/, workers/. Files and routes named hosted-agent (src/lib/db/hosted-agent-intake.ts, lib/email/hosted-agent-templates.ts, lib/portal/hosted-agent-access.ts and -state.ts, lib/webhooks/hosted-agent-checkout-handler.ts, components/admin/HostedAgentQueueCard.astro, api/admin/hosted-agent/_, api/portal/products/hosted-agent/_, api/checkout/hosted-agent); lib/admin/medchron-jobs-read.ts; job-lanes.generated.ts and lane-takers.generated.ts; scripts/lanes.ts, scripts/lib/lane-proofs-publish.sh. The console learns both wire names for seam (c): heartbeat fields, card kinds, the chronology read. The fleet tool learns both bundle keys.
+Size: about 300 files. Callers of the renamed routes are all our own pages (agent.astro:126, 359; setup/intake.astro:88; api-key.astro:106; HostedAgentQueueCard:67, 94). Undo: revert the PR; nothing stored changes.
+
+### Piece 2. Release S1 on the seats: code names, and "knows both stored names". Restart 1
+
+What: operator/hermes-smd-overlay, workspace_broker, runners (moved to operator/tasks), adapter, bin, templates, contracts and their generated copies. Every identifier job -> task and lane -> work kind. The seat reads both spellings of everything in seam (d) and changes none of it: the table list and its renamer in both directions (the rule in seat-stores.md), either volume folder, either pointer file, either env name. For seam (b) the image keeps a ten-line `jobs` package that points at `tasks`, and /opt/jobs as a link to /opt/tasks, so the workspace's old spellings keep working.
+Size: about 2,400 files, mostly moved whole. Undo: put the previous release back; nothing stored has changed.
+
+### Piece 3. Release S2: the stored names move. Restart 2
+
+What: at boot, once, before the broker starts: tables renamed (medchron_jobs, demand_jobs, drafting_jobs, litigation_jobs, negotiation_jobs, library_setup_jobs, medchron_job_units, medchron_job_work; job_id on those tables only), folders moved with the volume epoch and bundle layout raised, the seat writes the new wire names, the release tool writes tasks-pointer.json, new Record entries carry task_id and work_kind.
+Size: about 120 files: the ledgers and verbs seat-stores.md lists, seat-layout.yaml and its 9 generated outputs, the entrypoints, bundles.py.
+Order: ap-staging first, then ashton-price with no task open (the release already waits on a running task). Undo: back to S1, which renames the tables and folders back at its own boot. An image older than S1 is refused by the release tool.
+
+### Piece 4. The workspace. No seat restart; one deploy each of ops-ashton-price and smd-ops, which the Captain is prompted for
+
+W1 (image): the scripts stop naming modules. One launcher in the checkout (operator/ops-machine/run supervisor | take | routine | library-keeper) is what they call, so names move with the code from then on. Scripts take their new names; the crontab is installed whole from the image at each boot.
+W2 (checkout, arrives at an idle pull): eight + workrunner + workrunner_adapters become operator/document_deliverables; the settings keys in workspaces.json (`eight`, `monitor`, `workrunner`, `handover`) take their new names; ~/workrunner and state/monitor/eight move, with a link left at the old path; the workspace switches to the seat's new spellings.
+Size: 667 files plus about 60 callers. This is the Product session's ground: it goes last, the script is run by or with that session at a moment it has no open branch, and nothing in pieces 1 to 3 edits those three folders except by the script.
+Undo: revert W2; the links make the old paths resolve. W1 is undone by redeploying the previous image.
+
+### Piece 5. Clean-up. Rides the next ordinary release; no restart of its own
+
+The `jobs` shim, the /opt/jobs link, the table views, the both-name readers, the old wire names in the console, the rename script itself.
+
+## Consolidated or deleted
+
+Piece 1: tests/jobs-volume-old-path-allowlist.test.ts (an allow-list from the last path move); the request-card kind CHECK moves from the table into the one generated list the parser already has.
+Piece 2:
+
+- The 32 modules nothing imports or names outside tests and docs: jobs.demand.summarize, jobs.library_setup.filed_records and form_stock, jobs.litigation_close, workspace_broker.rule_close, rule_record, rule_retire, sender_enrollment_cli, workrunner_adapters.chron_keymatch and 16 readiness_* modules, and 7 workrunner/reference/kinds/_/plugin.py. Each is deleted only after a check that nothing loads it by name; the readiness__ set may be hand-run sweeps and is asked of the Product session first.
+- Three vocabularies for "kind of work" become one file: job-lanes.yaml (medchron, drafting...), the workspace's enabled_kinds (medical_chronology, litigation_status...) and the proof keys (medical-chronology-maintainer, document-drafter.mediation_brief).
+- One switch with two homes: `handover.reasons` in ops-machine/workspaces.json and `handover_reasons` in customers/ashton-price/lane-proofs.yaml:299. One home, in the client's settings.
+- lane-proofs.yaml itself: 8 byte-identical empty copies (the template and seven seats). If a probe shows proofs gate nothing a real request reaches any more, the switch moves to customer.yaml and the file, scripts/lib/lane-proofs-publish.sh, jobs/lane_proof*.py and proof_run.py go; if they still gate, the file is renamed kind-proofs.yaml and the seven copies go.
+- seat-layout.yaml:131 JOBS_LITIGATION_TEXTCACHE_DIR ("kept for one release"), /opt/data/jobs/page-index, templates/lane-memory-caps-probe.py, operator/migrations/0001 to 0009 if nothing applies them.
+- operator/runners/supervisor (2 files) is a process starter that shares a name with the Supervisor component; it moves beside the entrypoints under a different word.
+- Identical copies across install trees (seat_config x9, seat_layout x6, job_lanes x5, broker_socket x4, logic_in_code x3, mail_text x3, escalation_ledger x7, skill_helpers x9, pre_run x8) are right as copies; any without a generator and a --check gets one, so the rename edits one source each.
+  Piece 4:
+- Three packages become one, arranged by component: coordinator, lead, worker, checker, supervisor, library, seat access, ready-made runs.
+- Same file name, different code, in two or three places: job_measures.py (tasks, broker, adapters), job_notes.py, firm_answer.py, firm_rules.py, smd_owed.py, thread_recent.py. They are two halves of one conversation, not copies (under 20% alike); each is named for its side.
+- The cost limit is held in three places: jobs/budget.py with jobs/spend.py, workrunner/core/spend.py, eight/plumbing/cost.py. The definition gives it to the Coordinator. I name it and leave the merge to the Product session, because it is behavior.
+- ops-machine/entrypoint.sh:122-168 patches the crontab with five grep-and-append blocks; replaced by one whole install.
+- The old content checks (result_check.py and check_refuse, look_only, result_replay, revision_base) stay: the hand-finish tools use them, and those are kept on purpose.
+
+## Risks and how each is handled
+
+- shared/review_job.py:90 and review_answered.py:95 look for real tables only; on a view they find nothing and a completion could go twice. They move in the same commit as the table rename.
+- ops-machine/laptop/requests_digest.py matches tables named %_jobs; it learns both in piece 2 or reports a day with no work.
+- workspace_broker/negotiation_ledger.py:378 sends the column name on; job_id changes only on renamed tables.
+- An update through a view reports no rows changed, which is how the broker checks a claim; views are read-only and for programs outside the image.
+- bundles.py reads back `bundles.jobs` to judge a release; a seat reporting the new key would be rolled back. The tool learns both in piece 1.
+- An image older than S1 on a moved volume boots as if empty (volume_epoch.py). S1 carries the epoch; the release tool refuses anything older.
+- Saved records of finished tasks may hold absolute paths under /opt/data/jobs. The old path stays as a link for as long as those records are retained. First test of piece 3: search a copy of ap-staging's volume for such paths.
+- ops-workrunner-run:122 pulls main before a routine starts, while ops-monitor pulls only with no request running. Check whether a routine can move the checkout under a running request; if so the runner takes the monitor's condition before W2 merges.
+- The workspace crontab lives on the volume and is patched by script name (entrypoint.sh:139, 156); a renamed script would leave the old line firing. W1's whole install removes that.
+- Every kind's fingerprint changes (jobs/lane_fingerprint.py), so no running task pauses for S1 or S2; the release waits for it to end. That is the safe direction, and it means each release needs a quiet seat.
+- The settings reader translates new words to old inside every program (contracts/client-settings-names.yaml). Piece 2 turns it round: new inside, old accepted for the paused Operators' files and stored client changes.
+
+## Proof at $0
+
+- Every piece: the script's --check; full CI; the generation checks (test_job_lanes_generation.py, test_seat_layout_generation.py); operator/contracts/seat-config-callers.json identical before and after over the eight real settings files.
+- Piece 2: nothing a model or client can see moved. The registered tool schemas dumped before and after are byte-identical; the 159 goldens and tests/test_wire_snapshot.py unchanged; audit-action-vocabulary.json unchanged.
+- Piece 3: the boot renamer on a copy of ap-staging's audit.db: forward, back, forward, with row counts and an integrity check each time; a claim made on a renamed table; a task opened under old names and finished under new ones in operator/rehearsal, delivered exactly once. Then ap-staging on the release, read from the seat.
+- Piece 4: ops-selftest, the agent canary, operator/eight/tests, and the dry runs already in the tree (dry_sitting, check_dry, litigation_dry) on the workspace after W2.
+- No paid run. The first real request after each release is watched by the hourly triage.
+
+## Names the Product Definition does not settle
+
+- persona (1,204 files, the settings key `personas`): no word given. I suggest "position". Until the Captain names it, it stays, and step 7 closes without it.
+- handover: the definition only says the Operator Agent "hands" work to the Coordinator. Use "handed": the code already has handed.py, litigation_handed.py and card kinds handed*.
+- finisher (the pickup tick, the walled unix user, ~/finisher/claims): the pickup is the Coordinator taking a request, so ops-coordinator-take; the hand-finish tools keep "hand finish".
+- The seat-side package: `tasks`.
+- The seat's process starter (runners/supervisor): "launcher".
+- The stored switch `monitor.eight: standalone`: there is no other route, so a plain on/off under document_deliverables.
+- The `workrunner` settings (stock_keeper, firm_standard_attorney, stock_reader) are Library settings: `library.*`.
+- entitlement, ceiling, exposure (1,409 files) and `exposure_override`: the one permission scale (map piece 14) rebuilds this code. Renaming it here would touch every file twice. It changes once, with that piece; step 7 only turns the settings reader round. Step 7 is not fully closed until piece 14 lands.
+
+## Leave alone
+
+- audit_log.trust_ceiling (hashed into the Record's chain), every past Record entry and its job_id and lane keys, past request cards and their card_key (it embeds the kind and stops duplicates).
+- Index names. Uid and gid numbers.
+- Stripe: coupon hosted-agent-founding, product metadata smd_product=hosted-agent, metadata on the live subscription.
+- src/lib/routing/legacy-redirects.ts: the old hosted-agent paths are in emails already sent; the redirects are the alignment.
+- outbox_jobs (the SOW signing queue) and outreach_events.channel: not Operator work.
+- Hermes' own names (profiles, its cron store, kanban), Fly app names, and the folder name hermes-smd-overlay: "hermes" is not a retired word and the app names are in DNS, secrets and the client's allow-lists.
+- Past migrations, archives, docs/reviews, decommissioned customers' folders, dated quotes in the maps and ADRs, signed agreements.
+- Tables seat-stores.md says wait for their own rebuild (smd_owed, handover_deliveries, help_requests, note_jobs, pending_rules, readback_*, exposure_override and the rest).

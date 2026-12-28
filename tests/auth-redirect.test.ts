@@ -66,7 +66,7 @@ describe('unauthenticatedRedirectLocation', () => {
 })
 
 describe('safeRedirectPath', () => {
-  it.each(['/portal', '/portal/products/operator', '/api/checkout/hosted-agent', '/a?b=c'])(
+  it.each(['/portal', '/portal/products/operator', '/api/checkout/operator', '/a?b=c'])(
     'accepts %s',
     (v) => expect(safeRedirectPath(v)).toBe(v)
   )

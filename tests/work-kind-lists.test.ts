@@ -1,5 +1,5 @@
 /**
- * Every job-lane list the console holds equals operator/contracts/job-lanes.yaml.
+ * Every list of the kinds of work the console holds equals operator/contracts/job-lanes.yaml.
  *
  * The declaration is generated into src/lib/operator/job-lanes.generated.ts.
  * Each list below was a hand copy; this compares it with the generated constant
@@ -20,7 +20,7 @@ import {
 } from '../src/lib/operator/job-lanes.generated'
 import { cardSubject } from '../src/lib/operator/request-card-email'
 import type { RequestCard } from '../src/lib/operator/request-card'
-import { LANE_INPUTS } from '../scripts/lib/seat-spec'
+import { KIND_INPUTS } from '../scripts/lib/seat-spec'
 
 const ENTRY = { verdict: 'fetched', etag8: '1a2b3c4d', applied_at: null }
 /** Every job lane, in declared order (LANE_SKILL names each one). */
@@ -66,6 +66,6 @@ describe('the console job-lane lists equal the declaration', () => {
         },
       ])
     )
-    expect(LANE_INPUTS).toEqual(expected)
+    expect(KIND_INPUTS).toEqual(expected)
   })
 })

@@ -5,10 +5,10 @@
  * customer.yaml authoring plus the two inline admin actions (assign slug,
  * activate).
  */
-import type { HostedAgentQueueRow } from '../../lib/db/hosted-agent-intake'
+import type { OnboardingQueueRow } from '../../lib/db/onboarding-intake'
 
 interface Props {
-  row: HostedAgentQueueRow
+  row: OnboardingQueueRow
 }
 
 const { row } = Astro.props
@@ -64,7 +64,7 @@ const showActivate = row.customer_slug && row.status !== 'live' && row.status !=
     !row.customer_slug && (
       <form
         method="POST"
-        action={`/api/admin/hosted-agent/${row.id}/assign-slug`}
+        action={`/api/admin/operator/intake/${row.id}/assign-slug`}
         class="mt-5 flex flex-wrap items-end gap-3"
       >
         <label class="flex flex-col font-mono text-label uppercase tracking-[0.14em] font-bold">
@@ -91,7 +91,7 @@ const showActivate = row.customer_slug && row.status !== 'live' && row.status !=
     showActivate && (
       <form
         method="POST"
-        action={`/api/admin/hosted-agent/${row.id}/activate`}
+        action={`/api/admin/operator/intake/${row.id}/activate`}
         class="mt-5 flex flex-col gap-3"
       >
         <label class="flex flex-col font-mono text-label uppercase tracking-[0.14em] font-bold">

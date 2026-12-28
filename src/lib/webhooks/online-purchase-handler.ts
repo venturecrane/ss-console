@@ -1,5 +1,5 @@
 /**
- * checkout.session.completed handling for the Hosted Agent SKU (ADR 0067).
+ * checkout.session.completed handling for an Operator bought online (ADR 0067).
  *
  * For this SKU, checkout IS the front half of provisioning: the webhook
  * creates the commercial substrate (entity + subscription row at
@@ -26,20 +26,20 @@ import { ok } from './stripe-subscription-shared'
 import { ORG_ID } from '../constants'
 import { EMAIL_IDENTITY_PREDICATE, normalizeEmail } from '../identity/email'
 import { createEntity } from '../db/entities'
-import { createHostedAgentIntake } from '../db/hosted-agent-intake'
-import { HOSTED_AGENT_PRODUCT_SLUG } from '../portal/hosted-agent-access'
+import { createOnboardingIntake } from '../db/onboarding-intake'
+import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../portal/operator-setup-access'
 import { sendEmail } from '../email/resend'
 import {
-  hostedAgentOrderNotificationEmailHtml,
-  hostedAgentWelcomeEmailHtml,
-} from '../email/hosted-agent-templates'
+  onlinePurchaseNotificationEmailHtml,
+  onlinePurchaseWelcomeEmailHtml,
+} from '../email/online-purchase-templates'
 
 const ALERT_EMAIL = 'team@smd.services'
 
-const AREA = 'webhook/stripe/hosted-agent-checkout'
+const AREA = 'webhook/stripe/online-purchase'
 
 /** The session-payload fields the pipeline consumes. */
-export interface HostedAgentCheckoutSessionPayload {
+export interface OnlinePurchaseSessionPayload {
   id: string
   client_reference_id: string | null
   customer: string | null
@@ -60,7 +60,7 @@ interface LocalUserRow {
 
 async function resolveBuyer(
   db: D1Database,
-  payload: HostedAgentCheckoutSessionPayload
+  payload: OnlinePurchaseSessionPayload
 ): Promise<LocalUserRow | null> {
   if (payload.client_reference_id) {
     const byClerk = await db
@@ -99,7 +99,7 @@ async function ensureEntityForBuyer(db: D1Database, user: LocalUserRow): Promise
  * was already fully processed (caller acks without re-running). */
 async function recordOrder(
   db: D1Database,
-  payload: HostedAgentCheckoutSessionPayload,
+  payload: OnlinePurchaseSessionPayload,
   plan: 'founding' | 'standard'
 ): Promise<boolean> {
   const existingOrder = await db
@@ -121,7 +121,7 @@ async function recordOrder(
         payload.customer_details?.email ?? null,
         payload.customer,
         payload.subscription,
-        HOSTED_AGENT_PRODUCT_SLUG,
+        ONLINE_PURCHASE_PRODUCT_SLUG,
         plan,
         payload.amount_total
       )
@@ -148,7 +148,7 @@ async function setOrderStatus(
 async function ensureSubscription(
   db: D1Database,
   entityId: string,
-  payload: HostedAgentCheckoutSessionPayload,
+  payload: OnlinePurchaseSessionPayload,
   plan: 'founding' | 'standard'
 ): Promise<string> {
   const existingSub = await db
@@ -156,7 +156,7 @@ async function ensureSubscription(
       `SELECT id FROM subscriptions WHERE entity_id = ? AND product_slug = ?
          AND status IN ('provisioning', 'active', 'paused')`
     )
-    .bind(entityId, HOSTED_AGENT_PRODUCT_SLUG)
+    .bind(entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
     .first<{ id: string }>()
   if (existingSub) return existingSub.id
 
@@ -177,7 +177,7 @@ async function ensureSubscription(
       subscriptionId,
       ORG_ID,
       entityId,
-      HOSTED_AGENT_PRODUCT_SLUG,
+      ONLINE_PURCHASE_PRODUCT_SLUG,
       settings,
       payload.subscription
     )
@@ -195,7 +195,7 @@ async function ensurePrincipalRole(
       `SELECT id FROM product_roles WHERE user_id = ? AND entity_id = ? AND product_slug = ?
          AND revoked_at IS NULL`
     )
-    .bind(userId, entityId, HOSTED_AGENT_PRODUCT_SLUG)
+    .bind(userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
     .first<{ id: string }>()
   if (existingRole) return
   await db
@@ -204,7 +204,7 @@ async function ensurePrincipalRole(
          (id, org_id, user_id, entity_id, product_slug, role, granted_by, granted_at)
        VALUES (?, ?, ?, ?, ?, 'principal', NULL, datetime('now'))`
     )
-    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, HOSTED_AGENT_PRODUCT_SLUG)
+    .bind(crypto.randomUUID(), ORG_ID, userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
     .run()
 }
 
@@ -218,7 +218,7 @@ async function ensureIntakeWorkItem(
     .bind(subscriptionId)
     .first<{ id: string }>()
   if (!existingIntake) {
-    await createHostedAgentIntake(db, { orgId: ORG_ID, entityId, subscriptionId })
+    await createOnboardingIntake(db, { orgId: ORG_ID, entityId, subscriptionId })
   }
 }
 
@@ -226,15 +226,15 @@ async function ensureIntakeWorkItem(
  * The concierge pipeline. Existence-guarded at every step so Stripe
  * retries are safe re-entries.
  */
-export async function handleHostedAgentCheckoutCompleted(
+export async function handleOnlinePurchaseCompleted(
   db: D1Database,
   resendApiKey: string | undefined,
   portalUrl: string,
   adminQueueUrl: string,
-  payload: HostedAgentCheckoutSessionPayload
+  payload: OnlinePurchaseSessionPayload
 ): Promise<Response> {
   // Only this SKU's sessions belong here; ack anything else honestly.
-  if (payload.metadata['product_slug'] !== HOSTED_AGENT_PRODUCT_SLUG) return ok()
+  if (payload.metadata['product_slug'] !== ONLINE_PURCHASE_PRODUCT_SLUG) return ok()
 
   const plan: 'founding' | 'standard' =
     (payload.total_details?.amount_discount ?? 0) > 0 ? 'founding' : 'standard'
@@ -284,13 +284,13 @@ async function sendPurchaseEmails(
       to: input.buyerEmail,
       subject: 'Your Operator subscription is active',
       // Deep-link the product page on the portal host, not the portal root.
-      html: hostedAgentWelcomeEmailHtml(
+      html: onlinePurchaseWelcomeEmailHtml(
         input.buyerName,
         `${portalUrl}/portal/products/operator/setup`
       ),
     })
   } catch (err) {
-    console.error('[hosted-agent-checkout] welcome email failed:', err)
+    console.error('[online-purchase] welcome email failed:', err)
     captureError(err, AREA)
   }
   try {
@@ -301,7 +301,7 @@ async function sendPurchaseEmails(
     await sendEmail(resendApiKey, {
       to: ALERT_EMAIL,
       subject: `Online purchase: ${entity?.name ?? input.entityId} (${input.plan})`,
-      html: hostedAgentOrderNotificationEmailHtml({
+      html: onlinePurchaseNotificationEmailHtml({
         entityName: entity?.name ?? input.entityId,
         buyerEmail: input.buyerEmail,
         plan: input.plan,
@@ -310,14 +310,14 @@ async function sendPurchaseEmails(
       }),
     })
   } catch (err) {
-    console.error('[hosted-agent-checkout] team notification failed:', err)
+    console.error('[online-purchase] team notification failed:', err)
     captureError(err, AREA)
   }
 }
 
 async function sendUnresolvedBuyerAlert(
   resendApiKey: string | undefined,
-  payload: HostedAgentCheckoutSessionPayload
+  payload: OnlinePurchaseSessionPayload
 ): Promise<void> {
   try {
     await sendEmail(resendApiKey, {
@@ -331,7 +331,7 @@ async function sendUnresolvedBuyerAlert(
         `<p>The order row is marked failed. Bind the buyer and re-run the event from the Stripe dashboard.</p>`,
     })
   } catch (err) {
-    console.error('[hosted-agent-checkout] unresolved-buyer alert failed:', err)
+    console.error('[online-purchase] unresolved-buyer alert failed:', err)
     captureError(err, AREA)
   }
 }

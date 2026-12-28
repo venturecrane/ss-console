@@ -76,7 +76,13 @@ describe('the footer', () => {
       row(B, 'job_done', { work_kind: 'demand', task_state: 'delivered' }),
     ]
     const s = summarize(rows)
-    expect(s).toMatchObject({ requests: 2, noReply: 2, replied: 1, jobDone: 1, stillUnanswered: 1 })
+    expect(s).toMatchObject({
+      requests: 2,
+      noReply: 2,
+      replied: 1,
+      taskEndings: 1,
+      stillUnanswered: 1,
+    })
     const text = renderReport(rows, 'then')
     expect(text).toContain('Still unanswered (an alarm with no later reply card): 1.')
     expect(text).toContain('NO REPLY after 30m')
@@ -91,12 +97,12 @@ describe('the footer', () => {
       }),
       row(B, 'lane_unproven', { task_kind: 'file-work-requests' }),
     ]
-    expect(summarize(rows).laneUnproven).toBe(2)
+    expect(summarize(rows).newKinds).toBe(2)
     const text = renderReport(rows, 'then')
-    expect(text).toContain('NEW KIND document-drafter.discovery_set job waiting')
+    expect(text).toContain('NEW KIND document-drafter.discovery_set task waiting')
     expect(text).toContain('NEW KIND file-work-requests first use')
     expect(text).toContain(
-      '2 new kinds of ask, 0 requester messages on held jobs, 0 later replies sent.'
+      '2 new kinds of ask, 0 requester messages on held tasks, 0 later replies sent.'
     )
   })
 
@@ -148,12 +154,12 @@ describe('the footer', () => {
     ).toContain('replied in 1m, NOT FULFILLED (cannot_find)')
   })
 
-  it('a requester message on a held job is listed and counted (0136)', () => {
+  it('a requester message on a held task is listed and counted (0136)', () => {
     const rows = [row(A, 'held_reply', { work_kind: 'medchron', task_state: 'held', minutes: 98 })]
     expect(summarize(rows).heldReply).toBe(1)
     const text = renderReport(rows, 'then')
-    expect(text).toContain('REQUESTER WROTE on held medchron job at +98m')
-    expect(text).toContain('1 requester messages on held jobs, 0 later replies sent.')
+    expect(text).toContain('REQUESTER WROTE on held medchron task at +98m')
+    expect(text).toContain('1 requester messages on held tasks, 0 later replies sent.')
   })
 
   it('a handed request nobody picked up stays unanswered until a reply reached them (0155)', () => {

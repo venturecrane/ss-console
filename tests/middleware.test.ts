@@ -140,9 +140,7 @@ describe('legacy redirects: retired paths', () => {
       '/admin/operator/intake?st=activated'
     )
     expect(pre('https://admin.smd.services/hosted-agent')?.location).toBe('/operator/intake')
-    // API routes and the new homes are untouched (no self-loop).
-    expect(pre('https://portal.smd.services/api/portal/products/hosted-agent/intake')).toBeNull()
-    expect(pre('https://admin.smd.services/api/admin/hosted-agent/x/activate')).toBeNull()
+    // The new homes are untouched (no self-loop).
     expect(pre('https://portal.smd.services/portal/products/operator/setup')).toBeNull()
     expect(pre('https://admin.smd.services/admin/operator/intake')).toBeNull()
     // `/hosted-agent` names nothing on the marketing host.
@@ -150,9 +148,32 @@ describe('legacy redirects: retired paths', () => {
     expect(pre('https://portal.smd.services/portal/products/hosted-agents')).toBeNull()
   })
 
+  it('the API routes that took the Operator name answer 308 at their old address, query carried', () => {
+    expect(pre('https://smd.services/api/checkout/hosted-agent?src=ad')).toEqual({
+      location: '/api/checkout/operator?src=ad',
+      status: 308,
+    })
+    expect(pre('https://portal.smd.services/api/portal/products/hosted-agent/intake')).toEqual({
+      location: '/api/portal/products/operator/setup/intake',
+      status: 308,
+    })
+    expect(pre('https://admin.smd.services/api/admin/hosted-agent/x/activate')).toEqual({
+      location: '/api/admin/operator/intake/x/activate',
+      status: 308,
+    })
+    for (const href of [
+      'https://smd.services/api/checkout/operator',
+      'https://portal.smd.services/api/portal/products/operator/setup/intake',
+      'https://admin.smd.services/api/admin/operator/intake/x/activate',
+      'https://smd.services/api/checkout/hosted-agents',
+    ]) {
+      expect(pre(href), href).toBeNull()
+    }
+  })
+
   it('every rule is permanent, and none targets its own source (no self-loop)', () => {
     for (const rule of [...PRE_REWRITE_REDIRECTS, ...POST_REWRITE_REDIRECTS]) {
-      expect(rule.status, rule.label).toBe(301)
+      expect(rule.status, rule.label).toBe(rule.label === 'operator-api' ? 308 : 301)
     }
     for (const href of [
       'https://admin.smd.services/admin/entities',

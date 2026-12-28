@@ -12,7 +12,7 @@ import { getPortalBaseUrl } from '../../../../lib/config/app-url'
  * The one Manage-Billing door for every subscription product: creates a
  * Stripe Billing Portal session for the entity's Stripe customer on the
  * posted product and 303s to it. Keeps the /agent/terms promise ("cancel
- * at any time from your portal") for Operator and Hosted Agent alike.
+ * at any time from your portal") however the Operator was bought.
  * Principal-gated per product; the Stripe customer id comes from
  * subscriptions.settings_json, never from user input.
  *

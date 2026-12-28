@@ -248,7 +248,7 @@ export function parseCancelAt(settingsJson: string | null): string | null {
  *   * `cancelled` — subscription deleted at Stripe; ended_at is stamped
  *
  * Provisioning guard (ADR 0067): a `provisioning` row is promoted to
- * `active` by the provisioning/activation flow ONLY — for the Hosted Agent
+ * `active` by the provisioning/activation flow ONLY — for an online purchase
  * a Stripe subscription attaches at checkout, so subscription.updated
  * events arrive while the seat is still being stood up and must not flip
  * it live. Cancellation still applies to a provisioning row (a buyer who
@@ -287,7 +287,7 @@ export async function setSubscriptionBillingStatus(
  * handler (completed / async_payment_succeeded, gated on payment_status)
  * and the retainer invoice.paid handler (ordering fallback, and the ACH
  * settlement on an attached row). The generic subscription-status mirror keeps its provisioning guard
- * (the Hosted Agent's checkout-before-standup flow must not be promoted by
+ * (an online purchase's checkout-before-standup flow must not be promoted by
  * billing events). Returns true when a row was promoted.
  */
 export async function activateOperatorSubscriptionForBilling(

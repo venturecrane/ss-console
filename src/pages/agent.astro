@@ -21,7 +21,7 @@ import { serializeJsonLd } from '../lib/seo/json-ld'
  * The page sells named day-one jobs and the safety posture, states the
  * launch constraints plainly (no public inbound address, drafts for
  * anything outbound to third parties, customer-owned Anthropic key), and
- * routes the buy CTA to /api/checkout/hosted-agent (Stripe-hosted
+ * routes the buy CTA to /api/checkout/operator (Stripe-hosted
  * payment; card entry never happens on our surface).
  */
 
@@ -123,7 +123,7 @@ const checkoutStatus = Astro.url.searchParams.get('checkout')
       </p>
       <div class="mt-8 flex flex-wrap gap-4">
         <a
-          href="/api/checkout/hosted-agent"
+          href="/api/checkout/operator"
           data-ev="agent-hero-cta"
           class="inline-flex items-center justify-center px-8 py-4 border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-primary)] text-white font-bold uppercase tracking-[0.08em] font-body hover:bg-[color:var(--ss-color-primary-hover)] transition-colors"
         >
@@ -356,7 +356,7 @@ const checkoutStatus = Astro.url.searchParams.get('checkout')
             <li>Manage or cancel from your portal</li>
           </ul>
           <a
-            href="/api/checkout/hosted-agent"
+            href="/api/checkout/operator"
             data-ev="agent-pricing-cta"
             class="mt-8 inline-flex items-center justify-center px-8 py-4 border-[3px] border-[color:var(--ss-color-text-primary)] bg-[color:var(--ss-color-primary)] text-white font-bold uppercase tracking-[0.08em] font-body hover:bg-[color:var(--ss-color-primary-hover)] transition-colors"
           >

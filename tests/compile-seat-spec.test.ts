@@ -14,10 +14,10 @@ import { describe, expect, it } from 'vitest'
 
 import { SETTINGS_NAMES } from '../src/lib/operator/customer-yaml'
 import {
-  LANE_INPUTS,
+  KIND_INPUTS,
   canonicalJson,
   imagePathOf,
-  readJobsBundlePaths,
+  readTasksBundlePaths,
   sha256Hex,
 } from '../scripts/lib/seat-spec'
 import {
@@ -79,12 +79,12 @@ function inputs(over: Partial<CompileInputs> = {}): CompileInputs {
     slug: 'seat-alpha',
     compiledFrom: SHA,
     customerYaml: Buffer.from(CONFIG),
-    laneProofs: null,
-    lanes: [],
-    laneSchemaDigests: { demand: 'd'.repeat(64) },
+    kindProofs: null,
+    kinds: [],
+    kindSchemaDigests: { demand: 'd'.repeat(64) },
     imageManifest: IMAGE_MANIFEST,
     imageCapabilities: CAPS_ALL,
-    imageLaneInputs: { demand: 'd'.repeat(64) },
+    imageKindInputs: { demand: 'd'.repeat(64) },
     skillsPointer: {
       version: SKILLS_MANIFEST.version,
       manifest_key: `fleet/skills/${SKILLS_MANIFEST.version}.json`,
@@ -99,7 +99,7 @@ describe('compileSpec: golden cases', () => {
   it('compiles a config the image can run, naming only enabled skills', () => {
     const r = compileSpec(inputs())
     expect(r.imageRefusals).toEqual([])
-    expect(r.laneRefusals).toEqual([])
+    expect(r.kindRefusals).toEqual([])
     const req = r.spec.requires as Record<string, unknown>
     expect(req.skills).toEqual(['matter-reader'])
     expect(req.image).toEqual(['skill:matter-reader'])
@@ -137,9 +137,9 @@ describe('compileSpec: golden cases', () => {
     expect(none.imageRefusals.join('\n')).toContain('cannot determine')
   })
 
-  describe('the jobs bundle provides its guaranteed paths (ADR 0100 W5, Deploy run 41704284912)', () => {
+  describe('the tasks bundle provides its guaranteed paths (ADR 0100 W5, Deploy run 41704284912)', () => {
     // A&P-shaped: a tracker skill runs the Smokeball connector's python, which
-    // since #3694 only the jobs bundle carries; the image's capabilities list
+    // since #3694 only the tasks bundle carries; the image's capabilities list
     // everything else. Before this, every config publish on a lane seat was
     // refused with "the enabled skills need what the seat's image does not
     // provide: path:/opt/connectors/smokeball/.venv/bin/python".
@@ -161,7 +161,7 @@ describe('compileSpec: golden cases', () => {
     const apInputs = (over: Partial<CompileInputs> = {}): CompileInputs =>
       inputs({
         skillsManifest: sbManifest,
-        jobsBundlePaths: readJobsBundlePaths(REPO_ROOT),
+        tasksBundlePaths: readTasksBundlePaths(REPO_ROOT),
         ...over,
       })
 
@@ -175,7 +175,7 @@ describe('compileSpec: golden cases', () => {
     })
 
     it('with a bundle pointer the path counts as provided and the spec records it came from the bundle', () => {
-      const r = compileSpec(apInputs({ jobsBundlePointer: pointer }))
+      const r = compileSpec(apInputs({ tasksBundlePointer: pointer }))
       expect(r.imageRefusals).toEqual([])
       expect(r.spec.bundles).toEqual({
         jobs: { pointer_key: 'vaults/seat-alpha/bundles/jobs-pointer.json', provides: [SB] },
@@ -192,7 +192,7 @@ describe('compileSpec: golden cases', () => {
         { ...pointer, manifest_sha256: 'nope' },
         'not an object',
       ]) {
-        const r = compileSpec(apInputs({ jobsBundlePointer: bad }))
+        const r = compileSpec(apInputs({ tasksBundlePointer: bad }))
         expect(r.imageRefusals.join('\n')).toContain(`path:${SB}`)
       }
     })
@@ -200,7 +200,7 @@ describe('compileSpec: golden cases', () => {
     it('the bundle answers only its own paths: any other unmet need is still refused', () => {
       const r = compileSpec(
         apInputs({
-          jobsBundlePointer: pointer,
+          tasksBundlePointer: pointer,
           imageCapabilities: { ...CAPS_ALL, paths: [], verbs: [] },
         })
       )
@@ -211,7 +211,7 @@ describe('compileSpec: golden cases', () => {
     })
 
     it("the checkout's list is the bundle's /opt paths, including the one 16 A&P skills cite", () => {
-      const paths = readJobsBundlePaths(REPO_ROOT)
+      const paths = readTasksBundlePaths(REPO_ROOT)
       expect(paths).toContain(SB)
       expect(paths.every((p) => p.startsWith('/opt/'))).toBe(true)
       expect(paths).toContain('/opt/jobs/.venv/bin/jobs')
@@ -221,21 +221,21 @@ describe('compileSpec: golden cases', () => {
   it('refuses the SPEC, not the config, when a lane schema digest differs from the image', () => {
     const r = compileSpec(
       inputs({
-        lanes: ['demand'],
-        imageLaneInputs: { demand: 'f'.repeat(64) },
+        kinds: ['demand'],
+        imageKindInputs: { demand: 'f'.repeat(64) },
       })
     )
     expect(r.imageRefusals).toEqual([])
-    expect(r.laneRefusals.join('\n')).toContain('lane demand')
+    expect(r.kindRefusals.join('\n')).toContain('kind of work demand')
   })
 
   it('refuses a lane whose image recorded no lane-input digests', () => {
-    const r = compileSpec(inputs({ lanes: ['demand'], imageLaneInputs: undefined }))
-    expect(r.laneRefusals.join('\n')).toContain('cannot determine')
+    const r = compileSpec(inputs({ kinds: ['demand'], imageKindInputs: undefined }))
+    expect(r.kindRefusals.join('\n')).toContain('cannot determine')
   })
 
   it('names a staged lane by key only and pins its schema, never its inputs (2026-11-05)', () => {
-    const r = compileSpec(inputs({ lanes: ['demand'] }))
+    const r = compileSpec(inputs({ kinds: ['demand'] }))
     expect((r.spec.lanes as Record<string, unknown>).demand).toEqual({
       key: 'vaults/seat-alpha/demand/demand-firm.yaml',
     })
@@ -250,8 +250,8 @@ describe('compileSpec: golden cases', () => {
   it('a firm-inputs publish leaves the spec bytes unchanged (no ss-console push needed)', () => {
     // The inputs are not an input to the compiler at all, so two compiles of
     // the same seat on either side of an engagements merge are byte-equal.
-    const before = specBytes(compileSpec(inputs({ lanes: ['demand'] })).spec)
-    const after = specBytes(compileSpec(inputs({ lanes: ['demand'] })).spec)
+    const before = specBytes(compileSpec(inputs({ kinds: ['demand'] })).spec)
+    const after = specBytes(compileSpec(inputs({ kinds: ['demand'] })).spec)
     expect(after).toEqual(before)
     expect(new TextDecoder().decode(before)).not.toMatch(/"lanes":\{"demand":\{[^}]*sha256/)
   })
@@ -281,9 +281,9 @@ describe('a config in the new settings names goes only where it can be read', ()
   it('published once the image and the bundle both declare it', () => {
     expect(refused({ imageCapabilities: CAPS_NEW })).toBe('')
     const bundle = {
-      jobsBundlePointer: pointer,
-      jobsBundleManifest: { version, ...reads },
-      jobsBundleReported: { jobs: version },
+      tasksBundlePointer: pointer,
+      tasksBundleManifest: { version, ...reads },
+      tasksBundleReported: { jobs: version },
     }
     expect(refused({ imageCapabilities: CAPS_NEW, ...bundle })).toBe('')
     const later = { settings_names: SETTINGS_NAMES.version + 1 }
@@ -292,28 +292,28 @@ describe('a config in the new settings names goes only where it can be read', ()
 
   it('refused while the mounted bundle does not declare it, or its declaration cannot be read', () => {
     const on = (over: Partial<CompileInputs>) => refused({ imageCapabilities: CAPS_NEW, ...over })
-    expect(on({ jobsBundlePointer: pointer, jobsBundleManifest: { version } })).toContain(
-      `jobs bundle ${version} does not declare`
+    expect(on({ tasksBundlePointer: pointer, tasksBundleManifest: { version } })).toContain(
+      `tasks bundle ${version} does not declare`
     )
     const unread: Partial<CompileInputs>[] = [
-      { jobsBundlePointer: pointer },
-      { jobsBundlePointer: pointer, jobsBundleManifest: new Error('unreadable') },
-      { jobsBundlePointer: new Error('unreadable'), jobsBundleManifest: reads },
-      { jobsBundlePointer: { version: 'x' }, jobsBundleManifest: reads },
-      { jobsBundleManifest: new Error('the bundle pointer could not be read') },
+      { tasksBundlePointer: pointer },
+      { tasksBundlePointer: pointer, tasksBundleManifest: new Error('unreadable') },
+      { tasksBundlePointer: new Error('unreadable'), tasksBundleManifest: reads },
+      { tasksBundlePointer: { version: 'x' }, tasksBundleManifest: reads },
+      { tasksBundleManifest: new Error('the bundle pointer could not be read') },
     ]
     for (const over of unread) expect(on(over)).toContain('cannot determine')
   })
 
   it('refused while the seat reports running another bundle than the one it is pointed at', () => {
-    const on = (jobsBundleReported: unknown, over: Partial<CompileInputs> = {}) =>
+    const on = (tasksBundleReported: unknown, over: Partial<CompileInputs> = {}) =>
       compileSpec(
         inputs({
           customerYaml: renamed,
           imageCapabilities: CAPS_NEW,
-          jobsBundlePointer: pointer,
-          jobsBundleManifest: { version, ...reads },
-          jobsBundleReported,
+          tasksBundlePointer: pointer,
+          tasksBundleManifest: { version, ...reads },
+          tasksBundleReported,
           published: old,
           ...over,
         })
@@ -321,6 +321,9 @@ describe('a config in the new settings names goes only where it can be read', ()
     const reports: [unknown, string][] = [
       [{ jobs: '202610010000-89abcdef' }, 'last reported running 202610010000-89abcdef'],
       [{ jobs: 'image' }, "last reported running the image's own copy"],
+      // The name an Operator will send next: read the same way, and it wins over the old one.
+      [{ tasks: '202610010000-89abcdef' }, 'last reported running 202610010000-89abcdef'],
+      [{ tasks: 'image', jobs: version }, "last reported running the image's own copy"],
       [undefined, 'has not reported'],
       [{}, 'has not reported'],
       [{ jobs: 7 }, 'has not reported'],
@@ -335,6 +338,7 @@ describe('a config in the new settings names goes only where it can be read', ()
       expect(again.notes.join('\n')).toContain('already uses the new settings names')
     }
     expect(on({ jobs: version }).imageRefusals).toEqual([])
+    expect(on({ tasks: version }).imageRefusals).toEqual([])
   })
 
   it('with the image unreadable, only a seat already on the new names keeps publishing', () => {
@@ -351,15 +355,16 @@ describe('a config in the new settings names goes only where it can be read', ()
   it('a config in the old names is judged exactly as before, whatever is declared', () => {
     const cases: Partial<CompileInputs>[] = [
       {},
-      { jobsBundlePointer: pointer },
-      { jobsBundlePointer: pointer, jobsBundleManifest: new Error('unreadable') },
-      { jobsBundleManifest: new Error('unreadable') },
+      { tasksBundlePointer: pointer },
+      { tasksBundlePointer: pointer, tasksBundleManifest: new Error('unreadable') },
+      { tasksBundleManifest: new Error('unreadable') },
     ]
     for (const over of cases) {
       const r = compileSpec(inputs({ customerYaml: old, ...over }))
       expect(r.imageRefusals).toEqual([])
       expect(r.notes).toEqual(
-        compileSpec(inputs({ customerYaml: old, jobsBundlePointer: over.jobsBundlePointer })).notes
+        compileSpec(inputs({ customerYaml: old, tasksBundlePointer: over.tasksBundlePointer }))
+          .notes
       )
     }
   })
@@ -427,14 +432,14 @@ describe('signing', () => {
 })
 
 describe('tables held equal to the code they mirror', () => {
-  // LANE_INPUTS and fleet build's LANE_SCHEMA_MODULES (lane-inputs.json) are both
-  // derived from operator/contracts/job-lanes.yaml; tests/job-lane-lists.test.ts
+  // KIND_INPUTS and fleet build's LANE_SCHEMA_MODULES (lane-inputs.json) are both
+  // derived from operator/contracts/job-lanes.yaml; tests/work-kind-lists.test.ts
   // and operator/bin/tests/test_job_lane_lists.py hold each to it.
 
   it('every lane schema module is copied into the image at the path the spec names', () => {
     const dockerfile = readFileSync(join(REPO_ROOT, 'operator/templates/Dockerfile'), 'utf8')
     expect(dockerfile).toContain('COPY operator/runners/ /app/runners/')
-    for (const { module } of Object.values(LANE_INPUTS)) {
+    for (const { module } of Object.values(KIND_INPUTS)) {
       expect(imagePathOf(module).startsWith('/app/runners/')).toBe(true)
     }
   })
@@ -453,16 +458,16 @@ describe('the cross-language fixture the seat verifier tests against', () => {
       customerYaml: Buffer.from(
         'customer_id: seat-alpha\npersonas:\n  - slug: operator\n    skills:\n      - name: matter-reader\n        version: pending\n        enabled: true\n'
       ),
-      laneProofs: Buffer.from('lanes: {}\n'),
-      lanes: ['demand'],
-      laneSchemaDigests: { demand: 'd'.repeat(64) },
+      kindProofs: Buffer.from('lanes: {}\n'),
+      kinds: ['demand'],
+      kindSchemaDigests: { demand: 'd'.repeat(64) },
       imageManifest: {
         schema_version: 1,
         built_from: 'x',
         skills: { 'matter-reader': { pin: 'abc123', files: ['SKILL.md'] } },
       },
       imageCapabilities: { paths: [], tools: [], verbs: [], action_classes: [] },
-      imageLaneInputs: { demand: 'd'.repeat(64) },
+      imageKindInputs: { demand: 'd'.repeat(64) },
     })
     const committed = readFileSync(join(dir, 'spec.json'))
     expect(new Uint8Array(committed)).toEqual(specBytes(r.spec))

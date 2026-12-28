@@ -1,14 +1,14 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { requireAdminSession } from '../../../../../lib/auth/admin-session'
-import { getIntakeById, setIntakeStatus } from '../../../../../lib/db/hosted-agent-intake'
-import { trimString, escapeHtml } from '../../../../../lib/api/helpers'
-import { sendEmail } from '../../../../../lib/email/resend'
-import { hostedAgentLiveEmailHtml } from '../../../../../lib/email/hosted-agent-templates'
-import { getPortalBaseUrl } from '../../../../../lib/config/app-url'
+import { requireAdminSession } from '../../../../../../lib/auth/admin-session'
+import { getIntakeById, setIntakeStatus } from '../../../../../../lib/db/onboarding-intake'
+import { trimString, escapeHtml } from '../../../../../../lib/api/helpers'
+import { sendEmail } from '../../../../../../lib/email/resend'
+import { operatorLiveEmailHtml } from '../../../../../../lib/email/online-purchase-templates'
+import { getPortalBaseUrl } from '../../../../../../lib/config/app-url'
 
 /**
- * POST /api/admin/hosted-agent/:id/activate (ADR 0067)
+ * POST /api/admin/operator/intake/:id/activate (ADR 0067)
  *
  * The LAST concierge seam: after `reprovision.sh <slug>` and the boot
  * smoke test pass, the Captain flips the seat live here. This endpoint
@@ -45,14 +45,14 @@ async function sendGoLiveEmail(
     await sendEmail(env.RESEND_API_KEY, {
       to: buyer.email,
       subject: `${intake.operator_name ?? 'Your agent'} is live`,
-      html: hostedAgentLiveEmailHtml(
+      html: operatorLiveEmailHtml(
         buyer.name?.trim() || buyer.email,
         escapeHtml(channelDetails).replace(/\n/g, '<br>'),
         `${portalBase}/portal/products/operator/setup`
       ),
     })
   } catch (err) {
-    console.error('[admin/hosted-agent] go-live email failed:', err)
+    console.error('[admin/operator/intake] go-live email failed:', err)
   }
 }
 
@@ -88,7 +88,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
       .run()
     await setIntakeStatus(env.DB, id, 'live')
   } catch (err) {
-    console.error('[admin/hosted-agent] activate failed:', err)
+    console.error('[admin/operator/intake] activate failed:', err)
     return back('error')
   }
 

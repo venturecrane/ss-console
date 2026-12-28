@@ -14,7 +14,10 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { JOB_LANES, authoredLanes } from '../src/lib/operator/customer-yaml/sections-capabilities'
+import {
+  JOB_LANES,
+  authoredWorkKinds,
+} from '../src/lib/operator/customer-yaml/sections-capabilities'
 
 const CUSTOMERS = resolve(__dirname, '..', 'operator/customers')
 const SEATS = readdirSync(CUSTOMERS)
@@ -25,7 +28,7 @@ type Doc = Record<string, unknown>
 
 /** What a records seat is missing, or [] when it authors both keys (or no records lane). */
 function recordsGaps(doc: Doc): string[] {
-  if (!authoredLanes(doc).includes('records')) return []
+  if (!authoredWorkKinds(doc).includes('records')) return []
   const block = doc['matter_file_delivery']
   const delivery = block && typeof block === 'object' ? (block as Doc) : {}
   const gaps: string[] = []
