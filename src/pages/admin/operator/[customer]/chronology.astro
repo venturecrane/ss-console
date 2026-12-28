@@ -2,10 +2,10 @@
 import AdminLayout from '../../../../layouts/AdminLayout.astro'
 import { resolveEntityIdBySlug } from '../../../../lib/admin/operator-overview'
 import {
-  loadMedchronJobsView,
+  loadChronologyTasksView,
   loadAuthoredPageAllowance,
   loadCycleWindow,
-  type MedchronJobsReadResult,
+  type ChronologyTasksReadResult,
 } from '../../../../lib/admin/medchron-jobs-read'
 import { formatCentsUngrouped } from '../../../../lib/format/money'
 import {
@@ -24,7 +24,7 @@ import { env } from 'cloudflare:workers'
  * runtime-read seam (kind `medchron_jobs`), audited per read, fail-closed.
  * Never a document and never a page of text: this is a management surface
  * (ADR 0052). Cents here are the runner's own ledger; the nightly cost plane
- * is the other lane and lives on the costs page.
+ * is the other ledger and lives on the costs page.
  */
 
 const session = Astro.locals.session!
@@ -56,9 +56,9 @@ if (!notFound) {
   cycleInvalid = loaded.invalid
 }
 
-let result: MedchronJobsReadResult = { status: 'not_enabled' }
+let result: ChronologyTasksReadResult = { status: 'not_enabled' }
 if (!notFound) {
-  result = await loadMedchronJobsView(
+  result = await loadChronologyTasksView(
     {
       transport: createMachineRuntimeTransport(env),
       audit: createRuntimeReadAudit(env.DB, { actorUserId: session.userId }),
@@ -170,7 +170,7 @@ const statePill: Record<string, string> = {
                     label: result.month.cycleAnchored
                       ? `Tasks in ${result.month.month}`
                       : `Tasks in ${result.month.month} (calendar month)`,
-                    value: String(result.month.jobs),
+                    value: String(result.month.tasks),
                   },
                   {
                     label: 'Delivered / held',
@@ -222,30 +222,30 @@ const statePill: Record<string, string> = {
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-[color:var(--ss-color-border-subtle)]">
-                      {result.jobs.slice(0, 20).map((job) => (
+                      {result.tasks.slice(0, 20).map((task) => (
                         <tr>
                           <td class="py-2 pr-4 tabular-nums text-[color:var(--ss-color-text-secondary)]">
-                            {job.createdAt.slice(0, 16).replace('T', ' ')}
+                            {task.createdAt.slice(0, 16).replace('T', ' ')}
                           </td>
                           <td class="py-2 pr-4 text-[color:var(--ss-color-text-primary)]">
-                            {job.matterNumber}
+                            {task.matterNumber}
                           </td>
                           <td class="py-2 pr-4">
                             <span
-                              class={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${statePill[job.state] ?? ''}`}
+                              class={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${statePill[task.state] ?? ''}`}
                             >
-                              {job.state}
+                              {task.state}
                             </span>
                           </td>
-                          <td class="py-2 pr-4 text-right tabular-nums">{job.documents}</td>
-                          <td class="py-2 pr-4 text-right tabular-nums">{job.pages}</td>
+                          <td class="py-2 pr-4 text-right tabular-nums">{task.documents}</td>
+                          <td class="py-2 pr-4 text-right tabular-nums">{task.pages}</td>
                           <td class="py-2 pr-4 text-right tabular-nums">
-                            {formatCentsUngrouped(job.cents)}
+                            {formatCentsUngrouped(task.cents)}
                           </td>
                           <td class="py-2 text-xs text-[color:var(--ss-color-text-muted)]">
-                            {job.state === 'delivered' && job.folderId
-                              ? `folder ${job.folderId}`
-                              : (job.reason ?? '')}
+                            {task.state === 'delivered' && task.folderId
+                              ? `folder ${task.folderId}`
+                              : (task.reason ?? '')}
                           </td>
                         </tr>
                       ))}
@@ -257,7 +257,7 @@ const statePill: Record<string, string> = {
                   whatever state it ended in, which is the same rule the seat meters the allowance
                   by. Spend is the seat's own ledger, priced from the seat's pricing table. The
                   nightly cost plane books the same tokens to this customer's workspace on the costs
-                  page; the two are separate lanes and are never added together. The monthly cost
+                  page; the two are separate ledgers and are never added together. The monthly cost
                   budget and the per-task cap are seat posture and are not shown here.
                 </p>
               </div>

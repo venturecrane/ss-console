@@ -10,7 +10,7 @@
  *
  * Auth stays in pages (Astro layouts cannot return redirects): a page
  * runs its gate (getPortalClient / resolveOperatorAccess /
- * resolveHostedAgentAccess), then hands the bound identity here. Pages
+ * resolveOperatorSetupAccess), then hands the bound identity here. Pages
  * that already resolved offerings for their own content (Home) pass it
  * via the optional prop to avoid a second resolution.
  */

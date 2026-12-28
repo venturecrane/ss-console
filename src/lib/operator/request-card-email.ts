@@ -59,14 +59,14 @@ function couldNotLines(card: RequestCard): string[] {
 }
 
 /**
- * What a person calls a lane's work (the email_label column of
- * operator/contracts/job-lanes.yaml). An unknown lane reads as its own name.
+ * What a person calls a kind of work (the email_label column of
+ * operator/contracts/job-lanes.yaml). An unknown kind reads as its own name.
  */
-const LANE_WORDS: Readonly<Record<string, string>> = LANE_EMAIL_LABEL
+const KIND_WORDS: Readonly<Record<string, string>> = LANE_EMAIL_LABEL
 
-function laneWords(card: RequestCard): string {
+function kindWords(card: RequestCard): string {
   const lane = card.job?.lane
-  return lane ? (LANE_WORDS[lane] ?? lane) : 'job'
+  return lane ? (KIND_WORDS[lane] ?? lane) : 'job'
 }
 
 /** The subject's first words: the outcome, so a cut-off subject still says it. */
@@ -79,11 +79,11 @@ function cardHeadline(card: RequestCard): string {
     case 'no_reply':
       return `NO REPLY after ${card.minutes}m`
     case 'job_done':
-      return `${laneWords(card)} ${card.job?.state ?? 'ended'}`
+      return `${kindWords(card)} ${card.job?.state ?? 'ended'}`
     case 'lane_unproven':
-      return laneHeadline(card)
+      return newKindHeadline(card)
     case 'held_reply':
-      return `REQUESTER WROTE on held ${laneWords(card)}`
+      return `REQUESTER WROTE on held ${kindWords(card)}`
     case 'followup':
       return `later reply${declined}`
   }
@@ -160,7 +160,7 @@ function closedWords(card: RequestCard): ClosedWords | null {
 }
 
 /** A lane_unproven card's headline: a closed kind's wait, or a new kind of ask. */
-function laneHeadline(card: RequestCard): string {
+function newKindHeadline(card: RequestCard): string {
   const closed = closedWords(card)
   if (closed) return closed.head
   return card.lane?.heldJob
@@ -218,14 +218,14 @@ function whatHappened(card: RequestCard): string {
       return `Nothing has answered them after ${minutes(card.minutes)}.`
     case 'job_done': {
       const state = card.job?.state
-      if (state === 'delivered') return `The ${laneWords(card)} was delivered.`
-      if (state === 'held') return `The ${laneWords(card)} is held and has not been delivered.`
-      return `The ${laneWords(card)} failed and has not been delivered.`
+      if (state === 'delivered') return `The ${kindWords(card)} was delivered.`
+      if (state === 'held') return `The ${kindWords(card)} is held and has not been delivered.`
+      return `The ${kindWords(card)} failed and has not been delivered.`
     }
     case 'lane_unproven':
       return closedWords(card)?.happened ?? neverDone(card)
     case 'held_reply':
-      return `They wrote again about a ${laneWords(card)} that is held.`
+      return `They wrote again about a ${kindWords(card)} that is held.`
     case 'followup':
       return `The Operator sent another reply, ${minutes(card.minutes)} after the request${told}.`
   }
@@ -278,7 +278,7 @@ function heldReplyLines(card: RequestCard): string[] {
   ]
 }
 
-const LANE_WHY_TEXT: Record<(typeof LANE_WHY)[number], string> = {
+const UNPROVEN_WHY_TEXT: Record<(typeof LANE_WHY)[number], string> = {
   never_proven: 'it has never been proven on this seat',
   revoked: 'its proof was revoked',
   unreadable: "the seat could not read its proven-lane record (see the seat's lane-proof status)",
@@ -291,7 +291,7 @@ function neverDone(card: RequestCard): string {
     : 'They asked for something this seat has never done. The Operator answered it directly.'
 }
 
-function jobLine(card: RequestCard, lane: NonNullable<RequestCard['lane']>): string {
+function taskLine(card: RequestCard, lane: NonNullable<RequestCard['lane']>): string {
   return `Job: ${lane.heldJob} (${lane.key}), matter ${card.matter ?? 'not named on the card'}.`
 }
 
@@ -302,27 +302,27 @@ function closedLines(card: RequestCard, closed: ClosedWords): string[] {
   const when = lane.revokedAt ? ` on ${lane.revokedAt.slice(0, 10)}` : ''
   const why = lane.revokedWhy ? ` ("${lane.revokedWhy}")` : ''
   return [
-    jobLine(card, lane),
+    taskLine(card, lane),
     `The seat's older route for this kind was closed${when}${why}.`,
     ...closed.tail,
   ]
 }
 
-function laneLines(slug: string, card: RequestCard): string[] {
+function newKindLines(slug: string, card: RequestCard): string[] {
   const lane = card.lane
   if (!lane) return []
   const handFinish = handFinishWords(card)
   if (handFinish) {
     // Never the revocation's own why: it may still say the workspace takes the kind.
     return [
-      jobLine(card, lane),
+      taskLine(card, lane),
       ...handFinish.tail,
       `When it is finished, withdraw the queued job: operator/bin/lane-proof.sh ${slug} withdraw ${lane.jobLane ?? '<lane>'} ${lane.heldJob} --by <you> --why "<reason>"`,
     ]
   }
   const closed = closedWords(card)
   if (closed) return closedLines(card, closed)
-  const head = `Lane: ${lane.key} is not proven on this seat: ${LANE_WHY_TEXT[lane.why]}.`
+  const head = `Lane: ${lane.key} is not proven on this seat: ${UNPROVEN_WHY_TEXT[lane.why]}.`
   if (!lane.heldJob) {
     return [
       head,
@@ -468,7 +468,7 @@ function detailLines(slug: string, card: RequestCard): string[] {
     `Seat: ${slug}. From: ${requester(card)}. Received ${phoenixTime(card.receivedAt)}.`,
     ...couldNotLines(card),
     ...outcomeLines(card),
-    ...laneLines(slug, card),
+    ...newKindLines(slug, card),
   ]
   // Only when the seat named one. "Matter: none named" is law-firm vocabulary
   // and read as noise on every non-legal seat (Brokery, 2026-10-16).

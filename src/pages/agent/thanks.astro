@@ -4,7 +4,7 @@ export const prerender = false
 import Base from '../../layouts/Base.astro'
 import Nav from '../../components/Nav.astro'
 import Footer from '../../components/Footer.astro'
-import { getHostedAgentCheckoutSession } from '../../lib/stripe/checkout'
+import { getOnlinePurchaseSession } from '../../lib/stripe/checkout'
 import { getPortalBaseUrl } from '../../lib/config/app-url'
 import { env } from 'cloudflare:workers'
 
@@ -24,7 +24,7 @@ let paid = false
 let sessionKnown = false
 if (sessionId && /^[A-Za-z0-9_]+$/.test(sessionId)) {
   try {
-    const session = await getHostedAgentCheckoutSession(env.STRIPE_API_KEY, sessionId)
+    const session = await getOnlinePurchaseSession(env.STRIPE_API_KEY, sessionId)
     sessionKnown = true
     paid = session.payment_status === 'paid' || session.status === 'complete'
   } catch (err) {

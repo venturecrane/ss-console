@@ -54,8 +54,8 @@ export interface HeartbeatBody {
   image_ref?: unknown
   skills_version?: unknown
   config_digest?: unknown
-  jobs_running?: unknown
-  jobs_queued?: unknown
+  tasks_running?: unknown
+  tasks_queued?: unknown
   wakes_pending?: unknown
   selftest?: unknown
   spec?: unknown
@@ -130,7 +130,7 @@ function parseSchedulerOk(value: unknown): 0 | 1 | null {
   return null
 }
 
-// Non-negative integer counters (job count, max-overdue seconds). Junk — a
+// Non-negative integer counters (routine count, max-overdue seconds). Junk — a
 // float, a negative, a string, a missing field — is stored NULL.
 function parseNonNegInt(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null
@@ -620,7 +620,7 @@ export function parseSpec(value: unknown): string | null {
 export function parseObservability(body: HeartbeatBody) {
   return {
     schedulerOk: parseSchedulerOk(body.scheduler_ok),
-    schedulerJobCount: parseNonNegInt(body.scheduler_job_count),
+    schedulerRoutineCount: parseNonNegInt(body.scheduler_job_count),
     schedulerMaxOverdueSeconds: parseNonNegInt(body.scheduler_max_overdue_seconds),
     connectorCheckOk: parseSchedulerOk(body.connector_check_ok),
     connectorsJson: parseConnectorsJson(body.connectors),
@@ -721,12 +721,12 @@ export interface ParsedFleetRelease {
   imageRef: string | null
   skillsVersion: string | null
   configDigest: string | null
-  jobsRunning: number | null
-  jobsQueued: number | null
+  tasksRunning: number | null
+  tasksQueued: number | null
   wakesPending: number | null
   /** Migration 0144. `{name: version}` as JSON text, or NULL. Plain overwrite. */
   bundlesJson: string | null
-  /** Migration 0149. `{lane: {etag8, verdict, applied_at}}` as JSON text, or NULL. Plain overwrite. */
+  /** Migration 0149. `{work kind: {etag8, verdict, applied_at}}` as JSON text, or NULL. Plain overwrite. */
   firmInputsJson: string | null
   /** Migration 0151. `{enrolled, failed_24h, locked}` as JSON text, or NULL. Plain overwrite. */
   senderEnrollmentJson: string | null
@@ -747,9 +747,9 @@ export function parseFleetReleaseString(value: unknown): string | null {
  * 0129). Same contract as `parseObservability`: overwrite every beat INCLUDING
  * back to NULL. The overlay OMITS a value it does not know (it never sends JSON
  * null), so an absent key is the seat saying "unknown", and keeping the old
- * column would let a stale `image_ref` or `jobs_running` outlive the seat's
+ * column would let a stale `image_ref` or `tasks_running` outlive the seat's
  * knowledge: `fleet release` would read back a deploy that never happened, and
- * the busy gate would trust a job count nobody reported. A seat on an older
+ * the busy gate would trust a task count nobody reported. A seat on an older
  * overlay sends none of the six and stores NULL = unknown, which is true.
  * NULL = unknown (the busy gate falls back to its live probe), 0 = none.
  */
@@ -758,8 +758,8 @@ export function parseFleetRelease(body: HeartbeatBody): ParsedFleetRelease {
     imageRef: parseFleetReleaseString(body.image_ref),
     skillsVersion: parseFleetReleaseString(body.skills_version),
     configDigest: parseFleetReleaseString(body.config_digest),
-    jobsRunning: parseNonNegInt(body.jobs_running),
-    jobsQueued: parseNonNegInt(body.jobs_queued),
+    tasksRunning: parseNonNegInt(body.tasks_running),
+    tasksQueued: parseNonNegInt(body.tasks_queued),
     wakesPending: parseNonNegInt(body.wakes_pending),
     bundlesJson: parseBundles(body.bundles),
     firmInputsJson: parseFirmInputs(body.firm_inputs),
@@ -779,7 +779,8 @@ export const BUNDLES_MAX_ENTRIES = 8
 /**
  * What bundle each bundle runs at, as the seat reports it (migration 0144):
  * `{"jobs": "<version>"}` when mounted, `{"jobs": "image"}` when the image copy
- * runs, absent when the seat authors no lane. Validated whole: one bad entry
+ * runs, absent when the seat authors no kind of work. A seat may
+ * name it `tasks`; the map is stored as sent (heartbeat-wire-names.ts). Validated whole: one bad entry
  * stores NULL (unknown) rather than a partial map the release controller's
  * read-back could misjudge. An empty map is a seat saying "no bundles" and is
  * stored as `{}`. Keys are sorted so the stored text is canonical.

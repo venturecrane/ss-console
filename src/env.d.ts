@@ -191,7 +191,7 @@ declare namespace Cloudflare {
      */
     OPERATOR_SECRET_RELAY_URL?: string
     /**
-     * Infisical Universal Auth machine identity for the Hosted Agent BYO-key
+     * Infisical Universal Auth machine identity for the bought-online BYO-key
      * write transport (ADR 0067). Scoped write-only to the hosted-customers
      * path. When any of the three is unset,
      * `isHostedSecretTransportConfigured` returns false and the portal key

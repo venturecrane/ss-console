@@ -23,7 +23,7 @@ import {
   BLOCK_OWNERS,
   CONNECTOR_BACKENDS,
   JOB_LANES,
-  authoredLanes,
+  authoredWorkKinds,
   authorsConnector,
 } from '../src/lib/operator/customer-yaml/sections-capabilities'
 import { validate } from '../src/lib/operator/customer-yaml/validator'
@@ -87,7 +87,7 @@ describe.each(SEATS)('seat %s', (slug) => {
         JSON.stringify(doc)
       )
     )
-    expect(authoredLanes(doc)).toEqual(py.lanes)
+    expect(authoredWorkKinds(doc)).toEqual(py.lanes)
     expect(authorsConnector(doc, 'smokeball')).toBe(py.smokeball)
   })
 

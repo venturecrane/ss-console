@@ -80,41 +80,41 @@ const CHECK_REVIEW_LINE =
   'this changes a check; show what it caught before still fails (replay a past failure)'
 
 /**
- * The job lanes, read from operator/contracts/job-lanes.yaml (their one
- * declaration; never restated here). A change under a lane's runner, broker or template paths
- * prints that lane's open miss causes from the miss collector
- * (`.claude/bin/ops-fixes causes <lane>`, operator/bin/miss-collect.py), each
- * with the replay that proves a fix, so a change to a lane starts from what
- * that lane is actually missing. This is the one place that path map lives.
+ * The kinds of work, read from operator/contracts/job-lanes.yaml (their one
+ * declaration; never restated here). A change under a kind's runner, broker or template paths
+ * prints that kind's open miss causes from the miss collector
+ * (`.claude/bin/ops-fixes causes <kind>`, operator/bin/miss-collect.py), each
+ * with the replay that proves a fix, so a change to a kind starts from what
+ * that kind is actually missing. This is the one place that path map lives.
  */
-export const LANES = Object.keys(
+export const WORK_KINDS = Object.keys(
   parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/job-lanes.yaml'), 'utf8')).lanes ??
     {}
 )
-const LANE_PATH_RE =
+const KIND_PATH_RE =
   /^operator\/(?:runners\/jobs\/jobs\/([a-z]+)(?:\/|_lane\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
 const OPS_FIXES = resolve(CHECKOUT, '.claude/bin/ops-fixes')
 
-/** The lanes a set of repo-relative paths changes. */
-export function lanesOf(paths) {
+/** The kinds of work a set of repo-relative paths changes. */
+export function workKindsOf(paths) {
   const hit = new Set()
   for (const p of paths) {
-    const m = LANE_PATH_RE.exec(p)
+    const m = KIND_PATH_RE.exec(p)
     if (m) hit.add(m[1] ?? m[2] ?? m[3])
   }
-  return LANES.filter((l) => hit.has(l))
+  return WORK_KINDS.filter((l) => hit.has(l))
 }
 
 /**
- * Each lane's open causes, read from smd-ops. A failed read is said, never
+ * Each kind's open causes, read from smd-ops. A failed read is said, never
  * printed as no causes.
  * @returns {Record<string, string[] | null>} null when smd-ops could not be read
  */
-function openCauses(lanes) {
+function openCauses(kinds) {
   const out = {}
-  for (const lane of lanes) {
-    const r = spawnSync(OPS_FIXES, ['causes', lane], { encoding: 'utf8', timeout: 30000 })
-    out[lane] = r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null
+  for (const kind of kinds) {
+    const r = spawnSync(OPS_FIXES, ['causes', kind], { encoding: 'utf8', timeout: 30000 })
+    out[kind] = r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null
   }
   return out
 }
@@ -145,7 +145,7 @@ export function tierFor(rawPaths, { isNew = false } = {}) {
     classes: byClass,
     releaseTooling,
     checkChanges,
-    lanes: lanesOf(paths),
+    kinds: workKindsOf(paths),
   }
 }
 
@@ -170,7 +170,7 @@ function main(argv) {
     return 2
   }
   const result = tierFor(paths, { isNew: flags.has('--new') })
-  result.causes = openCauses(result.lanes)
+  result.causes = openCauses(result.kinds)
   if (flags.has('--json')) {
     process.stdout.write(JSON.stringify(result) + '\n')
     return 0
@@ -195,17 +195,17 @@ function main(argv) {
   return 0
 }
 
-/** The open-causes lines, one block per lane; a failed read is said. */
+/** The open-causes lines, one block per kind of work; a failed read is said. */
 function causeLines(causes) {
   const out = []
-  for (const [lane, list] of Object.entries(causes)) {
+  for (const [kind, list] of Object.entries(causes)) {
     if (list === null)
       out.push(
-        `open causes (${lane}): could not read smd-ops (.claude/bin/ops-fixes causes ${lane})`
+        `open causes (${kind}): could not read smd-ops (.claude/bin/ops-fixes causes ${kind})`
       )
     else if (list.length === 0)
-      out.push(`open causes (${lane}): none reported by the miss collector`)
-    else out.push(`open causes (${lane}):`, ...list.map((c) => `  ${c}`))
+      out.push(`open causes (${kind}): none reported by the miss collector`)
+    else out.push(`open causes (${kind}):`, ...list.map((c) => `  ${c}`))
   }
   return out
 }

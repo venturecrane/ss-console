@@ -43,11 +43,11 @@
  *     "image_ref":               <string <=300>    // optional (0129 fleet release)
  *     "skills_version":          <string <=300>    // optional (0129)
  *     "config_digest":           <string <=300>    // optional (0129)
- *     "jobs_running":            <integer>         // optional (0129 busy gate)
- *     "jobs_queued":             <integer>         // optional (0129 busy gate)
+ *     "tasks_running":           <integer>         // optional (0129 busy gate; older seats: jobs_running)
+ *     "tasks_queued":            <integer>         // optional (0129 busy gate; older seats: jobs_queued)
  *     "wakes_pending":           <integer>         // optional (0129 busy gate)
  *     "bundles":                 <map name → version, <=8> // optional (0144, ADR 0100)
- *     "firm_inputs":             <map lane → {etag8, verdict, applied_at}> // optional (0149)
+ *     "firm_inputs":             <map work kind → {etag8, verdict, applied_at}> // optional (0149)
  *     "sender_enrollment":       {enrolled, failed_24h, locked} // optional (0151, ADR 0106)
  *   }
  *
@@ -95,6 +95,7 @@ import {
   parseStickyStop,
   type HeartbeatBody,
 } from '../../../lib/operator/heartbeat-parsers'
+import { withNewFieldNames } from '../../../lib/operator/heartbeat-wire-names'
 
 export const POST: APIRoute = async ({ request }) => {
   const auth = await verifyMachineRequest(request, env.DB)
@@ -115,7 +116,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (typeof heartbeatTs !== 'string' || heartbeatTs.length === 0) {
     return errorResponse(400, 'missing_heartbeat_ts')
   }
-  const body: HeartbeatBody = { ...parsed, heartbeat_ts: heartbeatTs }
+  const body: HeartbeatBody = { ...withNewFieldNames(parsed), heartbeat_ts: heartbeatTs }
 
   const heartbeatStatus = deriveHeartbeatStatus(
     body.heartbeat_ts,

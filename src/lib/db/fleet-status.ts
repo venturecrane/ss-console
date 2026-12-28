@@ -35,7 +35,7 @@ export interface FleetStatusUpsert {
   stickyStopReason: string | null
   stickyStopCondition: string | null
   schedulerOk: 0 | 1 | null
-  schedulerJobCount: number | null
+  schedulerRoutineCount: number | null
   schedulerMaxOverdueSeconds: number | null
   connectorsJson: string | null
   connectorCheckOk: 0 | 1 | null
@@ -169,7 +169,7 @@ export async function upsertFleetStatus(db: D1Database, u: FleetStatusUpsert): P
       u.stickyStopReason,
       u.stickyStopCondition,
       u.schedulerOk,
-      u.schedulerJobCount,
+      u.schedulerRoutineCount,
       u.schedulerMaxOverdueSeconds,
       u.connectorsJson,
       u.connectorCheckOk,
@@ -197,8 +197,8 @@ export async function upsertFleetStatus(db: D1Database, u: FleetStatusUpsert): P
       u.release.imageRef,
       u.release.skillsVersion,
       u.release.configDigest,
-      u.release.jobsRunning,
-      u.release.jobsQueued,
+      u.release.tasksRunning,
+      u.release.tasksQueued,
       u.release.wakesPending,
       u.selftestJson,
       u.specJson,

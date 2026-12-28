@@ -16,8 +16,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   createBillingPortalSession,
-  createHostedAgentCheckoutSession,
-  getHostedAgentCheckoutSession,
+  createOnlinePurchaseSession,
+  getOnlinePurchaseSession,
 } from '../src/lib/stripe/checkout'
 
 const KEY = 'sk_test_fake'
@@ -95,11 +95,11 @@ function postBodies(calls: RecordedCall[], suffix: string): URLSearchParams[] {
     .map((c) => new URLSearchParams(c.body))
 }
 
-describe('createHostedAgentCheckoutSession', () => {
+describe('createOnlinePurchaseSession', () => {
   it('dev mode: no key, no fetch, a dev session id', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const result = await createHostedAgentCheckoutSession(undefined, PARAMS)
+    const result = await createOnlinePurchaseSession(undefined, PARAMS)
     expect(result.id).toMatch(/^dev_cs_/)
     expect(result.url).toBe('#dev-mode')
     expect(result.founding).toBe(true)
@@ -112,7 +112,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons/hosted-agent-founding', method: 'GET', reply: VALID_COUPON },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_founding') },
     ])
-    const result = await createHostedAgentCheckoutSession(KEY, PARAMS)
+    const result = await createOnlinePurchaseSession(KEY, PARAMS)
     expect(result).toEqual({ ...session('cs_founding'), founding: true })
 
     const [body] = postBodies(calls, '/checkout/sessions')
@@ -158,7 +158,7 @@ describe('createHostedAgentCheckoutSession', () => {
       },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_full') },
     ])
-    const result = await createHostedAgentCheckoutSession(KEY, PARAMS)
+    const result = await createOnlinePurchaseSession(KEY, PARAMS)
     expect(result.founding).toBe(false)
     const [body] = postBodies(calls, '/checkout/sessions')
     expect(body.has('discounts[0][coupon]')).toBe(false)
@@ -178,7 +178,7 @@ describe('createHostedAgentCheckoutSession', () => {
             : { json: session('cs_retry') },
       },
     ])
-    const result = await createHostedAgentCheckoutSession(KEY, PARAMS)
+    const result = await createOnlinePurchaseSession(KEY, PARAMS)
     expect(result).toEqual({ ...session('cs_retry'), founding: false })
     const bodies = postBodies(calls, '/checkout/sessions')
     expect(bodies).toHaveLength(2)
@@ -198,7 +198,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons', method: 'POST', reply: { id: 'hosted-agent-founding' } },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_new') },
     ])
-    const result = await createHostedAgentCheckoutSession(KEY, PARAMS)
+    const result = await createOnlinePurchaseSession(KEY, PARAMS)
     expect(result.founding).toBe(true)
     const [coupon] = postBodies(calls, '/coupons')
     expect(coupon.get('id')).toBe('hosted-agent-founding')
@@ -220,7 +220,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons', method: 'POST', reply: { error: 'already exists' }, status: 400 },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_raced') },
     ])
-    const result = await createHostedAgentCheckoutSession(KEY, PARAMS)
+    const result = await createOnlinePurchaseSession(KEY, PARAMS)
     expect(result.founding).toBe(true)
     expect(calls.filter((c) => c.url.endsWith('/coupons/hosted-agent-founding'))).toHaveLength(2)
   })
@@ -232,7 +232,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons/hosted-agent-founding', method: 'GET', reply: VALID_COUPON },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_x') },
     ])
-    await createHostedAgentCheckoutSession(KEY, PARAMS)
+    await createOnlinePurchaseSession(KEY, PARAMS)
     const [product] = postBodies(calls, '/products')
     expect(product.get('name')).toBe('SMD Operator')
     expect(product.get('metadata[smd_product]')).toBe('hosted-agent')
@@ -248,7 +248,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons/hosted-agent-founding', method: 'GET', reply: VALID_COUPON },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_y') },
     ])
-    await createHostedAgentCheckoutSession(KEY, PARAMS)
+    await createOnlinePurchaseSession(KEY, PARAMS)
     const [patch] = postBodies(calls, '/products/prod_old')
     expect(patch.get('tax_code')).toBe('txcd_10103000')
   })
@@ -265,7 +265,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons/hosted-agent-founding', method: 'GET', reply: VALID_COUPON },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_r') },
     ])
-    await createHostedAgentCheckoutSession(KEY, PARAMS)
+    await createOnlinePurchaseSession(KEY, PARAMS)
     const [patch] = postBodies(calls, '/products/prod_live')
     expect([...patch.keys()]).toEqual(['name'])
     expect(patch.get('name')).toBe('SMD Operator')
@@ -277,7 +277,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/coupons/hosted-agent-founding', method: 'GET', reply: VALID_COUPON },
       { match: '/checkout/sessions', method: 'POST', reply: session('cs_n') },
     ])
-    await createHostedAgentCheckoutSession(KEY, PARAMS)
+    await createOnlinePurchaseSession(KEY, PARAMS)
     expect(
       calls.filter((c) => c.url.includes('/products/prod_ha') && c.method === 'POST')
     ).toHaveLength(0)
@@ -288,7 +288,7 @@ describe('createHostedAgentCheckoutSession', () => {
       { match: '/products/search', reply: { data: [] } },
       { match: '/products', method: 'POST', reply: { error: 'nope' }, status: 402 },
     ])
-    await expect(createHostedAgentCheckoutSession(KEY, PARAMS)).rejects.toThrow(
+    await expect(createOnlinePurchaseSession(KEY, PARAMS)).rejects.toThrow(
       /Stripe product creation failed 402/
     )
   })
@@ -327,10 +327,10 @@ describe('createBillingPortalSession', () => {
   })
 })
 
-describe('getHostedAgentCheckoutSession', () => {
+describe('getOnlinePurchaseSession', () => {
   it('dev mode returns a paid, complete view', async () => {
     vi.stubGlobal('fetch', vi.fn())
-    expect(await getHostedAgentCheckoutSession(undefined, 'cs_dev')).toEqual({
+    expect(await getOnlinePurchaseSession(undefined, 'cs_dev')).toEqual({
       id: 'cs_dev',
       status: 'complete',
       payment_status: 'paid',
@@ -352,7 +352,7 @@ describe('getHostedAgentCheckoutSession', () => {
         },
       },
     ])
-    const view = await getHostedAgentCheckoutSession(KEY, 'cs_1')
+    const view = await getOnlinePurchaseSession(KEY, 'cs_1')
     expect(view).toEqual({
       id: 'cs_1',
       status: 'complete',
@@ -370,12 +370,12 @@ describe('getHostedAgentCheckoutSession', () => {
         reply: { id: 'cs_2', status: 'open', payment_status: 'unpaid', customer_details: null },
       },
     ])
-    expect((await getHostedAgentCheckoutSession(KEY, 'cs_2')).customer_email).toBeNull()
+    expect((await getOnlinePurchaseSession(KEY, 'cs_2')).customer_email).toBeNull()
   })
 
   it('throws with the status when the session cannot be read', async () => {
     stubStripe([{ match: '/checkout/sessions/cs_3', method: 'GET', reply: {}, status: 404 }])
-    await expect(getHostedAgentCheckoutSession(KEY, 'cs_3')).rejects.toThrow(
+    await expect(getOnlinePurchaseSession(KEY, 'cs_3')).rejects.toThrow(
       /checkout session get failed 404/
     )
   })
