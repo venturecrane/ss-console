@@ -933,33 +933,53 @@ def test_two_enclosed_letters_of_their_own_are_two_events() -> None:
 SENDS = "Ann, our client demands your insured's policy limits, as set out in the attached letter."
 
 
-@pytest.mark.parametrize(
-    ("body", "amount"), [(SENDS, None), ("Ann, our client demands $90,000 to settle, letter attached.", 90000.0)]
-)
+NINETY = "Ann, our client demands $90,000 to settle, letter attached."
+
+
 @pytest.mark.parametrize("unsent", [True, False])
-def test_an_email_and_its_letter_read_as_two_events_of_ours_enter_nothing_and_smd_hears(
-    body: str, amount: float | None, unsent: bool
-) -> None:
-    dc = made(sent_letter(LETTER).text.replace("Please see attached.", body), "Demand.eml")
-    mail = n(0, body, "demand", amount)
+def test_an_email_and_its_same_day_letter_read_as_two_events_are_one_with_the_letters_figure(unsent: bool) -> None:
+    dc = made(sent_letter(LETTER).text.replace("Please see attached.", SENDS), "Demand.eml")
+    mail = n(0, SENDS, "demand", None)
     letter = n(1, DEMAND_LETTER, "demand", 100000, **(UNSENT if unsent else {"sent_in": 0}))
-    for reads in (three(mail, letter), [[mail, letter], [mail], []], [[mail], [mail], [letter]]):
+    # A reply that carries the sending email further down, the letter still attached.
+    head = "From: Ann Adjuster <ann.adjuster@samplemutual.example>\nTo: Pat Lawyer <pat@firmlaw.example>\nDate: Fri, 04 Sep 2026 09:00:00 -0700\nSubject: RE: Claim EX-0001\n\nReceived.\n\n"
+    below = made(head + dc.text, "RE.eml")
+    for doc_, m, x in ((dc, mail, letter), (below, replace(mail, message=1, sent_in=1), replace(letter, message=2))):
+        if not unsent:
+            x = replace(x, sent_in=m.message)
+        for reads in (three(m, x), [[m, x], [x], []] if not unsent else [[m, x], [x, m], [m]]):
+            (o,) = [o for o in run(doc_, reads, tab()) if o.status == "enter"]
+            assert (o.fields["demand_amount"], o.date) == ("100000", "2026-09-01")
+
+
+@pytest.mark.parametrize(
+    ("body", "amount", "day"), [(NINETY, 90000.0, "September 1, 2026"), (SENDS, None, "August 3, 2026")]
+)
+def test_an_email_and_a_letter_of_another_figure_or_day_enter_nothing_and_smd_hears(
+    body: str, amount: float | None, day: str
+) -> None:
+    letter = LETTER.replace("September 1, 2026", day)
+    assert day in letter
+    dc = made(sent_letter(letter).text.replace("Please see attached.", body), "Demand.eml")
+    mail = n(0, body, "demand", amount)
+    named = n(1, DEMAND_LETTER, "demand", 100000, **UNSENT)
+    for reads in (three(mail, named), [[mail, named], [mail], []], [[mail], [mail], [named]]):
         o = one(dc, reads, tab())
         assert (o.status, o.stop, o.channel, o.settled, o.cents) == ("surfaced", d.ENCLOSED, "triage", True, 10000000)
-    if not unsent:  # one read alone made two of it: the letter two reads name is the event
-        out = run(dc, [[letter], [letter], [mail, letter]], tab())
-        assert [(o.fields["demand_amount"]) for o in out if o.status == "enter"] == ["100000"]
 
 
 @pytest.mark.parametrize("kind", ["offer", "acceptance"])
-def test_the_other_sides_email_and_letter_read_as_two_events_enter_nothing_and_smd_hears(kind: str) -> None:
+def test_the_other_sides_email_and_letter_are_one_event_only_when_nothing_differs(kind: str) -> None:
     said = {"offer": "Sample Mutual offers $42,000 to settle.", "acceptance": f"{TAKES} {PAID}"}[kind]
     body = {"offer": "Pat, we offer $24,000 per the attached.", "acceptance": "Pat, we accept, see attached."}[kind]
     dc = made(f"{CARRIER_MAIL.format(body=body)}\n[ATTACHMENT] L.pdf\n" + LOGO.format(said=said), "RE.eml")
     mail = n(0, body, kind, 24000 if kind == "offer" else None)
     letter = n(1, said, kind, 42000 if kind == "offer" else 50000)
     o = one(dc, three(mail, letter), tab(DEMAND))
-    assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, "triage")
+    if kind == "offer":
+        assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, "triage")
+    else:
+        assert (o.status, o.fields["offer_amount"]) == ("enter", "50000")
     assert one(dc, three(letter), tab(DEMAND)).status == "enter"  # read as one event, it is entered whole
 
 
