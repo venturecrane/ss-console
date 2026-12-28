@@ -1340,27 +1340,6 @@ def _resolve_authored_act(tool_name: str) -> dict | None:
     return payload
 
 
-_ACT_NO_LIST_REFUSAL = (
-    "Refused: mcp_smokeball_delete_events needs the events list that "
-    "mcp_smokeball_prepare_event_deletion returned. Call that first for the "
-    "matters, then call this with its events unchanged. Nothing was deleted."
-)
-
-#: Per call-payload act: what to say when the call arrives without its payload.
-_ACT_NO_PAYLOAD_REFUSAL: dict[str, str] = {
-    "mcp_smokeball_delete_events": _ACT_NO_LIST_REFUSAL,
-    "mcp_smokeball_place_records_order": (
-        "Refused: mcp_smokeball_place_records_order needs the order that "
-        "mcp_smokeball_prepare_records_order returned with status ready. Call "
-        "that first, then call this with its order unchanged. Nothing was ordered."
-    ),
-    "staff_reassign_move": (
-        "Refused: no administrator has said yes to a list on this turn, so nothing was moved. "
-        "Call staff_reassign with what the email asks for; it makes the list and asks."
-    ),
-}
-
-
 def _propose_commitment_act(tool_name: str, session_id: str, args: dict | None = None) -> dict:
     """Start the round trip for a withheld commitment. Always returns a block.
 
@@ -1383,7 +1362,7 @@ def _propose_commitment_act(tool_name: str, session_id: str, args: dict | None =
         # the vendor before deleting (act_broker.CALL_PAYLOAD_ACTS).
         payload = act_broker.call_payload(tool_name, args)
         if payload is None:
-            refusal = _ACT_NO_PAYLOAD_REFUSAL.get(tool_name, _ACT_NO_LIST_REFUSAL)
+            refusal = agreed_act.no_payload(tool_name)
             return {"action": "block", "message": refusal}
     else:
         payload = _resolve_authored_act(tool_name)
