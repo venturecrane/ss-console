@@ -25,7 +25,7 @@ ACT_TEXT = (
     "ordered by requester@example.com, 1 facility: 1) Example Hospital (Sacramento, "
     "CA 95608): Medical and Billing, 2021-10-14 to 2026-10-14. Authorization by the "
     "vendor's e-signature; pre-approved custodian fee $100.00; certification not "
-    'requested. Reply "yes, place it" to proceed.'
+    "requested. Should I go ahead?"
 )
 
 

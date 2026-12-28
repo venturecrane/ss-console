@@ -73,7 +73,7 @@ ARGS = {
 READBACK = (
     f'[act {PROPOSAL}] Create Smokeball matter "Operator Library" '
     "(number OPS-OPERATOR-LIBRARY; client: Ashton and Price; "
-    'type: Personal Injury - Plaintiff). Reply "yes, create it" to proceed.'
+    "type: Personal Injury - Plaintiff). Should I go ahead?"
 )
 
 YES_EMAIL = f"""yes, create it

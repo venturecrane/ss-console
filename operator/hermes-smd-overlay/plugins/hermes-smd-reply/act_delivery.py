@@ -45,9 +45,8 @@ from shared import whole_email
 #: The fixed sentence the seat puts above the broker's line. No commitment, no
 #: date, no name: it says only that the Operator is waiting on this answer.
 PREAMBLE = (
-    "The Operator is holding the action below until an administrator confirms it. "
-    "Nothing has been done yet. To proceed, reply to this email with the words "
-    "the line asks for; to stop, reply no."
+    "The Operator is holding the action below until an administrator says to go ahead. "
+    "Nothing has been done yet."
 )
 
 _MAX_SESSIONS = 128

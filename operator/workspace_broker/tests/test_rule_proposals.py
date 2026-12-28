@@ -722,7 +722,7 @@ def test_the_act_readback_names_every_value_the_act_will_carry(tmp_path):
     assert result["readback"] == (
         f'[act {result["proposal_id"]}] Create Smokeball matter "{ACT_DESCRIPTION}" '
         f"(number {ACT_NUMBER}; client: {CONTACT_NAME}; type: {TYPE_NAME}). "
-        'Reply "yes, create it" to proceed.'
+        "Should I go ahead?"
     )
     assert result["kind"] == "tool_call"
     assert result["payload"] == AUTHORED_PAYLOAD

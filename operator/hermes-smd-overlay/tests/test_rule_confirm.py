@@ -770,7 +770,7 @@ def test_a_tagged_whole_clause_yes_confirms_inside_a_binding_too():
 ACT_A = "5c5c5c5c"
 _ORDER_READBACK = (
     "Place a medical-records order with Records Co on matter 4417 for J. Example, 1 facility: "
-    'Valley Clinic. Reply "yes, place it" to proceed.'
+    "Valley Clinic. Should I go ahead?"
 )
 
 
@@ -796,3 +796,30 @@ def test_an_acts_instructed_phrase_without_its_tag_confirms_nothing(body):
 @pytest.mark.parametrize("body", ["yes, place it but not the clinic", "place it later", "yes"])
 def test_anything_but_the_instructed_phrase_is_not_the_acts_yes(body):
     assert rc.resolve(body, [_act()], ADMIN, True).kind != rc.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Sure", "Sure, go ahead", "Please do.", "Of course!", "Approved", "Looks good, thanks", "That\u2019s fine",
+        "Hi Quill,\n\nSure thing.\n\nThanks,\nChris", "Good morning, please proceed", "\U0001f44d\U0001f3fd", "yes",
+    ],
+)  # fmt: skip
+def test_an_ordinary_answer_to_should_i_go_ahead_releases_the_act(body):
+    """The act asks a plain question, so a plain answer is a yes. FALSIFIER: take only the words we used to dictate."""
+    verdict = rc.resolve(f"{body}\n\n> [act {ACT_A}] {_ORDER_READBACK}", [_act()], ADMIN, True)
+    assert verdict.kind == rc.CONFIRMED and verdict.proposal_id == ACT_A
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Sure, once Dana signs off", "Sure, after Friday", "Not sure", "I'm sure Dana wants these kept",
+        "Make sure the trial date stays", "Approved? By whom", "Are you sure?", "Of course not", "Sure, delete the first",
+        "Fine, but keep the trial", "Approved by Dana last week", "Let me look first.\n\nSure", "Hold off", "Please",
+    ],
+)  # fmt: skip
+def test_agreement_with_anything_beside_it_releases_nothing(body):
+    """An act can delete or cost money. FALSIFIER: find "sure" or "approved" as a word anywhere in the reply."""
+    verdict = rc.resolve(f"{body}\n\n> [act {ACT_A}] {_ORDER_READBACK}", [_act()], ADMIN, True)
+    assert verdict.kind != rc.CONFIRMED

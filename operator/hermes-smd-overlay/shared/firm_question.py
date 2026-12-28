@@ -369,7 +369,7 @@ def hold(
     act = _owed_act_line(session_id)
     read_blocks = blocks + ((act,) if act else ())
     if act:
-        # The act's own ask ("Reply "yes, delete them" to proceed.") is code's,
+        # The act's own ask ("Should I go ahead?") is code's,
         # even on a line the model edited around it.
         ask = re.split(r"(?<=[.?!])\s+", act.strip())[-1]
         text, html = _drop_sentence(text, ask), _drop_sentence(html or "", ask)

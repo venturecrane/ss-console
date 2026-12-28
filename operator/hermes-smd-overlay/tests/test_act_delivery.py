@@ -24,7 +24,7 @@ PROPOSAL = "527116d6"
 TOOL = "mcp_smokeball_delete_events"
 LINE = (
     f"[act {PROPOSAL}] Delete 1 Smokeball calendar event: 1 on matter 2026-PI-102 "
-    '(2026-11-03 "[SMD-PROBE] delete-act probe 2 EDITED"). Reply "yes, delete them" to proceed.'
+    '(2026-11-03 "[SMD-PROBE] delete-act probe 2 EDITED"). Should I go ahead?'
 )
 
 

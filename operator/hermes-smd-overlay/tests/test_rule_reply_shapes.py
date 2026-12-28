@@ -42,7 +42,7 @@ TEXT = {
     C: "In memos, no headings.",
     D: "In memos, put the answer in the first two lines.",
     W: "In client letters, be brief.",
-    ACT: 'Place a records order on matter 4417. Reply "yes, place it" to proceed.',
+    ACT: "Place a records order on matter 4417. Should I go ahead?",
 }
 DISPLAY = {PAT: "Pat Q. Doe", SAM: "Sam Roe"}
 #: His roster name (users[].full_name); on the Graph lane the from: line is the

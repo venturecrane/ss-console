@@ -73,7 +73,9 @@ def _turn(session: str, graph: str = GRAPH, imid: str = IMID) -> inbound.Inbound
     return origin
 
 
-ORDER_READBACK = '[act 0a1b2c3d] Place an invented records order on matter 2031-INV-88. Reply "yes, place it" to proceed.'
+ORDER_READBACK = (
+    "[act 0a1b2c3d] Place an invented records order on matter 2031-INV-88. Should I go ahead?"
+)
 
 
 def _withheld(readback: str) -> pending_acts.PendingAct:

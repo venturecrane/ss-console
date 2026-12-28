@@ -204,6 +204,17 @@ BARE_AFFIRMATIVES: tuple[str, ...] = (
     "that works",
 )
 
+#: Agreement people also answer a plain question with. Each is a yes only when the first line says nothing else
+#: (:func:`_agrees`): found as a word, "make sure the trial stays" would release a deletion.
+WHOLE_AFFIRMATIVES: tuple[str, ...] = (
+    "sure", "sure thing", "of course", "absolutely", "definitely", "certainly", "yup", "please do", "proceed",
+    "please proceed", "approved", "go for it", "looks good", "looks good to me", "that's fine", "thats fine", "fine",
+    "fine by me", "fine with me", "sounds great", "all good", "works for me", "\U0001f44d",
+)  # fmt: skip
+#: A greeting clause ("Hi Quill"), and the courtesies that may sit beside agreement and change nothing.
+_GREETS = re.compile(r"(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: [a-z]+){0,2}")
+_COURTESY = re.compile(r"\b(?:thanks|thank you|please|great|perfect)\b|[\U0001f3fb-\U0001f3ff]")
+
 #: An admin putting somebody else's rule in force. A separate class from the
 #: bare affirmatives because it means something different: not "yes, that is
 #: what I said" but "yes, do what THEY said", which is an authority only an
@@ -524,6 +535,25 @@ class Reading:
     declining: bool = False
 
 
+def _agrees(own: str) -> bool:
+    """The first line of what they wrote (after a greeting) is agreement and nothing else."""
+    for line in own.splitlines():
+        clauses = [
+            " ".join(c.split())
+            for c in re.split(r"[,.;:!]+|\s[-\u2013\u2014]+\s?", _normalize(line))
+        ]
+        plain = [
+            (c, " ".join(_COURTESY.sub(" ", c).split()))
+            for c in clauses
+            if not _GREETS.fullmatch(c)
+        ]
+        said = [(c, bare) for c, bare in plain if bare]
+        if said:
+            known = {*WHOLE_AFFIRMATIVES, *BARE_AFFIRMATIVES}
+            return "?" not in line and all(c in known or bare in known for c, bare in said)
+    return False
+
+
 def read_own_text(body: Any) -> Reading:
     """Classify the sender's own words.
 
@@ -538,7 +568,7 @@ def read_own_text(body: Any) -> Reading:
         return Reading(affirmative=False, apply_others=False, negated=False)
     negated = any(_contains_phrase(text, token) for token in DEFEATERS)
     apply_others = any(_contains_phrase(text, token) for token in APPLY_TOKENS)
-    bare = any(_contains_phrase(text, token) for token in BARE_AFFIRMATIVES)
+    bare = any(_contains_phrase(text, token) for token in BARE_AFFIRMATIVES) or _agrees(own)
     declining = _is_refusal(own)
     return Reading(
         affirmative=bare or apply_others,

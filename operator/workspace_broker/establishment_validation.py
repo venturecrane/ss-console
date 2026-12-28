@@ -239,7 +239,7 @@ def act_readback_text(tool: str, payload: dict[str, Any], *, contact_name: str, 
     return (
         f'Create Smokeball matter "{payload["description"]}" '
         f"(number {payload['number']}; client: {contact_name}; type: {matter_type_name}). "
-        'Reply "yes, create it" to proceed.'
+        "Should I go ahead?"
     )
 
 
