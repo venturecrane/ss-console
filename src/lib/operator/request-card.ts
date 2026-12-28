@@ -29,7 +29,7 @@
  *
  * A job card's `job` may carry `kind` (2026-12-01): the request kind as a
  * lane key (`document-drafter.discovery_response`), code-authored on the seat.
- * It is stored in lane_key (which a lane_unproven card fills with its lane)
+ * It is stored in task_kind (which a lane_unproven card fills with its lane)
  * so `.claude/bin/lanes` can count first-time delivery per kind; the email
  * does not change. Absent from older seats, read as null.
  *
@@ -46,7 +46,6 @@ import {
   JOB_LANES as CAPABILITY_JOB_LANES,
   type JobLane,
 } from './customer-yaml/sections-capabilities'
-import { underBothNames } from '../db/renamed-columns'
 import { HANDED_KINDS, parseHandover, type CardHandover } from './request-card-handover'
 
 export const CARD_KINDS = [
@@ -127,7 +126,7 @@ export interface CardJob {
   /**
    * The kind of request the job was, as a lane key (`document-drafter.discovery_response`),
    * when the seat named it (2026-12-01). Null from a seat that sends none; recordCard
-   * stores it in lane_key so the lane table can count first-time delivery per kind.
+   * stores it in task_kind so the lane table can count first-time delivery per kind.
    * Optional in the type so a card built by hand without it still compiles.
    */
   kind?: string | null
@@ -545,7 +544,7 @@ const JOB_SUBMIT_RE = /^([a-z]+)_job_submit$/
 /**
  * The job lanes a turn queued, read from its tool names (`medchron_job_submit`
  * -> `medchron`), sorted and comma-joined; '' when it queued none (migration
- * 0134). WHY: a `replied` card's job_lane stays null even when the request
+ * 0134). WHY: a `replied` card's work_kind stays null even when the request
  * started a job, so without this a queued chronology read as no job at all.
  */
 export function jobsQueued(tools: readonly string[]): string {
@@ -566,13 +565,12 @@ export async function recordCard(
   slug: string,
   card: RequestCard
 ): Promise<{ alreadySent: boolean }> {
-  const renamed = underBothNames(['job_lane', 'job_state', 'lane_key', 'jobs_queued'])
   await db
     .prepare(
       `INSERT INTO operator_request_cards
          (customer_slug, card_key, kind, received_at, event_at, minutes, tools_count,
-          replies, refused, failed, could_not, ${renamed.columns})
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${renamed.marks})
+          replies, refused, failed, could_not, work_kind, task_state, task_kind, tasks_queued)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (customer_slug, card_key) DO NOTHING`
     )
     .bind(
@@ -587,14 +585,12 @@ export async function recordCard(
       card.refused,
       card.failed,
       card.couldNot,
-      ...renamed.values({
-        job_lane: card.job?.lane ?? card.lane?.jobLane ?? card.handover?.lane ?? null,
-        job_state: card.job?.state ?? null,
-        // A lane_unproven card's lane, else a job card's request kind. LANE_KEY_RE
-        // caps a key at 105 characters, the column's CHECK (migration 0145).
-        lane_key: card.lane?.key ?? card.job?.kind ?? null,
-        jobs_queued: jobsQueued(card.tools),
-      })
+      card.job?.lane ?? card.lane?.jobLane ?? card.handover?.lane ?? null,
+      card.job?.state ?? null,
+      // task_kind: a lane_unproven card's lane, else a job card's request kind.
+      // LANE_KEY_RE caps a key at 105 characters, the column's CHECK (0156).
+      card.lane?.key ?? card.job?.kind ?? null,
+      jobsQueued(card.tools)
     )
     .run()
   const row = await db

@@ -58,9 +58,11 @@ Connectors are wired by `customer.yaml.connectors{}` backend prefix: `mcp:` (ven
 
 The 2026-05-24 realignment burial is complete. Removed: `smd.hooks.*` dual-surface scaffolding, Honcho interceptor, Curator interceptor, GEPA boot-check (ADR 0018 superseded), in-tree YAML validator, the pre-realignment MS Graph adapter, and the `clio/` / `dotloop/` / `shipstation/` connector dirs whose MCP-first decisions superseded them. Author-built connectors we must write ourselves (no vendor/community MCP exists) are MCP servers living in `operator/connectors/` in this tree, per ADR 0053 — Smokeball is the first. The overlay (`operator/hermes-smd-overlay/`) stays substrate-only.
 
-## What code decides in a job
+## What code decides in a task, and what reasoning decides
 
 Operator design, not an agent rule (moved here from the operating doctrine on 2026-12-10; history and incidents are in `docs/doctrine/agent-operating-doctrine.md`, Law 18).
+
+The test (Law 18): would sensible people have to read and understand something to decide this? Yes: reasoning decides and returns a value. No: code decides. Often both: reasoning reads, and code checks its answer before anything happens. So what a person meant, whether they agreed, what kind of request it is and what a document says are reasoning's, never a word list's.
 
 Code decides, always: starting the job, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record. One exception, the reply to a request handed to the workspace: its words are the Worker's (`eight/pages/worker.md`), read by the Checker, and code passes them on as written, refusing only an empty message or a full Social Security number, after saving once and reading back (`eight/finish.py`, `eight/reply.py`, `workspace_broker/handover_settle.py`).
 

@@ -760,7 +760,7 @@ describe('POST /api/internal/operator-request-card', () => {
 
   it('a reply card records the jobs its turn queued; none is empty, never NULL (0134)', async () => {
     // FALSIFIER: drop jobsQueued from recordCard's INSERT and the first row's
-    // jobs_queued is NULL, so a queued chronology reads as no job (2026-10-22).
+    // tasks_queued is NULL, so a queued chronology reads as no job (2026-10-22).
     const queuing = 'd'.repeat(64)
     await post(
       body({
@@ -769,7 +769,7 @@ describe('POST /api/internal/operator-request-card', () => {
       })
     )
     await post(body())
-    const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.jobs_queued]))
+    const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.tasks_queued]))
     expect(byKey[`${queuing}:replied`]).toBe('medchron')
     expect(byKey[`${HASH}:replied`]).toBe('')
   })
@@ -785,9 +785,9 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(byKey[`${HASH}:replied`]).toBeNull()
   })
 
-  it('a job card stores its request kind in lane_key; one without stays NULL (2026-12-01)', async () => {
-    // FALSIFIER: write lane_key from card.lane only (as before) and the first
-    // row's lane_key is NULL.
+  it('a job card stores its request kind in task_kind; one without stays NULL (2026-12-01)', async () => {
+    // FALSIFIER: write task_kind from card.lane only (as before) and the first
+    // row's task_kind is NULL.
     const kinded = 'a'.repeat(64)
     const job = { lane: 'drafting', state: 'delivered', reason: null }
     const done = { kind: 'job_done', reply_opening: null }
@@ -810,7 +810,7 @@ describe('POST /api/internal/operator-request-card', () => {
     )
     expect(bad.status).toBe(400)
     expect(await bad.json()).toMatchObject({ field: 'job' })
-    const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.lane_key]))
+    const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
     expect(byKey).toEqual({
       [`${kinded}:job_done:delivered-1`]: k,
       [`${HASH}:job_done:delivered-1`]: null,
@@ -832,7 +832,7 @@ describe('POST /api/internal/operator-request-card', () => {
       expect(r.ok, JSON.stringify(r)).toBe(true)
       expect((await post(payload)).status).toBe(200)
     }
-    const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.lane_key]))
+    const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
     const jobCards = payloads.filter((p) => p.kind === 'job_done')
     expect(jobCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
     for (const payload of jobCards) {
@@ -857,8 +857,7 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a drafting job card is recorded and sent for every terminal state (0123)', async () => {
-    // FALSIFIER: drop 'drafting' from JOB_LANES and the parse refuses it (400);
-    // drop migration 0123 and the job_lane CHECK rejects the INSERT.
+    // FALSIFIER: drop 'drafting' from JOB_LANES and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${state
         .padEnd(64, '0')
@@ -869,14 +868,13 @@ describe('POST /api/internal/operator-request-card', () => {
       )
       expect(res.status, state).toBe(200)
     }
-    const recorded = (await rows()).filter((r) => r.job_lane === 'drafting')
-    expect(recorded.map((r) => r.job_state).sort()).toEqual(['delivered', 'failed', 'held'])
+    const recorded = (await rows()).filter((r) => r.work_kind === 'drafting')
+    expect(recorded.map((r) => r.task_state).sort()).toEqual(['delivered', 'failed', 'held'])
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('a litigation job card is recorded and sent for every terminal state (0124)', async () => {
-    // FALSIFIER: drop 'litigation' from JOB_LANES and the parse refuses it (400);
-    // drop migration 0124 and the job_lane CHECK rejects the INSERT.
+    // FALSIFIER: drop 'litigation' from JOB_LANES and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${`l${state}`
         .padEnd(64, '0')
@@ -887,14 +885,14 @@ describe('POST /api/internal/operator-request-card', () => {
       )
       expect(res.status, state).toBe(200)
     }
-    const recorded = (await rows()).filter((r) => r.job_lane === 'litigation')
-    expect(recorded.map((r) => r.job_state).sort()).toEqual(['delivered', 'failed', 'held'])
+    const recorded = (await rows()).filter((r) => r.work_kind === 'litigation')
+    expect(recorded.map((r) => r.task_state).sort()).toEqual(['delivered', 'failed', 'held'])
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('every lane a seat can author is recorded, with no table copy of the list (0145)', async () => {
-    // FALSIFIER: drop migration 0145 and the old job_lane CHECK rejects 'note'
-    // (500); drop a lane from the capability table and the parse refuses it (400).
+    // FALSIFIER: drop a lane from the capability table and the parse refuses it (400);
+    // give work_kind its own CHECK list and a lane missing from it is a 500.
     const res = await post(
       body({
         card_key: `${'d'.repeat(64)}:job_done`,
@@ -911,7 +909,7 @@ describe('POST /api/internal/operator-request-card', () => {
       })
     )
     expect(unknown.status).toBe(400)
-    expect((await rows()).map((r) => r.job_lane)).toEqual(['note'])
+    expect((await rows()).map((r) => r.work_kind)).toEqual(['note'])
   })
 
   it('a lane_unproven card is recorded with its lane and job lane, and its email says how to prove it (0125)', async () => {
@@ -932,8 +930,8 @@ describe('POST /api/internal/operator-request-card', () => {
     const [row] = await rows()
     expect(row).toMatchObject({
       kind: 'lane_unproven',
-      lane_key: 'negotiation-watch',
-      job_lane: 'negotiation',
+      task_kind: 'negotiation-watch',
+      work_kind: 'negotiation',
     })
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
@@ -1151,7 +1149,7 @@ describe('POST /api/internal/operator-request-card', () => {
     const res = await post(heldReplyBody())
     expect(res.status).toBe(200)
     const [row] = await rows()
-    expect(row).toMatchObject({ kind: 'held_reply', job_lane: 'medchron', job_state: 'held' })
+    expect(row).toMatchObject({ kind: 'held_reply', work_kind: 'medchron', task_state: 'held' })
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain('REQUESTER WROTE on held chronology')
@@ -1175,7 +1173,7 @@ describe('POST /api/internal/operator-request-card', () => {
     )
     expect(res.status).toBe(200)
     const [row] = await rows()
-    expect(row).toMatchObject({ kind: 'followup', minutes: 50, job_lane: null })
+    expect(row).toMatchObject({ kind: 'followup', minutes: 50, work_kind: null })
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toBe(`[SMD Ops] ${SLUG}: later reply: ${WHO}: ${SUBJECT}`)
@@ -1255,11 +1253,7 @@ describe('POST /api/internal/operator-request-card', () => {
         'event_at',
         'failed',
         'first_seen_at',
-        'job_lane',
-        'job_state',
-        'jobs_queued',
         'kind',
-        'lane_key',
         'work_kind',
         'task_state',
         'task_kind',

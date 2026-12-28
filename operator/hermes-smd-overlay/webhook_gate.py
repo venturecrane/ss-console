@@ -565,12 +565,12 @@ def _breaker_hard_stopped() -> bool:
 #: Said in every clear response because the behaviour it describes is easy to
 #: misread as a failed clear. ``StickyStopMachine.clear()`` deliberately KEEPS
 #: the day's spend (``cost_cents_today``), so after a cost trip the very next
-#: charged turn or job segment puts the Machine back at HARD_STOP until the UTC
+#: charged turn puts the Machine back at HARD_STOP until the UTC
 #: day rolls over. Unchanged behaviour (overlay review J4, 2026-10-17); this only
 #: makes the endpoint say so.
 STICKY_STOP_CLEAR_COST_NOTE = (
     "Clearing does not reset today's recorded spend. If the stop was the daily "
-    "cost cap, the next charged turn or job segment will stop the Operator again "
+    "cost cap, the next charged turn will stop the Operator again "
     "until the spend day resets at 00:00 UTC."
 )
 

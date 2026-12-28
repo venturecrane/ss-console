@@ -238,8 +238,7 @@ def build_breaker(
 
     Opens (creating parent dir + table if needed) the Machine-local state
     file, wires the audit-ledger sink, and applies authored-or-default
-    thresholds. Callers pass the audit client they already hold (the job
-    plugin constructs one via ``audit_client_from_env``).
+    thresholds. Callers pass the audit client they already hold.
     """
     resolved = Path(path or db_path())
     resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -333,8 +332,8 @@ def pin_hard_stops(
 
     The sticky-stop module's own docstring names this path — "a human pinning
     a stop" — as the operator-initiated twin of the system-initiated trips.
-    Pins the ``_machine`` row (the key both the interactive meter and the job
-    worker assert against) plus every other existing row, creating the
+    Pins the ``_machine`` row (the key the interactive meter asserts
+    against) plus every other existing row, creating the
     ``_machine`` row if the state file is fresh. Sticky by construction (same
     persistence the system trips use; survives reboot); the ONLY way back is
     ``clear_hard_stops`` — the state machine's sole backward transition.

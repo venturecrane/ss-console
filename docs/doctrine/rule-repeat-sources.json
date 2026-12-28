@@ -813,7 +813,7 @@
       "said_again": false
     }
   ],
-  "general-solution-in-code": [
+  "general-solution": [
     {
       "date": "2026-07-14",
       "memory": "feedback_no_premature_features_rip_unused",
@@ -902,6 +902,11 @@
     {
       "date": "2026-12-09",
       "memory": "feedback_live_feedback_becomes_components_not_patches",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-28",
+      "memory": "feedback_reasoning_reads_meaning_code_bounds_acts",
       "said_again": true
     }
   ],

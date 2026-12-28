@@ -4,9 +4,8 @@
  * "Gone means gone").
  *
  * The keys are named in exactly one place in src/, the retired-fields list the
- * validator refuses them by (`RETIRED_TOP_LEVEL_FIELDS`). The D1 column
- * `voice_library_json` stays until a later migration drops it, and no code in src/
- * names it any more. The Python twin is
+ * validator refuses them by (`RETIRED_TOP_LEVEL_FIELDS`). Migration 0159 dropped
+ * the D1 column `voice_library_json`. The Python twin is
  * operator/hermes-smd-overlay/tests/test_voice_mechanism_b_gone.py.
  */
 

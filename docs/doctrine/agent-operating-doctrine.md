@@ -30,7 +30,7 @@ Seven rules, consolidated 2026-12-10 from the eighteen laws, the list in `CLAUDE
 ```yaml
 id: your-calls-in-plain-words
 kind: rule
-primer_line: 'Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.'
+primer_line: 'Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. How a thing is built is never his to settle: a method he names is a report that something went wrong, so find the cause and choose the method yourself. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.'
 tier: primer
 laws: [1, 3, 8, 11, 13]
 check: 'A change that raises or removes a spend limit in seat config or job code, or changes what a client is told about the engagement, cannot merge without a "Captain approval:" line quoting his own words and the date (captain-approval-proof, inside the required merge check). A reply that hands him a technical choice, offers to stop, asks him to merge, gives an effort estimate or a UTC time, sets a cost against the fee or suggests ending the session is sent back before he sees it, and a long reply without the short header is sent back once (reply-contract, from the triggers saved with the corrections). The limit of the first check: it cannot tell whether the quoted words are his, and letters in the engagements repository are outside it.'
@@ -70,16 +70,18 @@ repeats: 70
 said_again: 33
 ```
 
-### Rule 3: Build the general solution, in code, and only what a real request needs
+### Rule 3: Build the general solution, with reasoning for meaning and code for what must be exact
 
 ```yaml
-id: general-solution-in-code
+id: general-solution
 kind: rule
-primer_line: 'Build the general solution, in code, and only what a real request needs. Fix the root cause, not the symptom (the class, not the instance): a fix that depends on a typed-in name, value, matter or document is a patch and does not ship. Logic lives in code and its result is checked; the AI works inside a declared step. Build only what a real client request shows is needed.'
+primer_line: 'Build the general solution, and only what a real client request needs. If sensible people would have to read and understand something to decide it, reasoning decides and returns a value; code decides what must be exact (who may, which item, limits, money, dates, one filing, the record) and checks that value before anything happens. A word list that grows by fixes is the wrong tool. Fix the root cause, not the symptom (the class, not the instance): a fix that depends on a typed-in name, value, matter or document is a patch and does not ship.'
 tier: primer
 laws: [18, 19]
-check: 'A fix on a client surface cannot merge until its description answers three questions: the root cause in one sentence with how many past jobs had it, a test changed in the same pull request on a variation the fix was not built from, and that it depends on no typed-in name, value, matter or document; added lines that type a value into a list of special cases or branch on a typed-in name or number hold the fix until each is answered (fix-kind-proof, inside the required merge check). The builder brief in /auto-build and the reviewers in /critique and /code-review ask the same three and reject a fix that cannot answer them. The part with no check: building ahead of a real request.'
+check: 'A fix on a client surface cannot merge until its description answers three questions: the root cause in one sentence with how many past jobs had it, a test changed in the same pull request on a variation the fix was not built from, and that it depends on no typed-in name, value, matter or document; added lines that type a value into a list of special cases or branch on a typed-in name or number hold the fix until each is answered (fix-kind-proof, inside the required merge check). The builder brief in /auto-build and the reviewers in /critique and /code-review ask the same three and reject a fix that cannot answer them. A client-work plan cannot leave plan mode without a table saying who makes each decision, code or reasoning, and the /critique fault-hunter judges each row (plan gate). The part with no check: building ahead of a real request.'
 enforcement:
+  - .claude/hooks/plan-premise-gate.mjs
+  - tests/plan-premise-gate.test.ts
   - scripts/fix-kind-proof.mjs
   - tests/fix-kind-proof.test.ts
   - .github/workflows/runtime-ac-proof.yml
@@ -87,8 +89,8 @@ enforcement:
   - .claude/skills/auto-build/SKILL.md
   - .claude/skills/code-review/SKILL.md
 first_written: 2026-07-14
-repeats: 17
-said_again: 9
+repeats: 18
+said_again: 10
 ```
 
 ### Rule 4: Proven, then done when the client can use it
@@ -647,12 +649,12 @@ So: state the answer, from data already on hand, to the Captain within the hour,
 
 It is `primer` because no hook can tell that a question was answered rather than worked on. The cost is `low`: one paragraph to the Captain before any build.
 
-### Law 18: Logic in code, proven off the client seat, and the second instance designs the general thing
+### Law 18: Reasoning reads meaning, code bounds the act, proven off the client seat
 
 ```yaml
 id: logic-in-code-proven-off-seat
-rule: general-solution-in-code
-statement: 'Logic lives in code and its result is checked; the agent does the work of a job inside a declared step and within the cost cap of the job. What code decides in a job is Operator design and is listed in operator/CLAUDE.md ("What code decides in a job"). Nothing runs first on a client seat; the order of proof is Law 16.'
+rule: general-solution
+statement: 'Each decision is made by the right thing. Would sensible people have to read and understand something to decide it? Yes: reasoning decides and returns a small fixed value, one of which is "unclear". No: code decides. Often both: reasoning reads, and code checks its answer (sender, authority, item, exact words, limits, once only) before anything happens. Reasoning never grants permission; code never guesses meaning. A word list that grows by fixes means the wrong tool: change the tool, never add a phrase. What code decides in a task is listed in operator/CLAUDE.md. Nothing runs first on a client seat; the order of proof is Law 16.'
 cost: medium
 tier: primer
 enforcement:
@@ -661,6 +663,10 @@ enforcement:
   - tests/plan-premise-gate.test.ts
   - tests/doctrine-integrity.test.ts
 incidents:
+  - date: 2026-12-28
+    ref: 'Captain, on having steered toward code and then toward reasoning: "these are not decisions for me to make I''m not the architect. I''m not the developer." Each push from him was a report that the last design had failed; it was taken as a design instruction and written up as a standing direction, so the next failure came from the other side.'
+  - date: 2026-12-28
+    ref: 'Word lists decided whether an emailed reply was a yes, and each review found another ordinary sentence they misread. Captain: "we keep falling this trap over and over again and unless I asked the question we never seemed to catch it". Two causes, both ours: this rule told every session every turn to build "in code" and never said when to reason, and the default /critique reviewer was told to ask whether code should own each decision left to a model, never the reverse.'
   - date: 2026-12-06
     ref: "The job runner rebuild, first whole jobs on real matters: a design that split the reading and the writing into many small scripted and agent steps produced no usable document in a day of building, while one agent given the whole job (the matter, the firm's base, its rules) produced every set for three real matters by itself. The Captain confirmed the split: the agent does the work; code starts the job, holds the cost limit and the permission level, checks the result, files once, writes the reply and keeps the record."
   - date: 2026-12-05
@@ -678,16 +684,18 @@ escalation: none pending
 
 Three faults that compound. A model deciding control flow (which files, how many passes, what the reply says, when to stop, what it costs) cannot be tested, replayed, capped or made to behave the same twice; it can only be observed, one paid run at a time. A client seat is the most expensive and most visible place to observe it: every try costs money and can reach the client. And a thing built for its first case and reused for the second without being redesigned carries the first case's name and shape into every later one, which is how the runner that executes every Operator lane was named after one of them for two months.
 
-So: a model call is allowed only where a judgement is genuinely needed (parse the ask, match a page, draft a sentence from facts) and returns a value a script acts on; the stage list and the cap are code. Since 2026-12-06 the work of a task is the agent's: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make. The step runs under the cost cap of the task, and code or a second independent read checks its result before anything is filed, sent or said. What stays code, always: starting the task, the order of its steps, the cost limit and what happens at it, the permission level, the one filing and its read-back, the words of every reply, and the record. The order of proof is fixed: unit tests on synthetic shapes; a $0 rehearsal on the real inputs in the client's ops workspace (copies of the seat's own indexes, files and request, Law 15) against an answer key; the client's release twin, an exact copy of the client seat, for the send path (ADR 0107; since 2026-12-15 it takes each release after the client seat, not before); then the release on the client seat, with every gate between the client's email and the task probed open, and the first real request run under the hourly work-health triage (Law 9, READY). No paid proving run is asked for on any seat (2026-11-09: a session closes at READY rather than waiting for or staging a real run). The twin of `ashton-price` is `ap-staging` (2026-11-10), an exact copy on SMD's Smokeball staging tenant; it holds fictional matters, so matter-document logic is still rehearsed at $0 in the client's ops workspace against an answer key on the client's real inputs, and the rehearsal harness is built before the feature, not after. The pilot (`pilot-smokeball`, `purpose: demo`) gates nothing. When a second lane, connector, seat type or client reuses a thing built for the first, the reuse is a design decision taken then: the general name, the general shape, and a test that keeps the specific out of the general.
+The opposite fault costs as much. Code that decides what a person meant (a list of words for "yes", a pattern for what a document is) is right only for the sentences it was built from; each miss is answered with another phrase, the list looks more complete, and the next ordinary sentence breaks it.
 
-The gate half: a client-work plan that lands on a seat must carry a premise row naming its off-seat rehearsal (the ops workspace, an answer key, the client's release twin or a demo seat, named by purpose from the seat inventory, a lane-proof dry-run) or state `Off-seat rehearsal: none (<why>)`; `plan-premise-gate.mjs` denies the plan-mode exit otherwise. The rest is `primer`, because no hook can see where a model call's result goes or whether a second instance was redesigned. The cost is `medium`: a rehearsal harness per matter-document feature, and a design pause at every second instance.
+So: a decision that takes reading and understanding goes to a model call that returns a value a script checks and acts on; the stage list and the cap are code. Since 2026-12-06 the work of a task is the agent's: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make. The step runs under the cost cap of the task, and code or a second independent read checks its result before anything is filed, sent or said. What stays code, always: starting the task, the order of its steps, the cost limit and what happens at it, the permission level, the one filing and its read-back, the words of every reply, and the record. The order of proof is fixed: unit tests on synthetic shapes; a $0 rehearsal on the real inputs in the client's ops workspace (copies of the seat's own indexes, files and request, Law 15) against an answer key; the client's release twin, an exact copy of the client seat, for the send path (ADR 0107; since 2026-12-15 it takes each release after the client seat, not before); then the release on the client seat, with every gate between the client's email and the task probed open, and the first real request run under the hourly work-health triage (Law 9, READY). No paid proving run is asked for on any seat (2026-11-09: a session closes at READY rather than waiting for or staging a real run). The twin of `ashton-price` is `ap-staging` (2026-11-10), an exact copy on SMD's Smokeball staging tenant; it holds fictional matters, so matter-document logic is still rehearsed at $0 in the client's ops workspace against an answer key on the client's real inputs, and the rehearsal harness is built before the feature, not after. The pilot (`pilot-smokeball`, `purpose: demo`) gates nothing. When a second lane, connector, seat type or client reuses a thing built for the first, the reuse is a design decision taken then: the general name, the general shape, and a test that keeps the specific out of the general.
+
+The gate half: a client-work plan that lands on a seat must carry a premise row naming its off-seat rehearsal (the ops workspace, an answer key, the client's release twin or a demo seat, named by purpose from the seat inventory, a lane-proof dry-run) or state `Off-seat rehearsal: none (<why>)`; `plan-premise-gate.mjs` denies the plan-mode exit otherwise. It also denies a client-work plan with no `## Who decides` table: of 15 corrections in either direction, 12 were visible at design and none was asked about there (2026-12-28). The gate checks that the table is whole; the `/critique` fault-hunter judges whether each row is right. The rest is `primer`, because no hook can see where a model call's result goes or whether a second instance was redesigned. The cost is `medium`: a rehearsal harness per matter-document feature, and a design pause at every second instance.
 
 ### Law 19: Fix the root cause, not the symptom
 
 ```yaml
 id: fix-the-kind-not-the-case-record
-rule: general-solution-in-code
-statement: 'Fix the root cause, not the symptom (the class, not the instance): name the root cause first and count how many past jobs had it; the fix must work on variations never seen, so a fix that depends on a typed-in name, value, matter or document is a patch and does not ship; code produces the right result wherever it can, with a check before anything goes out as the backstop; real cases are the test, not the design.'
+rule: general-solution
+statement: 'Fix the root cause, not the symptom (the class, not the instance): name the root cause first and count how many past jobs had it; the fix must work on variations never seen, so a fix that depends on a typed-in name, value, matter or document is a patch and does not ship; code or reasoning, whichever Law 18 gives the decision to, produces the right result, with a check before anything goes out as the backstop; real cases are the test, not the design.'
 cost: high
 tier: gate
 enforcement:
@@ -712,7 +720,7 @@ escalation: 'Born at gate tier on 2026-12-10 per the escalation rule: the rule s
 
 The failure is always the same shape. A real case fails; the fastest change that makes that case pass is a value typed in for it (a name in an alias list, a branch on one matter, a phrase matched exactly); the case passes, the fix merges, and the next case of the same kind fails because nothing general was learned. Sixteen saved corrections after the first restate it (`docs/doctrine/rule-repeat-sources.json`).
 
-Four parts, in the Captain's words. (a) Name the kind first, and count it across all past jobs: the count is what tells a one-off from a class, and it is taken before the design, from the lane's whole history. (b) It must work on cases never seen: a fix that works only because of a typed-in specific name, value, matter or document is a patch and does not ship. (c) Code produces the right result wherever it can, with a check before anything goes out as the backstop. (d) Real cases are the test, not the design: the failing case goes into the tests, and so does at least one variation the fix was not built from.
+Four parts, in the Captain's words. (a) Name the kind first, and count it across all past jobs: the count is what tells a one-off from a class, and it is taken before the design, from the lane's whole history. (b) It must work on cases never seen: a fix that works only because of a typed-in specific name, value, matter or document is a patch and does not ship. (c) The right thing makes each decision (Law 18), with a check before anything goes out as the backstop. (d) Real cases are the test, not the design: the failing case goes into the tests, and so does at least one variation the fix was not built from.
 
 The gate half: `scripts/fix-kind-proof.mjs` runs inside the required merge check (`.github/workflows/runtime-ac-proof.yml`). A pull request titled `fix` that touches a client surface (`scripts/lib/touch-map.mjs`) is held until its description carries a `## Root cause` section answering three questions (the Captain's wording, 2026-12-10): `Cause`, the root cause in one sentence and how many past jobs had it; `Unseen`, a test file changed in the same pull request and the variation in it the fix was not built from; `No special lists`, that the fix depends on no typed-in name, value, matter or document. The added lines are read for the shape of a patch (a quoted value added to a list of aliases, overrides or special cases; a branch on a typed-in name or a long number); each flagged file must be answered on the `No special lists` line or the fix is held. On a client-surface pull request not titled `fix` the same flags are reported and do not block. A firm's own facts (its staff, its folders, its forms) are setup, not patches, and the answer line is where that is said.
 
@@ -901,7 +909,7 @@ mechanisms:
   - id: fix-kind-proof
     file: scripts/fix-kind-proof.mjs
     hypothesis: 'A rule read after the patch is written does not stop the patch (Law 19: on file twice, repeated five times in a day). Holding a client-surface fix at merge until it names the root cause, how many past jobs had it and a test on a variation it was not built from, and until every typed-in value the diff adds is answered, moves the question to the moment the fix is written.'
-    success_criterion: 'Between merge and 2027-01-10: the Captain does not have to restate the rule in any session (a restatement is a saved correction filed under general-solution-in-code); the typed-in scan flags fewer than 1 in 20 client-surface fixes, and every flag read by hand is either a real typed-in value or answered in one line.'
+    success_criterion: 'Between merge and 2027-01-10: the Captain does not have to restate the rule in any session (a restatement is a saved correction filed under general-solution); the typed-in scan flags fewer than 1 in 20 client-surface fixes, and every flag read by hand is either a real typed-in value or answered in one line.'
     review: 2027-01-10
     on_failure: 'If the rule is restated while the section is being filled in, the section is being written as boilerplate: move the three questions into the bug review as findings the reviewer must return, and drop the fields a script cannot judge. If the scan misfires above 1 in 20, narrow the names it reads (a fixture row per false alarm) or demote its hold to a warning.'
     replay: 'The 400 PRs merged 2026-11-13 to 2026-12-10, each with its patches: 192 titled fix, 139 of those on a client surface, 136 of the 139 already changing a test file. The first cut of the scan fired on 37 of 252 client-surface PRs, every one a false alarm (it matched the word exception anywhere on a line); narrowed to names being assigned and to values a person typed, it flags 1 of 139 fixes (a section heading compared by name) and 1 of 113 other client-surface PRs (a folder-name alias). No merged PR in the window typed names into an alias list, so the hold is proven on a planted case: tests/fix-kind-proof.test.ts holds the 2026-12-10 shape (invented provider names added to a per-firm alias list) and passes the general fix.'

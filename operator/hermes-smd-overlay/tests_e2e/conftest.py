@@ -291,8 +291,7 @@ def hermes_src() -> str:
 #: session-long harness it landed inside a drive's broker window and failed
 #: ``test_a_banned_send_is_refused_before_hermes_dispatches_it`` on a request
 #: no tool call made (CI 2026-12-11, #4512, #4546, #4552). Its passes are unit
-#: tested (``_sweep_lapses_once``, ``run_sweep_once``); the job worker's sweeps
-#: are kept off the same way, by never starting it (``_broker.py``).
+#: tested (``_sweep_lapses_once``, ``run_sweep_once``).
 _HELD_TIMER_THREADS = frozenset({"smd-rule-lapse-sweeper"})
 
 
