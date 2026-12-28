@@ -963,28 +963,30 @@ def test_the_other_sides_email_and_letter_read_as_two_events_enter_nothing_and_s
     assert one(dc, three(letter), tab(DEMAND)).status == "enter"  # read as one event, it is entered whole
 
 
-@pytest.mark.parametrize("day", ["2026-10-05", "2026-10-01"])
-def test_the_same_amount_from_another_carrier_is_its_own_event(day: str) -> None:
+@pytest.mark.parametrize(("day", "ends"), [("2026-10-05", "surfaced"), ("2026-10-01", "enter")])
+def test_the_same_amount_under_another_name_is_entered_only_on_another_day(day: str, ends: str) -> None:
+    """One insurer goes by two names: its offer's email and letter never make two rows. Never silent."""
     held = {**OFFER, "offer_date": day, "note": "Other Mutual offer; from 'Other.eml' email"}
     o = one(doc(CARRIER), three(n(0, OFFER_15, "offer", 15000)), tab(DEMAND, held))
-    assert (o.status, o.row) == ("enter", 2)
-    # Read again and not settled, it is not the other carrier's row either; its own carrier's row it is.
+    assert (o.status, o.row) == (ends, 1 if ends == "surfaced" else 2)
+    if ends == "surfaced":
+        assert o.channel == place.FIRM_EMAIL
+    # Read again and not settled, its own carrier's row it is; what is not known is never taken for it in silence.
     loose = three(n(0, OFFER_15, "offer", 15000, to=nm.Said(nm.FIRM, "words that are not there")))
     (o,) = run(doc(CARRIER), loose, tab(DEMAND, held))
-    assert not o.settled and place.seen(place.Plan(tab(DEMAND, held)), o) is None
+    assert not o.settled
     here = place.Plan(tab(DEMAND, OFFER))
     assert place.seen(here, o) == (1, "")
-    for unknown in ({"date": None}, {"party": ""}):  # what is not known is never taken for the row in silence
+    for unknown in ({"date": None}, {"party": ""}):
         found = place.seen(here, replace(o, **unknown))
         assert found and found[0] == 1 and found[1]
 
 
-def test_our_demand_to_a_second_insurer_the_same_day_for_the_same_amount_is_its_own_row() -> None:
+def test_our_demand_to_a_second_insurer_the_same_day_for_the_same_amount_is_told_to_smd() -> None:
     held = {**DEMAND, "note": "Our demand to Other Mutual, per 'Demand.eml' email"}
     ours = three(n(1, DEMAND_LETTER, "demand", 100000, sent_in=0))
     o = one(sent_letter(LETTER), ours, tab(held))
-    assert (o.status, o.row) == ("enter", 1)
-    assert one(sent_letter(LETTER), ours, tab(held, {"row": 1, **o.fields})).status == "already_present"
+    assert (o.status, o.row, o.channel) == ("surfaced", 0, place.TRIAGE)
 
 
 def test_an_offer_paired_with_our_demand_is_known_by_its_party_on_a_later_run() -> None:
