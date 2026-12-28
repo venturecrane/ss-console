@@ -1021,9 +1021,9 @@ describe('ci-publish-customer-configs: the signed seat spec (Wave 2 W4)', () => 
     expect(res.stdout + res.stderr).toContain('verb:matter_read')
   })
 
-  describe('a seat with a jobs bundle (ADR 0100 W5; Deploy run 41704284912)', () => {
+  describe('a seat with a tasks bundle (ADR 0100 W5; Deploy run 41704284912)', () => {
     // The A&P shape: an enabled tracker skill cites the Smokeball connector's
-    // python, which the jobs bundle carries and the image no longer does.
+    // python, which the tasks bundle carries and the image no longer does.
     const SB = '/opt/connectors/smokeball/.venv/bin/python'
     function apFixture(): Fixture {
       const fx = makeFixture(['seat-alpha'])
@@ -1097,7 +1097,7 @@ describe('ci-publish-customer-configs: the signed seat spec (Wave 2 W4)', () => 
     })
   })
 
-  describe('a config in the new settings names and the seat jobs bundle', () => {
+  describe('a config in the new settings names and the seat tasks bundle', () => {
     const KEY = 'vaults/seat-alpha/customer.yaml'
     const POINTER = 'vaults/seat-alpha/bundles/jobs-pointer.json'
     const version = '202611030000-0123abcd'
@@ -1151,7 +1151,7 @@ describe('ci-publish-customer-configs: the signed seat spec (Wave 2 W4)', () => 
       for (const bundle of cases) {
         const r = publish('work_memory_mb', bundle)
         expect(r.code).not.toBe(0)
-        expect(r.said).toContain('jobs bundle')
+        expect(r.said).toContain('tasks bundle')
         expect(r.live).toBe(published)
       }
     })

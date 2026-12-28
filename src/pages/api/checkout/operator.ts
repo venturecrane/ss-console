@@ -2,12 +2,12 @@ import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { getPortalClient } from '../../../lib/portal/session'
 import { getProductSubscription } from '../../../lib/portal/product-access'
-import { HOSTED_AGENT_PRODUCT_SLUG } from '../../../lib/portal/hosted-agent-access'
-import { createHostedAgentCheckoutSession } from '../../../lib/stripe/checkout'
+import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../../../lib/portal/operator-setup-access'
+import { createOnlinePurchaseSession } from '../../../lib/stripe/checkout'
 import { getAppBaseUrl, getPortalBaseUrl } from '../../../lib/config/app-url'
 
 /**
- * GET /api/checkout/hosted-agent — the Hosted Agent buy entry (ADR 0067).
+ * GET /api/checkout/operator — the online purchase entry (ADR 0067).
  *
  * A plain anchor on /agent points here (0-JS storefront). Flow:
  *
@@ -29,13 +29,13 @@ export const GET: APIRoute = async ({ locals }) => {
   if (!portalData) {
     return new Response(null, {
       status: 303,
-      headers: { Location: '/auth/sign-up?redirect_url=%2Fapi%2Fcheckout%2Fhosted-agent' },
+      headers: { Location: '/auth/sign-up?redirect_url=%2Fapi%2Fcheckout%2Foperator' },
     })
   }
 
   const { user, client } = portalData
   if (client) {
-    const existing = await getProductSubscription(env.DB, client.id, HOSTED_AGENT_PRODUCT_SLUG)
+    const existing = await getProductSubscription(env.DB, client.id, ONLINE_PURCHASE_PRODUCT_SLUG)
     if (existing) {
       const portalBase = getPortalBaseUrl(env) ?? ''
       return new Response(null, {
@@ -46,7 +46,7 @@ export const GET: APIRoute = async ({ locals }) => {
   }
 
   const appBase = getAppBaseUrl(env) ?? ''
-  const session = await createHostedAgentCheckoutSession(env.STRIPE_API_KEY, {
+  const session = await createOnlinePurchaseSession(env.STRIPE_API_KEY, {
     customer_email: user.email,
     clerk_user_id: user.clerk_user_id ?? user.id,
     success_url: `${appBase}/agent/thanks?session_id={CHECKOUT_SESSION_ID}`,

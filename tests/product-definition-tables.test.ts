@@ -17,11 +17,11 @@ import {
 
 import { ORG_ID } from '../src/lib/constants'
 import {
-  createHostedAgentIntake,
+  createOnboardingIntake,
   getIntakeByEntity,
-  listHostedAgentQueue,
-  submitHostedAgentIntake,
-} from '../src/lib/db/hosted-agent-intake'
+  listOnboardingQueue,
+  submitOnboardingIntake,
+} from '../src/lib/db/onboarding-intake'
 
 const ALL = discoverNumericMigrations(path.resolve(__dirname, '../migrations'))
 const numberOf = (file: string) => Number(path.basename(file).slice(0, 4))
@@ -282,12 +282,12 @@ describe('migration 0158', () => {
     expect([await rowsOf(db, PERMISSIONS.old), await rowsOf(db, INTAKE.old)]).toEqual(rows)
 
     // The later Worker, not yet put back, keeps working through the new names.
-    const id = await createHostedAgentIntake(db, {
+    const id = await createOnboardingIntake(db, {
       orgId: ORG_ID,
       entityId: 'ent',
       subscriptionId: 'sub-3',
     })
-    await submitHostedAgentIntake(db, id, {
+    await submitOnboardingIntake(db, id, {
       agentName: 'Kit',
       useCases: 'u',
       telegramHandle: null,
@@ -309,6 +309,6 @@ describe('migration 0158', () => {
       operator_name: 'Sam',
       communication_channel_details: 'Call it',
     })
-    expect((await listHostedAgentQueue(db)).map((r) => r.operator_name)).toEqual(['Sam'])
+    expect((await listOnboardingQueue(db)).map((r) => r.operator_name)).toEqual(['Sam'])
   })
 })

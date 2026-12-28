@@ -1,7 +1,7 @@
 /**
  * operator_onboarding_intake helpers (ADR 0067, migrations 0087 and 0158).
  *
- * One row per Hosted Agent purchase. The row is simultaneously the
+ * One row per Operator bought online. The row is simultaneously the
  * customer's onboarding questionnaire store and the Captain's concierge
  * work item: the checkout webhook creates it, the portal intake form fills
  * it, the admin queue reads it, and the activate action closes it.
@@ -14,7 +14,7 @@
 
 import type { D1Database } from '@cloudflare/workers-types'
 
-export interface HostedAgentIntakeRow {
+export interface OnboardingIntakeRow {
   id: string
   org_id: string
   entity_id: string
@@ -40,7 +40,7 @@ const COLUMNS =
   'timezone, allowed_senders_json, spend_limit_confirmed, anthropic_key_status, customer_slug, ' +
   'communication_channel_details, submitted_at, created_at, updated_at'
 
-export async function createHostedAgentIntake(
+export async function createOnboardingIntake(
   db: D1Database,
   row: { orgId: string; entityId: string; subscriptionId: string }
 ): Promise<string> {
@@ -57,28 +57,28 @@ export async function createHostedAgentIntake(
 export async function getIntakeByEntity(
   db: D1Database,
   entityId: string
-): Promise<HostedAgentIntakeRow | null> {
+): Promise<OnboardingIntakeRow | null> {
   const row = await db
     .prepare(
       `SELECT ${COLUMNS} FROM operator_onboarding_intake WHERE entity_id = ? ORDER BY created_at DESC LIMIT 1`
     )
     .bind(entityId)
-    .first<HostedAgentIntakeRow>()
+    .first<OnboardingIntakeRow>()
   return row ?? null
 }
 
 export async function getIntakeById(
   db: D1Database,
   id: string
-): Promise<HostedAgentIntakeRow | null> {
+): Promise<OnboardingIntakeRow | null> {
   const row = await db
     .prepare(`SELECT ${COLUMNS} FROM operator_onboarding_intake WHERE id = ?`)
     .bind(id)
-    .first<HostedAgentIntakeRow>()
+    .first<OnboardingIntakeRow>()
   return row ?? null
 }
 
-export interface HostedAgentIntakeSubmission {
+export interface OnboardingIntakeSubmission {
   agentName: string
   useCases: string
   telegramHandle: string | null
@@ -89,10 +89,10 @@ export interface HostedAgentIntakeSubmission {
 }
 
 /** Record the customer's questionnaire answers and advance the work item. */
-export async function submitHostedAgentIntake(
+export async function submitOnboardingIntake(
   db: D1Database,
   id: string,
-  data: HostedAgentIntakeSubmission
+  data: OnboardingIntakeSubmission
 ): Promise<void> {
   await db
     .prepare(
@@ -132,7 +132,7 @@ export async function setIntakeCustomerSlug(
 export async function setIntakeStatus(
   db: D1Database,
   id: string,
-  status: HostedAgentIntakeRow['status']
+  status: OnboardingIntakeRow['status']
 ): Promise<void> {
   await db
     .prepare(
@@ -145,7 +145,7 @@ export async function setIntakeStatus(
 export async function setIntakeKeyStatus(
   db: D1Database,
   id: string,
-  keyStatus: HostedAgentIntakeRow['anthropic_key_status']
+  keyStatus: OnboardingIntakeRow['anthropic_key_status']
 ): Promise<void> {
   await db
     .prepare(
@@ -155,14 +155,14 @@ export async function setIntakeKeyStatus(
     .run()
 }
 
-export interface HostedAgentQueueRow extends HostedAgentIntakeRow {
+export interface OnboardingQueueRow extends OnboardingIntakeRow {
   entity_name: string
   subscription_status: string
   settings_json: string | null
 }
 
 /** Admin concierge queue: open work items first, newest first within status. */
-export async function listHostedAgentQueue(db: D1Database): Promise<HostedAgentQueueRow[]> {
+export async function listOnboardingQueue(db: D1Database): Promise<OnboardingQueueRow[]> {
   const result = await db
     .prepare(
       `SELECT i.id, i.org_id, i.entity_id, i.subscription_id, i.status, i.operator_name,
@@ -182,6 +182,6 @@ export async function listHostedAgentQueue(db: D1Database): Promise<HostedAgentQ
                  END,
                  i.created_at DESC`
     )
-    .all<HostedAgentQueueRow>()
+    .all<OnboardingQueueRow>()
   return result.results ?? []
 }

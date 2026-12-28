@@ -2,13 +2,13 @@
  * The compiled seat spec (Wave 2, W4): one canonical, signed description of what
  * a seat is configured to run and what that configuration requires of the
  * image it runs on. Pure: nothing here touches R2, git or the disk except
- * `readLaneSchemaDigests`, which hashes this checkout's schema modules.
+ * `readKindSchemaDigests`, which hashes this checkout's schema modules.
  *
  * WHAT A SPEC IS. `fleet/specs/<slug>/<spec_sha256>.json`, content-addressed,
  * plus a pointer `vaults/<slug>/spec-pointer.json` naming it and carrying an
  * Ed25519 signature over the spec's exact bytes. The spec carries references
  * (sha256 and object key), never the referenced bytes: the customer.yaml, the
- * lane-proofs seed, the skills release. Each staged lane's firm inputs are
+ * lane-proofs seed, the skills release. Each staged kind's firm inputs are
  * named by KEY ONLY, with no digest (2026-11-05, ADR 0094 amendment): they
  * publish on an engagements merge (operator/bin/lib/publish-firm-inputs.sh)
  * and the seat adopts them live, so the spec pins what guards the seat, the
@@ -21,16 +21,16 @@
  *   capabilities  the paths, tools, broker verbs and action classes the
  *                 enabled skills need (the skills manifest's `needs`),
  *                 checked against the image's image-capabilities.json, except
- *                 that on a seat with a jobs bundle pointer the paths the
+ *                 that on a seat with a tasks bundle pointer the paths the
  *                 bundle guarantees (operator/templates/jobs-bundle-paths.txt,
  *                 ADR 0100 W5) count as provided, and the spec records them
  *                 under `bundles.jobs.provides`;
- *   lanes         for each lane whose firm inputs are staged, the digest of
+ *   lanes         for each kind of work whose firm inputs are staged, the digest of
  *                 the schema module those inputs are validated against,
  *                 checked against the image's lane-inputs.json.
  *
  * Image refusals block the customer.yaml publish (as the image guard always
- * has); a lane refusal blocks only the spec, because a schema the image does
+ * has); a kind refusal blocks only the spec, because a schema the image does
  * not run says nothing about whether the customer.yaml is runnable.
  */
 
@@ -47,21 +47,21 @@ import { join } from 'node:path'
 export const SPEC_SCHEMA_VERSION = 1
 
 /**
- * lane -> the runner module its firm inputs are validated against, and the
- * vault object (the lane's manifest, which pins every firm input of that lane
- * by sha256) whose presence says the lane is staged. The module
+ * kind of work -> the runner module its firm inputs are validated against, and the
+ * vault object (the kind's manifest, which pins every firm input of that kind
+ * by sha256) whose presence says the kind is staged. The module
  * table equals operator/bin/lib/fleet/build.py LANE_SCHEMA_MODULES, the one
  * `fleet build` hashes into lane-inputs.json (tests/compile-seat-spec.test.ts
  * holds the two equal).
  */
-export const LANE_INPUTS: Record<string, { module: string; manifest: string }> = Object.fromEntries(
-  FIRM_INPUT_LANES.map((lane) => [
-    lane,
+export const KIND_INPUTS: Record<string, { module: string; manifest: string }> = Object.fromEntries(
+  FIRM_INPUT_LANES.map((kind) => [
+    kind,
     {
-      module: `operator/runners/jobs/${(LANE_FIRM_MODULE as Record<string, string>)[lane].replaceAll('.', '/')}.py`,
-      manifest: FIRM_INPUT_FILE_LANES.includes(lane)
-        ? `${lane}-firm.yaml`
-        : `${lane}/${lane}-firm.yaml`,
+      module: `operator/runners/jobs/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+      manifest: FIRM_INPUT_FILE_LANES.includes(kind)
+        ? `${kind}-firm.yaml`
+        : `${kind}/${kind}-firm.yaml`,
     },
   ])
 )
@@ -218,33 +218,33 @@ export function unmetCapabilities(needs: Capabilities, caps: unknown): string[] 
   return missing
 }
 
-/** sha256 of each lane's schema module in a checkout. */
-export function readLaneSchemaDigests(repo: string): Record<string, string> {
+/** sha256 of each kind's schema module in a checkout. */
+export function readKindSchemaDigests(repo: string): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const [lane, { module }] of Object.entries(LANE_INPUTS)) {
+  for (const [kind, { module }] of Object.entries(KIND_INPUTS)) {
     const path = join(repo, module)
-    if (existsSync(path)) out[lane] = sha256Hex(readFileSync(path))
+    if (existsSync(path)) out[kind] = sha256Hex(readFileSync(path))
   }
   return out
 }
 
-/** The image path a lane's schema module is installed at (operator/ -> /app/). */
+/** The image path a kind's schema module is installed at (operator/ -> /app/). */
 export function imagePathOf(module: string): string {
   return `/app/${module.replace(/^operator\//, '')}`
 }
 
-// ---------------------------------------------------------------- jobs bundle
+// ---------------------------------------------------------------- tasks bundle
 
 /**
- * The paths the `jobs` bundle guarantees on a seat that mounts it (ADR 0100
+ * The paths the tasks bundle guarantees on a seat that mounts it (ADR 0100
  * W5), relative to /opt. The one list scripts/ci-publish-bundle.sh refuses a
  * tarball against and gen-image-capabilities.py records as `bundle_paths`.
  */
-export const JOBS_BUNDLE_PATHS_FILE = 'operator/templates/jobs-bundle-paths.txt'
+export const TASKS_BUNDLE_PATHS_FILE = 'operator/templates/jobs-bundle-paths.txt'
 
-/** The jobs bundle's guaranteed absolute paths in a checkout, or [] when it has no list. */
-export function readJobsBundlePaths(repo: string): string[] {
-  const path = join(repo, JOBS_BUNDLE_PATHS_FILE)
+/** The tasks bundle's guaranteed absolute paths in a checkout, or [] when it has no list. */
+export function readTasksBundlePaths(repo: string): string[] {
+  const path = join(repo, TASKS_BUNDLE_PATHS_FILE)
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8')
     .split('\n')
@@ -257,7 +257,7 @@ export function readJobsBundlePaths(repo: string): string[] {
 const BUNDLE_VERSION_RE = /^[0-9]{12}-[0-9a-f]{8}$/
 
 /**
- * Whether an image's capabilities file, or a jobs bundle's manifest, declares
+ * Whether an image's capabilities file, or a tasks bundle's manifest, declares
  * that its programs read the new settings names (operator/contracts/
  * client-settings-names.yaml): a top-level `settings_names` at least the
  * contract's version. A file built before the declaration existed has none.
@@ -275,7 +275,7 @@ export function declaresSettingsNames(doc: unknown): boolean {
  * at its next boot. Anything else (absent, unreadable, a key outside
  * fleet/bundles/jobs/) is "no bundle", so the image alone must provide.
  */
-export function isJobsBundlePointer(pointer: unknown): pointer is { version: string } {
+export function isTasksBundlePointer(pointer: unknown): pointer is { version: string } {
   const p = obj(pointer)
   if (!p) return false
   const { version, manifest_key: key, manifest_sha256: sha } = p
@@ -289,7 +289,7 @@ export function isJobsBundlePointer(pointer: unknown): pointer is { version: str
 }
 
 /**
- * Split `needs` into what the image must provide and the paths the jobs bundle
+ * Split `needs` into what the image must provide and the paths the tasks bundle
  * provides instead. A path need is the bundle's when it is one of the bundle's
  * guaranteed paths or a directory above one (the rule unmetCapabilities applies
  * to the image's paths). Only paths move; tools, verbs and action classes are

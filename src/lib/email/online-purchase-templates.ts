@@ -20,7 +20,7 @@ import {
  * framing only: no timeline promises, no outreach promises (Pattern A
  * guards). The portal is the single place setup progresses.
  */
-export function hostedAgentWelcomeEmailHtml(clientName: string, portalUrl: string): string {
+export function onlinePurchaseWelcomeEmailHtml(clientName: string, portalUrl: string): string {
   return portalDocument(
     [
       paragraph(greeting(clientName), '0 0 8px'),
@@ -36,7 +36,7 @@ export function hostedAgentWelcomeEmailHtml(clientName: string, portalUrl: strin
   )
 }
 
-export interface HostedAgentOrderNotificationInput {
+export interface OnlinePurchaseNotificationInput {
   entityName: string
   buyerEmail: string
   plan: 'founding' | 'standard'
@@ -45,8 +45,8 @@ export interface HostedAgentOrderNotificationInput {
 }
 
 /** Operational alert to team@ when a self-serve purchase lands. */
-export function hostedAgentOrderNotificationEmailHtml(
-  input: HostedAgentOrderNotificationInput
+export function onlinePurchaseNotificationEmailHtml(
+  input: OnlinePurchaseNotificationInput
 ): string {
   return portalDocument(
     [
@@ -61,7 +61,7 @@ export function hostedAgentOrderNotificationEmailHtml(
   )
 }
 
-export interface HostedAgentIntakeNotificationInput {
+export interface OnboardingIntakeNotificationInput {
   entityName: string
   agentName: string | null
   adminQueueUrl: string
@@ -69,8 +69,8 @@ export interface HostedAgentIntakeNotificationInput {
 
 /** Operational alert to team@ when a customer submits the setup
  * questionnaire — the "ready to provision" baton. */
-export function hostedAgentIntakeNotificationEmailHtml(
-  input: HostedAgentIntakeNotificationInput
+export function onboardingIntakeNotificationEmailHtml(
+  input: OnboardingIntakeNotificationInput
 ): string {
   return portalDocument(
     [
@@ -88,7 +88,7 @@ export function hostedAgentIntakeNotificationEmailHtml(
  * details are authored per customer in the admin activate form, never
  * templated: this wrapper renders exactly what was authored.
  */
-export function hostedAgentLiveEmailHtml(
+export function operatorLiveEmailHtml(
   clientName: string,
   authoredChannelDetailsHtml: string,
   portalUrl: string

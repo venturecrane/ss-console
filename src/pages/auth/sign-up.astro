@@ -17,7 +17,7 @@ import { safeRedirectPath } from '../../lib/auth/auth-redirect'
  * (Clerk's invite flow pre-populates the email field). Direct discovery
  * of this URL is rare but supported.
  *
- * `?redirect_url=` (ADR 0067): the Hosted Agent checkout entry sends
+ * `?redirect_url=` (ADR 0067): the online purchase entry sends
  * unauthenticated buyers here and needs the checkout intent to survive
  * account creation. Only same-origin absolute paths are honored (must
  * start with a single '/'); anything else falls back to the standard

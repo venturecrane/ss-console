@@ -1,15 +1,19 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { resolveHostedAgentAccess } from '../../../../../lib/portal/hosted-agent-access'
-import { getIntakeByEntity, setIntakeKeyStatus } from '../../../../../lib/db/hosted-agent-intake'
-import { maskSecret, MAX_SECRET_LENGTH } from '../../../../../lib/operator/credential-secret-write'
+import { captureError } from '../../../../../../lib/observability/sentry'
+import { resolveOperatorSetupAccess } from '../../../../../../lib/portal/operator-setup-access'
+import { getIntakeByEntity, setIntakeKeyStatus } from '../../../../../../lib/db/onboarding-intake'
+import {
+  maskSecret,
+  MAX_SECRET_LENGTH,
+} from '../../../../../../lib/operator/credential-secret-write'
 import {
   createHostedKeyWriter,
   isHostedSecretTransportConfigured,
-} from '../../../../../lib/operator/infisical-secret-transport'
+} from '../../../../../../lib/operator/infisical-secret-transport'
 
 /**
- * POST /api/portal/products/hosted-agent/anthropic-key (ADR 0067)
+ * POST /api/portal/products/operator/setup/anthropic-key (ADR 0067)
  *
  * Write-only entry for the customer's BYO Anthropic key. Mirrors the
  * connector-secret endpoint's no-leak posture (ADR 0042): the value lives
@@ -19,7 +23,7 @@ import {
  * 'anthropic') is structurally incapable of carrying the value.
  *
  * Gates, in order:
- *   - principal role on the hosted-agent product
+ *   - principal role on the online purchase
  *   - a customer slug must be assigned (Captain does this in the admin
  *     queue BEFORE the customer is asked for the key, so the write lands
  *     at the right per-customer path)
@@ -33,7 +37,7 @@ function back(cs: string): Response {
 }
 
 export const POST: APIRoute = async ({ locals, request }) => {
-  const access = await resolveHostedAgentAccess(env.DB, locals, { allowedRoles: ['principal'] })
+  const access = await resolveOperatorSetupAccess(env.DB, locals, { allowedRoles: ['principal'] })
   if (access.kind === 'redirect') {
     return new Response(null, { status: 303, headers: { Location: access.to } })
   }
@@ -85,7 +89,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
   } catch (err) {
     // The vault write landed; the bookkeeping failure must not read as a
     // failed key entry. Log (no value present in err) and confirm.
-    console.error('[hosted-agent/anthropic-key] audit bookkeeping failed:', err)
+    console.error('[operator/setup/anthropic-key] audit bookkeeping failed:', err)
+    captureError(err, 'portal.operator-setup.key-ledger')
   }
   return back('saved')
 }

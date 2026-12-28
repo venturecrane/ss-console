@@ -11,16 +11,16 @@
  *
  * A reply line says what the request queued (`QUEUED medchron`, `queued
  * none`, or `queued ?` for a card recorded before migration 0134). Read that,
- * not work_kind: work_kind fills only when a job ENDS.
+ * not work_kind: work_kind fills only when a task ENDS.
  *
  * A reply line that says `NOT FULFILLED (<code>)` (migration 0146) is a
  * reply that told the person the Operator could not do what they asked, with
  * every tool call clean; the same reply raised a SHORTFALL.
  *
- * A `REQUESTER WROTE on held <lane> job` line (migration 0136) is a message a
- * person sent in the thread of a request whose job is held: the firm's answer
+ * A `REQUESTER WROTE on held <kind> task` line (migration 0136) is a message a
+ * person sent in the thread of a request whose task is held: the firm's answer
  * to the one question a hold can ask it, or a chase. Either way it is SMD's to
- * act on; the Operator cannot record a decision on a held job. The words are
+ * act on; the Operator cannot record a decision on a held task. The words are
  * in the email.
  *
  * The table holds numbers and keys only (ADR 0052 s5). Who asked, what they
@@ -63,7 +63,7 @@ export interface CardRow {
   /** The kind a lane_unproven card names (migration 0125); absent before it. */
   task_kind?: string | null
   /**
-   * The job lanes the request's turn queued (migration 0134): '' none, NULL
+   * The kinds of work the request's turn queued (migration 0134): '' none, NULL
    * recorded before 0134 (unknown, never "none").
    */
   tasks_queued?: string | null
@@ -135,10 +135,10 @@ function outcome(row: CardRow): string {
   }
   if (row.kind === 'no_reply') return `NO REPLY after ${row.minutes}m`
   if (row.kind === 'lane_unproven') {
-    return `NEW KIND ${row.task_kind ?? '?'} ${row.work_kind ? 'job waiting' : 'first use'}`
+    return `NEW KIND ${row.task_kind ?? '?'} ${row.work_kind ? 'task waiting' : 'first use'}`
   }
   if (row.kind === 'held_reply') {
-    return `REQUESTER WROTE on held ${row.work_kind ?? 'job'} job at +${row.minutes}m`
+    return `REQUESTER WROTE on held ${row.work_kind ?? 'unnamed'} task at +${row.minutes}m`
   }
   if (row.kind === 'followup') return `later reply sent at +${row.minutes}m${fulfilledLabel(row)}`
   // A request handed to the firm's workspace (migration 0155).
@@ -147,7 +147,7 @@ function outcome(row: CardRow): string {
   if (row.kind === 'handed_done') {
     return `workspace ${row.task_state === 'failed' ? 'could not' : 'ended'} at +${row.minutes}m`
   }
-  return `${row.work_kind ?? 'job'} ${row.task_state ?? 'ended'} at +${row.minutes}m`
+  return `${row.work_kind ?? 'task'} ${row.task_state ?? 'ended'} at +${row.minutes}m`
 }
 
 export function renderLine(row: CardRow): string {
@@ -174,9 +174,9 @@ export interface Summary {
   requests: number
   replied: number
   noReply: number
-  jobDone: number
-  laneUnproven: number
-  /** Messages a requester wrote on a held job (migration 0136): each is SMD's to act on. */
+  taskEndings: number
+  newKinds: number
+  /** Messages a requester wrote on a held task (migration 0136): each is SMD's to act on. */
   heldReply: number
   /** Replies sent after the first was carded, or with no request (migration 0141). */
   laterReplies: number
@@ -197,8 +197,8 @@ export function summarize(rows: readonly CardRow[]): Summary {
     requests: new Set(rows.map((r) => requestIdOf(r.card_key))).size,
     replied: rows.filter((r) => r.kind === 'replied').length,
     noReply: alarms.length,
-    jobDone: rows.filter((r) => r.kind === 'job_done').length,
-    laneUnproven: rows.filter((r) => r.kind === 'lane_unproven').length,
+    taskEndings: rows.filter((r) => r.kind === 'job_done').length,
+    newKinds: rows.filter((r) => r.kind === 'lane_unproven').length,
     heldReply: rows.filter((r) => r.kind === 'held_reply').length,
     laterReplies: rows.filter((r) => r.kind === 'followup').length,
     notEmailed: rows.filter((r) => r.status !== 'sent' && !r.email_skipped).length,
@@ -225,8 +225,8 @@ export function renderReport(rows: readonly CardRow[], sinceLabel: string): stri
     ...rows.map(renderLine),
     '',
     `${s.requests} requests, ${s.cards} cards since ${sinceLabel}: ` +
-      `${s.replied} replied, ${s.noReply} NO REPLY alarms, ${s.jobDone} job endings, ` +
-      `${s.laneUnproven} new kinds of ask, ${s.heldReply} requester messages on held jobs, ` +
+      `${s.replied} replied, ${s.noReply} NO REPLY alarms, ${s.taskEndings} task endings, ` +
+      `${s.newKinds} new kinds of ask, ${s.heldReply} requester messages on held tasks, ` +
       `${s.laterReplies} later replies sent.`,
     `Still unanswered (an alarm with no later reply card): ${s.stillUnanswered}.`,
     `Not emailed yet: ${s.notEmailed}.`,

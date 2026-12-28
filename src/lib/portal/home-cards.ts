@@ -10,7 +10,7 @@ import type { PortalOfferings } from './offerings'
 import { resolveEngagementLabel } from './status'
 import { subscriptionStatusLabel, type SubscriptionStatus } from './operator/account-read'
 import { resolveAlivenessSignal } from './operator/aliveness'
-import { resolveHostedAgentState } from './hosted-agent-state'
+import { resolveOperatorSetupState } from './operator-setup-state'
 import { listInvoicesForEntity } from '../db/invoices'
 import { getOperatorServiceForSeat } from '../db/services'
 import { formatShortDate } from './formatters'
@@ -152,15 +152,15 @@ async function operatorSummaryCard(
   }
 }
 
-async function hostedAgentCard(
+async function operatorSetupCard(
   db: D1Database,
   offerings: PortalOfferings,
   userId: string
 ): Promise<OfferingCard | null> {
-  const sub = offerings.selfServe
+  const sub = offerings.boughtOnline
   if (!sub) return null
 
-  const state = await resolveHostedAgentState(db, sub.entity_id, userId)
+  const state = await resolveOperatorSetupState(db, sub.entity_id, userId)
   const statusLabel =
     state.surfaceState === 'live'
       ? `${state.intake?.operator_name ?? 'Your Operator'} is live`
@@ -235,11 +235,11 @@ export async function loadHomeCards(
   db: D1Database,
   input: { orgId: string; entityId: string; userId: string; offerings: PortalOfferings }
 ): Promise<OfferingCard[]> {
-  const [operator, hostedAgent, billing] = await Promise.all([
+  const [operator, setup, billing] = await Promise.all([
     operatorSummaryCard(db, input.orgId, input.entityId, input.offerings),
-    hostedAgentCard(db, input.offerings, input.userId),
+    operatorSetupCard(db, input.offerings, input.userId),
     billingCard(db, input.orgId, input.entityId, input.offerings),
   ])
-  const cards = [engagementCard(input.offerings), operator, hostedAgent, billing]
+  const cards = [engagementCard(input.offerings), operator, setup, billing]
   return cards.filter((c): c is OfferingCard => c !== null)
 }
