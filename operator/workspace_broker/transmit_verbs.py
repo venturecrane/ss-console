@@ -16,6 +16,7 @@ best-effort plugin code that can be skipped.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 from typing import Any
@@ -470,6 +471,10 @@ def agentmail(
     )
 
 
+def _text_of(markup: Any) -> str:
+    return html.unescape(re.sub(r"<[^>]*>", " ", markup)) if isinstance(markup, str) else ""
+
+
 def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
     if broker.msgraph is None or broker.ledger is None:
         raise ValueError(
@@ -491,10 +496,13 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         # a second time. Refused (and so audited) before anything is fetched.
         if db_path and bound_replies.claimed_for_graph_id(str(db_path), str(payload.get("message_id") or "")):
             raise MsGraphRefused("that email has already had its bound reply; this reply would answer it twice")
-        return promised(payload)
+        sent = promised(payload)
+        words = f"{payload.get('comment') or ''}\n{_text_of(payload.get('html'))}"
+        rule_said.answered(str(db_path) if db_path else None, str(payload.get("message_id") or ""), words)
+        return sent
 
     # Imported here, as hand_reply is above: the module reads the overlay's classifier (promise_owed.py).
-    from . import promise_owed
+    from . import promise_owed, rule_said
 
     # The owed row is written last before the vendor call, after the bound-reply check, so a refused reply owes nothing.
     promised = promise_owed.guarded(broker, action, request, ops.reply)

@@ -316,6 +316,7 @@ from . import (  # noqa: F401 - tests reach these here
     nudges,
     own_rules,
     readback_confirm,
+    stated_tools,
 )
 from . import sweeper as lapse_sweeper
 from .nudges import _CLASS_CHOICE_MAP, _ESTABLISH_NUDGE  # noqa: F401 - tests read the nudge here
@@ -2172,12 +2173,12 @@ def _propose(args: dict[str, Any], **kwargs: Any) -> str:
     records the readback against the session, so :func:`_containment_gate`
     can hold the reply to it (critique point 1).
 
-    On a ``rules_by_hand`` seat a firm administrator's rule is recorded in the
+    On a ``rules_by_hand`` seat any staff member's rule is recorded in the
     person's own words and installed in this turn, with no read-back, before the
     one fixed sentence is said (``shared.stated_rules``).
     """
     if rules_by_hand.on():
-        return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request, _load_config)
+        return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request)
     reach_on = wording_rules.switched_on()
     stash_key = provenance.resolve_session(kwargs.get("session_id"))
     subject = rule_reach.subject_for_broker(
@@ -4802,7 +4803,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
             # told firm-level establishment was unlocked for them -- a promise
             # of authority they do not hold, from a ceremony that grants none.
             lines.append(_PERSON_POSSESSION_CONFIRMED_NOTE.format(sender=str(sender_id)))
-        lines.extend(nudges.turn_nudges(is_admin, lambda: _routing_names(cfg)))
+        lines.extend(nudges.turn_nudges(is_admin, lambda: _routing_names(cfg), sender_id))
         lines.append(_OPERATIONS_NUDGE)
         # ss-console#2546 (the operations half). BEFORE the confirmation
         # matcher, and the order is the point: a message carrying an [ops XXXX]
@@ -5078,11 +5079,8 @@ def _rule_gate(
        an admin-only question to ask.
     """
     if rules_by_hand.on():
-        return (
-            None
-            if tool_name == TOOL_PROPOSE
-            else {"action": "block", "message": rules_by_hand.NOTHING_NOTE}
-        )
+        blocked = {"action": "block", "message": rules_by_hand.NOTHING_NOTE}
+        return None if tool_name == TOOL_PROPOSE else blocked
     sender = _normalize_address(entry.get("sender")) if entry else ""
     if not sender:
         return {"action": "block", "message": _PROPOSE_NO_SENDER_MESSAGE}
@@ -5385,6 +5383,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
 
 def register(ctx: Any) -> None:
     """Register the three establishment tools, the admin gate, and the nudge."""
+    stated_tools.register(ctx)
     register_wrapped_tool(
         ctx,
         name=TOOL_STAGE,
@@ -5399,10 +5398,9 @@ def register(ctx: Any) -> None:
         ctx,
         name=TOOL_PROPOSE,
         toolset="establishment",
-        schema=_PROPOSE_SCHEMA,
         handler=_propose,
         requires_env=[_SOCKET_ENV],
-        description=_PROPOSE_DESCRIPTION,
+        **stated_tools.propose_words(_PROPOSE_SCHEMA, _PROPOSE_DESCRIPTION),
         emoji="",
     )
     register_wrapped_tool(

@@ -43,7 +43,7 @@ from typing import Any
 from . import rule_record_replace, rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
-from .preference_marker import result_row
+from .preference_marker import mark_of, result_row
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,8 @@ RETRY_GIVE_UP_S = 50 * 60
 #: The detail ``rules_by_hand.record`` writes for a stated rule (the overlay's
 #: ``propose_answer``), as opposed to "reply about a rule".
 STATED_PREFIX = "rule stated;"
+#: One the seat tried to record itself and could not (the overlay's ``stated_rules``).
+FAILED_PREFIX = f"{STATED_PREFIX} not recorded as stated:"
 _RULE_SCOPES = ("firm_adjust", "person")
 
 
@@ -153,14 +155,17 @@ def refs_by_proposal(conn: sqlite3.Connection) -> dict[str, str]:
     return {**refs, **_recorded(conn)}
 
 
-def _open_stated(conn: sqlite3.Connection, ref: str) -> list[sqlite3.Row]:
-    want = norm_ref(ref)
+def _open_stated(conn: sqlite3.Connection, ref: str, seats_own: bool) -> list[sqlite3.Row]:
+    """The open stated items of ``ref``'s email, oldest first. ``seats_own``: the rule installed is one the seat
+    recorded itself, so it answers only an item left by the seat's own failed try, never another rule of the same
+    email that waits on SMD."""
+    want, lead = norm_ref(ref), FAILED_PREFIX if seats_own else STATED_PREFIX
     rows = conn.execute(
         "SELECT id, request_ref, detail FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL "
         "ORDER BY created_at, id",
         smd_owed.STATED_KINDS,
     ).fetchall()
-    return [r for r in rows if norm_ref(r["request_ref"]) == want and str(r["detail"]).startswith(STATED_PREFIX)]
+    return [r for r in rows if norm_ref(r["request_ref"]) == want and str(r["detail"]).startswith(lead)]
 
 
 def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list[str]:
@@ -168,7 +173,7 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
     failure naming ``proposal_id``. Idempotent. Returns the ids closed; never raises."""
     if not db_path:
         return []
-    why = closed_why(proposal_id)
+    why, own = closed_why(proposal_id), mark_of(db_path, proposal_id=proposal_id) is True
     try:
         conn = smd_owed._connect(db_path)
         try:
@@ -183,7 +188,7 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
                 done = conn.execute(
                     "SELECT 1 FROM smd_owed WHERE kind IN (?, ?) AND closed_why=?", (*smd_owed.STATED_KINDS, why)
                 ).fetchone()
-                stated = _open_stated(conn, ref) if ref and done is None else []
+                stated = _open_stated(conn, ref, own) if ref and done is None else []
                 if stated:
                     closed.append(str(stated[0]["id"]))
                 now = _iso_utc()
@@ -206,7 +211,7 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
     item of THAT email, once (review 2026-12-02). Returns the ids closed."""
     if not db_path or not ref:
         return []
-    why = restated_why(proposal_id)
+    why, own = restated_why(proposal_id), mark_of(db_path, proposal_id=proposal_id) is True
     want = norm_ref(ref)
     try:
         conn = smd_owed._connect(db_path)
@@ -216,7 +221,7 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
                     "SELECT request_ref FROM smd_owed WHERE kind IN (?, ?) AND closed_why IN (?, ?)",
                     (*smd_owed.STATED_KINDS, why, closed_why(proposal_id)),
                 ).fetchall()
-                stated = [] if any(norm_ref(r[0]) == want for r in done) else _open_stated(conn, ref)
+                stated = [] if any(norm_ref(r[0]) == want for r in done) else _open_stated(conn, ref, own)
                 closed = [str(stated[0]["id"])] if stated else []
                 conn.executemany(
                     "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
@@ -341,6 +346,7 @@ __all__ = [
     "install_failed_detail",
     "judge",
     "norm_ref",
+    "record_verb",
     "on_installed",
     "owe_failed",
     "owed_why",
@@ -349,3 +355,35 @@ __all__ = [
     "restated_why",
     "unreadable_why",
 ]
+
+
+def record_verb(
+    broker: BrokerContext, action: str, request: dict[str, Any], pid: int, uid: int | None
+) -> dict[str, Any]:
+    """``smd_owed_record``. SMD is told the same thing about a stated rule in the same email once."""
+    if request.get("kind") in smd_owed.STATED_KINDS and _open_same(broker.audit_db_path, request):
+        return {"ok": True, "smd_told": True}
+    return smd_owed.record_verb(broker, action, request, pid, uid)
+
+
+def _open_same(db_path: str | None, request: dict[str, Any]) -> bool:
+    """Whether SMD is already told exactly this about the email. Unread is False: told again rather than lost."""
+    if not db_path:
+        return False
+    same = (request.get("kind"), str(request.get("request_ref") or ""), _detail(request))
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            found = conn.execute(
+                "SELECT 1 FROM smd_owed WHERE kind=? AND request_ref=? AND detail=? AND closed_at IS NULL LIMIT 1", same
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+    return found is not None
+
+
+def _detail(request: dict[str, Any]) -> str:
+    """The detail as ``smd_owed.record`` stores it."""
+    return str(request.get("detail") or "")[: smd_owed.DETAIL_MAX]

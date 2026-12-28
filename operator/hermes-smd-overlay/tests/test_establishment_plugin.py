@@ -147,7 +147,10 @@ def test_registers_three_tools_and_three_hooks(establishment):
     # this is the plugin that already knows who the verified sender is, and it
     # is declared in its own tuple so ESTABLISH_TOOLS keeps meaning "the verbs
     # the admin gate governs".
-    assert [t["name"] for t in tools] == list(plugin.ESTABLISH_TOOLS) + list(plugin.LOOP_TOOLS)
+    assert [t["name"] for t in tools] == [
+        *plugin.ESTABLISH_TOOLS,
+        *plugin.LOOP_TOOLS,
+    ]
     # Wrapped function shape — a bare JSON-schema advertises empty parameters.
     assert all("parameters" in t["schema"] for t in tools)
     assert sorted(hooks) == ["post_tool_call", "pre_llm_call", "pre_tool_call"]

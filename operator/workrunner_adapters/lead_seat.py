@@ -92,7 +92,10 @@ def nothing_asked(seat: SeatCall, rid: str, home: Path | None = None) -> str:
 
 def _closed(seat: SeatCall, record: dict[str, Any]) -> str:
     got: dict[str, Any] = seat(QUIET_VERB, {"record": record})
-    return "ok" if got.get("ok") else str(got.get("error") or "refused")
+    if not got.get("ok"):
+        return str(got.get("error") or "refused")
+    said = str(got.get("reply") or "none")  # the seat may owe one sentence about a standing rule
+    return "ok" if said in ("none", "sent", "already_sent") else f"reply_{said}"
 
 
 def set_matter(seat: SeatCall, rid: str, number: str, matter_id: str) -> dict[str, Any]:

@@ -121,16 +121,30 @@ def _lines(attorney: str | None, reader: str | None = None) -> list[str]:
 def test_the_requesting_attorneys_own_rule_is_included_beside_the_firm_wide_ones() -> None:
     lines = _lines("pat asker")
     assert "1. [wording] Firm-wide: number every page." in lines
-    assert "2. [wording] Mine: underline each heading." in lines
+    assert "2. [wording] Mine: underline each heading. (Pat Asker's own)" in lines
 
 
-def test_an_attorneys_own_rule_says_when_they_stated_it_and_a_firm_wide_one_does_not() -> None:
-    """So the lead can weigh two of one attorney's rules that disagree: the later stands (2026-12-22)."""
+def test_every_rule_says_when_it_was_stated() -> None:
+    """So the lead can weigh two rules that disagree: the attorney's own beats everyone's, else the later-stated."""
     dated = {"rules": [{**r, "stated_on": "March 3, 2026"} for r in SCOPED["rules"][:2]]}
+    assert "one marked as the attorney's own beats one for everyone; otherwise the one stated later" in firm_rules.HEAD
     text, _count = firm_rules.compose("discovery_response", json.dumps(dated).encode(), b"", "Pat Asker", None)
     lines = text.splitlines()[2:]
-    assert "1. [wording] Firm-wide: number every page." in lines
-    assert "2. [wording] Mine: underline each heading. (stated March 3, 2026)" in lines
+    assert "1. [wording] Firm-wide: number every page. (stated March 3, 2026)" in lines
+    assert "2. [wording] Mine: underline each heading. (Pat Asker's own, stated March 3, 2026)" in lines
+
+
+def test_the_rules_are_listed_in_the_order_they_were_stated() -> None:
+    """FALSIFIER: a layout rule from March, listed after the wording, read as the later of two that disagree."""
+    new, old = "Open with the liability section.", "Put the total first."
+    wording = [
+        {"rule_id": "aaaaaaaa", "text": new, "doc_kinds": ["memo"], "at": "2026-12-27T17:00:00.000Z"},
+        {"rule_id": "bbbbbbbb", "text": old, "doc_kinds": ["memo"], "at": "2026-03-02T17:00:00.000Z"},
+    ]
+    layout = [{"rule_id": "bbbbbbbb", "doc_classes": ["memo"], "prose": [{"text": old}]}]
+    raw = json.dumps({"rules": wording}).encode(), json.dumps({"rules": layout}).encode()
+    text, count = firm_rules.compose("memo", *raw)
+    assert count == 3 and text.rindex(old) < text.index(new)
 
 
 def test_a_rule_scoped_to_another_attorney_is_never_included() -> None:
@@ -201,7 +215,7 @@ def test_a_rule_recorded_for_one_pleading_reaches_another_under_the_second_headi
     first, second = text.split(firm_rules.OTHER_KINDS)
     assert first.splitlines()[2:3] == ["1. [wording] Number every page."]
     assert second.split("\n") == [
-        "", "", "2. [wording] (recorded for mediation_brief) Two blank lines above the court. Bold the title.",
+        "", "", "2. [wording] (recorded for mediation_brief) Two blank lines above the court. Bold the title. (Pat Asker's own)",
         "3. [layout] (recorded for mediation_brief)", "   3a. Single space the caption.",
         "   3b. One blank line after it.", "   3c. Cite the code.", "",
     ]  # fmt: skip
@@ -246,9 +260,14 @@ def test_a_store_that_cannot_be_read_never_reads_as_none_recorded(broken: bytes)
 
 def test_the_other_routes_rules_keep_their_content_with_each_stored_clause_on_its_own_line() -> None:
     text, count = firm_rules.compose("mediation_brief", _store(CAPTION, MINE), _store(MANY), "Pat Asker")
-    assert count == 2 and text == firm_rules.HEAD + (
-        "1. [wording] Two blank lines above the court. Bold the title.\n"  # one text, whole, as he wrote it
-        "2. [layout]\n   2a. Single space the caption.\n   2b. One blank line after it.\n   2c. Cite the code.\n"
+    assert (
+        count == 2
+        and text
+        == firm_rules.HEAD
+        + (
+            "1. [wording] Two blank lines above the court. Bold the title. (Pat Asker's own)\n"  # one text, whole, as he wrote it
+            "2. [layout]\n   2a. Single space the caption.\n   2b. One blank line after it.\n   2c. Cite the code.\n"
+        )
     )
 
 

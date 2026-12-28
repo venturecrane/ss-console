@@ -212,6 +212,12 @@ RELAY = Decision(
             "None in every case but the say knob, whose check is the recorded relay_checks.say_held",
         ),
         (
+            "turn_says.without_says",
+            "takes the turn's own required sentences out of the body the gate reads; the body "
+            "unchanged in every case but the say knob, and its result reaches the recorded "
+            "relay.gate_body as its text",
+        ),
+        (
             "turn_says.mechanics_hold",
             "tier 1 (review 2026-11-19): the phrase scan of a reply to a firm address and "
             "its redraft cap; None in every case but mechanics_named, whose hold is the "

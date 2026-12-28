@@ -78,9 +78,11 @@ from . import (
     preference_record,
     records_order_acts,
     records_verbs,
+    rule_owed_close,
     rule_record_stated,
     rule_record_verbs,
     rule_retire_verbs,
+    rule_undo,
     smd_owed,
     thread_recent,
 )
@@ -218,9 +220,12 @@ VERBS: tuple[Verb, ...] = (
     # confirmed yes takes; and reads where it stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
-    # A rule an attorney stated in an email, recorded as stated by the seat itself, on the
-    # same checks and path; only where logic_in_code.rules_by_hand is enforce. Agent only.
+    # A rule one of the client's staff stated in an email, recorded as stated by the seat itself, on the
+    # same checks and path; the rules that person may take back; and one of them taken back. Only where
+    # logic_in_code.rules_by_hand is enforce. Agent only.
     Verb("rule_record_stated", _only(AGENT), rule_record_stated.record_verb),
+    Verb("rule_undo_list", _only(AGENT), rule_undo.list_verb),
+    Verb("rule_stated_undo", _only(AGENT), rule_undo.undo_verb),
     # SMD retires an installed rule as a duplicate of a surviving one, through
     # the same install path; and reads whether the store converged. Root only.
     Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
@@ -242,7 +247,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("establish_install_watch", _only(AGENT), establish_verbs.readback),
     Verb("establish_install_check", _only(AGENT), establish_verbs.readback),
     # Work SMD owes a person (a help question, a rule not recorded), recorded now.
-    Verb("smd_owed_record", _only(AGENT), smd_owed.record_verb),
+    Verb("smd_owed_record", _only(AGENT), rule_owed_close.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
     # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).

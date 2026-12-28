@@ -336,25 +336,55 @@ PROMISE_PHRASES = (
     "next time",
     "do it that way",
 )
-_PROMISE = re.compile(r"(?<!\w)(" + "|".join(re.escape(p) for p in PROMISE_PHRASES) + r")(?!\w)")
+#: A standing rule as a reply names one: never a court's rule by its number ("the Rule 408 header").
+_WHICH = r"(?:that|this|your|the) (?:(?:standing|earlier|previous|old|last|new|other) )?"
+_RULE = r"rule(?![ -]\d)"
+_PROMISE = re.compile(
+    r"(?<!\w)("
+    + "|".join(re.escape(p) for p in PROMISE_PHRASES)
+    # Saying the rule itself was taken, on a turn where it was not.
+    + r"|rule (?:is|has been|was) (?:now )?(?:set|recorded|saved|added)"
+    rf"|(?:set|recorded|saved|added|noted) {_WHICH}{_RULE})(?!\w)"
+)
+_A_RULE = rf"{_WHICH}(?:{_RULE}|instruction|preference)"
+_GONE = r"(?:removed|dropped|deleted|cancell?ed|cleared|undone|lifted|reverted|withdrawn)"
+#: Words that say a standing rule is gone, on a turn where none was taken back. They name the rule: a draft reverted
+#: or a deadline that no longer applies is something else.
+_UNDONE = re.compile(
+    rf"(?<!\w)((?:{_GONE}|undid) {_A_RULE}"
+    rf"|{_A_RULE} (?:is|has been|was) (?:now |already )?(?:gone|off|{_GONE})"
+    rf"|{_A_RULE} (?:no longer appl(?:y|ies)|won't apply))(?!\w)"
+)
+#: The same, said not to have happened: a "not" in the clause before it.
+_NOT_YET = re.compile(r"(?:\b(?:not|never|no|nothing|nobody)\b|n't\b)[^.,;:!?]*$")
 #: The register entry for a turn whose email states a standing rule (:func:`block_problem`).
 PROMISE_ENTRY = FORBID + json.dumps({"promise": True})
+#: The register entry for a turn whose email wants a standing rule gone, when it was not taken back.
+UNDONE_ENTRY = FORBID + json.dumps({"promise": True, "undone": True})
 
 
 def result_forbid(forbid: dict[str, object]) -> str:
     """The register entry a tool result's ``forbid`` names: the promise entry for ``{"promise": true}``,
-    else a "none" point's (``{"matter", "words"}``)."""
+    the undone entry when it also says ``"undone": true``, else a "none" point's (``{"matter", "words"}``)."""
     if forbid.get("promise") is True:
-        return PROMISE_ENTRY
+        return UNDONE_ENTRY if forbid.get("undone") is True else PROMISE_ENTRY
     return forbid_entry(str(forbid.get("matter") or ""), list(forbid.get("words") or []))
 
 
 def _promise(paragraph: str, entry: str) -> str:
-    """The promise phrase ``paragraph`` carries when ``entry`` is the promise entry, else ''."""
-    if entry != PROMISE_ENTRY:
+    """The promise phrase ``paragraph`` carries when ``entry`` is the promise or the undone entry, else ''."""
+    if entry not in (PROMISE_ENTRY, UNDONE_ENTRY):
         return ""
     found = _PROMISE.search(paragraph)
     return found.group(1) if found else ""
+
+
+def _says_undone(paragraph: str, entry: str) -> str:
+    """The words in ``paragraph`` that say a rule is gone when ``entry`` is the undone entry, else ''."""
+    if entry != UNDONE_ENTRY:
+        return ""
+    said = (m for m in _UNDONE.finditer(paragraph) if not _NOT_YET.search(paragraph[: m.start()]))
+    return next((m.group(1) for m in said), "")
 
 
 #: Words that claim a document is in hand: received, started, being prepared.
@@ -391,6 +421,27 @@ def _claims(paragraph: str, entry: str) -> bool:
 
 def _paragraphs(text: str) -> list[str]:
     return [p for p in (" ".join(_lines(raw)).lower() for raw in re.split(r"\n\s*\n", text)) if p]
+
+
+#: How a required sentence's marks may be written in an HTML part.
+_WRITTEN = {
+    '"': r"(?:[\"\u201c\u201d]|&quot;|&#34;|&#x22;|&[lr]dquo;)",
+    "'": r"(?:['\u2018\u2019]|&#0?39;|&#x27;|&apos;|&[lr]squo;)",
+    "&": r"(?:&amp;|&)",
+    "<": r"(?:&lt;|<)",
+    ">": r"(?:&gt;|>)",
+    " ": r"(?:\s|&nbsp;)+",
+}
+
+
+def without_says(text: str, blocks: tuple[str, ...] | None) -> str:
+    """``text`` with this email's own required sentences taken out, for the one check that reads what the MODEL wrote:
+    a sentence code composed may quote a person's own figure or citation. Everything else is left as it is."""
+    for block in blocks or ():
+        if not block.startswith(FORBID):
+            sentence = "".join(_WRITTEN.get(c) or re.escape(c) for c in norm(block))
+            text = re.sub(sentence, "(said)", text)
+    return text
 
 
 def block_problem(blocks: tuple[str, ...] | list[str], text: str, mechanics: bool = True) -> str:
@@ -440,6 +491,12 @@ def block_problem(blocks: tuple[str, ...] | list[str], text: str, mechanics: boo
                 f'must not promise how later work will be done ("{promised}"): for a standing rule, '
                 "call establish_propose with their exact words and use only the sentence it returns"
             )
+        undone = next((u for u in (_says_undone(paragraph, f) for f in forbids) if u), "")
+        if undone:
+            return (
+                f'must not say a standing rule was changed or removed ("{undone}"): none was. Say '
+                "nothing about it unless establish_undo returns the sentence that says so"
+            )
         if any(_claims(paragraph, f) for f in forbids):
             return "must say nothing about the document this email asked for, which got no fixed sentence"
     return ""
@@ -487,6 +544,7 @@ __all__ = [
     "FORBID",
     "MECHANICS_PHRASES",
     "PROMISE_ENTRY",
+    "UNDONE_ENTRY",
     "PROMISE_PHRASES",
     "result_forbid",
     "TIER1_PHRASES",

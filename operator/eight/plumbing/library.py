@@ -195,23 +195,24 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
                 continue
             rid = str(rule.get("rule_id") or "")
             owner |= {rid: rule} if name == "wording" and rid else {}
-            of = rule if name == "wording" else owner.get(rid, {})
-            if name == "layout" and not of and "wording" in unread:
+            if not (of := rule if name == "wording" else owner.get(rid, {})) and "wording" in unread:
                 continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
             if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
                 here = kind.partition(".")[0] in rule[reach] or (name == "layout" and not rule[reach])
-                kept.append((2 if not here else 1 if of.get("attorney") else 0, name, said, rule, of, rule[reach]))
+                rank = 2 if not here else 1 if of.get("attorney") else 0
+                kept.append((rank, str(of.get("at") or ""), name, said, rule, of, rule[reach]))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
     lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else none
-    text = [*lines, "The firm's recorded rules for this document. Follow every one; cite a rule by its number."]
-    for n, (rank, name, said, _rule, of, kinds) in enumerate(sorted(kept, key=lambda k: k[0]), 1):
+    text = [*lines, "Follow each rule; cite by number. If two disagree, a person's own wins, else the later listed."]
+    for n, (rank, _at, name, said, _, of, kinds) in enumerate(sorted(kept, key=lambda k: k[:2]), 1):  # as stated
         text += [OTHER_KINDS] if rank == 2 and OTHER_KINDS not in text else []
-        own = f" ({whose.name}'s own, stated {of.get('stated_on') or 'on no date'})" if of.get("attorney") else ""
-        reader = f" (only in a document written for: {_words(of['reader'])})" if of.get("reader") else ""
-        head = f"{n}. [{name}]{own}{reader}" + (f" (recorded for {', '.join(map(str, kinds))})" if rank == 2 else "")
+        own = f"{whose.name}'s own, " if of.get("attorney") else ""
+        whence = f" ({own}stated {of.get('stated_on') or 'on no date'})"
+        whence += f" (only in a document written for: {_words(of['reader'])})" if of.get("reader") else ""
+        head = f"{n}. [{name}]{whence}" + (f" (recorded for {', '.join(map(str, kinds))})" if rank == 2 else "")
         text += [f"{head} {said[0]}"] if len(said) == 1 else [head, *(f"   {n}.{i} {s}" for i, s in enumerate(said, 1))]
     dest.write_text("\n".join(text) + "\n", encoding="utf-8")
-    return [str(dest), *lines], [k[3] for k in kept if k[0] < 2 and k[1] == "wording"]
+    return [str(dest), *lines], [k[4] for k in kept if k[0] < 2 and k[2] == "wording"]
 
 
 def _voice(seat: Seat, examples: list[File], whose: Whose, rules: Any, folder: Path) -> tuple[Any, list[str]]:

@@ -220,7 +220,7 @@ def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSe
     rules(
         seat,
         {"rule_id": "a", "text": "Own rule.", "attorney": SIGNER.upper(), "stated_on": "2026-02-03"},
-        {"rule_id": "b", "text": "Firm rule."},
+        {"rule_id": "b", "text": "Firm rule.", "stated_on": "2026-03-04"},
         {"rule_id": "c", "text": "Hidden rule.", "attorney": OTHER},
         {"rule_id": "d", "text": "Elsewhere rule.", "doc_kinds": ["gadget_list"]},
         layout=(
@@ -232,19 +232,38 @@ def test_the_rules_are_one_numbered_list_the_firms_then_the_persons(seat: FakeSe
     lay(seat, tmp_path)
     text = held(tmp_path, ".")["rules.txt"]
     want = [
-        "1. [wording] Firm rule.",
-        "2. [layout]\n   2.1 First part.\n   2.2 Second part.",
-        "3. [layout] Every paper.",
+        "1. [wording] (stated 2026-03-04) Firm rule.",
+        "2. [layout] (stated 2026-03-04)\n   2.1 First part.\n   2.2 Second part.",
+        "3. [layout] (stated on no date) Every paper.",
     ]
     want += [f"4. [wording] ({SIGNER}'s own, stated 2026-02-03) Own rule.", library.OTHER_KINDS]
-    want += ["5. [wording] (recorded for gadget_list) Elsewhere rule."]
-    assert text.partition("by its number.\n")[2] == "\n".join(want) + "\n" and "Hidden" not in text
+    want += ["5. [wording] (stated on no date) (recorded for gadget_list) Elsewhere rule."]
+    assert (
+        text.partition("If two disagree, a person's own wins, else the later listed.\n")[2] == "\n".join(want) + "\n"
+        and "Hidden" not in text
+    )
+
+
+def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_path: Path) -> None:
+    """FALSIFIER: in the stores' own order the newer wording rule came before the older layout one, and "the later"
+    was the older."""
+    new, old = "Open with the liability section.", "Put the total first."
+    rules(
+        seat,
+        {"rule_id": "a", "text": new, "at": "2026-12-27T17:00:00.000Z", "stated_on": "December 27, 2026"},
+        {"rule_id": "b", "text": old, "at": "2026-03-02T17:00:00.000Z", "stated_on": "March 2, 2026"},
+        {"rule_id": "c", "text": "No date."},
+        layout=({"rule_id": "b", "doc_classes": [KIND], "prose": [{"text": old}]},),
+    )
+    lay(seat, tmp_path)
+    text = held(tmp_path, ".")["rules.txt"]
+    assert text.index("No date.") < text.index(old) and text.rindex(old) < text.index(new)
 
 
 def test_a_kind_with_variants_takes_its_kinds_rules(seat: FakeSeat, tmp_path: Path) -> None:
     rules(seat, {"rule_id": "a", "text": "Firm rule."})
     lay(seat, tmp_path, kind=f"{KIND}.early")
-    assert "1. [wording] Firm rule." in held(tmp_path, ".", f"{KIND}.early")["rules.txt"]
+    assert "1. [wording] (stated on no date) Firm rule." in held(tmp_path, ".", f"{KIND}.early")["rules.txt"]
 
 
 @pytest.mark.parametrize(

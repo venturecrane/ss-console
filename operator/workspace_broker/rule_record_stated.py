@@ -1,101 +1,143 @@
-"""A firm administrator's written rule, recorded and in force in the same turn (2026-12-08).
+"""A standing rule one of the client's staff stated in their email, recorded and in force in the same turn.
 
     rule_record_stated   agent only, and only on a seat whose
                          ``logic_in_code.rules_by_hand`` is ``enforce``.
 
-WHY. On a rules-by-hand seat an attorney who stated a standing rule was told
-"Got it, we'll do it that way from now on." while the rule waited, unseen, for
-SMD to record it by hand (2026-12-08: three rules in a drafting request, an owed
-item that paged nobody for 16 minutes). The Captain's rule: when an attorney
-with the authority writes a rule, the Operator takes it and applies it from then
-on, right then, with no read-back and no SMD step. SMD hears of it only when the
-write itself fails.
+WHO: anyone on the staff list the seat answers (``scope.inbound_allow_from``), never a device
+(``scope.device_senders``) and never the Operator's own address (:func:`may_state`). What the Operator may do, how it
+sends and who decides that stay the firm's administrators', and nothing here touches them.
 
-WHO HAS THE AUTHORITY: the firm's Named Administrators (``scope.admins``), the
-people who may apply a firm rule without waiting on anyone. Anyone else's rule
-is not recorded here.
+WHAT: only a rule about how the client's own documents are written, for a kind of document. The Operator Agent reads
+what the person meant and declares it (``about``, ``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks
+what it declared, and the sentence for the reply says back exactly what was recorded.
 
-THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview``
-and ``_record``): a rostered sender, the email a received message from them in
-this mailbox's Inbox and logged arriving, not a forward, the rule's text
-verbatim in what they wrote and saying something of its own; then propose,
-commit and watch the install exactly as a confirmed yes does. The model only
-names the email, the words and the document kinds; every fact the rule rests on
-is read here, from the seat's config and the mailbox.
+THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` and ``_record``): the email is a
+received message from them in this mailbox, logged arriving and not a forward, and the rule is word for word in what
+they wrote. It carries the mark of a rule a person stated themselves (``preference_marker``), which is what lets them
+take it back (``rule_undo``). Nothing replaces an installed rule, and the same words for the same documents are one
+rule, whoever says them second.
 
-WHAT DIFFERS from SMD's hand recorder: no dry-run digest (nobody reads one; the
-checks run once, fresh, under the establishment lock), the recorder is the
-fixed :data:`RECORDED_BY` and the reason the fixed :data:`REASON`, a rule whose
-first word may point at an earlier sentence is refused (nobody is there to
-supply it), and nothing replaces an installed rule. The audit row is
-``RULE_RECORDED_BY_SMD`` with ``automatic: true``.
+ONLY WHAT IS CERTAIN. A sentence that may be cut off or is in a list, one that points at something else, and one said again after a
+later rule for the same documents (which of the two stands is not code's to guess) go to SMD.
 
-TWO KINDS OF NO. ``technical: false``: the rule is not the person's to record
-this way (not an administrator, words not theirs, nothing of its own, someone
-else's email, a forward, a rule that points elsewhere or would replace one):
-nothing is written and SMD is not told. ``technical: true``: anything else (the
-mailbox or the store could not be read, a ceiling, a conflict with a rule
-already committed): the write failed, and the seat pages SMD.
+A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
+not one the seat records (not about a document, no one kind, not theirs to state, not certain), so it
+goes to SMD to record by hand. With neither, it is not theirs to state or not their words, and nobody is told.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from . import medchron_ledger, rule_record_verbs
+from . import preference_purge, preference_record, rule_reach_said, rule_record_verbs, rule_said
 from .broker_context import BrokerContext
-from .establishment_validation import EstablishmentValidationError
+from .establishment_validation import EstablishmentValidationError, require_address
 from .logic_in_code import ENFORCE, RULES_BY_HAND, load_switch
-from .rule_record_words import NotTheirRule, RecordRefused, may_not_stand_alone
+from .recipient_policy import authored_policy, normalize_address
+from .rule_reach_said import ForSmd
+from .rule_record_words import NotTheirRule, RecordRefused, clear_sentence, points_elsewhere
 
 VERB = "rule_record_stated"
-#: Who applied it, on the installed rule: SMD's operations address (the intake requires any non-empty address).
+#: Who committed it, on the installed rule: SMD's operations address (the intake requires any non-empty address).
 RECORDED_BY = "team@smd.services"
 #: Why, kept off the ledger like every recorder's reason.
-REASON = "Stated by a firm administrator in their own email on a seat where rules apply as stated."
+REASON = "Stated by one of the client's staff in their own email, on a seat where rules apply as stated."
 
 
-def _refused(reason: str, technical: bool) -> dict[str, Any]:
-    return {**rule_record_verbs._refusal(reason), "technical": technical}
+def refused(reason: str, technical: bool = False, to_smd: bool = False) -> dict[str, Any]:
+    return {**rule_record_verbs._refusal(reason), "technical": technical, "to_smd": to_smd}
 
 
-def _authority(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
-    """The refusal when this seat does not take stated rules, or the sender may not state one; else None."""
-    path = str(broker.customer_path) if getattr(broker, "customer_path", None) else None
-    switch = load_switch(RULES_BY_HAND, path)
+def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
+    """The refusal when this seat does not take rules from its staff's email, or ``sender`` is not staff; else None."""
+    path = getattr(broker, "customer_path", None)
+    switch = load_switch(RULES_BY_HAND, str(path) if path else None)
     if switch.error is not None or switch.mode != ENFORCE:
-        return _refused("this seat does not record stated rules (logic_in_code.rules_by_hand)", False)
-    admins = medchron_ledger.admins_from_customer_yaml(path) if path else None
-    if admins is None:
-        return _refused("the seat's administrators (scope.admins) cannot be read", True)
-    if str(sender or "").strip().lower() not in admins:
-        return _refused("the sender is not one of the firm's administrators (scope.admins)", False)
+        return refused("this seat does not record stated rules (logic_in_code.rules_by_hand)")
+    who = normalize_address(sender)
+    try:
+        policy = authored_policy(broker.customer_path)
+        ours = normalize_address(broker.msgraph.mailbox()) if broker.msgraph is not None else ""
+    except Exception as exc:  # noqa: BLE001 - who is staff cannot be read: nothing was decided
+        return refused(f"the seat's staff list cannot be read ({type(exc).__name__})", technical=True)
+    if not policy.allows_reply_to(who) or policy.device_reply_target(who) is not None or who == ours:
+        return refused("the sender is not on the client's staff list (scope.inbound_allow_from)")
     return None
+
+
+def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request: dict[str, Any]) -> dict[str, Any]:
+    """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not."""
+    prop = preference_record.ABOUT.get(str(request.get("about") or ""))
+    if prop is None:
+        raise ForSmd("it is not about how the client's documents are written")
+    attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
+    reader = rule_reach_said.reader(request.get("reader"))
+    found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"), request.get("named"))
+    return {
+        "output_class": preference_record.OUTPUT_CLASS,
+        "property": prop,
+        "doc_kinds": found,
+        **({"attorney": attorney} if attorney else {}),
+        **({"reader": reader} if reader else {}),
+    }
+
+
+def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
+    with broker._establish_lock:
+        preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
+    sender = require_address(request.get("sender"), "sender")
+    message_id = str(request.get("message_id") or "").strip()
+    email, own = rule_record_verbs._evidence(broker, sender, message_id)
+    subject = _subject(broker, email, sender, request)
+    quote = str(request.get("text") or "")
+    text = clear_sentence(own, quote)
+    if not text:
+        raise ForSmd("their whole sentence for it is not certain from the email")
+    fields = {"sender": sender, "message_id": message_id, "text": text, "subject": subject}
+    p = rule_record_verbs.preview(broker, {**fields, "recorded_by": RECORDED_BY, "reason": REASON})
+    if points_elsewhere(quote, p["text"]):
+        raise ForSmd("the rule may point at something its own words do not hold")
+    if p["replacing"]:
+        raise ForSmd("the rule would replace an installed rule; SMD decides that")
+    rule = rule_said.installed(p["text"], p["subject"])
+    held = str(rule.get("rule_id") or "") if rule else ""
+    if held and preference_purge.leaving(broker, held):
+        raise RecordRefused(f"rule {held} with these words is being removed now")
+    if rule and rule_said.overtaken(rule):
+        raise ForSmd("these words are already a rule, and one stated after it covers some of the same documents")
+    out = (
+        {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": held}
+        if held
+        else rule_record_verbs._record(broker, p, automatic=True, stated_in_revision=True)
+    )
+    if out.get("already_recorded") and not held and rule_said.installed(p["text"], p["subject"]) is None:
+        raise RecordRefused(f"rule {out['proposal_id']} with these words is recorded but no longer installed")
+    theirs = preference_record.attorney_by_email(sender) if p["subject"].get("attorney") else None
+    say = rule_said.set_sentence(p["text"], p["subject"], theirs)
+    rule = {"id": str(out["proposal_id"]), "text": p["text"], **p["subject"]}
+    rule_said.note(str(broker.audit_db_path), p["email"], sender, rule, rule_said.SET, say)
+    keep = ("ok", "accepted", "already_recorded", "proposal_id", "run_id", "installed_at")
+    return {**{k: out.get(k) for k in keep}, "say": say}
 
 
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """Record the rule as stated, or refuse with nothing written. ``accepted`` says which;
-    a refusal's ``technical`` says whether SMD must hear of it."""
+    """Record the rule as stated, with the sentence the reply carries (``say``) once it is installed; or refuse with
+    nothing written (the module says what a refusal's ``technical`` and ``to_smd`` mean)."""
     if broker.ledger is None or broker.establishment is None:
         raise ValueError("rule_record_stated needs the audit ledger and the establishment spool")
-    refused = _authority(broker, request.get("sender"))
-    if refused is not None:
-        return refused
-    fields = {k: request.get(k) for k in ("sender", "message_id", "text", "subject")}
+    no = may_state(broker, request.get("sender"))
+    if no is not None:
+        return no
     try:
-        p = rule_record_verbs.preview(broker, {**fields, "recorded_by": RECORDED_BY, "reason": REASON})
-        if may_not_stand_alone(p["text"]):
-            raise NotTheirRule("the rule opens with a word that may point at an earlier sentence")
-        if p["replacing"]:
-            raise NotTheirRule("the rule would replace an installed rule; SMD decides that")
-        out = rule_record_verbs._record(broker, p, automatic=True)
+        return _recorded(broker, request)
+    except ForSmd as exc:
+        return refused(str(exc), to_smd=True)
     except NotTheirRule as exc:
-        return _refused(str(exc), False)
+        return refused(str(exc))
     except (RecordRefused, EstablishmentValidationError) as exc:
-        return _refused(str(exc), True)
-    return {k: out.get(k) for k in ("ok", "accepted", "already_recorded", "proposal_id", "run_id", "installed_at")}
+        return refused(str(exc), technical=True)
 
 
-__all__ = ["REASON", "RECORDED_BY", "VERB", "record_verb"]
+__all__ = ["REASON", "RECORDED_BY", "VERB", "ForSmd", "may_state", "record_verb", "refused"]

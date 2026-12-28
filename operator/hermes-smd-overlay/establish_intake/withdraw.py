@@ -78,7 +78,11 @@ def install(intake: Any, run_id: str, sub: dict[str, Any]) -> dict[str, Any]:
     def _merge(current: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         entry = dict(current)
         existing = entry.get("adjustments")
-        kept, notes = drop(list(existing) if isinstance(existing, list) else [], plan["ids"])
+        if not isinstance(
+            existing, list
+        ):  # no such property, or a stored document nobody could read
+            return None, ["the property's rules could not be read; nothing was withdrawn"]
+        kept, notes = drop(existing, plan["ids"])
         if kept is None:
             return None, notes
         entry["adjustments"] = kept

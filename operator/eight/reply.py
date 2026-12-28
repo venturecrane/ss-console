@@ -1,5 +1,4 @@
-"""The one reply to a request, and the two endings that send none.
-
+"""The one reply to a request, and the two endings that say nothing of the work.
 Never two: the record is on the disk before the seat has it, every later try gives that one, and a row gets one reply."""
 
 from __future__ import annotations
@@ -12,8 +11,7 @@ from eight.save import SENT, Stop, asked, keep, load
 
 
 def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
-    """The row closed and its reply sent. A reply that did not go yet is asked for again later (``reply_<why>``); one the
-    seat will never send is SMD's. The seat looks at every file named before it closes the row."""
+    """The row closed and its reply sent. The seat looks at every file named before it closes the row."""
     if not (held := load(home / SENT)):
         keep(home / SENT, record)
     record = held or record
@@ -23,14 +21,17 @@ def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
             asked(row)
         if row["ok"] and "attach" not in (row.get("supports") or []):
             raise Stop("the_seat_takes_no_papers")
-    said = asked(ops.handover_deliver(seat, record=record))["reply"]
-    if said in ("failed", "unknown"):
-        raise Stop(f"reply_{said}")
-    if said not in ("sent", "already_sent"):
-        raise Stop(f"the_reply_was_{said}")
+    _close(seat, record)
 
 
 def quiet(seat: Seat, owed_id: str, answered_by: str = "") -> None:
-    """The row closed with no reply: its email asks for nothing, or ``answered_by``, a sent message of ours, answered it."""
+    """The row closed, sending at most the sentence the seat owes on a standing rule; ``answered_by``: our reply."""
     record = {"owed_id": owed_id, "form": "already_answered" if answered_by else "nothing_asked"}
-    asked(ops.handover_deliver(seat, record=record | ({"answered_by": answered_by} if answered_by else {})))
+    _close(seat, record | ({"answered_by": answered_by} if answered_by else {}), "none")
+
+
+def _close(seat: Seat, record: dict[str, Any], *fine: str) -> None:
+    """A reply that did not go yet is asked for again later (``reply_<why>``); one the seat will never send is SMD's."""
+    said = asked(ops.handover_deliver(seat, record=record)).get("reply") or "none"
+    if said not in ("sent", "already_sent", *fine):
+        raise Stop(f"reply_{said}" if said in ("failed", "unknown") else f"the_reply_was_{said}")

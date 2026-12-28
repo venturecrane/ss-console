@@ -35,6 +35,12 @@ signer's own, and keeps it:
 * the same sentence for the same attorney and kind is recorded once: asked again (a lost answer
   retried) it answers ``already_recorded``.
 
+ONE SENTENCE, ONE RULE. The Operator's own turn on the email owns a standing rule stated there
+(``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email it recorded a rule
+from, for the attorney or for everyone, answers ``already_recorded`` here, and one the sender has taken back since is
+not kept again (:func:`_the_seats`). Whole sentences of the same email are compared, never a part of one. This path
+keeps the sentences that turn did not record.
+
 THEN the install path every rule takes (``rule_record_verbs._record``), the audit row and the
 installed rule marked (``preference_marker``). Nothing is sent to anyone and nothing is shown to the
 firm beyond the one feed line the mark gives. A refusal is an answer, never an error: the workspace
@@ -43,6 +49,7 @@ records it and the delivery it follows is unchanged.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -56,7 +63,15 @@ try:
 except ImportError:  # pragma: no cover - the jobs runner's venv
     from jobs import wording_rules_store  # pyright: ignore[reportMissingImports]
 
-from . import handover_mail, handover_return, preference_marker, rule_record_verbs, rule_store_read
+from . import (
+    handover_mail,
+    handover_return,
+    preference_marker,
+    rule_record_verbs,
+    rule_record_words,
+    rule_said,
+    rule_store_read,
+)
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, normalize_rule_text
 from .rule_reach import canon_subject
@@ -96,6 +111,15 @@ def attorney_by_email(email: str, seat: str | Path | None = None) -> str | None:
     found = roster.load(seat)
     who = found.by_email(email) if found.status == roster.OK else None
     return who.name if who is not None else None
+
+
+def attorney_by_name(name: str) -> str | None:
+    """The roster's own name for the attorney called ``name``; None for a staff signer, nobody, or no roster."""
+    from operator_connector_sdk.library import roster
+
+    found = roster.load(None)
+    who = found.by_name(name) if found.status == roster.OK else None
+    return who.name if who is not None and who.attorney else None
 
 
 def _refused(reason: str, technical: bool = False) -> dict[str, Any]:
@@ -192,6 +216,26 @@ def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, A
     return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": done["proposal_id"]}
 
 
+def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, kind: str) -> dict[str, Any] | None:
+    """The Operator's own turn on the email owns a sentence stated there (``rule_record_stated``): the rule it recorded
+    for this kind from the same sentence of one of these emails (``ids``), whoever's documents it covers, so one
+    sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
+    recorded nothing."""
+    store, gone = rule_store_read.read_store(), False
+    for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
+        if kind not in json.loads(r["reach_json"])["doc_kinds"]:
+            continue
+        _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
+        if not rule_record_words.same_sentence(own, text, r["words"]):
+            continue
+        if store.presence(r["rule_id"]) == rule_store_read.PRESENT:
+            return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": r["rule_id"]}
+        gone = gone or bool(r["gone"])
+    if gone:
+        raise NotTheirRule("the sender took these words back")
+    return None
+
+
 def _checked(request: dict[str, Any]) -> tuple[str, str, str, str, str]:
     """(owed id, the sentence, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
     store cannot hold, or an ``about`` that is neither wording nor layout, before anything is read or written."""
@@ -234,7 +278,7 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if fold(attorney) != fold(signer):
         raise NotTheirRule("the requester is not the attorney who signs this document")
     subject = {"output_class": OUTPUT_CLASS, "property": prop, "doc_kinds": [kind], "attorney": attorney}
-    again = _already(broker, sender, text, subject)
+    again = _already(broker, sender, text, subject) or _the_seats(broker, sender, ids, text, kind)
     if again is not None:
         return again
     if len(held(broker, attorney, kind)) >= PER_ATTORNEY_KIND:
@@ -271,6 +315,7 @@ __all__ = [
     "PROPERTY_CAP",
     "VERB",
     "attorney_by_email",
+    "attorney_by_name",
     "failed",
     "held",
     "record_verb",

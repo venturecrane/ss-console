@@ -43,6 +43,7 @@ from shared import (
     provenance,
     report_render,
     result_unwrap,
+    rules_by_hand,
     spec_gate,
     turn_says,
 )
@@ -417,6 +418,7 @@ SAY_TOOLS = frozenset(
         "operator_help_note",
         # Only on a rules_by_hand seat does its result carry a say.
         "establish_propose",
+        "establish_undo",
     }
 )
 #: The hold reason a reply with other words is held under, and its notice.
@@ -464,10 +466,10 @@ def note_say(kwargs: dict[str, Any]) -> None:
         if origin is None or not origin.message_id:
             return
         _TURN_SAYS.note(session_id, origin.message_id, say.strip())
+        rules_by_hand.note_quoting(kwargs.get("tool_name"), session_id, origin.message_id, say)
         forbid = parsed.get("forbid")
         if isinstance(forbid, dict):
-            entry = turn_says.result_forbid(forbid)
-            _TURN_SAYS.note(session_id, origin.message_id, entry)
+            _TURN_SAYS.note(session_id, origin.message_id, turn_says.result_forbid(forbid))
     except Exception:  # noqa: BLE001 - noting never breaks the hook
         logger.warning("hermes-smd-reply: noting the turn's fixed sentence failed", exc_info=True)
 
@@ -619,7 +621,8 @@ def _content_floor(
         internal = False
     allowed_captions, allowed_money = _provenance(session_id, origin)
     gate = relay.gate_body(
-        scan_text,
+        # A stated rule's sentence quotes the person's own words back, and 5a has held the reply to it.
+        rules_by_hand.without_quoted(scan_text, session_id, origin.message_id),
         vertical=vertical,
         cohort=_plugin._CUSTOMER_SLUG,
         internal_recipient=internal,

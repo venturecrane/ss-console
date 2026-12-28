@@ -293,6 +293,17 @@ def test_a_quiet_ending_sends_no_reply(tmp_path, form: str) -> None:
     assert [c["action"] for c in calls] == ["handover_deliver"]
 
 
+def test_a_quiet_ending_still_sends_the_one_sentence_the_broker_owes(tmp_path) -> None:
+    """A rule stated beside the work: how it was taken reaches the person even when the work needs no answer.
+    FALSIFIER: end at the delivery and the person is never told their rule was taken."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "nothing_asked"}))
+    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True, "reply_owed": True},
+                              "job_note_send": {"ok": True, "outcome": "sent"}})  # fmt: skip
+    assert handover_seat.run(["deliver", str(path)], request)["reply"] == "sent"
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+
+
 def _matter_request(tmp_path, number: str, mid: str) -> str:
     path = tmp_path / "m.json"
     path.write_text(json.dumps({"owed_id": OWED, "number": number, "id": mid}))
