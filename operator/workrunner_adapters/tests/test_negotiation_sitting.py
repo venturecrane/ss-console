@@ -69,7 +69,7 @@ def matter(matter_id: str, *rows: dict[str, Any]) -> dict[str, Any]:
     """A matter as the seat's plan gives it (plan_by_workspace): its tabs, one per plaintiff."""
     tab = {"plaintiff_index": 0, "name": "Pat Client", "rows": list(rows), "details": "Entered from the letters."}
     return {"matter_id": matter_id, "number": matter_id, "title": "Client v. Example", "seed": False,
-            "tabs": [tab], "may_add": [], "other_side": {"names": ["Sample Mutual"], "domains": ["samplemutual.example"]}}  # fmt: skip
+            "tabs": [tab], "may_add": [], "known": {"parties": ["Sample Mutual (other side)"], "claims": ["EX-0001"]}}  # fmt: skip
 
 
 #: The seat's plan of a slot (plan_by_workspace), in its shape.
@@ -83,19 +83,29 @@ PLAN = {
          "saved": "2026-10-06T23:00:00Z", "sha256": "b" * 64, "scan": False, "transcriptions": [], "text": LIEN_LETTER},
     ],
     "matters": [matter(MATTER, DEMAND)],
-    "firm": {"domains": ["firmlaw.example"]},
+    "asks": "v3",
+    "firm": {"domains": ["firmlaw.example"], "names": ["Example Law Group", "Pat Lawyer"]},
     "not_found": [],
 }  # fmt: skip
 ENVELOPE = {"kind": "negotiation", "job_id": JOB, "per_job_cap_usd": 10, "monthly_budget_usd": 100}
 
 
+def _who(who: str, words: str) -> dict[str, str]:
+    return {"who": who, "words": words}
+
+
 def offer(**kw: Any) -> dict[str, Any]:
-    return {"message": 0, "sentence": OFFER_15, "kind": "offer", "amount": 15000, "by": "Sample Mutual", **kw}
+    return {"message": 0, "sentence": OFFER_15, "kind": "offer", "figure": "stated", "amount": 15000,
+            "by": "Sample Mutual", "from": _who("paying_side", "Ann Adjuster"), "to": _who("our_firm", "Pat Lawyer"),
+            "about": {"matter": "this_matter", "words": "Claim EX-0001"}, "draft": False, **kw}  # fmt: skip
 
 
 #: The lien letter recites the carrier's offer: the firm's own letter to a lienholder, never the carrier's offer.
-RECITED = {"message": 0, "sentence": "Sample Mutual has offered $15,000.00 to resolve the claim; we ask that you reduce your lien.",
-           "kind": "offer", "amount": 15000, "by": "Sample Mutual"}  # fmt: skip
+RECITED = offer(
+    sentence="Sample Mutual has offered $15,000.00 to resolve the claim; we ask that you reduce your lien.",
+    **{"from": _who("our_firm", "Example Law Group"), "to": _who("someone_else", "Sample Medical Liens"),
+       "about": {"matter": "cannot_tell", "words": ""}},
+)  # fmt: skip
 
 
 def seat_decides(plan: dict[str, Any], record: dict[str, Any]) -> list[dict[str, Any]]:
@@ -104,11 +114,10 @@ def seat_decides(plan: dict[str, Any], record: dict[str, Any]) -> list[dict[str,
     document's three reads as the record carries them."""
     from jobs.negotiation import decide as d
 
-    firm = d.Firm(frozenset(plan["firm"]["domains"]), ("Example Law Group", "Pat Lawyer"), frozenset())
+    firm = d.Firm(frozenset(plan["firm"]["domains"]), tuple(plan["firm"]["names"]))
     reads = {doc["file_id"]: d.named_from_json(doc["reads"]) for doc in record["documents"] if "reads" in doc}
     staged = [doc for doc in plan["documents"] if doc["file_id"] in reads]
     tabs = {m["matter_id"]: m["tabs"][0] for m in plan["matters"]}
-    sides = {m["matter_id"]: m["other_side"] for m in plan["matters"]}
     out: list[dict[str, Any]] = []
     for mid in sorted({doc["matter_id"] for doc in staged}):
         docs = [
@@ -116,8 +125,7 @@ def seat_decides(plan: dict[str, Any], record: dict[str, Any]) -> list[dict[str,
             for x in staged
             if x["matter_id"] == mid
         ]
-        other = d.Other(tuple(sides[mid]["names"]), frozenset(sides[mid]["domains"]))
-        _tab, outcomes = d.decide_batch(docs, reads, tabs[mid], firm, other)
+        _tab, outcomes = d.decide_batch(docs, reads, tabs[mid], firm)
         out.extend({**o.to_json(), "matter": mid} for o in outcomes)
     return out
 
@@ -203,7 +211,10 @@ def test_an_offer_all_three_reads_name_is_planned_and_entered_and_the_lien_lette
     ]
     assert planned[0]["fields"]["offer_amount"] == "15000"
     (lien,) = [o for o in outcomes if o["file_id"] == "f-lien"]
-    assert lien["status"] == "surfaced"  # the firm's letter reciting an offer is never the carrier's offer
+    assert (lien["status"], lien["stop"]) == (
+        "not_an_event",
+        "between_others",
+    )  # the firm's letter reciting an offer is never the carrier's offer
     # Three independent runs, each saw the messages split and numbered by the seat's code.
     assert readers.keys == ["read:1:1", "read:2:1", "read:3:1"]
     assert all("=== MESSAGE 0 |" in s["doc-1.txt"] for s in readers.seen)
@@ -219,7 +230,7 @@ def test_an_offer_all_three_reads_name_is_planned_and_entered_and_the_lien_lette
         ("f-lien", "b" * 64, 3),
     ]
     assert staged["record"]["documents"][0]["reads"][0] == [offer(amount=15000.0)]
-    assert set(staged["record"]) == {"job", "seen", "cents", "documents"}
+    assert set(staged["record"]) == {"job", "asks", "seen", "cents", "documents"} and staged["record"]["asks"] == "v3"
     # The seat writer's own reading of a record takes it (runners/jobs/jobs/negotiation/enter_record.py).
     from jobs.negotiation import enter_record
 
@@ -680,3 +691,41 @@ def test_a_slot_whose_end_write_the_seat_refused_is_held_as_before(tmp_path: Pat
     seat = SeatRestarting(end_error="end_refused")
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end.startswith("could_not_end:plan_seat_unreachable")
+
+
+# -- what the seat knows reaches the readers, and a seat on an earlier release --------------------------------
+
+
+def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_path: Path) -> None:
+    readers = Readers({r: {1: [offer()]} for r in (1, 2, 3)})
+    assert _run(tmp_path, Seat(), readers) == "delivered"
+    for seen in readers.seen:
+        assert json.loads(seen["about.json"]) == {
+            "firm": PLAN["firm"],
+            "matters": {
+                MATTER: {
+                    "number": MATTER, "title": "Client v. Example", "clients": ["Pat Client"],
+                    "parties": ["Sample Mutual (other side)"], "claims": ["EX-0001"],
+                }
+            },
+        }  # fmt: skip
+
+
+def test_a_seat_that_names_no_instructions_gets_the_reads_it_decides_on(tmp_path: Path) -> None:
+    """The workspace updated before the seat: an earlier seat's plan names no instructions, so its reads name
+    events as before, in the shape its own code takes, and nothing new is sent to it."""
+
+    class Earlier(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "negotiation_enter" and args["confirm"] is None:
+                self.calls.append((op, args))
+                return {"ok": True, "digest": "d" * 64, "plan": "p" * 64, "outcomes": []}
+            return super().__call__(op, args)
+
+    seat = Earlier({k: v for k, v in PLAN.items() if k != "asks"})
+    readers = Readers({r: {1: [offer()]} for r in (1, 2, 3)})
+    assert _run(tmp_path, seat, readers) == "delivered"
+    assert all("about.json" not in seen for seen in readers.seen)
+    record = seat.entered[0]["record"]
+    assert "asks" not in record
+    assert set(record["documents"][0]["reads"][0][0]) == {"message", "sentence", "kind", "amount", "by"}

@@ -1752,9 +1752,9 @@
       }
     },
     "method_version": {
-      "claude-haiku-4-5": "e6ee3e55a577",
-      "claude-opus-5-5": "300eb2d4885c",
-      "claude-sonnet-5": "84f1a2663bc3"
+      "claude-haiku-4-5": "4dae9f0ad7c1",
+      "claude-opus-5-5": "3309c2775a82",
+      "claude-sonnet-5": "9484d360b80f"
     },
     "second": {
       "files": {
@@ -2950,7 +2950,7 @@
         "chars": 21766,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:absent399>.txt": {
@@ -2962,7 +2962,7 @@
         "chars": 21767,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:absent400>.txt": {
@@ -2974,7 +2974,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:cipher>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -2983,7 +2983,7 @@
         "chars": 47,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:control>.txt": "===== page 1 =====\nTRANSCRIPT OF control PAGE 1",
@@ -2992,7 +2992,7 @@
         "chars": 759,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:cover_scans>.txt": {
@@ -3004,7 +3004,7 @@
         "chars": 871,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:digital>.txt": {
@@ -3016,7 +3016,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge14>.txt": "===== page 1 =====\nTRANSCRIPT OF edge14 PAGE 1",
@@ -3025,7 +3025,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge15>.txt": "===== page 1 =====\nTRANSCRIPT OF edge15 PAGE 1",
@@ -3034,7 +3034,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge24>.txt": "===== page 1 =====\nTRANSCRIPT OF edge24 PAGE 1",
@@ -3043,7 +3043,7 @@
         "chars": 44,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:edge25>.txt": "===== page 1 =====\nstamp stamp stamp stamp s",
@@ -3052,7 +3052,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:empty_layer>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -3061,7 +3061,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:glyph_junk>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -3070,7 +3070,7 @@
         "chars": 584,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:mail_eml>.txt": {
@@ -3082,7 +3082,7 @@
         "chars": 253,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:merged_docx>.txt": {
@@ -3094,7 +3094,7 @@
         "chars": 71,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:note_txt>.txt": "Phone note: the adjuster called on 04/12/2026 and asked for the bills.\n",
@@ -3103,7 +3103,7 @@
         "chars": 68,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:notice_htm>.txt": "Notice of Hearing\nThe hearing is set for 03/02/2026 in Department 4.",
@@ -3112,7 +3112,7 @@
         "chars": 464,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:outlook_msg>.txt": {
@@ -3124,7 +3124,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:photo_jpg>.txt": "===== page 1 =====\nTRANSCRIPT OF photo_jpg PAGE 1",
@@ -3133,7 +3133,7 @@
         "chars": 2227,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:pleading>.txt": {
@@ -3145,7 +3145,7 @@
         "chars": 47,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:proof_rtf>.txt": "Proof of service\nServed on 04/10/2026 by mail.\n",
@@ -3154,7 +3154,7 @@
         "chars": 91,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 2
       },
       "<sha:scan2>.txt": "===== page 1 =====\nTRANSCRIPT OF scan2 PAGE 1\n===== page 2 =====\nTRANSCRIPT OF scan2 PAGE 2",
@@ -3163,7 +3163,7 @@
         "chars": 541,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 5
       },
       "<sha:scan8>.txt": {
@@ -3175,7 +3175,7 @@
         "chars": 693,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:thin199>.txt": {
@@ -3187,7 +3187,7 @@
         "chars": 694,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:thin200>.txt": {
@@ -3199,7 +3199,7 @@
         "chars": 27223,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:typed60>.txt": {
@@ -3211,7 +3211,7 @@
         "chars": 448,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:x_emailed>.txt": {
@@ -3223,7 +3223,7 @@
         "chars": 446,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:x_filed>.txt": {
@@ -3549,7 +3549,7 @@
         "chars": 21766,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:absent399>.txt": {
@@ -3561,7 +3561,7 @@
         "chars": 21767,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:absent400>.txt": {
@@ -3573,7 +3573,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:cipher>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -3582,7 +3582,7 @@
         "chars": 47,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:control>.txt": "===== page 1 =====\nTRANSCRIPT OF control PAGE 1",
@@ -3591,7 +3591,7 @@
         "chars": 759,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 4
       },
       "<sha:cover_scans>.txt": {
@@ -3603,7 +3603,7 @@
         "chars": 871,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:digital>.txt": {
@@ -3615,7 +3615,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge14>.txt": "===== page 1 =====\nTRANSCRIPT OF edge14 PAGE 1",
@@ -3624,7 +3624,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge15>.txt": "===== page 1 =====\nTRANSCRIPT OF edge15 PAGE 1",
@@ -3633,7 +3633,7 @@
         "chars": 46,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:edge24>.txt": "===== page 1 =====\nTRANSCRIPT OF edge24 PAGE 1",
@@ -3642,7 +3642,7 @@
         "chars": 44,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:edge25>.txt": "===== page 1 =====\nstamp stamp stamp stamp s",
@@ -3651,7 +3651,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:empty_layer>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -3660,7 +3660,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:glyph_junk>.txt": "===== page 1 =====\nTRANSCRIPT OF AN UNMARKED PAGE",
@@ -3669,7 +3669,7 @@
         "chars": 584,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:mail_eml>.txt": {
@@ -3681,7 +3681,7 @@
         "chars": 253,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:merged_docx>.txt": {
@@ -3693,7 +3693,7 @@
         "chars": 71,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:note_txt>.txt": "Phone note: the adjuster called on 04/12/2026 and asked for the bills.\n",
@@ -3702,7 +3702,7 @@
         "chars": 68,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:notice_htm>.txt": "Notice of Hearing\nThe hearing is set for 03/02/2026 in Department 4.",
@@ -3711,7 +3711,7 @@
         "chars": 464,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:outlook_msg>.txt": {
@@ -3723,7 +3723,7 @@
         "chars": 49,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 1
       },
       "<sha:photo_jpg>.txt": "===== page 1 =====\nTRANSCRIPT OF photo_jpg PAGE 1",
@@ -3732,7 +3732,7 @@
         "chars": 2227,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:pleading>.txt": {
@@ -3744,7 +3744,7 @@
         "chars": 47,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:proof_rtf>.txt": "Proof of service\nServed on 04/10/2026 by mail.\n",
@@ -3753,7 +3753,7 @@
         "chars": 91,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 2
       },
       "<sha:scan2>.txt": "===== page 1 =====\nTRANSCRIPT OF scan2 PAGE 1\n===== page 2 =====\nTRANSCRIPT OF scan2 PAGE 2",
@@ -3762,7 +3762,7 @@
         "chars": 541,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 5
       },
       "<sha:scan8>.txt": {
@@ -3774,7 +3774,7 @@
         "chars": 693,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:thin199>.txt": {
@@ -3786,7 +3786,7 @@
         "chars": 694,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:thin200>.txt": {
@@ -3798,7 +3798,7 @@
         "chars": 27223,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:typed60>.txt": {
@@ -3810,7 +3810,7 @@
         "chars": 448,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:x_emailed>.txt": {
@@ -3822,7 +3822,7 @@
         "chars": 446,
         "job_id": "01KTJ0BX0000000000000000A1",
         "matter_ids": ["11111111-1111-4111-8111-111111111111"],
-        "method_version": "84f1a2663bc3",
+        "method_version": "9484d360b80f",
         "scanned_pages": 0
       },
       "<sha:x_filed>.txt": {

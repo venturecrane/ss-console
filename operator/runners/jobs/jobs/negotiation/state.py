@@ -2,7 +2,7 @@
 
     <state>/arrivals/negotiation/manifest/<matter_id>.json
                           the matter's file cursor (``arrivals``)
-    <state>/attempts.json {file id: failed reads, "held:<file id>": held retries}
+    <state>/attempts.json {file id: failed reads, "held:<instructions>:<file id>": held retries}
     <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
     <state>/held.json     the rows a document's last try still held, for SMD
                           (``offer_check.remember``)
@@ -42,6 +42,7 @@ from typing import Any
 
 from .. import arrivals
 from . import rows as rows_mod
+from .named import ASKS
 
 LANE = "negotiation"
 STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
@@ -52,8 +53,25 @@ HANDLED = "handled.json"
 RETRYING = "retrying.json"
 NOT_READ = "not-read.json"
 READ_KEPT = "read-kept.json"
-#: The prefix of a document's held-retry counter in ``attempts.json``.
-HELD_KEY = "held:"
+_HELD = "held:"
+
+
+def held_key(fid: str) -> str:
+    """A document's held-retry counter in ``attempts.json``. It names the instructions its reads answered
+    (``named.ASKS``), so tries counted under older ones are never carried on: the document gets its three
+    tries afresh, and the next run is not its last."""
+    return f"{_HELD}{ASKS}:{fid}"
+
+
+def held_file(key: Any) -> str | None:
+    """The file a counter is a held-retry counter of, whichever instructions it was counted under (the
+    first counters named none: ``held:<file id>``); None for any other counter."""
+    return str(key).rpartition(":")[2] if str(key).startswith(_HELD) else None
+
+
+def held_files(hold: dict[str, Any]) -> list[str]:
+    """The files one hold of ``held.json`` is about: one, or every document a matter was given of another's."""
+    return [str(f) for f in hold.get("files") or [hold.get("file_id")] if f]
 
 
 def state_dir(override: str | Path | None = None) -> Path:
@@ -202,13 +220,13 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
                 dump(state / name, {k: v for k, v in got.items() if k != matter_id})
     attempts = load(state / ATTEMPTS, {})
     if isinstance(attempts, dict):
-        drop = {k for k in attempts if k in fids or (k.startswith(HELD_KEY) and k[len(HELD_KEY) :] in fids)}
+        drop = {k for k in attempts if k in fids or held_file(k) in fids}
         out["attempts"] = len(drop)
         if drop and not dry_run:
             dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
     held = load(state / HELD, [])
     if isinstance(held, list):
-        keep = [h for h in held if not (h.get("matter_id") == matter_id or str(h.get("file_id")) in fids)]
+        keep = [h for h in held if not (h.get("matter_id") == matter_id or fids & set(held_files(h)))]
         out["held"] = len(held) - len(keep)
         if out["held"] and not dry_run:
             dump(state / HELD, keep)
@@ -249,6 +267,9 @@ __all__ = [
     "RETRYING",
     "STATE_ENV",
     "handled_entry",
+    "held_file",
+    "held_files",
+    "held_key",
     "keep_reads",
     "kept_read",
     "main",

@@ -8,7 +8,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from jobs.negotiation import text as T
+from jobs.negotiation import messages as msgs, text as T
 from jobs_testkit import make_pdf
 
 
@@ -108,3 +108,50 @@ def test_the_wall_still_decides_on_addresses_alone(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "extract_msg", types.SimpleNamespace(Message=_FakeMsg))
     m = pull._open_msg(tmp_path / "x.msg")
     assert m["sender"] == "" and m["recipients"] == ["jadjuster@carrier.example"]
+
+
+def _letter_with_edges(first: str | None, running: str, footer: str) -> bytes:
+    """A made-up Word letter whose letterhead is only in its page header."""
+    import docx
+
+    d = docx.Document()
+    s = d.sections[0]
+    s.header.paragraphs[0].text = running
+    s.footer.paragraphs[0].text = footer
+    if first is not None:
+        s.different_first_page_header_footer = True
+        s.first_page_header.paragraphs[0].text = first
+    d.add_paragraph("October 8, 2026")
+    d.add_paragraph("Sample Mutual offers $18,000.")
+    d.add_section()  # its header and footer are the first section's: read once
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+def test_a_word_letters_page_header_and_footer_are_in_its_text(tmp_path):
+    p = tmp_path / "letter.docx"
+    p.write_bytes(_letter_with_edges(None, "Sample Mutual, 9 Carrier Way", "Claims since 1950"))
+    lines = [x for x in T.text_of(p, ".docx", None)[0].splitlines() if x]
+    assert lines == [
+        "Sample Mutual, 9 Carrier Way", "October 8, 2026", "Sample Mutual offers $18,000.", "Claims since 1950"
+    ]  # fmt: skip
+
+
+def test_a_later_pages_running_header_never_comes_before_the_letter(tmp_path):
+    p = tmp_path / "letter.docx"
+    p.write_bytes(_letter_with_edges("Sample Mutual", "Pat Lawyer, March 3, 2025, page 2", "Claims"))
+    lines = [x for x in T.text_of(p, ".docx", None)[0].splitlines() if x]
+    assert lines[:2] == ["Sample Mutual", "October 8, 2026"] and lines[-2] == "Pat Lawyer, March 3, 2025, page 2"
+
+
+def test_the_readers_are_shown_each_emails_subject_line():
+    """The subject is often all that says whose claim an email is about."""
+    text = (
+        "From: Ann <ann@carrier.example>\nTo: Pat <pat@firm.example>\nDate: Mon, 05 Oct 2026 15:12:00 -0700\n"
+        "Subject: Claim EX-0001\n\nWe accept.\n\nFrom: Pat <pat@firm.example>\nSent: Friday, October 2, 2026\n"
+        "To: Ann\nSubject: Dana Example\n\nOur demand.\n"
+    )
+    shown = msgs.render(msgs.split(text, ".eml")).splitlines()
+    assert shown[0].endswith("| dated: 2026-10-05 | subject: Claim EX-0001 ===")
+    assert any(ln.endswith("| dated: 2026-10-02 | subject: Dana Example ===") for ln in shown)

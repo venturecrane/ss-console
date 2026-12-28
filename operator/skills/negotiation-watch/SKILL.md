@@ -69,21 +69,32 @@ then enters each one and records each notice.
    the tab, never emailed as new: the firm has had them). A tab that cannot be
    read is never taken as empty.
 2. **Selects offer documents by name.** A file whose name says offer, demand,
-   998, tender, counter, settle, evaluation or policy limits, saved as a PDF,
-   Word document or email. **Coverage gap:** a scan or email saved under a
+   998, tender, counter, settle, accept, evaluation or policy limits, saved as a
+   PDF, Word document or email. **Coverage gap:** a scan or email saved under a
    generic name (for example "Scan_0042.pdf") is not read, so an offer inside it
    is neither entered nor announced.
-3. **Reads each new document** with the matter's current Negotiation Details
-   rows beside it, under the rules the firm approved: each demand, offer,
-   counter-offer, 998 offer, policy-limits tender, acceptance, rejection or
-   mediator's proposal, with the amount and date from the document itself. **Who
-   wrote it, to whom.** An offer is entered and announced only from a document
-   the paying side (an insurer, a defendant or their counsel) wrote to the firm
-   or its client. The firm's own letters, and anything addressed to a third
-   party (a lienholder, a medical provider), add no offer, however they recite
-   one. An offer the document shows with no date is dated by that document (an
-   email's sent date first); when it still has none it is HELD: neither entered
-   nor emailed, and listed for SMD.
+3. **Reads each new document three times, independently.** Each read names the
+   message that makes a demand, offer, counter-offer, 998 offer, policy-limits
+   tender or acceptance, and says, quoting the document: who sent it and to
+   whom, which matter it is about, whether it is a draft, whether a figure is
+   stated, whether an acceptance plainly accepts, and what shows a figure of the
+   firm's own was sent. The seat's code holds every quote, amount and date to
+   the document and enters an event only when two reads give the same answers.
+   - The paying side's letter or email is an event as received. The client's own
+     insurer is the paying side too.
+   - The firm's own demand, counter or 998 offer is an event only when the file
+     shows it was **sent**: the email that carries it, or a page showing
+     service, fax or delivery. Its date is the day it was sent. A letter saved
+     by itself is not entered, held or mentioned; the email that sends it,
+     saved later, enters it once.
+   - An event with no figure (a demand for the policy limits) is entered with
+     its date and a note saying no figure is stated. The amount is never
+     guessed.
+   - A letter to anyone else that recites an offer (a lienholder, a medical
+     provider) adds nothing.
+   - A document about **another matter**, one that does not show which matter it
+     is about, and an acceptance with a condition are not entered. The firm is
+     told nothing; SMD is told once.
 4. **Enters the rows** the way the firm approved: an offer answering a demand
    already on the tab goes on its own row, its note naming the demand it answers
    (a row already entered is never added to, so its note never turns false); a
@@ -104,7 +115,8 @@ then enters each one and records each notice.
    notice and nobody is emailed. An offer that could not be entered (the same
    amount on another date, a tab the firm keeps, a full tab, an entry Smokeball
    did not show when checked, a document the Operator could not read after three
-   tries) IS a notice, saying it was not entered and to check the letter.
+   tries, or an offer or acceptance on this matter that three tries could not
+   settle) IS a notice, saying it was not entered and to check the letter.
 
 The watch's cursor for a matter moves only after its writes read back, and only
 past the documents it actually handled. A monthly spend cap stops a runaway run;

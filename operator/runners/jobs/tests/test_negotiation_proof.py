@@ -1,19 +1,15 @@
-"""Which held negotiation rows page SMD when their hold is final (2026-10-13):
-every kind of offer the paying side makes does, the firm's own demands and
-the kinds that are not offers do not."""
+"""When a delivered run's proof block pages SMD (``offer_check.proof``)."""
 
 from __future__ import annotations
+
+from collections import Counter
 
 import pytest
 
 from jobs.negotiation import offer_check
 
 
-@pytest.mark.parametrize("kind", sorted(offer_check.rows_mod.NOTICE_KINDS))
-def test_every_offer_kind_pages_when_final(kind):
-    assert offer_check.pages_smd({"kind": kind}) is True
-
-
-@pytest.mark.parametrize("kind", ["demand", "998_offer_by_us", "acceptance", "other", ""])
-def test_the_firms_own_and_non_offer_kinds_do_not_page(kind):
-    assert offer_check.pages_smd({"kind": kind}) is False
+@pytest.mark.parametrize(("events", "alerts"), [(0, []), (1, ["review_held"]), (7, ["review_held"])])
+def test_a_run_that_left_real_events_off_the_tab_pages_smd_once_for_the_run(events: int, alerts: list[str]) -> None:
+    got = offer_check.proof(Counter(events_for_smd=events, rows_written=1), {})
+    assert list(got["alerts"]) == alerts
