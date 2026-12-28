@@ -86,12 +86,12 @@ The blank service agreement and its addenda use the new terms since 2026-12-27, 
 
 ## Order
 
-Approved by the Captain on 2026-12-27; each later step goes back to him first. Steps 1 and 2 are done for the portals, the online sign-up page and every document outside `operator/` and `docs/adr`. The words under `operator/` are the Document Deliverables System session's, because they change what a model reads on a live seat. The behavior changes (a change for everyone needs no administrator, one permission scale, Standards, Experience, a word when stuck, the Enforcer on the ops workspace) are pieces of the Document Deliverables System's map and run beside this order, not after it. Where one of them replaces a stored name, the name changes with it, once.
+Approved by the Captain on 2026-12-27; each later step goes back to him first. He approved starting steps 5 and 6 the same evening. Steps 1 and 2 are done for the portals, the online sign-up page and every document outside `operator/` and `docs/adr`. The words under `operator/` are the Document Deliverables System session's, because they change what a model reads on a live seat. The behavior changes (a change for everyone needs no administrator, one permission scale, Standards, Experience, a word when stuck, the Enforcer on the ops workspace) are pieces of the Document Deliverables System's map and run beside this order, not after it. Where one of them replaces a stored name, the name changes with it, once.
 
 1. **The words people and agents read:** the handbook, instructions, runbooks and comments, then the pages agents work from.
 2. **What people see in the portals:** Admin portal, administrators and staff, one product.
 3. **Client settings:** each key gets its new name; both are read until every seat runs a release that knows the new one.
 4. **The console database:** new names beside the old ones, filled from them and compared, then read from, then the old ones removed. Backed up first.
-5. **The Record:** new entries take new action names; past entries are never touched.
-6. **The seat's stores and the ops workspace's records:** changed on SMD's own seats first, then the client seats, with no task open.
+5. **The Record:** new entries take new action names; past entries are never touched. Design and order: [record-names.md](record-names.md).
+6. **The seat's stores and the ops workspace's records:** stores nothing uses are removed. The task tables and folders change name once, with the code that uses them, in step 7. Design: [seat-stores.md](seat-stores.md).
 7. **Code names and folders:** last, because the steps above remove most of the reasons to keep them. Dead code is deleted, not renamed.
