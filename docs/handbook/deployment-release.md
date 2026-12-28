@@ -585,7 +585,11 @@ Two workflows run the release (ADR 0096).
   backstop, and on manual dispatch (with an optional release id and a dry run
   that records nothing). A dispatch is skipped while a run is already waiting,
   so starts never pile up as cancelled runs; the old trigger on Deploy's
-  completion is gone for the same reason (2026-11-05).
+  completion is gone for the same reason (2026-11-05). A run that has waited
+  three hours is not going to begin and does not count as waiting
+  (`scripts/ci-start-workflow.sh`, the one place that decides; from 2026-12-07 to
+  2026-12-27 one run GitHub never began held back every start, and releases
+  moved only on the backstop).
   Ticks never overlap. One tick takes the fleet lease, reads every seat's
   rollout of the image releases still in flight from D1, and advances every
   ring that is ready, one release per ring (`operator/bin/lib/fleet/tick.py`).
