@@ -42,7 +42,7 @@ E1 = "dddddddd-0000-4000-8000-000000000001"
 STAFF = "aaaaaaaa-0000-4000-8000-000000000001"
 
 
-def _on(switch: str = "enabled", exposure: str = "confirm") -> str:
+def _on(switch: str = "enabled", exposure: str = "asks_first") -> str:
     text = _yaml().replace(
         "          folder_name: 'Litigation Status'\n",
         f"          folder_name: 'Litigation Status'\n          staff_reassignment: '{switch}'\n",
