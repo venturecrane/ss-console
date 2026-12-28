@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
+import { currentAction } from '../src/lib/operator/job-lanes.generated'
 import {
   AUDIT_ACTION_TYPES,
   CONSOLE_ACTION_TYPES,
@@ -61,21 +62,21 @@ const baseParams: AuditListParams = {
 }
 
 describe('AUDIT_ACTION_TYPES vocabulary', () => {
-  it('matches the writer-side ACCEPTED_ACTION_TYPES exactly (full parity)', () => {
+  it('matches the writer-side DECLARED_ACTION_TYPES exactly (full parity)', () => {
     // 2026-06-12 code review: this was a sampled `toContain` check, which
     // let the two vocabularies drift silently (the per-step decommission
     // types shipped on the writer side first). Parse the python constant
     // from source and assert set equality — adding a type on either side
     // without the other now fails CI.
     const pySource = readFileSync(resolve('operator/adapter/audit_log.py'), 'utf-8')
-    const start = pySource.indexOf('ACCEPTED_ACTION_TYPES = frozenset(')
+    const start = pySource.indexOf('DECLARED_ACTION_TYPES = frozenset(')
     expect(start).toBeGreaterThan(-1)
     const end = pySource.indexOf('\n)', start)
     expect(end).toBeGreaterThan(start)
     const block = pySource.slice(start, end)
     const pyTypes = [...new Set([...block.matchAll(/"([A-Z0-9_]+)"/g)].map((m) => m[1]))]
     expect(pyTypes.length).toBeGreaterThan(0)
-    expect([...AUDIT_ACTION_TYPES].sort()).toEqual(pyTypes.sort())
+    expect(AUDIT_ACTION_TYPES.map(currentAction).sort()).toEqual(pyTypes.map(currentAction).sort())
   })
 
   it('has no duplicate entries', () => {

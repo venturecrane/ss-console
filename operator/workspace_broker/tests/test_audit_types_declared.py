@@ -29,6 +29,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
 from adapter.audit_log import ACCEPTED_ACTION_TYPES  # noqa: E402 - needs the operator root on sys.path, set just above
+from adapter.job_lanes import both_actions  # noqa: E402 - needs the operator root on sys.path too
 
 BROKER = OPERATOR / "workspace_broker"
 VOCABULARY = OPERATOR / "contracts" / "audit-action-vocabulary.json"
@@ -87,7 +88,7 @@ def test_the_scan_reads_the_lanes_it_must():
 def test_every_type_the_broker_writes_is_an_accepted_action_type():
     missing = {t: where for t, where in broker_types().items() if t not in ACCEPTED_ACTION_TYPES}
     assert missing == {}, (
-        "the broker writes these and adapter/audit_log.py ACCEPTED_ACTION_TYPES does not name them: add each "
+        "the broker writes these and adapter/audit_log.py DECLARED_ACTION_TYPES does not name them: add each "
         "there, to src/lib/portal/operator/audit.ts, a client-language decision in activity-language.ts and "
         "the producer manifest operator/contracts/audit-action-type-producers.json"
     )
@@ -95,7 +96,7 @@ def test_every_type_the_broker_writes_is_an_accepted_action_type():
 
 def test_every_type_the_broker_writes_is_in_the_vocabulary_contract():
     vocab = json.loads(VOCABULARY.read_text(encoding="utf-8"))
-    known = set(vocab["overlayTypes"]) | set(vocab["consoleOnly"])
+    known = {n for t in [*vocab["overlayTypes"], *vocab["consoleOnly"]] for n in both_actions(t)}
     missing = {t: where for t, where in broker_types().items() if t not in known}
     assert missing == {}, "declare each in operator/contracts/audit-action-vocabulary.json consoleOnly, with why"
 

@@ -72,6 +72,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional, Protocol
 
+from .job_lanes import both_actions
+
 log = logging.getLogger("aie.audit_log")
 
 
@@ -81,9 +83,13 @@ log = logging.getLogger("aie.audit_log")
 # Source of truth: docs/specs/operator/d1-schema.md §1 "Accepted action_type
 # values". Any addition or removal here must match the spec and any
 # fabrication-filter / compliance-evidence-packet consumers.
+#
+# Declared here under the name each is written with today. One that says JOB for
+# one task is accepted under its new name too, by the rule in job_lanes.py
+# (ACCEPTED_ACTION_TYPES, below the list): never type both.
 # ---------------------------------------------------------------------------
 
-ACCEPTED_ACTION_TYPES = frozenset(
+DECLARED_ACTION_TYPES = frozenset(
     {
         # Draft lifecycle
         "DRAFT_CREATED",
@@ -474,6 +480,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
     }
 )
 
+#: Every name a row may be stored under: each declared type in both its forms.
+ACCEPTED_ACTION_TYPES = frozenset(name for declared in DECLARED_ACTION_TYPES for name in both_actions(declared))
+
 
 class ActorRole(str, enum.Enum):
     """Caller's role at the time of the audited action."""
@@ -632,7 +641,7 @@ class AuditLogWriter:
         if event.action_type not in ACCEPTED_ACTION_TYPES:
             raise ValueError(
                 f"action_type {event.action_type!r} not in ACCEPTED_ACTION_TYPES; "
-                "update both this constant and docs/specs/operator/d1-schema.md §1"
+                "declare it in DECLARED_ACTION_TYPES and docs/specs/operator/d1-schema.md §1"
             )
 
         now_dt = self._clock() if self._clock else None
@@ -943,6 +952,7 @@ def writer_from_env() -> AuditLogWriter:
 # underscore-private once the in-tree consumers migrate.
 __all__ = [
     "ACCEPTED_ACTION_TYPES",
+    "DECLARED_ACTION_TYPES",
     "ActorRole",
     "AuditEvent",
     "AuditLogWriter",

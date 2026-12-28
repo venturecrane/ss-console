@@ -2,9 +2,11 @@
 # DO NOT EDIT BY HAND. Regenerate: python3 operator/bin/gen-job-lanes.py
 # CI checks it is in sync (operator/bin/tests/test_job_lanes_generation.py).
 
-"""The job lanes, generated from operator/contracts/job-lanes.yaml. Stdlib only, no imports."""
+"""The job lanes, generated from operator/contracts/job-lanes.yaml. Stdlib only."""
 
 from __future__ import annotations
+
+import re
 
 #: Every job lane, in declared order.
 JOB_LANES: tuple[str, ...] = (
@@ -173,3 +175,26 @@ BROKER_FIRM_COPY_LANES: tuple[str, ...] = ("litigation",)
 
 #: Firm inputs that are not job lanes.
 FIRM_INPUT_EXTRAS: tuple[str, ...] = ("attorneys",)
+
+#: A Record action that says JOB for one task, and the same action's name today.
+OLD_ACTION = r"^([A-Z0-9_]+?)_JOB_([A-Z0-9_]+)$"
+NEW_ACTION = r"^([A-Z0-9_]+?)_TASK_([A-Z0-9_]+)$"
+
+
+def current_action(name: str) -> str:
+    """The name an action has now. A name the rule does not cover comes back unchanged."""
+    old = re.fullmatch(OLD_ACTION, name)
+    if old is None:
+        return name
+    kind, rest = old.groups()
+    return f"{kind}_TASK_{'KIND_HELD' if rest == 'LANE_HELD' else rest}"
+
+
+def both_actions(name: str) -> tuple[str, ...]:
+    """Every name an entry of this action may be stored under: the older one first, the current one last."""
+    now = current_action(name)
+    new = re.fullmatch(NEW_ACTION, now)
+    if new is None:
+        return (now,)
+    kind, rest = new.groups()
+    return (f"{kind}_JOB_{'LANE_HELD' if rest == 'KIND_HELD' else rest}", now)

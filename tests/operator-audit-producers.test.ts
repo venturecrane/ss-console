@@ -47,6 +47,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
+import { bothActions, currentAction } from '../src/lib/operator/job-lanes.generated'
 
 const ENUM_SOURCE = resolve('operator/adapter/audit_log.py')
 const MANIFEST_PATH = resolve('operator/contracts/audit-action-type-producers.json')
@@ -69,14 +70,14 @@ interface Manifest {
 }
 
 /**
- * Parse ACCEPTED_ACTION_TYPES out of audit_log.py. Mirrors the extraction the
+ * Parse DECLARED_ACTION_TYPES out of audit_log.py. Mirrors the extraction the
  * existing parity test (tests/portal-operator-audit.test.ts) performs, so the
  * two gates read the enum the same way.
  */
 function parseAcceptedActionTypes(): string[] {
   const py = readFileSync(ENUM_SOURCE, 'utf-8')
-  const start = py.indexOf('ACCEPTED_ACTION_TYPES = frozenset(')
-  if (start < 0) throw new Error('ACCEPTED_ACTION_TYPES not found in audit_log.py')
+  const start = py.indexOf('DECLARED_ACTION_TYPES = frozenset(')
+  if (start < 0) throw new Error('DECLARED_ACTION_TYPES not found in audit_log.py')
   // Bound the block at the closing `\n)` of frozenset(...), NOT the first `}` —
   // the comment bodies inside the enum contain `{"wakeAgent": false}` braces
   // that would truncate the parse early (this is exactly how SUPPRESSED_WAKE,
@@ -118,9 +119,10 @@ function fileEmitsToken(file: string, token: string): boolean {
 }
 
 describe('audit action_type consumer-without-producer guard', () => {
-  const enumTypes = parseAcceptedActionTypes()
+  // Compared by the name each action has now, so a list may hold either form.
+  const enumTypes = parseAcceptedActionTypes().map(currentAction)
   const manifest = loadManifest()
-  const manifestKeys = Object.keys(manifest.producers).sort()
+  const manifestKeys = Object.keys(manifest.producers).map(currentAction).sort()
 
   it('extracted enum is non-trivial', () => {
     expect(enumTypes.length).toBeGreaterThan(20)
@@ -151,7 +153,8 @@ describe('audit action_type consumer-without-producer guard', () => {
         broken.push(`${type}: producerFile ${entry.producerFile} does not exist`)
         continue
       }
-      if (!fileEmitsToken(entry.producerFile, type)) {
+      const file = entry.producerFile
+      if (!bothActions(type).some((name) => fileEmitsToken(file, name))) {
         broken.push(
           `${type}: producerFile ${entry.producerFile} no longer contains the token in code ` +
             `(producer removed? this action_type is now consumed-but-not-produced)`

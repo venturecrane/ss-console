@@ -28,6 +28,7 @@
 #   operator/runners/jobs/jobs/job_lanes.py          (the jobs bundle)
 #   operator/workspace_broker/job_lanes.py           (the broker)
 #   operator/hermes-smd-overlay/shared/job_lanes.py  (the gateway)
+#   operator/adapter/job_lanes.py                    (the adapter)
 #   operator/bin/lib/job_lanes.py                    (the laptop fleet tools)
 #   src/lib/operator/job-lanes.generated.ts          (the console)
 #   operator/templates/_job-lanes.generated.sh       (shell, bash 3.2 safe)
