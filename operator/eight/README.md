@@ -133,7 +133,8 @@ work made with it: its measured accuracy, or that its files are handed back
 unchanged. What they refuse goes back to the Worker once, then to SMD, and to
 SMD at once where the run itself stopped. Work the Worker could not make goes to
 SMD at once. A lasting preference the signer stated is handed back with the work and, once the reply
-has gone, given to the seat, which keeps it only if it is their own sentence.
+has gone, given to the seat, which keeps it only if the words are their own. One
+the Checker still finds wrong after the fix is not given, and holds nothing back.
 
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,

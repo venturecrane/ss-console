@@ -42,12 +42,11 @@ has a minus:
 An act the Operator's note says waits, which the client's file shows is done, is named by its tag, or its line is sent:
   "acts_done": ["[act <its tag>]"]
 Lasting preferences go in too, five at most:
-  "preferences": [{{"quote": "<the signer's whole sentence, word for word>", "kind": "<the Library's kind>", "about": "<wording or layout>"}}]"""
+  "preferences": [{{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind>", "about": "<wording or layout>"}}]"""
 )
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.
 Change nothing. Start a line with WRONG for a finding that is WRONG and stands, and for nothing else.
-End with one last line, exactly one of these, with nothing after it on that line or below:
+End with one last line, exactly one of these, the first if any finding is WRONG, and nothing after it on that line or below:
 VERDICT: WRONG
-VERDICT: RIGHT
-It is WRONG if any finding is."""
+VERDICT: RIGHT"""

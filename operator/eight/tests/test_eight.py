@@ -107,7 +107,7 @@ def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand:
     assert not any("row_tools" in g for g in given.values())
     for step in ("worker", "fix"):
         assert "Nothing made at all is new_document with no files, never answer." in given[step]
-        assert '"preferences": [{"quote": ' in given[step]
+        assert '"preferences": [{"quote": ["<their words>"' in given[step]
 
 
 # -- stopped, and started again ----------------------------------------------------------------------------------------

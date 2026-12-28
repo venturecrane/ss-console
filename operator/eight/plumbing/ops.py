@@ -67,17 +67,15 @@ def handover_deliver(seat: Seat, *, record: Answer) -> Answer:
     return _ask(seat, "handover_deliver", record=record)
 
 
-def handover_prefer(seat: Seat, *, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording") -> Answer:
+def handover_prefer(
+    seat: Seat, *, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
+) -> Answer:
     return _ask(seat, "handover_prefer", owed_id=owed_id, quote=quote, kind=kind, signer=signer, about=about)
 
 
 def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:
     more = {"partial": True} if partial else {}
     return _ask(seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **more)
-
-
-def read_sha(seat: Seat, *, matter_id: str, file_id: str) -> Answer:
-    return _ask(seat, "read_sha", matter_id=matter_id, file_id=file_id)
 
 
 def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -> Answer:
@@ -88,7 +86,7 @@ send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_
 matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
-person_ways, handover_mail = partial(_ask, op="person_ways"), partial(_ask, op="handover_mail")
+person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
 
 
 def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:

@@ -245,15 +245,18 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             print(f"preferences not kept: {type(exc).__name__}")
 
     def _preferences(self) -> None:
-        """The signer's own lasting sentences, given to the seat, which checks that each is theirs. Five at most."""
+        """The signer's own lasting sentences, given to the seat, which checks that each is theirs. Five at most,
+        and none that a Checker still found wrong after the Worker's fix (checker.md)."""
         if not (listed := self.rec.result().get("preferences")):
             return
-        asker = thread._after(self.rec.home)["requester"]
         text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
-        who = roster.parse(text or "").by_email(parseaddr(asker)[1])
-        for p in listed[:5] if who else []:
-            said = {"quote": " ".join(p["quote"].split()), "kind": p["kind"], "about": p.get("about") or "wording"}
-            if 0 < len(said["quote"]) <= 300:
+        who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
+        judged = "\n".join(w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm")))
+        for n, p in enumerate(listed[:5] if who else [], 1):
+            pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
+            quote = pieces if len(pieces) > 1 else "".join(pieces)
+            said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
+            if 0 < len(" ".join(pieces)) <= 300 and f"PREFERENCE {n} NOT KEPT" not in judged:
                 ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said)
 
 

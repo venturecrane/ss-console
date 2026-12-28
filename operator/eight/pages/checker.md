@@ -60,6 +60,14 @@ Rules:
   going against a line of it is COULD BE BETTER, never WRONG. A fact taken from
   it, or a reply or document that quotes it or says a preference is kept, is
   WRONG.
+- Read each one under "preferences" in the hand-back as one text, its pieces
+  joined in order, beside the person's email. It is WRONG if by itself it does
+  not say what they asked, could be read as the opposite ("Use em dashes." from
+  a list headed "Never:"), or was asked for this one time only. When the work
+  comes back, read them all again. One still WRONG never holds the work: do
+  not open a line with WRONG for it or count it in the verdict. Write
+  PREFERENCE 2 NOT KEPT on a line of its own, with its place in the list
+  counted from 1, and it is not recorded.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note

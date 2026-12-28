@@ -47,9 +47,13 @@ Do this:
     nothing cut off, no table broken.
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
-    "preferences" in the hand-back: their whole sentence, word for word, from
-    their own message, never a forwarded or quoted one. Say nothing of it in
-    the reply.
+    "preferences" in the hand-back, from their own message, never a forwarded
+    or quoted one. Give their words as a list of pieces, each word for word and
+    in the email's order, 300 characters in all at most. Someone who never sees
+    the email must understand the pieces read as one text: put in the heading
+    over a list ("Never:"), a line after it that changes it, and the sentence
+    that "this" or "it" points to. If one is sent back as WRONG, put its pieces
+    right or take it out. Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked

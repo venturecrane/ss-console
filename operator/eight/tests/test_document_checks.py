@@ -380,3 +380,37 @@ def test_an_act_seen_done_already_carries_no_line_and_the_other_does(stand: Stan
 @pytest.mark.parametrize("mark", ["- ", "* ", "1. ", "  • "])
 def test_an_act_in_a_list_is_an_act(mark: str) -> None:
     assert with_acts("It waits.", noted(f"{mark}{FIRST}")) == f"It waits.\n\n{ACT} make the folder Drafts"
+
+
+# -- a lasting preference ----------------------------------------------------------------------------------------------
+
+
+def prefers(stand: Stand, *quotes: Any) -> Callable[[], None]:
+    said = [{"quote": q, "kind": "a_kind"} for q in quotes]
+    return lambda: stand.back("answer", "It is noted.", preferences=said)
+
+
+def test_a_preference_goes_to_the_seat_in_its_pieces_and_a_plain_one_as_it_was(stand: Stand) -> None:
+    stand.does["worker"] = prefers(stand, ["Never:", " Use  em dashes. "], "Date first.", ["Short words."], [])
+    assert stand.go() == "filed"
+    assert [p["quote"] for p in stand.seat.preferences] == [
+        ["Never:", "Use em dashes."],
+        "Date first.",
+        "Short words.",
+    ]
+
+
+def test_a_preference_put_right_after_the_checker_is_kept(stand: Stand) -> None:
+    stand.does["worker"] = prefers(stand, ["Use em dashes."])
+    stand.does["checker"] = lambda: "WRONG: preference 1 says the opposite.\nVERDICT: WRONG"
+    stand.does["fix"] = prefers(stand, ["Never:", "Use em dashes."])
+    assert stand.go() == "filed" and [p["quote"] for p in stand.seat.preferences] == [["Never:", "Use em dashes."]]
+
+
+def test_a_preference_still_wrong_is_not_recorded_and_the_work_goes_out(stand: Stand) -> None:
+    """FALSIFIER: give the seat every preference in the hand-back, or let one hold the verdict."""
+    stand.does["worker"] = stand.does["fix"] = prefers(stand, "Date first.", ["Use em dashes."])
+    stand.does["checker"] = lambda: "WRONG: preference 2 says the opposite.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: "PREFERENCE 2 NOT KEPT\nVERDICT: RIGHT"
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."]
+    assert [p["quote"] for p in stand.seat.preferences] == ["Date first."]
