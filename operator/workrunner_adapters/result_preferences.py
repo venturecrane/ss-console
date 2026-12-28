@@ -36,7 +36,8 @@ asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. No
 the delivery.
 
 NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
-that could not run is kept in :data:`DROPPED` (its place and code), and :func:`listed` prints
+that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
+leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
 only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
@@ -76,6 +77,7 @@ SIZE = f"a preference is at most {MAX_CHARS} characters"
 NOT_THEIR_WORDS = "not the words of a message the requester sent in this thread, in order"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
+NOT_KEPT = "not_kept"  # the Document Deliverables System's one code (eight/finish.py ``_preferences``), in DROPPED too
 LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
 SEAT_REFUSED, SEAT_UNANSWERED, UNREADABLE = "seat_refused", "seat_unanswered", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
@@ -368,7 +370,7 @@ def _listed_row(row: Path) -> list[str]:
                 code = SEAT_UNANSWERED
             else:
                 continue
-            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED}:
+            if code in {*LISTED_CODES.values(), NOT_KEPT, SEAT_REFUSED, SEAT_UNANSWERED}:
                 out.append(f"PREFERENCE {at} {row.name} {code}")
     return out
 

@@ -24,7 +24,7 @@ import zipfile
 from dataclasses import dataclass
 from io import BytesIO
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 
 #: The longest label kept of one cell: a label is a few words, never a paragraph.
 LABEL_MAX = 120

@@ -1,11 +1,11 @@
 """A Word file's own text, read and written by code with the standard library only.
 
-The pack may not import python-docx, and code owns what a document it changes says. So a Word file is
+No importer may need python-docx, and code owns what a document it changes says. So a Word file is
 handled as its ``word/document.xml``: cut into elements by their tags (``spans``), its words read from its
 text runs (``text_of``), the part replaced whole while every other part of the package is copied as it was
 (``with_xml``), and a change proven to have moved nothing outside the spans it was allowed to change
-(``outside_unchanged``). The one home of these: the chronology's table (chronology/table.py, read through
-by its update and filing) and a revision of a delivered document (documents/revise) both work this way.
+(``outside_unchanged``). The one home of these: whatever reads or changes a Word file by its own text
+reads it through here.
 """
 
 from __future__ import annotations

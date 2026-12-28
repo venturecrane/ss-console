@@ -51,11 +51,11 @@ def test_each_preference_not_kept_is_an_item_per_row_and_code(tmp_path: Path) ->
     lines = (
         f"PREFERENCE {AT} {ROW} not_store_kind\nPREFERENCE {AT} {ROW} not_store_kind\nPREFERENCE {AT} {ROW} too_many\n"
         f"PREFERENCE {AT} {ROW} seat_refused\nPREFERENCE {OLD} 01OLDOLDOLDOLDOLDOLDOLDOLD seat_unanswered\n"
-        f"PREFERENCE {AT} {ROW} a_code_nobody_prints\nPREFERENCE bad row words\n"
+        f"PREFERENCE {AT} {ROW} not_kept\nPREFERENCE {AT} {ROW} a_code_nobody_prints\nPREFERENCE bad row words\n"
     )
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(_listing(lines)))
     got = sorted(i.key for i in items if i.kind == prefs.KIND)
-    assert [k.rsplit(":", 1)[1] for k in got] == ["not_store_kind", "seat_refused", "too_many"]
+    assert [k.rsplit(":", 1)[1] for k in got] == ["not_kept", "not_store_kind", "seat_refused", "too_many"]
     assert all(ROW in k for k in got)
     assert gaps == {}
 

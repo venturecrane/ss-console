@@ -634,7 +634,7 @@ class FakeSeat:
         return "sent"
 
     def _op_handover_prefer(
-        self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"
+        self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
     ) -> dict[str, Any]:
         self.preferences.append({"quote": quote, "kind": kind, "signer": signer, "about": about})
         self._did(kept=quote)

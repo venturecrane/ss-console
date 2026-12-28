@@ -124,6 +124,12 @@ CUT_OFF = frozenset({"timeout_expired", "timeout_error", "no_payload", "os_error
 #: The seat answered, and it is not the time: ask again later, nothing is wrong and nothing is ended.
 LATER = frozenset({"seat_turn_open", "matter_unread", "mailbox_unread", "no_mailbox", "no_matter_read"})
 
+
+def later(code: str) -> bool:
+    """Whether to ask again later. A write that got one of these may have happened, unless it is in NOTHING_SENT."""
+    return code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+
+
 SEAT_APP = "EIGHT_SEAT_APP"  # the variable that names an agent's seat to its tool, set by agents.py alone
 
 # WHERE THINGS LIE under a row's home, ``~/workrunner/<row>/``. Agents read there and never write there.

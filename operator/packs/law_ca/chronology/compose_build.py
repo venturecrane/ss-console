@@ -32,7 +32,7 @@ from html import escape
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC, short_form, table
-from packs.law_ca.wordxml import Span, first, spans, text_of
+from records_contract.wordxml import Span, first, spans, text_of
 
 #: A gap line as the short form sets it when the base has none of its own (``compose_check.GAP_STYLE``):
 #: centered, bold 9 pt, space before and after, a thin rule above and below.

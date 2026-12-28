@@ -38,8 +38,21 @@ Rules:
   that promises a paper not under "attach", or that leaves unsaid a paper asked
   for and not there, its name and folder, or how many one reply carries. The line naming the attached papers is added when the
   reply is sent, so its absence is no finding.
-- A Word file that is a later draft of a file already on the matter is saved
-  as a new version of that file; one saved as a new file is WRONG.
+- An amended or supplemental paper is a new paper, and a later draft of one on
+  the matter is saved as its new version. One saved the other way is WRONG.
+- Where you are given a list of what changed, code made it. Every line of it was
+  asked for by the request or by a WRONG, or corrects something the client's
+  file shows was wrong and the reply says so. One that was not is WRONG. Each
+  comparison opens with how many paragraphs were changed: many changes that
+  nobody asked for are WRONG, however small each one is.
+- A total of money the work or the reply adds up that is not under "totals" in
+  the hand-back is WRONG. Code adds up the ones that are, and lists each TOTAL
+  it cannot vouch for: look at each. One that is wrong, or reads differently in
+  another place, is WRONG. One plainly said to be rounded, or printed in words
+  or another form code does not read, is right.
+- The line of an act that waits for a go-ahead is added when the reply is sent,
+  so its absence is no finding. Code lists each ACT the Worker marked done under
+  "acts_done", whose line is not sent: one the file does not show done is WRONG.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG.
 - For question 4: go through rules.txt one rule at a time.
@@ -49,12 +62,22 @@ Rules:
   going against a line of it is COULD BE BETTER, never WRONG. A fact taken from
   it, or a reply or document that quotes it or says a preference is kept, is
   WRONG.
+- Preferences are never part of the verdict: never write WRONG for one. Read each
+  one under "preferences" in the hand-back as one text, its pieces joined in
+  order, beside the person's email. It is right if by itself it says what they
+  asked to last, and cannot be read as the opposite ("Use em dashes." from a list
+  headed "Never:"). One asked for this one time only is not. Above the VERDICT
+  line, on a line of its own, write the place in the list, counted from 1, of each
+  that is right, like PREFERENCES RIGHT: 1, 3 or PREFERENCES RIGHT: none. Only
+  those are recorded, so write it afresh each time the work comes back. A reply
+  that says a rule was set up when its preference is not right is WRONG, as any
+  untrue sentence is.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note
   against the request, rules.txt or the Library paper, that is WRONG. If a note
   disagrees with any of those, say so in one line beginning NOTE DISAGREES,
   above the VERDICT line.
-- One round. When the work comes back, check only that each WRONG was fixed.
-  Do not look for new things.
+- One round. When the work comes back, check only that each WRONG was fixed,
+  and what code lists. Do not look for new things.
 - If nothing is wrong, say so in one line.

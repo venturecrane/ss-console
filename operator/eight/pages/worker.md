@@ -11,9 +11,9 @@ Do this:
 2. If the plan names a ready-made run (`recipe`), start it first and ask its
    `status` every few minutes until it has ended. Do not hand back while it
    runs: nobody starts you again. Then correct its document against the file,
-   keeping every entry. Never write that document from nothing. If the run
-   failed, start it once more; if it fails again, hand back a new document with
-   no files and say why.
+   keeping every entry the request does not ask to leave out. Never write that
+   document from nothing. If the run failed, start it once more; if it fails
+   again, hand back a new document with no files and say why.
 3. Otherwise start from the Library paper the plan names. Keep its layout,
    headings, order and tone. Change only what this matter needs. The caption,
    signature block and personal details are always those of the person who signs.
@@ -32,21 +32,29 @@ Do this:
 8. If the conversation holds a newer email than the plan covers, do what it
    asks where it changes the work, and say in the reply that you did.
 9. Every date and amount has its place in the file in your note. Every total
-   adds up from its parts. The same fact reads the same everywhere in the work.
+   adds up from its parts, and each total of money is listed under "totals" in
+   the hand-back. The same fact reads the same everywhere in the work.
 10. A page about a different person than the one the work is for goes nowhere in
     the work. Nothing the file marks as privileged goes into work meant for
     someone outside the client.
 11. If you cite a law, a rule or a deadline, open its official source first and
     put it in your note.
 12. A new version of a paper keeps every change the person made to it, unless
-    the request says to undo one.
+    the request says to undo one. An amended or supplemental paper is a new
+    paper, and a later draft of one on the matter is saved as its new version.
+    If you correct something nobody asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken.
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
-    "preferences" in the hand-back: their whole sentence, word for word, from
-    their own message, never a forwarded or quoted one. Say nothing of it in
-    the reply.
+    "preferences" in the hand-back, from their own message, never a forwarded
+    or quoted one. Give their words as a list of pieces, each word for word and
+    in the email's order, 300 characters in all at most. Someone who never sees
+    the email must understand the pieces read as one text: put in the heading
+    over a list ("Never:"), a line after it that changes it, and the sentence
+    that "this" or "it" points to. When work is sent back and the Checker's
+    line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
+    Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
@@ -73,5 +81,50 @@ Do this:
     name the same in `left` in the hand-back, briefly, the thing itself first.
 
 When work is sent back: fix exactly what is marked wrong, change nothing else,
-and say what you changed. A line that says the work was not saved also says what
-to do: do that, even if it means starting over.
+and say what you changed. Code lists every change to the Checker. A line that
+says the work was not saved also says what to do: do that, even if it means
+starting over.
+
+## The hand-back
+
+One JSON file. New documents:
+
+```json
+{
+  "form": "new_document",
+  "files": [
+    {
+      "path": "<full path>",
+      "name": "<name to save it under>",
+      "folder_name": "<folder>",
+      "task": "<its id>"
+    }
+  ],
+  "message": "<the reply>"
+}
+```
+
+- A new version of a document already on the matter is "form": "revision", and
+  its file `{"path": "<full path>", "file_id": "<its id>", "task": "<its id>"}`,
+  made in your own copy of the one `fetch` gave you, never in that one itself.
+- A reply with no new document is "form": "answer" and no files. Nothing made at
+  all is new_document with no files, never answer.
+- `thread` lists the request's tasks: every file and attached paper names the
+  one it is for, where it lists any.
+- "message" is plain text with no sign-off, and names every document by the name
+  it is saved under.
+
+Beside these, where there are any:
+
+- What the email asks for and you could not make, said in the reply too:
+  `"left": "<in plain words>"`.
+- Papers of the matter's file that the reply is to carry, "pages" like 3-11,15 or
+  12-end, or "" for the whole paper:
+  `"attach": [{"file_id": "<its id>", "pages": "<pages>", "task": "<its id>"}]`.
+- Every total of money the work adds up, once for each place it is printed, with
+  its parts. A part taken off has a minus:
+  `"totals": [{"where": "<the document's full path, or reply>", "total": "$1,200.00", "parts": ["$1,500.00", "-$300.00"]}]`.
+- An act the Operator's note says waits, which the client's file shows is done,
+  by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
+- Lasting preferences, five at most:
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind>", "about": "<wording or layout>"}]`.

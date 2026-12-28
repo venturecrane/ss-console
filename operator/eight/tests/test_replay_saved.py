@@ -95,24 +95,13 @@ def later_drafts(saved: Saved, row: str = ONE) -> None:
               saved.new("Heron Outline v3.docx", word("three")))  # fmt: skip
 
 
-def test_later_drafts_staged_as_new_are_caught_and_nothing_is_saved(
+def test_later_drafts_staged_as_new_are_saved_as_they_were_staged(
     saved: Saved, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """New paper or new version is the Worker's word and the Checker's to judge: no name is read by code."""
     later_drafts(saved)
     assert go(saved, capsys) == (0, [
-        f"{ONE} not_ready_to_save:later_draft saves=0 new=0 versions=0 staged=2",
-        "REPLAYED 1 match=1 differ=0 skipped=0",
-    ])  # fmt: skip
-
-
-def test_without_the_later_draft_rule_they_are_saved_and_that_is_a_difference(
-    saved: Saved, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    later_drafts(saved)
-    monkeypatch.setattr(finish.drafts, "revises", lambda _home, _name: None)
-    assert go(saved, capsys) == (1, [
-        f"{ONE} delivered saves=2 new=2 versions=0 staged=2 differs=later_draft",
-        "REPLAYED 1 match=0 differ=1 skipped=0",
+        f"{ONE} delivered saves=2 new=2 versions=0 staged=2", "REPLAYED 1 match=1 differ=0 skipped=0",
     ])  # fmt: skip
 
 
