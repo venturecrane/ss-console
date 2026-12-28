@@ -299,12 +299,15 @@ revoked for the work runner in `lane-proofs.yaml`.
   agree (`jobs/negotiation/decide.py`), enters the event and emails the firm.
   The seat's plan names the instructions the reads must answer (`asks`); a
   record that answered others is read again at the next slot, with nothing
-  entered, emailed or counted as a try, so the seat and the workspace may be
-  updated in either order.
-- **An event it could not enter.** A real event left off the tab raises
-  `review_held` for the run, so SMD is told in the run that found it; the hold
-  is in the lane's `held.json`. One run tells SMD once per matter for documents
-  about another matter, however many were copied there.
+  entered, emailed or counted as a try, and SMD hears once per document.
+  Update the workspace first, then the seat.
+- **An event it could not enter.** The run that finds one, or whose row the
+  client's system refuses, carries `review_held` with the count and the matter
+  numbers, and the hourly triage lists it ("with 1 event left off; matter ...",
+  `bin/lib/work_health_proof.py`), once per event however often its document is
+  read again. It stays listed until the job is closed in
+  `work-health-closed.yaml` or ages out. The hold itself is in the lane's
+  `held.json`. Documents about another matter count once per matter and run.
 - **Who runs it.** The slot is a Routine: the seat queues it, and the seat
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with

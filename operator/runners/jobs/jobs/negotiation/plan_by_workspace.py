@@ -28,7 +28,7 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   ``unreadable`` with its code (send it back as failed);
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
   Details), ``may_add`` (its other new files, which a run may add: read them with ``--files``) and
-  ``known`` (its other parties and claim numbers, for the readers);
+  ``known`` (its other parties, claim numbers, dates of loss and the client's other matters, for the readers);
 * ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
   ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).

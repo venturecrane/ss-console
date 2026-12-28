@@ -163,7 +163,13 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
 
 def as_doc(d: dict[str, Any]) -> decide.Doc:
     return decide.Doc(
-        d["file_id"], d["name"], d["ext"], d["text"], saved=d["saved"], transcriptions=tuple(d["transcriptions"])
+        d["file_id"],
+        d["name"],
+        d["ext"],
+        d["text"],
+        saved=d["saved"],
+        transcriptions=tuple(d["transcriptions"]),
+        unread=bool(d["scan"]) and not d["transcriptions"],
     )
 
 

@@ -107,7 +107,7 @@ def test_an_event_two_reads_name_and_code_cannot_enter_pages_smd_at_once_and_the
     unquoted = read(0, OFFER, "offer", 15000, to=said("our_firm", "words that are not there"))
     for n in range(3):
         job, _out = _run(seat, capsys, {"o1": three(unquoted)})
-        assert _alerts(seat) == ["review_held"] * (n + 1) and seat.sb.writes == []
+        assert _alerts(seat) == ["review_held"] and seat.sb.writes == []  # one event, said once
         assert len(seat.notices(job)) == (1 if n == 2 else 0)
     assert "check the letter" in seat.notices(job)[0]["text"]
 
@@ -122,20 +122,110 @@ def test_the_firm_is_not_told_to_check_a_letter_two_reads_do_not_call_this_matte
     assert [h["channel"] for h in _held(seat)] == ["triage"]
 
 
+def test_an_unsettled_reading_of_an_event_already_entered_says_nothing(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000))})
+    seat.sb.add_file("o2", "Offer copy", carrier_email(OFFER, 5), "2026-10-06T17:00:00Z")
+    unquoted = read(0, OFFER, "counter_offer", 15000, to=said("our_firm", "words that are not there"))
+    job, _out = _run(seat, capsys, {"o2": three(unquoted)})
+    assert seat.notices(job) == [] and _alerts(seat) == [] and _held(seat) == []
+
+
+def test_one_file_saved_to_two_matters_that_would_enter_on_both_enters_on_neither(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch, M1, M2)
+    for mid in (M1, M2):
+        seat.sb.matters[mid]["client_ids"] = ["client-1"]
+        seat.sb.add_file(f"{mid[0]}-o", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z", mid=mid)
+    offer = read(0, OFFER, "offer", 15000)
+    job = seat.submit()
+    seat.take(job)
+    plan = seat.plan(job, capsys)
+    assert [m["known"]["other_matters"][0]["number"] for m in plan["matters"]] == ["981669", "910108"]
+    code, _out = seat.enter(job, seat.record(job, plan, {"1-o": three(offer), "2-o": three(offer)}), capsys)
+    assert code == DONE and seat.sb.writes == [] and seat.notices(job) == []
+    assert {h["matter_id"] for h in _held(seat)} == {M1, M2} and _alerts(seat) == ["review_held"]
+
+
+def test_a_document_no_try_could_read_is_told_to_the_firm_and_to_smd(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"o1": 2})
+    job = seat.submit()
+    seat.take(job)
+    plan = seat.plan(job, capsys)
+    code, _out = seat.enter(job, seat.record(job, plan, {}, failed=("o1",)), capsys)
+    assert code == DONE and len(seat.notices(job)) == 1 and _alerts(seat) == ["review_held"]
+    assert [h["file_id"] for h in _held(seat)] == ["o1"]
+
+
+# -- SMD hears: from the run to the line the hourly triage prints -----------------------------------
+
+
+def _triage(seat: Seat, *, closed: set[tuple[str, str]] | None = None) -> list[Any]:
+    """The run's alerts through the broker's own audit row, each beside a DELIVERY_PROVEN row of the same
+    second, as the hourly triage reads them."""
+    import types
+    from datetime import timedelta
+
+    from bin.lib import work_health, work_health_proof
+    from workspace_broker import delivery_proof
+
+    now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+    rows: list[dict[str, Any]] = []
+    broker: Any = types.SimpleNamespace(ledger=types.SimpleNamespace(append=lambda r: rows.append(r) or "id"))
+    for req in seat.client.alerts:
+        delivery_proof.alert_verb(broker, req["action"], req, 0, None)
+        rows.append({"action_type": "DELIVERY_PROVEN", "metadata": rows[-1]["metadata"]})
+    for r in rows:
+        r["ts"] = (now - timedelta(hours=1)).isoformat()
+    cfg = types.SimpleNamespace(ended_job_hours=72, lanes={})
+    assert work_health.stamped(rows)
+    return work_health_proof.delivery_proof_items("seat", rows, cfg, now, closed)  # type: ignore[arg-type]
+
+
+def test_an_event_left_off_the_tab_reaches_the_triage_line_with_its_matter_and_no_client_text(
+    tmp_path, monkeypatch, capsys
+):
+    from bin.lib import work_health_mail
+
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("a1", "Acceptance", carrier_email(ACCEPT, 5), "2026-10-05T17:00:00Z")
+    job, _out = _run(seat, capsys, {"a1": three(read(0, ACCEPT, "acceptance", None, accepts=False))})
+    (line,) = _triage(seat)
+    assert (line.kind, line.job) == ("job_hand_step", job)
+    assert "delivered" in line.what and line.what.endswith("with 1 event left off; matter 910108.")
+    assert "Example" not in line.what and "Mutual" not in line.what
+    now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+    _subject, text = work_health_mail.render(new=[line], still_open=[], seats=["seat"], gaps={}, now=now, state={})
+    assert line.what in text
+    assert _triage(seat, closed={("seat", job)}) == []
+
+
+def test_a_row_the_tab_refused_reaches_smd_as_well_as_the_firm(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    monkeypatch.setattr(seat.sb, "add_negotiation_rows", lambda *a, **k: {"status": "refused", "reason": "locked"})
+    job, _out = _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000))})
+    assert "check" in seat.notices(job)[0]["text"]
+    assert _triage(seat)[0].what.endswith("with 1 event left off; matter 910108.")
+
+
 # -- the seat and the workspace updated minutes apart ----------------------------------------------
 
 
 @pytest.mark.parametrize("asks", [None, "", "v2", "v4"])
-def test_a_record_read_under_other_instructions_is_read_again_and_nothing_else_happens(
-    tmp_path, monkeypatch, capsys, asks
-):
+def test_a_record_read_under_other_instructions_is_read_again_and_only_smd_hears(tmp_path, monkeypatch, capsys, asks):
     seat = _seat(tmp_path, monkeypatch)
     seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
     before = {state_mod.held_key("o1"): 2, "o1": 1}
     state_mod.dump(seat.state / state_mod.ATTEMPTS, before)
     old = {"message": 0, "sentence": OFFER, "kind": "offer", "amount": 15000, "by": "Sample Mutual"}
     job, out = _run(seat, capsys, {"o1": three(old)}, asks=asks)
-    assert out["outcomes"] == [] and seat.sb.writes == [] and seat.notices(job) == [] and _alerts(seat) == []
+    assert out["outcomes"] == [] and seat.sb.writes == [] and seat.notices(job) == []
+    assert _alerts(seat) == ["review_held"]  # SMD hears, once however many slots pass
+    _run(seat, capsys, {"o1": three(old)}, asks=asks)
+    assert _alerts(seat) == ["review_held"]
     assert state_mod.load(seat.state / state_mod.ATTEMPTS, {}) == before and _held(seat) == []
     assert "o1" not in arrivals.cursor("negotiation", M1, data=seat.state)
     job, out = _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000))})
@@ -171,6 +261,7 @@ def test_an_empty_tab_two_carriers_a_limits_demand_with_no_figure_and_an_accepta
 
     seat = _seat(tmp_path, monkeypatch)
     seat.sb.own_insurer[M1], seat.sb.claims[M1] = "Own Policy Insurance", ["EX-0001"]
+    seat.sb.losses[M1] = "2026-03-03"
     sent = datetime(2026, 9, 10, 17, 0, tzinfo=timezone.utc)
     seat.sb.add_file(
         "d1", "UIM demand", _limits_email("Kim Claims <kim@ownpolicy.example>", sent), "2026-09-10T18:00:00Z"
@@ -190,10 +281,18 @@ def test_an_empty_tab_two_carriers_a_limits_demand_with_no_figure_and_an_accepta
     assert plan["matters"][0]["known"] == {
         "parties": ["Sample Mutual (other side)", "Own Policy Insurance (our client's, Insurer)"],
         "claims": ["EX-0001"],
+        "losses": ["2026-03-03"],
+        "other_matters": [],
     }
     uim = said("paying_side", "ownpolicy.example")
     demand = read(
-        0, LIMITS, "demand", None, to=uim, sent={"by": "email", "message": 0, "words": "kim@ownpolicy.example"}
+        0,
+        LIMITS,
+        "demand",
+        None,
+        by="Own Policy Insurance",
+        to=uim,
+        sent={"by": "email", "message": 0, "words": "kim@ownpolicy.example"},
     )
     accept = read(0, ACCEPT, "acceptance", None, by="Own Policy Insurance", to=said("our_firm", "Pat Lawyer"),
                   sender=said("paying_side", "Kim Claims Own Policy Insurance"),

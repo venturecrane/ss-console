@@ -211,13 +211,22 @@ def remember(state: Path, items: list[dict[str, Any]]) -> None:
     tmp.replace(p)
 
 
-def proof(counts: dict[str, int], by_stage: dict[str, float]) -> dict[str, Any]:
+def left_off(events: dict[str, int]) -> str:
+    """``{matter number: events}`` as the hourly triage shows it (``bin/lib/work_health_proof.py``): the count
+    and the matters, no client text."""
+    total = sum(events.values())
+    named = ", ".join(sorted(n for n, k in events.items() if n and k))
+    return f"{total} event{'' if total == 1 else 's'} left off; matter{'s' if ', ' in named else ''} {named or 'not named'}"
+
+
+def proof(counts: dict[str, int], by_stage: dict[str, float], events: dict[str, int] | None = None) -> dict[str, Any]:
     """The delivered verdict's proof block (``jobs.proof.gate``). ``rows``:
     rows written AND read back. A run that confirmed none delivered nothing to
     file (a run with no new offers is a legitimate delivery of nothing); a
     read-back that disagreed rides as an alert, so SMD is paged while the run's
     "not entered, please check" notices still go out. ``review_held``: the run
-    found an event it did not enter, or holds one (``enter_outcomes``)."""
+    found an event it did not enter, or holds one (``enter_outcomes``);
+    ``events`` says how many on which matters, for the hourly triage."""
     rows = int(counts.get("rows_read_back") or 0)
     ran = int(counts.get("offers_reviewed") or 0) > 0
     alerts = []
@@ -233,6 +242,8 @@ def proof(counts: dict[str, int], by_stage: dict[str, float]) -> dict[str, Any]:
         "review_model": REVIEW_MODEL if ran else "",
         "alerts": alerts,
     }
+    if counts.get("events_for_smd") and events:
+        out["alert_details"] = {"review_held": left_off(events)}
     if rows == 0:
         out["nothing_to_file"] = True
     return out
@@ -244,6 +255,7 @@ __all__ = [
     "SYSTEM",
     "code_reasons",
     "model_holds",
+    "left_off",
     "proof",
     "remember",
     "render",

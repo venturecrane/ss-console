@@ -99,7 +99,10 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
         and plan["seen"]
         and plan["firm"]["domains"] == ["firmlaw.example"]
     )
-    assert m["known"] == {"parties": ["Sample Mutual (other side)"], "claims": []} and plan["asks"] == nm.ASKS
+    assert (
+        m["known"] == {"parties": ["Sample Mutual (other side)"], "claims": [], "losses": [], "other_matters": []}
+        and plan["asks"] == nm.ASKS
+    )
     assert arrivals.cursor("negotiation", M1, data=seat.state) == before
     assert seat.row(job)["state"] == "queued" and seat.sb.writes == []
 

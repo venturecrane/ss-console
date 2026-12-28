@@ -8,9 +8,13 @@ the readers this lane uses), so the watch depends on nothing in that package:
   the first ``HEAD`` and last ``TAIL`` scanned pages are transcribed (an offer
   letter's figure and date sit on its first or last page).
 * ``.msg``: the demand lane's reader (which retries a body in cp1252); the
-  headers, the body, and the text of PDF/DOCX attachments.
+  headers, the body, and the text of PDF/DOCX attachments; one with no text
+  is still named, so the readers are told of it (``messages.NO_TEXT``).
 * ``.eml``: the stdlib MIME parser; plain or HTML body; attachments as above.
-* ``.doc``: antiword (the image installs it). ``.docx``: python-docx.
+  Either's sent time is in the firm's own timezone: one email saved both ways
+  has one date, and an evening send is not the next day.
+* ``.doc``: antiword (the image installs it). ``.docx``: python-docx, then the
+  page headers and footers, where a letterhead often is, after the letter.
 
 A reader that raises, or text that comes out empty, is an ``ExtractFailure``:
 never an empty document.
@@ -18,11 +22,16 @@ never an empty document.
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
-from email import policy
+import io
+import re
+from email import policy, utils
 from email.parser import BytesParser
 from pathlib import Path
 
+from ..demand.pull import ATTACH_MIN_BYTES
+from ..hand_notify import seat_tz
 from ..matter import paid, pdf as matter_pdf, policy as matter_policy, readable
 from ..text_rules import (
     OCR_PROMPT,
@@ -40,6 +49,7 @@ from ..text_rules import (
 POLICY = matter_policy.NEGOTIATION
 HEAD, TAIL = int(POLICY.head or 0), int(POLICY.tail or 0)
 DEFERRED = str(POLICY.deferred)
+_IMAGE = re.compile(r"(?i)\.(png|jpe?g|gif|bmp)$")
 
 
 def render_png(pdf_bytes: bytes, page: int, long_side: int = matter_policy.COURT_LONG_SIDE) -> bytes:
@@ -67,19 +77,55 @@ def pdf_text(data: bytes, ocr: Ocr | None) -> tuple[str, int]:
     return _pages(texts), scanned
 
 
+def _edges(data: bytes) -> list[str]:
+    """A Word letter's page headers and footers, each distinct line once, those in tables and text boxes
+    included; a line break inside a paragraph starts a new line."""
+    import docx
+    from docx.oxml.ns import qn
+
+    text, tab, breaks = qn("w:t"), qn("w:tab"), (qn("w:br"), qn("w:cr"))
+    out: dict[str, None] = {}
+    for s in docx.Document(io.BytesIO(data)).sections:
+        first = (s.first_page_header, s.first_page_footer) if s.different_first_page_header_footer else ()
+        for edge in (*first, s.header, s.even_page_header, s.footer, s.even_page_footer):
+            for p in () if edge.is_linked_to_previous else edge._element.iter(qn("w:p")):
+                own = (t for t in p.iter(text, tab, *breaks) if next(t.iterancestors(qn("w:p"))) is p)
+                said = "".join(t.text or "" if t.tag == text else "\t" if t.tag == tab else "\n" for t in own)
+                out |= dict.fromkeys(x.strip() for x in said.splitlines() if x.strip())
+    return list(out)
+
+
+def _with_edges(data: bytes) -> str:
+    """The shared reader's words of a Word letter, then its page headers and footers."""
+    return "\n".join([docx_text(data), *_edges(data)])
+
+
+def _sent(raw: str) -> str:
+    """An email's own sent time in the firm's timezone; as written when it names no offset or the seat no zone."""
+    tz = seat_tz()
+    for read in (utils.parsedate_to_datetime, dt.datetime.fromisoformat):
+        try:
+            when = read(raw.strip())
+        except (TypeError, ValueError, IndexError):
+            continue
+        return when.astimezone(tz).isoformat(" ") if tz and when.tzinfo else raw
+    return raw
+
+
 def _attachment_text(name: str, blob: bytes, ocr: Ocr | None) -> str:
     low = name.lower()
     try:
         if low.endswith(".pdf"):
             return pdf_text(blob, ocr)[0]
         if low.endswith(".docx"):
-            return docx_text(blob)
+            return _with_edges(blob)
     except ExtractFailure as exc:
         return f"[attachment could not be read: {exc.problem.split(':')[0]}]"
     return ""
 
 
 def _email(head: dict[str, str], body: str, atts: list[tuple[str, bytes]], ocr: Ocr | None) -> str:
+    head = {**head, "Date": _sent(head["Date"])}
     out = "\n".join(f"{k}: {v}" for k, v in head.items()) + "\n\n" + body.strip()
     for name, blob in atts:
         out += f"\n\n[ATTACHMENT] {name}"
@@ -97,7 +143,9 @@ def msg_text(path: Path, ocr: Ocr | None) -> str:
         raise ExtractFailure("msg_unreadable: the Outlook container did not open in either encoding")
     sender, to = head_parties(m)
     head = {"From": sender, "To": to, "Date": m["date"], "Subject": m["subject"]}
-    return _email(head, m["body"], m["attachments"], ocr)
+    # A small picture is a signature's logo, never a letter.
+    atts = [(n, b) for n, b in m["attachments"] if not (_IMAGE.search(n) and len(b) < ATTACH_MIN_BYTES)]
+    return _email(head, m["body"], atts + [(n, b"") for n in m["unread"]], ocr)
 
 
 def eml_text(data: bytes, ocr: Ocr | None) -> str:
@@ -110,8 +158,10 @@ def eml_text(data: bytes, ocr: Ocr | None) -> str:
     atts = []
     for part in msg.iter_attachments():
         payload = part.get_payload(decode=True)
-        if isinstance(payload, bytes):
-            atts.append((part.get_filename() or "attachment", payload))
+        blob = payload if isinstance(payload, bytes) else b""
+        logo = part.get("Content-ID") or len(blob) < ATTACH_MIN_BYTES
+        if not (part.get_content_maintype() == "image" and logo):
+            atts.append((part.get_filename() or "attachment", blob))
     head = {k: str(msg.get(k) or "") for k in ("From", "To", "Date", "Subject")}
     return _email(head, body, atts, ocr)
 
@@ -131,7 +181,7 @@ def text_of(path: Path, ext: str, ocr: Ocr | None) -> tuple[str, int]:
     if ext == ".doc":
         return doc_text(path), 0
     if ext == ".docx":
-        return docx_text(data), 0
+        return _with_edges(data), 0
     raise ExtractFailure(f"unsupported: no reader for {ext or 'a file without an extension'}")
 
 

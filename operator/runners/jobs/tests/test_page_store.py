@@ -242,8 +242,10 @@ def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on
 
 
 def test_the_litigation_store_is_off_without_the_seat_switch(tmp_path: Path) -> None:
+    from jobs.litigation import extract as extract_mod
+
     a, ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
-    assert _ocr_calls(ca) == 2
+    assert _ocr_calls(ca) == 2 and extract_mod.EXTRACT_VERSION == 1
     assert not (tmp_path / "litigation-textcache" / "pages").exists()
     assert store_mod.read_record(a.job.job_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
 

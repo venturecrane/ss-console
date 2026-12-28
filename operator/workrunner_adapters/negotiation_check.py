@@ -44,8 +44,9 @@ the folder named, and only counts and codes printed.
     python -m workrunner_adapters.negotiation_check decide --saved <saved.json> --to <folder> [--right <right.json>]
 
 ``saved.json`` is the seat's plan in shape: ``firm`` ({"domains", "names"}), ``matters`` (each ``matter_id``,
-``number``, ``title``, ``tabs`` and ``known`` {"parties", "claims"}) and ``documents`` (each ``file_id``,
-``matter_id``, ``name``, ``ext``, ``saved``, and its words as ``text``, or in ``file``, a path beside it). A
+``number``, ``title``, ``tabs`` and ``known`` {"parties", "claims", "losses", "other_matters": [{"number",
+"title"}, the same client's]}) and ``documents`` (each ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
+its words as ``text``, or in ``file``, a path beside it, and ``scan`` true for a scan). A
 document's words may be already numbered (``=== MESSAGE 0 | ...``), as a saved run keeps them: ``collect`` makes
 ``saved.json`` from the documents saved runs kept (the folder holding ``state.db`` and ``kept``), with the
 ``firm`` and ``matters`` of ``matters.json``.
@@ -265,7 +266,7 @@ def _decided(plan: dict[str, Any], answers: dict[str, list[list[dict[str, Any]]]
         fid = str(d["file_id"])
         doc = decide.Doc(
             fid, str(d.get("name") or ""), str(d.get("ext") or ""), str(d.get("text") or ""), str(d.get("saved") or ""),
-            tuple(d.get("transcriptions") or ()),
+            tuple(d.get("transcriptions") or ()), bool(d.get("scan")) and not d.get("transcriptions"),
         )  # fmt: skip
         judged = decide.judge_messages(doc, _messages(d), named.named_from_json(answers.get(fid)), firm)
         batch = batches.setdefault(str(d.get("matter_id") or ""), decide.Batch())
@@ -317,7 +318,8 @@ def collect(states: list[Path], matters: Path, to: Path) -> dict[str, int]:
                     text = kept.read_kept(state, row["job_id"], dict(ref)).decode("utf-8")
                     key = (str(e["matter"]), str(e["file_id"]))
                     if e.get("part", 1) > 1 and key in docs:
-                        docs[key]["text"] += "\n\n" + text
+                        own = text.find(f"=== MESSAGE {int(e['first_message'])} |")  # past the email it repeats
+                        docs[key]["text"] += "\n\n" + text[max(own, 0) :]
                         continue
                     docs[key] = {"file_id": key[1], "matter_id": key[0], "name": e["name"],
                                  "ext": Path(e["name"]).suffix.lower(), "saved": "", "text": text}  # fmt: skip

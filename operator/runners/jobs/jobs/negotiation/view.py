@@ -271,6 +271,16 @@ def doc_out(d: dict[str, Any], m: scan_mod.Matter | None, attempts: dict[str, An
     }
 
 
+def _other_matters(v: View, mid: str) -> list[dict[str, str]]:
+    """The other open matters that share a client with ``mid``: the client's name alone then says nothing."""
+    mine = set(v.matters[mid].row.get("client_ids") or [])
+    return [
+        {"number": str(m.row.get("number") or ""), "title": str(m.row.get("title") or "")}
+        for other, m in v.matters.items()
+        if other != mid and mine & set(m.row.get("client_ids") or [])
+    ]
+
+
 def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
     """The plan the workspace works from."""
     attempts = state_mod.load(state_mod.state_dir(getattr(lane, "state_dir", None)) / state_mod.ATTEMPTS, {})
@@ -292,7 +302,7 @@ def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
                 "seed": v.matters[mid].seed,
                 "tabs": v.tabs.get(mid) or [],
                 "may_add": [scan_mod.doc_of(f) for f in v.matters[mid].unnamed],
-                "known": v.known.get(mid) or seat_view.Known().to_json(),
+                "known": {**(v.known.get(mid) or seat_view.Known().to_json()), "other_matters": _other_matters(v, mid)},
             }
             for mid in mids
         ],

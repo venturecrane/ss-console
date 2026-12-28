@@ -15,26 +15,33 @@ by, and one rule holds them:
 
     * the quoted sentence in that message's own body, and every other quote in the document (for a scan, in
       each of its two or more kept transcriptions);
-    * the amount in the quoted sentence, or, where the read says no figure is stated, no figure in it;
-    * the message's own date, never one a read supplies;
+    * the amount in the words the read quotes for it, and those words in the making message or a letter it
+      encloses (2026-12-28: an acceptance stated its figure two sentences on, as the policy limit); where the
+      read says no figure is stated, none in the making sentence, and no attachment or page of the document
+      that could not be read;
+    * the message's own date, from the words the read quotes for it, which print one date; an email's must be
+      its header's. The first date printed on a page is never taken for it (2026-12-28: it was the loss's);
     * the kind on the side that made it: our demand from us to the paying side, their offer or acceptance
       from the paying side to us or our client;
     * no contradiction with an email's own header: an address in the firm's domain is the firm;
     * for our own figure, that it was SENT: the event is the sending. The reads name the email that carries
       it (its header may not show another sender, or only the firm receiving it) or quote the page of
-      service, fax or delivery, and the row's date is the day it was sent, not the day the letter prints.
-      The figure is still the letter's own, read inside the email's attachment when the body states none.
+      service, fax or delivery that prints one date, and the row's date is the day it was sent, not the
+      day the letter prints.
 
     AN EVENT IS STOPPED on two reads that agree on the one answer that stops it (``STOPS``): an unsent
     draft, a demand of ours that nothing shows was sent (2026-12-28: 15 of 26 documents held in two weeks
     were the firm's own letters saved by themselves; the sending email enters it when it is saved), a
     message between other people (the firm's letter to a lienholder reciting an offer), an event about
-    another matter, one no read can tie to this matter, an acceptance that is refused or conditional.
+    another matter, one no read can tie to this matter, an acceptance that is refused or conditional, one
+    said to state no figure beside an attachment no one can read, an email and its enclosed letter the reads
+    made two events of (``_enclosed``): a row from either could leave out what the other states.
     Stopping writes nothing, so it needs no more than that.
 
     Anything else is unsettled: read again on the next runs, never entered (``enter_outcomes``).
 
-Placement on the tab, and what kind a figure is there, are ``place``. This runs on the seat, on the bytes the
+The kind is the one two reads agree on: code takes none from a word pattern or from the rows on the tab.
+Placement on the tab is ``place``. This runs on the seat, on the bytes the
 seat itself fetched again; the workspace's record carries only what the readers answered.
 """
 
@@ -43,7 +50,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..proof import checks
@@ -65,6 +72,7 @@ VOTES = 2
 #: Why two reads stop an event. ``NOT_EVENTS`` are no negotiation event of this firm's at all: nothing is
 #: kept or said. The others are real events SMD is told of and the firm is not.
 DRAFT, ELSEWHERE, OURS_ACCEPTS, UNSENT = "draft", "between_others", "our_acceptance", "not_sent"
+ENCLOSED = "enclosed"
 NOT_EVENTS = frozenset({DRAFT, ELSEWHERE, OURS_ACCEPTS, UNSENT})
 STOPS = {
     DRAFT: "the message is a draft that was not sent",
@@ -74,12 +82,11 @@ STOPS = {
     nm.ANOTHER: "the document is about another matter",
     nm.UNSURE: "the document does not show which matter it is about",
     "not_accepted": "the acceptance is refused or has a condition",
+    ENCLOSED: "the email and the letter it encloses were each read as an event of their own",
+    "unread_attachment": "an attachment or page has no readable text, so whether a figure is stated is not known",
 }
 
 _SHORT = re.compile(r"(?i)(?<![\w.])\$?\s?(\d{1,4}(?:\.\d{1,3})?)\s?(k|thousand|m|mil|million)\b")
-_998 = re.compile(
-    r"(?i)(?:section|sec\.|§|c\.?\s?c\.?\s?p\.?|code of civil procedure)\s*§?\s*998\b|\b998\s+(?:offer|demand)"
-)
 _SQUASH = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-"})
 
 
@@ -109,6 +116,8 @@ class Doc:
     text: str
     saved: str = ""
     transcriptions: tuple[str, ...] = ()
+    #: A page of it, or of an attachment, is a scan no kept transcription gives the words of.
+    unread: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,7 +141,6 @@ class Judged:
 
     outcome: Outcome
     enter: bool = False
-    says_998: bool = False
     several: bool = False
 
 
@@ -153,10 +161,6 @@ def sentence_cents(sentence: str) -> set[int]:
     return out
 
 
-def is_998(m: msgs.Message) -> bool:
-    return bool(_998.search(m.body))
-
-
 # ---- one read's naming, held to the document ---------------------------------------
 
 
@@ -171,12 +175,13 @@ def _answered(n: Named) -> bool:
 
 def _printed(words: str, doc: Doc, m: msgs.Message) -> bool:
     """The quoted words are in the document (each transcription of a scan), or in message ``m``'s own from
-    and to as the readers are shown them."""
+    and to (and an email's date) as the readers are shown them."""
     want = squash(words)
     if len(want) < MIN_WORDS:
         return False
     texts = doc.transcriptions or (doc.text,)
-    return want in squash(m.sender) or want in squash(m.to) or all(want in squash(t) for t in texts)
+    shown = (m.sender, m.to, m.sent or "")
+    return any(want in squash(s) for s in shown) or all(want in squash(t) for t in texts)
 
 
 def _misquoted(n: Named, doc: Doc, m: msgs.Message) -> str:
@@ -193,6 +198,34 @@ def _misquoted(n: Named, doc: Doc, m: msgs.Message) -> str:
     if not all(_printed(x.words, doc, m) for x in rests):
         return "the words the read rests an answer on are not in the document"
     return ""
+
+
+#: "5 October 2026", "this 5th day of October, 2026", and "10-05-2026": forms ``checks.dates`` does not read.
+_DAY_FIRST = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?(?: day)?(?: of)? ([A-Za-z]{3,9})\.?,? (\d{4})\b")
+_DASHED = re.compile(r"\b(\d{1,2})[-.](\d{1,2})[-.](\d{4}|\d\d)\b")
+
+
+def _dates(words: str) -> set[str]:
+    words = _DAY_FIRST.sub(r"\2 \1, \3", _DASHED.sub(r"\1/\2/\3", words))
+    return {d.isoformat() for d in checks.dates(words)}
+
+
+def quoted_date(words: str) -> str | None:
+    """The one date the quoted words print, as ISO; None when they print none, or more than one."""
+    found = _dates(words)
+    return next(iter(found)) if len(found) == 1 else None if found else msgs.parse_date(words)
+
+
+def _own_date(n: Named, doc: Doc, m: msgs.Message) -> tuple[str | None, str]:
+    """(the making message's own date, "") from the words the read quotes for it, or (None, why not)."""
+    if not n.dated.strip():
+        return None, "the read quotes no date of the message's own"
+    date = quoted_date(n.dated) if _printed(n.dated, doc, m) else None
+    if date is None:
+        return None, "the words the read quotes for the message's date do not print one date in the document"
+    if m.sent and date != m.sent:
+        return None, "the date the read quotes is not the one in the email's own header"
+    return date, ""
 
 
 def _contradicted(n: Named, m: msgs.Message, firm: Firm) -> str:
@@ -222,8 +255,10 @@ def _sending(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[st
     if not _printed(n.sent.words, doc, ms[at]):
         return None, "the words the read rests the sending on are not in the document"
     if n.sent.value == nm.DELIVERED:  # the page's own date when the quoted words print one, else the letter's
-        printed = checks.dates(n.sent.words)
-        return (printed[0].isoformat() if printed else ms[n.message].sent), ""
+        if _dates(n.sent.words):
+            date = quoted_date(n.sent.words)
+            return date, "" if date else "the words the read rests the sending on print more than one date"
+        return _own_date(n, doc, ms[n.message])
     m = ms[at]
     if m.is_letter:
         return None, "the read names no email that sent the firm's figure"
@@ -250,13 +285,26 @@ def _cents(n: Named) -> int | None:
     return round(n.amount * 100) if n.amount is not None and n.amount > 0 else None
 
 
-def _amount_wrong(n: Named, cents: int | None) -> str:
-    stated = sentence_cents(n.sentence)
-    if n.figure != nm.STATED:
+def _amount_wrong(n: Named, cents: int | None, doc: Doc, ms: list[msgs.Message]) -> str:
+    """Why the read's amount, or its saying there is none, does not hold; "" when it does."""
+    if n.kind != ACCEPTANCE and n.figure != nm.STATED:  # for the limits, the sentence may state another sum
+        stated = n.figure == nm.NO_FIGURE and sentence_cents(n.sentence)
         return "the read says no figure is stated; the quoted sentence states one" if stated else ""
     if cents is None:
-        return "the read gives no amount"
-    return "" if cents in stated else f"the amount {checks.fmt_cents(cents)} is not in the quoted sentence"
+        return "" if n.kind == ACCEPTANCE else "the read gives no amount"
+    if cents not in sentence_cents(n.amount_words):
+        return f"the amount {checks.fmt_cents(cents)} is not in the words the read quotes for it"
+    m, said = ms[n.message], squash(n.amount_words)
+    where = [m] + [x for x in ms if m.form == msgs.EMAIL and x.form == msgs.ATTACHMENT]
+    held = len(said) >= MIN_QUOTE and any(said in squash(x.body) for x in where)
+    return "" if held and _printed(n.amount_words, doc, m) else "the words quoted for the amount are not in its message"
+
+
+def _kind(n: Named, side: str) -> str:
+    """The kind as two reads must agree on it: the paying side's own figure for its policy limits is a tender,
+    whichever word a read gives it."""
+    limits = side == "theirs" and n.figure == nm.LIMITS and n.kind in ("offer", "counter_offer")
+    return "policy_limits_tender" if limits else n.kind
 
 
 def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Checked:
@@ -283,17 +331,17 @@ def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Che
         return Checked(r, n, cls, cents, stop=stop)
     if n.kind in (OUR_KINDS if side == "theirs" else THEIR_KINDS):
         return no("the read's kind is not a figure of the side that made it")
-    if accepts:  # its amount only when the making message prints it
-        cents = cents if cents in checks.money_in_sources(m.body) | sentence_cents(n.sentence) else None
-    else:
-        wrong = _amount_wrong(n, cents)
-        if wrong:
-            return no(wrong)
+    wrong = _amount_wrong(n, cents, doc, ms)
+    if wrong:
+        return no(wrong)
+    if not accepts:
         cents = cents if n.figure == nm.STATED else None
-    date, why = _sending(n, doc, ms, firm) if side == "ours" else (m.sent, "")
+        if n.figure != nm.STATED and (doc.unread or any(x.unread for x in ms)):
+            return Checked(r, n, cls, cents, stop="unread_attachment")
+    date, why = _sending(n, doc, ms, firm) if side == "ours" else _own_date(n, doc, m)
     if why or not date:
         return no(why or "the message shows no date of its own")
-    agrees = (side, date, n.sender.value, n.to.value, "" if accepts else n.figure)
+    agrees = (side, date, _kind(n, side), "" if accepts else n.figure)
     return Checked(r, n, cls, cents, agrees=agrees)
 
 
@@ -304,40 +352,60 @@ def _reads(cs: Sequence[Checked]) -> int:
     return len({c.read for c in cs})
 
 
+def _voted(cs: Sequence[Checked], said: Any) -> Any:
+    """What two of the reads say, by ``said`` of each; else None."""
+    votes = Counter({v: _reads([c for c in cs if said(c) == v]) for v in {said(c) for c in cs} if v is not None})
+    return next((v for v, n in votes.most_common(1) if n >= VOTES), None)
+
+
 def _party(cs: Sequence[Checked], doc: Doc, m: msgs.Message) -> str:
-    """The name most of the agreeing reads give the maker, when the document prints it; else ""."""
+    """The name most of the agreeing reads give the paying side, when the document prints it; else ""."""
     said = Counter(c.named.by.strip() for c in cs if _printed(c.named.by, doc, m))
     return said.most_common(1)[0][0] if said else ""
 
 
-def _answers(cs: Sequence[Checked], doc: Doc, m: msgs.Message) -> str | None:
-    """The date of our demand an acceptance prints, when two of the agreeing reads quote it."""
-    said: Counter[str] = Counter()
-    for c in cs:
-        a = c.named.answers
-        if _printed(a.words, doc, m) and a.value in {d.isoformat() for d in checks.dates(a.words)}:
-            said[a.value] += 1
-    return next((d for d, votes in said.items() if votes >= VOTES), None)
+def _answers(c: Checked, doc: Doc, m: msgs.Message) -> str | None:
+    """The date of our demand an acceptance prints, as one read quotes it."""
+    a = c.named.answers
+    printed = _printed(a.words, doc, m) and a.value in _dates(a.words)
+    return a.value if printed else None
 
 
-def _entered(cs: list[Checked], doc: Doc, m: msgs.Message) -> Judged:
-    first = cs[0]
-    side, date, _who, _to, fig = first.agrees or ("", None, "", "", "")
-    o = Outcome("", doc.file_id, first.named.message, side=side, cents=first.cents, date=date, votes=_reads(cs))
-    o.letter_date = m.sent if m.sent != date else None
-    o.party, o.figure = _party(cs, doc, m), fig
-    if first.cls == ACCEPTANCE:
-        o.kind, o.answers_date = ACCEPTANCE, _answers(cs, doc, m)
-    return Judged(o, enter=True, says_998=is_998(m), several=len(sentence_cents(first.named.sentence)) > 1)
+def _told(cs: Sequence[Checked], doc: Doc, ms: list[msgs.Message], settled: bool = False) -> Outcome:
+    """The event as the reads that name it put it: its side, kind, amount, party and date. Not settled yet."""
+    c = cs[0]
+    n = c.named
+    m = ms[n.message] if 0 <= n.message < len(ms) else msgs.Message(n.message, "", "", "", None, "")
+    kind = Counter(x.named.kind for x in cs).most_common(1)[0][0]
+    ours = kind in OUR_KINDS or (kind in EITHER and n.sender.value == nm.FIRM)
+    dates = Counter(d for d in (_own_date(x.named, doc, m)[0] for x in cs) if d)
+    return Outcome(
+        "", doc.file_id, n.message, side="ours" if ours else "theirs", kind=kind, cents=c.cents,
+        date=m.sent or next((d for d, _ in dates.most_common(1)), None), party=_party(cs, doc, m),
+        figure=n.figure, votes=_reads(cs), settled=settled,
+    )  # fmt: skip
 
 
-def _stopped(stop: str, cs: list[Checked], doc: Doc) -> Judged:
-    status = "not_an_event" if stop in NOT_EVENTS else "surfaced"
-    o = Outcome(status, doc.file_id, cs[0].named.message, STOPS[stop], place.TRIAGE, stop=stop, votes=_reads(cs))
+def _entered(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
+    n, m = cs[0].named, ms[cs[0].named.message]
+    o = _told(cs, doc, ms, settled=True)
+    o.side, o.date, o.kind, o.figure = cs[0].agrees or ("", None, "", "")
+    if o.kind == ACCEPTANCE:
+        o.answers_date = _voted(cs, lambda c: _answers(c, doc, m))
+    elif o.side == "ours":
+        printed = _voted(cs, lambda c: _own_date(c.named, doc, m)[0])
+        o.letter_date = printed if printed != o.date else None
+    return Judged(o, enter=True, several=len(sentence_cents(n.sentence) | sentence_cents(n.amount_words)) > 1)
+
+
+def _stopped(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
+    o = _told(cs, doc, ms, settled=True)
+    o.stop, o.reason, o.channel = cs[0].stop, STOPS[cs[0].stop], place.TRIAGE
+    o.status = "not_an_event" if o.stop in NOT_EVENTS else "surfaced"
     return Judged(o)
 
 
-def _unsettled(cs: list[Checked], doc: Doc) -> Judged:
+def _unsettled(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
     """An event code could not settle. The firm is emailed "not entered, please check the letter" about it
     only when two reads call it the other side's AND about this matter; otherwise SMD alone hears."""
     whys = Counter(c.why for c in cs if c.why)
@@ -351,7 +419,9 @@ def _unsettled(cs: list[Checked], doc: Doc) -> Judged:
         return theirs and c.named.about.value == nm.THIS
 
     channel = place.FIRM_EMAIL if _reads([c for c in cs if firms(c)]) >= VOTES else place.TRIAGE
-    return Judged(Outcome("surfaced", doc.file_id, cs[0].named.message, why, channel, votes=n))
+    o = _told(cs, doc, ms)
+    o.status, o.reason, o.channel = "surfaced", why, channel
+    return Judged(o)
 
 
 def _groups(cs: list[Checked], key: Any) -> list[list[Checked]]:
@@ -361,31 +431,46 @@ def _groups(cs: list[Checked], key: Any) -> list[list[Checked]]:
     return list(out.values())
 
 
-def _dissent(cs: list[Checked], enter: list[list[Checked]]) -> set[int]:
-    """The reads two others outvoted: each names one event in the message, and it is not one they entered."""
-    agreed = {c.read for g in enter for c in g}
+def _event(c: Checked) -> tuple[str, int | None]:
+    return c.cls, None if c.cls == ACCEPTANCE else c.cents
+
+
+def _left(cs: list[Checked], enter: list[list[Checked]], stops: list[list[Checked]]) -> list[Checked]:
+    """The namings two reads settled nothing about. One read two others outvoted is dissent, not a second event:
+    it names one event in the message, or the event they stopped."""
+    entered, stopped = {_event(g[0]) for g in enter}, {id(c) for g in stops for c in g}
+    events, voters = {_event(c) for g in stops for c in g}, {c.read for g in stops for c in g}
     named = Counter(c.read for c in cs)
-    return {r for r, n in named.items() if r not in agreed and n == 1} if enter else set()
+
+    def settled(c: Checked) -> bool:
+        outvoted = named[c.read] == 1 or (c.read not in voters and _event(c) in events)
+        return id(c) in stopped or _event(c) in entered or (bool(enter or stops) and outvoted)
+
+    return [c for c in cs if not settled(c)]
 
 
 def _message(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> list[Judged]:
-    """The events the reads name in one message, settled. A read two others outvoted is dissent, not a second
-    event."""
-
-    def event(c: Checked) -> tuple[str, int | None]:
-        return c.cls, None if c.cls == ACCEPTANCE else c.cents
-
+    """The events the reads name in one message, settled. A letter that accepts our demand and tenders its
+    limits is one event, the acceptance."""
     enter = [
         g for g in _groups([c for c in cs if c.agrees], lambda c: (c.cls, c.cents, c.agrees)) if _reads(g) >= VOTES
     ]
+    if any(g[0].cls == ACCEPTANCE for g in enter):
+        cs = [c for c in cs if _kind(c.named, _side(c.named)) != "policy_limits_tender"]
+        enter = [g for g in enter if g[0] in cs]
     stops = [g for g in _groups([c for c in cs if c.stop], lambda c: c.stop) if _reads(g) >= VOTES]
-    out = [_entered(g, doc, ms[g[0].named.message]) for g in enter]
-    out += [_stopped(g[0].stop, g, doc) for g in stops]
-    if stops:
-        return out
-    settled, outvoted = {event(g[0]) for g in enter}, _dissent(cs, enter)
-    left = _groups([c for c in cs if event(c) not in settled and c.read not in outvoted], event)
-    return out + [_unsettled(g, doc) for g in left]
+    out = [_entered(g, doc, ms) for g in enter] + [_stopped(g, doc, ms) for g in stops]
+    return out + [_unsettled(g, doc, ms) for g in _groups(_left(cs, enter, stops), _event)]
+
+
+def _enclosed(cs: list[Checked], side: str, ms: list[msgs.Message]) -> list[Checked]:
+    """The namings of an email two reads call ``side``'s event together with those of a letter it encloses that
+    any read calls ``side``'s too, the letter's first; [] when the reads name only one of the two."""
+    own = [c for c in cs if _side(c.named) == side and c.named.about.value == nm.THIS and not c.named.draft]
+    own = [c for c in own if 0 <= c.named.message < len(ms)]
+    mail = [c for c in own if ms[c.named.message].form == msgs.EMAIL]
+    letters = [c for c in own if ms[c.named.message].form == msgs.ATTACHMENT]
+    return sorted(letters, key=lambda c: c.cents is None) + mail if letters and _reads(mail) >= VOTES else []
 
 
 def judge(doc: Doc, reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged]:
@@ -396,8 +481,11 @@ def judge(doc: Doc, reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged
 def judge_messages(doc: Doc, ms: list[msgs.Message], reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged]:
     """``judge`` on the document's messages as already split."""
     cs = [check(r, n, doc, ms, firm) for r, read in enumerate(reads) for n in read]
+    held = [g for side in ("ours", "theirs") if (g := _enclosed(cs, side, ms))]
+    cs = [c for c in cs if not any(c is x for g in held for x in g)]
     by_message = sorted(_groups(cs, lambda c: c.named.message), key=lambda g: g[0].named.message)
-    return [j for g in by_message for j in _message(g, doc, ms)]
+    one = [_stopped([replace(c, stop=ENCLOSED) for c in g], doc, ms) for g in held]
+    return one + [j for g in by_message for j in _message(g, doc, ms)]
 
 
 # ---- onto a tab --------------------------------------------------------------------------
@@ -419,7 +507,7 @@ class Batch:
                 continue
             if j.enter:
                 put = place.acceptance if j.outcome.kind == ACCEPTANCE else place.figure
-                put(plan, doc, j.outcome, j.says_998, j.several)
+                put(plan, doc, j.outcome, j.several)
             out.append(j.outcome)
         return plan, out
 
@@ -444,6 +532,6 @@ def still_planned(status: str, open_holds: int, retries: int) -> bool:
 
 __all__ = [
     "ACCEPTANCE", "NOT_EVENTS", "STOPS", "Batch", "Checked", "Doc", "Firm", "Judged", "Named", "Outcome",
-    "check", "decide_batch", "is_998", "judge", "judge_batch", "named_from_json", "sentence_cents", "squash",
+    "check", "decide_batch", "judge", "judge_batch", "named_from_json", "sentence_cents", "squash",
     "still_planned",
 ]  # fmt: skip

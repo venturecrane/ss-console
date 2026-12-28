@@ -138,9 +138,11 @@ class Known:
     parties: tuple[str, ...] = ()
     #: The claim numbers on the matter's insurance layout, either side's.
     claims: tuple[str, ...] = ()
+    #: The dates of loss it records, ISO.
+    losses: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, list[str]]:
-        return {"parties": list(self.parties), "claims": list(self.claims)}
+        return {"parties": list(self.parties), "claims": list(self.claims), "losses": list(self.losses)}
 
 
 def _contacts(parties: Any, contact_of: Callable[[dict[str, Any]], str | None]) -> dict[str, str]:
@@ -160,24 +162,28 @@ def _contacts(parties: Any, contact_of: Callable[[dict[str, Any]], str | None]) 
 
 
 def known(seat: Any, mid: str, log: Callable[[str], None]) -> Known:
-    """The matter's parties and claim numbers. A part that cannot be read is left out: the readers then have
+    """The matter's parties, claim numbers and dates of loss. A part that cannot be read is left out: the readers then have
     less to go by and say they cannot tell, which enters nothing."""
     from smokeball_connector import form_letter_facts as flf, matter_resolution
 
     names: list[str] = []
-    claims: list[str] = []
+    facts: dict[str, list[str]] = {}
     try:
         found = _contacts(flf.read_parties(seat.client, mid), flf._contact_of)
         for cid, how in list(found.items())[:MAX_CONTACTS]:
             name = flf.contact_name(flf.fetch_contact(seat.client, cid))
             if name:
                 names.append(f"{name} ({how})")
-        claims = matter_resolution._layout_facts(seat.client, mid).get(matter_resolution.FACT_CLAIM) or []
+        facts = matter_resolution._layout_facts(seat.client, mid)
     except Exception as exc:
         if plan_budget.spent(exc):
             raise  # the plan read's budget ran out: the next try reads it, never "nobody known"
         log(f"negotiation: a matter's parties or claim numbers could not be read ({type(exc).__name__})")
-    return Known(tuple(dict.fromkeys(names)), tuple(dict.fromkeys(claims)))
+    claims, losses = (
+        tuple(dict.fromkeys(v for v in facts.get(k) or [] if v))
+        for k in (matter_resolution.FACT_CLAIM, matter_resolution.FACT_LOSS)
+    )
+    return Known(tuple(dict.fromkeys(names)), claims, losses)
 
 
 __all__ = [

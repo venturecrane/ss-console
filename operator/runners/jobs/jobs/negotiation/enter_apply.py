@@ -189,7 +189,20 @@ def _counts(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
     entries = [e for g in done.values() for e in g["entries"]]
     counts["rows_read_back"] = sum(1 for e in entries if e.get("read_back"))
     counts["rows_readback_mismatch"] = sum(1 for e in entries if e.get("mismatch"))
+    counts["events_for_smd"] = sum(_for_smd(plan, done).values())
     return counts
+
+
+def _for_smd(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
+    """Each matter's events SMD hears of: the ones the plan left off its tab, and every row the tab refused."""
+    out: dict[str, int] = {}
+    for mp in plan["matters"]:
+        refused = [e for g in mp["groups"] for e in done[g["key"]]["entries"] if e["status"] == "not_entered"]
+        n = int(mp["counts"].get("events_for_smd") or 0) + len(refused)
+        if n:
+            number = str(mp["matter"]["number"])
+            out[number] = out.get(number, 0) + n
+    return out
 
 
 def _begin(lane: Any, job_id: str) -> bool:
@@ -240,7 +253,7 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         "cents": int(plan["cents"]),
         **counts,
         "notices": [n for mp in plan["matters"] for n in _notices(mp, done)],
-        "proof": offer_check.proof(counts, {}),
+        "proof": offer_check.proof(counts, {}, _for_smd(plan, done)),
     }
     report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
     queued = lane.queue / f"{job_id}.json"

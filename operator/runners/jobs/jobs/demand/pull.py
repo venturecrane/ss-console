@@ -124,6 +124,7 @@ def _open_msg(path: Path) -> dict[str, Any] | None:
         "date": m.date,
         "body": m.body,
         "attachments": [(a.name, a.data) for a in m.attachments if isinstance(a.data, bytes)],
+        "unread": [a.name for a in m.attachments if not isinstance(a.data, bytes)],
     }
 
 

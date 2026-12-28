@@ -92,3 +92,24 @@ def test_a_saved_runs_kept_documents_are_collected_and_given_as_they_were(tmp_pa
     _answer(to, {r: {1: [ns.offer()], 2: [ns.offer(message=1)]} for r in (1, 2, 3)})
     got = _run(capsys, "decide", "--saved", saved, "--to", to)
     assert got["outcomes"] == {"already_present": 1, "enter": 1}  # one event in two files: one row
+
+
+def test_a_document_kept_in_parts_is_collected_without_the_email_each_part_repeats(tmp_path, monkeypatch) -> None:
+    from jobs.negotiation import messages as msgs
+    from packs.law_ca.negotiation import job
+
+    monkeypatch.setattr(direct_model, "for_workspace", lambda *_a, **_k: (None, direct_model.route(False, [])))
+    monkeypatch.setattr(job, "BATCH_CHARS", 4000)
+    first = ns.PLAN["documents"][0]
+    long = "\n\n".join(f"[ATTACHMENT] Page {n}.pdf\n" + "Nothing is offered here.\n" * 110 for n in range(3))
+    text = first["text"] + "\n\n" + long
+    plan = {**ns.PLAN, "documents": [{**first, "text": text}]}
+    readers = ns.Readers({r: {} for r in (1, 2, 3)})
+    assert ns._run(tmp_path / "home", ns.Seat(plan), readers) == "delivered"
+    (state,) = {p.parent for p in (tmp_path / "home").rglob("state.db")}
+    matters, saved = tmp_path / "matters.json", tmp_path / "saved.json"
+    matters.write_text(json.dumps({"firm": plan["firm"], "matters": plan["matters"]}))
+    nc.collect([state], matters, saved)
+    (kept,) = json.loads(saved.read_text())["documents"]
+    assert kept["text"].count("=== MESSAGE 0 |") == 1
+    assert msgs.render(nc._messages(kept)) == msgs.render(msgs.split(text, first["ext"]))

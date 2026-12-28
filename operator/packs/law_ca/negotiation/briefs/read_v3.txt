@@ -3,25 +3,33 @@ client, to find the negotiation events they make. Read inputs/index.json: one en
 file under inputs/ that holds its text, the matter it was saved to ("matter") and, when that matter has more
 than one plaintiff, the plaintiffs' names. Read inputs/about.json: "firm" is the law firm (its names, its
 people and its mail domains), and "matters" gives, for each matter, its number, title, clients, the other
-people and companies on it and its claim numbers, as far as the firm's system holds them. Each document is
+people and companies on it, its claim numbers, its dates of loss and any other matters of the same client
+("other_matters"), as far as the firm's system holds them. Each document is
 already split into its messages, numbered: every
 message starts with a line "=== MESSAGE <number> | <form> | from: ... | to: ... | dated: ... ===", with an
-email's "subject: ..." after its date. An email's attachment is a message of its own, after the email's.
+email's "subject: ..." after its date. An email's attachment is a message of its own, after the email's; one
+whose words could not be read says so.
 Read only these files. Write one file, {out_dir}/events.json, and nothing else, with the Write tool, at
 exactly that full path (never through Bash: cat, echo, tee or a redirect is refused).
 
 FIND each event, NAME the message that makes it, and answer the questions below about it from what the
 document means, quoting the words you went by. An event is entered on the matter named in the index only
 when two independent readers give the same answers, so answer each question on its own and never bend one to
-make an event fit. You never give a date for the event: code takes it from the message.
+make an event fit.
 
 An event is one of these, made in that message itself:
 - "demand": the firm demands a settlement: a figure, or the policy limits;
-- "offer": the paying side offers a figure;
-- "counter_offer": either side answers the other's figure with a new one;
-- "998_offer_by_us" or "998_offer_to_us": an offer under section 998, made by the firm or made to it;
-- "policy_limits_tender": the paying side tenders its policy limits;
-- "acceptance": the paying side answers the firm's demand by accepting it, in full or on a condition.
+- "offer": the paying side offers a figure. Its first figure after the firm's demand is an "offer", even when
+  the letter calls it a response or a counter;
+- "counter_offer": the paying side names a new figure after one it already named, or the firm answers that
+  paying side's own offer with a figure. The firm's first figure to a second insurer is a "demand", whatever
+  the first one offered;
+- "998_offer_by_us" or "998_offer_to_us": this offer is itself made under section 998, by the firm or to it. A
+  message that only mentions, answers or rejects a 998 offer does not make one;
+- "policy_limits_tender": the paying side tenders its policy limits, in answer to a demand or not, and does not
+  say it accepts the demand;
+- "acceptance": the paying side says it accepts the firm's demand, in full or on a condition. A letter that
+  accepts the demand and tenders the limits or the money to carry it out is this ONE event, never two.
 
 events.json:
 {
@@ -32,7 +40,9 @@ events.json:
                  "kind": "offer",
                  "figure": "stated",
                  "amount": 15000,
-                 "by": "who makes it, as the message names them",
+                 "amount_words": "the words that state that amount, copied exactly",
+                 "by": "the paying side's name, as the document prints it",
+                 "dated": "October 5, 2026",
                  "from": {"who": "paying_side", "words": "..."},
                  "to": {"who": "our_firm", "words": "..."},
                  "about": {"matter": "this_matter", "words": "..."},
@@ -51,16 +61,34 @@ number. Never words from the index, from about.json or of your own.
 The message and its sentence:
 - "message" is the number of the message that MAKES the event, not one that repeats, quotes or describes
   it. When a reply or a forward carries an earlier message that makes an offer, name that earlier message.
-  When an email sends a letter that makes the event, name the letter (the attachment); name the email itself
-  only when no attached letter makes the event.
-- "sentence" is copied word for word from that message's own text, never from another message, and holds
-  the figure when there is one.
-- "figure": "stated" when the sentence states the figure in dollars; "policy_limits" when it demands,
-  offers or tenders the policy limits and that message states no dollar figure for them; "none" when the
-  message states no figure at all. If the message states the figure in another sentence, quote the sentence
-  that states it. Leave it null for an acceptance.
-- "amount" is the figure as a number of dollars, exactly as the sentence states it; null when it states
-  none. Never work a figure out, and never take one from another message or document.
+- An email and the letter it encloses are ONE event, whoever sent them: a demand, an offer, a counter-offer, a
+  tender or an acceptance. Give it one entry, never one for the email and one for the letter. The letter holds
+  its terms, so name the letter (the attachment) and quote it; for the firm's own figure the email is what
+  shows it was sent, and when ("sent"). Name the email itself only when no enclosed letter makes the event, or
+  when the email states the figure and the letter does not. Two enclosed letters that each make an event of
+  their own (to two insurers, for two clients) are two events; a letter and its exhibits are one. Only when the
+  email's own text and its letter state DIFFERENT figures as the amount, give both entries: a person will look.
+- "sentence" is copied word for word from that message's own text, never from another message: the one that
+  demands, offers, tenders or accepts, whether or not it holds the figure.
+- "figure": "stated" when the message, or a letter it encloses, states in dollars the amount demanded or offered,
+  in that sentence or in any other; "policy_limits" when it demands, offers or tenders the policy limits and
+  states no dollar amount for them; "none" when it states no amount at all. Leave it null for an acceptance.
+- "by" is the insurer, company or person who would pay: whoever makes the event or, for the firm's own figure,
+  whoever it is made to.
+- "dated" is copied from the document: the words that print the date of the message that makes the event, and no
+  other date. For an email, its own sent date (the "dated:" of its message line will do). For a letter, the
+  date the letter was written: never the date of loss, a birth date, a deadline, the date a page was printed or
+  faxed, or the date of a message it quotes. "" when it prints none. When one message's text runs on into
+  earlier emails, quote the date of the one that makes the event.
+- "amount" is the amount of THIS event as a number of dollars: what is being demanded, offered or accepted. It may
+  be stated before or after the sentence that makes the event: a letter that says "we accept your demand" and,
+  elsewhere, that the policy limit it is paying is $50,000 accepts at 50000. Take it only when the document shows
+  that figure is the amount of this event. Never give another figure the message prints: medical specials or other
+  damages, an earlier offer or demand, a limit that is only mentioned, a lien, a payment on another claim. null
+  when no amount of this event is stated. Never work a figure out.
+- "amount_words" is copied exactly from the event's own message, or from a letter that message encloses: the
+  sentence or line that states the amount, with enough of it to show what the figure is. It may be the same as
+  "sentence". "" when "amount" is null.
 
 Who made it and to whom ("from" and "to", each "who" one of these):
 - "paying_side": whoever would pay: the defendant, the defendant's insurer, their adjuster or counsel. The
@@ -77,12 +105,15 @@ quoted, answer for the message that makes the event, not for the one that forwar
 
 Which matter ("about"):
 - "this_matter": the document itself shows the event is about the matter it was saved to: it names a client
-  of that matter as the claimant or insured, or prints one of its claim numbers;
+  of that matter as the claimant or insured, or prints one of its claim numbers. When about.json lists
+  "other_matters" for the client, the client's name alone does not settle it: only a claim number, the date of
+  loss, or facts of the accident or claim that fit this matter and not the other one do;
 - "another_matter": the document shows the event is about somebody else's claim: the claimant it names is no
   client of this matter, or it is plainly about a different accident or claim of the same client. This
   happens: files are saved to the wrong matter or copied to a second one. A claim number that about.json does
   not list is not enough by itself: the firm's system often lacks one;
-- "cannot_tell": the document names no claimant and no claim number that settles it; "words" may be empty.
+- "cannot_tell": the document shows nothing that settles it, or only the name of a client who has another
+  matter; "words" may be empty.
 The same adjuster, insurer or defendant's name is never enough: they appear on many matters. Allow for a
 misspelled, shortened or reordered name of the same person.
 
@@ -116,6 +147,8 @@ Rules:
   "part", "parts", "first_message" and "last_message", and its file holds only those messages. Give each
   part its own entry and name only messages its file holds, by their numbers as printed. One very long
   message may be cut across parts, each piece led by that message's own header line: name it by its number.
+  A later part of an email starts with that email's message 0 again, only to show who sent the rest: name no
+  event in it there, and give its number as the sending email when it is one.
 - "plaintiff": only for a document whose index entry lists plaintiffs. The name of the one plaintiff the
   event is for, as the list spells it, when the making message itself says whose it is; null when the
   event is for all of them together or the message does not say. Never guess. Leave it null when no
