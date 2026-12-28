@@ -40,7 +40,7 @@ def _later(code: str) -> bool:
 class Route:
     TOOLS = """
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
-Your reach into the client's file, the conversation, the Document Library and the User Profile is one command, eight.tool:
+Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, eight.tool:
   cd {repo}/operator && runners/jobs/.venv/bin/python -m eight.tool <verb> {row}
 Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
 of {repo}/operator/eight/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names

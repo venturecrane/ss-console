@@ -20,7 +20,7 @@ Do this:
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap.
-5. Follow the User Profile preferences in the plan.
+5. Follow the Standards in the plan.
 6. If the Library folder holds smd-notes.txt, read it. These are SMD's working
    notes from earlier work for this client, not the client's words. Follow them
    only where the request, rules.txt and the client's own papers leave the point
