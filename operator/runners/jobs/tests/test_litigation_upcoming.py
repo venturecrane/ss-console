@@ -377,13 +377,17 @@ def test_an_entry_naming_only_a_side_joins_that_sides_one_deponent():
     assert zoom == ["2026-11-09", "2026-11-12"]
 
 
-def test_a_deposition_that_moved_and_gives_no_day_yields_to_its_deponents_later_one():
-    was = ev("J. Li", "2026-11-01")
+def test_an_entry_whose_name_was_not_read_is_named_by_its_words_after_of():
+    first = {**ev("", "2026-11-01"), "subject": "Depo of Smith, Pat noticed by Jones"}
+    got = _people(depos.depositions(matter(), [first, ev("Jones", "2026-12-01")], None, [], TODAY))
+    assert {who: v[1][0] for who, v in got.items()} == {"Smith": "2026-11-01", "Jones": "2026-12-01"}
+
+
+def test_two_sessions_under_one_name_print_the_earlier_one_moved_or_not():
+    was = ev("PMQ of Acme", "2026-11-01")
     was["reading"] = {**was["reading"], "moved": True}
-    alone, both = (
-        depos.depositions(matter(), es, None, [], TODAY)["rows"] for es in ([was], [was, ev("J. Li", "2026-12-01")])
-    )
-    assert [r["date_set"]["date"] for r in (*alone, *both)] == ["2026-11-01", "2026-12-01"]
+    [row] = depos.depositions(matter(), [was, ev("PMQ of Acme", "2026-12-01")], None, [], TODAY)["rows"]
+    assert row["date_set"]["date"] == "2026-11-01"
 
 
 def test_two_letter_words_name_no_one_who_has_a_longer_name():

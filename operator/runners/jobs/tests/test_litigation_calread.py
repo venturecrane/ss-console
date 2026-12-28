@@ -105,6 +105,7 @@ def test_one_unread_entry_leaves_the_rest_of_its_case(tmp_path: Path):
     ("Depo of Pat O\u2019Brien", "Pat O'Brien", "Pat O\u2019Brien"),
     ("DEPO OF GAMMA EXAMPLE", "Gamma Example", "GAMMA EXAMPLE"), ("Depo of J.Li", "J. Li", "J.Li"),
     ("Depo re medical - Cal", "Cal", "Cal"), ("Depo of Ann", "Someone Else", ""), ("Smith depo 9am", "", ""),
+    ("Smith v. Roe et al, depo of Al", "Al", "Al"), ("Depo of Smith, Pat noticed by Jones", "Pat Smith", ""),
 ])  # fmt: skip
 def test_a_tidied_name_is_found_and_one_not_there_keeps_the_reading_without_it(
     tmp_path: Path, words: str, said: str, kept: str
@@ -126,12 +127,16 @@ def test_many_entries_go_in_batches_and_every_one_is_read(tmp_path: Path):
 
 
 @pytest.mark.parametrize("stop", [LimitHold("per_job_cap_usd", "per_job_cap_usd: reached"), ConnectionError("down")])
-def test_a_failed_call_or_a_limit_fails_the_run_only_when_no_case_has_a_reading(tmp_path: Path, stop: Exception):
+def test_failed_calls_fail_the_run_only_when_no_case_has_a_reading_and_a_limit_never(tmp_path: Path, stop: Exception):
     def fails(_asked: Any) -> Any:
         raise stop
 
-    with pytest.raises(type(stop)):
-        _calendar(_run(tmp_path, {M1: [ev("Trial")], M2: []}, fails))
+    none_read = _run(tmp_path, {M1: [ev("Trial")], M2: []}, fails)
+    if isinstance(stop, LimitHold):
+        assert courtdates.how_read(_calendar(none_read)[M1]) == (False, False)
+    else:
+        with pytest.raises(type(stop)):
+            _calendar(none_read)
     _calendar(_run(tmp_path, {M1: [ev("Trial")]}, job="b"))
     new = _run(tmp_path, {M1: [ev("Trial")], M2: [ev("Trial"), ev("lunch")]}, fails, job="c")
     got = _calendar(new)

@@ -119,7 +119,7 @@ def names(m: dict[str, Any]) -> dict[str, set[str]]:
 
 
 def _deponent_text(text: str) -> str:
-    """Who a transcript's file name says was deposed: its words after "of", up to the next clause."""
+    """Who a file name or an entry says was deposed: its words after "of", up to the next clause."""
     tail = re.split(r"(?i)\bof\b", text, maxsplit=1)
     return _CLAUSE.split(tail[1], maxsplit=1)[0] if len(tail) == 2 else ""
 
@@ -186,8 +186,9 @@ def _entries(
         r, day = courtdates.event(e), str(e.get("startTime") or "")[:10]
         if r.get("is") != "deposition" or not dd.to_iso(day):
             continue
-        who = r["who"] or " ".join(str(e.get("subject") or "").split())  # no name in it: its own words
-        out.append(("calendar", who, (day, r["moved"], courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
+        subject = " ".join(str(e.get("subject") or "").split())
+        who = r["who"] or _deponent_text(subject).strip() or subject  # no name was read: its own words
+        out.append(("calendar", who, (day, courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
     for f in files:
         name = str(f.get("name") or "")
         if f.get("deleted") or _EMAIL.match(name) or str(f.get("ext") or "").lower() in (".msg", ".eml"):
@@ -264,7 +265,7 @@ def _row(p: dict[str, Any], t: str) -> dict[str, Any]:
     row: dict[str, Any] = {"deponent": p["deponent"], "role": p["role"], **{f: dict(NONE) for f in FIELDS}}
     if "note" in p:
         row["note"] = p["note"]
-    cal = [(day, source) for day, _moved, source in courtdates.standing(p["calendar"])]
+    cal = p["calendar"]
     ahead, past = (sorted(x for x in cal if x[0] >= t), sorted(x for x in cal if x[0] < t))
     if ahead:
         row["date_set"] = _value(ahead[0][0], TAG_CALENDAR, ahead[0][1])

@@ -67,11 +67,13 @@ def test_a_timed_entry_outranks_an_all_day_one_of_its_kind():
     assert got["trial"]["date"] == "2027-09-21"  # an all-day entry stands when its kind has no timed one
 
 
-def test_an_all_day_trial_is_not_hidden_by_a_later_timed_entry_and_a_reminder_never_is_the_trial():
+def test_an_all_day_trial_shows_beside_a_timed_jury_selection_and_yields_to_a_timed_trial():
     trial = ev("2027-03-01T00:00:00", "Jury Trial", read_as("trial"), all_day=True)
-    for later in ("Voir dire, Dept 9", "Trial day 2"):
-        got = cd.upcoming([trial, ev("2027-03-03T09:00:00", later, read_as("trial"))], TODAY)
-        assert got["trial"]["date"] == "2027-03-01"
+    got = cd.upcoming([trial, ev("2027-03-03T09:00:00", "Voir dire, Dept 9", read_as("hearing"))], TODAY)
+    assert (got["trial"]["date"], got["hearing"]["date"]) == ("2027-03-01", "2027-03-03")
+    for day, later in (("2027-03-02", "Trial day 2"), ("2027-06-01", "Jury Trial 10 days")):
+        got = cd.upcoming([trial, ev(f"{day}T09:00:00", later, read_as("trial"))], TODAY)
+        assert got["trial"]["date"] == day
     # 2026-10-30, the entry the timed-first rule was made for: an all-day task about a later timed event.
     task = ev("2026-11-03T00:00:00", "Trial binders", read_as("trial", **NOT_ITSELF), all_day=True)
     assert (
@@ -90,7 +92,15 @@ def test_an_entry_that_moved_and_gives_no_day_yields_to_a_later_one_of_its_kind(
     assert cd.merge({"next_court_date": papers}, [was, now], TODAY)["flag"] == cd.DISAGREE
 
 
-def test_a_calendar_read_in_part_keeps_its_dates_says_so_and_claims_no_disagreement():
+def test_a_motion_that_moved_and_gives_no_day_still_prints_beside_a_later_hearing():
+    motion = ev("2027-03-01T09:00:00", "Motion to Compel - CONTINUED", read_as("hearing", moved=True))
+    papers = {"date": "2027-03-01", "event": "Motion to Compel", "source": {"name": "x.pdf"}}
+    cal = [motion, ev("2027-06-01T09:00:00", "Demurrer", read_as("hearing"))]
+    got = cd.merge({"next_court_date": papers}, cal, TODAY)
+    assert (got["next"]["date"], dict(got["rows"])["Hearing"]["date"], got["flag"]) == ("2027-03-01", "2027-03-01", "")
+
+
+def test_a_calendar_read_in_part_keeps_its_dates_and_says_so():
     unread = {k: v for k, v in ev("2026-12-01T09:00:00", "x", None).items() if k != "reading"}
     papers = {"date": "2026-12-01", "event": "Hearing", "source": {"name": "x.pdf"}}
     m = _matter("m1", "1001", "A v. B", "Lee", next_court_date=papers)
@@ -99,6 +109,10 @@ def test_a_calendar_read_in_part_keeps_its_dates_says_so_and_claims_no_disagreem
     assert (got["read"], got["partly_read"], got["flag"]) == (False, True, "") and len(got["rows"]) == 5
     assert out["matter_flags"] == [cd.CAL_PARTLY]
     assert cd.shown([m], {"m1": [unread]}, TODAY)[0]["matter_flags"] == [cd.CAL_UNREAD]
+    # An unread entry on another day hides no disagreement; one on the papers' own day may be that date.
+    elsewhere = {**unread, "startTime": "2027-09-09T09:00:00"}
+    [out] = cd.shown([m], {"m1": [*CAL, elsewhere]}, TODAY)
+    assert out["court_dates"]["flag"] == cd.DISAGREE and len(out["matter_flags"]) == 2
 
 
 @pytest.mark.parametrize("kind", cd.SAME_DAY)

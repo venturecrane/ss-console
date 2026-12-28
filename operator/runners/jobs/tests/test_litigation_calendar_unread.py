@@ -81,6 +81,17 @@ def test_a_refused_calendar_is_said_in_every_file(tmp_path: Path, pricing_path: 
     assert all(courtdates.CAL_UNREAD in text for text in _said(r))
 
 
+def test_a_spend_limit_met_before_any_entry_was_read_does_not_stop_a_list(tmp_path: Path, pricing_path: Path):
+    first = _run(tmp_path, pricing_path, ScriptedLit(), ["Trial"], "a", readback_pause=0.0)
+    assert first.run().verdict == "delivered"
+    (tmp_path / "state" / calread.NAME).unlink()  # as after new instructions: nothing kept counts
+    r = _run(tmp_path, pricing_path, ScriptedLit(), ["Trial"], "b", readback_pause=0.0)
+    object.__setattr__(r.limits, "cap_usd", 0.0)
+    v = r.run()
+    assert v.verdict == "delivered", v.reason
+    assert all(courtdates.CAL_UNREAD in text for text in _said(r))
+
+
 @pytest.mark.parametrize("why", ["down", "cap"])
 def test_a_new_entry_that_cannot_be_read_does_not_stop_a_list(tmp_path: Path, pricing_path: Path, why: str):
     first = _run(tmp_path, pricing_path, ScriptedLit(), ["Trial"], "a", readback_pause=0.0)
