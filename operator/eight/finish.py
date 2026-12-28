@@ -265,7 +265,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         who = roster.parse(text or "").by_email(parseaddr(asker)[1])
         for p in listed[:5] if who else []:
             said = {"quote": " ".join(p["quote"].split()), "kind": p["kind"], "about": p.get("about") or "wording"}
-            if 20 <= len(said["quote"]) <= 300:
+            if 0 < len(said["quote"]) <= 300:
                 ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said)
 
 

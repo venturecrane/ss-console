@@ -403,14 +403,16 @@ def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_whe
 
 @pytest.mark.parametrize("error", [None, "a_refusal"])
 def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own: Stand, error: str | None) -> None:
-    quote = "Please always put the date first."
-    own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(json.dumps(
-        {"form": "answer", "message": "Four.", "files": [], "preferences": [{"quote": quote, "kind": "a_kind"}, {"quote": "Short"}]}
-    ))  # fmt: skip
+    """A short sentence is kept as a long one is. FALSIFIER: ask twenty characters of it."""
+    quotes = ["Please always put the date first.", "No em dashes."]
+    said = [*({"quote": q, "kind": "a_kind"} for q in [" ", "Always. " * 40, *quotes]), {"quote": "It names no kind."}]
+    own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(
+        json.dumps({"form": "answer", "message": "Four.", "files": [], "preferences": said})
+    )
     if error:
         own.seat.fail(BEFORE, error, "firm_files")
     assert own.go() == "filed" and own.replies() == ["Four."]
-    kept = [{"quote": quote, "kind": "a_kind", "signer": SIGNER, "about": "wording"}]
+    kept = [{"quote": q, "kind": "a_kind", "signer": SIGNER, "about": "wording"} for q in quotes]
     assert own.seat.preferences == ([] if error else kept)
 
 
