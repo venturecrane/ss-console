@@ -351,12 +351,19 @@ class PendingActRegister:
         agreed.stopped += [] if ended else found
         self._forget_if_empty(session_id)
 
+    def running(self, session_id: Any, tool: str) -> ConfirmedAct | None:
+        """The act whose call of ``tool`` is running, or has just returned and is not finished yet."""
+        agreed = self._agreed.get(str(session_id))
+        act = agreed.running if agreed is not None else None
+        return act if act is not None and act.tool == tool else None
+
     def finish(self, session_id: Any, tool: str, *, not_done: bool = False) -> ConfirmedAct | None:
         """The act whose call just returned, for its outcome to be recorded, or None. Once."""
-        agreed = self._agreed.get(str(session_id))
-        if agreed is None or agreed.running is None or agreed.running.tool != tool:
+        act = self.running(session_id, tool)
+        if act is None:
             return None
-        act, agreed.running = agreed.running, None
+        agreed = self._agreed[str(session_id)]
+        agreed.running = None
         agreed.stopped += [act] if not_done else []
         self._forget_if_empty(session_id)
         return act

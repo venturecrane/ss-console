@@ -1,4 +1,4 @@
-"""The litigation status ledger (litigation_ledger.py): the envelope's exact
+"""The litigation status ledger (litigation_ledger.py, litigation_envelope.py): the envelope's exact
 shape, the queue file, the transitions, spend, the projection's counts-only
 view and the once-per-outcome reply mark."""
 
@@ -12,14 +12,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker.litigation_ledger import (
-    AUDIT_TYPE,
-    EnvelopeError,
-    LitigationLedger,
-    SubmitRefused,
-    scope_key,
-    validate_envelope,
-)
+from workspace_broker.litigation_envelope import validate_envelope
+from workspace_broker.litigation_ledger import AUDIT_TYPE, LitigationLedger, SubmitRefused
+from workspace_broker.litigation_report import EnvelopeError
+from workspace_broker.litigation_scope import scope_key
 
 LIBRARY = "1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23"
 STAFF = "11111111-2222-3333-4444-555555555555"

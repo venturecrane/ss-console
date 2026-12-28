@@ -50,11 +50,11 @@ class Killed(BaseException):
     """The process stopped here."""
 
 
-def go(firm: Firm, email: str, sender: str = ADMIN) -> dict[str, Any]:
-    """The yes's tool call alone, its commit lost."""
-    wanted = firm.broker.establishment.pending.get(tag(email))["payload"]["list"]
-    return firm.call("staff_reassign_go", requester=sender, message_ref=firm.mail(sender),
-                     request_text="Yes, go ahead.", list=wanted)  # fmt: skip
+def go(firm: Firm, email: str) -> dict[str, Any]:
+    """A yes whose end was never recorded: the claim, then the tool. The tool alone when the act is not open."""
+    if litigation_asks.is_open(firm.held(email)):
+        firm.claim(email)
+    return firm.go(email)
 
 
 def moves(firm: Firm) -> list[dict[str, Any]]:
@@ -121,6 +121,7 @@ def test_a_list_whose_move_is_queued_never_ends_as_unanswered(firm: Firm, monkey
 
 @pytest.mark.parametrize("lost", ["the commit", "the audit row"])
 def test_a_no_after_the_move_is_queued_is_refused(firm: Firm, monkeypatch, lost: str) -> None:
+    """A tool that failed after it queued the move says it did nothing: the broker records the act done."""
     email = firm.list_for(MOVE_ALL, ALL)
     if lost == "the commit":
         assert go(firm, email)["accepted"] is True
@@ -129,12 +130,13 @@ def test_a_no_after_the_move_is_queued_is_refused(firm: Firm, monkeypatch, lost:
         with monkeypatch.context() as m:
             locked = sqlite3.OperationalError("database is locked")
             m.setattr(verbs, "_audit_submitted", lambda *_a, **_k: (_ for _ in ()).throw(locked))
+            run = firm.claim(email)
             with pytest.raises(sqlite3.OperationalError):
-                go(firm, email)
-    with pytest.raises(EstablishmentValidationError, match="already under way"):
+                firm.go(email)
+        assert firm.commit(email, run, "not_done") == "done"
+    with pytest.raises(EstablishmentValidationError):
         firm.no(email)
-    act = firm.broker.establishment.pending.get(tag(email))
-    assert act["declined_at"] is None
+    assert firm.held(email)["declined_at"] is None and len(moves(firm)) == 1
     firm.ask(MOVE_ALL, ALL)
     assert firm.job(firm.first)["close_reason"] == litigation_asks.ENDED["approved"]
 
@@ -142,11 +144,29 @@ def test_a_no_after_the_move_is_queued_is_refused(firm: Firm, monkeypatch, lost:
 def test_a_yes_taken_before_its_tool_runs_still_moves(firm: Firm) -> None:
     """The seat takes the act, then runs the tool: a taken act is under way, not over."""
     email = firm.list_for(MOVE_ALL, ALL)
-    assert firm.broker.establishment.pending.consume(tag(email), "run1")
+    firm.claim(email)
     litigation_asks.settle(firm.broker)
     assert firm.job(firm.first)["state"] == "held"
-    assert go(firm, email)["accepted"] is True
+    assert firm.go(email)["accepted"] is True
     assert firm.job(firm.first)["close_reason"] == litigation_asks.ENDED["approved"]
+
+
+def test_no_move_is_queued_for_an_act_nobody_took(firm: Firm) -> None:
+    out = firm.go(email := firm.list_for(MOVE_ALL, ALL))
+    assert out["accepted"] is False and "no longer open" in out["reason"] and moves(firm) == []
+    assert firm.job(firm.first)["state"] == "held" and litigation_asks.is_open(firm.held(email))
+
+
+def test_a_refused_move_opens_the_act_again_and_a_second_yes_moves(firm: Firm) -> None:
+    email = firm.list_for(MOVE_ALL, ALL)
+    yaml = firm.broker.customer_path
+    on = yaml.read_text()
+    yaml.write_text(on.replace("staff_reassignment: 'enabled'", "staff_reassignment: 'disabled'"))
+    out = firm.yes(email)
+    assert out["accepted"] is False and moves(firm) == []
+    assert firm.job(firm.first)["state"] == "held" and litigation_asks.is_open(firm.held(email))
+    yaml.write_text(on)
+    assert firm.yes(email)["accepted"] is True and firm.held(email)["act_state"] == "done"
 
 
 def test_a_yes_to_a_move_that_stopped_says_it_stopped(firm: Firm) -> None:
@@ -248,8 +268,14 @@ def test_a_job_file_that_cannot_be_written_blocks_nothing(firm: Firm, monkeypatc
     db = firm.broker.litigation._db
     with monkeypatch.context() as m:
         m.setattr(db, "_write_queue", lambda *_a, **_k: (_ for _ in ()).throw(OSError(28, "No space left on device")))
-        with pytest.raises(OSError):
-            go(firm, email) if what == "a move" else firm.ask(MOVE_ALL, ALL)
+        if what == "a list":
+            with pytest.raises(OSError):
+                firm.ask(MOVE_ALL, ALL)
+        else:
+            run = firm.claim(email)
+            with pytest.raises(OSError):
+                firm.go(email)
+            assert firm.commit(email, run, "unknown") == "not_done"
     out = firm.yes(email)  # the yes still stands
     assert out["accepted"] is True and (firm.lane.queue_dir / f"{out['job_id']}.json").is_file()
 
@@ -291,7 +317,7 @@ def test_a_run_that_left_no_verdict_still_records_its_writes(firm: Firm, monkeyp
     with pytest.raises(Killed):
         firm.run(job)
     firm.lane._report(job, 137, "")
-    kept = audited(firm, "LITIGATION_JOB_FAILED")
+    kept = audited(firm, "LITIGATION_TASK_FAILED")
     assert kept["reason"].startswith("no_verdict") and len(kept["writes"]) == 3
     assert [w["ok"] for w in kept["writes"]] == [True, True, False]
     assert {w["before"]["main"] for w in kept["writes"]} == {PAT}
@@ -332,7 +358,7 @@ def test_the_tasks_smokeball_moves_itself_are_on_the_record(firm: Firm) -> None:
     firm.vendor.auto = {tid(n) for n in (1, 2, 3, 4)}
     out = firm.run(firm.yes(firm.list_for(MOVE_ALL, ALL))["job_id"])
     assert out["counts"]["tasks_auto_moved"] == 4
-    kept = audited(firm, "LITIGATION_JOB_DELIVERED")["writes"]
+    kept = audited(firm, "LITIGATION_TASK_DELIVERED")["writes"]
     assert [w["before"]["tasks"] for w in kept if "matters" in w["path"]] == [{tid(n): [PAT]} for n in (1, 2, 3, 4)]
 
 

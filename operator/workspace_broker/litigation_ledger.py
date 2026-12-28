@@ -36,18 +36,7 @@ broker fills the requester from the skill's authored ``scheduled_recipients``
 and the message ref as ``scheduled:<Pacific date>``, so the unique index on
 ``request_ref`` makes one scheduled job per Pacific date.
 
-THE QUEUE FILE (``<queue>/<job_id>.json``) is the runner's input, exactly::
-
-    {"kind": "litigation", "job_id", "trigger", "requester", "message_ref",
-     "request_text", "scope", "file_to_matter_id", "file_to_matter_number",
-     "folder_name"}
-
-with ``scope`` one of ``{"all": true}``; staff id lists (the broker queues
-them only when attorneys AND paralegals are named: the responsible attorney
-and a Person Assisting must each match; root may queue one side alone); or
-``{"people": {"names": [...], "requester": <email or null>}}``: every matter
-the named people (and, for "my cases", the requester, found by email) hold any
-staff role on, resolved by the runner against Smokeball's staff list.
+THE QUEUE FILE (``<queue>/<job_id>.json``) is the runner's input: ``litigation_envelope``.
 
 THE RUNNER'S REPORT is counts and file metadata only (``REPORT_FIELDS``):
 nothing in this ledger names a matter, a party or a date from a file.
@@ -55,7 +44,6 @@ nothing in this ledger names a matter, a party or a date from a file.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sqlite3
@@ -63,9 +51,8 @@ from typing import Any
 
 from . import job_intake, job_measures, litigation_handed
 from .audit_ledger import _iso_utc, _ulid
-from .litigation_scope import SCOPE_ID_KEYS, normalize as normalize_scope, scope_key
-from .litigation_report import ACTS, REPORT_KEYS, EnvelopeError, asked_for, counts as _counts, plan as _plan
-from .litigation_report import report_keys as _report_keys, writes as _writes
+from .litigation_envelope import approved, digest, key_of, queue_record, validate_envelope
+from .litigation_report import ACTS, EnvelopeError, asked_for, counts as _counts, plan as _plan, writes as _writes
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord
 from .lane_take import guard_release, release_table
 
@@ -92,22 +79,13 @@ _ALLOWED_NEXT = {
 #: (``jobs.litigation.workspace_job``). Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "queued")
-TRIGGERS = ("request", "scheduled")
 SKILL_NAME = "litigation-status"
-KIND = "litigation"
-MAX_REQUEST_TEXT = 20_000
 #: The integer counts the runner reports. Counts only: never a matter fact.
 COUNT_FIELDS = ("matters_total", "matters_reread", "flags_new")
 #: Everything a record may carry besides the state.
 REPORT_FIELDS = ("cents", "reason", "stage", "folder_id", "files", "counts", "writes", "plan", *COUNT_FIELDS)
 
 
-_UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
-_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
-_MATTER_NUMBER = re.compile(r"^[A-Za-z0-9 ._-]{1,64}$")
-_MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
-_SCHEDULED_REF = re.compile(r"^scheduled:\d{4}-\d{2}-\d{2}$")
-_FOLDER = re.compile(r"^[A-Za-z0-9 ._()-]{1,80}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 CREATE_SQL = (
@@ -242,78 +220,6 @@ class UnapprovedMove(ValueError):
     """A move from a release that asked for no yes: it never starts."""
 
 
-def approved(spec: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The list a reassignment's yes approved; None on the run that makes the list, and on every other report."""
-    return (spec or {}).get("approved")
-
-
-def digest(obj: Any) -> str:
-    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
-def validate_envelope(req: Any) -> dict[str, Any]:
-    """The RESOLVED envelope (the broker's, after requester fill-in and
-    attorney resolution), normalized, or ``EnvelopeError``."""
-    keys = {
-        "trigger",
-        "requester",
-        "message_ref",
-        "request_text",
-        "scope",
-        "file_to_matter_id",
-        "file_to_matter_number",
-        "folder_name",
-    }
-    if not isinstance(req, dict) or set(req) - REPORT_KEYS != keys:
-        raise EnvelopeError(f"a litigation envelope carries exactly {sorted(keys)}, plus a report's own keys")
-    extra = _report_keys(req)
-    trigger = req["trigger"]
-    if trigger not in TRIGGERS:
-        raise EnvelopeError(f"trigger must be one of {list(TRIGGERS)}")
-    who = req["requester"]
-    if not (isinstance(who, str) and _EMAIL.match(who)):
-        raise EnvelopeError("requester must be the requester's email address")
-    ref = req["message_ref"]
-    pattern = _SCHEDULED_REF if trigger == "scheduled" else _MESSAGE_ID
-    if not (isinstance(ref, str) and pattern.match(ref)):
-        raise EnvelopeError(
-            "message_ref must be scheduled:<YYYY-MM-DD>"
-            if trigger == "scheduled"
-            else "message_ref must be the request email's internetMessageId"
-        )
-    text = req["request_text"]
-    if not (isinstance(text, str) and text.strip() and len(text) <= MAX_REQUEST_TEXT):
-        raise EnvelopeError(f"request_text must be the request verbatim, 1 to {MAX_REQUEST_TEXT} characters")
-    mid, number = req["file_to_matter_id"], req["file_to_matter_number"]
-    if not (isinstance(mid, str) and _UUID.match(mid)):
-        raise EnvelopeError("file_to_matter_id must be the library matter's id")
-    if not (isinstance(number, str) and _MATTER_NUMBER.match(number)):
-        raise EnvelopeError("file_to_matter_number must be the library matter number")
-    folder = req["folder_name"]
-    if not (isinstance(folder, str) and _FOLDER.match(folder.strip())):
-        raise EnvelopeError("folder_name must be the authored folder name")
-    return {
-        "trigger": trigger,
-        "requester": who.strip().lower(),
-        "message_ref": ref,
-        "request_text": text,
-        "scope": normalize_scope(req["scope"]),
-        "file_to_matter_id": mid.strip().lower(),
-        "file_to_matter_number": number,
-        "folder_name": folder.strip(),
-        **extra,
-    }
-
-
-def _key(env: dict[str, Any]) -> str:
-    return scope_key({**env["scope"], **({"report": env["report"]} if env.get("report") else {})})
-
-
-def queue_record(env: dict[str, Any], job_id: str) -> dict[str, Any]:
-    """The runner's job file, from a validated envelope. Exactly these keys."""
-    return {"kind": KIND, "job_id": job_id, **env}
-
-
 def _files(raw: Any) -> list[dict[str, Any]]:
     """The runner's files list, reduced to the metadata the ledger keeps."""
     if not isinstance(raw, list):
@@ -445,7 +351,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         env = validate_envelope(envelope)
         if over_allowance_ref is not None and not CLOSE_REF.match(str(over_allowance_ref)):
             raise EnvelopeError("over_allowance_ref must be a crane_verify id (vfy_<ULID>) or an audit row id (ULID)")
-        key = _key(env)
+        key = key_of(env)
         job_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
@@ -521,7 +427,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 env["trigger"],
                 env["requester"],
                 litigation_handed.ref(job_id) if handed else env["message_ref"],
-                litigation_handed.ref(job_id) if handed else _key(env),
+                litigation_handed.ref(job_id) if handed else key_of(env),
                 json.dumps(env["scope"], sort_keys=True),
                 env["file_to_matter_id"],
                 digest(env),
@@ -701,21 +607,13 @@ __all__ = [
     "CLOSED_REASON",
     "CLOSE_REF",
     "COUNT_FIELDS",
-    "KIND",
     "PROJECTION",
+    "RELEASE_EDGE",
     "REPORT_FIELDS",
     "SKILL_NAME",
-    "RELEASE_EDGE",
     "STATES",
     "TERMINAL",
-    "TRIGGERS",
-    "EnvelopeError",
     "LitigationLedger",
-    "SCOPE_ID_KEYS",
     "SubmitRefused",
     "UnapprovedMove",
-    "approved",
-    "queue_record",
-    "scope_key",
-    "validate_envelope",
 ]

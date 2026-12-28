@@ -18,8 +18,10 @@ from .asked_words import NotTheirWords
 from .broker_context import BrokerContext
 from .delivered_wording import obj
 from .establishment_validation import EstablishmentValidationError
-from .litigation_ledger import EnvelopeError, SubmitRefused, validate_envelope
+from .litigation_envelope import validate_envelope
+from .litigation_ledger import SubmitRefused
 from .litigation_reassign import REASSIGN_KEY, REASSIGN_ON, Unasked, read
+from .litigation_report import EnvelopeError
 from .litigation_verbs import LitigationVerbs, _Refused, _refusal
 
 VERBS = ("staff_reassign_submit", "staff_reassign_go")
@@ -94,7 +96,7 @@ def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], 
                 "was queued"
             )
         return {"ok": True, "accepted": True, "job_id": job["id"], "state": job["state"], "report": "reassign"}
-    if row is None or row["state"] != "held" or not litigation_asks.under_way(act):
+    if row is None or act is None or row["state"] != "held" or not litigation_asks.under_way(act):
         raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
     out = _queue(verbs, mail, settings, act["payload"]["reassign"], answers_ask=row["ask_id"])
     litigation_asks.end(broker, row, "approved")

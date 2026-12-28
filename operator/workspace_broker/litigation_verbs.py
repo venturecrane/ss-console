@@ -97,16 +97,12 @@ from .litigation_intake import (
     DEADLINES_FOLDER_KEY,
     FILE_TO_KEY,
     FOLDER_KEY,
-    attorney_roster,
     cron_row_live,
     firm_config,
     initiation_allows,
     monthly_budget_cents,
-    paralegal_roster,
     DISCOVERY12_KEY,
     DISCOVERY12_ON,
-    named_attorneys,
-    named_paralegals,
     scheduled_recipients,
     settings_of,
     skill_entry,
@@ -114,20 +110,17 @@ from .litigation_intake import (
 from .litigation_ledger import (
     AUDIT_TYPE,
     COUNT_FIELDS,
-    MAX_REQUEST_TEXT,
     SKILL_NAME,
     STATES,
     CLOSE_REF,
     CLOSED_REASON,
-    EnvelopeError,
     LitigationLedger,
     SubmitRefused,
     UnapprovedMove,
-    approved,
-    scope_key,
-    validate_envelope,
 )
-from .litigation_report import writes as report_writes
+from .litigation_envelope import MAX_REQUEST_TEXT, approved, validate_envelope
+from .litigation_report import EnvelopeError, writes as report_writes
+from .litigation_scope import ScopeRefused, named_scope
 from .medchron_ledger import admins_from_customer_yaml
 
 #: A person asked the runner to re-run a failed job. NOT a transition.
@@ -159,11 +152,6 @@ _REQUEST_KEYS = {"trigger", "requester", "message_ref", "request_text", "scope",
 #: Scope keys only root may set (resolved ids, and the people scope, whose
 #: requester is the verified sender the broker fills); a turn names people.
 _STAFF_ID_KEYS = ("attorney_staff_ids", "paralegal_staff_ids", "people")
-#: A turn's named scope: each key -> (roster reader, resolver, envelope key).
-_NAMED_SCOPE = {
-    "attorneys": (attorney_roster, named_attorneys, "attorney_staff_ids"),
-    "paralegals": (paralegal_roster, named_paralegals, "paralegal_staff_ids"),
-}
 
 
 def pacific_today(now: datetime | None = None) -> date:
@@ -340,7 +328,7 @@ class LitigationVerbs:
                 "requester": requester,
                 "message_ref": message_ref,
                 "request_text": request_text,
-                "scope": self._resolve_scope(scope_in, firm, requester),
+                "scope": named_scope(scope_in, firm, requester),
                 "file_to_matter_id": file_to,
                 "file_to_matter_number": library,
                 "folder_name": folder,
@@ -350,7 +338,7 @@ class LitigationVerbs:
             job_id = self._db.submit(valid, over_allowance_ref=None if over is None else str(over))
         except EnvelopeError as exc:
             return _refusal(str(exc))
-        except (_Refused, litigation_asked.Unasked, NotTheirWords) as exc:
+        except (_Refused, ScopeRefused, litigation_asked.Unasked, NotTheirWords) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
             return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
@@ -446,69 +434,6 @@ class LitigationVerbs:
         if spends and cents >= budget and not job_measures.lifted():  # the seat's limits.mode: proceed
             raise _Refused(f"this month's litigation status budget is spent ({month}); nothing was queued")
         return firm, cents
-
-    @staticmethod
-    def _place(scope_in: dict[str, Any], firm: dict[str, Any] | None) -> dict[str, dict[str, str]]:
-        """``{envelope id key: {roster name: staff id}}`` for every name the turn
-        passed, each checked against the firm's rosters.
-
-        A name passed on one side that is on NO roster of that side but
-        names exactly one person on the other side's roster is that person,
-        on that side: the rosters are authored lists of different people, so
-        "Irma's files" passed as an attorney is still Irma's files. Unknown on
-        both sides, or ambiguous, refuses with the passed side's sentence."""
-        found: dict[str, dict[str, str]] = {}
-        for key in sorted(k for k in scope_in if k in _NAMED_SCOPE):
-            names = scope_in[key]
-            if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-                raise _Refused(f"scope.{key} must be a list of names; nothing was queued")
-            other = next(k for k in _NAMED_SCOPE if k != key)
-            for name in names:
-                side = key
-                hits, why = _NAMED_SCOPE[key][1]([name], _NAMED_SCOPE[key][0](firm))
-                if why and " is not a" in why:
-                    alt, alt_why = _NAMED_SCOPE[other][1]([name], _NAMED_SCOPE[other][0](firm))
-                    if not alt_why:
-                        side, hits, why = other, alt, None
-                if why:
-                    raise _Refused(why)
-                found.setdefault(_NAMED_SCOPE[side][2], {}).update(dict(hits))
-        return found
-
-    @classmethod
-    def _resolve_scope(cls, scope_in: Any, firm: dict[str, Any] | None, requester: str = "") -> Any:
-        """The turn's named scope, checked against the firm's rosters (a typo
-        is refused here, before anything is queued), as the envelope carries it:
-
-        * people on ONE side only, and/or ``mine`` (2026-10-24, the Captain's
-          rule: one person's files are every matter that person holds ANY
-          staff role on): ``{"people": {"names": [roster names], "requester":
-          <the verified sender when mine, else null>}}``. The runner finds every
-          Smokeball record of each person and of the requester by email.
-        * attorneys AND paralegals named: their staff ids, and a matter must
-          match each (``attorney_staff_ids`` + ``paralegal_staff_ids``), as before.
-
-        ``mine`` with ``all``, or with both sides named, is refused. Any other
-        scope passes through for the envelope check."""
-        if not isinstance(scope_in, dict) or not scope_in or not set(scope_in) <= {*_NAMED_SCOPE, "mine"}:
-            if isinstance(scope_in, dict) and "mine" in scope_in:
-                raise _Refused("ask for your own cases or for all of the firm's cases, not both; nothing was queued")
-            return scope_in
-        mine = scope_in.get("mine", False)
-        if not isinstance(mine, bool):
-            raise _Refused("scope.mine must be true or false; nothing was queued")
-        found = cls._place(scope_in, firm)
-        if len(found) == 2:
-            if mine:
-                raise _Refused(
-                    "your own cases cannot be combined with both attorneys and paralegals named; name one side "
-                    "with your own cases, or both sides without them; nothing was queued"
-                )
-            return {k: sorted(set(v.values())) for k, v in sorted(found.items())}
-        names = sorted({n for side in found.values() for n in side})
-        if not names and not mine:
-            raise _Refused(f"no {'attorney' if 'attorneys' in scope_in else 'paralegal'} was named; nothing was queued")
-        return {"people": {"names": names, "requester": requester if mine else None}}
 
     def _audit_submitted(
         self, job_id: str, valid: dict[str, Any], cents: int, *, over_allowance_ref: Any = None
@@ -697,5 +622,4 @@ __all__ = [
     "litigation_dispatch",
     "month_window",
     "pacific_today",
-    "scope_key",
 ]
