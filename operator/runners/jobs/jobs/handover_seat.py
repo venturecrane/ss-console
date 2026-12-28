@@ -257,7 +257,8 @@ def _deliver(
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
-    if not replies:
+    # A quiet ending says nothing of the work; the broker may still owe one sentence about a standing rule.
+    if not replies and got.get("reply_owed") is not True:
         return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
     send = {"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")}
     sent = {"outcome": "failed"} if _held() else request(send)

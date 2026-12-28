@@ -278,5 +278,18 @@ def test_one_bad_item_discards_the_specs_that_did_verify():
 
 
 def test_a_property_with_neither_a_body_nor_adjustments_still_refuses():
-    _specs, errors = parse_and_verify(_doc({"adjustments": []}))
+    """An EMPTY list is a property whose last rule was taken back; no list at all is a malformed one."""
+    _specs, errors = parse_and_verify(_doc({}))
     assert any("body: must be a non-empty string" in e for e in errors)
+
+
+def test_a_property_whose_last_rule_was_taken_back_installs_as_nothing(tmp_path):
+    """FALSIFIER: the emptied entry refused the WHOLE document, so the removed rule stayed in force and no later
+    rule of any class installed."""
+    s3 = FakeS3({KEY: _doc(_entry(adjustments=[ADJ_A]))})
+    apply(s3_client=s3, bucket=BUCKET, slug=SLUG, spec_dir=tmp_path)
+    s3._objects[KEY] = _doc(_entry(adjustments=[]))
+    out = apply(s3_client=s3, bucket=BUCKET, slug=SLUG, spec_dir=tmp_path)
+    assert out.outcome is SpecApplyOutcome.APPLIED, out.reasons
+    assert json.loads((tmp_path / MANIFEST_NAME).read_text())["specs"] == {}
+    assert not list(tmp_path.rglob("*.md"))

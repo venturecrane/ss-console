@@ -1,8 +1,8 @@
 """Rules recorded by hand, behind ``logic_in_code.rules_by_hand``
 (``shared/logic_in_code.py``; 2026-11-20).
 
-When the switch is ``enforce``, a firm person who states a drafting rule, or
-replies about one, is told :data:`SAY` once and nothing else about rules: no
+When the switch is ``enforce``, a firm person who states a drafting rule is told
+once, in a sentence code wrote, how it was taken and nothing else about rules: no
 id, no read-back, no "reply yes", no list, no lapse or outcome letter, and no
 promise of a later confirmation (Captain, 2026-12-02: "we need to not be so
 robotic"; if a rule is not applied the documents show it, and if the firm
@@ -11,14 +11,13 @@ wonders, they ask). SMD's own task to record the rule is kept durably
 and SMD records it by hand, sending the firm nothing more. If the broker cannot
 keep that task, nothing is said about the rule.
 
-A RULE AN ADMINISTRATOR WRITES APPLIES AT ONCE (Captain, 2026-12-08). An
-attorney's drafting request stated three standing rules, the sentence went out,
-and the rules waited 16 minutes on a ``rule_stated`` item that pages nobody. Now
-``establish_propose`` records the rule in the same turn, from the person's own
-words, and says :data:`SAY` only once it is in the wording store
-(``shared.stated_rules``). Nobody but a firm administrator's rule is recorded;
-SMD hears of a rule only when the write itself fails (``rule_stated_unrecorded``,
-which pages), and the firm is then told nothing about later work.
+A RULE ANY OF THE CLIENT'S STAFF WRITES APPLIES AT ONCE, and they take it back the
+same way, in their own words (Captain, 2026-12-08 for administrators, 2026-12-27
+for everyone). ``establish_propose`` records the rule in the same turn, and
+``establish_undo`` takes one back; each returns the one sentence for the reply only
+once it is true (``shared.stated_rules``). A rule the seat does not record itself
+goes to SMD, and one whose write failed pages (``rule_stated_unrecorded``); the
+person is then told nothing about later work.
 
 Only an exact ``enforce`` turns it on. Absent, ``observe``, or a config that
 cannot be read is the behavior before this existed.
@@ -32,13 +31,13 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from shared import inbound, logic_in_code, provenance, rule_confirm, smd_owed
+from shared import inbound, logic_in_code, provenance, rule_confirm, smd_owed, turn_says
 
 logger = logging.getLogger(__name__)
 
-#: The one acknowledgment, the reply's required block (``shared.turn_says``). For a
-#: stated rule it is said only once the rule is in the wording store
-#: (``shared.stated_rules``). It promises no later message and asks nothing back.
+#: The acknowledgment of a reply about a rule the Operator read back before this
+#: switch was on (:func:`reply_for`), the reply's required block (``shared.turn_says``).
+#: A rule stated now gets its own sentence (``shared.stated_rules``). It promises no later message and asks nothing back.
 SAY = "Got it, we'll do it that way from now on."
 
 #: What the model is told when the broker did not record the rule.
@@ -64,12 +63,13 @@ REPLY_NONE_NOTE = (
 #: The standing note on every attributed turn while the switch is on, in place
 #: of the read-back instructions.
 NUDGE = (
-    "When someone states a standing rule for their work (always, never, a firm rule), call "
-    "establish_propose once per rule, with `quote` set to their exact words for it, copied "
-    "character for character from their own message, and the kinds of document it covers. It "
-    "returns the one sentence your reply carries about it. Say nothing else about the rule: no id, "
-    "no tag, no read-back, no request to confirm, no list of rules, and never a promise about "
-    'later work ("from now on", "going forward") unless that sentence is it.'
+    "When anyone who writes to you says, in any words, how they want documents written from now on "
+    "rather than only this once, that is a standing rule: call establish_propose once per rule. It "
+    "returns the one sentence your reply carries about it. Never ask them which documents, and "
+    "never tell anyone how to word a rule or a change to one. Say nothing else about the rule: no "
+    "id, no tag, no read-back, no request to confirm, no list of rules, and never a promise about "
+    'later work ("from now on", "going forward") unless that sentence is it. Never say a rule was '
+    "changed, removed or undone unless a tool returned the sentence that says so."
 )
 
 #: What establish_pending and a rule's establish_submit return while it is on.
@@ -77,6 +77,23 @@ NOTHING_NOTE = (
     "Nothing to list or commit: rules are recorded by hand on this seat. Say nothing about "
     "rules beyond the one sentence establish_propose returns."
 )
+
+
+#: The tools whose sentence quotes words the broker found in the person's own email, and those sentences alone.
+QUOTING_TOOLS = frozenset({"establish_propose", "establish_undo"})
+_QUOTING_SAYS = turn_says.TurnSays()
+
+
+def note_quoting(tool: Any, session_id: str, message_id: str, say: str) -> None:
+    """Keep a stated rule's sentence for :func:`without_quoted`. Nothing with the switch off."""
+    if tool in QUOTING_TOOLS and on():
+        _QUOTING_SAYS.note(session_id, message_id, say.strip())
+
+
+def without_quoted(text: str, session_id: str, message_id: str) -> str:
+    """``text`` for the content floor: this email's stated-rule sentences taken out. Every other required block is
+    read, since one may carry the model's words."""
+    return turn_says.without_says(text, _QUOTING_SAYS.get(session_id, message_id))
 
 
 def on() -> bool:
@@ -96,8 +113,15 @@ def _origin(session_id: Any) -> Any | None:
         return None
 
 
-def record(session_id: Any, what: str, send: Any = None, kind: str = smd_owed.KIND_RULE) -> bool:
-    """Record the owed item against this turn's email. True only when written."""
+def record(
+    session_id: Any,
+    what: str,
+    send: Any = None,
+    kind: str = smd_owed.KIND_RULE,
+    do: str = "record it by hand",
+) -> bool:
+    """Record the owed item against this turn's email, ``do`` being what SMD does about it. True only when
+    written."""
     origin = _origin(session_id)
     if origin is None:
         return False
@@ -106,7 +130,7 @@ def record(session_id: Any, what: str, send: Any = None, kind: str = smd_owed.KI
     # "send them nothing" is how work-health tells a row opened since 2026-12-02
     # from an older one whose person was promised a confirmation
     # (bin/lib/work_health_owed.py NO_SEND).
-    detail = f"{what}; record it by hand, send them nothing; from {sender or '(sender unknown)'}"
+    detail = f"{what}; {do}, send them nothing; from {sender or '(sender unknown)'}"
     return smd_owed.record(kind, ref, detail, send=send)
 
 
@@ -145,10 +169,13 @@ def reply_for(
 __all__ = [
     "NUDGE",
     "NOTHING_NOTE",
+    "QUOTING_TOOLS",
     "SAY",
+    "note_quoting",
     "on",
     "propose_tool",
     "record",
     "reply_for",
     "reply_note",
+    "without_quoted",
 ]

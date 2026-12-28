@@ -40,6 +40,13 @@ def test_the_seats_refusal_and_a_row_it_no_longer_gives_come_back_as_their_codes
     assert lead_seat.nothing_asked(Seat({"ok": False, "error": "already_delivered"}), ROW) == "already_delivered"
 
 
+def test_a_sentence_the_seat_owes_and_did_not_send_is_never_ok() -> None:
+    """FALSIFIER: the seat's ``reply`` unread, a rule taken was never said to the person who stated it."""
+    takes = {"ok": True, "supports": ["nothing_asked"]}
+    for said, want in (("none", "ok"), ("sent", "ok"), ("already_sent", "ok"), ("failed", "reply_failed")):
+        assert lead_seat.nothing_asked(Seat(takes, {"ok": True, "reply": said}), ROW) == want
+
+
 def test_a_row_whose_finish_filed_something_is_never_closed_unannounced(tmp_path: Path) -> None:
     from workrunner_adapters.finish_from import FINISH_FILED
     from workrunner_adapters.handover_staged import FINISH_HOME

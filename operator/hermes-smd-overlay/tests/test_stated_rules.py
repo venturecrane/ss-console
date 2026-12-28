@@ -1,5 +1,6 @@
-"""A firm administrator's written rule is recorded and in force in the same turn (Captain, 2026-12-08),
-on a ``rules_by_hand: enforce`` seat. Made-up firm, people and rules throughout.
+"""A rule any of the client's staff writes is recorded and in force in the same turn, and taken back the same way
+(Captain, 2026-12-08 and 2026-12-27), on a ``rules_by_hand: enforce`` seat. The broker's half is
+``workspace_broker/tests/test_staff_rules.py``. Made-up firm, people and rules throughout.
 
 FALSIFIER: on the parent commit ``establish_propose`` wrote only a ``rule_stated`` owed item (which pages
 nobody) and returned "Got it, we'll do it that way from now on." with no rule recorded.
@@ -7,11 +8,12 @@ nobody) and returned "Got it, we'll do it that way from now on." with no rule re
 
 from __future__ import annotations
 
+import importlib
 import json
 
 import pytest
 
-from shared import heartbeat, rules_by_hand, smd_owed, stated_rules, turn_says
+from shared import heartbeat, reply_could_not, rules_by_hand, smd_owed, stated_rules, turn_says
 from tests.test_rules_by_hand import MSG, SENDER, SESSION, seat  # noqa: F401 - the fixture
 
 #: A made-up firm's drafting request that also states three standing rules (the shape of 2026-12-08).
@@ -30,13 +32,22 @@ RULES = (
     "Always ask about crash-avoidance system data, conversations with other drivers, and "
     "conversations with law enforcement.",
 )
-SUBJECT = {"output_class": "work_product", "property": "voice", "doc_kinds": ["discovery_set"]}
+#: The broker's sentences (rule_said.py), as a stand-in broker returns them.
+SAY = 'Got it. From now on, for every discovery set, for everyone here: "x". If that\'s not what you want, just tell me.'
+DONE = 'Done. "x" no longer applies.'
+#: What the Operator Agent read, declared in the tool's fields.
+DECLARED = {"about": "wording", "doc_kinds": ["discovery_set"], "whose": "everyone"}
 
 
 @pytest.fixture
 def stated(seat, monkeypatch):  # noqa: F811
     mod, state = seat("enforce")
-    state.update(stated=None, status={"ok": True, "result": {"status": "installed"}})
+    state.update(
+        rules=[],
+        undo=[{"ok": True, "accepted": True, "say": DONE}],
+        stated=None,
+        status={"ok": True, "result": {"status": "installed"}},
+    )
     asked: list = []
 
     def broker(payload):
@@ -47,9 +58,14 @@ def stated(seat, monkeypatch):  # noqa: F811
                 "accepted": True,
                 "proposal_id": "9f9f9f9f",
                 "run_id": "r-1",
+                "say": SAY,
             }
         if payload["action"] == stated_rules.VERB_STATUS:
             return state["status"]
+        if payload["action"] == stated_rules.VERB_LIST:
+            return {"ok": True, "rules": state["rules"]}
+        if payload["action"] == stated_rules.VERB_UNDO:
+            return state["undo"].pop(0) if len(state["undo"]) > 1 else state["undo"][0]
         return {"ok": True}
 
     monkeypatch.setattr(mod, "_broker_request", broker)
@@ -58,19 +74,17 @@ def stated(seat, monkeypatch):  # noqa: F811
     return mod, state
 
 
-def _say(mod, quote, admin=True, **args):
-    mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=REQUEST)
+def _say(mod, quote, admin=True, message=REQUEST, **args):
+    mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)
     mod._ADMIN_STASH[SESSION]["is_admin"] = admin
-    base = {"scope": "firm_adjust", "subject": SUBJECT, "text": "Paraphrase.", "quote": quote,
-            "instructed_by": "someone-else@example-firm.test", "source_ref": "model-said"}  # fmt: skip
-    return json.loads(mod._propose({**base, **args}, session_id=SESSION))
+    return json.loads(mod._propose({**DECLARED, "quote": quote, **args}, session_id=SESSION))
 
 
 def _records(state):
     return [p for p in state["asked"] if p["action"] == stated_rules.VERB]
 
 
-def test_an_administrators_rule_is_recorded_and_installed_before_the_sentence(stated):
+def test_a_stated_rule_is_recorded_and_installed_before_the_sentence(stated):
     mod, state = stated
     answers = [_say(mod, rule) for rule in RULES]
     sent = _records(state)
@@ -79,8 +93,8 @@ def test_an_administrators_rule_is_recorded_and_installed_before_the_sentence(st
     )
     for p in sent:
         assert p["sender"] == SENDER, "the verified sender, never the model's"
-        assert p["message_id"] == MSG and p["subject"]["doc_kinds"] == ["discovery_set"]
-    assert answers == [{"say": rules_by_hand.SAY}] * 3
+        assert p["message_id"] == MSG and p["doc_kinds"] == ["discovery_set"]
+    assert answers == [{"say": SAY}] * 3
     assert [p["run_id"] for p in state["asked"] if p["action"] == stated_rules.VERB_STATUS] == [
         "r-1"
     ] * 3
@@ -104,21 +118,16 @@ def test_a_rule_the_store_already_holds_is_said_without_waiting(stated):
         "accepted": True,
         "already_recorded": True,
         "proposal_id": "9f",
-        "installed_at": 1,
+        "say": SAY,
     }
-    assert _say(mod, RULES[0]) == {"say": rules_by_hand.SAY}
+    assert _say(mod, RULES[0]) == {"say": SAY}
     assert not [p for p in state["asked"] if p["action"] == stated_rules.VERB_STATUS]
 
 
-def test_anyone_but_an_administrator_records_nothing_and_promises_nothing(stated):
+def test_anyone_the_seat_answers_states_a_rule(stated):
+    """FALSIFIER: only an administrator's rule reached the broker; everyone else's was dropped in silence."""
     mod, state = stated
-    out = _say(mod, RULES[0], admin=False)
-    assert out["say"] == "none" and out["forbid"] == {"promise": True}
-    assert (
-        "administrators" in out["instruction"]
-        and "call establish_propose again" not in out["instruction"]
-    )
-    assert _records(state) == [] and state["owed"] == [], "not a failure: SMD is not told"
+    assert _say(mod, RULES[0], admin=False) == {"say": SAY} and len(_records(state)) == 1
 
 
 def test_a_refusal_that_is_not_a_failure_tells_smd_nothing(stated):
@@ -169,23 +178,234 @@ def test_a_quote_that_is_not_their_words_is_never_recorded(stated):
     assert _say(mod, None)["say"] == "none" and _records(state) == []
 
 
-def test_the_kinds_are_cut_to_their_words_and_filled_from_them(stated, monkeypatch):
+@pytest.mark.parametrize(
+    "declared",
+    [
+        {"whose": "sender"},
+        {"whose": "Avery Quill", "reader": "adjuster", "about": "layout"},
+        {"about": "something_else"},
+        {"doc_kinds": []},
+    ],
+)
+def test_what_the_agent_declares_reaches_the_broker_as_it_was_declared(stated, declared):
+    """Code reads no meaning here: beside the declaration go only the kinds the email itself names."""
     mod, state = stated
-    _say(mod, RULES[0], subject={**SUBJECT, "doc_kinds": ["memo"]})  # the email names no memo
-    _say(mod, RULES[0], subject={"output_class": "work_product", "property": "voice"})
-    assert [p["subject"].get("doc_kinds") for p in _records(state)] == [["discovery_set"]] * 2
-    monkeypatch.setattr(
-        mod.wording_rules, "switched_on", lambda: True
-    )  # the reach gate refuses outright
-    state["asked"].clear()
-    out = _say(mod, RULES[0], subject={**SUBJECT, "doc_kinds": ["memo"]})
-    assert out["say"] == "none" and _records(state) == []
+    _say(mod, RULES[0], **declared)
+    [sent] = _records(state)
+    want = {**DECLARED, "reader": None, **declared}
+    assert {k: sent[k] for k in want} == want and sent["named"] == ["discovery_set"]
 
 
-def test_a_personal_rule_is_not_recorded(stated):
+def test_an_email_that_names_no_kind_says_so_to_the_broker(stated):
     mod, state = stated
-    assert _say(mod, RULES[1], scope="person")["say"] == "none"
-    assert _records(state) == [] and state["owed"] == []
+    words = "Always open with the total of the bills."
+    _say(mod, words, message=f"Thanks. {words}", doc_kinds=["demand_letter"])
+    [sent] = _records(state)
+    assert (sent["doc_kinds"], sent["named"]) == (["demand_letter"], [])
+
+
+@pytest.mark.parametrize("mode", ["enforce", None])
+def test_the_tools_a_seat_offers_follow_its_switch(seat, mode):  # noqa: F811
+    """On: the rule tool asks for the agent's own reading, and a rule can be undone. Off: neither."""
+    mod, _state = seat(mode)
+    tools: dict = {}
+
+    class Ctx:
+        def register_tool(self, **kwargs):
+            tools[kwargs["name"]] = kwargs
+
+        def register_hook(self, *_a):
+            pass
+
+    mod.register(Ctx())
+    fields = set(tools["establish_propose"]["schema"]["parameters"]["properties"])
+    assert ("establish_undo" in tools) is (mode == "enforce")
+    assert (fields == {"quote", "about", "doc_kinds", "whose", "reader"}) is (mode == "enforce")
+    assert ("instructed_by" in fields) is (mode is None)
+
+
+def test_a_rule_the_broker_leaves_to_smd_is_owed_once_in_silence(stated):
+    mod, state = stated
+    state["stated"] = {
+        "ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "two kinds",
+    }  # fmt: skip
+    out = _say(mod, RULES[1])
+    assert out["say"] == "none" and out["forbid"] == {"promise": True}
+    [owed] = state["owed"]
+    assert owed["kind"] == smd_owed.KIND_RULE and owed["detail"].startswith("rule stated;")
+
+
+# -- taking one back -------------------------------------------------------------------------------------------
+
+HELD = {
+    "id": "9f9f9f9f",
+    "text": "Always open with the total",
+    "for": "demand letters",
+    "whose": "yours",
+}
+
+
+def _undo(mod, rule_id="9f9f9f9f", quote="go back to how it was"):
+    mod.on_pre_llm_call(
+        session_id=SESSION, sender_id=SENDER, user_message="Never mind, go back to how it was."
+    )
+    tool = importlib.import_module(f"{mod.__name__}.stated_tools")
+    return json.loads(tool._undo({"rule_id": rule_id, "quote": quote}, session_id=SESSION))
+
+
+def _context(mod, message="Never mind, go back to how it was."):
+    return mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)[
+        "context"
+    ]
+
+
+def test_the_undo_is_offered_only_when_there_is_a_rule_to_undo(stated):
+    mod, state = stated
+    assert "call establish_undo" not in _context(mod)
+    state["rules"] = [HELD, {**HELD, "id": "0a0a0a0a", "whose": "someone_else"}]
+    offer = _context(mod)
+    assert '9f9f9f9f: "Always open with the total" (demand letters; theirs to undo)' in offer
+    assert "0a0a0a0a" in offer and "set by someone else" in offer
+    assert [p["sender"] for p in state["asked"] if p["action"] == stated_rules.VERB_LIST][
+        -1
+    ] == SENDER
+
+
+def test_done_is_said_only_once_the_rule_is_gone(stated):
+    mod, state = stated
+    state["undo"] = [
+        {"ok": True, "accepted": True, "wait": True},
+        {"ok": True, "accepted": True, "say": DONE},
+    ]
+    assert _undo(mod) == {"say": DONE} and state["owed"] == []
+    asked = [p for p in state["asked"] if p["action"] == stated_rules.VERB_UNDO]
+    assert len(asked) == 2 and asked[0] == asked[1]
+    assert (asked[0]["sender"], asked[0]["message_id"]) == (SENDER, MSG)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ok": True, "accepted": True, "wait": True},
+        {"ok": True, "accepted": False, "technical": True, "reason": "ended without removing it"},
+        {
+            "ok": True,
+            "accepted": False,
+            "technical": False,
+            "to_smd": True,
+            "reason": "not on the list",
+        },
+        {"ok": False, "error": "internal"},
+    ],
+)
+def test_an_undo_that_did_not_happen_claims_nothing_and_tells_smd_once(stated, answer):
+    mod, state = stated
+    state["undo"] = [answer]
+    out = _undo(mod, rule_id="")
+    assert out["say"] == "none" and out["forbid"] == {"promise": True, "undone": True}
+    assert "SMD" not in out["instruction"]
+    [owed] = state["owed"]
+    assert owed["kind"] == smd_owed.KIND_RULE_UNRECORDED and "undo it by hand" in owed["detail"]
+
+
+def test_words_the_email_does_not_hold_undo_nothing_and_smd_is_not_told(stated):
+    mod, state = stated
+    state["undo"] = [
+        {"ok": True, "accepted": False, "technical": False, "to_smd": False, "reason": "no"}
+    ]
+    out = _undo(mod, quote="forget it")
+    assert (
+        out["say"] == "none"
+        and "establish_undo again" in out["instruction"]
+        and state["owed"] == []
+    )
+
+
+def test_with_the_switch_off_nothing_is_offered_or_undone(seat):  # noqa: F811
+    mod, state = seat(None)
+    assert "establish_undo" not in _context(mod)
+    assert _undo(mod)["ok"] is False
+    asked = {p["action"] for p in state["broker"]}
+    assert not asked & {stated_rules.VERB, stated_rules.VERB_LIST, stated_rules.VERB_UNDO}
+
+
+CLAIMS = (
+    "Done, that rule no longer applies.",
+    "I've removed that rule.",
+    "That rule has been removed.",
+    "The standing instruction is gone now.",
+    "Your preference has been cleared.",
+    "We've dropped the rule about the bills.",
+    "We could not find the file, but that rule is gone.",
+    "I've removed your earlier rule.",
+)
+#: True replies on such a turn: other work undone, a rule said NOT to be, a deadline.
+TRUE = (
+    "I've reverted the draft to Tuesday's version.",
+    "The 30-day deadline no longer applies because the court moved the hearing.",
+    "I have not undone anything yet.",
+    "We haven't removed that rule.",
+    "That rule has not been removed.",
+    "The rule in the court's order is in place until May.",
+    "I cancelled the second copy and went back to how it was laid out.",
+    "The total is on page 2.",
+    "The court lifted the stay.",
+    "I removed the Rule 408 header from the letter.",
+    "I cancelled the rule-408 header.",
+    "I've undone the edit and the letter is back to how it was.",
+    "The draft is back to the way it was.",
+)
+#: True on a turn whose rule was not recorded: a court's rule, by its number.
+NO_PROMISE_MADE = (
+    "I added the Rule 408 header to the demand.",
+    "I have noted the Rule 26 deadline.",
+)
+
+
+@pytest.mark.parametrize("fine", NO_PROMISE_MADE)
+def test_a_courts_rule_is_not_a_standing_rule(fine):
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), fine) == ""
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), "I've saved your new rule.")
+
+
+@pytest.mark.parametrize("claim", CLAIMS)
+def test_a_reply_may_not_say_a_rule_is_gone_when_it_is_not(claim):
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{claim}\n\nThanks,")
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), claim) == ""
+
+
+@pytest.mark.parametrize("fine", TRUE)
+def test_a_true_reply_goes_out_on_a_turn_where_no_rule_went(fine):
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{fine}\n\nThanks,") == ""
+
+
+def test_another_rule_of_the_same_email_that_did_go_keeps_its_own_sentence():
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}), DONE)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{DONE}\n\nThanks,") == ""
+
+
+@pytest.mark.parametrize("html", [False, True])
+def test_only_the_required_sentences_are_left_out_of_what_the_content_check_reads(html):
+    say = SAY.replace('"x"', '"Open with the $12,400 in bills & cite Rowan v. Vale, 12 Cal.5th 34"')
+    mine = "The lien is $9,999."
+    body = f"Hi,\n\n{say}\n\n{mine}"
+    if html:
+        written = say.replace("&", "&amp;").replace('"', "&quot;").replace("'", "&#39;")
+        body = f"<p>Hi,</p><p>{written}</p><p>{mine}</p>"
+    left = turn_says.without_says(body, (say, turn_says.PROMISE_ENTRY))
+    assert "12,400" not in left and "Rowan" not in left and mine in left
+    assert turn_says.without_says(body, None) == body
+
+
+def test_the_seats_sentence_passes_the_replys_other_checks():
+    """A rule whose own words read like a limit or name nothing of ours still goes out."""
+    say = SAY.replace('"x"', '"Always say we cannot provide records without a signed release"')
+    text = f"Hi Pat,\n\n{say}\n\nThanks,"
+    assert (
+        reply_could_not.stated_limit(text) in ("", None) and turn_says.tier1_problem(text, "") == ""
+    )
 
 
 def test_a_reply_on_an_unrecorded_rule_may_not_promise_later_work():

@@ -12,7 +12,8 @@ are removed: the broker finds them in the installed wording store and spools one
 property carrying ``withdraw``, and the root intake re-checks the mark and removes them
 (``establish_intake/withdraw.py``). Once the store shows them gone, the probe's read-back deletes their
 rows in the broker's rule store (which hold the sentence) and writes one ``PREFERENCE_PURGED`` audit row,
-ids and the kind only. A rule whose install failed is in no store but the broker's rows: the live run
+ids and the kind only. A person who takes back a rule they stated themselves comes the same way (``rule_undo``): the
+row then names them (``asked_by``) and the Operator, not SMD. A rule whose install failed is in no store but the broker's rows: the live run
 deletes those rows at once (``preference_record.failed``), with the same audit row. Layers: ``.claude/rules/removal-layers.md``.
 
 Exit status: 0 done or a clean dry run, 1 the probe found some still kept, 2 refused, 3 the broker could not
@@ -30,7 +31,7 @@ import sys
 import time
 from typing import Any
 
-from . import ops_close, preference_marker, preference_record, rule_store_read
+from . import ops_close, preference_marker, preference_record, rule_record_verbs, rule_store_read
 from .broker_context import BrokerContext
 
 VERB, PROBE = "preference_purge", "preference_purge_probe"
@@ -41,6 +42,8 @@ WITHDRAWN_BY = preference_record.RECORDED_BY
 WATCH_MAX_AGE_S = 2 * 60 * 60
 _WATCH = """CREATE TABLE IF NOT EXISTS preference_purge_watch (
   run_id TEXT PRIMARY KEY, ids TEXT NOT NULL, kind TEXT NOT NULL, spooled_at REAL NOT NULL, done_at REAL)"""
+#: Who took the rule back, when a person did in their own email (``rule_undo``); "" when SMD removed it.
+_ASKED_BY = "ALTER TABLE preference_purge_watch ADD COLUMN asked_by TEXT NOT NULL DEFAULT ''"
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +77,40 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
 def _connect(pending: Any) -> Any:
     conn = pending._connect()
     conn.execute(_WATCH)
+    if "asked_by" not in {r[1] for r in conn.execute("PRAGMA table_info(preference_purge_watch)")}:
+        conn.execute(_ASKED_BY)
     return conn
 
 
-def _spool(store: Any, prop: str, ids: list[str], kind: str) -> str:
+def _actor(asked_by: str) -> dict[str, str]:
+    """Who the audit row names: the Operator, on the person's own word in their email, or SMD."""
+    if asked_by:
+        return {"actor": preference_marker.MARK, "actor_role": "agent"}
+    return {"actor": "smd", "actor_role": "captain"}
+
+
+def _by(asked_by: str) -> dict[str, str]:
+    return {"asked_by": asked_by} if asked_by else {}
+
+
+def runs_of(broker: BrokerContext, rule_id: str) -> list[dict[str, Any]]:
+    """Every removal run that names the rule, newest first: its ``run_id``, ``spooled_at`` and ``done_at``."""
+    conn = _connect(rule_record_verbs._store(broker).pending)
+    try:
+        rows = conn.execute(
+            "SELECT run_id, ids, spooled_at, done_at FROM preference_purge_watch ORDER BY spooled_at DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [{"run_id": r[0], "spooled_at": float(r[2]), "done_at": r[3]} for r in rows if rule_id in json.loads(r[1])]
+
+
+def leaving(broker: BrokerContext, rule_id: str) -> bool:
+    """Whether a removal of the rule is on its way and not settled."""
+    return any(r["done_at"] is None for r in runs_of(broker, rule_id))
+
+
+def _spool(store: Any, prop: str, ids: list[str], kind: str, asked_by: str = "") -> str:
     run_id = secrets.token_hex(16)
     at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     submission = {
@@ -86,15 +119,15 @@ def _spool(store: Any, prop: str, ids: list[str], kind: str) -> str:
         "run_id": run_id,
         "output_class": preference_record.OUTPUT_CLASS,
         "property": prop,
-        "withdraw": {"ids": ids, "withdrawn_by": WITHDRAWN_BY, "at": at},
+        "withdraw": {"ids": ids, "withdrawn_by": asked_by or WITHDRAWN_BY, "at": at},
         "created_at": time.time(),
     }
     conn = _connect(store.pending)
     try:
         with conn:
             conn.execute(
-                "INSERT INTO preference_purge_watch (run_id, ids, kind, spooled_at) VALUES (?,?,?,?)",
-                (run_id, json.dumps(ids), kind, time.time()),
+                "INSERT INTO preference_purge_watch (run_id, ids, kind, spooled_at, asked_by) VALUES (?,?,?,?,?)",
+                (run_id, json.dumps(ids), kind, time.time(), asked_by),
             )
     finally:
         conn.close()
@@ -135,7 +168,7 @@ def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> li
     return sorted(i for i in preference_record.failed(broker, attorney, kind) if not rule_id or i == rule_id)
 
 
-def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str) -> None:
+def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str, asked_by: str = "") -> None:
     """Rules whose install failed: their rows (the sentence) deleted now, one audit row, ids and the kind only."""
     conn = _connect(store.pending)
     try:
@@ -143,9 +176,9 @@ def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str) -> None:
             conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
     finally:
         conn.close()
-    meta = {"run_id": "", "ids": ids, "kind": kind, "install_failed": True}
+    meta = {"run_id": "", "ids": ids, "kind": kind, "install_failed": True, **_by(asked_by)}
     broker.ledger.append(  # type: ignore[union-attr] - checked by the verb
-        {"action_type": ACTION_TYPE, "actor": "smd", "actor_role": "captain", "metadata": json.dumps(meta)}
+        {"action_type": ACTION_TYPE, **_actor(asked_by), "metadata": json.dumps(meta)}
     )
 
 
@@ -174,11 +207,11 @@ def read_back(broker: BrokerContext) -> list[str]:
     conn = _connect(store.pending)
     try:
         waiting = conn.execute(
-            "SELECT run_id, ids, kind, spooled_at FROM preference_purge_watch WHERE done_at IS NULL"
+            "SELECT run_id, ids, kind, spooled_at, asked_by FROM preference_purge_watch WHERE done_at IS NULL"
         ).fetchall()
         installed = rule_store_read.read_store()
         done: list[str] = []
-        for run_id, raw, kind, spooled_at in waiting:
+        for run_id, raw, kind, spooled_at, asked_by in waiting:
             ids = json.loads(raw)
             if not all(installed.presence(i) == rule_store_read.ABSENT for i in ids):
                 old = time.time() - float(spooled_at) > WATCH_MAX_AGE_S
@@ -189,10 +222,8 @@ def read_back(broker: BrokerContext) -> list[str]:
                 continue
             with conn:
                 conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
-            meta = {"run_id": run_id, "ids": ids, "kind": kind}
-            broker.ledger.append(
-                {"action_type": ACTION_TYPE, "actor": "smd", "actor_role": "captain", "metadata": json.dumps(meta)}
-            )
+            meta = {"run_id": run_id, "ids": ids, "kind": kind, **_by(asked_by)}
+            broker.ledger.append({"action_type": ACTION_TYPE, **_actor(asked_by), "metadata": json.dumps(meta)})
             done.append(run_id)
     finally:
         conn.close()

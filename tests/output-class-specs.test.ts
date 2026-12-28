@@ -642,8 +642,38 @@ describe('output-class specs: the second writer`s fields survive a portal save (
     expect(countBodies(parsed.doc.classes)).toBe(2)
   })
 
-  it('still refuses a property with neither a body nor standing adjustments', () => {
-    for (const entry of [{}, { adjustments: [] }, { provenance: PROVENANCE }]) {
+  it('reads a property whose last rule was taken back, and the next save goes through', async () => {
+    const doc = JSON.parse(await overlayDocument()) as {
+      classes: { work_product: Record<string, unknown> }
+    }
+    doc.classes.work_product['format'] = { adjustments: [] }
+    const bucket = new FakeBucket()
+    bucket.objects.set(KEY, JSON.stringify(doc))
+    const saved = await save(bucket, [
+      { outputClass: 'work_product', property: 'voice', body: 'Short and plain.' },
+    ])
+    expect(property(saved, 'voice')['body']).toBe('Short and plain.')
+    expect(property(saved, 'voice')['adjustments']).toEqual(ADJUSTMENTS)
+    expect(property(saved, 'format')['body']).toBeUndefined()
+  })
+
+  it('writes a new body over a property whose last rule was taken back', async () => {
+    const bucket = new FakeBucket()
+    bucket.objects.set(
+      KEY,
+      JSON.stringify({
+        schema_version: SPEC_SCHEMA_VERSION,
+        classes: { work_product: { voice: { adjustments: [] } } },
+      })
+    )
+    const saved = await save(bucket, [
+      { outputClass: 'work_product', property: 'voice', body: 'Short and plain.' },
+    ])
+    expect(property(saved, 'voice')['body']).toBe('Short and plain.')
+  })
+
+  it('still refuses a property with neither a body nor a list of adjustments', () => {
+    for (const entry of [{}, { provenance: PROVENANCE }]) {
       const parsed = parseSpecDocument(
         JSON.stringify({
           schema_version: SPEC_SCHEMA_VERSION,

@@ -97,7 +97,7 @@ from .msgraph_ops import MsGraphRefused
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
 from .rule_reach import firm_subject
-from .rule_record_words import NotTheirRule, RecordRefused, may_not_stand_alone, said, stated_at
+from .rule_record_words import ITEM, NotTheirRule, RecordRefused, may_not_stand_alone, said, stated_at
 from .rule_record_words import fold as _fold
 
 VERB_RECORD = "rule_record_by_smd"
@@ -137,14 +137,21 @@ _SOURCE_SELECT = "id,subject,body,uniqueBody"
 
 
 def _plain(body: Any) -> str:
-    """An email body as plain text: tags dropped, entities decoded."""
+    """An email body as plain text: tags dropped, entities decoded. A block (a paragraph, a list item) stands between
+    blank lines; a ``<br>`` is one new line."""
     if not isinstance(body, dict):
         return ""
     content = str(body.get("content") or "")
     if str(body.get("contentType") or "").lower() == "html":
         content = re.sub(r"(?is)<(script|style|blockquote)\b.*?</\1>", " ", content)
-        content = re.sub(r"(?i)<br\s*/?>|</p>|</div>", "\n", content)
-        content = re.sub(r"<[^>]+>", " ", content)
+        if not re.search(r"(?i)<pre\b|white-space:\s*pre", content):
+            content = re.sub(r"\s+", " ", content)  # a new line in the markup is only a space
+        content = re.sub(r"(?i)<li\b[^>]*>", f"\n\n{ITEM}", content)
+        content = re.sub(
+            r"(?i)</?(?:p|div|li|ul|ol|table|tr|t[dh]|h[1-6]|hr|pre|center|blockquote)\b[^>]*>", "\n\n", content
+        )
+        content = re.sub(r"(?i)<br\b[^>]*>", "\n", content)
+        content = re.sub(r"<[^>]+>", "", content)  # a word in bold is still next to its comma
     return html.unescape(content)
 
 

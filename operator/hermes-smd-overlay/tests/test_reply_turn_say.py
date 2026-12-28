@@ -422,3 +422,55 @@ def test_a_rule_turns_promise_hold_rides_the_propose_result_to_the_relay(mod: An
     _note(mod, "establish_propose", {"say": "none", "forbid": {"promise": True}})
     assert not _check(mod, origin, "Hi,\n\nWe'll do it that way from now on.\n\nThanks,")
     assert _check(mod, origin, "Hi,\n\nThe sets are started.\n\nThanks,")  # True: it goes out
+
+
+def test_the_undo_tools_sentence_and_its_hold_ride_to_the_relay_too(mod: Any) -> None:  # noqa: F811
+    """FALSIFIER: leave establish_undo out of SAY_TOOLS and a reply may say a rule is gone that is not."""
+    origin = _email("Never mind, go back to how it was.")
+    _note(mod, "establish_undo", {"say": "none", "forbid": {"promise": True, "undone": True}})
+    assert not _check(mod, origin, "Hi,\n\nDone, that rule no longer applies.\n\nThanks,")
+    assert _check(mod, origin, "Hi,\n\nThanks for letting us know.\n\nThanks,")
+
+
+@pytest.fixture
+def by_hand(mod: Any, monkeypatch) -> None:  # noqa: F811
+    """A seat where a stated rule is recorded as stated."""
+    monkeypatch.setattr(mod.relay_checks.rules_by_hand, "on", lambda: True)
+
+
+READ_BACK = (
+    "Always ask for $25,000 and cite Rowan v. Vale, 12 Cal.5th 34 (2021).\n\nReply yes to confirm."
+)
+
+
+@pytest.mark.parametrize("seat_records_rules", [False, True])
+def test_a_required_block_that_may_hold_the_models_words_is_still_read(
+    mod: Any,  # noqa: F811
+    monkeypatch,
+    seat_records_rules: bool,
+) -> None:
+    """FALSIFIER: with every required block left out, the older read-back carried the model's own figure and
+    citation past the content floor, on seats where the switch is off as well."""
+    monkeypatch.setattr(mod.relay_checks.rules_by_hand, "on", lambda: seat_records_rules)
+    origin = _email("Always ask for a number.")
+    assert mod.relay_checks.note_turn_say(SESSION, origin.message_id, READ_BACK)
+    _note(mod, "drafting_job_submit", {"say": READ_BACK})
+    if not seat_records_rules:
+        _note(mod, "establish_propose", {"say": READ_BACK})
+    ask = (_Cfg(), "law", SESSION, origin, None, SENDER)
+    assert mod.relay_checks._content_floor(*ask, f"Hi,\n\n{READ_BACK}") is None
+
+
+def test_a_rule_quoting_a_figure_goes_out_the_models_own_does_not(mod: Any, by_hand) -> None:  # noqa: F811
+    """FALSIFIER: scanned whole, a rule holding a dollar figure held the reply on every try."""
+    say = (
+        'Got it. From now on, for every demand letter, for everyone here: "Always ask for at least '
+        "$25,000 and cite Rowan v. Vale, 12 Cal.5th 34 (2021)\". If that's not what you want, just tell me."
+    )
+    origin = _email("Always ask for at least $25,000.")
+    floor = mod.relay_checks._content_floor
+    ask = (_Cfg(), "law", SESSION, origin, None, SENDER)
+    assert floor(*ask, f"Hi,\n\n{say}\n\nThanks,") is None  # not a sentence the tool returned
+    _note(mod, "establish_propose", {"say": say})
+    assert floor(*ask, f"Letters\nHi,\n\n{say}\n\nThanks,") is not None
+    assert floor(*ask, f"Hi,\n\n{say}\n\nThe lien is $9,999.") is None

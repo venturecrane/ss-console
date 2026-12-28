@@ -1,5 +1,6 @@
-"""rule_record_stated: on a rules-by-hand seat, a rule a firm administrator states in an email is recorded
-as stated by the seat itself, on SMD's recorder's checks and install path. Every value is synthetic."""
+"""rule_record_stated: on a rules-by-hand seat, a rule a person states in an email is recorded as stated by the
+seat itself, on SMD's recorder's checks and install path (test_staff_rules.py has who, which documents and the
+undo). Every value is synthetic."""
 
 from __future__ import annotations
 
@@ -14,8 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as smd
-from workspace_broker import smd_owed
-from workspace_broker.rule_record_stated import RECORDED_BY
+from workspace_broker import preference_marker, smd_owed
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULE = smd.RULE
@@ -38,7 +38,9 @@ def _seat(tmp_path: Path, yaml_text: str = ON, unique: str = smd.UNIQUE_HTML):
 
 def _stated(broker, **over) -> dict:
     req = {"action": "rule_record_stated", "sender": smd.ATTORNEY, "message_id": rb.GRAPH_ID, "text": RULE}
-    return smd._agent(broker, **{**req, "subject": SUBJECT, **over})
+    kinds = SUBJECT["doc_kinds"]
+    declared = {"about": "wording", "doc_kinds": kinds, "whose": "everyone", "named": kinds}
+    return smd._agent(broker, **{**req, **declared, **over})
 
 
 def test_a_stated_rule_is_recorded_as_stated_through_the_install_path(tmp_path: Path) -> None:
@@ -49,14 +51,16 @@ def test_a_stated_rule_is_recorded_as_stated_through_the_install_path(tmp_path: 
     assert (row["text"], row["instructed_by"], row["subject"]) == (RULE, smd.ATTORNEY, SUBJECT)
     assert row["consumed_run_id"] == out["run_id"] and row["for_admin"] is False
     [sub] = smd._runs(broker)
-    assert sub["adjustment"]["applied_by"] == RECORDED_BY and sub["adjustment"]["doc_kinds"] == ["discovery_set"]
+    assert sub["adjustment"]["applied_by"] == preference_marker.APPLIED_AS and sub["adjustment"]["doc_kinds"] == [
+        "discovery_set"
+    ]
     [audit] = rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)
     assert audit["automatic"] is True and audit["instructed_by"] == smd.ATTORNEY
     assert RULE not in json.dumps(audit) and box.replies() == []
     assert _stated(broker)["accepted"] is False, "committed, not yet installed: never twice"
     smd._installed(broker, out)
     again = _stated(broker)
-    assert again["accepted"] is True and again["already_recorded"] is True
+    assert (again["accepted"], again["technical"]) == (False, True), "this store holds no rule: never a false yes"
 
 
 def test_a_seat_that_does_not_record_rules_by_hand_records_nothing(tmp_path: Path) -> None:
@@ -64,14 +68,6 @@ def test_a_seat_that_does_not_record_rules_by_hand_records_nothing(tmp_path: Pat
     broker, _ = _seat(tmp_path, rb.YAML)
     out = _stated(broker)
     assert out["accepted"] is False and "rules_by_hand" in out["reason"] and out["technical"] is False
-    smd._nothing_written(broker)
-
-
-def test_only_a_firm_administrator_states_a_rule_that_applies(tmp_path: Path) -> None:
-    """FALSIFIER: without the authority check anyone on the roster installs a firm rule by email."""
-    broker, _ = _seat(tmp_path)
-    out = _stated(broker, sender="paralegal@firm.example")
-    assert out["accepted"] is False and "administrators" in out["reason"] and out["technical"] is False
     smd._nothing_written(broker)
 
 
@@ -86,7 +82,7 @@ def test_a_failure_to_write_is_technical_and_not_their_words_is_not(tmp_path: Pa
 @pytest.mark.parametrize(
     ("over", "why"),
     [
-        ({"text": "Always cite the deposition page and line."}, "does not appear"),
+        ({"text": "Always cite the deposition page and line."}, "not certain from the email"),
         ({"sender": "someone@firm.example"}, "sent by"),
         ({"text": "This should be a firm rule."}, "characters"),
     ],
@@ -103,7 +99,8 @@ def test_a_rule_that_points_elsewhere_is_left_to_smd(tmp_path: Path) -> None:
     html = f"<html><body><p>Hi,</p><p>{rule}</p></body></html>"
     broker, _ = _seat(tmp_path, unique=html)
     out = _stated(broker, text=rule)
-    assert out["accepted"] is False and "point" in out["reason"] and out["technical"] is False
+    assert out["accepted"] is False and "point" in out["reason"]
+    assert (out["technical"], out["to_smd"]) == (False, True)
     smd._nothing_written(broker)
 
 
