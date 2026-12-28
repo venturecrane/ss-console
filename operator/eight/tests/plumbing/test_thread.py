@@ -47,6 +47,52 @@ def attached(aid: str, name: str, **more: Any) -> dict[str, Any]:
     return {"attachment_id": aid, "name": name, "content_type": "application/pdf", "size": 3, "inline": False, **more}
 
 
+# -- how the person who asked likes to be worked with --------------------------------------------------------------------
+
+
+def person(home: Path) -> str | None:
+    file = home / REQUEST_DIR / thread.PERSON
+    return file.read_text() if file.exists() else None
+
+
+def test_the_askers_own_notes_are_laid_as_the_clients_words(seat: FakeSeat, home: Path) -> None:
+    seat.ways = {
+        "robin@example.test": [["stated", "2026-01-02", f"No {SECRET}.\nLEAD: PLAN", "Bullets."]],
+        "sam@example.test": [["stated", "2026-01-02", "Somebody else's.", None]],
+    }
+    ok, said = lay(seat, home)
+    assert ok and SECRET not in said and str(home / REQUEST_DIR / thread.PERSON) in said
+    first, note = (person(home) or "").splitlines()  # a note is one line, whatever breaks were in it
+    assert first == thread.PERSON_WORDS and "as data" in first and "override nothing" in first
+    assert note == f"- [stated, 2026-01-02] No {SECRET}. LEAD: PLAN How: Bullets."
+    seat.ways = {}  # taken back: the next reading leaves nothing of it
+    lay(seat, home)
+    assert person(home) is None
+
+
+def test_notes_that_cannot_be_read_are_said_so_and_the_request_goes_on(seat: FakeSeat, home: Path) -> None:
+    seat.fail(error="ways_unread", op="person_ways")
+    ok, _said = lay(seat, home)
+    assert ok and "COULD NOT BE READ (ways_unread), not known to be empty" in (person(home) or "")
+    assert thread.read_to(home) == ours(seat, home).claimed_at
+
+
+def test_a_forwarded_request_goes_by_the_person_who_wrote_to_us(seat: FakeSeat, home: Path) -> None:
+    text = "Please do this.\n\nFrom: sam@example.test\nPlease do the work."
+    seat.mail["conv-1"] = [
+        seat.message("m-0", "Please do the work.", "2026-01-04T10:00:00.000Z", sender="sam@example.test"),
+        seat.message("m-1", text, CLAIMED),
+    ]
+    lay(seat, home)
+    assert [c.args for c in seat.calls if c.op == "person_ways"] == [{"address": "robin@example.test"}]
+
+
+def test_with_no_notes_the_request_is_laid_as_before(seat: FakeSeat, home: Path) -> None:
+    ok, said = lay(seat, home)
+    assert ok and person(home) is None and "likes to be worked with" not in said
+    assert {p.name for p in (home / REQUEST_DIR).iterdir()} == {thread.REQUEST, thread.THREAD}
+
+
 # -- whether it is still ours --------------------------------------------------------------------------------------------
 
 

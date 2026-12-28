@@ -125,3 +125,7 @@ def responsible_attorney(seat: Seat, *, matter_id: str) -> Answer:
 
 def working_notes(seat: Seat, *, names: list[str]) -> Answer:
     return _ask(seat, "working_notes", names=names)
+
+
+def person_ways(seat: Seat, *, address: str) -> Answer:
+    return _ask(seat, "person_ways", address=address)
