@@ -1,0 +1,56 @@
+# Step 6: the seat's stored names
+
+Read from the repository on 2026-12-27; no seat was read. Decided that day by the Product Definition session.
+
+## The decision
+
+Step 6 removes stores nothing uses. The task tables in the seat's `audit.db`, and the folders named for jobs and lanes, change name once, in step 7, when the broker's code changes "job" to "task".
+
+Nobody at a client and no portal page sees these names. The tables hold a client's live queue and the broker's claim checks, and programs on their own versions read them. Renaming them alone would change the same broker files twice.
+
+## Deletions
+
+Code goes first. A table or folder left on a seat goes from SMD's own seats first, then from a client's with no task open.
+
+| Store                                                                     | Proof needed first                                                                           |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `casefile_jobs`: no writer, one laptop reader                             | archive its rows                                                                             |
+| `records_jobs`: no writer since 2026-12-25                                | its newest row is older than its readers look back                                           |
+| `jobs`, `idempotency_keys` (ADR 0051, `workspace_broker/job_ledger.py`)   | row count and newest row on each seat; if none, the plugin and the heartbeat's counts go too |
+| `/opt/data/jobs/page-index`                                               | nothing writes it; purged on each seat                                                       |
+| The chronology run folder under its old name, and the old-folder handling | no saved envelope names that path                                                            |
+| `JOBS_LITIGATION_TEXTCACHE_DIR`, `/opt/data/audit.db`                     | absent on each seat                                                                          |
+| `operator/migrations/0001` tables no seat code creates                    | nothing applies or reads that file                                                           |
+
+## The rule for step 7
+
+Each image, once at boot and before the broker starts, renames the tables to the names it uses. The release before the rename already carries the list, so going back renames them back.
+
+- One list of old and new names, generated into each tree as `contracts/seat-layout.yaml` is.
+- One transaction: drop the list's views, rename the tables, create read-only views under the other names, for programs outside the image.
+- It runs once, before the broker's supervisor starts, and never on a respawn. It runs as the broker's own user. A failure ends the boot.
+- If both names are real tables, an empty one is dropped; one with rows stops the boot.
+- The image declares that it knows the names. The release tool refuses the renaming image where the current one cannot undo it, and refuses an image that does not know the names on a seat already renamed.
+- Every reader inside the image moves in the same commit. `shared/review_job.py:90` and `review_answered.py:95` look for real tables only; left on a view they find nothing, and a completion could be sent twice.
+- `<kind>_jobs` becomes `<kind>_tasks`; `medchron_job_units` and `medchron_job_work` become `medchron_task_units` and `medchron_task_work`. `job_id` becomes `task_id` only on tables that change name: elsewhere no view can cover it, and `negotiation_ledger.py:378` sends the column name on. Index names stay.
+
+Two tested facts shape this. An update through a view reports no rows changed, which is how the broker checks a claim, so views are never written through. A view has no `rowid`, which `workrunner_adapters/seat_kept.py` asks for, so each view selects it by name.
+
+## Who reads the task tables
+
+The Document Deliverables System session's files: `workspace_broker/handover.py`, `handover_return.py`, `handover_chron.py` (which also inserts chronology rows), `workrunner_adapters/seat_kept.py`, `readiness_finder.py` (it strips the suffix `_jobs`), `readiness_revise_set.py` (a saved snapshot's keys).
+
+Inside the image: `shared/request_cards.py`, `request_card_kind.py`, `review_answered.py`, `review_job.py`; in `workspace_broker/`, each kind's `*_ledger.py` and `*_verbs.py`, `medchron_*`, `drafting_*`, `litigation_handed.py`, `negotiation_owed.py`, `firm_answer.py`, `help_signals.py`, `thread_recent.py`, `job_measures.py`, `note_filed.py`, `note_hand_filing.py`, `ops_concern.py`, and `smd_owed.py` (the insert for a document finished by hand).
+
+Outside it: `ops-machine/laptop/requests_digest.py` and `bin/participant-fence-replay.py`. The first looks for real tables named `%_jobs`, so it must learn both names and views before the rename or it reports a day with no work.
+
+The console reads the seat by the wire name `medchron_jobs`, not by the table.
+
+## Waits for its own piece
+
+Renamed or replaced once, by the piece that rebuilds it: `smd_owed`, `handover_deliveries`, `help_requests`, `note_jobs`, `peer_preferences`, `persona_observations`, `pending_rules`, `readback_*`, `rule_retire_watch`, `own_rule_*`, `exposure_override`, and the ops workspace's own records and settings keys.
+
+## Left alone
+
+- `audit_log.trust_ceiling` is one of the hashed columns of the Record's chain.
+- The `persona` columns: `personas` is still the settings key.
