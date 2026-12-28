@@ -468,3 +468,10 @@ closed:
     reason: >-
       The first reply said it could not be done; the ops workspace then finished everything asked for and replied
       (row 01MAJFS5BWPF6R2M51HX796N89). The leftover empty folders are gone too.
+  - seat: ashton-price
+    job: 163fa6e41ce7
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      Two transcripts had not reached the folder the request named. The ops workspace put them there on 2026-12-27 and
+      read each back.
