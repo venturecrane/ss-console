@@ -6,7 +6,7 @@
  * capabilities its engagement authored, and "authored" is DERIVED from config
  * the seat already carries:
  *
- * - a job lane is authored when a persona enables the lane's skill;
+ * - a kind of work is authored when a persona enables its skill;
  * - a connector capability is authored when an enabled connector binds one of
  *   its backends.
  *
@@ -29,7 +29,7 @@ import { isPlainObject } from './helpers'
 import { LANE_SKILL } from '../job-lanes.generated'
 
 /**
- * Job lane -> the skill whose being enabled authors it (capabilities.py JOB_LANES),
+ * Kind of work -> the skill whose being enabled authors it (capabilities.py JOB_LANES),
  * from operator/contracts/job-lanes.yaml.
  */
 export const JOB_LANES = LANE_SKILL
@@ -69,10 +69,10 @@ export function enabledSkills(root: Record<string, unknown>): Set<string> {
   return names
 }
 
-/** The job lanes this seat authors, in JOB_LANES order. */
-export function authoredLanes(root: Record<string, unknown>): JobLane[] {
+/** The kinds of work this seat authors, in JOB_LANES order. */
+export function authoredWorkKinds(root: Record<string, unknown>): JobLane[] {
   const skills = enabledSkills(root)
-  return (Object.keys(JOB_LANES) as JobLane[]).filter((lane) => skills.has(JOB_LANES[lane]))
+  return (Object.keys(JOB_LANES) as JobLane[]).filter((kind) => skills.has(JOB_LANES[kind]))
 }
 
 /** True iff an enabled connector binds one of `name`'s backends. */
@@ -90,9 +90,9 @@ export function authorsConnector(root: Record<string, unknown>, name: string): b
   )
 }
 
-/** True iff the seat authors `capability` (a job lane or a connector capability). */
+/** True iff the seat authors `capability` (a kind of work or a connector capability). */
 export function authorsCapability(root: Record<string, unknown>, capability: string): boolean {
-  if (capability in JOB_LANES) return authoredLanes(root).includes(capability as JobLane)
+  if (capability in JOB_LANES) return authoredWorkKinds(root).includes(capability as JobLane)
   if (capability in CONNECTOR_BACKENDS) return authorsConnector(root, capability)
   throw new Error(`unknown capability ${capability}`)
 }

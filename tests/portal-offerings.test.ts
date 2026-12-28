@@ -36,7 +36,7 @@ describe('deriveOfferings', () => {
     const o = deriveOfferings(NOTHING)
     expect(o.engagement.present).toBe(false)
     expect(o.operators).toEqual([])
-    expect(o.selfServe).toBeNull()
+    expect(o.boughtOnline).toBeNull()
     expect(o.hasInvoices).toBe(false)
   })
 
@@ -88,7 +88,7 @@ describe('deriveOfferings', () => {
     expect(o.engagement.present).toBe(false)
     expect(o.operators).toHaveLength(1)
     expect(o.operators[0].slug).toBe('operator')
-    expect(o.selfServe?.status).toBe('provisioning')
+    expect(o.boughtOnline?.status).toBe('provisioning')
   })
 
   it('multi-operator: one entry per operator subscription, addressed by instance_slug', () => {

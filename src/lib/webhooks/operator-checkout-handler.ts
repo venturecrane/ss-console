@@ -30,13 +30,13 @@
  * an attached-but-provisioning row when the ACH first payment settles. The
  * two settlement signals converge; neither has to arrive first.
  *
- * Unlike the Hosted Agent handler it creates nothing: the operator's
+ * Unlike the online purchase handler it creates nothing: the operator's
  * subscription row exists from provisioning (the seat was stood up before
  * the client ever saw Billing), so a session that names a row this org
  * does not have is recorded as failed and left for a human, never invented.
  *
  * Idempotency: the `stripe_checkout_orders` ledger keyed by session id, the
- * same discipline as the Hosted Agent handler. Phase 1 D1 writes decide the
+ * same discipline as the online purchase handler. Phase 1 D1 writes decide the
  * response (500 → Stripe retries); there is no client email here — the
  * portal is the surface, and what Stripe emails is an account setting.
  *

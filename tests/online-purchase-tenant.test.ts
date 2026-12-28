@@ -1,5 +1,5 @@
 /**
- * The hosted-agent checkout's team alert names the buyer's entity only when
+ * The online checkout's team alert names the buyer's entity only when
  * that entity belongs to SMD's organization (2026-11-10 architecture review,
  * finding 11: it was the one of eight entity-name lookups with no org binding).
  *
@@ -11,7 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { D1Database } from '@cloudflare/workers-types'
 import { ORG_ID } from '../src/lib/constants'
-import { HOSTED_AGENT_PRODUCT_SLUG } from '../src/lib/portal/hosted-agent-access'
+import { ONLINE_PURCHASE_PRODUCT_SLUG } from '../src/lib/portal/operator-setup-access'
 import { migratedDb, seedEntity, seedOrg } from './_stubs/behavioural'
 
 const sent: Array<{ to: string; subject: string }> = []
@@ -23,7 +23,7 @@ vi.mock('../src/lib/email/resend', () => ({
 }))
 
 // Import AFTER the mock so the handler binds the fake sender.
-import { handleHostedAgentCheckoutCompleted } from '../src/lib/webhooks/hosted-agent-checkout-handler'
+import { handleOnlinePurchaseCompleted } from '../src/lib/webhooks/online-purchase-handler'
 
 const OTHER_ORG = 'org-someone-else'
 const CLERK_ID = 'user_tenant_probe'
@@ -39,7 +39,7 @@ async function seedBuyer(db: D1Database, entityId: string): Promise<void> {
 }
 
 async function checkout(db: D1Database): Promise<Response> {
-  return handleHostedAgentCheckoutCompleted(
+  return handleOnlinePurchaseCompleted(
     db,
     're_test_key',
     'https://portal.smd.services',
@@ -51,7 +51,7 @@ async function checkout(db: D1Database): Promise<Response> {
       subscription: 'sub_probe',
       amount_total: 100,
       customer_details: { email: 'buyer@example.com', name: 'Buyer' },
-      metadata: { product_slug: HOSTED_AGENT_PRODUCT_SLUG },
+      metadata: { product_slug: ONLINE_PURCHASE_PRODUCT_SLUG },
     }
   )
 }
@@ -62,7 +62,7 @@ function teamAlertSubject(): string {
   return alert!.subject
 }
 
-describe('hosted-agent checkout team alert: entity lookup binds the organization', () => {
+describe('online checkout team alert: entity lookup binds the organization', () => {
   let db: D1Database
 
   beforeEach(async () => {

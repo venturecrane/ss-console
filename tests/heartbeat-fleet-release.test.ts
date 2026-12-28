@@ -31,8 +31,8 @@ const ALL_NULL = {
   imageRef: null,
   skillsVersion: null,
   configDigest: null,
-  jobsRunning: null,
-  jobsQueued: null,
+  tasksRunning: null,
+  tasksQueued: null,
   wakesPending: null,
   bundlesJson: null,
   firmInputsJson: null,
@@ -46,16 +46,16 @@ describe('parseFleetRelease', () => {
         image_ref: 'registry.fly.io/hermes-fleet:rel-abcd1234-ef567890',
         skills_version: '2026-10-19.1',
         config_digest: 'sha256:0123abcd',
-        jobs_running: 0,
-        jobs_queued: 3,
+        tasks_running: 0,
+        tasks_queued: 3,
         wakes_pending: 1,
       })
     ).toEqual({
       imageRef: 'registry.fly.io/hermes-fleet:rel-abcd1234-ef567890',
       skillsVersion: '2026-10-19.1',
       configDigest: 'sha256:0123abcd',
-      jobsRunning: 0,
-      jobsQueued: 3,
+      tasksRunning: 0,
+      tasksQueued: 3,
       wakesPending: 1,
       bundlesJson: null,
       firmInputsJson: null,
@@ -73,8 +73,8 @@ describe('parseFleetRelease', () => {
         image_ref: null,
         skills_version: null,
         config_digest: null,
-        jobs_running: null,
-        jobs_queued: null,
+        tasks_running: null,
+        tasks_queued: null,
         wakes_pending: null,
       })
     ).toEqual(ALL_NULL)
@@ -86,8 +86,8 @@ describe('parseFleetRelease', () => {
         image_ref: 'x'.repeat(301),
         skills_version: 'v1\nInjected: line',
         config_digest: 42,
-        jobs_running: -1,
-        jobs_queued: 1.5,
+        tasks_running: -1,
+        tasks_queued: 1.5,
         wakes_pending: '3',
       })
     ).toEqual(ALL_NULL)
@@ -183,7 +183,20 @@ describe('fleet-release fields through the heartbeat ingest', () => {
     expect(await row()).toEqual({ ...same, tasks_running: jobs_running, tasks_queued: jobs_queued })
   })
 
-  it('an absent key overwrites to NULL (no stale image ref or job count survives)', async () => {
+  it('reads the task counts by either name, the new one first when a beat has both', async () => {
+    const counts = async (beat: Record<string, unknown>) => {
+      expect(await post(beat)).toBe(200)
+      const r = await row()
+      return [r?.tasks_running, r?.tasks_queued]
+    }
+    expect(await counts({ jobs_running: 2, jobs_queued: 7 })).toEqual([2, 7])
+    expect(await counts({ tasks_running: 3, tasks_queued: 0 })).toEqual([3, 0])
+    expect(await counts({ tasks_running: 0, jobs_running: 9, jobs_queued: 4 })).toEqual([0, 4])
+    // The new name wins even when unreadable: unknown, never the old count.
+    expect(await counts({ tasks_running: 'junk', jobs_running: 9 })).toEqual([null, null])
+  })
+
+  it('an absent key overwrites to NULL (no stale image ref or task count survives)', async () => {
     await post(full)
     await post({})
     expect(await row()).toEqual(NULL_ROW)

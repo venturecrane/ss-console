@@ -1,33 +1,33 @@
 /**
- * Hosted Agent portal state derivation (extracted from the product
+ * Setup state of an Operator bought online (extracted from the product
  * landing during the portal IA rebuild, 2026-07-07) so the landing page
  * and the Home dashboard card derive the SAME truth from the same rows.
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-import { getIntakeByEntity, type HostedAgentIntakeRow } from '../db/hosted-agent-intake'
+import { getIntakeByEntity, type OnboardingIntakeRow } from '../db/onboarding-intake'
 import { getProductSubscription, listProductRoles, type SubscriptionRow } from './product-access'
-import { HOSTED_AGENT_PRODUCT_SLUG } from './hosted-agent-access'
+import { ONLINE_PURCHASE_PRODUCT_SLUG } from './operator-setup-access'
 
-export type HostedAgentSurfaceState = 'no_subscription' | 'setup' | 'paused' | 'live' | 'no_role'
+export type OperatorSetupSurfaceState = 'no_subscription' | 'setup' | 'paused' | 'live' | 'no_role'
 
-export interface HostedAgentState {
-  surfaceState: HostedAgentSurfaceState
+export interface OperatorSetupState {
+  surfaceState: OperatorSetupSurfaceState
   subscription: SubscriptionRow | null
-  intake: HostedAgentIntakeRow | null
+  intake: OnboardingIntakeRow | null
   needsIntake: boolean
   needsKey: boolean
   keyReceived: boolean
 }
 
 /** Pure derivation from already-fetched rows. */
-function deriveHostedAgentState(input: {
+function deriveOperatorSetupState(input: {
   subscription: SubscriptionRow | null
   roles: string[]
-  intake: HostedAgentIntakeRow | null
-}): HostedAgentState {
+  intake: OnboardingIntakeRow | null
+}): OperatorSetupState {
   const { subscription, roles, intake } = input
-  let surfaceState: HostedAgentSurfaceState
+  let surfaceState: OperatorSetupSurfaceState
   if (!subscription) {
     surfaceState = 'no_subscription'
   } else if (roles.length === 0) {
@@ -51,18 +51,18 @@ function deriveHostedAgentState(input: {
   return { surfaceState, subscription, intake, needsIntake, needsKey, keyReceived }
 }
 
-export async function resolveHostedAgentState(
+export async function resolveOperatorSetupState(
   db: D1Database,
   entityId: string,
   userId: string
-): Promise<HostedAgentState> {
-  const subscription = await getProductSubscription(db, entityId, HOSTED_AGENT_PRODUCT_SLUG)
+): Promise<OperatorSetupState> {
+  const subscription = await getProductSubscription(db, entityId, ONLINE_PURCHASE_PRODUCT_SLUG)
   if (!subscription) {
-    return deriveHostedAgentState({ subscription: null, roles: [], intake: null })
+    return deriveOperatorSetupState({ subscription: null, roles: [], intake: null })
   }
   const [roles, intake] = await Promise.all([
-    listProductRoles(db, userId, entityId, HOSTED_AGENT_PRODUCT_SLUG),
+    listProductRoles(db, userId, entityId, ONLINE_PURCHASE_PRODUCT_SLUG),
     getIntakeByEntity(db, entityId),
   ])
-  return deriveHostedAgentState({ subscription, roles, intake })
+  return deriveOperatorSetupState({ subscription, roles, intake })
 }

@@ -1150,7 +1150,7 @@ export const SEAT_PRODUCTS = ['operator', 'hosted-agent'] as const
 export type SeatProduct = (typeof SEAT_PRODUCTS)[number]
 
 /**
- * Which packaged hosted-agent job this seat does (ADR 0090). Orthogonal to
+ * Which packaged role this seat fills (ADR 0090). Orthogonal to
  * `product` (posture) and to surfaces (interface). Absent means no role, which
  * is every seat authored before ADR 0090; the package lives at
  * `operator/roles/<role>/`.
@@ -1239,24 +1239,24 @@ export const OBSERVABILITY_DEFAULTS: Observability = {
 }
 
 /**
- * Authored lane memory cgroup caps in MiB (2026-10-13). Optional per lane;
+ * Authored memory caps per kind of work, in MiB (2026-10-13). Each optional;
  * unauthored means the runner's code default (medchron 2560, demand 1024).
- * The seat entrypoint exports them to the jobs daemon
+ * The seat entrypoint exports them to the task daemon
  * (operator/runners/jobs/jobs/lane_memory.py holds the same bounds).
  * `demand` caps the cgroup the drafting, litigation, negotiation and records
- * lanes share.
+ * kinds share.
  */
-export interface LaneMemoryMb {
+export interface WorkMemoryMb {
   medchron?: number
   demand?: number
 }
 
-export const LANE_MEMORY_MB_BOUNDS = { min: 256, max: 8192 } as const
+export const WORK_MEMORY_MB_BOUNDS = { min: 256, max: 8192 } as const
 
 export interface MachineSpec {
   size: string
   memory_mb: number
-  lane_memory_mb?: LaneMemoryMb
+  lane_memory_mb?: WorkMemoryMb
 }
 
 /**
@@ -1574,7 +1574,7 @@ export type ValidationErrorCode =
   | 'InvalidPeople'
   /** A cron `space` that is missing on a space-mode seat or names no space. */
   | 'InvalidCronSpace'
-  /** A block owned by a capability (a job lane or connector, ADR 0100) the
+  /** A block owned by a capability (a kind of work or connector, ADR 0100) the
    * seat does not author: the block would be read by nothing. */
   | 'CapabilityNotAuthored'
 

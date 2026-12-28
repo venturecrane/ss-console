@@ -26,7 +26,7 @@ export interface SubscriptionRow {
   /**
    * Per-instance discriminator for multi-instance products (migration 0089).
    * For `operator` it holds the `customer_slug` of the instance; `null` for
-   * single-instance products (hosted-agent, engagement). A new operator
+   * single-instance products (stored slugs 'hosted-agent' and 'engagement'). A new operator
    * subscription MUST always be written WITH this set — see
    * {@link getOperatorSubscriptionByInstance}.
    */
@@ -37,7 +37,7 @@ export interface SubscriptionRow {
   settings_json: string | null
   /** COGS/MRR service linkage (nullable; $0 internal instances leave it null). */
   service_id: string | null
-  /** Set by the client's own checkout (operator) or the Hosted Agent checkout; null until started. */
+  /** Set by the client's own checkout (operator) or by an online purchase; null until started. */
   stripe_subscription_id: string | null
   created_at: string
   updated_at: string

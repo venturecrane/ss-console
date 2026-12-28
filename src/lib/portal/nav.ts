@@ -47,7 +47,7 @@ export function buildPortalNav(offerings: PortalOfferings): PortalNavDestination
   // across the top (a client with 50 operators must not get 50 tabs).
   // A self-serve subscription is one of the client's Operators (ADR 0100: one
   // product; self-serve is an offering), so it shares this one destination.
-  if (offerings.operators.length > 0 || offerings.selfServe) {
+  if (offerings.operators.length > 0 || offerings.boughtOnline) {
     destinations.push({
       href: '/portal/products/operator',
       label: 'Operator',

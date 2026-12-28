@@ -59,7 +59,7 @@ export interface PortalOfferings {
    * offering is commercial terms plus a starting preset); it is listed apart
    * from `operators` only because it has no instance slug until SMD names it.
    */
-  selfServe: SubscriptionRow | null
+  boughtOnline: SubscriptionRow | null
   /** Any portal-visible invoice exists (drives the Billing destination). */
   hasInvoices: boolean
   /**
@@ -157,7 +157,7 @@ export function deriveOfferings(input: {
       pastEngagements,
     },
     operators,
-    selfServe: bySlug('hosted-agent'),
+    boughtOnline: bySlug('hosted-agent'),
     hasInvoices: input.hasInvoices,
     hasBillingRelationship,
     subscriptions: input.subscriptions,

@@ -1,7 +1,7 @@
 /**
- * Stripe Checkout operations for the Hosted Agent SKU (ADR 0067).
+ * Stripe Checkout operations for an Operator bought online (ADR 0067).
  *
- * The Hosted Agent sells self-serve: the buyer hits a hosted Stripe Checkout
+ * It sells with no call first: the buyer hits a hosted Stripe Checkout
  * page (card entry happens on Stripe's surface, never ours) in subscription
  * mode. Design choices, mirroring the retainer engine (subscriptions.ts):
  *
@@ -31,9 +31,9 @@ import { captureWarning } from '../observability/sentry'
 import { STRIPE_API_BASE, stripeHeaders } from './client'
 
 /** Published launch pricing (ADR 0067). Cents. */
-const HOSTED_AGENT_PRICE_CENTS = 7900
-const HOSTED_AGENT_FOUNDING_DISCOUNT_CENTS = 3000
-const HOSTED_AGENT_FOUNDING_SEATS = 25
+const ONLINE_PRICE_CENTS = 7900
+const FOUNDING_DISCOUNT_CENTS = 3000
+const FOUNDING_SEATS = 25
 
 /**
  * Stripe Tax code: "Software as a service (SaaS) - personal use"
@@ -52,7 +52,7 @@ const PRODUCT_NAME = 'SMD Operator'
 /** Fixed coupon id — Stripe treats coupon ids as idempotent identities. */
 const FOUNDING_COUPON_ID = 'hosted-agent-founding'
 
-async function resolveHostedAgentProductId(apiKey: string): Promise<string> {
+async function resolveOnlinePurchaseProductId(apiKey: string): Promise<string> {
   const query = `metadata['${PRODUCT_MARKER.key}']:'${PRODUCT_MARKER.value}'`
   const searchRes = await fetch(
     `${STRIPE_API_BASE}/products/search?query=${encodeURIComponent(query)}`,
@@ -114,10 +114,10 @@ async function resolveFoundingCouponId(apiKey: string): Promise<string | null> {
 
   const body = new URLSearchParams()
   body.append('id', FOUNDING_COUPON_ID)
-  body.append('amount_off', String(HOSTED_AGENT_FOUNDING_DISCOUNT_CENTS))
+  body.append('amount_off', String(FOUNDING_DISCOUNT_CENTS))
   body.append('currency', 'usd')
   body.append('duration', 'forever')
-  body.append('max_redemptions', String(HOSTED_AGENT_FOUNDING_SEATS))
+  body.append('max_redemptions', String(FOUNDING_SEATS))
   body.append('name', 'Hosted Agent founding seat')
   const createRes = await fetch(`${STRIPE_API_BASE}/coupons`, {
     method: 'POST',
@@ -134,7 +134,7 @@ async function resolveFoundingCouponId(apiKey: string): Promise<string | null> {
   return null
 }
 
-export interface CreateHostedAgentCheckoutParams {
+export interface CreateOnlinePurchaseParams {
   /** Buyer email — pre-fills the Checkout page and keys the Stripe customer. */
   customer_email: string
   /** Clerk user id; comes back on the webhook as client_reference_id. */
@@ -145,7 +145,7 @@ export interface CreateHostedAgentCheckoutParams {
   cancel_url: string
 }
 
-export interface HostedAgentCheckoutResult {
+export interface OnlinePurchaseResult {
   id: string
   url: string
   /** Whether the founding discount was attached to this session. */
@@ -155,13 +155,13 @@ export interface HostedAgentCheckoutResult {
 async function createSession(
   apiKey: string,
   productId: string,
-  params: CreateHostedAgentCheckoutParams,
+  params: CreateOnlinePurchaseParams,
   couponId: string | null
 ): Promise<{ id: string; url: string }> {
   const body = new URLSearchParams()
   body.append('mode', 'subscription')
   body.append('line_items[0][quantity]', '1')
-  body.append('line_items[0][price_data][unit_amount]', String(HOSTED_AGENT_PRICE_CENTS))
+  body.append('line_items[0][price_data][unit_amount]', String(ONLINE_PRICE_CENTS))
   body.append('line_items[0][price_data][currency]', 'usd')
   body.append('line_items[0][price_data][product]', productId)
   body.append('line_items[0][price_data][recurring][interval]', 'month')
@@ -191,21 +191,21 @@ async function createSession(
 }
 
 /**
- * Create a Hosted Agent Checkout Session. Attempts the founding discount
+ * Create the Checkout Session for an online purchase. Attempts the founding discount
  * first; falls back to full price when the coupon is exhausted or rejected.
  */
-export async function createHostedAgentCheckoutSession(
+export async function createOnlinePurchaseSession(
   apiKey: string | undefined,
-  params: CreateHostedAgentCheckoutParams
-): Promise<HostedAgentCheckoutResult> {
+  params: CreateOnlinePurchaseParams
+): Promise<OnlinePurchaseResult> {
   if (!apiKey) {
     const devId = 'dev_cs_' + crypto.randomUUID()
-    console.log('[DEV] Stripe: would create hosted-agent checkout session')
+    console.log('[DEV] Stripe: would create the online purchase checkout session')
     console.log(`[DEV] Stripe: customer_email=${params.customer_email}`)
     return { id: devId, url: '#dev-mode', founding: true }
   }
 
-  const productId = await resolveHostedAgentProductId(apiKey)
+  const productId = await resolveOnlinePurchaseProductId(apiKey)
   const couponId = await resolveFoundingCouponId(apiKey)
 
   if (couponId) {
@@ -230,7 +230,7 @@ export async function createHostedAgentCheckoutSession(
 }
 
 /**
- * Create a Stripe Billing Portal session for a hosted-agent subscriber —
+ * Create a Stripe Billing Portal session for a subscriber who bought online —
  * the portal's "manage billing / cancel" door (the product terms promise
  * cancellation from the portal). Uses the account's default portal
  * configuration; card entry and cancellation happen on Stripe's surface.
@@ -259,7 +259,7 @@ export async function createBillingPortalSession(
   return data.url
 }
 
-export interface HostedAgentCheckoutSessionView {
+export interface OnlinePurchaseSessionView {
   id: string
   status: string
   payment_status: string
@@ -267,10 +267,10 @@ export interface HostedAgentCheckoutSessionView {
 }
 
 /** Fetch a session for the thanks page. Never returns payment details. */
-export async function getHostedAgentCheckoutSession(
+export async function getOnlinePurchaseSession(
   apiKey: string | undefined,
   sessionId: string
-): Promise<HostedAgentCheckoutSessionView> {
+): Promise<OnlinePurchaseSessionView> {
   if (!apiKey) {
     console.log(`[DEV] Stripe: would get checkout session ${sessionId}`)
     return { id: sessionId, status: 'complete', payment_status: 'paid', customer_email: null }

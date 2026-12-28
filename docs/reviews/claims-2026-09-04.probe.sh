@@ -124,7 +124,7 @@ check I1a FIXED exact 0 "$(git grep -nE 'default="smd"' -- operator src scripts 
 check I1b FIXED exact 0 "$(git grep -cE '^[[:space:]]+customer: smd$' -- operator/skills | n)" "no shipped skill frontmatter names the retired seat"
 # I3: every portal API route scopes to a tenant; no test enumerates the tree
 # the way tests/admin-routes-require-session.test.ts does for admin.
-check I3  OPEN at-least 19 "$(grep -lE 'getPortalClient\(|resolveOperatorAccess\(|resolveHostedAgentAccess\(|authorizeAdvancedSettings\(|resolveProductAccess\(' $(find src/pages/api/portal -name '*.ts') | n)" "portal routes calling a tenant-scoping helper (20 routes; trust-ceiling.ts is a 410 stub)"
+check I3  OPEN at-least 19 "$(grep -lE 'getPortalClient\(|resolveOperatorAccess\(|resolveOperatorSetupAccess\(|authorizeAdvancedSettings\(|resolveProductAccess\(' $(find src/pages/api/portal -name '*.ts') | n)" "portal routes calling a tenant-scoping helper (20 routes; trust-ceiling.ts is a 410 stub)"
 # I4: the escalation ledger has exactly one writer, and it is the witnessed
 # one (validate_append's send_witness is keyword-only, no default).
 check I4  FIXED exact 1 "$(git grep -nE 'append_line\(' -- operator | grep -v '/tests/' | grep -v 'def append_line' | n)" "one escalation-ledger writer, the witnessed one (#2603 is a runtime-proof gap)"

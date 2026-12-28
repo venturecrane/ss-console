@@ -9,17 +9,18 @@
  * With no readable image manifest or capabilities file, the config may still
  * compile if it adds no requirement over the object the seat already boots
  * from: that claims nothing about the image, only that this publish cannot make
- * the seat worse. A lane whose image digests are unknown is refused outright,
- * because a lane schema has no "already booting" fallback to compare against.
+ * the seat worse. A kind whose image digests are unknown is refused outright,
+ * because a kind schema has no "already booting" fallback to compare against.
  */
 
 import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
 
 import { parse as parseYaml } from 'yaml'
 
+import { reportedTasksBundle } from '../../src/lib/operator/heartbeat-wire-names'
 import { usesNewSettingsNames } from '../../src/lib/operator/customer-yaml/settings-names'
 import {
-  LANE_INPUTS,
+  KIND_INPUTS,
   SPEC_SCHEMA_VERSION,
   canonicalJson,
   capabilityNeeds,
@@ -27,7 +28,7 @@ import {
   enabledSkills,
   imagePathOf,
   imageRequirements,
-  isJobsBundlePointer,
+  isTasksBundlePointer,
   providedByImage,
   providedBySkills,
   scalar,
@@ -44,40 +45,40 @@ export interface CompileInputs {
   slug: string
   compiledFrom: string
   customerYaml: Buffer
-  laneProofs: Buffer | null
+  kindProofs: Buffer | null
   /**
-   * The lanes whose firm-input manifest is present in the vault. Presence
-   * only: the spec pins the SCHEMA a lane's inputs are read by, never the
+   * The kinds of work whose firm-input manifest is present in the vault. Presence
+   * only: the spec pins the SCHEMA a kind's inputs are read by, never the
    * inputs' bytes (2026-11-05, ADR 0094 amendment). Firm inputs publish on an
    * engagements merge and the seat adopts them live, so a byte pin would go
    * stale on every merge without an ss-console push to recompile it.
    */
-  lanes: string[]
-  /** lane -> sha256 of the schema module in the compiling checkout. */
-  laneSchemaDigests: Record<string, string>
+  kinds: string[]
+  /** kind of work -> sha256 of the schema module in the compiling checkout. */
+  kindSchemaDigests: Record<string, string>
   imageManifest?: MaybeJson
   imageCapabilities?: MaybeJson
-  imageLaneInputs?: MaybeJson
+  imageKindInputs?: MaybeJson
   skillsPointer?: MaybeJson
   skillsManifest?: MaybeJson
   /**
    * vaults/<slug>/bundles/jobs-pointer.json: present and well formed only when
-   * the seat mounts a jobs bundle at boot (ADR 0100 W5).
+   * the seat mounts a tasks bundle at boot (ADR 0100 W5).
    */
-  jobsBundlePointer?: MaybeJson
+  tasksBundlePointer?: MaybeJson
   /**
    * The manifest that pointer names. An Error here also stands for a pointer
    * that could not be read, so "could not tell" is never taken for "no bundle".
    */
-  jobsBundleManifest?: MaybeJson
+  tasksBundleManifest?: MaybeJson
   /**
    * The seat's last heartbeat `bundles_json`, e.g. {"jobs": "<version>"}. A seat
    * that cannot install the bundle it is pointed at boots its previous one, so
    * the pointer alone does not say what runs.
    */
-  jobsBundleReported?: MaybeJson
-  /** The jobs bundle's guaranteed absolute paths, from the compiling checkout. */
-  jobsBundlePaths?: string[]
+  tasksBundleReported?: MaybeJson
+  /** The tasks bundle's guaranteed absolute paths, from the compiling checkout. */
+  tasksBundlePaths?: string[]
   /** The customer.yaml the seat boots from now, for the cannot-determine fallback. */
   published?: Buffer
   /**
@@ -94,7 +95,7 @@ export interface CompileResult {
   /** Refusals that block the customer.yaml publish as well as the spec. */
   imageRefusals: string[]
   /** Refusals that block only the spec. */
-  laneRefusals: string[]
+  kindRefusals: string[]
   notes: string[]
 }
 
@@ -247,31 +248,31 @@ function bundleRunningProblem(
   inputs: CompileInputs,
   notes: string[]
 ): string | null {
-  const report = inputs.jobsBundleReported
-  const running = isObj(report) ? report.jobs : undefined
+  const report = inputs.tasksBundleReported
+  const running = isObj(report) ? reportedTasksBundle(report) : undefined
   if (running === version) return null
   const why =
     typeof running === 'string'
-      ? `the seat is pointed at jobs bundle ${version} but last reported running ${running === 'image' ? "the image's own copy" : running}`
-      : `the seat has not reported which jobs bundle it runs, or its report could not be read (it is pointed at ${version})`
+      ? `the seat is pointed at tasks bundle ${version} but last reported running ${running === 'image' ? "the image's own copy" : running}`
+      : `the seat has not reported which tasks bundle it runs, or its report could not be read (it is pointed at ${version})`
   return alreadyRenamed(inputs, notes, why) ? null : why
 }
 
-/** The same for its jobs bundle. No pointer means no bundle: the image's own copy runs. */
+/** The same for its tasks bundle. No pointer means no bundle: the image's own copy runs. */
 function bundleNamesProblem(inputs: CompileInputs, notes: string[]): string | null {
-  const { jobsBundlePointer: pointer, jobsBundleManifest: manifest } = inputs
+  const { tasksBundlePointer: pointer, tasksBundleManifest: manifest } = inputs
   if (pointer === undefined && manifest === undefined) return null
-  if (isJobsBundlePointer(pointer) && isObj(manifest)) {
+  if (isTasksBundlePointer(pointer) && isObj(manifest)) {
     return declaresSettingsNames(manifest)
       ? bundleRunningProblem(pointer.version, inputs, notes)
-      : `the seat's jobs bundle ${String(manifest.version)} does not declare that it reads them`
+      : `the seat's tasks bundle ${String(manifest.version)} does not declare that it reads them`
   }
   const why = manifest instanceof Error ? manifest.message : 'its pointer or manifest is missing'
-  return `cannot determine whether the seat's jobs bundle reads them (${why})`
+  return `cannot determine whether the seat's tasks bundle reads them (${why})`
 }
 
 /**
- * A config in the new settings names is read only by an image and a jobs bundle
+ * A config in the new settings names is read only by an image and a tasks bundle
  * built since the names were added; an older one would silently read every
  * renamed setting as unset. A config in the old names is never held here.
  */
@@ -284,24 +285,26 @@ function checkSettingsNames(config: unknown, inputs: CompileInputs, notes: strin
   return [
     'this config uses the new settings names, and:',
     ...problems.map((p) => `  ${p}`),
-    'Release the seat onto an image and a jobs bundle that read them, then publish this config.',
+    'Release the seat onto an image and a tasks bundle that read them, then publish this config.',
   ]
 }
 
-function checkLanes(inputs: CompileInputs, lanes: string[]): string[] {
+function checkKinds(inputs: CompileInputs, kinds: string[]): string[] {
   const out: string[] = []
-  const image = isObj(inputs.imageLaneInputs) ? inputs.imageLaneInputs : null
-  for (const lane of lanes) {
-    const want = inputs.laneSchemaDigests[lane]
+  const image = isObj(inputs.imageKindInputs) ? inputs.imageKindInputs : null
+  for (const kind of kinds) {
+    const want = inputs.kindSchemaDigests[kind]
     if (!want)
-      out.push(`lane ${lane}: this checkout has no schema module ${LANE_INPUTS[lane].module}`)
+      out.push(
+        `kind of work ${kind}: this checkout has no schema module ${KIND_INPUTS[kind].module}`
+      )
     else if (image === null)
       out.push(
-        `lane ${lane}: cannot determine the seat image's lane schema (no lane-inputs.json for its image)`
+        `kind of work ${kind}: cannot determine the seat image's schema for it (no lane-inputs.json for its image)`
       )
-    else if (image[lane] !== want) {
+    else if (image[kind] !== want) {
       out.push(
-        `lane ${lane}: the seat image validates firm inputs against schema ${scalar(image[lane], 'none').slice(0, 12)}, this checkout against ${want.slice(0, 12)}; release the seat onto an image built from this schema`
+        `kind of work ${kind}: the seat image validates firm inputs against schema ${scalar(image[kind], 'none').slice(0, 12)}, this checkout against ${want.slice(0, 12)}; release the seat onto an image built from this schema`
       )
     }
   }
@@ -316,7 +319,8 @@ function skillsRef(pointer: unknown): Record<string, string> | null {
 }
 
 /**
- * ADR 0100 W5: the Smokeball connector venv and the job runner ship in the jobs
+ * ADR 0100 W5: the Smokeball connector venv and the Document Deliverables System
+ * ship in the tasks
  * bundle, not the image. On a seat whose pointer names a bundle, the bundle's
  * guaranteed paths are provided and recorded in the spec; on any other seat the
  * image alone must provide every need, exactly as before. The record names the
@@ -328,12 +332,12 @@ function bundleSplit(
   inputs: CompileInputs,
   notes: string[]
 ): { bundles: Record<string, unknown> | undefined; imageNeeds: Capabilities } {
-  if (!isJobsBundlePointer(inputs.jobsBundlePointer))
+  if (!isTasksBundlePointer(inputs.tasksBundlePointer))
     return { bundles: undefined, imageNeeds: needs }
-  const { image, fromBundle } = splitBundleNeeds(needs, inputs.jobsBundlePaths ?? [])
+  const { image, fromBundle } = splitBundleNeeds(needs, inputs.tasksBundlePaths ?? [])
   if (fromBundle.length > 0) {
     notes.push(
-      `the seat's jobs bundle provides ${fromBundle.length} path need(s) the image is not asked for`
+      `the seat's tasks bundle provides ${fromBundle.length} path need(s) the image is not asked for`
     )
   }
   const pointerKey = `vaults/${inputs.slug}/bundles/jobs-pointer.json`
@@ -351,7 +355,7 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
     return {
       spec: {},
       imageRefusals: [`customer.yaml is not YAML: ${(err as Error).message}`],
-      laneRefusals: [],
+      kindRefusals: [],
       notes,
     }
   }
@@ -361,7 +365,7 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
     inputs.skillsManifest instanceof Error ? undefined : inputs.skillsManifest
   )
   const { bundles, imageNeeds } = bundleSplit(needs, inputs, notes)
-  const lanes = [...new Set(inputs.lanes)].filter((l) => l in LANE_INPUTS).sort()
+  const kinds = [...new Set(inputs.kinds)].filter((l) => l in KIND_INPUTS).sort()
   const imageRefusals = inputs.unchecked
     ? []
     : [
@@ -369,7 +373,7 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
         ...checkCapabilities(imageNeeds, config, inputs, notes),
         ...checkSettingsNames(config, inputs, notes),
       ]
-  const laneRefusals = inputs.unchecked ? [] : checkLanes(inputs, lanes)
+  const kindRefusals = inputs.unchecked ? [] : checkKinds(inputs, kinds)
   if (inputs.unchecked) {
     notes.push('provisioning: requirements recorded, not checked (the image ships in this run)')
   }
@@ -378,12 +382,12 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
     slug: inputs.slug,
     compiled_from: inputs.compiledFrom,
     customer_yaml: { key: `${vault}/customer.yaml`, sha256: sha256Hex(inputs.customerYaml) },
-    lane_proofs: inputs.laneProofs
-      ? { key: `${vault}/lane-proofs.yaml`, sha256: sha256Hex(inputs.laneProofs) }
+    lane_proofs: inputs.kindProofs
+      ? { key: `${vault}/lane-proofs.yaml`, sha256: sha256Hex(inputs.kindProofs) }
       : null,
-    // Where each staged lane's inputs live, by key only: no digest of them.
+    // Where each staged kind's inputs live, by key only: no digest of them.
     lanes: Object.fromEntries(
-      lanes.map((l) => [l, { key: `${vault}/${LANE_INPUTS[l].manifest}` }])
+      kinds.map((l) => [l, { key: `${vault}/${KIND_INPUTS[l].manifest}` }])
     ),
     skills: skillsRef(inputs.skillsPointer),
     bundles,
@@ -392,16 +396,16 @@ export function compileSpec(inputs: CompileInputs): CompileResult {
       image: [...imageRequirements(config)].sort(),
       capabilities: needs,
       lane_schema_digests: Object.fromEntries(
-        lanes
-          .filter((l) => inputs.laneSchemaDigests[l])
+        kinds
+          .filter((l) => inputs.kindSchemaDigests[l])
           .map((l) => [
             l,
-            { path: imagePathOf(LANE_INPUTS[l].module), sha256: inputs.laneSchemaDigests[l] },
+            { path: imagePathOf(KIND_INPUTS[l].module), sha256: inputs.kindSchemaDigests[l] },
           ])
       ),
     },
   }
-  return { spec, imageRefusals, laneRefusals, notes }
+  return { spec, imageRefusals, kindRefusals, notes }
 }
 
 /** The bytes that are hashed, stored and signed. */

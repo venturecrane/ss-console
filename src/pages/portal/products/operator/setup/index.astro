@@ -1,7 +1,7 @@
 ---
 import PortalShell from '../../../../../layouts/PortalShell.astro'
 import { getPortalClient } from '../../../../../lib/portal/session'
-import { resolveHostedAgentState } from '../../../../../lib/portal/hosted-agent-state'
+import { resolveOperatorSetupState } from '../../../../../lib/portal/operator-setup-state'
 import PortalPageHead from '../../../../../components/portal/PortalPageHead.astro'
 import { env } from 'cloudflare:workers'
 
@@ -40,7 +40,7 @@ if (!portalData.client) {
 
 const { user, client } = portalData
 
-const agentState = await resolveHostedAgentState(env.DB, client.id, user.id)
+const agentState = await resolveOperatorSetupState(env.DB, client.id, user.id)
 const { surfaceState, intake, needsIntake, needsKey, keyReceived } = agentState
 
 /**

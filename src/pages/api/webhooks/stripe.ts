@@ -10,7 +10,7 @@ import {
   handleRetainerInvoicePaymentFailed,
 } from '../../../lib/webhooks/stripe-subscription-handler'
 import { handleSubscriptionLifecycle } from '../../../lib/webhooks/stripe-subscription-lifecycle'
-import { handleHostedAgentCheckoutCompleted } from '../../../lib/webhooks/hosted-agent-checkout-handler'
+import { handleOnlinePurchaseCompleted } from '../../../lib/webhooks/online-purchase-handler'
 import {
   handleOperatorCheckoutAsyncPaymentFailed,
   handleOperatorCheckoutCompleted,
@@ -122,7 +122,7 @@ const StripeSubscriptionWebhookEventSchema = z.looseObject({
   created: z.number(),
 })
 
-// checkout.session.completed payload — the fields the Hosted Agent concierge
+// checkout.session.completed payload — the fields the online purchase
 // pipeline consumes (ADR 0067). looseObject retains everything else.
 const StripeCheckoutSessionSchema = z.looseObject({
   id: z.string().min(1),
@@ -218,14 +218,14 @@ async function dispatchInvoiceEvent(eventType: string, parsed: unknown): Promise
 }
 
 /** Route checkout.session.* by the session's `product_slug` metadata: the
- * Operator retainer start (operator-checkout-handler.ts) or the Hosted Agent
+ * Operator retainer start (operator-checkout-handler.ts) or the online
  * concierge pipeline (ADR 0067). Each handler acks sessions that are not
  * its own.
  *
  * The two `async_payment_*` events exist for delayed payment methods (ACH
  * on the operator checkout): `completed` fires while the funds are still
  * pending and the async event says whether they landed. Only the operator
- * flow offers ACH, so those two route to it alone; a Hosted Agent session
+ * flow offers ACH, so those two route to it alone; an online purchase session
  * never produces them and is acked. Returns null for other event types. */
 async function dispatchCheckoutEvent(eventType: string, parsed: unknown): Promise<Response | null> {
   if (
@@ -262,7 +262,7 @@ async function dispatchCheckoutEvent(eventType: string, parsed: unknown): Promis
   // links, never 500 the webhook (Stripe would retry-loop a config gap).
   const portalBase = getPortalBaseUrl(env) ?? 'https://portal.smd.services'
   const adminBase = getAdminBaseUrl(env) ?? 'https://admin.smd.services'
-  return handleHostedAgentCheckoutCompleted(
+  return handleOnlinePurchaseCompleted(
     env.DB,
     env.RESEND_API_KEY,
     `${portalBase}/portal/products/operator/setup`,

@@ -5,8 +5,8 @@
 #   .claude/bin/ops-fixes count          "<N> <oldest age in days>"
 #   .claude/bin/ops-fixes list           every waiting report, with its name
 #   .claude/bin/ops-fixes done <name>    clear a triage report once fixed or ruled out
-#   .claude/bin/ops-fixes causes <lane>  the miss collector's open causes of one
-#                                        lane: "<status> <signature> replay: <cmd|none>"
+#   .claude/bin/ops-fixes causes <kind>  the miss collector's open causes of one
+#                                        kind of work: "<status> <signature> replay: <cmd|none>"
 #
 # Two writers share the directory. Ops triage's proposals are <stamp>.txt.
 # The miss collector (operator/bin/miss-collect.py) writes one report per miss
@@ -105,7 +105,7 @@ case "${1:-}" in
     done
     ;;
   causes)
-    [[ "${2:-}" =~ ^[a-z][a-z0-9_]{0,31}$ ]] || { echo "usage: ops-fixes causes <lane>" >&2; exit 1; }
+    [[ "${2:-}" =~ ^[a-z][a-z0-9_]{0,31}$ ]] || { echo "usage: ops-fixes causes <kind>" >&2; exit 1; }
     all=$(names) || fail
     fetch "$all" || fail
     for n in $all; do
@@ -128,7 +128,7 @@ case "${1:-}" in
     echo "cleared $2"
     ;;
   *)
-    echo "usage: ops-fixes count | list | causes <lane> | done <name>" >&2
+    echo "usage: ops-fixes count | list | causes <kind> | done <name>" >&2
     exit 1
     ;;
 esac

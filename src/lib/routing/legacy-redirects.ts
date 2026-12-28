@@ -1,5 +1,5 @@
 /**
- * Declarative table of the console's legacy 301 redirects, extracted from
+ * Declarative table of the console's legacy redirects, extracted from
  * src/middleware.ts (code review 2026-07-02 §1.3). Each rule is a predicate plus
  * a target builder; the middleware evaluates a rule list in order and issues the
  * first match. Keeping the rules here as data (rather than inline `if` ladders in
@@ -34,12 +34,13 @@ export interface RedirectRule {
   readonly label: string
   match(ctx: RedirectContext): boolean
   location(ctx: RedirectContext): string
-  readonly status: 301
+  /** 301 for a page. 308 for an API route, so a POST keeps its method and body. */
+  readonly status: 301 | 308
 }
 
 export interface RedirectOutcome {
   readonly location: string
-  readonly status: 301
+  readonly status: 301 | 308
 }
 
 /** pathname === base, or pathname is a descendant path of base. */
@@ -72,7 +73,8 @@ const OPERATOR_RENAME: RedirectRule = {
  * checkout thanks page and bookmarks carry the old URLs, so they 301 forever.
  * Runs before the subdomain rewrite to catch the subdomain-relative forms
  * (portal host `/products/hosted-agent`, admin host `/hosted-agent`). Query
- * strings (the `?cs=` status banners) are carried. API routes are unchanged.
+ * strings (the `?cs=` status banners) are carried. The API routes moved later
+ * and have their own rule below (they need a 308).
  */
 const ONE_OPERATOR_MOVES: ReadonlyArray<{ host?: string; from: string; to: string }> = [
   { from: '/portal/products/hosted-agent', to: '/portal/products/operator/setup' },
@@ -100,6 +102,33 @@ const ONE_OPERATOR: RedirectRule = {
 }
 
 /**
+ * The API routes behind those pages took the Operator's name on 2026-12-28.
+ * Each old address has a caller that was already open when they moved: the
+ * storefront's buy link and a sign-up tab carrying it as `redirect_url`, a
+ * setup form open in a buyer's browser, and SMD's own intake queue page.
+ * 308, never 301: a browser turns a redirected POST into a GET on a 301 and
+ * the form's answers are lost.
+ */
+const OPERATOR_API_MOVES: ReadonlyArray<{ from: string; to: string }> = [
+  { from: '/api/checkout/hosted-agent', to: '/api/checkout/operator' },
+  { from: '/api/portal/products/hosted-agent', to: '/api/portal/products/operator/setup' },
+  { from: '/api/admin/hosted-agent', to: '/api/admin/operator/intake' },
+]
+
+const operatorApiMove = (pathname: string) =>
+  OPERATOR_API_MOVES.find((m) => isPathOrDescendant(pathname, m.from)) ?? null
+
+const OPERATOR_API: RedirectRule = {
+  label: 'operator-api',
+  match: ({ pathname }) => operatorApiMove(pathname) !== null,
+  location: ({ pathname, url }) => {
+    const move = operatorApiMove(pathname)!
+    return move.to + pathname.slice(move.from.length) + url.search
+  },
+  status: 308,
+}
+
+/**
  * Marketing `/admin/*` on the apex host canonicalizes to the admin subdomain, so
  * old bookmarks keep working. Absolute target (host change).
  */
@@ -117,7 +146,7 @@ const ADMIN_HOST_CANONICALIZE: RedirectRule = {
 
 /**
  * Apex `/portal/*` canonicalizes to the portal subdomain, mirroring the admin
- * rule above. Found in the Hosted Agent live dry-run (2026-07-06): a relative
+ * rule above. Found in the online purchase live dry-run (2026-07-06): a relative
  * portal link on a marketing page kept the buyer on smd.services, serving the
  * portal on the wrong host. Absolute target (host change).
  */
@@ -235,7 +264,11 @@ const RETIRED_GET_STARTED: RedirectRule = {
 }
 
 /** Redirects that must run BEFORE the subdomain rewrite terminates the chain. */
-export const PRE_REWRITE_REDIRECTS: readonly RedirectRule[] = [OPERATOR_RENAME, ONE_OPERATOR]
+export const PRE_REWRITE_REDIRECTS: readonly RedirectRule[] = [
+  OPERATOR_RENAME,
+  ONE_OPERATOR,
+  OPERATOR_API,
+]
 
 /** Redirects that run AFTER the subdomain rewrite. Order is significant. */
 export const POST_REWRITE_REDIRECTS: readonly RedirectRule[] = [

@@ -27,7 +27,7 @@
  * is held), a reply that went out but whose record broke (TRACE_INCOMPLETE: the
  * person has it, so the email says not to send it again), and a limit (someone
  * decides whether to go past it). The rest are for
- * the agent or are already said elsewhere: a reply that said no and a job that held
+ * the agent or are already said elsewhere: a reply that said no and a task that held
  * or failed each have their own request email, and a late delivery proof was the
  * false alarm that repeated one paragraph four times on 2026-11-02.
  *
@@ -198,7 +198,7 @@ export const TRACE_INCOMPLETE = 'reply_sent:trace_incomplete'
 /**
  * Work SMD owes a firm person, recorded by the seat when it arose: a request
  * refused on our side (the attorney was given the normal acknowledgment) or a
- * question the guide does not answer (`smd_owed`), and the served sets a delivered response job still owes
+ * question the guide does not answer (`smd_owed`), and the served sets a delivered response still owes
  * (`served_owed`). Nobody else will do the work, so each emails once.
  */
 export const OWED_CODES: readonly string[] = ['proof:smd_owed', 'proof:served_owed']
@@ -283,7 +283,7 @@ export function whatHappened(r: Pick<LedgerRow, 'class' | 'code'>): string {
     return 'A request needs SMD: it stopped on our side, or the Operator told the person it would look into it.'
   }
   if (r.code === 'proof:served_owed') {
-    return 'A delivered discovery response job still owes sets that SMD is preparing.'
+    return 'A delivered discovery response still owes sets that SMD is preparing.'
   }
   return `A limit stopped the work (${r.code}).`
 }
@@ -304,7 +304,7 @@ export function nextStep(
   if (r.class === 'limit') {
     return (
       `Decide whether it should go past the limit (${request} says what was asked). ` +
-      `If yes, an agent can raise it for this job. If no, tell the person what does fit.`
+      `If yes, an agent can raise it for this task. If no, tell the person what does fit.`
     )
   }
   if (r.code === TRACE_INCOMPLETE) {
