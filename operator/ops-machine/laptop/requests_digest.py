@@ -165,6 +165,33 @@ def notes_for(audit, row):
         return []
 
 
+def handed_for(audit, row):
+    """What became of a request handed to the workspace, one line each. Its reply is recorded with its
+    delivery (handover_deliveries), never in the replies table, so without this every handed request read
+    NONE YET however it ended (2026-12-28)."""
+    if audit is None or not row["vendor_message_id"]:
+        return []
+    have = {r[0] for r in audit.execute("select name from sqlite_master where type='table'")}
+    if not {"smd_owed", "handover_deliveries"} <= have or "reason" not in columns(audit, "smd_owed"):
+        return []
+    lines = []
+    for h in audit.execute(
+        "select o.created_at, o.closed_at, o.closed_why, d.delivered_at, d.reply_sent_at, d.text "
+        "from smd_owed o left join handover_deliveries d on d.owed_id = o.id "
+        "where o.request_ref=? and o.reason != '' order by o.created_at",
+        (row["vendor_message_id"],),
+    ):
+        if h["reply_sent_at"]:
+            lines.append("Reply %s: %s" % (clock(parse_time(h["reply_sent_at"])), clip(h["text"]) or "(sent)"))
+        elif h["delivered_at"]:
+            lines.append("Delivered %s, reply NOT SENT YET" % clock(parse_time(h["delivered_at"])))
+        elif h["closed_at"]:
+            lines.append("Closed %s: %s" % (clock(parse_time(h["closed_at"])), clip(h["closed_why"])))
+        else:
+            lines.append("With the workspace since %s" % clock(parse_time(h["created_at"])))
+    return lines
+
+
 def print_requests(con, start, end, audit=None):
     cols = columns(con, "requests")
     rows = con.execute(
@@ -187,7 +214,10 @@ def print_requests(con, start, end, audit=None):
             at = parse_time(n["reply_sent_at"]) if "reply_sent_at" in n.keys() else None
             when = clock(at) if at else "NOT SENT, state=%s" % n["state"]
             print("   SMD note %s: %s" % (when, clip(n["text"])))
-        if not sent and not first and notes:
+        handed = handed_for(audit, r)
+        for line in handed:
+            print("   " + line)
+        if not sent and not first and (notes or handed):
             continue
         if not sent and not first:
             print("   Reply:   NONE YET")
