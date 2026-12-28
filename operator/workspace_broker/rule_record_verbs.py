@@ -18,14 +18,13 @@ caller says:
 * the sender is on this seat's roster (``scope.inbound_allow_from``);
 * the named email is a received message in this mailbox's Inbox, sent by that
   sender (``rule_email``, Microsoft 365 or AgentMail: not this mailbox's own,
-  no foreign replyTo), and not a forward (an ``FW:``/``Fwd:`` subject is
-  refused);
+  no foreign replyTo);
 * the audit log records it arriving (an ``INBOUND_RECEIVED`` row for its id);
-* the rule's text appears verbatim in what the sender wrote: the provider's
+* the rule's text is pieces of what the sender wrote, word for word and in their
+  order (``rule_record_words.pieces_of``): the provider's
   copy without the quoted history (``rule_email``), cut at the first
   forwarded-message header, compared with whitespace, case and curly quotes
-  folded. It must say something beyond the stock line "this should be a firm
-  rule" (:data:`MIN_RULE_CHARS` characters of its own);
+  folded;
 * a live record repeats the dry run's digest (``confirm``), so what is recorded
   is what SMD read.
 
@@ -50,10 +49,7 @@ between the propose and the commit leaves one) is the row committed.
 
 THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
 recorder, who stated it, the email's ids, the rule's digest, the subject,
-``has_reason``). Never the rule or the reason. The one sentence of SMD's own it
-may carry is ``stands_alone_reason``: why a rule opening "this"/"that"/"it"...
-reads by itself, which the live record refuses such a rule without, here
-and in the hand tool alike (2026-12-02; ``may_not_stand_alone``).
+``has_reason``). Never the rule or the reason.
 
 THE CEILING (2026-12-02). A property past the applier's ``MAX_ADJUSTMENTS``
 refuses the whole spec document, which would stop every rule on the seat
@@ -74,7 +70,6 @@ Install evidence read off the store leaves an ``ESTABLISHMENT_RESULT`` row.
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import re
 import sqlite3
@@ -82,6 +77,7 @@ import time
 from typing import Any
 
 from . import own_rule_verbs, preference_marker, rule_email, rule_owed_close, rule_record_replace, rule_store_read
+from .mail_text import html_to_text
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
@@ -94,8 +90,7 @@ from .establishment_validation import (
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
 from .rule_reach import firm_subject
-from .rule_record_words import ITEM, NotTheirRule, RecordRefused, may_not_stand_alone, said, stated_at
-from .rule_record_words import fold as _fold
+from .rule_record_words import NotTheirRule, RecordRefused, pieces_of, stated_at
 
 VERB_RECORD = "rule_record_by_smd"
 VERB_PROBE = "rule_record_probe"
@@ -120,10 +115,6 @@ def _ledger(broker: BrokerContext) -> Any:
 
 #: Appended once per rule SMD records on a client's written instruction.
 RULE_RECORDED_BY_SMD_ACTION_TYPE = "RULE_RECORDED_BY_SMD"
-#: What a rule must say beyond the stock line, folded, so it is a rule.
-MIN_RULE_CHARS = 20
-_STOCK = ("this should be a firm rule", "should be a firm rule")
-_FORWARD_SUBJECT = re.compile(r"^\s*(fw|fwd)\s*:", re.IGNORECASE)
 #: A line where someone else's words begin: a forwarded-message marker, or a
 #: reply's quote header (the mailbox keeper's pattern: "On ... wrote:",
 #: "Original Message", an underscore rule, "From: ..."), or a ">" quote line.
@@ -131,23 +122,17 @@ _FORWARD_LINE = re.compile(r"^(?:-{2,}.*forwarded|from:\s|>)", re.IGNORECASE)
 SCOPE = "firm_adjust"
 
 
+#: A quoted message, by the mark a mail program puts on one. The indent button makes the same element with no mark.
+_QUOTED = re.compile(r"""(?is)<blockquote\b[^>]*(?:\bcite\b|class=["'][^"']*quote)[^>]*>.*?</blockquote>""")
+
+
 def _plain(body: Any) -> str:
-    """An email body as plain text: tags dropped, entities decoded. A block (a paragraph, a list item) stands between
-    blank lines; a ``<br>`` is one new line."""
+    """An email body as the Operator read it: by the same function (``mail_text``), so words found there are here."""
     if not isinstance(body, dict):
         return ""
     content = str(body.get("content") or "")
-    if str(body.get("contentType") or "").lower() == "html":
-        content = re.sub(r"(?is)<(script|style|blockquote)\b.*?</\1>", " ", content)
-        if not re.search(r"(?i)<pre\b|white-space:\s*pre", content):
-            content = re.sub(r"\s+", " ", content)  # a new line in the markup is only a space
-        content = re.sub(r"(?i)<li\b[^>]*>", f"\n\n{ITEM}", content)
-        content = re.sub(
-            r"(?i)</?(?:p|div|li|ul|ol|table|tr|t[dh]|h[1-6]|hr|pre|center|blockquote)\b[^>]*>", "\n\n", content
-        )
-        content = re.sub(r"(?i)<br\b[^>]*>", "\n", content)
-        content = re.sub(r"<[^>]+>", "", content)  # a word in bold is still next to its comma
-    return html.unescape(content)
+    html = str(body.get("contentType") or "").lower() == "html"
+    return html_to_text(_QUOTED.sub(" ", content)) if html else content
 
 
 def _arrived(audit_db: str, graph_message_id: str) -> bool:
@@ -184,19 +169,6 @@ def _own_words(body: str) -> str:
     return "\n".join(own)
 
 
-def _rule_of(raw: Any) -> str:
-    """The rule's text, which must be the client's words and say something."""
-    text = normalize_rule_text(raw)
-    rest = _fold(text)
-    for stock in _STOCK:
-        rest = rest.replace(stock, "")
-    if len(re.sub(r"[^a-z0-9]+", "", rest)) < MIN_RULE_CHARS:
-        raise NotTheirRule(
-            f"the rule must say at least {MIN_RULE_CHARS} characters beyond 'this should be a firm rule'"
-        )
-    return text
-
-
 def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict[str, str], str]:
     """Every check on the client's email, fresh from the mailbox, and what he
     wrote in it (his own words). Raises ``RecordRefused``."""
@@ -209,14 +181,12 @@ def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict
         raise NotTheirRule(f"that email was sent by {found['sender']}, not {sender}")
     if not _arrived(str(broker.audit_db_path), message_id):
         raise RecordRefused("the audit log holds no record of that email arriving on this seat")
-    if _FORWARD_SUBJECT.match(found["email"]["subject"]):
-        raise NotTheirRule("that email is a forward; a rule is recorded from the email its author sent")
     return found["email"], _own_words(next((t for t in map(_plain, found["bodies"]) if t), ""))
 
 
 def _digest(p: dict[str, Any]) -> str:
     """What a live record must repeat: the email, the words, the reach, who and
-    why, the sentence referred to and the rules replaced."""
+    why, the pieces before the last and the rules replaced."""
     fields = {k: p[k] for k in ("sender", "text", "subject", "recorded_by", "reason", "refers_to")}
     fields |= {"message_id": p["email"]["graph_message_id"], "replaces": [r["proposal_id"] for r in p["replacing"]]}
     return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -235,22 +205,18 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(subject_raw, dict):
         raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
     subject = firm_subject(subject_raw)
-    refers_to = "" if request.get("refers_to") is None else normalize_rule_text(request.get("refers_to"))
-    part = normalize_rule_text(request.get("text"))
-    text = _rule_of(f"{refers_to} {part}" if refers_to else part)
     email, own = _evidence(broker, sender, str(request.get("message_id") or "").strip())
-    said(own, part, refers_to, subject.get("set_types"))
+    pieces = pieces_of(own, request.get("text"))
     p = {
         "sender": sender,
         "recorded_by": recorded_by,
         "reason": reason,
         "subject": subject,
-        "text": text,
-        "own_part": part,
-        "refers_to": refers_to,
+        "text": normalize_rule_text(" ".join(pieces)),
+        "own_part": pieces[-1],
+        "refers_to": " ".join(pieces[:-1]),
         "replaces": rule_record_replace.replace_ids(request.get("replaces")),
         "email": email,
-        "stands_alone": normalize_outcome_reason(request.get("stands_alone")),
     }
     p["replacing"] = _replacing(broker, p)
     p["digest"] = _digest(p)
@@ -467,7 +433,6 @@ def _record(
                         **({"stated_in_revision": True} if stated_in_revision else {}),
                         "has_refers_to": bool(p["refers_to"]),
                         "replaces": replacing,
-                        **({"stands_alone_reason": p["stands_alone"]} if p.get("stands_alone") else {}),
                         **p["subject"],
                     },
                     sort_keys=True,
@@ -514,11 +479,6 @@ def record_verb(
                 "replaces": p["replacing"],
                 **{k: p[k] for k in ("sender", "recorded_by", "reason", "subject", "text", "email", "digest")},
             }
-        if may_not_stand_alone(p["text"]) and not p["stands_alone"]:
-            return _refusal(
-                "this rule opens with a word that may point at an earlier sentence; give that sentence "
-                "(refers_to) or say why it reads alone (stands_alone). Nothing was recorded"
-            )
         if str(request.get("confirm") or "").strip() != p["digest"]:
             return _refusal(
                 "confirm does not match a fresh dry run of this rule (the words, the email or the subject "
@@ -618,7 +578,6 @@ def probe_verb(
 
 
 __all__ = [
-    "MIN_RULE_CHARS",
     "RULE_RECORDED_BY_SMD_ACTION_TYPE",
     "VERBS",
     "RecordRefused",

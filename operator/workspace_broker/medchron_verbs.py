@@ -108,12 +108,6 @@ from .medchron_ledger import (
 from .medchron_take import record_audit_type, reply_in_code
 from .medchron_update import cited_block, delivered_count, delivered_refusal
 
-#: Addresses inside a free-text ``requested_by`` ("Christa Barrera
-#: <christa@example.com>", "christa@example.com", "Christa, Firm LLP"). The
-#: field is prose composed by the agent from the asking message, so the address
-#: is extracted rather than assumed to be the whole value.
-_EMAIL_RE = re.compile(r"[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}")
-
 #: A backfilled row's `created_at`. Its own regex rather than the ledger's
 #: private one, so a change to envelope date validation cannot quietly loosen
 #: what a history write accepts.
@@ -539,7 +533,7 @@ class MedchronVerbs:
         # this at all", which is ours or the firm's to fix and is worth naming
         # before anything about the requester. The next three say "not you",
         # "not twice" and "not a run: an update". None of them spends anything.
-        refusal = self._requester_refusal(envelope)
+        refusal = self._requester_refusal(envelope) if redo is None else None
         if refusal is not None:
             return {"ok": True, "accepted": False, "reason": refusal}
         # While a gateway's request is passed to the workspace, the duplicate and the run-or-update routing below
@@ -634,12 +628,10 @@ class MedchronVerbs:
         agreement, so the authorization has to hold against a model that did not
         follow the sentence, and that means checking it here.
 
-        This is a check on a field the agent supplies, so it is defence in
-        depth, not proof of identity: an agent that writes someone else's
-        address still passes. What it buys is that the common failure -- a
-        non-administrator's request carried faithfully into ``requested_by`` --
-        refuses instead of billing, and the audit row carries the address that
-        was claimed.
+        ``requested_by`` is the verified sender of the request email, which the
+        overlay fills and the agent has no field for, so it is one address and
+        is compared whole. A redo is root's own act on a job already asked for,
+        and carries that job's requester as it was recorded; it is not asked.
         """
         claimed = str(envelope.get("requested_by") or "").strip().lower()
         admins = admins_from_customer_yaml(self.customer_yaml)
@@ -653,14 +645,7 @@ class MedchronVerbs:
                 "no Named Administrator is authored for this seat (scope.admins is empty), so "
                 "no one may request a chronology package yet; nothing was queued"
             )
-        found = _EMAIL_RE.findall(claimed)
-        if not found:
-            return (
-                "requested_by must carry the requesting administrator's email address; "
-                "a chronology package spends the firm's page allowance and the broker will not "
-                "queue one it cannot attribute"
-            )
-        if not any(addr in admins for addr in found):
+        if claimed not in admins:
             return (
                 "a chronology package may only be requested by one of the firm's Named "
                 "Administrators, and the requester on this submission is not one of them; "

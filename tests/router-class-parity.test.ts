@@ -344,7 +344,7 @@ describe('matter-inbox-router: the chronology class', () => {
     const bullet = flat(bulletFor(read(ROUTER), '**Chronology package request**'))
     expect(bullet).toContain('INITIATION AUTHORITY')
     expect(bullet).toContain('Admin-classed')
-    expect(bullet).toContain('requested_by')
+    expect(bullet).toContain('you never pass who asked')
   })
 
   it('is not in the drafting lane', () => {

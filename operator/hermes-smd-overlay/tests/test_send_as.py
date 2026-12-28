@@ -33,7 +33,14 @@ from pathlib import Path
 
 import pytest
 
-from shared import act_broker, customer_config, matter_gate, msgraph_broker, rule_confirm
+from shared import (
+    act_broker,
+    customer_config,
+    matter_gate,
+    msgraph_broker,
+    rule_confirm,
+    smd_owed,
+)
 from shared.action_classes import ActionClass
 
 # ``customer_config.CustomerConfig`` is patched by the autouse fixture below;
@@ -562,96 +569,18 @@ APPROVAL_EMAIL_QUOTE = f"""On Mon, 21 Sep 2026 at 09:12, Operator <ops@firm.exam
 """
 
 
-@pytest.mark.parametrize(
-    ("message", "decision", "instruction"),
-    [
-        (f"{TAG} send\n\n{APPROVAL_EMAIL_QUOTE}", "send", ""),
-        (f"{TAG} cancel\n", "cancel", ""),
-        (f"Hi\n{TAG} change: add the date of loss\n", "change", "add the date of loss"),
-        (f"[draft {ACT.upper()}] Send", "send", ""),
-    ],
-)
-def test_the_three_answers_parse(message, decision, instruction):
-    command = rule_confirm.read_send_as_command(message)
-    assert command is not None
-    assert command.draft_id == ACT
-    assert command.decision == decision
-    assert command.instruction == instruction
-
-
-def test_a_quoted_tag_is_not_an_answer():
-    """The approval email carries all three forms verbatim; its quoted copy must
-    never approve itself."""
-    assert rule_confirm.read_send_as_command(f"thanks!\n\n{APPROVAL_EMAIL_QUOTE}") is None
-    assert rule_confirm.read_send_as_command(f"> {TAG} send") is None
-
-
-@pytest.mark.parametrize("message", ["send", "send it", "yes please send"])
-def test_plain_words_with_no_draft_in_the_turn_are_not_a_send_as_answer(message):
-    # Plain words are an answer (2026-09-22), but only when the turn names a
-    # draft. With no tag anywhere this is not the send-as lane at all, and
-    # claiming it would swallow the bare "yes" the rule and act lanes live on.
-    assert rule_confirm.read_send_as_command(message) is None
-
-
-def test_two_drafts_in_the_thread_ask_which():
-    other = "[draft 1a2b3c4d]"
-    command = rule_confirm.read_send_as_command(f"send it\n\n{APPROVAL_EMAIL_QUOTE}\n{other}")
-    assert command is not None and command.decision == rule_confirm.SEND_AS_AMBIGUOUS
-
-
-def test_a_tag_after_the_verb_is_not_an_answer():
-    # "send [draft X]" is prose about a draft, not the command form, and it is
-    # not one of the bare phrases either.
-    assert rule_confirm.read_send_as_command(f"send {TAG}") is None
-
-
-@pytest.mark.parametrize(
-    "words", ["send", "send it", "approved", "ok", "go ahead", "Looks good.", "YES"]
-)
-def test_plain_words_on_the_approval_thread_send(words):
-    # What a staff member actually types. The words are their own; the draft
-    # comes from the tag the approval email put in the subject and the quote.
-    command = rule_confirm.read_send_as_command(f"{words}\n\n{APPROVAL_EMAIL_QUOTE}")
-    assert command is not None
-    assert (command.draft_id, command.decision) == (ACT, rule_confirm.SEND_AS_SEND)
-
-
-@pytest.mark.parametrize("words", ["cancel", "don't send", "hold off"])
-def test_plain_words_can_also_stop_it(words):
-    command = rule_confirm.read_send_as_command(f"{words}\n\n{APPROVAL_EMAIL_QUOTE}")
-    assert command is not None
-    assert (command.draft_id, command.decision) == (ACT, rule_confirm.SEND_AS_CANCEL)
-
-
-def test_a_plain_change_carries_the_instruction():
-    command = rule_confirm.read_send_as_command(
-        f"change: add the date of loss\n\n{APPROVAL_EMAIL_QUOTE}"
+def test_the_drafts_a_thread_names_are_found_wherever_they_sit():
+    assert rule_confirm.draft_tags(f"send it\n\n{APPROVAL_EMAIL_QUOTE}\n[draft 1A2B3C4D]") == (
+        ACT,
+        "1a2b3c4d",
     )
-    assert command is not None
-    assert (command.draft_id, command.decision) == (ACT, rule_confirm.SEND_AS_CHANGE)
-    assert command.instruction == "add the date of loss"
-
-
-def test_a_qualified_yes_is_not_a_send():
-    # THE case the whole-text rule exists for: a reply that agrees and then asks
-    # for an edit must not send the unedited letter.
-    assert (
-        rule_confirm.read_send_as_command(f"ok but move the date\n\n{APPROVAL_EMAIL_QUOTE}") is None
-    )
-
-
-def test_two_different_answers_are_ambiguous():
-    command = rule_confirm.read_send_as_command(f"{TAG} send\n{TAG} cancel")
-    assert command is not None and command.decision == rule_confirm.SEND_AS_AMBIGUOUS
+    assert rule_confirm.draft_tags("send it") == ()
 
 
 def test_the_rule_and_act_matcher_never_sees_a_draft_tag():
     """The word is the separation: find_tags reads rule/act only, so a draft tag
-    names nothing to the rule/act matcher, and an [act X] line is not a draft
-    command."""
+    names nothing to the rule/act matcher."""
     assert rule_confirm.find_tags(f"yes\n\n> {TAG}") == ()
-    assert rule_confirm.read_send_as_command(f"[act {ACT}] send") is None
 
 
 # ---------------------------------------------------------------------------
@@ -660,9 +589,11 @@ def test_the_rule_and_act_matcher_never_sees_a_draft_tag():
 
 
 @pytest.fixture
-def establishment(monkeypatch, tmp_path):
+def establishment(monkeypatch, tmp_path, reader):
     mod = load_plugin("hermes-smd-establishment")
-    state: dict = {"pending": [], "requests": [], "decisions": [], "answer": {}}
+    state: dict = {"pending": [], "requests": [], "decisions": [], "answer": {}, "owed": []}
+    state["reader"] = reader
+    monkeypatch.setattr(smd_owed, "record", lambda *a, **k: state["owed"].append(a) or True)
 
     def fake_broker_request(payload):
         state["requests"].append(payload)
@@ -691,6 +622,7 @@ def _turn(mod, sender: str, message: str, session: str = SESSION) -> str:
 def test_send_carries_the_verified_sender_and_message_ids(establishment):
     mod, state = establishment
     state["answer"] = {"status": "DISPATCHED", "reason": ""}
+    state["reader"].says = {ACT: "send"}
     _email_turn()
     context = _turn(mod, STAFF, f"{TAG} send\n\n{APPROVAL_EMAIL_QUOTE}")
     (decision,) = state["decisions"]
@@ -709,11 +641,12 @@ def test_send_carries_the_verified_sender_and_message_ids(establishment):
 def test_change_injects_the_approvers_words_and_asks_for_a_redraft(establishment):
     mod, state = establishment
     state["answer"] = {"status": "REVISED", "reason": "", "instruction": None}
+    state["reader"].says = {ACT: "send_with_change"}
     _email_turn()
     context = _turn(mod, STAFF, f"{TAG} change: add the date of loss, 3 March\n")
     (decision,) = state["decisions"]
     assert decision["decision"] == "change"
-    assert decision["instruction"] == "add the date of loss, 3 March"
+    assert decision["instruction"].endswith("add the date of loss, 3 March")
     assert "add the date of loss, 3 March" in context
     assert f"from set to {STAFF}" in context
     assert "Nothing was sent" in context
@@ -739,6 +672,7 @@ def test_a_revision_carries_the_approved_text_and_the_approvers_words_as_provena
         "prior_subject": "Records request: claim TC-1001",
         "prior_text": "Please send the complete claim file for claim TC-1001.",
     }
+    state["reader"].says = {ACT: "send_with_change"}
     _email_turn()
     _turn(mod, STAFF, f"{TAG} change: add that the date of loss was 1 September 2026\n")
     assert len(seen) == 1
@@ -758,22 +692,25 @@ def test_a_send_seeds_no_provenance(establishment, monkeypatch):
     seen: list[tuple[str, str]] = []
     monkeypatch.setattr(provenance, "record_read", lambda sid, text: seen.append((sid, text)))
     state["answer"] = {"status": "DISPATCHED", "reason": "", "prior_text": "anything"}
+    state["reader"].says = {ACT: "send"}
     _email_turn()
     _turn(mod, STAFF, f"{TAG} send\n\n{APPROVAL_EMAIL_QUOTE}")
     assert seen == []
 
 
-def test_change_with_nothing_to_change_asks_and_decides_nothing(establishment):
+def test_change_with_nothing_to_change_decides_nothing(establishment):
     mod, state = establishment
+    state["reader"].says = {ACT: "send_with_change"}
     _email_turn()
-    context = _turn(mod, STAFF, f"{TAG} change\n")
+    context = _turn(mod, STAFF, f"{TAG}\n")
     assert state["decisions"] == []
-    assert "without saying what to change" in context
+    assert "did not say what to change" in context and "nothing was sent" in context
 
 
 def test_cancel_is_carried_and_acknowledged(establishment):
     mod, state = establishment
     state["answer"] = {"status": "CANCELLED", "reason": ""}
+    state["reader"].says = {ACT: "cancel"}
     _email_turn(sender=ADMIN)
     context = _turn(mod, ADMIN, f"{TAG} cancel")
     assert state["decisions"][0]["decided_by"] == ADMIN
@@ -787,7 +724,7 @@ def test_cancel_is_carried_and_acknowledged(establishment):
         ("SUPERSEDED", "replaced by a newer draft (9abc0123)"),
         ("REFUSED", "only the named approver may send"),
         ("FAILED", "the send did not complete"),
-        ("SOMETHING_NEW", "was refused and nothing was sent"),
+        ("SOMETHING_NEW", "was not carried out"),
     ],
 )
 def test_every_terminal_status_says_plainly_what_happened(establishment, status, needle):
@@ -797,13 +734,35 @@ def test_every_terminal_status_says_plainly_what_happened(establishment, status,
         "reason": "only the named approver may send",
         "replaced_by": "9abc0123",
     }
+    state["reader"].says = {ACT: "send"}
     _email_turn()
     context = _turn(mod, STAFF, f"{TAG} send")
     assert needle in context
 
 
+@pytest.mark.parametrize(
+    "answer, reason, sent_is_known",
+    [
+        ("send", "the Operator is paused, so nothing was sent; the draft is still waiting", True),
+        ("cancel", "this draft was answered already", False),
+    ],
+)
+def test_a_refused_answer_says_only_what_the_broker_said(
+    establishment, answer, reason, sent_is_known
+):
+    """A cancel that loses to a send is refused too, and the letter went."""
+    mod, state = establishment
+    state["answer"] = {"status": "REFUSED", "reason": reason}
+    state["reader"].says = {ACT: answer}
+    _email_turn()
+    context = _turn(mod, STAFF, f"whatever they wrote\n\n{APPROVAL_EMAIL_QUOTE}")
+    assert reason in context
+    assert ("nothing was sent" in context.lower()) is sent_is_known
+
+
 def test_an_unreachable_broker_is_reported_never_claimed_as_sent(establishment, monkeypatch):
-    mod, _state = establishment
+    mod, state = establishment
+    state["reader"].says = {ACT: "send"}
 
     def boom(**_):
         raise msgraph_broker.MsGraphBrokerUnavailable("down")
@@ -823,25 +782,160 @@ def test_an_answer_not_on_a_verified_email_decides_nothing(establishment):
     assert "did not arrive as a verified email" in context
 
 
-def test_a_plain_yes_on_the_approval_thread_decides_the_draft(establishment):
-    # Reversed 2026-09-22: a staff member should not have to type an
-    # eight-character code to send their own letter. The affirmative is still
-    # read from their own words only; the quoted half supplies the draft id.
+@pytest.mark.parametrize(
+    ("answer", "decision", "instruction"),
+    [
+        ("send", "send", None),
+        ("cancel", "cancel", None),
+        ("send_with_change", "change", "Fine, but move the date"),
+    ],
+)
+def test_an_answer_in_their_own_words_decides_the_draft_their_thread_names(
+    establishment, answer, decision, instruction
+):
     mod, state = establishment
     state["answer"] = {"status": "DISPATCHED", "reason": ""}
+    state["reader"].says = {ACT: answer}
     _email_turn()
-    _turn(mod, STAFF, f"yes\n\n{APPROVAL_EMAIL_QUOTE}")
-    (decision,) = state["decisions"]
-    assert (decision["tag_or_act_id"], decision["decision"]) == (ACT, "send")
+    _turn(mod, STAFF, f"Fine, but move the date\n\n{APPROVAL_EMAIL_QUOTE}")
+    (carried,) = state["decisions"]
+    assert (carried["tag_or_act_id"], carried["decision"]) == (ACT, decision)
+    assert carried["instruction"] == instruction and carried["decided_by"] == STAFF
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"), [("unclear", "does not say clearly"), ("not_an_answer", None)]
+)
+def test_an_answer_that_settles_nothing_sends_nothing(establishment, answer, said):
+    mod, state = establishment
+    state["reader"].says = {ACT: answer}
+    _email_turn()
+    context = _turn(mod, STAFF, f"Who is this going to?\n\n{APPROVAL_EMAIL_QUOTE}")
+    assert state["decisions"] == [] and state["owed"] == []
+    assert said in context if said else ACT not in context
+
+
+def test_an_answer_about_a_draft_that_could_not_be_read_is_said(establishment):
+    mod, state = establishment
+    state["reader"].says = None
+    _email_turn()
+    context = _turn(mod, STAFF, f"yes\n\n{APPROVAL_EMAIL_QUOTE}")
+    assert state["decisions"] == [] and len(state["owed"]) == 1
+    assert "could not read their answer" in context and "nothing was sent" in context
+
+
+def test_an_answer_on_a_thread_naming_two_drafts_decides_neither(establishment):
+    mod, state = establishment
+    state["reader"].says = {ACT: "send", "1a2b3c4d": "send"}
+    _email_turn()
+    context = _turn(mod, STAFF, f"send it\n\n{APPROVAL_EMAIL_QUOTE}\n> [draft 1a2b3c4d]")
+    assert state["decisions"] == [] and "does not say which draft it answers" in context
+
+
+@pytest.mark.parametrize(
+    "words, answer, decision",
+    [
+        (f"{TAG} send", "send", "send"),
+        (f"{TAG} SEND", "send", "send"),
+        (f"{TAG} send, but change the hearing date to May 4 first", "send_with_change", "change"),
+        (f"Please don't {TAG} send yet", "cancel", "cancel"),
+        (f"Should I just write {TAG} send?", "unclear", None),
+        (f"{TAG} send", "unclear", None),
+    ],
+)
+def test_what_a_person_types_beside_a_drafts_tag_is_read_like_any_other_words(
+    establishment, words, answer, decision
+):
+    """Emails sent before this told people to type the tag and a verb. The reader decides what they meant."""
+    mod, state = establishment
+    state["answer"] = {"status": "CANCELLED", "reason": ""}
+    state["reader"].says = {ACT: answer}
+    _email_turn()
+    context = _turn(mod, STAFF, f"{words}\n\n{APPROVAL_EMAIL_QUOTE}")
+    assert len(state["reader"].asked) == 1
+    assert [d["decision"] for d in state["decisions"]] == ([decision] if decision else [])
+    if decision == "change":
+        assert "change the hearing date to May 4 first" in state["decisions"][0]["instruction"]
+        assert TAG not in state["decisions"][0]["instruction"]
+    if not decision:
+        assert "nothing was sent" in context and "still waiting" in context
+
+
+BOTH = f"""On Mon, 21 Sep 2026 at 09:12, Operator <ops@firm.example> wrote:
+> [act 0b91ee42] Create Smokeball matter
+> {TAG} Draft letter to the adjuster
+"""
+
+
+@pytest.mark.parametrize(
+    "words, draft, act, sent, released, closed",
+    [
+        ("Yes delete it. Still thinking about the letter.", "unclear", "yes_as_asked", 0, 1, 0),
+        ("send the letter, no to the deletion", "send", "no", 1, 0, 1),
+        ("send the letter", "send", "not_an_answer", 1, 0, 0),
+    ],
+)
+def test_a_thread_that_names_a_draft_and_an_act_has_both_read_together(
+    establishment, monkeypatch, words, draft, act, sent, released, closed
+):
+    mod, state = establishment
+    row = {**_commitment_row(), "proposal_id": "0b91ee42"}
+    row["readback"] = "[act 0b91ee42] Create Smokeball matter"
+    state["pending"] = [row]
+    state["answer"] = {"status": "DISPATCHED", "reason": ""}
+    state["reader"].says = {ACT: draft, "0b91ee42": act}
+    declined: list = []
+    monkeypatch.setattr(act_broker, "verdict", lambda p: declined.append(p) or {"ok": True})
+    _email_turn(sender=ADMIN)
+    context = _turn(mod, ADMIN, f"{words}\n\n{BOTH}")
+    [asked] = state["reader"].asked
+    assert [(i["id"], i["kind"]) for i in asked] == [(ACT, "send_as"), ("0b91ee42", "held_act")]
+    assert len(state["decisions"]) == sent and len(declined) == closed
+    assert (PENDING_ACTS.peek_confirmed(SESSION) is not None) is bool(released)
+    assert ("Call mcp_smokeball_create_matter" in context) is bool(released)
+
+
+def test_a_yes_to_a_draft_is_read_without_an_act_from_further_down_the_thread(establishment):
+    """Beside another item the reader takes a plain "yes" to be about neither."""
+    mod, state = establishment
+    state["pending"] = [_commitment_row()]
+    state["answer"] = {"status": "DISPATCHED", "reason": ""}
+    state["reader"].says = {"1a2b3c4d": "send"}
+    _email_turn(sender=ADMIN)
+    older = f">\n> On Fri, 18 Sep 2026, Operator <ops@firm.example> wrote:\n>> [act {ACT}] x\n"
+    ours = "On Mon, 21 Sep 2026, Operator <ops@firm.example> wrote:\n> [draft 1a2b3c4d] A letter\n"
+    _turn(mod, ADMIN, f"yes\n\n{ours}{older}")
+    assert [i["id"] for i in state["reader"].asked[-1]] == ["1a2b3c4d"]
+    assert len(state["decisions"]) == 1
+
+
+def test_no_note_about_a_draft_asks_the_firm_anything(establishment):
+    """A firm seat holds back a reply that asks a question; each of these is a statement."""
+    mod, _state = establishment
+    notes = mod.answer_notes
+    said = [
+        notes.SEND_AS_UNCLEAR_NOTE,
+        notes.SEND_AS_CHANGE_EMPTY_NOTE,
+        notes.SEND_AS_AMBIGUOUS_NOTE,
+    ]
+    for note in said:
+        assert "nothing was sent" in note and "still waiting" in note
+        assert "Ask no question" in note and "?" not in note
+
+
+def test_no_email_this_seat_verified_means_no_answer_to_read(establishment):
+    mod, state = establishment
+    state["reader"].says = {ACT: "send"}
+    _turn(mod, STAFF, f"yes\n\n{APPROVAL_EMAIL_QUOTE}")  # no inbound origin recorded
+    assert state["decisions"] == [] and state["reader"].asked == []
 
 
 def test_a_quoted_approval_email_alone_decides_nothing(establishment):
-    # The self-approval guard, unchanged: our own email quoted back carries all
-    # three forms verbatim, and with no words of the person's own it approves
-    # nothing.
+    # The self-approval guard: our own email quoted back carries all three forms.
     mod, state = establishment
+    state["reader"].says = {ACT: "send"}
     _email_turn()
-    _turn(mod, STAFF, f"thanks!\n\n{APPROVAL_EMAIL_QUOTE}")
+    _turn(mod, STAFF, APPROVAL_EMAIL_QUOTE)
     assert state["decisions"] == []
 
 
@@ -874,12 +968,13 @@ def test_an_act_tag_never_reaches_the_send_as_verb(establishment, line):
 def test_the_admin_act_lane_still_confirms_on_yes_create_it(establishment):
     mod, state = establishment
     state["pending"] = [_commitment_row()]
+    state["reader"].says = {ACT: "yes_as_asked"}
     PENDING_ACTS.note_proposed(
         SESSION, ACT, "mcp_smokeball_create_matter", f"[act {ACT}] Create Smokeball matter"
     )
     _email_turn(sender=ADMIN)
     context = _turn(mod, ADMIN, f"yes, create it\n\n> [act {ACT}] Create Smokeball matter")
-    assert f"The administrator confirmed [act {ACT}]" in context
+    assert f"[act {ACT}] Create Smokeball matter\nCall mcp_smokeball_create_matter" in context
     assert state["decisions"] == []
 
 

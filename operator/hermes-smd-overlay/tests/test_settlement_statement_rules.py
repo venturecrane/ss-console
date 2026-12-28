@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import json
 
-from shared import rule_reach, wording_rules, wording_rules_store
+from shared import wording_rules, wording_rules_store
 from spec_applier.applier import SCHEMA_VERSION, apply
 
 RULE = "5e7a0c11"
@@ -50,9 +50,6 @@ def test_settlement_statement_is_a_kind_a_rule_may_name():
     assert wording_rules_store.KIND_WORDS["settlement_statement"] == (
         "settlement statement",
         "settlement statements",
-    )
-    assert rule_reach.kinds_named("Please do this on our settlement statements.") == (
-        "settlement_statement",
     )
 
 

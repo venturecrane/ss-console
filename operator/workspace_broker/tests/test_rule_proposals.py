@@ -205,7 +205,7 @@ def test_a_rule_commits_exactly_once(tmp_path):
 def test_consume_is_conditional_so_a_race_cannot_commit_twice(tmp_path):
     """The SECOND layer, asserted where it actually lives.
 
-    The test above is satisfied by the read in ``_claim_proposal``, which sees a
+    The test above is satisfied by the read in ``claim_proposal``, which sees a
     consumed row and refuses — so it passes even if ``consume`` is an
     unconditional UPDATE, and the read-then-write window it leaves open is
     exactly the one two confirmations arriving together would drive through.
@@ -254,7 +254,7 @@ def test_an_expired_proposal_refuses_by_name_and_never_claims_effect(tmp_path):
     _age_out(broker, proposed["proposal_id"])
     # Read the row directly: the sweep on the next verb would remove it first.
     with pytest.raises(EstablishmentValidationError, match="expired; state it again"):
-        broker.establishment._claim_proposal({"proposal_id": proposed["proposal_id"]}, "firm_adjust")
+        broker.establishment._rules.claim_proposal({"proposal_id": proposed["proposal_id"]}, "firm_adjust")
 
 
 def test_an_expired_proposal_is_swept_into_a_lapse_and_never_commits(tmp_path):
@@ -385,7 +385,7 @@ def test_normalize_rule_text_folds_every_line_break():
 
 
 # ---------------------------------------------------------------------------
-# act_propose / act_commit  (ss-console#2536)
+# act_propose / act_claim / act_commit  (ss-console#2536)
 # ---------------------------------------------------------------------------
 #
 # WHAT AN ACT PROPOSAL IS WORTH, and therefore what these tests are about. A
@@ -413,7 +413,10 @@ TYPE_NAME = "Personal Injury Plaintiff"
 # The exposure half of an authored seat. The broker refuses to write an act row
 # for a seat that authorizes no confirmable act at all, so the fixture has to
 # carry it; the test below removes it and asserts the refusal.
-AUTHORED_EXPOSURE = """\
+AUTHORED_EXPOSURE = f"""\
+scope:
+  admins:
+    - {ADMIN}
 personas:
   - slug: operator
     entitlements:
@@ -488,18 +491,27 @@ def _act_propose(broker: Broker, **over):
 
 
 def _act_commit(broker: Broker, proposal_id: str, *, swept: bool = True, **over):
-    """Over the wire, whose every verb sweeps first; ``swept`` False is the step alone."""
+    """The act taken and its outcome recorded, over the wire, whose every verb sweeps first; ``swept`` False is
+    the taking alone, unswept."""
     request = {
-        "action": "act_commit",
+        "action": "act_claim",
         "proposal_id": proposal_id,
         "tool": ACT_TOOL,
         "payload": dict(AUTHORED_PAYLOAD),
         "confirmed_by": ADMIN,
         "confirmed_message_id": "AAMkAGReply==",
-        "outcome": {"created": True, "pending": False, "matter_id": "mat-1"},
     }
     request.update(over)
-    return _call(broker, **request) if swept else broker.establishment.act_commit(request)
+    if not swept:
+        return broker.establishment.act_claim(request)
+    return _call(
+        broker,
+        action="act_commit",
+        proposal_id=proposal_id,
+        run_id=_call(broker, **request)["run_id"],
+        result="done",
+        outcome={"created": True, "pending": False, "matter_id": "mat-1"},
+    )
 
 
 def test_the_act_readback_names_every_value_the_act_will_carry(tmp_path):
@@ -732,14 +744,13 @@ def test_the_conditional_update_is_what_makes_an_act_commit_once(tmp_path):
     assert row["consumed_run_id"] == "run-a"
 
 
-def test_an_act_that_loses_the_consume_race_writes_no_ledger_row(tmp_path):
+def test_an_act_that_loses_the_consume_race_is_not_run_and_not_recorded_as_done(tmp_path):
     """The interleave the conditional UPDATE exists for: two confirmations, both
-    past the read, one write. The loser must record nothing, because a
-    committed row is what says the act happened."""
+    past the read, one write. The loser runs nothing."""
     broker = _act_broker(tmp_path)
     proposed = _act_propose(broker)
     broker.establishment.pending.consume = lambda *_args, **_kwargs: False
-    with pytest.raises(EstablishmentValidationError, match="already committed"):
+    with pytest.raises(EstablishmentValidationError, match="could not be taken"):
         _act_commit(broker, proposed["proposal_id"])
     assert _rows(broker, ACT_COMMITTED_ACTION_TYPE) == []
 

@@ -365,7 +365,7 @@ def switched_on(path: str | None = None) -> bool:
 def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list[str]:
     """Why a confirmed rule may not install, switched on: a rule about the firm's
     documents that records no kinds would otherwise compile for every kind, the
-    widening the reach rule ends (``shared/rule_reach.py``). Off, ``[]`` always,
+    widening the reach rule ends. Off, ``[]`` always,
     so a seat installs exactly as before."""
     if adjustment is None or output_class != RULE_CLASS or not switched_on():
         return []

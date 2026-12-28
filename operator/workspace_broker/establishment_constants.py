@@ -30,9 +30,14 @@ RULE_DECLINED_ACTION_TYPE = "RULE_DECLINED"
 RULE_LAPSED_ACTION_TYPE = "RULE_LAPSED"
 # ss-console#2536. The same propose-read-back-confirm channel, carrying a TOOL
 # CALL instead of a sentence. One pinned type per verb, exactly as above:
-# ``act_propose`` appends only ACT_PROPOSED, ``act_commit`` only ACT_COMMITTED.
+# ``act_propose`` appends only ACT_PROPOSED, ``act_decline`` only
+# ACT_DECLINED, ``act_commit`` ACT_COMMITTED for a run that was done and
+# ACT_NOT_DONE for one known not to have happened. ``act_claim`` appends the
+# broker's record-before-send row (``send_intent.py``), which those two name.
 ACT_PROPOSED_ACTION_TYPE = "ACT_PROPOSED"
 ACT_COMMITTED_ACTION_TYPE = "ACT_COMMITTED"
+ACT_DECLINED_ACTION_TYPE = "ACT_DECLINED"
+ACT_NOT_DONE_ACTION_TYPE = "ACT_NOT_DONE"
 # ss-console#2546 (the operations half). Three types, one per writing verb, and
 # they are DELIBERATELY not the RULE_* ones: a rule is a sentence the firm may
 # apply itself, an operations request is a change only SMD makes, and a ledger
@@ -349,6 +354,12 @@ PENDING_RULES_COLUMN_ALTERS: tuple[str, ...] = (
     "ALTER TABLE pending_rules ADD COLUMN replaced_by TEXT",
     "ALTER TABLE pending_rules ADD COLUMN replaced_at REAL",
     "ALTER TABLE pending_rules ADD COLUMN replaces TEXT",
+    # 2026-12-28, same additive idiom. An act taken for running before it runs
+    # (``act_claim``): ``running``, then ``done`` or ``unknown``; and who said
+    # yes, in which message, with the ledger row written before the run. NULL on
+    # a consumed act is one an older image recorded after it had run: done.
+    "ALTER TABLE pending_rules ADD COLUMN act_state TEXT",
+    "ALTER TABLE pending_rules ADD COLUMN act_claim TEXT",
 )
 CREATE_PENDING_RULES_INDEX_SQL = (
     "CREATE INDEX IF NOT EXISTS idx_pending_rules_open "

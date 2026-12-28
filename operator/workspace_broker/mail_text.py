@@ -19,7 +19,10 @@ from html.parser import HTMLParser
 from typing import Any
 
 _DROP_CONTENT_TAGS = {"script", "style", "head", "title"}
-_BREAK_TAGS = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
+_BREAK_TAGS = {
+    "br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pre", "center"
+}  # fmt: skip
+_CELL_TAGS = {"td", "th"}
 
 
 class _TextExtractor(HTMLParser):
@@ -36,6 +39,8 @@ class _TextExtractor(HTMLParser):
             self._skip_depth += 1
         elif tag in _BREAK_TAGS:
             self._parts.append("\n")
+        elif tag in _CELL_TAGS:
+            self._parts.append(" ")  # two cells of a row are two words, on one line
 
     def handle_startendtag(self, tag: str, attrs: Any) -> None:
         if tag in _BREAK_TAGS:

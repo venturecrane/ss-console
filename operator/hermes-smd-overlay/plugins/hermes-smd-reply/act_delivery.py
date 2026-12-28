@@ -17,13 +17,16 @@ the same broker reply verb the relay uses (roster-checked and audited by the
 broker). If that send fails, it is loud: ``REPLY_FAILED`` on the ledger and an
 error-level Sentry event, never silence.
 
-WHY "TRANSMITTED", NOT "PASSED THE READBACK GATE". The establishment plugin
-marks a line delivered when a send-shaped tool call's ARGUMENTS carry it, at
-``pre_tool_call``. That is before the trust gate and before this plugin's own
-floors; a draft blocked after that point, or held here, carried the line and
-still sent nothing. So the evidence this module trusts is the body of a reply
-the relay handed to the transport (or durably queued for release), recorded by
-:meth:`TransmittedBodies.note`.
+WHY "TRANSMITTED", NOT "PASSED THE READBACK GATE". That gate runs at
+``pre_tool_call``, before the trust gate and before this plugin's own floors; a
+draft blocked after that point, or held here, carried the line and still sent
+nothing. So the evidence is the body of a reply the relay handed to the
+transport (or durably queued for release). :meth:`TransmittedBodies.note`
+records it, and is the one place a line stops being owed.
+
+An act put to an administrator AGAIN on a later turn is owed the same way, and so
+is one they agreed to that the model never called (:func:`undelivered`): the seat
+sends its line in place of the model's text, which may call it done.
 
 WHY THE TEXT IS NOT RE-GATED. Every floor this plugin re-applies (fabrication,
 content, matter identity) exists to catch what the MODEL composed. The line is
@@ -35,22 +38,29 @@ already required to be an authored administrator before it would propose).
 
 from __future__ import annotations
 
+import html
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
-from shared import whole_email
+from shared import cost_breaker, smd_owed, whole_email
+from shared.pending_acts import PENDING_ACTS
 
 #: The fixed sentence the seat puts above the broker's line. No commitment, no
 #: date, no name: it says only that the Operator is waiting on this answer.
 PREAMBLE = (
-    "The Operator is holding the action below until an administrator says to go ahead. "
-    "Nothing has been done yet."
+    "What is below has not been done. "
+    "The Operator is holding it until an administrator says to go ahead."
 )
+PAUSED = "The Operator is paused, so nothing can be done until it is resumed.\n\n"
 
 _MAX_SESSIONS = 128
 _MAX_BODIES = 8
+
+
+def _carries(body: str, line: str) -> bool:
+    return line in body or line in html.unescape(body)
 
 
 class TransmittedBodies:
@@ -67,6 +77,9 @@ class TransmittedBodies:
         body = "\n".join(p for p in parts if isinstance(p, str) and p)
         if not body:
             return
+        for line in PENDING_ACTS.owed(session_id):
+            if _carries(body, line):
+                PENDING_ACTS.mark_delivered(session_id, line)
         with self._lock:
             bucket = self._bodies.setdefault(session_id, [])
             bucket.append(body)
@@ -79,7 +92,7 @@ class TransmittedBodies:
         with self._lock:
             if line in self._delivered.get(session_id, set()):
                 return True
-            return any(line in body for body in self._bodies.get(session_id, []))
+            return any(_carries(body, line) for body in self._bodies.get(session_id, []))
 
     def claim(self, session_id: str, line: str) -> bool:
         """Record that the seat is delivering ``line`` itself. False if already
@@ -105,24 +118,28 @@ class TransmittedBodies:
 
 
 def owed_line(pending: Any) -> str | None:
-    """The act line a session proposed and still owes, or None.
+    """The act line a session put to a person and still owes, or None."""
+    return getattr(pending, "readback", "") or None
 
-    Only a record THIS session proposed carries its line; an act adopted from a
-    later answer has none, and a confirmed or in-flight act is past asking."""
-    if pending is None:
-        return None
-    line = getattr(pending, "readback", "") or ""
-    if (
-        not line
-        or getattr(pending, "confirmed", None) is not None
-        or getattr(pending, "in_flight", False)
-    ):
-        return None
-    return line
+
+def undelivered(session_id: str, submit: Callable[..., Any]) -> Any:
+    """End of turn: the act line this turn still owes (``PENDING_ACTS.undelivered``). SMD is
+    told, on the worker, of the acts they agreed to that were not done; the ones no call was made for are owed again."""
+    if acts := PENDING_ACTS.put_uncalled_again(session_id):
+        ids = ", ".join(a.proposal_id for a in acts)
+        submit(
+            smd_owed.record,
+            smd_owed.KIND_NOT_FULFILLED,
+            acts[0].confirmed_message_id,
+            f"agreed to and not done: act {ids}",
+            code=smd_owed.ACT_NOT_DONE,
+        )
+    return PENDING_ACTS.undelivered(session_id)
 
 
 def body_for(line: str) -> str:
-    return f"{PREAMBLE}\n\n{line}\n"
+    paused = PAUSED if cost_breaker.read_level() == "HARD_STOP" else ""
+    return f"{paused}{PREAMBLE}\n\n{line}\n"
 
 
 def deliver_if_owed(
@@ -147,15 +164,18 @@ def deliver_if_owed(
     line = owed_line(pending)
     if not line:
         return "none"
+    again = getattr(pending, "again", False)
+    if again and line not in PENDING_ACTS.owed(session_id):
+        return "carried"
     if whole_email.hold_owed_act(origin, line):
         return "with_workspace"  # the workspace's lead sends the one reply; the act goes in its note, not done
-    if ledger.carried(session_id, line):
-        return "carried"
-    if not ledger.claim(session_id, line):
-        return "carried"
     message_id = str(getattr(origin, "message_id", "") or "") if origin is not None else ""
+    # Asked again is a new debt, whatever this session carried on an earlier turn.
+    turn = f"{session_id} {message_id}" if again else session_id
+    if ledger.carried(turn, line) or not ledger.claim(turn, line):
+        return "carried"
     if not message_id:
-        ledger.release(session_id, line)
+        ledger.release(turn, line)
         on_failed(line, "no recorded inbound message to thread the act line to")
         return "failed"
     try:
@@ -165,7 +185,7 @@ def deliver_if_owed(
             # Certainly not sent: give the claim back so a later pass can try.
             # A lost answer keeps it, because the line may already be in the
             # person's inbox and a second pass would send it twice.
-            ledger.release(session_id, line)
+            ledger.release(turn, line)
         on_failed(line, f"{exc.__class__.__name__}: {exc}")
         return "failed"
     on_sent(line, str(sent_id or ""))
@@ -178,4 +198,5 @@ __all__ = [
     "body_for",
     "deliver_if_owed",
     "owed_line",
+    "undelivered",
 ]

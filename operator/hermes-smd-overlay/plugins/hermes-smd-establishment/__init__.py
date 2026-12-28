@@ -49,9 +49,9 @@ read outside mail.
 A HELD ACT IS STILL ASKED ABOUT (ss-console operator-own-matter). A calendar
 deletion, a records order or a commitment changes the firm's system of record, so
 the broker holds it, the reply carries the broker's own sentence for it
-(:func:`_readback_gate`) and asks whether to go ahead. :func:`_confirmation_note`
+(:func:`_readback_gate`) and asks whether to go ahead. :func:`_answer_notes`
 decides at ``pre_llm_call`` whether the answer released it, using
-:mod:`shared.rule_confirm`: any Operator administrator's plain yes does, and
+:mod:`shared.reply_reader`: any Operator administrator's plain yes does, and
 nobody else's does.
 
 ONE OUTCOME LETTER, EVEN WITH TWO OBSERVERS (ss-console#2546, live
@@ -205,11 +205,13 @@ from shared import (
     msgraph_broker,
     provenance,
     read_capture,
+    reply_reader,
     rule_confirm,
     rule_dispatch,
     rules_by_hand,
     send_anchor,
     send_dispatch,
+    smd_owed,
     work_claims,
 )
 from shared import (
@@ -226,11 +228,10 @@ from shared.outbound_recipient import DRAFT_RECORD_TOOLS, extract_to_recipients
 from shared.output_classes import OUTPUT_CLASSES, is_output_class
 from shared.output_classes import catalogue as output_class_catalogue
 from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION, ConfirmedAct
-from shared.pending_send import PENDING_SEND
 from shared.result_unwrap import peel_envelopes
 from shared.tool_registration import register_wrapped_tool
 
-from . import nudges, stated_tools
+from . import answer_notes, nudges, stated_tools
 from . import sweeper as lapse_sweeper
 from .nudges import _CLASS_CHOICE_MAP
 from .operations_tool import (  # noqa: F401 - tests read the tool text here
@@ -336,12 +337,6 @@ def _revoke_read_exemption(session_id: str) -> None:
     _EXEMPT_OWNER.pop(session_id, None)
     matter_gate.clear_establishment_read_exempt(session_id)
 
-
-#: Sessions whose person was asked WHICH of several held acts they mean. Their
-#: answer names one in their own words ("the calendar one"), which is neither a
-#: tag nor a yes, so without this the next turn would say nothing about it.
-_ASKED_WHICH: OrderedDict[str, None] = OrderedDict()
-_MAX_ASKED_WHICH = 8
 
 #: Sessions in which ``operations_request`` has actually passed a request to SMD
 #: (ss-console#2546). Read by :func:`_operations_gate`, which refuses a reply
@@ -778,6 +773,12 @@ _READBACK_MISSING_MESSAGE = (
     "Put it in the body and send again. Add whatever else you want around it."
 )
 
+#: A reply written before an agreed act's call was made could only guess how it ended.
+_ACT_NOT_CALLED_MESSAGE = (
+    "Refused: an administrator agreed to this and its call has not been made, so it is "
+    "not done:\n\n{line}\n\nCall {tool} now, then write the reply from what it returns."
+)
+
 _OPERATIONS_NUDGE = (
     "If what they are asking for is WHEN something runs, WHICH channel it "
     "arrives on, what you remember, how much you may do on your own, or "
@@ -829,6 +830,11 @@ _OPS_NOT_RECORDED_NOTE = (
     "SMD answered [ops {proposal_id}], but this seat COULD NOT record the "
     "answer: {reason}. Say exactly that in one line, and ask them to write to "
     "the person who asked directly. Do not say the answer was recorded."
+)
+
+_OPS_IN_HAND_NOTE = (
+    "SMD is working on [ops {proposal_id}] and has not finished it. Nothing was "
+    "recorded and the request stays open. Acknowledge in one line."
 )
 
 _OPS_ALREADY_ANSWERED_NOTE = (
@@ -974,91 +980,16 @@ _OPERATIONS_PROMISE_MESSAGE = (
     "and send the reply again."
 )
 
-_DECLINED_NOTE = (
-    "The person did NOT agree to the action you asked about. Do not do it. Say "
-    "plainly that nothing was done, and if they described something different, put "
-    "that to them instead.\n{acts}"
-)
-
-#: A yes that carried no tag when exactly ONE act is open (ss-console 2026-10-29,
-#: matter 203508: a firm administrator who wrote "Yes place it." was asked to
-#: retype a tag). Binding stays by tag, so this turn does nothing. What the reply
-#: does is put the one act to them again, in the broker's own words with its tag,
-#: so a plain answer in that thread carries the tag and releases it.
-_ASK_SINGLE_NOTE = (
-    "The person answered in the affirmative, and exactly one thing is waiting for "
-    "their go-ahead. Their reply did not say what it was about, so nothing will be "
-    "done on this turn. Open your reply with this block, before any other detail, "
-    "word for word, unedited:\n\n{readback}\n\n"
-    "It asks them whether to go ahead, so ask nothing else. Never tell them which "
-    "words to answer with."
-)
-
-#: More than one act is open and nothing says which they mean. The model may pick
-#: which ONE is put to them again; only a yes to that one releases anything.
-_ASK_WHICH_NOTE = (
-    "More than one thing is waiting for this person's go-ahead, and nothing was "
-    "done on this turn:\n{acts}\n"
-    "If their email says in plain words which one they mean, open your reply with "
-    "that one line from the list, word for word; it asks them whether to go ahead. "
-    "Otherwise describe each in a sentence and ask which one they mean, in exactly "
-    f"these words: {WHICH_QUESTION} Ask nothing else, and never tell them which "
-    "words to answer with."
-)
-
-#: Its line in that list when one of the things waiting is a withheld send.
-_WITHHELD_SEND_LINE = (
-    "a message withheld for approval, which is approved on the owner's own channel "
-    "and never by email"
-)
-
-_ASK_NOTES: dict[str, str] = {
-    "unnameable": (
-        "The person answered in the affirmative, but the only thing this seat "
-        "is holding is a message withheld for approval, and that is approved on "
-        "the owner's own channel rather than by email. Nothing was released. "
-        "Say what is waiting and leave it waiting."
-    ),
-    "needs_affirmative": (
-        "This email is about an action waiting for a go-ahead, and the person did "
-        "not agree to it in their own words. Do not do it. Answer what they wrote, "
-        "and put the action to them again with its own line, word for word, which "
-        "asks whether to go ahead. Ask nothing else.\n{acts}"
-    ),
-    "unknown_tag": (
-        "The person answered about an action ({candidates}) that this seat is no "
-        "longer holding: it lapsed, or it was already done. Do not do anything. Say "
-        "so, and offer to put it to them again."
-    ),
-    "qualified": (
-        "The person answered with a change or a condition rather than a plain yes. "
-        "That is not agreement to the action as stated, and it is not a refusal "
-        "either. Do not do it. If they want something different, make the call again "
-        "as they now mean it, and the seat gives you the line to ask with. Otherwise "
-        "put the action to them again with its own line, word for word, which asks "
-        "whether to go ahead. Ask nothing else.\n{acts}"
-    ),
-}
-
-_ACT_CONFIRMED_NOTE = (
-    "The administrator confirmed [act {proposal_id}]. Call {tool} now with "
-    "exactly: {payload}. Do not change any value, do not add one, and do not "
-    "call anything else first. Then report the read-back fields the tool "
-    "returns, naming what the firm's system of record now holds. If it refuses, "
-    "say what it refused and stop."
-)
-
-_ACT_NOT_ADMIN_NOTE = (
-    "The person agreed to [act {proposal_id}], but only an Operator "
-    "administrator can tell this seat to act on the firm's system of record, and "
-    "they are not one. Nothing was recorded and nothing will be done. Say so "
-    "plainly, name who can ({admins}), and do not call the tool."
-)
-
-_ACT_NOT_OPEN_NOTE = (
-    "The person agreed to [act {proposal_id}], but this seat is no longer "
-    "holding that as something to do, so nothing will be done. Say so, and "
-    "offer to put the same thing to them again."
+#: The answers a held act allows (``shared.reply_reader``). Only the first releases it.
+_YES = "yes_as_asked"
+_YES_WITH_CHANGE = answer_notes.YES_WITH_CHANGE
+_NO = "no"
+_ACT_ANSWERS = (
+    _YES,
+    _YES_WITH_CHANGE,
+    _NO,
+    reply_reader.UNCLEAR,
+    reply_reader.NOT_AN_ANSWER,
 )
 
 # ---------------------------------------------------------------------------
@@ -1745,8 +1676,7 @@ def _report_outstanding_outcomes(session_id: str, rows: list[dict[str, Any]]) ->
     fetching them. The only turn that reaches here is one whose message could be
     an answer, and that turn has already asked the broker what this person has
     outstanding; asking a second time would put a round trip on every attributed
-    turn, which is exactly the property ``_confirmation_note``'s early return
-    exists to protect.
+    turn.
 
     WHY THIS PATH STILL SENDS, given that the sweeper exists for exactly this
     (ss-console#2546, the duplicate on 2026-08-23). The obvious repair for two
@@ -2400,12 +2330,15 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
     the person is shown. Neither is a property the model should be trusted to
     preserve while rewriting prose around it.
 
-    Cleared on delivery, so a session that proposes and sends is unencumbered
-    afterwards. A session that proposes and never sends simply has an unused
-    entry, evicted by the bound.
+    Cleared when the relay transmits a reply that carries it (the reply plugin's
+    ``act_delivery.TransmittedBodies.note``), never here: a draft this check lets
+    through can still be held by another.
     """
     if not isinstance(session_id, str) or not session_id:
         return None
+    if (agreed := PENDING_ACTS.peek_confirmed(session_id)) is not None:
+        message = _ACT_NOT_CALLED_MESSAGE.format(line=agreed.line, tool=agreed.tool)
+        return {"action": "block", "message": message}
     # Put to them again on this turn, or proposed on it: either way the sentence the
     # administrator answers has to be the one the broker rendered, or their "yes,
     # create it" agrees to something they never read (ss-console operator-own-matter).
@@ -2416,10 +2349,8 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
         blob = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(args)
     except (TypeError, ValueError):
         blob = str(args)
-    for readback in owed:
-        if _readback_present(readback, blob):
-            PENDING_ACTS.mark_delivered(session_id, readback)
-            return None
+    if any(_readback_present(readback, blob) for readback in owed):
+        return None
     logger.info(
         "hermes-smd-establishment: %s blocked; the held act's own sentence "
         "is not in the outgoing body",
@@ -2646,222 +2577,67 @@ def _person_pref_pointer(sender_id: Any) -> str | None:
         return None
 
 
-def _fetch_pending(
-    sender: str, is_admin: bool, include_outcomes: bool = False
-) -> list[dict[str, Any]]:
-    """What is open for this sender, from the broker. ``[]`` on any fault.
-    An administrator sees every open act and operations request, whoever asked.
-
-    Best-effort by contract, like the preference pointer beside it: a broker
-    that cannot answer must cost the turn nothing. The consequence of an empty
-    list is that a confirming reply is not recognized, and the person is asked
-    again — which is the recoverable direction. The consequence of raising here
-    would be a turn that fails because somebody said "yes".
-    """
+def _fetch_pending(sender: str, is_admin: bool) -> list[dict[str, Any]] | None:
+    """What is open for this sender, and how their operations requests ended (ss-console#2546), from the broker.
+    An administrator sees every open act and operations request, whoever asked. None when it could not be read:
+    the turn goes on, and an answer to an act is said to be unread."""
     try:
         response = _broker_request(
             {
                 "action": _PENDING_ACTION,
                 "sender": sender,
                 "for_administrator": bool(is_admin),
-                # ss-console#2546. OPT-IN on the broker's side, and the default
-                # matters: the confirmation path must keep seeing ONLY rows a
-                # person could still answer. Only the
-                # outcome-reporting path asks for the rest.
-                "include_outcomes": bool(include_outcomes),
+                "include_outcomes": True,
             }
         )
-    except Exception:  # noqa: BLE001 — an unreachable broker costs the turn nothing
-        logger.debug("hermes-smd-establishment: pending lookup failed", exc_info=True)
-        return []
+    except Exception:  # noqa: BLE001 - see above
+        logger.warning("hermes-smd-establishment: pending lookup failed", exc_info=True)
+        return None
     if not isinstance(response, dict) or not response.get("ok"):
-        return []
+        return None
     rows = response.get("pending")
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
-
-
-def _act_row(sender: str, is_admin: bool, proposal_id: str, row: dict[str, Any]) -> dict[str, Any]:
-    """The act row WITH its payload, re-fetched by id when the listing omits it.
-
-    The listing exists to tell a person what is outstanding, so it need not carry
-    the call's arguments; the by-id read does. Asking again costs one round trip
-    on the one turn that matters and removes an assumption about a shape this
-    module does not own.
-    """
-    if isinstance(row.get("payload"), dict) and row.get("payload"):
-        return row
-    try:
-        response = _broker_request(
-            {
-                "action": _PENDING_ACTION,
-                "sender": sender,
-                "for_administrator": bool(is_admin),
-                "proposal_id": proposal_id,
-            }
-        )
-    except Exception:  # noqa: BLE001 — an unreachable broker confirms nothing
-        logger.debug("hermes-smd-establishment: act row lookup failed", exc_info=True)
-        return row
-    if not isinstance(response, dict) or not response.get("ok"):
-        return row
-    rows = response.get("pending")
-    rows = rows if isinstance(rows, list) else []
-    for candidate in rows:
-        if isinstance(candidate, dict) and str(candidate.get("proposal_id")) == proposal_id:
-            return candidate
-    return row
-
-
-def _act_confirmation_note(
-    session_id: str, sender: str, is_admin: bool, proposal_id: str, row: dict[str, Any]
-) -> str | None:
-    """An administrator answered an act. Record the approval and say what to call.
-
-    The one place a written "yes, create it" becomes an approval a COMMITMENT can
-    use. What it records is the broker's stored payload, which is the block the
-    firm authored, so the call that runs is the call the administrator read.
-    Their address and the message their answer arrived on go onto the record,
-    because a commitment whose ledger row cannot name the person and the sentence
-    behind it is not an approval, it is a note.
-
-    Nothing here trusts the model, and nothing here trusts the message beyond the
-    two things a verified inbound gives it: who sent it and which message it was.
-    """
-    if not is_admin:
-        return _ACT_NOT_ADMIN_NOTE.format(
-            proposal_id=proposal_id, admins=_admin_names(_load_config())
-        )
-    row = _act_row(sender, is_admin, proposal_id, row)
-    tool = str(row.get("tool") or "")
-    payload = row.get("payload")
-    payload = payload if isinstance(payload, dict) else {}
-    if not tool or not payload or not act_broker.is_act_tool(tool):
-        logger.warning(
-            "hermes-smd-establishment: act %s names no tool this seat can make; nothing confirmed",
-            proposal_id,
-        )
-        return _ACT_NOT_OPEN_NOTE.format(proposal_id=proposal_id)
-    message_id = ""
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-        message_id = str(origin.message_id) if origin is not None else ""
-    except Exception:  # noqa: BLE001 — a missing message id is a thinner row, not a failure
-        logger.debug("hermes-smd-establishment: inbound origin unresolved for the act")
-    marked = PENDING_ACTS.mark_confirmed(
-        session_id,
-        ConfirmedAct(
-            proposal_id=proposal_id,
-            tool=tool,
-            payload=payload,
-            instructed_by=str(row.get("instructed_by") or ""),
-            confirmed_by=sender,
-            confirmed_message_id=message_id,
-            confirmed_at=time.time(),
-        ),
-    )
-    if not marked:
-        return _ACT_NOT_OPEN_NOTE.format(proposal_id=proposal_id)
-    logger.info("hermes-smd-establishment: act %s confirmed by %s", proposal_id, sender)
-    return _ACT_CONFIRMED_NOTE.format(
-        proposal_id=proposal_id,
-        tool=tool,
-        # The tool's own arguments, not the whole authored block: the two names
-        # in the payload are what the read-back said, and the connector has no
-        # such fields. The gate replays the same subset regardless, so this is
-        # about telling the model something true rather than about safety.
-        payload=json.dumps(
-            act_broker.tool_arguments(tool, payload), ensure_ascii=False, sort_keys=True
-        ),
-    )
 
 
 # ---------------------------------------------------------------------------
 # Staff send-as answers (ss ADR 0089)
 #
-# The Operator emailed a staff member a draft that would go out FROM them. Their
-# reply is one of three lines, in their own words: "[draft X] send", "[draft X]
-# change: ...", "[draft X] cancel". The seat reads it with
-# ``rule_confirm.read_send_as_command`` (own text only, tag required) and
-# carries it to the broker, which decides everything that matters: whether the
-# row is open, whether this person may make this decision, whether the reply is
-# a forgery out of the Operator's own Sent Items, and, on send, the atomic
-# consume and transmit. The seat never sends here and never guesses.
+# The Operator emailed a staff member a draft that would go out FROM them. The
+# seat reads their answer (``shared.reply_reader``) and carries it to the broker, which decides everything that matters: whether the row is open,
+# whether this person may make this decision, whether the reply is a forgery out
+# of the Operator's own Sent Items, and, on send, the atomic consume and
+# transmit. The seat never sends here and never guesses.
 # ---------------------------------------------------------------------------
 
 _SEND_AS_INSTRUCTION_MAX = 2000
 _SEND_AS_TAG_IN_TEXT = re.compile(r"\[(?:rule|act|ops|draft) [0-9a-fA-F]{8}\]")
 
-_SEND_AS_NOTES: dict[str, str] = {
-    "DISPATCHED": (
-        "{sender} approved the draft held as [draft {draft_id}], and it has been sent "
-        "from their address. Do not send it again, by any tool. Confirm to them in "
-        "one line that it went out."
-    ),
-    "REVISED": (
-        "{sender} asked for changes to the draft held as [draft {draft_id}] instead of "
-        'sending it. Nothing was sent. Their words: "{instruction}". Redraft the '
-        "message with exactly those changes (the draft they were shown is quoted "
-        "in their reply), then call smd_send_message again with from set to "
-        "{sender}. That proposes a new act and emails them the revised draft; do "
-        "not tell them anything was sent. Their original draft stays open until "
-        "the replacement is proposed, so if you cannot produce the redraft, say "
-        "what stopped you and tell them the draft they have is still answerable."
-    ),
-    "CANCELLED": (
-        "The draft held as [draft {draft_id}] was cancelled. Nothing was sent. "
-        "Acknowledge it to {sender} in one line."
-    ),
-    "EXPIRED": (
-        "The draft held as [draft {draft_id}] had expired before this reply, so "
-        "nothing was sent. Tell {sender} that plainly and offer to prepare it again."
-    ),
-    "SUPERSEDED": (
-        "The draft held as [draft {draft_id}] was replaced by a newer draft{replaced}, "
-        "so nothing was sent from it. Tell {sender} plainly to answer the newer one."
-    ),
-    "REFUSED": (
-        "The reply about [draft {draft_id}] was refused and nothing was sent: "
-        "{reason}. Tell {sender} that plainly, and do not send the message any "
-        "other way."
-    ),
-    # A FAILED send can be a transport fault after Graph accepted the message,
-    # so this never says nothing went out: it says the send did not complete.
-    "FAILED": (
-        "{sender} approved [draft {draft_id}], but the send did not complete: "
-        "{reason}. It is not confirmed whether it went out, and SMD is checking. "
-        "Tell them that plainly. Do not retry it and do not send it any other way."
-    ),
-}
 
-# Any exception here, including a timeout after the reply was handed over, at
-# which point the broker may already have transmitted. So the outcome is
-# stated as unknown rather than as "nothing was sent".
-_SEND_AS_UNREACHABLE_NOTE = (
-    "This seat did not get the broker's answer to the reply about [draft "
-    "{draft_id}], so it is unknown whether it was recorded or sent; SMD is "
-    "checking. Tell {sender} that plainly, do not say it was sent or that it "
-    "was not, and do not send the message any other way."
-)
+def _origin_from(session_id: str, sender: str) -> Any:
+    """The email this turn runs for, when it is verified as ``sender``'s; else None."""
+    try:
+        origin = SESSION_INBOUND_ORIGIN.get(session_id)
+    except Exception:  # noqa: BLE001 — an unresolved origin decides nothing
+        logger.debug("hermes-smd-establishment: origin unresolved", exc_info=True)
+        return None
+    known = _normalize_address(getattr(origin, "sender_address", ""))
+    return origin if known and known == sender else None
 
-_SEND_AS_CHANGE_EMPTY_NOTE = (
-    '{sender} replied "change" to [draft {draft_id}] without saying what to change. '
-    "Nothing was sent and nothing was revised; the draft is still waiting. Ask "
-    'them what they want changed, in the form "[draft {draft_id}] change: ...".'
-)
 
-_SEND_AS_AMBIGUOUS_NOTE = (
-    "This reply does not say which draft it answers: it carries more than one "
-    "send-as answer, or it answers in plain words on a thread that names more "
-    "than one draft, or none. Nothing was acted on and nothing was sent. Ask "
-    "which draft they mean, naming the ones still waiting, and tell them a "
-    "reply on that draft's own approval email is enough."
-)
+def _message_id(session_id: str) -> str:
+    """The id of the email this turn runs for, or ``""``."""
+    try:
+        origin = SESSION_INBOUND_ORIGIN.get(session_id)
+    except Exception:  # noqa: BLE001 — a missing id is a thinner row, not a failure
+        return ""
+    return str(origin.message_id) if origin is not None else ""
 
-_SEND_AS_NO_ORIGIN_NOTE = (
-    "The reply about [draft {draft_id}] did not arrive as a verified email, so it was "
-    "not acted on and nothing was sent. An approval to send as a staff member is "
-    "accepted only by email from that person. Say so plainly."
-)
+
+def _tell_smd_unread(message_id: str) -> None:
+    """SMD hears once per email that a person's answer could not be read."""
+    smd_owed.record(
+        smd_owed.KIND_NOT_FULFILLED, message_id, "their answer to a question could not be read"
+    )
 
 
 def _send_as_instruction(text: str) -> str:
@@ -2870,41 +2646,61 @@ def _send_as_instruction(text: str) -> str:
     return folded[:_SEND_AS_INSTRUCTION_MAX]
 
 
-def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tuple[str | None, bool]:
-    """Did this message answer a send-as draft? ``(note, handled)``.
+_SEND_AS_TEXT = (
+    "An email the Operator drafted to go out from your address. It goes out once you approve it."
+)
+#: What the broker is asked to do for each answer that decides a draft.
+_SEND_AS_DECISIONS = {"send": "send", "send_with_change": "change", "cancel": "cancel"}
 
-    ``handled`` is True whenever the message carried a send-as command this lane
-    owns, including every refusal, so the caller skips the rule/act matcher: a
-    "[draft X] change: ..." must never also be read as a qualified answer to a
-    rule. ``(None, False)`` means this lane has nothing to say.
-    """
-    command = rule_confirm.read_send_as_command(user_message)
-    if command is None:
-        return None, False
-    if command.decision == rule_confirm.SEND_AS_AMBIGUOUS:
-        return _SEND_AS_AMBIGUOUS_NOTE, True
-    draft_id = command.draft_id
 
-    origin = None
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-    except Exception:  # noqa: BLE001 — an unresolved origin decides nothing
-        logger.debug("hermes-smd-establishment: send-as origin unresolved", exc_info=True)
-    origin_sender = _normalize_address(getattr(origin, "sender_address", ""))
-    if origin is None or not origin_sender or origin_sender != sender:
-        logger.info("hermes-smd-establishment: send-as %s answer not on a verified email", draft_id)
-        return _SEND_AS_NO_ORIGIN_NOTE.format(draft_id=draft_id), True
+def _draft_answer(reading: reply_reader.Reading, draft_id: str) -> str:
+    """Our own words sent back with none of theirs are no approval. An approval email from before 2026-12-28 lists
+    "send" as a line to type, so that one word is theirs even though it is also ours."""
+    typed = _SEND_AS_TAG_IN_TEXT.sub("", reading.said(draft_id)).strip().lower() == "send"
+    return reading.answer(draft_id, in_words="" if typed else "send")
 
+
+def _drafts_note(
+    session_id: str,
+    sender: str,
+    origin: Any,
+    drafts: tuple[str, ...],
+    reading: reply_reader.Reading,
+) -> str | None:
+    """Carry what they decided about the draft their thread names, or say why nothing was decided."""
+    answers = {d: _draft_answer(reading, d) for d in drafts}
+    said = {d: a for d, a in answers.items() if a != reply_reader.NOT_AN_ANSWER}
+    if not said:
+        return None
+    if len(said) > 1 and not reading.unread:
+        return answer_notes.SEND_AS_AMBIGUOUS_NOTE
+    draft_id, answer = next(iter(said.items()))
+    if answer in answer_notes.SEND_AS_WHY:
+        return answer_notes.SEND_AS_UNCLEAR_NOTE.format(
+            sender=sender, draft_id=draft_id, why=answer_notes.SEND_AS_WHY[answer]
+        )
     instruction: str | None = None
-    if command.decision == rule_confirm.SEND_AS_CHANGE:
-        instruction = _send_as_instruction(command.instruction)
+    if answer == "send_with_change":
+        instruction = _send_as_instruction("\n".join(reading.own))
         if not instruction:
-            return _SEND_AS_CHANGE_EMPTY_NOTE.format(sender=sender, draft_id=draft_id), True
+            return answer_notes.SEND_AS_CHANGE_EMPTY_NOTE.format(sender=sender, draft_id=draft_id)
+    return _decide_draft(
+        session_id, sender, origin, draft_id, _SEND_AS_DECISIONS[answer], instruction
+    )
 
+
+def _decide_draft(
+    session_id: str,
+    sender: str,
+    origin: Any,
+    draft_id: str,
+    decision: str,
+    instruction: str | None,
+) -> str:
     try:
         response = msgraph_broker.send_as_decide(
             tag_or_act_id=draft_id,
-            decision=command.decision,
+            decision=decision,
             decided_by=sender,
             internet_message_id=str(getattr(origin, "internet_message_id", "") or ""),
             instruction=instruction,
@@ -2912,11 +2708,11 @@ def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tupl
         )
     except Exception:  # noqa: BLE001 — unknown outcome: say so, never claim a send
         logger.warning("hermes-smd-establishment: send_as_decide failed", exc_info=True)
-        return _SEND_AS_UNREACHABLE_NOTE.format(sender=sender, draft_id=draft_id), True
+        return answer_notes.SEND_AS_UNREACHABLE_NOTE.format(sender=sender, draft_id=draft_id)
 
     response = response if isinstance(response, dict) else {}
     status = str(response.get("status") or "").upper()
-    if status not in _SEND_AS_NOTES:
+    if status not in answer_notes.SEND_AS_NOTES:
         status = "REFUSED"
     reason = str(response.get("reason") or "no reason was given").strip()
     echoed = response.get("instruction")
@@ -2926,21 +2722,18 @@ def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tupl
     logger.info(
         "hermes-smd-establishment: send-as %s %s by %s -> %s",
         draft_id,
-        command.decision,
+        decision,
         sender,
         status,
     )
-    return (
-        _SEND_AS_NOTES[status].format(
-            sender=sender,
-            draft_id=draft_id,
-            reason=reason,
-            instruction=_send_as_instruction(echoed if isinstance(echoed, str) else "")
-            or instruction
-            or "",
-            replaced=f" ({replaced_by})" if replaced_by else "",
-        ),
-        True,
+    return answer_notes.SEND_AS_NOTES[status].format(
+        sender=sender,
+        draft_id=draft_id,
+        reason=reason,
+        instruction=_send_as_instruction(echoed if isinstance(echoed, str) else "")
+        or instruction
+        or "",
+        replaced=f" ({replaced_by})" if replaced_by else "",
     )
 
 
@@ -3048,6 +2841,22 @@ def _ask_smd_for_a_plain_answer(row: dict[str, Any], answerer: str) -> tuple[boo
     return bool(result.sent), str(result.reason or "")
 
 
+_OPS_IN_HAND = "in_hand"
+_OPS_OUTCOMES = {"done": "done", "no": "declined"}
+
+
+def _read_ops(session_id: str, row: dict[str, Any], user_message: str) -> tuple[str, str]:
+    """``(answer, their words)``: whether SMD made the change this row asks for."""
+    proposal_id = str(row.get("proposal_id") or "")
+    text = rule_confirm.RULE_TAG.sub("", str(row.get("readback") or row.get("text") or ""))
+    allowed = [*_OPS_OUTCOMES, _OPS_IN_HAND, reply_reader.UNCLEAR, reply_reader.NOT_AN_ANSWER]
+    item = {"id": proposal_id, "kind": "change_request", "text": text.strip(), "allowed": allowed}
+    reading = reply_reader.read(
+        [item], rule_confirm.email_body(user_message), message_id=_message_id(session_id)
+    )
+    return reading.answer(proposal_id), rule_confirm.ops_note(reading.said(proposal_id))
+
+
 def _ops_reply_note(
     session_id: str, sender: str, cfg: Any, user_message: Any
 ) -> tuple[str | None, bool]:
@@ -3057,8 +2866,7 @@ def _ops_reply_note(
     change, the seat emailed SMD with an ``[ops XXXX]`` tag, and this is where
     SMD's reply becomes an answer the person who asked will actually receive.
 
-    THREE THINGS MUST LINE UP, and the shape is :func:`rule_confirm.resolve`'s on
-    purpose:
+    THREE THINGS MUST LINE UP:
 
     1. an ``[ops XXXXXXXX]`` tag ANYWHERE in the prompt -- subject line, quoted
        body, or SMD's own text. Anywhere, because the tag is what SMD is being
@@ -3067,8 +2875,8 @@ def _ops_reply_note(
        CAPABILITY and this list is the second half of it; a tag from anyone else
        is logged at WARNING and does nothing at all, so a near miss is visible in
        the ledger rather than silent;
-    3. an answer this parser can read, in SMD's OWN text
-       (:func:`rule_confirm.read_ops_reply`).
+    3. an answer in SMD's OWN text that ``shared.reply_reader`` reads as done or
+       not being done. One that is unclear or could not be read is asked once more.
 
     IT RUNS ON A TAINTED SESSION AND FOR A SENDER WHO IS NOT AN ADMIN, and both
     are load-bearing rather than incidental. ``team@smd.services`` is on neither
@@ -3115,15 +2923,19 @@ def _ops_reply_note(
         # closure gate must let it through.
         _note_ops_closure_seen(session_id, proposal_id)
         return _OPS_ALREADY_ANSWERED_NOTE.format(proposal_id=proposal_id), False
-    reading = rule_confirm.read_ops_reply(user_message)
-    if reading.verdict == rule_confirm.OPS_NONE:
+    answer, reason = _read_ops(session_id, row, user_message)
+    if answer == reply_reader.NOT_AN_ANSWER:
+        return None, False
+    if answer == _OPS_IN_HAND:
+        return _OPS_IN_HAND_NOTE.format(proposal_id=proposal_id), False
+    if answer not in _OPS_OUTCOMES:
         if row.get("ask_sent"):
             return _OPS_ALREADY_ASKED_NOTE.format(proposal_id=proposal_id), False
-        sent, reason = _ask_smd_for_a_plain_answer(row, sender)
+        sent, why = _ask_smd_for_a_plain_answer(row, sender)
         if not sent:
             return (
                 _OPS_ASK_NOT_SENT_NOTE.format(
-                    proposal_id=proposal_id, reason=reason or "the send was refused"
+                    proposal_id=proposal_id, reason=why or "the send was refused"
                 ),
                 False,
             )
@@ -3136,11 +2948,7 @@ def _ops_reply_note(
                 exc_info=True,
             )
         return _OPS_ASKED_NOTE.format(proposal_id=proposal_id), False
-    outcome = "done" if reading.verdict == rule_confirm.OPS_DONE else "declined"
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-    except Exception:  # noqa: BLE001 -- an unresolvable origin loses one field
-        origin = None
+    outcome = _OPS_OUTCOMES[answer]
     try:
         response = _broker_request(
             {
@@ -3148,8 +2956,8 @@ def _ops_reply_note(
                 "proposal_id": proposal_id,
                 "outcome": outcome,
                 "resolved_by": sender,
-                "reason": reading.note or None,
-                "source_ref": (origin.message_id if origin else "") or session_id or "reply",
+                "reason": reason or None,
+                "source_ref": _message_id(session_id) or session_id or "reply",
             }
         )
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
@@ -3158,9 +2966,9 @@ def _ops_reply_note(
         )
         return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=str(exc)), False
     if not isinstance(response, dict) or not response.get("ok"):
-        reason = str((response or {}).get("error") or "the broker refused the answer")
-        logger.info("hermes-smd-establishment: ops_resolve of %s refused (%s)", proposal_id, reason)
-        return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=reason), False
+        why = str((response or {}).get("error") or "the broker refused the answer")
+        logger.info("hermes-smd-establishment: ops_resolve of %s refused (%s)", proposal_id, why)
+        return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=why), False
     _note_ops_resolved(session_id, proposal_id)
     logger.info(
         "hermes-smd-establishment: [ops %s] answered %s by %s; the requester is told by the sweeper",
@@ -3240,140 +3048,202 @@ def _report_ended(session_id: str, sender: str, rows: list[dict[str, Any]]) -> N
         logger.debug("hermes-smd-establishment: outcome report failed", exc_info=True)
 
 
-def _authored_name(sender: str) -> str:
-    """The firm's own name for ``sender``, or "". Without one their yes is read by their address alone."""
-    try:
-        cfg = _load_config()
-        return (cfg.authored_person_name(sender) or "") if cfg is not None else ""
-    except Exception:  # noqa: BLE001 -- a name that cannot be read must not cost the turn
-        logger.debug("hermes-smd-establishment: sender name unreadable", exc_info=True)
-        return ""
+def _answer_notes(session_id: str, sender: str, is_admin: bool, user_message: Any) -> list[str]:
+    """What this email answers, of the drafts its thread names and the acts open for its sender.
 
-
-def _confirmation_note(
-    session_id: str, sender: str, is_admin: bool, user_message: Any
-) -> str | None:
-    """Did this message answer an act held for a go-ahead? Inject the answer.
-
-    The one seam where the message and the verified sender are both in hand.
-    :mod:`shared.rule_confirm` decides; every verdict but a clean yes becomes a
-    sentence telling the model what to do, which is always either "ask" or "do
-    nothing" and is never "guess".
-
-    The SAME broker round trip answers a second question (ss-console#2546): has
-    anything of theirs ended without them being told. Terminal rows never reach
-    the matcher, so a yes can never bind to an act that already lapsed.
+    ``shared.reply_reader`` says what they meant, all of it in one reading; the code
+    here bounds what an answer may do. A yes releases, and a no ends, only an act whose
+    own tag and line stand in the newest message they answered; any other yes or no puts
+    the act to them again.
     """
     if not isinstance(user_message, str):
-        return None
-    # Once: an email about something else after the question is not chased with it.
-    asked_which = session_id in _ASKED_WHICH
-    _ASKED_WHICH.pop(session_id, None)
-    if not (
-        asked_which
-        or rule_confirm.find_tags(user_message, ("act",))
-        or rule_confirm.read_own_text(user_message).affirmative
-    ):
-        return None
-    rows = _fetch_pending(sender, is_admin, include_outcomes=True)
-    acts = [r for r in rows if str(r.get("state") or "open") == "open" and _is_act_row(r)]
-    _report_ended(session_id, sender, rows)
-    # A withheld send carries no tag and cannot be named, but it is still
-    # something outstanding, so a yes with nothing else open is answered about it.
-    extra_open = 1 if PENDING_SEND.peek() is not None else 0
-    verdict = rule_confirm.resolve(
-        user_message,
-        acts,
-        is_admin,
-        extra_open=extra_open,
-        sender=sender,
-        name=_authored_name(sender),
+        return []
+    rows = _fetch_pending(sender, is_admin)
+    _report_ended(session_id, sender, rows or [])
+    drafts = rule_confirm.draft_tags(user_message)
+    named = rule_confirm.find_tags(user_message)
+    acts = waiting = {
+        str(r["proposal_id"]): r
+        for r in rows or []
+        if str(r.get("state") or "open") == "open" and _is_act_row(r)
+    }
+    answered = rule_confirm.answered_text(user_message)
+    put = tuple(
+        i
+        for i in rule_confirm.answered_tags(user_message)
+        if i not in waiting or reply_reader.stands_in(answer_notes.act_block(waiting[i]), answered)
     )
-    named = [r for r in acts if str(r.get("proposal_id")) in verdict.candidates]
-    if verdict.kind == rule_confirm.CONFIRMED and named:
-        proposal_id = str(verdict.proposal_id)
-        return _act_confirmation_note(session_id, sender, is_admin, proposal_id, named[0])
-    if verdict.kind == rule_confirm.DECLINED:
-        return _DECLINED_NOTE.format(acts=_act_lines(named))
-    if verdict.kind == rule_confirm.ASK:
-        return _ask_note(session_id, sender, is_admin, verdict, named, bool(extra_open))
-    if asked_which and acts and is_admin:
-        return _which_acts(session_id, acts)
-    return None
+    # When the message they answered asks about something, only that is read: beside
+    # another item, the reader takes a plain "yes" to be about neither.
+    if put or drafts:
+        acts = {i: waiting[i] for i in put if i in waiting}
+    origin = _origin_from(session_id, _normalize_address(sender)) if drafts else None
+    notes: list[str | None] = []
+    if drafts and origin is None:
+        logger.info("hermes-smd-establishment: send-as %s: not on a verified email", drafts)
+        notes.append(answer_notes.SEND_AS_NO_ORIGIN_NOTE.format(draft_id=drafts[0]))
+        drafts = ()
+    reading = _read_answers(session_id, drafts, acts, user_message)
+    unread = [r for i, r in acts.items() if reading.unread and i in named]
+    lost = rows is None and bool(put) and is_admin
+    if lost or unread or reading.unread and drafts:
+        _tell_smd_unread(_message_id(session_id))
+    if drafts:
+        notes.append(_drafts_note(session_id, sender, origin, drafts, reading))
+    if lost or unread:
+        notes.append(_ask_note(session_id, reply_reader.UNREAD, unread))
+    elif not reading.unread:
+        notes += _acts_notes(session_id, sender, is_admin, acts, put, reading)
+    if others := [r for i, r in waiting.items() if i not in acts]:
+        notes.append(answer_notes.others_waiting(others))
+    gone = [i for i in put if i not in waiting] if rows is not None and is_admin else []
+    if gone:  # nobody else sees the list, so nobody else is told what is not on it
+        notes.append(answer_notes.act_ended(gone))
+    return [n for n in notes if n]
 
 
-def _ask_note(
+def _read_answers(
+    session_id: str, drafts: tuple[str, ...], acts: dict[str, dict[str, Any]], user_message: str
+) -> reply_reader.Reading:
+    """What they answered to each of ``drafts`` and ``acts``."""
+    allowed = [*_SEND_AS_DECISIONS, reply_reader.UNCLEAR, reply_reader.NOT_AN_ANSWER]
+    asked = [
+        {"id": d, "kind": "send_as", "text": _SEND_AS_TEXT, "allowed": allowed} for d in drafts
+    ]
+    asked += [
+        {
+            "id": i,
+            "kind": "held_act",
+            "text": rule_confirm.RULE_TAG.sub("", answer_notes.act_block(row)).strip(),
+            "allowed": list(_ACT_ANSWERS),
+        }
+        for i, row in acts.items()
+    ]
+    if not asked:
+        return reply_reader.Reading()
+    body = rule_confirm.email_body(user_message)
+    return reply_reader.read(asked, body, message_id=_message_id(session_id))
+
+
+def _acts_notes(
     session_id: str,
     sender: str,
     is_admin: bool,
-    verdict: rule_confirm.Verdict,
-    named: list[dict[str, Any]],
-    withheld_send: bool,
+    acts: dict[str, dict[str, Any]],
+    put: tuple[str, ...],
+    reading: reply_reader.Reading,
+) -> list[str | None]:
+    """Do what each answer allows: a note for the acts to run, one for those called off, one for those put again."""
+    # Our own question sent back with no word of theirs is no go-ahead.
+    said = {i: reading.answer(i, in_words=_YES) for i in acts}
+    agreed = [i for i, a in said.items() if a in (_YES, _YES_WITH_CHANGE)]
+    notes: list[str | None] = []
+    if agreed and not is_admin:
+        logger.info("hermes-smd-establishment: %s NOT confirmed (%s: no admin)", agreed, sender)
+        admins = _admin_names(_load_config())
+        notes.append(answer_notes.ACT_NOT_ADMIN_NOTE.format(ids=", ".join(agreed), admins=admins))
+        said = {i: a for i, a in said.items() if i not in agreed}
+    settled = [i for i, a in said.items() if i in put and a in (_YES, _NO)]
+    again = [
+        (answer_notes.NOT_PUT if a in (_YES, _NO) else a, acts[i])
+        for i, a in said.items()
+        if i not in settled and a != reply_reader.NOT_AN_ANSWER
+    ]
+    notes.append(_refused_note(session_id, sender, [i for i in settled if said[i] == _NO], acts))
+    notes.append(_agreed_note(session_id, sender, [i for i in settled if said[i] == _YES], acts))
+    if len(again) == 1:
+        notes.append(_ask_note(session_id, again[0][0], [again[0][1]]))
+    elif again:
+        rows = [row for _, row in again]
+        PENDING_ACTS.ask_again(session_id, *map(answer_notes.act_block, rows), WHICH_QUESTION)
+        notes.append(answer_notes.ASK_WHICH_NOTE.format(acts=answer_notes.act_lines(rows)))
+    return notes
+
+
+def _agreed_note(
+    session_id: str, administrator: str, agreed: list[str], acts: dict[str, dict[str, Any]]
 ) -> str | None:
-    """The question an unclear answer gets, or who can answer when they cannot."""
-    reason = verdict.reason or ""
-    unnamed = reason == rule_confirm.ASK_NEEDS_TAG
-    if named and not is_admin and (unnamed or reason == rule_confirm.ASK_NOT_THEIRS):
-        # A "yes" to an act from somebody who is not an administrator. The matcher
-        # refused to bind it; this says who can answer, and still writes nothing.
-        proposal_id = str(named[0].get("proposal_id") or "")
-        logger.info(
-            "hermes-smd-establishment: act %s NOT confirmed (%s is not an admin)",
-            proposal_id,
-            sender,
+    """Record an administrator's yes to each act, and say which calls to make.
+
+    What it records is the broker's stored payload, so the call that runs is the call
+    the administrator read, with their address and the message their answer arrived on:
+    a commitment whose ledger row cannot name both is not an approval, it is a note.
+    """
+    calls, gone = [], []
+    held = PENDING_ACTS.peek(session_id)
+    # The act this session itself put to them goes first: the register takes no other before it.
+    for proposal_id in sorted(agreed, key=lambda i: held is None or i != held.proposal_id):
+        row = acts[proposal_id]
+        tool, payload = str(row.get("tool") or ""), row.get("payload")
+        act = ConfirmedAct(
+            proposal_id=proposal_id,
+            tool=tool,
+            payload=payload if isinstance(payload, dict) else {},
+            instructed_by=str(row.get("instructed_by") or ""),
+            confirmed_by=administrator,
+            confirmed_message_id=_message_id(session_id),
+            confirmed_at=time.time(),
+            line=answer_notes.act_block(row),
         )
-        return _ACT_NOT_ADMIN_NOTE.format(
-            proposal_id=proposal_id, admins=_admin_names(_load_config())
+        runnable = act.payload and act_broker.is_act_tool(tool)
+        if not runnable or not PENDING_ACTS.mark_confirmed(session_id, act):
+            logger.warning("hermes-smd-establishment: act %s cannot be run here", proposal_id)
+            gone.append(proposal_id)
+            continue
+        logger.info("hermes-smd-establishment: act %s confirmed by %s", proposal_id, administrator)
+        # The tool's own arguments: the payload's two names are what the read-back
+        # said, and the connector has no such fields. The gate replays the same.
+        arguments = act_broker.tool_arguments(tool, act.payload)
+        given = json.dumps(arguments, ensure_ascii=False, sort_keys=True)
+        calls.append(f"{act.line}\nCall {tool} with exactly: {given}")
+    notes = [answer_notes.ACTS_AGREED_NOTE.format(calls="\n".join(calls))] if calls else []
+    notes += [answer_notes.act_ended(gone)] if gone else []
+    return "\n\n".join(notes) or None
+
+
+def _refused_note(
+    session_id: str, sender: str, refused: list[str], acts: dict[str, dict[str, Any]]
+) -> str | None:
+    """A no ends the act, so nobody is asked again, unless it is already being done."""
+    closed, not_closed = [], []
+    for proposal_id in refused:
+        if (why := _close_act(session_id, sender, proposal_id)) is None:
+            closed.append(acts[proposal_id])
+        else:
+            not_closed.append(f"{answer_notes.act_block(acts[proposal_id])}\n{why}")
+    notes = (
+        [answer_notes.DECLINED_NOTE.format(acts=answer_notes.act_lines(closed))] if closed else []
+    )
+    if not_closed:
+        notes.append(answer_notes.DECLINE_REFUSED_NOTE.format(acts="\n".join(not_closed)))
+    return "\n\n".join(notes) or None
+
+
+def _close_act(session_id: str, sender: str, proposal_id: str) -> str | None:
+    """None when the broker closed the act, else why it did not."""
+    try:
+        verdict = act_broker.decline(
+            proposal_id=proposal_id,
+            declined_by=sender,
+            source_ref=_message_id(session_id) or session_id,
         )
-    if unnamed and len(named) == 1 and not withheld_send:
-        return _single_outstanding_note(session_id, named[0])
-    if unnamed or reason == rule_confirm.ASK_AMBIGUOUS:
-        return _which_note(session_id, named, withheld_send)
-    template = _ASK_NOTES.get(reason)
-    if template is None:
-        return None
-    if named:
-        PENDING_ACTS.ask_again(session_id, *map(_act_block, named))
-    return template.format(candidates=", ".join(verdict.candidates), acts=_act_lines(named))
+    except Exception:  # noqa: BLE001 — whether it was closed is not known
+        logger.warning("hermes-smd-establishment: act %s not closed", proposal_id, exc_info=True)
+        verdict = {}
+    if verdict.get("ok") is not True:
+        logger.warning("hermes-smd-establishment: act %s not closed: %s", proposal_id, verdict)
+        return act_broker.refusal(verdict) or "their no could not be recorded"
+    held = PENDING_ACTS.peek(session_id)
+    if held is not None and held.proposal_id == proposal_id:
+        PENDING_ACTS.clear(session_id)
+    return None
 
 
-def _which_note(session_id: str, acts: list[dict[str, Any]], withheld_send: bool) -> str:
-    """Ask which of ``acts`` they mean, and remember that the next email may say."""
-    _ASKED_WHICH[session_id] = None
-    _ASKED_WHICH.move_to_end(session_id)
-    while len(_ASKED_WHICH) > _MAX_ASKED_WHICH:
-        _ASKED_WHICH.popitem(last=False)
-    return _which_acts(session_id, acts, f"\n{_WITHHELD_SEND_LINE}" if withheld_send else "")
-
-
-def _which_acts(session_id: str, acts: list[dict[str, Any]], more: str = "") -> str:
-    """The note that asks which, with the only questions the reply may ask registered."""
-    PENDING_ACTS.ask_again(session_id, *map(_act_block, acts), WHICH_QUESTION)
-    return _ASK_WHICH_NOTE.format(acts=_act_lines(acts) + more)
-
-
-def _act_block(row: dict[str, Any]) -> str:
-    """The act in the broker's own words under its tag, or ``""`` when it has none."""
-    tag = f"[act {row.get('proposal_id')}]"
-    readback = str(row.get("readback") or "").strip()
-    if readback.startswith(tag):
-        return readback
-    text = str(row.get("text") or "").strip()
-    return f"{tag} {text}" if text else ""
-
-
-def _act_lines(acts: list[dict[str, Any]]) -> str:
-    return "\n".join(block for block in map(_act_block, acts) if block)
-
-
-def _single_outstanding_note(session_id: str, row: dict[str, Any]) -> str | None:
-    """Put the one open act to an administrator again. Registers its block as
-    owed, so the reply that asks must carry it verbatim."""
-    readback = _act_block(row)
-    if not readback:
-        return None
-    PENDING_ACTS.ask_again(session_id, readback, owed=True)
-    return _ASK_SINGLE_NOTE.format(readback=readback)
+def _ask_note(session_id: str, read: str, acts: list[dict[str, Any]]) -> str:
+    """Put ``acts`` to them again. The reply must carry the line when there is one."""
+    PENDING_ACTS.ask_again(session_id, *map(answer_notes.act_block, acts), owed=len(acts) == 1)
+    again = answer_notes.PUT_AGAIN.format(acts=answer_notes.act_lines(acts)) if acts else ""
+    return answer_notes.ASK_NOTES[read] + again
 
 
 def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
@@ -3448,36 +3318,16 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
             lines.append(_PERSON_POSSESSION_CONFIRMED_NOTE.format(sender=str(sender_id)))
         lines.extend(nudges.turn_nudges(sender_id))
         lines.append(_OPERATIONS_NUDGE)
-        # ss-console#2546 (the operations half). BEFORE the confirmation
-        # matcher, and the order is the point: a message carrying an [ops XXXX]
-        # tag is SMD answering a request the Operator raised, not a person at
-        # the firm answering a readback, and running it through ``resolve``
-        # first would ask "which rule do you mean?" about a tag no rule holds.
-        # ss ADR 0089. FIRST of the answer lanes: a message whose own text says
-        # "[draft X] send / change: / cancel" is a staff member answering a draft
-        # that would go out under their name. It must never fall through to the
-        # rule matcher, where "change" reads as a qualifier and "cancel" as a
-        # refusal of something else.
-        send_as_note, send_as_handled = _send_as_reply_note(
-            session_id, _normalize_address(sender_id), kwargs.get("user_message")
-        )
-        if send_as_note:
-            lines.append(send_as_note)
-        ops_note, ops_resolved = (
-            (None, False)
-            if send_as_handled
-            else _ops_reply_note(session_id, sender_id, cfg, kwargs.get("user_message"))
-        )
+        # ss-console#2546 (the operations half). First, and alone when it settles one:
+        # a message carrying an [ops XXXX] tag is SMD answering a request the Operator
+        # raised, not a person at the firm answering a draft or an act.
+        message = kwargs.get("user_message")
+        ops_note, ops_resolved = _ops_reply_note(session_id, sender_id, cfg, message)
         if ops_note:
             lines.append(ops_note)
-        if not (send_as_handled or ops_resolved):
-            # ss-console#2529. Last, and after the nudge, because it is an
-            # instruction about THIS message rather than a standing capability
-            # note: when the person just answered a held act, what to do about it
-            # is the most specific thing the model needs to know this turn.
-            note = _confirmation_note(session_id, sender_id, is_admin, kwargs.get("user_message"))
-            if note:
-                lines.append(note)
+        if not ops_resolved:
+            # Last: what to do about THIS message is the most specific thing to say.
+            lines += _answer_notes(session_id, sender_id, is_admin, message)
         pointer = _person_pref_pointer(sender_id)
         if pointer:
             lines.append(pointer)
@@ -3719,10 +3569,6 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         if withheld is not None:
             return withheld
         if isinstance(tool_name, str) and tool_name and _is_send_shaped(tool_name):
-            # Every gate that can refuse a send runs BEFORE the readback gate,
-            # which has a side effect: it clears the debt on delivery, and a debt
-            # spent by a send that another gate then blocks is a debt the retry no
-            # longer owes.
             # 2026-11-04: "still being prepared" with no job running.
             withheld = _work_underway_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:

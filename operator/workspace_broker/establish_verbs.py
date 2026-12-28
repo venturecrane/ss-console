@@ -15,7 +15,8 @@ re-verifies uid and hashes on the other side.
 
 One pinned ``action_type`` per WRITING verb, so none can forge another row:
 SUBMITTED on submit, RESULT on status, ACT_PROPOSED on act_propose,
-ACT_COMMITTED on act_commit (ss-console#2536), RULE_LAPSED on the report of an
+the record-before-send row on act_claim, before the act runs,
+ACT_COMMITTED or ACT_NOT_DONE on act_commit (ss-console#2536), ACT_DECLINED on act_decline, RULE_LAPSED on the report of an
 act nobody answered, OPS_REQUEST_RECORDED / OPS_REQUEST_RESOLVED / OPS_REQUEST_LAPSED on the
 three operations verbs (ss-console#2546, ADR 0085 as amended 2026-08-22: a
 routine, a schedule, a channel, a memory setting, an autonomy level or an
@@ -56,7 +57,9 @@ _METHODS: dict[str, str] = {
     "establish_submit": "submit",
     "establish_status": "status",
     "act_propose": "act_propose",
+    "act_claim": "act_claim",
     "act_commit": "act_commit",
+    "act_decline": "act_decline",
     "establish_lapse_notified": "lapse_notified",
     "establish_notify_claim": "notify_claim",
     "establish_notify_release": "notify_release",

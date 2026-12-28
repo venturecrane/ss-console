@@ -40,7 +40,7 @@ metadata:
     content_ceiling: surface_only # reports what the letters state and where each was filed; a bill's figures are copied as printed, never totalled or characterized
     connectors:
       - email # the Operator's inbox: mail_list_attachments (the event carries none), mail_spool_attachment (bytes to the seat, a token back), and the reply draft
-      - smokeball # read_attachment_pages (the bundle, page-marked), resolve_invoice_matter (the matter, as a verdict rather than a judgement), file_attachment_pages_to_matter (the letter write, which refuses without a unique resolution), add_medicals_row (one Medicals row from a bill this run filed; a new provider contact carries the bill's printed address), add_negotiation_rows (a settlement offer's figure and date on the filed letter's matter, empty fields only), stage_vendor_invoice with a page range (a vendor's bill, filed and staged in one write), get_expenses and get_matter_layouts (the confirming reads every reply figure comes from), record_post_batch (the bundle's record, which the daily post list reads) and get_post_list (a sent list's numbered lines, when someone replies to it)
+      - smokeball # read_attachment_pages (the bundle, page-marked), resolve_invoice_matter (the matter, as a verdict rather than a judgement), file_attachment_pages_to_matter (the letter write, which refuses without a unique resolution), add_medicals_row (one Medicals row from a bill this run filed; a new provider contact carries the bill's printed address), add_negotiation_rows (a settlement offer's figure and date on the filed letter's matter, empty fields only), stage_vendor_invoice with a page range (a vendor's bill, filed and staged in one write), get_expenses and get_matter_layouts (the confirming reads every reply figure comes from), record_post_batch (the bundle's record, which the daily post list reads) list_matters and get_matter (the matter her reply means, when she names it without its number), and get_post_list (a sent list's numbered lines, when someone replies to it)
 ---
 
 # Combined Post Intake
@@ -599,21 +599,32 @@ See `references/output-format.md` for the worked line shapes.
 
 ### 6. When the sender says which matter a held letter is for
 
-A reply that names the matter, or says yes to the one matter you named for
-that letter, is a **new** rostered request, and it is the firm's act of deciding. Then, and only then:
+A reply that says which matter, or says yes to the one matter you named for
+that letter, is a **new** rostered request, and it is the firm's act of deciding.
+She writes it any way she likes: work out what she means from her words and the
+emails in the thread, and never tell her how to write it. Then, and only then:
 
-1. Find the letter. In the bundle's own thread it is the ORIGINAL message
-   there. In reply to a daily post list (its subject reads `Post list
-<reference>: ...`), call `get_post_list(<reference>)`: item N gives the
-   bundle's `message_id`, `file_name`, `sha256` and the letter's pages. An
-   item number the list does not hold is asked about, never guessed.
-2. Re-list and re-spool the attachment from that message. A spool token
+1. Find each letter she means. In the bundle's own thread it is in the ORIGINAL
+   message there. In reply to a daily post list, call
+   `get_post_list(<reference>)` with the reference in that list email's subject
+   (`Post list <reference>: ...`): each item gives the bundle's `message_id`,
+   `file_name`, `sha256` and the letter's pages. She may point to a letter by
+   its number, who it is from, what it is or where it sits ("the Allstate one",
+   "the last two"). Only a letter the list or the bundle holds can be filed;
+   where her words fit none, or more than one, file nothing for them and say so.
+2. Find the matter she means. A matter number she wrote is used as it is. A
+   client's name or a description ("the Example slip and fall"): look it up
+   with `list_matters(search=<name>)`, and `get_matter` where the caption does
+   not settle it. Exactly one matter fits her words: its number is her answer.
+   Several or none: file nothing for that letter, and say what you found.
+3. Re-list and re-spool the attachment from that message. A spool token
    expires after a few hours, so do not reuse the old one. The `sha256` must
    be the same; if it is not, read the bundle again.
-3. Call `resolve_invoice_matter` again with the client name from that letter
-   **and the matter number the sender gave, or said yes to**. Two facts, both
-   checked against Smokeball, so a `unique` verdict mints a token.
-4. File that letter's page range as in step 4, key it as in steps 4a, 4b or
+4. Call `resolve_invoice_matter` again with the client name from that letter
+   **and the matter number from step 2, or the one she said yes to**. Two facts,
+   both checked against Smokeball, so a `unique` verdict mints a token. Any
+   other verdict files nothing, and the reply says why.
+5. File that letter's page range as in step 4, key it as in steps 4a, 4b or
    4d when it is a bill or an offer, and reply once to her reply confirming
    which pages went where (this is a reply to HER message, so it goes even
    when the firm has a daily list; do not record the bundle again). An
@@ -622,9 +633,10 @@ that letter, is a **new** rostered request, and it is the firm's act of deciding
 
 **The matter must be the sender's own word.** Their yes counts only when your
 reply named one matter for one letter; with two matters or two letters named, a
-yes does not say which, so say that and file nothing. Never feed back a number the
-Operator found in step 3 without that yes: that is one fact wearing two hats, and
-it would let any letter be filed anywhere. No matter named and no such yes: do
+yes does not say which, so say that and file nothing. A number looked up from HER
+words is her word. A number the Operator found from the LETTER (step 3 of the
+first run) is not, without that yes: that is one fact wearing two hats, and it
+would let any letter be filed anywhere. No matter named and no such yes: do
 not file, and say so.
 
 ## Boundaries (never)
@@ -639,7 +651,7 @@ not file, and say so.
   tool called `ambiguous` or `none`. Deciding between candidates is the firm's
   act.
 - Never re-run `resolve_invoice_matter` with a fact the letter does not print, or
-  with a number the Operator supplied and nobody said yes to, in order to turn a hold into a
+  with a number that came from neither her words nor her yes, in order to turn a hold into a
   `unique`.
 - Never pass a docket number, claim number or carrier file number as
   `matter_number`. A court's case number goes in `case_number`, a claim number

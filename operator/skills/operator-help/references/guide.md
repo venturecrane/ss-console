@@ -80,9 +80,10 @@ of examples they're happy with.
 
 Every reply lands in the same email thread, so you can just keep talking to it:
 
-- If a draft needs changes, reply with what to change and ask for a corrected
-  version.
-- If it asks you a question, a one-line answer is all it needs.
+- It can change a draft after it sends it, and the corrected version comes back
+  in the same thread.
+- If it cannot tell what you mean, it says so, and it picks up from there once
+  you answer.
 - Ask it questions about a file, like "What offers have been made on matter
   [number]?" or "What medical providers are listed on matter [number]?"
 
@@ -101,8 +102,8 @@ Every reply lands in the same email thread, so you can just keep talking to it:
 - One email can ask for different documents on the same matter, like a memo and
   a deposition outline, or for several related sets of the same kind of
   discovery, like the form and special interrogatories served together.
-- To change a draft, reply in that draft's own email thread with what to
-  change. A new email starts a new request.
+- A draft can be changed after it arrives. A reply to that draft's email
+  changes that draft, and a new email starts a new request.
 - To make a preference stick, say so in your own words, like "In my discovery
   responses, always put the objections first." It takes effect right away, and
   the reply says what was changed. To take it back, just say so.

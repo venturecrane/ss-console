@@ -15,7 +15,7 @@ the broker for the keys the relay treats as text to send (``say``,
 * the establishment plugin's ask-notes and read-back wording as origin/main has
   it (``hermes-smd-establishment/__init__.py``, broker ``establishment_rules``);
 * the escalation digest and casework confirmations (``digest_reply.py``,
-  ``casework_reply.py``, ``reply_items.py``);
+  ``casework_reply.py``, ``casework_rules.py``);
 * act read-backs (broker ``act_records_order``, ``act_event_set``);
 * held-notice texts (``hermes-smd-reply/notice.py``, ``held_notice.py``);
 * the records lane's broker acknowledgment and reasons (``records_verbs``), and
@@ -51,7 +51,7 @@ MODULES = (
     OVERLAY / "plugins/hermes-smd-establishment/nudges.py",
     OVERLAY / "plugins/hermes-smd-escalation/digest_reply.py",
     OVERLAY / "plugins/hermes-smd-escalation/casework_reply.py",
-    OVERLAY / "plugins/hermes-smd-escalation/reply_items.py",
+    OVERLAY / "plugins/hermes-smd-escalation/casework_rules.py",
     OVERLAY / "plugins/hermes-smd-reply/notice.py",
     OVERLAY / "plugins/hermes-smd-reply/held_notice.py",
     OVERLAY / "plugins/hermes-smd-desk/__init__.py",

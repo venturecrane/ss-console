@@ -71,6 +71,8 @@ const TESTS_DIR = join(REPO_ROOT, 'operator', 'workspace_broker', 'tests')
  */
 const EXPECTED_VERBS = [
   'act_commit',
+  // An administrator's no to a held act (establishment_acts.py).
+  'act_decline',
   'act_propose',
   'agentmail_reply',
   'agentmail_send',
@@ -287,6 +289,8 @@ const EXPECTED_VERBS = [
   'suppressed_wake_append',
   // What this mailbox already sent in the turn's own thread, and the drafting
   // files delivered for it (thread_recent.py): the turn's context.
+  // The one message of ours the turn's email answers, for reading it (thread_recent.py).
+  'thread_answered',
   'thread_recent',
   'webhook_suppressed_append',
 ]

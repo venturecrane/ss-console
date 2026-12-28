@@ -28,8 +28,8 @@ digest item line, ``N. matter ...``), and this cut is the first. Cutting too
 early would lose the reader's words, so the markers are the specific,
 well-known ones and nothing looser.
 
-:func:`split_reply` makes the same cut for the reader of a yes
-(``shared.rule_confirm``), which also needs the newest quoted message by itself.
+:func:`split_reply` makes the same cut and also returns the newest quoted message by
+itself; :func:`reply_rows` gives the lines in order for ``shared.reply_reader``.
 """
 
 from __future__ import annotations
@@ -38,7 +38,8 @@ import re
 
 _QUOTE_LINE = re.compile(r"^\s*>")
 _SEPARATOR = re.compile(
-    r"^\s*(?:-{2,}\s*original message\s*-{2,}|-{2,}\s*forwarded message\s*-{2,}|_{10,})\s*$",
+    r"^\s*(?:-{2,}\s*original message\s*-{2,}|-{2,}\s*forwarded message\s*-{2,}|"
+    r"begin forwarded message:|_{10,})\s*$",
     re.IGNORECASE,
 )
 _ON_WROTE_START = re.compile(r"^\s*\**on\s.+", re.IGNORECASE)
@@ -63,7 +64,8 @@ def quote_header(lines: list[str], index: int) -> int:
         return 1
     if _ON_WROTE_START.match(line):
         for extra, following in enumerate(lines[index : index + 1 + _WROTE_WRAPS]):
-            if not following.strip():
+            opens = _QUOTE_LINE.match(following) or _ON_WROTE_START.match(following)
+            if not following.strip() or (extra and opens):  # "On it. Yes", then the quote
                 break
             if _WROTE_END.search(following):
                 return extra + 1
@@ -103,16 +105,16 @@ def _depth(line: str) -> int:
     return marks.group(1).count(">") if marks else 0
 
 
-def split_reply(body: str) -> tuple[str, str]:
-    """``(own, newest)``: the writer's own words, and the newest message they quote.
+def _cut(body: str) -> tuple[list[tuple[bool | None, str]], list[str]]:
+    """Each line of ``body`` as ``(theirs, line without its marks)``, and the newest message they quote.
 
-    ``own`` is everything above the quote, and, where the quote is marked with ``>``, what they wrote between and
-    under its lines too: a condition typed below the quote is as much theirs as one above it. ``newest`` is the
-    first quoted message without its header, up to the next header or a deeper ``>``. Older history is in neither."""
+    ``theirs`` is None below a header where no line is marked: only the quoted email can say who wrote it."""
     lines = body.splitlines()
     bare = [_MARKS.sub("", ln) for ln in lines]
     start = next((i for i in range(len(lines)) if _opens_quote(lines, i)), len(lines))
-    own, newest = lines[:start], []
+    rows: list[tuple[bool | None, str]]
+    rows = [(i < start, lines[i] if i < start else bare[i]) for i in range(len(lines))]
+    newest: list[str] = []
     at = _past_header(bare, start)
     level = _depth(lines[at]) if at < len(lines) else 0
     reading = True
@@ -121,17 +123,34 @@ def split_reply(body: str) -> tuple[str, str]:
             if quote_header(lines, i):
                 break
             if level:
-                own.append(lines[i])
+                rows[i] = (True, lines[i])
             elif reading:
                 newest.append(lines[i])
+                rows[i] = (None if not _HEADER_FOLLOW.match(lines[i]) else False, lines[i])
             continue
         if _depth(lines[i]) > level or quote_header(bare, i):
             reading = False
         if reading:
             newest.append(bare[i])
     # A header wrapped over two lines leaves its later fields here, and a subject outlives its message.
-    said = [ln for ln in newest if not _HEADER_FOLLOW.match(ln)]
-    return "\n".join(own).strip(), "\n".join(said).strip()
+    return rows, [ln for ln in newest if not _HEADER_FOLLOW.match(ln)]
+
+
+def reply_rows(body: str) -> list[tuple[bool | None, str]]:
+    """Every line of ``body`` in order, as ``(theirs, text)``: what they wrote (True), what they quote (False), and
+    what stands below a header with no marks (None), which may be either."""
+    return _cut(body)[0]
+
+
+def split_reply(body: str) -> tuple[str, str]:
+    """``(own, newest)``: the writer's own words, and the newest message they quote.
+
+    ``own`` is everything above the quote, and, where the quote is marked with ``>``, what they wrote between and
+    under its lines too: a condition typed below the quote is as much theirs as one above it. ``newest`` is the
+    first quoted message without its header, up to the next header or a deeper ``>``. Older history is in neither."""
+    rows, newest = _cut(body)
+    own = [line for theirs, line in rows if theirs]
+    return "\n".join(own).strip(), "\n".join(newest).strip()
 
 
 def strip_quoted_reply(text: object) -> str:
@@ -145,4 +164,4 @@ def strip_quoted_reply(text: object) -> str:
     return text.strip()
 
 
-__all__ = ["header_field", "quote_header", "split_reply", "strip_quoted_reply"]
+__all__ = ["header_field", "quote_header", "reply_rows", "split_reply", "strip_quoted_reply"]

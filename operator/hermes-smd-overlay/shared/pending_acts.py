@@ -20,26 +20,24 @@ of turning that instruction into an approval:
 
 THE INVARIANTS, and why each exists:
 
-- **Session-keyed, unlike PENDING_SEND.** The send register is a process
-  singleton because a Telegram approval is out of band and there is only ever
-  one outstanding send. An act is confirmed by a reply INSIDE a conversation, so
-  the approval belongs to that conversation and must not leak into another one
-  running on the same Machine.
-- **Single outstanding act per session.** A bare "yes" is worth nothing if two
-  acts are waiting on it, and :meth:`note_proposed` refuses rather than
-  superseding: an act the firm has already been asked about is not something a
-  later proposal may quietly replace.
+- **Session-keyed, unlike PENDING_SEND.** An act is confirmed by a reply INSIDE a
+  conversation, so the approval belongs to that conversation and must not leak
+  into another one running on the same Machine.
+- **One question at a time, and it is never superseded.** :meth:`note_proposed`
+  refuses while an act is open here: what the firm was asked about is not
+  something a later proposal may quietly replace. One email may still AGREE to
+  several acts put to it: each is an approval of its own, taken at the broker
+  right before its own call, and the calls run one at a time.
 - **Stored-payload replay.** :meth:`peek_confirmed` hands back a deep copy of
   the payload captured at proposal time. Re-composition drift, a changed matter
   number, an added field: none of it can change what executes.
-- **Consumed on allow, not on confirm.** :meth:`take_in_flight` marks the record
-  spent as an approval while keeping it readable by :meth:`finish`, which the
-  post-call hook needs in order to commit the broker row against the outcome. A
-  second call of the same tool in the same turn therefore finds no approval.
-- **Short in-process TTL.** Ten minutes. The broker row is the durable memory
-  (24 hours); this register only has to survive the gap between the proposal and
-  the answer inside one live conversation, and a shorter life means a stale
-  approval cannot attach to a later turn.
+- **Spent when its call starts, not when it is agreed.** :meth:`take_in_flight`
+  ends the approval and keeps the act for :meth:`finish`, whose caller tells the
+  broker how the run ended.
+- **A question expires here in ten minutes; an agreed act lasts its turn.** The
+  broker row is the durable memory. An agreed act that was never taken at the
+  broker is still open there, so the end of the turn hands it over
+  (:meth:`put_uncalled_again`): SMD hears, and the person is asked again.
 
 ONE HOME FOR WHAT A REPLY MAY ASK ABOUT A HELD ACT. Besides the act this session
 proposed, a turn can put an open act to a person again, or ask which of several
@@ -54,7 +52,7 @@ from __future__ import annotations
 import copy
 import time
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 #: Ten minutes. See the module docstring: the broker row is the durable memory.
@@ -104,19 +102,33 @@ class ConfirmedAct:
     confirmed_by: str
     confirmed_message_id: str
     confirmed_at: float
+    line: str = ""  #: the sentence they agreed to, under its tag
+    run_id: str = ""  #: the broker's id for the run, once its call may start
 
 
 @dataclass
 class PendingAct:
-    """The single act outstanding for one session, at whatever stage it has reached."""
+    """The one act this session put to a person, or (``again``) the sentence put to them again."""
 
     proposal_id: str
     tool: str
     readback: str
     created_at: float
     delivered: bool = False
-    confirmed: ConfirmedAct | None = None
-    in_flight: bool = False
+
+    @property
+    def again(self) -> bool:
+        """Put to the person again on this turn (:meth:`PendingActRegister.undelivered`), not proposed on it."""
+        return not self.tool
+
+
+@dataclass
+class _Agreed:
+    """The acts one email agreed to. ``stopped`` were not done: SMD hears of them."""
+
+    waiting: list[ConfirmedAct] = field(default_factory=list)
+    running: ConfirmedAct | None = None
+    stopped: list[ConfirmedAct] = field(default_factory=list)
 
 
 #: The one question a reply may ask when several acts are open and their email does not say which.
@@ -133,12 +145,13 @@ class AskedAct:
 
 @dataclass
 class PendingActRegister:
-    """Session-keyed single-outstanding-act register."""
+    """The act each session put to a person, and the acts its email agreed to."""
 
     ttl_seconds: float = _DEFAULT_TTL_SECONDS
     max_sessions: int = _MAX_SESSIONS
     _records: OrderedDict[str, PendingAct] = field(default_factory=OrderedDict)
     _asked: OrderedDict[str, list[AskedAct]] = field(default_factory=OrderedDict)
+    _agreed: OrderedDict[str, _Agreed] = field(default_factory=OrderedDict)
 
     # -- time ---------------------------------------------------------------
     def _now(self) -> float:
@@ -156,19 +169,24 @@ class PendingActRegister:
         if rec is None:
             return None
         if (self._now() - rec.created_at) > self.ttl_seconds:
-            self._records.pop(session_id, None)
+            self._records.pop(session_id)
             return None
         self._records.move_to_end(session_id)
         return rec
 
+    def _keep(self, store: OrderedDict[str, Any], session_id: str) -> None:
+        store.move_to_end(session_id)
+        while len(store) > self.max_sessions:
+            store.popitem(last=False)
+
     # -- propose (trust gate, on await_approval) ----------------------------
     def has_open(self, session_id: Any) -> bool:
-        """True when this session already has an act at any stage.
+        """True when this session has an act put to a person, or agreed to and not yet done.
 
         The cross-register invariant reads this before proposing: one thing at a
         time is what makes "yes" unambiguous.
         """
-        return self._live(session_id) is not None
+        return self._live(session_id) is not None or str(session_id) in self._agreed
 
     def note_proposed(self, session_id: Any, proposal_id: str, tool: str, readback: str) -> bool:
         """Record a proposed act. Refuses (returns False) while one is open.
@@ -189,9 +207,9 @@ class PendingActRegister:
             readback=str(readback),
             created_at=self._now(),
         )
-        self._records.move_to_end(session_id)
-        while len(self._records) > self.max_sessions:
-            self._records.popitem(last=False)
+        self._keep(self._records, session_id)
+        for asked in self._asked.get(session_id, []):
+            asked.owed = False  # what they are asked now is this
         return True
 
     def proposed(self, session_id: Any) -> list[str]:
@@ -202,12 +220,12 @@ class PendingActRegister:
         broker rendered, or the person is confirming something they never saw.
         """
         rec = self._live(session_id)
-        if rec is None or rec.delivered or rec.confirmed is not None:
+        if rec is None or rec.delivered:
             return []
         return [rec.readback]
 
     def mark_delivered(self, session_id: Any, readback: str) -> bool:
-        """Note that the read-back shipped, so it is no longer owed."""
+        """Note that the relay transmitted the read-back, so it is no longer owed."""
         for asked in self._asked.get(str(session_id), []):
             if asked.owed and asked.line == readback:
                 asked.owed = False
@@ -220,7 +238,8 @@ class PendingActRegister:
 
     # -- ask again (establishment pre_llm_call) ------------------------------
     def begin_turn(self, session_id: Any) -> None:
-        """A new email: only a sentence still owed carries over from the last one."""
+        """A new email: only a sentence still owed carries over from the last one, never a yes."""
+        self._agreed.pop(str(session_id), None)
         kept = [a for a in self._asked.pop(str(session_id), []) if a.owed]
         if kept:
             self._asked[str(session_id)] = kept
@@ -236,14 +255,20 @@ class PendingActRegister:
                 known.owed = known.owed or owed
             elif line:
                 asked.append(AskedAct(line, owed))
-        self._asked.move_to_end(session_id)
-        while len(self._asked) > self.max_sessions:
-            self._asked.popitem(last=False)
+        self._keep(self._asked, session_id)
 
     def owed(self, session_id: Any) -> list[str]:
         """Every act sentence the next reply must carry one of: asked again, then proposed."""
         again = [a.line for a in self._asked.get(str(session_id), []) if a.owed]
         return again + self.proposed(session_id)
+
+    def undelivered(self, session_id: Any) -> PendingAct | None:
+        """What the end of this turn must see delivered: an act asked again and not sent, else the session's own."""
+        line = next((a.line for a in self._asked.get(str(session_id), []) if a.owed), None)
+        if line is None:
+            return self.peek(session_id)
+        tag = line.partition("]")[0].rpartition(" ")[2]
+        return PendingAct(tag, "", line, self._now())
 
     def act_questions(self, session_id: Any) -> list[str]:
         """Every sentence about a held act this turn's reply may ask, sent or not: a reply that carried one can
@@ -279,98 +304,95 @@ class PendingActRegister:
         if not act.proposal_id or not act.tool:
             return False
         rec = self._live(session_id)
-        if rec is None:
-            rec = PendingAct(
-                proposal_id=act.proposal_id,
-                tool=act.tool,
-                readback="",
-                created_at=self._now(),
-                delivered=True,
-            )
-            self._records[session_id] = rec
-            self._records.move_to_end(session_id)
-            while len(self._records) > self.max_sessions:
-                self._records.popitem(last=False)
-        if rec.proposal_id != act.proposal_id or rec.tool != act.tool:
+        if rec is not None and (rec.proposal_id, rec.tool) != (act.proposal_id, act.tool):
             return False
-        if rec.confirmed is not None or rec.in_flight:
+        agreed = self._agreed.setdefault(session_id, _Agreed())
+        if act.proposal_id in {a.proposal_id for a in agreed.waiting}:
             return False
-        rec.confirmed = ConfirmedAct(
-            proposal_id=act.proposal_id,
-            tool=act.tool,
-            payload=copy.deepcopy(act.payload),
-            instructed_by=act.instructed_by,
-            confirmed_by=act.confirmed_by,
-            confirmed_message_id=act.confirmed_message_id,
-            confirmed_at=act.confirmed_at,
-        )
+        self._records.pop(session_id, None)
+        agreed.waiting.append(copy.deepcopy(act))
+        self._keep(self._agreed, session_id)
         return True
 
     # -- replay / consume (trust gate, on the re-invoked call) --------------
-    def peek_confirmed(self, session_id: Any, tool: str) -> ConfirmedAct | None:
-        """The confirmed act for THIS tool, without consuming it, or None.
+    def peek_confirmed(self, session_id: Any, tool: str = "") -> ConfirmedAct | None:
+        """The next agreed act for THIS tool (any tool when none is named), without consuming it, or None.
 
         Tool-bound: a confirmation of one commitment never authorizes a
-        different one, however similar the call looks.
+        different one, however similar the call looks. None while another act's
+        call is running: its outcome has to land on its own row.
         """
-        rec = self._live(session_id)
-        if rec is None or rec.in_flight or rec.confirmed is None:
+        agreed = self._agreed.get(str(session_id))
+        if agreed is None or agreed.running is not None:
             return None
-        if rec.tool != tool:
-            return None
-        return ConfirmedAct(
-            proposal_id=rec.confirmed.proposal_id,
-            tool=rec.confirmed.tool,
-            payload=copy.deepcopy(rec.confirmed.payload),
-            instructed_by=rec.confirmed.instructed_by,
-            confirmed_by=rec.confirmed.confirmed_by,
-            confirmed_message_id=rec.confirmed.confirmed_message_id,
-            confirmed_at=rec.confirmed.confirmed_at,
-        )
+        return copy.deepcopy(next((a for a in agreed.waiting if tool in ("", a.tool)), None))
 
-    def take_in_flight(self, session_id: Any, tool: str) -> ConfirmedAct | None:
-        """Spend the approval and hold the record for the outcome hook.
+    def take_in_flight(self, session_id: Any, tool: str, run_id: str = "") -> ConfirmedAct | None:
+        """Spend the approval: the broker gave the act to this call as ``run_id``, and the call starts now.
 
-        Called once the call has cleared every gate and is about to execute. The
-        record survives so :meth:`finish` can commit the broker row against the
-        result, but it is no longer an approval: a second call of the same tool
-        on the same turn is withheld again.
+        A second call of the same tool on the same turn is withheld again, unless they agreed to a second act.
         """
         act = self.peek_confirmed(session_id, tool)
         if act is None:
             return None
-        rec = self._records.get(str(session_id))
-        if rec is not None:
-            rec.in_flight = True
+        agreed = self._agreed[session_id]
+        agreed.waiting = [a for a in agreed.waiting if a.proposal_id != act.proposal_id]
+        agreed.running = replace(act, run_id=run_id)
+        return agreed.running
+
+    def set_aside(self, session_id: Any, proposal_id: str, *, ended: bool = False) -> None:
+        """An agreed act whose call was refused before it ran, so the next one can be tried. ``ended``: the broker
+        says it is over (declined, lapsed, taken by another yes), so nothing is left to tell anyone."""
+        agreed = self._agreed.get(str(session_id))
+        found = [a for a in agreed.waiting if a.proposal_id == proposal_id] if agreed else []
+        if agreed is None or not found:
+            return
+        agreed.waiting.remove(found[0])
+        agreed.stopped += [] if ended else found
+        self._forget_if_empty(session_id)
+
+    def finish(self, session_id: Any, tool: str, *, not_done: bool = False) -> ConfirmedAct | None:
+        """The act whose call just returned, for its outcome to be recorded, or None. Once."""
+        agreed = self._agreed.get(str(session_id))
+        if agreed is None or agreed.running is None or agreed.running.tool != tool:
+            return None
+        act, agreed.running = agreed.running, None
+        agreed.stopped += [act] if not_done else []
+        self._forget_if_empty(session_id)
         return act
 
-    def finish(self, session_id: Any, tool: str) -> ConfirmedAct | None:
-        """Pop the in-flight record so its outcome can be committed, or None.
+    def _forget_if_empty(self, session_id: str) -> None:
+        if self._agreed[session_id] == _Agreed():
+            del self._agreed[session_id]
 
-        Popping on both outcomes is deliberate. On success the broker row is
-        committed; on failure nothing is committed and the seat holds no stale
-        approval, so a retry has to be proposed and confirmed again. The broker
-        row simply stays open until its own TTL sweeps it.
-        """
-        rec = self._live(session_id)
-        if rec is None or not rec.in_flight or rec.confirmed is None or rec.tool != tool:
-            return None
-        self._records.pop(str(session_id), None)
-        return rec.confirmed
+    def put_uncalled_again(self, session_id: Any) -> list[ConfirmedAct]:
+        """The turn is over: the agreed acts that never ran, for SMD to hear about. The ones no call was made for
+        are put to the person again, in one message, in place of a reply that may call them done."""
+        agreed = self._agreed.get(str(session_id))
+        if agreed is None:
+            return []
+        waiting, stopped = agreed.waiting, agreed.stopped
+        agreed.waiting, agreed.stopped = [], []
+        self._forget_if_empty(session_id)
+        if lines := [a.line for a in waiting if a.line]:
+            owed = [a for a in self._asked.get(str(session_id), []) if a.owed]
+            for asked in owed:
+                asked.owed = False
+            self.ask_again(session_id, "\n\n".join([a.line for a in owed] + lines), owed=True)
+        return waiting + stopped
 
     # -- introspection / lifecycle -----------------------------------------
     def peek(self, session_id: Any) -> PendingAct | None:
-        """The session's record at whatever stage it is in. For tests and audit."""
+        """The act this session put to a person and has no answer to."""
         return self._live(session_id)
 
     def clear(self, session_id: Any = None) -> None:
         """Drop one session's record, or every record when called with no id."""
-        if session_id is None:
-            self._records.clear()
-            self._asked.clear()
-            return
-        self._records.pop(str(session_id), None)
-        self._asked.pop(str(session_id), None)
+        for store in (self._records, self._agreed, self._asked):
+            if session_id is None:
+                store.clear()
+            else:
+                store.pop(str(session_id), None)
 
 
 #: Process-wide register, keyed by session. The trust gate proposes, replays and

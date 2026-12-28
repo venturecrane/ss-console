@@ -1,75 +1,87 @@
-"""A person says a deadline-digest line is DONE, and the task closes in Smokeball.
+"""A person answers a deadline digest, and each line is handled as they meant.
 
-THE CHANGE (2026-10-01). A reply to a ``[Deadlines]`` digest used to be an
-acknowledgement only: "done with 1" and "got it on 1" both quieted item 1 for
-the firm's snooze window, and only completion in Smokeball closed it. The
-person the Operator works for could not tell it to close a task it had just
-reminded them about. Now the digest's send raises each closable task line as a
-casework ``proposed`` row with payload action ``complete`` (ss-console
-``dispatch_envelope.casework_raises`` -> :mod:`shared.casework_raises`), joined
-to the sent message by ``dispatch_ref`` and the broker-stamped thread. A
-completion in the reply approves that line under the replier's authored name,
-which authorizes exactly one ``update_task`` write, replayed by the trust gate
-from the stored payload (:mod:`shared.casework_acts`); the model supplies no
-id and composes no sentence.
+The digest's send raises each closable task line as a casework ``proposed`` row with
+payload action ``complete`` (ss-console ``dispatch_envelope.casework_raises`` ->
+:mod:`shared.casework_raises`), joined to the sent message by ``dispatch_ref`` and the
+broker-stamped thread. "Done" approves that line under the replier's authored name,
+which authorizes exactly one ``update_task`` write, replayed by the trust gate from the
+stored payload (:mod:`shared.casework_acts`); the model supplies no id and composes no
+sentence.
 
-WHAT EACH NUMBER GETS, in code, from the reader's own words
-(:func:`reply_items.parse_reply_verdicts`):
+WHAT EACH LINE GETS, by what the person said to it (:func:`.reply_items.read_lines`):
 
-* complete, and the line is a task the digest raised: ``approved`` + the write;
-* complete, and the line is a date: quieted, and told it clears when it passes;
-* complete, and the line is a group (one number over several tasks): quieted,
-  and told a group cannot be closed from a reply;
-* complete, and the line is a task with no raise (no owner could be resolved
-  at send time): quieted, and told why it could not be closed;
-* complete, and the replier has no authored name: quieted, and told so (the
-  ledger refuses an anonymous approval of a complete);
-* acknowledged ("got it", a bare number): quieted, exactly as before;
-* uncertain (a completion word beside a hold or future word: "not done with
-  1", "I'll close 1 after the FSC"): nothing written, one question;
-* held ("leave 2"): nothing written, as before.
+* done, and the line is a task the digest raised: ``approved`` + the write;
+* done, and the line cannot close: quieted, and told why. It is a date, or a group
+  (one number over several tasks), or a task with no raise (no owner could be resolved
+  at send time), or the replier has no authored name (the ledger refuses an anonymous
+  approval of a complete);
+* in hand: quieted for the firm's snooze window, an ``acked`` row through the broker's
+  ``escalation_event_append`` as the legacy ``ack_token`` path writes it (that path
+  stays, so codes already in inboxes keep working);
+* hold: nothing written, and told it is left;
+* unclear: nothing written, and told which line was not understood;
+* not an answer: nothing written, and nothing said.
 
-Clear numbers are acted on and unclear ones asked about in the SAME reply. A
-number not on the list, or a bare "done" on a multi-line digest, writes
-nothing and asks. The FIRST call writes every ack and every approval and
-decides every sentence, so the acks stand even if the turn never calls back;
-the second call (after the queued writes) only renders.
+The FIRST call writes every ack and every approval and decides every sentence, so the
+acks stand even if the turn never calls back; the second call (after the queued writes)
+only renders.
 """
 
 from __future__ import annotations
 
-import json
-import logging
 import re
 from collections.abc import Callable
 from typing import Any
 
-from shared import casework_ledger, inbound_bodies, sent_lines
-from shared.casework_acts import CASEWORK_ACTS, COMPLETED
-from shared.reply_text import split_reply
+from shared import casework_ledger, escalation_ledger, inbound, sent_lines
+from shared.casework_acts import CASEWORK_ACTS, CaseworkActs, Outcome
+from shared.digest_reply_ref import valid_digest_number
+from shared.reply_reader import UNCLEAR
 
 from . import reply_items
-from .casework_rules import _REPLIES, _append, _event, _queued_note
+from .casework_reply import _again, _answered, _row_event, _write_for
+from .casework_rules import (
+    _REPLIES,
+    CONFIRMED,
+    DIGEST,
+    _append,
+    _reply,
+    answered_list,
+    confirm,
+    landed,
+    not_for_a_list,
+    queue,
+    resume,
+)
 
-logger = logging.getLogger(__name__)
+NOT_A_DIGEST_REPLY = "not_a_digest_reply"
 
-DIGEST = "digest"
-WRITES_QUEUED = "writes_queued"
-DONE = "done"
-ASK = "ask"
-#: Said after a "done" that named no line, as a statement (a reply to firm staff asks nothing,
-#: ``shared.firm_question``). A choice of lines that answers it names finished lines.
-WHICH_ARE_DONE = "I couldn't tell which of the numbered lines are done, so nothing has changed yet."
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": False,
+}
+
+DESCRIPTION = (
+    "Record a person's plain-word reply to a deadline email, in whatever words they "
+    "used. Takes NO arguments: the reply, its sender, the email it answers and the "
+    "numbered items are all read from the verified inbound message and the ledger. "
+    "Call it once when a rostered person replies to a [Deadlines] email without an "
+    "ACK- code, then send the returned confirmation_text back to them verbatim (send "
+    "nothing when it is empty). A status of not_an_answer means the email is not about "
+    "the list: handle it as any other email."
+)
+
+#: Said of a line whose answer was not understood.
+_UNSURE = "I couldn't tell whether {lines} {are} done"
 
 _OWNER_RE = re.compile(r";\s*owner\s+(.+?)\s*$")
 
 
-# ---------------------------------------------------------------------------
-# The raises a digest thread carries (casework ledger read)
-# ---------------------------------------------------------------------------
-
-
-def _complete_raises(rows: list[dict], thread_ref: str) -> dict[int, list[dict]]:
+def _complete_raises(
+    rows: list[dict], thread_ref: str, dispatch_ref: object
+) -> dict[int, list[dict]]:
     """``{n: [proposed complete rows]}`` the digest's send wrote on this thread."""
     found: dict[int, list[dict]] = {}
     for row in rows:
@@ -77,29 +89,24 @@ def _complete_raises(rows: list[dict], thread_ref: str) -> dict[int, list[dict]]
         if (
             row.get("event") != "proposed"
             or row.get("skill") != casework_ledger.COMPLETE_SKILL
-            or row.get("thread_ref") != thread_ref
+            or (row.get("thread_ref"), row.get("dispatch_ref")) != (thread_ref, dispatch_ref)
             or row.get("kind") != "task"
             or payload.get("action") != "complete"
         ):
             continue
         number = row.get("n")
-        if reply_items.valid_digest_number(number) and row.get("item_key"):
+        if valid_digest_number(number) and row.get("item_key"):
             found.setdefault(number, []).append(row)
     return found
 
 
-def _answered(states: dict, row: dict) -> bool:
-    state = states.get(row.get("item_key"))
-    decision = state.decisions.get((row.get("thread_ref"), row.get("n"))) if state else None
-    return decision is not None and decision.verdict is not None
-
-
-def _awaiting_write(states: dict, row: dict) -> bool:
+def _awaiting_write(states: dict, row: dict, message_ref: str) -> bool:
     """This line was approved and its write never landed or failed: a turn
     that lost its tools (a connector that did not come back after a restart,
     2026-10-01 on the pilot) left the authorization open. A second "done" then
     runs the same write again rather than answering "I already had your
-    answer" over a task Smokeball still shows open. The broker still consumes
+    answer" over a task Smokeball still shows open. A repeat of the message that
+    approved it is not a second "done". The broker still consumes
     the one authorization with the one outcome, so this cannot write twice."""
     state = states.get(row.get("item_key"))
     decision = state.authorized_decision if state is not None else None
@@ -108,6 +115,7 @@ def _awaiting_write(states: dict, row: dict) -> bool:
         and state.authorization == "approved"
         and decision is not None
         and (decision.thread_ref, decision.n) == (row.get("thread_ref"), row.get("n"))
+        and message_ref not in decision.answered_in
     )
 
 
@@ -117,57 +125,20 @@ def _owner_name(row: dict) -> str:
     return match.group(1) if match else ""
 
 
-def _write_for(row: dict):
-    """The task write an approved complete authorizes (``casework_reply``)."""
-    from .casework_reply import _write_for as write_for
-
-    return write_for(row)
-
-
-# ---------------------------------------------------------------------------
-# Resolving the reader's words against the digest
-# ---------------------------------------------------------------------------
-
-
-def _selections(verdicts: dict, valid: list[int]) -> tuple[list[int], list[int], list[int]]:
-    """``(complete, ack, uncertain)`` numbers, each sorted, holds removed."""
-    holds = verdicts["hold"] | verdicts["doubted"]
-    uncertain = set(verdicts["uncertain"])
-    if verdicts["all"]:
-        chosen = [n for n in valid if n not in holds and n not in uncertain]
-        if verdicts["all_complete"]:
-            return chosen, [], sorted(uncertain)
-        return [], chosen, sorted(uncertain)
-    complete = set(verdicts["complete"]) - holds - uncertain
-    ack = set(verdicts["approve"]) - complete - holds - uncertain
-    return sorted(complete), sorted(ack), sorted(uncertain)
-
-
-def asked_which_are_done(origin: Any) -> bool:
-    """Whether the message this reply answers said :data:`WHICH_ARE_DONE`: the newest
-    message quoted under it, never older history. False when nothing is quoted."""
-    body = inbound_bodies.body_for(getattr(origin, "message_id", ""))
-    return "which of the numbered lines are done" in " ".join(split_reply(body)[1].split())
-
-
-def _label(names: dict[int, str], number: int) -> str:
-    return sent_lines.name_numbers([number], names)
-
-
 # ---------------------------------------------------------------------------
 # The sentences (authored constants; values from the ledger and the sent lines)
 # ---------------------------------------------------------------------------
 
 
 def _period(snooze_days: int | None) -> str:
-    if reply_items.valid_snooze_days(snooze_days):
-        return f"for {snooze_days} day" + ("" if snooze_days == 1 else "s")
-    return "for now"
+    if snooze_days is None:
+        return "for now"
+    return f"for {snooze_days} day" + ("" if snooze_days == 1 else "s")
 
 
 def _explain(kind: str | None, group: bool, number: int, names: dict, period: str) -> str:
     """Why a completion could not close this line, and what happened instead."""
-    who = _label(names, number)
+    who = sent_lines.name_numbers([number], names)
     if kind == "date":
         return f"{who} is a date; it clears when it passes. Quiet {period}."
     if group:
@@ -184,229 +155,189 @@ def _explain(kind: str | None, group: bool, number: int, names: dict, period: st
 _NO_NAME = "I have no authored name for you on this seat, so I can't close {who} from a reply; it is quiet {period}."
 
 
-def render_digest_confirmation(state: dict, outcomes: dict[str, str]) -> str:
-    """One sentence per outcome, in the order a reader acts on them: what
-    closed, what could not, what went quiet, what is still open, then the one
-    question. Every value is a sent label or a ledger fact."""
-    names = state.get("names") or {}
-    period = state.get("period") or "for now"
-
-    def named(values: list[int], conjunction: str = "and") -> str:
-        return sent_lines.name_numbers(sorted(values), names, conjunction)
-
-    closed: list[int] = []
-    failed: list[int] = []
-    for number, write in state.get("writes") or []:
-        (closed if outcomes.get(write.item_key) == COMPLETED else failed).append(number)
+def render_digest_confirmation(state: dict, outcomes: dict[str, Outcome]) -> str:
+    """What closed, what could not and why, what went quiet, then the rest
+    (:func:`.casework_rules.confirm`). Every value is a sent label or a ledger fact."""
+    names = state["names"]
+    written, failed = landed(state, outcomes)
     parts: list[str] = []
-    if closed:
-        parts.append(f"Closed {named(closed)}.")
-        owners = {state["owners"].get(n) for n in closed} - {None, "", state.get("acker_name")}
-        for owner in sorted(owners):
-            parts.append(f"Recorded in Smokeball under {owner}.")
-    if failed:
-        pronoun, verb = ("it", "is") if len(failed) == 1 else ("them", "are")
-        parts.append(
-            f"I couldn't update {named(failed)} in Smokeball just now, so {pronoun} {verb} unchanged."
-        )
-    for number in sorted(state.get("explained") or {}):
-        parts.append(state["explained"][number])
-    if state.get("acked"):
+    if written:
+        closed = sorted(n for n, _ in written)
+        parts.append(f"Closed {sent_lines.name_numbers(closed, names)}.")
+        owners = {state["owners"].get(n) for n in closed} - {None, "", state["acker_name"]}
+        parts += [f"Recorded in Smokeball under {owner}." for owner in sorted(owners)]
+    parts += [state["explained"][n] for n in sorted(state["explained"])]
+    if state["acked"]:
         verb = "is" if len(state["acked"]) == 1 else "are"
-        parts.append(f"{named(state['acked'])} {verb} quiet {period}.")
-    if state.get("answered"):
-        parts.append(f"I already had your answer on {named(state['answered'])}.")
-    if state.get("not_recorded"):
-        pronoun = "it" if len(state["not_recorded"]) == 1 else "them"
-        parts.append(
-            f"I couldn't record {named(state['not_recorded'])} just now; please send {pronoun} again."
-        )
-    if state.get("still_open"):
-        parts.append(f"Still open: {named(state['still_open'])}.")
-    if state.get("uncertain"):
-        for number in state["uncertain"]:
-            parts.append(f"{_label(names, number)} isn't marked done, so it stays open.")
-    return " ".join(["Got it.", *parts]) if parts else "Got it."
+        quiet = sent_lines.name_numbers(state["acked"], names)
+        parts.append(f"{quiet} {verb} quiet {state['period']}.")
+    return confirm(state, parts, failed, _UNSURE)
 
 
-# ---------------------------------------------------------------------------
-# The handler
-# ---------------------------------------------------------------------------
-
-
-def _reply(status: str, text: str, **extra: Any) -> str:
-    return json.dumps({"status": status, "confirmation_text": text, **extra}, ensure_ascii=False)
-
-
-def _confirmed(session_id: str, state: dict, outcomes: dict[str, str]) -> str:
+def _confirmed(session_id: str, state: dict, outcomes: dict[str, Outcome]) -> str:
     text = render_digest_confirmation(state, outcomes)
-    sent_lines.seed_provenance(session_id, text, state.get("names") or {})
-    return _reply(
-        DONE, text, acked=state.get("acked_all") or [], still_open=state.get("still_open") or []
-    )
+    sent_lines.seed_provenance(session_id, text, state["names"])
+    return _reply(CONFIRMED, text)
 
 
-def second_call(session_id: str, acts: Any = None) -> str | None:
-    """The turn's second call, after the queued writes: render from the recorded
-    outcomes. ``None`` when this session holds no digest reply state."""
-    state = _REPLIES.get(session_id) if session_id else None
-    if not (isinstance(state, dict) and state.get("kind") == DIGEST):
-        return None
-    acts = acts or CASEWORK_ACTS
-    remaining = acts.pending(session_id)
-    if remaining:
-        return _reply(
-            WRITES_QUEUED, "", writes=remaining, note=_queued_note(remaining, "reply_verdicts")
-        )
-    acts.flush(session_id)
-    _REPLIES.pop(session_id)
-    outcomes = {o.write.item_key: o.status for o in acts.outcomes(session_id)}
-    acts.clear(session_id)
-    return _confirmed(session_id, state, outcomes)
+# ---------------------------------------------------------------------------
+# The tool
+# ---------------------------------------------------------------------------
 
 
-def _approve(
-    rows: list[dict],
+def _close(
+    state: dict,
     number: int,
+    raised: list[dict],
+    cw_states: dict,
     *,
     session_id: str,
-    thread_ref: str,
-    acker: dict,
-    append: Callable,
-) -> bool:
-    recorded = True
-    for row in rows:
-        event = _event(
-            "approved",
-            skill=str(row.get("skill") or ""),
-            matter_id=str(row.get("matter_id") or ""),
-            kind=str(row.get("kind") or ""),
-            source_id=str(row.get("source_id") or ""),
-            item_key=str(row["item_key"]),
-            session_id=session_id,
-            n=number,
-            thread_ref=thread_ref,
-            decided_by=acker,
-        )
-        recorded = _append(append, event) and recorded
-    return recorded
-
-
-def handle(
-    *,
-    session_id: str,
-    verdicts: dict,
-    digest: dict[int, dict[str, dict]],
-    states: dict,
-    valid: list[int],
-    open_now: list[int],
-    thread_ref: str,
-    dispatch_ref: str | None,
-    acker: dict[str, str] | None,
-    broker_request: Callable[[dict], dict],
-    casework_ledger_path: str | None,
-    casework_append: Callable[[dict], Any] | None,
-    acts: Any = None,
-) -> str:
-    """Act on a digest reply that says something is finished."""
-    acts = acts or CASEWORK_ACTS
-    names = sent_lines.labels(dispatch_ref)
-    kinds = sent_lines.kinds(dispatch_ref)
-    complete, ack, uncertain = _selections(verdicts, valid)
-    if verdicts["bare_complete"] and len(valid) == 1:
-        complete = [valid[0]]
-    elif verdicts["bare_complete"]:
-        return _reply(ASK, WHICH_ARE_DONE)
-    unknown = sorted({*complete, *ack, *uncertain, *verdicts["hold"]} - set(valid))
-    if unknown:
-        # All or nothing: one number off the list writes no row at all.
-        return reply_items.render_unknown(unknown, valid)
-    if not complete and not ack and not uncertain:
-        return _reply(
-            ASK, "I couldn't tell which of the numbered lines you have, so nothing has changed yet."
-        )
-
-    period = _period(reply_items.one_snooze(digest, [n for n in valid]))
-    rows = casework_ledger.read_ledger(casework_ledger_path) if casework_ledger_path else []
-    raises = _complete_raises(rows, thread_ref)
-    cw_states = casework_ledger.derive_state(rows)
-    append = casework_append or (lambda event: {"ok": False, "error": "no casework append"})
-
-    state: dict[str, Any] = {
-        "kind": DIGEST,
-        "writes": [],
-        "owners": {},
-        "acked": [],
-        "explained": {},
-        "answered": [],
-        "not_recorded": [],
-        "uncertain": uncertain,
-        "names": names,
-        "period": period,
-        "acker_name": (acker or {}).get("name"),
-        "still_open": [],
-    }
-    to_ack = list(ack)
-    for number in complete:
-        raised = raises.get(number)
-        group = len(digest[number]) > 1
-        if raised and not group and acker is not None:
-            pending = all(_awaiting_write(cw_states, row) for row in raised)
-            if not pending and all(_answered(cw_states, row) for row in raised):
-                state["answered"].append(number)
-                continue
-            if not pending and not _approve(
-                raised,
-                number,
-                session_id=session_id,
-                thread_ref=thread_ref,
-                acker=acker,
-                append=append,
-            ):
-                state["not_recorded"].append(number)
-                continue
-            for row in raised:
-                write = _write_for(row)
-                if write is None:
-                    state["not_recorded"].append(number)
-                else:
-                    state["writes"].append((number, write))
-                    state["owners"][number] = _owner_name(row)
-            continue
-        # A completion that cannot close: quiet it, and say why in words.
-        to_ack.append(number)
-        if raised and acker is None:
-            state["explained"][number] = _NO_NAME.format(who=_label(names, number), period=period)
+    message_ref: str,
+    acker: dict[str, str],
+    append: Callable[[dict], Any],
+) -> None:
+    """Approve one finished line once, and queue the write that approval authorizes."""
+    if not all(_awaiting_write(cw_states, row, message_ref) for row in raised):
+        if all(_answered(cw_states, row, message_ref) for row in raised):
+            _again(state, number, raised, cw_states)
+            return
+        recorded = True
+        for row in raised:
+            event = _row_event(
+                "approved",
+                row,
+                session_id,
+                n=number,
+                thread_ref=row["thread_ref"],
+                decided_by=acker,
+                message_ref=message_ref,
+            )
+            recorded = _append(append, event) and recorded
+        if not recorded:
+            state["not_recorded"].append(number)
+            return
+    for row in raised:
+        write = _write_for(row)
+        if write is None:
+            state["not_recorded"].append(number)
         else:
-            state["explained"][number] = _explain(kinds.get(number), group, number, names, period)
+            state["writes"].append((number, write))
+            state["owners"][number] = _owner_name(row)
 
+
+def escalation_reply_ack(
+    *,
+    session_id: str,
+    load_config: Callable[[], Any],
+    verified_acker: Callable[[str], dict[str, str] | None],
+    broker_request: Callable[[dict], dict],
+    ledger_path: str,
+    casework_ledger_path: str,
+    casework_append: Callable[[dict], Any],
+    acts: CaseworkActs = CASEWORK_ACTS,
+) -> str:
+    """Resolve this turn's verified reply to its digest and act on what it says.
+
+    Every input is injected by the plugin; nothing comes from the model. Returns
+    ``{status, confirmation_text}`` as JSON, with ``writes`` while queued task
+    writes run."""
+    state = _REPLIES.get(session_id) if session_id else None
+    if state is not None and state.get("kind") == DIGEST:
+        outcomes = resume(session_id, state, acts)
+        return outcomes if isinstance(outcomes, str) else _confirmed(session_id, state, outcomes)
+    origin = inbound.SESSION_INBOUND_ORIGIN.get(session_id) if session_id else None
+    refused = reply_items.refusal(origin, load_config)
+    if refused:
+        return _reply(refused, "")
+    thread_ref = origin.conversation_id or ""
+    events = escalation_ledger.read_ledger(ledger_path) if thread_ref else []
+    lists = reply_items.digests(events, thread_ref)
+    if not lists:
+        return not_for_a_list(NOT_A_DIGEST_REPLY)
+    answers = (reply_items.DONE, reply_items.HOLD, reply_items.IN_HAND)
+    found = answered_list(
+        lists,
+        lambda ref: reply_items.read_lines(origin, lists[ref], sent_lines.labels(ref), answers),
+        origin.message_id,
+    )
+    if isinstance(found, str):
+        return found
+    dispatch_ref, read = found
+    digest, names = lists[dispatch_ref], sent_lines.labels(dispatch_ref)
+
+    acker = verified_acker(session_id)
+    quieted = [*read[reply_items.DONE], *read[reply_items.IN_HAND]]
+    state = {
+        "kind": DIGEST,
+        "names": names,
+        "period": _period(reply_items.one_snooze(digest, quieted)),
+        "acker_name": (acker or {}).get("name"),
+        "owners": {},
+        "explained": {},
+        "left": read[reply_items.HOLD],
+        "unclear": read[UNCLEAR],
+        **{key: [] for key in ("writes", "unconfirmed", "answered", "not_recorded")},
+    }
+    rows = casework_ledger.read_ledger(casework_ledger_path)
+    _finish(
+        state,
+        read[reply_items.DONE],
+        digest,
+        casework_ledger.derive_state(rows),
+        raises=_complete_raises(rows, thread_ref, dispatch_ref),
+        kinds=sent_lines.kinds(dispatch_ref),
+        session_id=session_id,
+        message_ref=reply_items.message_ref(origin),
+        acker=acker,
+        append=casework_append,
+    )
     acked, failed = reply_items.ack_numbers(
         digest,
-        sorted(set(to_ack)),
+        sorted([*read[reply_items.IN_HAND], *state["explained"]]),
         session_id=session_id,
         acker=acker,
         broker_request=broker_request,
     )
     state["acked"] = [n for n in acked if n not in state["explained"]]
-    state["acked_all"] = sorted(acked)
     for number in failed:
         state["explained"].pop(number, None)
         state["not_recorded"].append(number)
-    touched = {
-        *acked,
-        *failed,
-        *(n for n, _w in state["writes"]),
-        *state["answered"],
-        *state["not_recorded"],
-    }
-    state["still_open"] = [n for n in open_now if n not in touched and n not in uncertain]
-
-    if state["writes"]:
-        acts.load(session_id, [write for _, write in state["writes"]])
-        _REPLIES.put(session_id, state)
-        count = len(state["writes"])
-        return _reply(WRITES_QUEUED, "", writes=count, note=_queued_note(count, "reply_verdicts"))
-    return _confirmed(session_id, state, {})
+    return queue(session_id, state, acts) if state["writes"] else _confirmed(session_id, state, {})
 
 
-__all__ = ["asked_which_are_done", "handle", "render_digest_confirmation", "second_call"]
+def _finish(
+    state: dict,
+    done: list[int],
+    digest: dict[int, dict[str, dict]],
+    cw_states: dict,
+    *,
+    raises: dict[int, list[dict]],
+    kinds: dict[int, str],
+    session_id: str,
+    message_ref: str,
+    acker: dict[str, str] | None,
+    append: Callable[[dict], Any],
+) -> None:
+    """Close each finished line that can close; the others are explained, and then quieted."""
+    names, period = state["names"], state["period"]
+    for number in done:
+        raised, group = raises.get(number, []), len(digest[number]) > 1
+        if raised and not group and acker is not None:
+            _close(
+                state,
+                number,
+                raised,
+                cw_states,
+                session_id=session_id,
+                message_ref=message_ref,
+                acker=acker,
+                append=append,
+            )
+        elif raised and acker is None:
+            who = sent_lines.name_numbers([number], names)
+            state["explained"][number] = _NO_NAME.format(who=who, period=period)
+        else:
+            state["explained"][number] = _explain(kinds.get(number), group, number, names, period)
+
+
+__all__ = ["DESCRIPTION", "SCHEMA", "escalation_reply_ack", "render_digest_confirmation"]

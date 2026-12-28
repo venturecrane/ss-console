@@ -119,25 +119,21 @@ number covers every item listed under it.
    - <number> <surname>: <what>, <when> (<relative>)
    - ...
 
-Reply to this email with the numbers you have, or say all; each one goes quiet
-for <ack_snooze_days> days and stays open. Say which ones are done and I'll
-close them in Smokeball. This is an internal note; no client was contacted.
+Let me know what is done and I'll close it in Smokeball. Anything you have in
+hand goes quiet for <ack_snooze_days> days and stays open. This is an internal
+note; no client was contacted.
 ```
 
 **The numbers** are assigned in code (`digest_items.number_firing`) in the
 order the lines render: one per needs-you item, then one per "Also open"
 matter, then one per "Open, not tied to one task" matter, continuous from 1. The
 number on a line IS the `n` on that item's `fired` rows (a matter's number is
-on every one of its rows), so what the reader types resolves to exactly the
-rows behind the line. The footer carries no example numbers: a reader who
-copies an example answers an item they never read.
+on every one of its rows), so a line the reader answers resolves to exactly the
+rows behind it. The footer never says how to word an answer: people reply in
+their own words, with or without a number.
 
 **Every numbered line starts `N. matter ` or `N. NNNN-`**, single items and
-group lines alike. The overlay's reply parser uses exactly those two shapes
-(`^[\s>]*\d{1,3}\.\s+(?:matter\b|\d{4}-)`, `reply_items.py` at the pinned
-overlay) to recognize quoted digest text in a reply and refuse to read numbers
-from it, so a line that breaks them would let a quoted digest be read as an
-answer. A matter number shaped `NNNN-...` ("2026-PI-105") leads its line bare;
+group lines alike, so a line names its matter first. A matter number shaped `NNNN-...` ("2026-PI-105") leads its line bare;
 any other number keeps the word in front ("matter 201520 Crawford"), and an
 absent one reads "matter with no number on record" or "matter number
 unavailable" (`digest_items.head_words`). The item lines listed under an "Open,
@@ -195,16 +191,18 @@ number to pair with.
 **A plain-word reply** ("got it on 1 and 3", "all", "done with 1") is confirmed
 with the `confirmation_text` that `reply_verdicts` returns, sent verbatim and
 nothing else. The tool renders it in code from what it actually wrote: which
-numbers went quiet (naming each item), for how long, which numbers are still
-open, and, when the person said a line was done, what closed in Smokeball
-("Closed 1 (2026-PI-900 Doe: Update exhibit list ...)."), under whose staff
-record when that is not the replier, what could not close and why ("2 (...) is a
-date; it clears when it passes. Quiet for 7 days."), and any
-line the words left unclear ("1 (...) isn't marked done, so it stays open."). A reply with a
-`writes_queued` status is the same reply mid-flight: the queued `update_task`
-calls run, then the tool renders the confirmation. When it wrote nothing (the reply named no number, named a number
-the digest does not have, or the thread holds no digest rows), its text is a
-question back to the reader; that is sent verbatim too. An empty
+numbers went quiet (naming each item), for how long, and, when the person said a
+line was done, what closed in Smokeball ("Closed 1 (2026-PI-900 Doe: Update
+exhibit list ...)."), under whose staff record when that is not the replier, and
+what could not close and why ("2 (...) is a date; it clears when it passes. Quiet
+for 7 days."). A line they asked to leave is named as left. A line whose answer
+was not understood is named and unchanged ("I couldn't tell whether 1 (...) is
+done, so it is unchanged."). A line they did not answer is not mentioned. A reply
+with a `writes_queued` status is the same reply mid-flight: the queued
+`update_task` calls run, then the tool renders the confirmation. When the reply
+could not be read, the text says so and that the list is still open. No text asks
+the reader anything. A status of `not_an_answer` means the email is not about the
+list: it is handled as any other email. Any other empty
 `confirmation_text` means no reply is sent at all (no verified reply, an
 automatic reply, or a sender who is not rostered). The turn never composes,
 trims, or adds to any of these.
@@ -273,7 +271,7 @@ Four things went wrong and each has a rule above:
    not tied to one task" matter carries one number covering all of its items. The
    rows still carry the legacy `ACK-XXXXXX` token so codes already sent keep
    working, but no code is printed.
-4. **One disclaimer, in the footer.** The reply mechanics and the "internal
+4. **One disclaimer, in the footer.** What the Operator will do with an answer and the "internal
    note; no client was contacted" line appear once, at the end, not per item.
 5. **Reader-facing section names.** "Needs you today", "Also open", "Under
    active escalation elsewhere", "Awaiting clearance", "Open, not tied to one task". No internal ladder jargon

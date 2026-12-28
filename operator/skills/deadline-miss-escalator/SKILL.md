@@ -56,13 +56,13 @@ one task" carries one number that covers all of its items. The reader replies in
 the digest's own thread ("got it on 1 and 3", or "all"). The number on the
 page is the `n` on the item's `fired` rows, and the broker ties those rows to
 the thread the digest went out in (`references/algorithm.md`), so a reply can
-only quiet items from the digest it answers. Reading the numbers out of the
-reply, matching them to rows, writing the `acked` rows, and wording the
-confirmation are all done in code by `reply_verdicts` (which answers every
-plain-word reply, and takes the digest path on its own when the thread holds
-digest rows); the turn chooses nothing and sends the tool's `confirmation_text`
-verbatim. A reply that names no
-number ("thanks") or an unknown number writes nothing and gets a question back.
+only quiet items from the digest it answers. `reply_verdicts` answers every
+plain-word reply (it takes the digest path on its own when the thread holds digest
+rows): the message is read once for what the person said to each line, in whatever
+words they used, and code matches the lines to rows, writes the `acked` rows and
+words the confirmation. The turn chooses nothing and sends the tool's
+`confirmation_text` verbatim. A line whose answer is unclear ("thanks") stays as it
+is, and the confirmation names it.
 
 An ack is a **snooze, not a tombstone**: the item goes quiet for
 `escalation.ack_snooze_days` (pack default 7), then re-surfaces if it is still
@@ -82,8 +82,8 @@ the replier. What cannot close is quieted and told why in words: a court date
 task line with no owner, or a replier the firm authored no name for. "Not done
 with 1", "I'll close 1 after the FSC" close nothing, and the reply says so; the
 clear numbers in the same reply are still acted on. A bare "done" closes a
-one-line digest and says it can't tell which on a longer one. Everything above is decided in code
-(`reply_verdicts` → the overlay's `digest_reply`); the turn sends
+one-line digest and says it can't tell which on a longer one. What each answer does
+is decided in code (`reply_verdicts` → the overlay's `digest_reply`); the turn sends
 `confirmation_text` verbatim.
 
 **Codes already sent keep working.** Digests sent before 2026-09-25 carried
@@ -114,7 +114,7 @@ Reads Smokeball (`list_tasks` `due_date`) for authored task deadlines and the ma
    **Provenance boundary (unchanged).** `last_raised` in the wake payload records what THE OPERATOR raised, and only after a send succeeded: a null value is "no prior raise on this item", never "not raised". `ACK` codes remain the #1935 class: in any legacy reply you write (step 3), print only a code a tool call this run returned or the reader quoted.
 
 3. **On a rostered internal reply (routed here by the inbox skill):**
-   - **A reply in a `[Deadlines]` thread in plain words** (numbers, "all", "done with 1", or no number at all): call `reply_verdicts` with no arguments. When its `status` is `writes_queued`, make exactly `writes` calls to `mcp_smokeball_update_task` (the gate replaces your arguments with the close the person approved, and refuses a call beyond them), then call `reply_verdicts` again. Then send its `confirmation_text` to the replier verbatim, and nothing else. **An empty `confirmation_text` means send no reply at all** (the tool found no verified reply, an automatic reply, or a sender who is not rostered); never compose one to fill the gap. The tool reads the reply and the thread from the verified inbound message itself; you never pass it a number, an item, or a thread. If it refuses (no digest rows in this thread, an unknown number, nothing named), its `confirmation_text` is the question to send back; send that verbatim too. Never write an `acked` row yourself for a plain-word reply.
+   - **A reply in a `[Deadlines]` thread in plain words** (numbers, "all", "done with 1", or no number at all): call `reply_verdicts` with no arguments. When its `status` is `writes_queued`, make exactly `writes` calls to `mcp_smokeball_update_task` (the gate replaces your arguments with the close the person approved, and refuses a call beyond them), then call `reply_verdicts` again. Then send its `confirmation_text` to the replier verbatim, and nothing else. A `status` of `not_an_answer` means the email is not about the list: handle it as any other email from them. **Any other empty `confirmation_text` means send no reply at all** (the tool found no verified reply, an automatic reply, or a sender who is not rostered); never compose one to fill the gap. The tool reads the reply and the thread from the verified inbound message itself; you never pass it a number, an item, or a thread. When it could not act (no digest rows in this thread, an answer it could not read), its `confirmation_text` says so; send that verbatim too. Never write an `acked` row yourself for a plain-word reply.
    - **A reply quoting legacy `ACK-XXXXXX` codes or `ESCALATION_ACKNOWLEDGED`** (a digest sent before the numbered format): run the per-code procedure - resolve each code against `escalation_state` output, emit an `acked` event per code with `escalation_append` (`ack_token`), and reply enumerating what was acked and counting what remains, per the legacy confirmation template in `references/output-format.md`.
 4. **Never compute, never send to a client.** No date is produced; no client/tribunal-bound message is drafted or sent.
 

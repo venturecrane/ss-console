@@ -2,8 +2,8 @@
 
 The faults seen on a client seat on 2026-12-01/02, each a test: rules in the
 store still listed as owed (A), install failures for rules the store carried
-(B), the 51st rule of a property that would stop every rule applying (C), and
-a rule that may not stand alone (D). Every value is synthetic.
+(B), and the 51st rule of a property that would stop every rule applying (C).
+Every value is synthetic.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
-from workspace_broker import own_rule_verbs, preference_marker, rule_record, rule_store_read, smd_owed
+from workspace_broker import own_rule_verbs, preference_marker, rule_store_read, smd_owed
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULES = (
@@ -30,7 +30,6 @@ RULES = (
     "Quote the full request text above each response we give.",
     "State each general objection once, at the start, never again.",
 )
-POINTING = "This firm never uses the word aforementioned in a response."
 STATED = f"rule stated; record it by hand; from {rr.ATTORNEY}"
 REPLY = f"reply about a rule; record it by hand; from {rr.ATTORNEY}"
 KEY = "work_product.voice"
@@ -285,38 +284,6 @@ def test_the_ceiling_is_the_appliers_own_and_its_lines_are_read() -> None:
     assert rule_store_read._RULE_LINE.findall(body) == ["1a2b3c4d"]
 
 
-# -- D: a rule that may not stand alone ------------------------------------------
-
-
-def _cli(broker, monkeypatch: pytest.MonkeyPatch, *extra: str) -> int:
-    monkeypatch.setattr(rule_record, "_call", lambda req, _sock: rr._root(broker, **req))
-    args = ["--sender", rr.ATTORNEY, "--message-id", rb.GRAPH_ID, "--text", POINTING]
-    args += ["--doc-kinds", "discovery_response", "--by", rr.SMD, "--reason", rr.REASON, *extra]
-    return rule_record.main(args)
-
-
-def test_a_pointing_rule_warns_on_the_dry_run(tmp_path: Path, specs: Path, monkeypatch, capsys) -> None:
-    broker, _ = _seat(tmp_path, POINTING)
-    assert _cli(broker, monkeypatch, "--dry-run") == 0
-    err = capsys.readouterr().err
-    assert "WARNING" in err and "--stands-alone" in err and f"{KEY} after this record: 1 of" in err
-    assert rule_record.may_not_stand_alone("It should always be double spaced.")
-    assert not rule_record.may_not_stand_alone("Thistle is not a pointing word.")
-
-
-def test_a_pointing_rule_needs_stands_alone_to_confirm(tmp_path: Path, specs: Path, monkeypatch, capsys) -> None:
-    broker, _ = _seat(tmp_path, POINTING)
-    _cli(broker, monkeypatch, "--dry-run")
-    digest = json.loads(capsys.readouterr().out)["digest"]
-    assert _cli(broker, monkeypatch, "--confirm", digest) == 2
-    assert "--stands-alone" in capsys.readouterr().err
-    assert rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE) == []
-    why = "It names the firm itself; nothing before it is needed."
-    assert _cli(broker, monkeypatch, "--confirm", digest, "--stands-alone", why) == 0
-    [audit] = rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)
-    assert audit["stands_alone_reason"] == why and POINTING not in json.dumps(audit)
-
-
 # -- review 2026-12-02: five findings, each pinned --------------------------------
 
 IMID2 = "<CB9z8y7x@mail.firm.example>"
@@ -463,22 +430,6 @@ def test_3_a_store_that_never_vouches_is_owed_after_the_deadline(
     assert failed["why"].startswith("the spec store could not be read")
     [install] = _open(broker, smd_owed.KIND_INSTALL)
     assert "the spec store could not be read" in install["detail"] and _watch(broker)[0][1] is not None
-
-
-@pytest.mark.parametrize("text", ['"This applies to us."', "“This one, always.”", "(It must be bold.)"])
-def test_4_a_pointing_word_behind_a_quote_or_bracket_is_seen(text: str) -> None:
-    assert rule_record.may_not_stand_alone(text)
-
-
-def test_4_the_broker_verb_refuses_a_pointing_rule_with_no_reason(tmp_path: Path, specs: Path) -> None:
-    broker, _ = _seat(tmp_path, POINTING)
-    req = rr._request(text=POINTING)
-    digest = rr._root(broker, **{**req, "dry_run": True})["digest"]
-    live = rr._root(broker, **{**req, "confirm": digest})
-    assert live["accepted"] is False and "stands_alone" in live["reason"]
-    rr._nothing_written(broker)
-    ok = rr._root(broker, **{**req, "confirm": digest, "stands_alone": "It names the firm; it reads alone."})
-    assert ok["accepted"] is True
 
 
 def test_5_a_stamp_from_the_store_leaves_its_evidence_row(

@@ -117,7 +117,6 @@ NEW = "Please send the draft today."
         ({"authentication_results": {**PASS, "dmarc_domain": "elsewhere.example"}}, {}, "really came from"),
         ({"authentication_results": {"spf": "pass", "dmarc": "fail", "dkim": "pass"}}, {}, "really came from"),
         ({"reply_to": ["someone@elsewhere.example"]}, {}, "other than its sender"),
-        ({"subject": "Fwd: Discovery sets"}, {}, "forward"),
         ({"message_id": "<another@mail.firm.example>"}, {}, "different message"),
         ({}, {"text": QUOTED}, "from the email"),
         ({"extracted_text": f"{NEW}\n\nOn Friday someone wrote:\n> {smd.RULE}"}, {}, "from the email"),
@@ -175,7 +174,7 @@ def test_a_rule_is_taken_back_in_a_later_email_and_only_in_their_own_words(desk)
     row = {"action_type": "INBOUND_RECEIVED", "actor": "operator", "metadata": json.dumps({"vendor_message_id": MID})}
     broker.ledger.append(row)
     ask = {"sender": said, "message_id": MID}
-    kinds = {"doc_kinds": ["demand_letter"], "named": ["demand_letter"]}
+    kinds = {"doc_kinds": ["demand_letter"]}
     out = _stated(broker, **ask, text=staff.RULE, **kinds)
     assert out["accepted"] is True, out
     desk.install()

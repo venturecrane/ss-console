@@ -11,7 +11,7 @@ holds the store and reads its state through it, so a test that swaps
 * :mod:`.establishment_rules`   propose / lapse_notified / pending_rules
 * :mod:`.establishment_notify`  notify_claim / notify_release
 * :mod:`.establishment_ops`     ops_propose / ops_resolve / ops_ask_sent / ops_close_by_smd
-* :mod:`.establishment_acts`    act_propose / act_commit
+* :mod:`.establishment_acts`    act_propose / act_claim / act_commit / act_decline
 
 :meth:`ProposalLifecycle.claim_proposal` is here because it is the commit-side
 half of every lifecycle: the recorder's commit and the act commit both load a
@@ -34,6 +34,23 @@ from .pending_rule_store import PendingRuleStore
 
 if TYPE_CHECKING:
     from .establishment_store import EstablishmentStore
+
+
+#: What a taken act is told by, for each ``act_state``. A consumed act with none was recorded after it ran.
+ACT_DONE = "done"
+_ACT_TAKEN = {
+    "running": "is already being done",
+    ACT_DONE: "was already committed; it has been done",
+    "unknown": "was started and it is not known whether it went through; it will not be run again",
+}
+
+
+def ended(sentence: str, state: str) -> EstablishmentValidationError:
+    """The refusal of a proposal no longer open. ``state`` goes to the caller beside the sentence
+    (``request_errors``), so nothing branches on the wording."""
+    refusal = EstablishmentValidationError(sentence)
+    refusal.state = state  # type: ignore[attr-defined]
+    return refusal
 
 
 class ProposalLifecycle:
@@ -89,18 +106,16 @@ class ProposalLifecycle:
                 f"{proposal_id} is an operations request, not a {noun}; SMD makes "
                 "those changes and answers them, so there is nothing to confirm"
             )
+        if row["consumed_at"] is not None and scope == "act":
+            state = row["act_state"] or ACT_DONE
+            raise ended(f"act {proposal_id} {_ACT_TAKEN[state]}", state)
         if row["consumed_at"] is not None:
-            raise EstablishmentValidationError(
-                f"{noun} {proposal_id} was already committed; "
-                + ("it has been done" if scope == "act" else "it is in effect")
-            )
+            raise ended(f"{noun} {proposal_id} was already committed; it is in effect", ACT_DONE)
         # Two more distinguishable ends: a declined row must never commit later.
         if row["declined_at"] is not None:
-            raise EstablishmentValidationError(f"{noun} {proposal_id} was declined; it is not in effect")
-        if row["lapsed_at"] is not None:
-            raise EstablishmentValidationError(f"{noun} {proposal_id} expired; {restate}")
-        if row["expires_at"] < time.time():
-            raise EstablishmentValidationError(f"{noun} {proposal_id} expired; {restate}")
+            raise ended(f"{noun} {proposal_id} was declined; it is not in effect", "declined")
+        if row["lapsed_at"] is not None or row["expires_at"] < time.time():
+            raise ended(f"{noun} {proposal_id} expired; {restate}", "lapsed")
         if row["scope"] != scope:
             raise EstablishmentValidationError(
                 f"{noun} {proposal_id} was proposed as {row['scope']!r}, "

@@ -1,11 +1,9 @@
 """A recorded rule's set types, what it replaces, and a rule that cannot stand alone (2026-12-02).
 
-The spec's examples, each a test, on the broker's half: the set type is checked
-against the sender's own words and refused when they do not name it; a narrower
+The spec's examples, each a test, on the broker's half: a narrower
 restatement of the same words replaces the wider rule (``replaces`` on the
 adjustment, the old row stamped so it is never found again); a pointing rule
-needs the sentence it points at (``refers_to``), which must come before it in the
-email; the property's count is net of what is replaced. Every value is invented.
+is given with the sentence it points at, before it; the property's count is net of what is replaced. Every value is invented.
 """
 
 from __future__ import annotations
@@ -132,37 +130,7 @@ def test_what_it_replaces_is_read_again_under_the_lock(tmp_path: Path, specs: Pa
     assert broker.establishment.pending.get(old["proposal_id"])["replaced_by"] is None
 
 
-# -- 2: a set type the email does not name is refused, never dropped ---------------
-
-
-def test_a_set_type_his_words_do_not_name_is_refused(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path, f"{RULE} {rr.STOCK}")
-    out = rr._dry(broker, subject=FORM_ONLY)
-    assert out["accepted"] is False and "form interrogatories" in out["reason"] and "set_types" in out["reason"]
-    rr._nothing_written(broker)
-
-
-def test_a_set_type_named_only_in_quoted_mail_is_refused(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path, RULE, "<blockquote>Responses to the form interrogatories are due.</blockquote>")
-    assert rr._dry(broker, subject=FORM_ONLY)["accepted"] is False
-
-
-@pytest.mark.parametrize(
-    "words,named",
-    [
-        ("our responses to the form interrogatories", (FORM,)),
-        ("the FROGs", (FORM,)),
-        ("special interrogatories and SROGs", ("special_interrogatories",)),
-        ("RFP responses", (PROD,)),
-        ("responses to requests for production", (PROD,)),
-        ("the requests for admission", ("requests_for_admission",)),
-        ("RFA answers", ("requests_for_admission",)),
-        ("all interrogatories", ()),
-        ("every discovery response", ()),
-    ],
-)
-def test_the_set_type_phrase_table(words: str, named: tuple[str, ...]) -> None:
-    assert rule_reach.set_types_named(words) == named
+# -- 2: the set types a rule may name -------------------------------------------------
 
 
 def test_set_types_only_ride_with_discovery_responses() -> None:
@@ -219,7 +187,6 @@ def test_the_broker_set_types_are_the_runners() -> None:
     else:
         raise AssertionError("SET_TYPES not found in the runner")
     assert rule_reach.SET_TYPES == keys
-    assert set(rule_reach.SET_TYPE_WORDS) == set(keys)
 
 
 # -- what is and is not replaced ----------------------------------------------------
@@ -281,13 +248,13 @@ def test_an_explicit_replace_of_another_attorneys_rule_is_refused(tmp_path: Path
 
 def test_a_pointing_rule_with_the_sentence_it_points_at_replaces_the_bare_one(tmp_path: Path, specs: Path) -> None:
     broker, _ = _seat(tmp_path, f"{BEFORE} {BARE} {rr.STOCK}")
-    old = _installed_rule(broker, text=BARE, stands_alone="recorded before refers_to existed")
+    old = _installed_rule(broker, text=BARE)
     _store(specs, [old["proposal_id"]])
-    dry = rr._dry(broker, text=BARE, refers_to=BEFORE)
+    dry = rr._dry(broker, text=[BEFORE, BARE])
     assert dry["accepted"] is True, dry
     assert dry["text"] == f"{BEFORE} {BARE}"
     assert [r["proposal_id"] for r in dry["replaces"]] == [old["proposal_id"]]
-    out = rr._root(broker, **rr._request(text=BARE, refers_to=BEFORE, confirm=dry["digest"]))
+    out = rr._root(broker, **rr._request(text=[BEFORE, BARE], confirm=dry["digest"]))
     assert out["accepted"] is True, out
     adj = _adjustment(broker, out["run_id"])
     assert adj["text"] == f"{BEFORE} {BARE}" and adj["refers_to"] == BEFORE
@@ -296,46 +263,11 @@ def test_a_pointing_rule_with_the_sentence_it_points_at_replaces_the_bare_one(tm
     assert broker.establishment.pending.get(old["proposal_id"])["replaced_by"] == out["proposal_id"]
 
 
-def test_a_pointing_rule_without_what_it_points_at_is_refused(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path, f"{BEFORE} {BARE}")
-    dry = rr._dry(broker, text=BARE)
-    out = rr._root(broker, **rr._request(text=BARE, confirm=dry["digest"]))
-    assert out["accepted"] is False and "refers_to" in out["reason"]
-    rr._nothing_written(broker)
-
-
-@pytest.mark.parametrize(
-    "refers_to,why",
-    [
-        ("A sentence nobody wrote in this email at all.", "does not appear"),
-        (BARE, "same"),
-    ],
-)
-def test_refers_to_must_be_his_and_distinct(tmp_path: Path, refers_to: str, why: str) -> None:
-    broker, _ = _seat(tmp_path, f"{BEFORE} {BARE}")
-    out = rr._dry(broker, text=BARE, refers_to=refers_to)
-    assert out["accepted"] is False and why in out["reason"], out
-
-
-def test_refers_to_must_come_before_the_rule(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path, f"{BARE} {BEFORE}")
-    out = rr._dry(broker, text=BARE, refers_to=BEFORE)
-    assert out["accepted"] is False and "before" in out["reason"]
-
-
-@pytest.mark.parametrize(
-    "text",
-    ["Also that goes for admissions.", "And this applies to every set.", "So it should be in bold.", "but same here"],
-)
-def test_a_connective_before_a_pointing_word_still_points(text: str) -> None:
-    assert rule_record_verbs.may_not_stand_alone(text)
-
-
-def test_the_cli_carries_set_types_refers_to_and_replaces(tmp_path: Path, specs: Path, monkeypatch, capsys) -> None:
+def test_the_cli_carries_set_types_pieces_and_replaces(tmp_path: Path, specs: Path, monkeypatch, capsys) -> None:
     broker, _ = _seat(tmp_path, f"{BEFORE} Responses to the RFPs: {BARE}")
     _store(specs, ["0badc0de"])
     monkeypatch.setattr(rule_record, "_call", lambda req, _sock: rr._root(broker, **req))
-    args = ["--sender", rr.ATTORNEY, "--message-id", rb.GRAPH_ID, "--text", BARE, "--refers-to", BEFORE]
+    args = ["--sender", rr.ATTORNEY, "--message-id", rb.GRAPH_ID, "--text", BEFORE, "--text", BARE]
     args += ["--doc-kinds", "discovery_response", "--set-types", PROD, "--replaces", "0badc0de"]
     args += ["--by", rr.SMD, "--reason", rr.REASON, "--dry-run"]
     assert rule_record.main(args) == 0

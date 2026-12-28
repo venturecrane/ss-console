@@ -85,6 +85,17 @@ def _submit_redo(v, old, peer_uid=ROOT, envelope=None, **over):
     )
 
 
+def test_a_redo_runs_for_a_requester_recorded_as_a_name_and_address(verbs):
+    """An older row holds who asked as the agent once wrote it. FALSIFIER: matched whole, root could not redo it."""
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    conn = v._db._connect()
+    with conn:
+        conn.execute("UPDATE medchron_jobs SET requester=? WHERE id=?", ("Ada Admin <admin@example.test>", old))
+    conn.close()
+    assert _submit_redo(v, old)["accepted"] is True
+
+
 def test_a_redo_from_root_queues_the_delivered_jobs_envelope_in_its_thread(verbs):
     v, _db, queue = verbs
     old = _delivered(v)

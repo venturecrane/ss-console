@@ -899,18 +899,26 @@ def test_a_non_administrator_cannot_buy_a_chronology_package(verbs):
     assert list(queue.glob("*.json")) == [], "a refused submission must queue nothing"
 
 
-def test_an_administrator_is_matched_case_insensitively_inside_prose(verbs):
+def test_an_administrator_is_matched_whatever_the_case(verbs):
     v, _, _ = verbs
-    r = call(v, "medchron_job_submit", envelope=envelope(requested_by="Other Admin <OTHER.ADMIN@example.TEST>"))
-    assert r["accepted"] is True
+    assert call(v, "medchron_job_submit", envelope=envelope(requested_by="OTHER.ADMIN@example.TEST"))["accepted"]
 
 
-def test_a_requester_with_no_address_is_refused(verbs):
-    """The field is agent-composed prose. A display name is not an identity, and
-    the broker will not queue paid work it cannot attribute."""
-    v, _, _ = verbs
-    r = call(v, "medchron_job_submit", envelope=envelope(requested_by="Christa, Example Firm"))
-    assert r["accepted"] is False and "email address" in r["reason"]
+@pytest.mark.parametrize(
+    "claimed",
+    [
+        "Pat <pat@example.test> for other.admin@example.test",
+        "Other Admin <other.admin@example.test>",
+        "not-other.admin@example.test",
+        "Christa, Example Firm",
+        "",
+    ],
+)
+def test_anything_but_an_administrators_own_address_is_refused(verbs, claimed: str):
+    """FALSIFIER: an administrator's address anywhere in the field was enough."""
+    v, _, queue = verbs
+    r = call(v, "medchron_job_submit", envelope=envelope(requested_by=claimed))
+    assert r["accepted"] is False and "Named Administrator" in r["reason"] and list(queue.glob("*.json")) == []
 
 
 def _yaml_with_admins(admins_block: str) -> str:

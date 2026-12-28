@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from shared import capabilities, runtime_read
+from shared import capabilities, inbound, runtime_read
 from shared.action_classes import ActionClass, classify_tool
 from shared.jobs_client import SOCKET_ENV, JobsBrokerClient, JobsBrokerError
 from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml
@@ -143,6 +143,21 @@ def _seat_authors_every_lane(authors_everything):
     return authors_everything
 
 
+ORIGIN = inbound.InboundOrigin(
+    sender_address="admin@firm.example",
+    message_id="g-1",
+    inbox_id="op@x",
+    internet_message_id="<a@b>",
+)
+
+
+@pytest.fixture(autouse=True)
+def _an_email_opened_the_turn(monkeypatch):
+    bound = inbound.SESSION_INBOUND_ORIGIN
+    monkeypatch.setattr(bound, "bound_this_turn", lambda _sid: ORIGIN)
+    monkeypatch.setattr(load_plugin("hermes-smd-lanes").demand, "_turn_session", lambda _s: "s")
+
+
 def _tools() -> dict:
     ctx = FakePluginContext()
     load_plugin("hermes-smd-lanes").register(ctx)
@@ -202,7 +217,6 @@ def test_submit_builds_the_envelope_and_relays_the_ticket(broker):
                 ],
                 "incident_date": "2026-01-15",
                 "incident_source": "administrator_request",
-                "request_ref": "t-9",
             }
         )
     )
@@ -211,7 +225,8 @@ def test_submit_builds_the_envelope_and_relays_the_ticket(broker):
     env = req["envelope"]
     assert env["matter"] == {"id": "m-1", "number": "2026-PI-102", "title": ""}
     assert env["incident"] == {"date": "2026-01-15", "source": "administrator_request"}
-    assert env["request_ref"] == "t-9" and "injuries" not in env
+    assert (env["requested_by"], env["request_ref"]) == (ORIGIN.sender_address, "<a@b>")
+    assert "injuries" not in env
 
 
 def test_submit_passes_an_update_into_the_delivered_chronology(broker):
@@ -520,7 +535,7 @@ def test_the_submit_description_carries_the_ask_and_the_reservation():
     text = _descriptions()["medchron_job_submit"].lower()
     assert "build the chronology" in text
     assert "named administrator" in text
-    assert "requested_by" in text
+    assert "who asked is taken from the email itself" in text
     assert "medchron_allowance" in text
 
 

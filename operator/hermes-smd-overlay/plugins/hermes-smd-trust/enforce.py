@@ -94,9 +94,9 @@ from shared.trust_decision import (
     TrustDecision,
 )
 
+from . import agreed_act, send_as, voice_gate  # noqa: F401
 from . import evaluate_steps as _steps
 from . import held_record as _held
-from . import send_as, voice_gate  # noqa: F401
 
 # Action classes that must never fire autonomously on a turn that ingested
 # untrusted (non-internal) inbound content — the taint-gate. READ and
@@ -1444,7 +1444,10 @@ def evaluate_tool_call(
     queue of approved task writes, ``update_task`` executes the queue head, never
     the model's arguments, and a call beyond the queue is refused. The ceiling
     below still decides the replayed write; a refused one is recorded
-    ``write_failed``."""
+    ``write_failed``.
+
+    An act an administrator agreed to whose call is refused is set aside, so the
+    next call of its tool carries the next act they agreed to."""
     replay = CASEWORK_ACTS.replay(session_id, tool_name, args)
     if replay.refusal is not None:
         _record_decision(
@@ -1460,6 +1463,7 @@ def evaluate_tool_call(
             session_match=session_match,
         )
         return {"action": "block", "message": f"Refused: {replay.refusal}"}
+    agreed = PENDING_ACTS.peek_confirmed(session_id, tool_name)
     verdict = _evaluate_tool_call(
         tool_name,
         args,
@@ -1469,8 +1473,7 @@ def evaluate_tool_call(
         session_match,
         code_fixed_recipients=code_fixed_recipients,
     )
-    if replay.act is not None and verdict is not None:
-        CASEWORK_ACTS.blocked(session_id, str(verdict.get("message") or "refused"))
+    agreed_act.refused(session_id, replay.act, agreed, verdict)
     return verdict
 
 
@@ -1534,13 +1537,11 @@ def _evaluate_tool_call(
         return classification
 
     # 2. The fences no exposure ceiling can open, ahead of the persona.
-    fenced = _steps.mixing_fence(tool_name, args, tool_call_id, session_id, session_match)
-    if fenced is not None:
-        return fenced
-    fenced = _steps.search_egress_fence(tool_name, args, tool_call_id, session_id, session_match)
-    if fenced is not None:
-        return fenced
-    fenced = _steps.read_volume_fence(tool_name, tool_call_id, session_id, session_match)
+    fenced = (
+        _steps.mixing_fence(tool_name, args, tool_call_id, session_id, session_match)
+        or _steps.search_egress_fence(tool_name, args, tool_call_id, session_id, session_match)
+        or _steps.read_volume_fence(tool_name, tool_call_id, session_id, session_match)
+    )
     if fenced is not None:
         return fenced
 
@@ -1576,9 +1577,10 @@ def _evaluate_tool_call(
         or _steps.structure_floor(tool_name, args, session_id, tool_call_id, call, decision)
         or _steps.content_floor_and_voice(tool_name, args, session_id, call, decision)
         or _steps.authored_spec(tool_name, args, session_id, call, decision)
+        or _steps.release(tool_name, session_id, call, decision)
     )
     if held is None:
-        return _steps.release(tool_name, session_id, call, decision)
+        return None
     # 7. A gate after the ceiling held the call: the register says so.
     return _held.record_refused(
         tool_name, tool_call_id, session_id, session_match, persona_slug, decision, held

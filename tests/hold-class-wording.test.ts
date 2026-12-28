@@ -202,12 +202,12 @@ describe('no held reply sends the firm back (both skills, both reply-shapes)', (
     }
   })
 
-  it("the chronology names the firm's request-side questions once and specifically", () => {
+  it('a chronology that cannot start says so and what it needs, and asks nothing', () => {
     const text = flat(read(CHRONOLOGY.skill))
     expect(text).toContain(
-      '"Which matter is this chronology for? Its number is all that is needed."'
+      `"I couldn't tell which matter this chronology is for, so it has not started. It needs the matter number to start."`
     )
-    expect(text).toContain('"Which of these is it?"')
+    expect(text).not.toMatch(/Which matter is this|Which of these is it|ask the requester for/)
   })
 })
 

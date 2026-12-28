@@ -157,27 +157,3 @@ def test_switching_on_recompiles_an_unchanged_vault(tmp_path, monkeypatch):
     _seat(tmp_path, monkeypatch, on=True)
     _install(tmp_path, [_adj(TEXT, doc_kinds=["memo"])])
     assert json.loads(path.read_text())["rules"][0]["doc_classes"] == ["memo"]
-
-
-# ---- the report a person reads before a seat is switched on -------------------------------
-def test_the_report_lists_installed_rules_whose_words_name_no_kind():
-    texts = {a["id"]: a["text"] for a in CASES}
-    report = layout_reach.unscoped_report(MAIN, texts)
-    listed = {row["rule_id"]: row for row in report}
-    # compiled, and their own words name no laid-out kind
-    assert set(listed) == {"a0000004", "a0000005", "a0000007", "a0000009"}
-    assert listed["a0000005"]["applies_to"] == list(layout_rules.DOC_CLASSES)
-    assert all(row["text_known"] for row in report)
-
-
-def test_the_report_lists_a_rule_whose_text_is_unknown():
-    report = layout_reach.unscoped_report(MAIN, {})
-    assert {row["rule_id"] for row in report} >= {"a0000002", "a0000003"}
-    (row,) = [r for r in report if r["rule_id"] == "a0000002"]
-    assert row == {"rule_id": "a0000002", "text_known": False, "applies_to": ["mediation_brief"]}
-
-
-def test_the_report_writes_nothing(tmp_path):
-    doc = json.loads(json.dumps(MAIN))
-    layout_reach.unscoped_report(doc, {})
-    assert doc == MAIN

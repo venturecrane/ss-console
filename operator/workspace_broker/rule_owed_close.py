@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
@@ -68,6 +69,8 @@ RETRY_GIVE_UP_S = 50 * 60
 STATED_PREFIX = "rule stated;"
 #: One the seat tried to record itself and could not (the overlay's ``stated_rules``).
 FAILED_PREFIX = f"{STATED_PREFIX} not recorded as stated:"
+#: How an item names the rule that was sent back.
+_KEY = re.compile(r"[0-9a-f]{8}")
 _RULE_SCOPES = ("firm_adjust", "person")
 
 
@@ -275,6 +278,27 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
     return closed
 
 
+def sent_back(db_path: str | None, ref: str, key: Any, proposal_id: str, installed: bool) -> None:
+    """The item opened when this rule was sent back for its missing words (``key``, the overlay's ``stated_rules``) is
+    this rule's from now on, and closes when it installs (:func:`_waited_as`); now, when it already is. Never raises."""
+    if not db_path or not _KEY.fullmatch(str(key or "")):
+        return
+    ends = (_iso_utc(), closed_why(proposal_id)) if installed else (None, None)
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE smd_owed SET envelope_json=?, closed_at=?, closed_why=? WHERE kind=? AND closed_at IS NULL "
+                    "AND envelope_json IS NULL AND lower(trim(request_ref, '<> ')) = ? AND detail LIKE ?",
+                    (json.dumps({"proposal_id": proposal_id}), *ends, smd_owed.KIND_RULE, norm_ref(ref), f"%({key})%"),
+                )
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("rule_owed_close: the item of rule %s, sent back once, was not tied to it", proposal_id)
+
+
 def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
     """Every owed item closed for this rule's install, whenever it was."""
     if not db_path:
@@ -390,6 +414,7 @@ __all__ = [
     "owed_why",
     "proposal_ref",
     "restated_why",
+    "sent_back",
     "unreadable_why",
 ]
 

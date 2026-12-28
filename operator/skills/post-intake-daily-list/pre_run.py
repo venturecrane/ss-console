@@ -209,30 +209,30 @@ def _scan(record: dict, zone: str) -> str:
 
 
 def _ask(entry: dict) -> str:
-    """What one listed letter needs, in plain words, ending in the question."""
+    """What happened to one listed letter, in plain words. It states and asks nothing."""
     issue, detail = entry.get("issue") or "", entry.get("detail") or ""
     where = entry.get("placed_on") or ""
     cands = entry.get("candidates") or []
     because = f" ({detail})" if detail else ""
     if issue == "one_candidate":
-        return f"the only matter I found is {cands[0]}. Is it that one?"
+        return f"the only matter I found is {cands[0]}."
     if issue == "ambiguous":
-        return f"it could be matter {' or '.join(cands)}. Which is it?"
+        return f"it could be matter {' or '.join(cands)}."
     if issue == "no_match":
-        return "no matter matched it. Which matter is it?"
+        return "no matter matched it."
     if issue == "search_failed":
-        return "the matter search could not run, so it was not filed. Which matter is it?"
+        return "the matter search could not run."
     if issue == "filing_refused":
-        return f"it could not be filed{because}. Which matter is it?"
+        return f"it could not be filed{because}. With its matter from you I can try it again."
     if issue == "not_attempted":
-        return "nothing was recorded as done with it, so it was not filed. Which matter is it?"
+        return "nothing was recorded as done with it, so it was not filed. Tell me its matter and I'll file it."
     filed = f"filed on matter {where}"
     if issue == "tab_not_written":
         return f"{filed}, but it is not on the Medicals tab{because}."
     if issue == "figure_not_saved":
         return f"{filed}, but a figure did not save as written{because}; please check it."
     if issue == "possible_duplicate":
-        return f"{filed}; it looks like one already entered{because}, so it was not entered again. Should it be?"
+        return f"{filed}; it looks like one already entered{because}, so it was not entered again."
     if issue == "offer_not_written":
         return f"{filed}, but the offer is not on Negotiation Details{because}."
     if issue == "name_differs":
@@ -251,10 +251,27 @@ def _bundle_line(record: dict) -> str:
     count = f" ({pages} pages)" if pages else ""
     because = f": {detail}" if detail else ""
     if issue == "not_processed":
-        return f"a second PDF on the same email{count} was not read. Please send it on its own."
+        return f"a second PDF on the same email{count} was not read. Sent on its own, it will be."
     if issue == "partition_failed":
         return f"the whole scan{count}: the letters could not be told apart, so nothing in it was filed."
     return f"the whole scan{count} could not be read{because}, so nothing in it was filed."
+
+
+#: Issues where the matter itself is what is missing.
+NO_MATTER = frozenset({"no_match", "one_candidate", "ambiguous", "search_failed"})
+#: The groups the numbered lines print under, in order, and the heading of each.
+GROUPS = (
+    ("no_matter", "I could not tell which matter these belong to:"),
+    ("not_filed", "Not filed:"),
+    ("check", "Filed, but these need a look:"),
+)
+
+
+def _group(item: dict) -> str:
+    issue = item["issue"]
+    if issue in NO_MATTER:
+        return "no_matter"
+    return "not_filed" if issue in NOT_PLACED or issue in BUNDLE_ISSUES else "check"
 
 
 def build(batches: list[dict], zone: str) -> dict:
@@ -294,6 +311,8 @@ def build(batches: list[dict], zone: str) -> dict:
                 calendar.append({**item, "text": f"{head}, filed on matter {entry.get('placed_on')}."})
             else:
                 asks.append({**item, "text": f"{head}: {_ask(entry)}"})
+    order = [key for key, _ in GROUPS]
+    asks.sort(key=lambda item: order.index(_group(item)))
     for n, item in enumerate(asks, start=1):
         item["n"] = n
     return {"asks": asks, "calendar": calendar, "scans": len(batches), "letters": letters, "filed": filed}
@@ -307,18 +326,16 @@ def render(listing: dict) -> str:
         f"Post since the last list: {scans} scan{'s' if scans != 1 else ''}, "
         f"{letters} letter{'s' if letters != 1 else ''}, {filed} filed on their matters.",
     ]
-    if listing["asks"]:
-        lines += ["", "Needs a word from you:"]
-        lines += [f"{item['n']}. {item['text']}" for item in listing["asks"]]
+    for key, heading in GROUPS:
+        items = [item for item in listing["asks"] if _group(item) == key]
+        if not items:
+            continue
+        lines += ["", heading, *(f"{item['n']}. {item['text']}" for item in items)]
+        if key == "no_matter":
+            lines += ["", f"Tell me and I'll file {'them' if len(items) > 1 else 'it'}."]
     if listing["calendar"]:
         lines += ["", "Filed, needs calendaring:"]
         lines += [f"- {item['text']}" for item in listing["calendar"]]
-    if listing["asks"]:
-        lines += [
-            "",
-            "Reply to this email with each item's number and its matter number, and I will file them. "
-            "One reply can answer every item.",
-        ]
     return "\n".join(lines)
 
 

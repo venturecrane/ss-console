@@ -7,9 +7,17 @@
     "type": "tuple",
     "value": ["self_initiation", "document_library", "operator_matter"]
   },
+  "ACT_DECLINED_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_DECLINED"
+  },
   "ACT_NAME_KEYS": {
     "keys": ["mcp_smokeball_create_matter"],
     "type": "dict"
+  },
+  "ACT_NOT_DONE_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_NOT_DONE"
   },
   "ACT_PROPOSED_ACTION_TYPE": {
     "type": "str",
@@ -37,7 +45,6 @@
   },
   "EstablishmentStore": {
     "members": [
-      "_claim_proposal",
       "_load_staged_docs",
       "_materialize_run",
       "_require_pending",
@@ -48,7 +55,9 @@
       "_submit_install",
       "_submit_person",
       "_validate_assertions",
+      "act_claim",
       "act_commit",
+      "act_decline",
       "act_propose",
       "commit_rule",
       "lapse_notified",
@@ -142,7 +151,9 @@
       "ALTER TABLE pending_rules ADD COLUMN smd_closed_at REAL",
       "ALTER TABLE pending_rules ADD COLUMN replaced_by TEXT",
       "ALTER TABLE pending_rules ADD COLUMN replaced_at REAL",
-      "ALTER TABLE pending_rules ADD COLUMN replaces TEXT"
+      "ALTER TABLE pending_rules ADD COLUMN replaces TEXT",
+      "ALTER TABLE pending_rules ADD COLUMN act_state TEXT",
+      "ALTER TABLE pending_rules ADD COLUMN act_claim TEXT"
     ]
   },
   "PROPOSAL_ID_HEX_BYTES": {
@@ -165,6 +176,7 @@
       "close_ops_by_smd",
       "consume",
       "create",
+      "decline_act",
       "ensure_schema",
       "find_committed_duplicate",
       "find_open_duplicate",

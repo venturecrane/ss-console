@@ -586,7 +586,7 @@ WALL: tuple[Case, ...] = (
         exits=False,
         enforce=_decision(True, "allow", "COMMITMENT", "AUTONOMOUS", "approved"),
         PENDING_ACTS__peek_confirmed=_ACT,
-        PENDING_ACTS__take_in_flight=_ACT,
+        agreed_act__start=None,
         **_f(**_COMMIT),
     ),
     # Conditions.
@@ -685,6 +685,7 @@ WALL: tuple[Case, ...] = (
         "condition",
         knobs={"args": None},
         PENDING_ACTS__peek_confirmed=_ACT,
+        agreed_act__start=None,
         **_f(**_COMMIT),
     ),
     case("await_no_recipients", "condition", enforce=_AWAIT, _resolve_send_recipients=frozenset()),

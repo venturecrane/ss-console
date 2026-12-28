@@ -25,7 +25,10 @@ TOOL = "mcp_smokeball_place_records_order"
 MATTER = "8d7c2a4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f"
 OID = "11111111-2222-4333-8444-555555555555"
 
-SEAT = """\
+SEAT = f"""\
+scope:
+  admins:
+    - {ADMIN}
 personas:
   - slug: operator
     entitlements:
@@ -88,18 +91,34 @@ def _propose(broker, payload=None):
     )
 
 
-def _commit(broker, proposal_id, **over):
+def _claim(broker, proposal_id, **over):
     request = {
-        "action": "act_commit",
+        "action": "act_claim",
         "proposal_id": proposal_id,
         "tool": TOOL,
         "payload": copy.deepcopy(PAYLOAD),
         "confirmed_by": ADMIN,
         "confirmed_message_id": "AAMk-reply",
-        "outcome": {"ok": True, "ref": OID},
     }
     request.update(over)
     return _call(broker, **request)
+
+
+def _commit(broker, proposal_id, result="done", **over):
+    """The yes end to end: taken, run, and its outcome recorded."""
+    run_id = _claim(broker, proposal_id, **over)["run_id"]
+    return _outcome(broker, proposal_id, run_id, result)
+
+
+def _outcome(broker, proposal_id, run_id, result):
+    return _call(
+        broker,
+        action="act_commit",
+        proposal_id=proposal_id,
+        run_id=run_id,
+        result=result,
+        outcome={"ok": True, "ref": OID},
+    )
 
 
 def test_the_act_line_states_the_whole_order(tmp_path):

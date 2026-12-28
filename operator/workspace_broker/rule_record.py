@@ -14,7 +14,7 @@ root only, on the seat; the broker refuses ``rule_record_by_smd`` and
 
 The rule's text must be the client's own words. The broker checks the email in
 the mailbox itself (rostered sender, a received message from that sender in the
-Inbox and not a forward, recorded arriving, the rule's text in what he wrote)
+Inbox, recorded arriving, the rule's text in what he wrote)
 and records the rule through the path a confirmed "yes" takes. The dry run
 prints what will be recorded and a digest; the live run repeats it with
 ``--confirm``. Duplicates are the broker's to decide.
@@ -29,17 +29,15 @@ The dry run prints each property's count of installed rules and what this one
 makes it (``adjustments``); one past the applier's ceiling is refused before
 anything is written.
 
-A RULE THAT MAY NOT STAND ALONE (2026-12-02). A rule whose first word is
-"this", "that", "these", "it" or "same" may point at a sentence before it and
-mean nothing by itself. The dry run warns; ``--confirm`` then needs
-``--stands-alone "<why it reads alone>"``, kept on the rule's
-``RULE_RECORDED_BY_SMD`` audit row. A warning, never a refusal: "This firm
-never ..." is a whole rule. ``--refers-to "<the sentence before it>"`` records
-the two as one rule instead (both must be in the email, that one first).
+MORE THAN ONE PIECE. A rule that says what the client asked only with other words
+of the email (the heading over a list, the line after it, the sentence "this"
+points to) is given with them: ``--text`` or ``--text-file`` once for each piece,
+in the order they stand. They are joined in that order. Read the dry run's text as
+someone who never sees the email: it must say what the client asked by itself.
 
 SET TYPES AND REPLACING (2026-12-02). ``--set-types form_interrogatories,...``
-limits a discovery_response rule to those served sets; the sender's own words
-must name each. A record that restates an installed rule of his narrower
+limits a discovery_response rule to those served sets, only when the sender
+named them. A record that restates an installed rule of his narrower
 replaces it automatically; ``--replaces <id,...>`` names others. The dry run
 prints each replaced rule with its reach, and the slots the property has left.
 
@@ -57,19 +55,10 @@ from pathlib import Path
 from typing import Any
 
 from . import ops_close, seat_layout
-from .rule_record_words import POINTING_WORDS, may_not_stand_alone  # noqa: F401 - one rule, the verb's; the CLI warns early
 from .rule_store_read import WORDING_REL, wording_rules  # noqa: F401 - re-exported: the tests and --probe read them here
 
 VERB = "rule_record_by_smd"
 PROBE = "rule_record_probe"
-
-
-def _read_arg(value: str | None, path: str | None, name: str) -> str:
-    if path:
-        return Path(path).read_text("utf-8")
-    if value is None:
-        raise SystemExit(f"--{name} or --{name}-file is required")
-    return value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -78,21 +67,16 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--specs", default=seat_layout.SPECS, help="the seat's spec store (read by --probe)")
     ap.add_argument("--sender", help="the attorney who asked, as the email's sender")
     ap.add_argument("--message-id", help="the email's id in the seat's mailbox (requests index vendor_message_id)")
-    ap.add_argument("--text", help="the rule, verbatim from the email")
-    ap.add_argument("--text-file")
+    ap.add_argument("--text", action="append", help="the rule, verbatim from the email; again for each further piece")
+    ap.add_argument("--text-file", dest="text", action="append", type=lambda path: Path(path).read_text("utf-8"))
     ap.add_argument("--output-class", default="work_product")
     ap.add_argument("--property", default="voice", choices=("voice", "format"))
     ap.add_argument("--doc-kinds", help="comma-separated document kinds, e.g. discovery_response")
     ap.add_argument("--attorney", help="only this attorney's documents (optional)")
-    ap.add_argument(
-        "--set-types", help="comma-separated served sets, e.g. form_interrogatories (his words must name each)"
-    )
-    ap.add_argument("--refers-to", help="the sentence before the rule that it points at, verbatim from the email")
-    ap.add_argument("--refers-to-file")
+    ap.add_argument("--set-types", help="comma-separated served sets he named, e.g. form_interrogatories")
     ap.add_argument("--replaces", help="comma-separated ids of installed rules this one takes the place of")
     ap.add_argument("--by", dest="recorded_by", help="the SMD address recording it")
     ap.add_argument("--reason", help="why SMD records it (kept off the ledger)")
-    ap.add_argument("--stands-alone", help="why a rule opening 'this'/'that'/'it'... reads by itself (audited)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--confirm", help="the digest the dry run printed")
@@ -141,7 +125,7 @@ def _listed(value: str | None) -> list[str]:
     return [v.strip() for v in (value or "").split(",") if v.strip()]
 
 
-def _request(a: argparse.Namespace, text: str, refers_to: str) -> dict[str, Any]:
+def _request(a: argparse.Namespace) -> dict[str, Any]:
     subject: dict[str, Any] = {
         "output_class": a.output_class,
         "property": a.property,
@@ -155,17 +139,13 @@ def _request(a: argparse.Namespace, text: str, refers_to: str) -> dict[str, Any]
         "action": VERB,
         "sender": a.sender,
         "message_id": a.message_id,
-        "text": text,
+        "text": a.text,
         "subject": subject,
         "recorded_by": a.recorded_by,
         "reason": a.reason,
         "dry_run": bool(a.dry_run),
         "confirm": a.confirm or "",
     }
-    if a.stands_alone:
-        request["stands_alone"] = a.stands_alone
-    if refers_to:
-        request["refers_to"] = refers_to
     if a.replaces:
         request["replaces"] = [r.lower() for r in _listed(a.replaces)]
     return request
@@ -175,21 +155,11 @@ def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
     if a.probe:
         return _probe(a)
-    missing = [f for f in ("sender", "message_id", "doc_kinds", "recorded_by", "reason") if not getattr(a, f)]
+    missing = [f for f in ("sender", "message_id", "text", "doc_kinds", "recorded_by", "reason") if not getattr(a, f)]
     if missing or not (a.dry_run or a.confirm):
         print("REFUSED: need --" + ", --".join(m.replace("_", "-") for m in missing) + " and --dry-run or --confirm")
         return 2
-    text = _read_arg(a.text, a.text_file, "text")
-    refers_to = _read_arg(a.refers_to, a.refers_to_file, "refers-to") if (a.refers_to or a.refers_to_file) else ""
-    pointing = may_not_stand_alone(f"{refers_to} {text}" if refers_to else text)
-    if pointing and a.confirm and not (a.stands_alone or "").strip():
-        print(
-            "REFUSED: this rule may not stand alone; give the sentence it points at with --refers-to, or "
-            'confirm it with --stands-alone "<why it reads by itself>"',
-            file=sys.stderr,
-        )
-        return 2
-    reply = _call(_request(a, text, refers_to), a.socket)
+    reply = _call(_request(a), a.socket)
     if reply is None:
         return 3
     if not reply.get("ok") or not reply.get("accepted"):
@@ -198,13 +168,6 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(reply, indent=1, sort_keys=True))
     if a.dry_run:
         _print_counts(reply.get("adjustments"), reply.get("replaces"))
-        if pointing:
-            print(
-                "WARNING: this rule opens with a word that may point at an earlier sentence, so it may not "
-                "stand alone; give that sentence with --refers-to, or if it reads by itself, add "
-                '--stands-alone "<why>" to --confirm',
-                file=sys.stderr,
-            )
         print(f"dry run: nothing was written; record it with --confirm {reply['digest']}", file=sys.stderr)
     elif reply.get("already_recorded"):
         print(f"already recorded as rule {reply['proposal_id']}; nothing was written", file=sys.stderr)

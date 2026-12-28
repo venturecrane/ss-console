@@ -67,7 +67,7 @@ class ActionClass(str, enum.Enum):
     # that staff member's own emailed approval (ss ADR 0089). No tool maps to it
     # statically: ``evaluate_tool_call`` resolves it when a send carries ``from``.
     # Its only defined posture is ``confirm`` -- the send is PROPOSED here and
-    # transmitted by the broker when the named approver replies ``[draft X] send``.
+    # transmitted by the broker when the named approver's emailed answer is to send it.
     # Deliberately NOT taint-gated: a proposal is a draft, and nothing leaves
     # until that person has read the exact text.
     EXTERNAL_SEND_AS_STAFF = "external_send_as_staff"
@@ -1051,7 +1051,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # skills never need a code_execution exposure to run the escalation loop.
     "escalation_append": ActionClass.INTERNAL_WRITE,
     "escalation_state": ActionClass.READ,
-    # Plain-word digest replies (reply_items.py): writes `acked` rows through the
+    # Plain-word digest replies (digest_reply.py): writes `acked` rows through the
     # same broker verb as escalation_append, from the verified reply's thread and
     # words; no model-supplied arguments. Internal state, never client-facing.
     "escalation_reply_ack": ActionClass.INTERNAL_WRITE,

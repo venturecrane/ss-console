@@ -268,25 +268,22 @@ def test_a_rule_whose_words_are_not_in_the_email_is_refused(tmp_path: Path) -> N
     _nothing_written(broker)
 
 
-def test_the_stock_line_alone_is_not_a_rule(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path)
-    for text in (STOCK, f"Yes. {STOCK}", "This should be a firm rule, please."):
-        out = _dry(broker, text=text)
-        assert out["accepted"] is False and "beyond" in out["reason"], text
-    _nothing_written(broker)
-
-
 def test_words_only_in_quoted_earlier_mail_are_not_his(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
     out = _dry(broker, text=QUOTED_ONLY)
     assert out["accepted"] is False and "does not appear" in out["reason"]
 
 
-@pytest.mark.parametrize("subject", ["FW: Discovery responses", "Fwd: rules", "fw:rules", "  FWD: x"])
-def test_a_forwarded_email_is_refused(tmp_path: Path, subject: str) -> None:
+def test_smd_gives_a_list_item_with_the_line_it_stands_under(tmp_path: Path) -> None:
+    body = "<p>Please never:</p><ol><li>open with bills</li><li>use bold</li></ol>"
+    broker, _ = _seat(tmp_path, unique=body)
+    assert _dry(broker, text=["Please never:", "use bold"])["text"] == "Please never: use bold"
+
+
+@pytest.mark.parametrize("subject", ["FW: Discovery responses", "Fwd: rules"])
+def test_a_rule_above_a_forwarded_email_is_theirs(tmp_path: Path, subject: str) -> None:
     broker, _ = _seat(tmp_path, subject=subject)
-    out = _dry(broker)
-    assert out["accepted"] is False and "forward" in out["reason"]
+    assert _dry(broker)["accepted"] is True
 
 
 def test_text_below_a_forwarded_header_is_not_the_senders(tmp_path: Path) -> None:
@@ -294,12 +291,12 @@ def test_text_below_a_forwarded_header_is_not_the_senders(tmp_path: Path) -> Non
         "<p>See below.</p><p>---------- Forwarded message ---------</p>"
         f"<p>From: Opposing Counsel</p><p>Date: today</p><p>{RULE}</p>"
     )
-    broker, _ = _seat(tmp_path, unique=forwarded, subject="Discovery")
+    broker, _ = _seat(tmp_path, unique=forwarded, subject="Fwd: Discovery")
     out = _dry(broker)
     assert out["accepted"] is False and "does not appear" in out["reason"]
     outlook = f"<p>See below.</p><p>From: Opposing Counsel</p><p>Sent: today</p><p>{RULE}</p>"
     (tmp_path / "o").mkdir()
-    broker, _ = _seat(tmp_path / "o", unique=outlook, subject="Discovery")
+    broker, _ = _seat(tmp_path / "o", unique=outlook, subject="FW: Discovery")
     assert _dry(broker)["accepted"] is False
 
 
@@ -307,7 +304,8 @@ def test_text_below_a_forwarded_header_is_not_the_senders(tmp_path: Path) -> Non
     "quote_html",
     [
         f"<p>On Mon, Nov 23, 2026 at 9:00 AM Operator &lt;op@firm.example&gt; wrote:</p><p>{RULE}</p>",
-        f"<blockquote><p>{RULE}</p></blockquote>",
+        f'<blockquote type="cite"><p>{RULE}</p></blockquote>',
+        f'<blockquote class="gmail_quote" style="margin:0"><p>{RULE}</p></blockquote>',
         f"<p>&gt; {RULE}</p>",
         f"<p>-----Original Message-----</p><p>{RULE}</p>",
         f"<p>{'_' * 32}</p><p>Sent: today</p><p>{RULE}</p>",

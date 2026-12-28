@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import json
 import secrets
-from typing import Any
+import sqlite3
+from typing import Any, NoReturn
 
-from . import act_call_payloads
+from . import act_call_payloads, act_runs, medchron_ledger
 from .establishment_constants import (
     ACT_COMMITTED_ACTION_TYPE,
     ACT_CONFIG_KEYS,
+    ACT_DECLINED_ACTION_TYPE,
     ACT_NAME_KEYS,
+    ACT_NOT_DONE_ACTION_TYPE,
     ACT_PROPOSED_ACTION_TYPE,
     ACT_TOOLS,
     _MAX_SHORT_TEXT,
@@ -26,6 +29,7 @@ from .establishment_validation import (
     _bounded_str,
     _hash_text,
     _require_display_name,
+    _require_proposal_id,
     _require_text,
     act_readback_text,
     normalize_rule_text,
@@ -33,13 +37,18 @@ from .establishment_validation import (
     require_address,
 )
 from . import seat_config
+from .send_intent import INTENT_ACTION_TYPE, INTENT_KEY
+
+
+def _payload_sha256(row: dict[str, Any]) -> str:
+    return _hash_text(json.dumps(row["payload"], sort_keys=True, separators=(",", ":")))
 
 
 class ActProposals(ProposalLifecycle):
-    """act_propose / act_commit (ss-console#2536)."""
+    """act_propose / act_claim / act_commit / act_decline (ss-console#2536)."""
 
     # ------------------------------------------------------------------
-    # act_propose / act_commit  (ss-console#2536)
+    # act_propose  (ss-console#2536)
     # ------------------------------------------------------------------
 
     def _seat_config(self) -> dict[str, Any]:
@@ -369,85 +378,142 @@ class ActProposals(ProposalLifecycle):
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
 
-    def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Record that a proposed act was performed. Consumes the row exactly once.
+    def _administrators(self) -> tuple[str, ...]:
+        path = self._store.customer_path
+        return (path and medchron_ledger.admins_from_customer_yaml(path)) or ()
 
-        Called AFTER the tool succeeded, by the seat's post-tool hook. A failed
-        tool call does not reach here: the row stays open for its TTL so the
-        person's "yes" survives one transport failure rather than being spent by
-        it.
-        """
-        pending = self._require_pending()
-        row = self.claim_proposal(request, "act")
+    def _require_same_act(self, row: dict[str, Any], request: dict[str, Any]) -> str:
+        """The stored tool, when the call about to run is the act that was proposed: same tool, same values."""
         tool = self._require_act_tool(request.get("tool"))
         stored_tool = row["subject"].get("tool")
         if tool != stored_tool:
             raise EstablishmentValidationError(
                 f"act {row['proposal_id']} was proposed for {stored_tool!r}, not {tool!r}; "
-                "refusing to commit a different act under a confirmation for this one"
+                "refusing to do a different act under a confirmation for this one"
             )
-        stored_payload = row["payload"]
-        if not isinstance(stored_payload, dict):
-            raise EstablishmentValidationError(
-                f"act {row['proposal_id']} holds no payload; nothing can be committed under it"
-            )
-        supplied = request.get("payload")
         call_payload = act_call_payloads.ACTS.get(tool)
-        if supplied is not None:
-            normalized = call_payload.require(supplied) if call_payload else self._require_act_payload(supplied, tool)
-            if normalized != stored_payload:
-                raise EstablishmentValidationError(
-                    f"payload does not match act {row['proposal_id']} as it was proposed "
-                    "and confirmed; the act carries the proposal's values, not this "
-                    "request's"
-                )
+        supplied = request.get("payload")
+        normalized = call_payload.require(supplied) if call_payload else self._require_act_payload(supplied, tool)
+        if normalized != row["payload"]:
+            raise EstablishmentValidationError(
+                f"payload does not match act {row['proposal_id']} as it was proposed "
+                "and confirmed; the act carries the proposal's values, not this "
+                "request's"
+            )
+        return tool
+
+    def act_claim(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Take one open act for running, BEFORE its tool is called, on a Named Administrator's yes. Once.
+
+        A second yes, a no, or the clock finds it taken. The record-before-send row (``send_intent``) lands first,
+        so a run whose outcome is never recorded, or is unknown, reaches SMD the way an unconfirmed send does
+        (the send reconciler's ``send_unconfirmed``), and nothing here ever runs it again.
+        """
+        pending = self._require_pending()
+        row = self.claim_proposal(request, "act")
+        proposal_id = row["proposal_id"]
+        tool = self._require_same_act(row, request)
         confirmed_by = require_address(request.get("confirmed_by"), "confirmed_by")
-        confirmed_message_id = _require_text(
-            request.get("confirmed_message_id"), "confirmed_message_id", _MAX_SHORT_TEXT
-        )
-        outcome_raw = request.get("outcome")
-        if outcome_raw is not None and not isinstance(outcome_raw, dict):
-            raise EstablishmentValidationError("outcome must be an object when present")
-        outcome = outcome_raw or {}
-
-        run_id = secrets.token_hex(16)
-        if not pending.consume(row["proposal_id"], run_id):
-            raise EstablishmentValidationError(f"act {row['proposal_id']} was already committed; it has been done")
-
-        payload_sha256 = _hash_text(json.dumps(stored_payload, sort_keys=True, separators=(",", ":")))
-        metadata = {
-            "proposal_id": row["proposal_id"],
-            "run_id": run_id,
-            "kind": "tool_call",
-            "tool": tool,
-            "instructed_by": row["instructed_by"],
-            # WHO said yes and IN WHICH MESSAGE. The pair is what makes the
-            # confirmation joinable to the inbound row that carried it
-            # (ss#2497), so "an admin approved this" is checkable rather than
-            # asserted.
-            "confirmed_by": confirmed_by,
-            "confirmed_message_id": confirmed_message_id,
-            "payload_sha256": payload_sha256,
-            # A bounded rebuild of the tool's own result. Three fields, each
-            # read for its type: what the vendor returned is not forwarded.
-            "created": bool(outcome.get("created")),
-            "pending": bool(outcome.get("pending")),
-            "matter_id": _bounded_str(outcome.get("matter_id")),
+        message_id = _require_text(request.get("confirmed_message_id"), "confirmed_message_id", _MAX_SHORT_TEXT)
+        if confirmed_by not in self._administrators():
+            raise EstablishmentValidationError(
+                f"only a Named Administrator can say yes to act {proposal_id}; nothing was done"
+            )
+        run = {"proposal_id": proposal_id, "run_id": secrets.token_hex(16), "tool": tool}
+        said = {"confirmed_by": confirmed_by, "confirmed_message_id": message_id}
+        try:
+            intent = self._append(INTENT_ACTION_TYPE, {"verb": "act_claim", **run, **said})
+        except sqlite3.Error as exc:
+            raise EstablishmentValidationError(
+                f"act {proposal_id} was not done: it could not be recorded before it was started"
+            ) from exc
+        claim = {**said, INTENT_KEY: intent}
+        if not pending.consume(proposal_id, run["run_id"], claim):
+            self._append(ACT_NOT_DONE_ACTION_TYPE, {**run, **claim})
+            self._refuse_taken(request)
+        return {
+            "ok": True,
+            **run,
+            "payload": row["payload"],
+            "payload_sha256": _payload_sha256(row),
         }
-        if call_payload:
-            metadata.update(call_payload.committed_metadata(stored_payload, outcome))
-        self.ledger.append(
+
+    def _refuse_taken(self, request: dict[str, Any]) -> NoReturn:
+        """Say how an act that ended between the look and the write ended."""
+        row = self.claim_proposal(request, "act")
+        raise EstablishmentValidationError(f"act {row['proposal_id']} could not be taken; nothing was changed")
+
+    def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Record how the claimed run ended, once: ``done``, ``not_done`` (known not to have happened, so the act
+        is open again) or ``unknown`` (never open again; its unconfirmed row reaches SMD)."""
+        pending = self._require_pending()
+        proposal_id = _require_proposal_id(request.get("proposal_id"))
+        run_id = _require_text(request.get("run_id"), "run_id", _MAX_SHORT_TEXT)
+        result = request.get("result")
+        if result not in ("done", "not_done", "unknown"):
+            raise EstablishmentValidationError("result must be done, not_done or unknown")
+        outcome = request.get("outcome") or {}
+        if not isinstance(outcome, dict):
+            raise EstablishmentValidationError("outcome must be an object when present")
+        row = pending.get(proposal_id)
+        if row is None or not act_runs.settle(pending, proposal_id, run_id, result):
+            raise EstablishmentValidationError(f"act {proposal_id} has no run {run_id} waiting for its outcome")
+        tool = row["subject"].get("tool")
+        run = {"proposal_id": proposal_id, "run_id": run_id, "tool": tool}
+        if result == "not_done":
+            self._append(ACT_NOT_DONE_ACTION_TYPE, {**run, **row["act_claim"]})
+        elif result == "done":
+            metadata = {
+                **run,
+                "kind": "tool_call",
+                "instructed_by": row["instructed_by"],
+                # WHO said yes, IN WHICH MESSAGE, and the row written before the run. The first two make the
+                # confirmation joinable to the inbound row that carried it (ss#2497), so "an admin approved
+                # this" is checkable rather than asserted.
+                **row["act_claim"],
+                "payload_sha256": _payload_sha256(row),
+                # A bounded rebuild of the tool's own result. Three fields, each
+                # read for its type: what the vendor returned is not forwarded.
+                "created": bool(outcome.get("created")),
+                "pending": bool(outcome.get("pending")),
+                "matter_id": _bounded_str(outcome.get("matter_id")),
+            }
+            if call_payload := act_call_payloads.ACTS.get(tool):
+                metadata.update(call_payload.committed_metadata(row["payload"], outcome))
+            self._append(ACT_COMMITTED_ACTION_TYPE, metadata)
+        return {"ok": True, **run, "result": result, "payload_sha256": _payload_sha256(row)}
+
+    def _append(self, action_type: str, metadata: dict[str, Any]) -> str:
+        return self.ledger.append(
             {
-                "action_type": ACT_COMMITTED_ACTION_TYPE,
+                "action_type": action_type,
                 "actor": "operator",
                 "actor_role": "agent",
                 "metadata": json.dumps(metadata, sort_keys=True, separators=(",", ":")),
             }
         )
-        return {
-            "ok": True,
+
+    def act_decline(self, request: dict[str, Any]) -> dict[str, Any]:
+        """End a held act that a Named Administrator, or the person who asked for it, said no to, once. A rule, an
+        operations request and an act being done, already done, declined or lapsed are refused by
+        ``claim_proposal``'s own words."""
+        pending = self._require_pending()
+        row = self.claim_proposal(request, "act")
+        declined_by = require_address(request.get("declined_by"), "declined_by")
+        source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
+        if declined_by != row["instructed_by"] and declined_by not in self._administrators():
+            raise EstablishmentValidationError(
+                f"only a Named Administrator, or the person who asked, can decline act {row['proposal_id']}; "
+                "nothing was changed"
+            )
+        if not pending.decline_act(row["proposal_id"], declined_by):
+            self._refuse_taken(request)
+        metadata = {
             "proposal_id": row["proposal_id"],
-            "run_id": run_id,
-            "tool": tool,
-            "payload_sha256": payload_sha256,
+            "tool": row["subject"].get("tool"),
+            "instructed_by": row["instructed_by"],
+            "declined_by": declined_by,
+            "declined_message_id": source_ref,
         }
+        self._append(ACT_DECLINED_ACTION_TYPE, metadata)
+        return {"ok": True, "proposal_id": row["proposal_id"]}

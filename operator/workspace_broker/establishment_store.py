@@ -145,8 +145,7 @@ class EstablishmentStore:
                     # still ENFORCED broker-side by _require_staging's age
                     # check, so the lingering dir grants nothing.
                     continue
-                created = self._staging_created_at(entry)
-                if now - created > STAGING_TTL_SECONDS:
+                if now - self._staging_created_at(entry) > STAGING_TTL_SECONDS:
                     shutil.rmtree(entry, ignore_errors=True)
         if self.results_dir.is_dir():
             for entry in self.results_dir.iterdir():
@@ -164,9 +163,8 @@ class EstablishmentStore:
                 self.pending.sweep(now, ledger=self._ledger)
 
     def _staging_created_at(self, staging_path: Path) -> float:
-        meta_path = staging_path / "meta.json"
         try:
-            meta = json.loads(meta_path.read_text("utf-8"))
+            meta = json.loads((staging_path / "meta.json").read_text("utf-8"))
             created = meta.get("created_at")
             if isinstance(created, (int, float)):
                 return float(created)
@@ -329,12 +327,14 @@ class EstablishmentStore:
     def act_propose(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._acts.act_propose(request)
 
+    def act_claim(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self._acts.act_claim(request)
+
     def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._acts.act_commit(request)
 
-    def _claim_proposal(self, request: dict[str, Any], scope: str) -> dict[str, Any]:
-        """The submit path's claim of a pending row; the same claim every lifecycle makes."""
-        return self._rules.claim_proposal(request, scope)
+    def act_decline(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self._acts.act_decline(request)
 
     # ------------------------------------------------------------------
     # establish_submit
@@ -554,7 +554,7 @@ class EstablishmentStore:
         can read who asked for a rule and who put it in force.
         """
         run_id = secrets.token_hex(16)
-        row = self._claim_proposal(request, "firm_adjust")
+        row = self._rules.claim_proposal(request, "firm_adjust")
         subject = row["subject"]
         output_class = _require_class_slug(subject.get("output_class"))
         prop = _require_property(subject.get("property"))

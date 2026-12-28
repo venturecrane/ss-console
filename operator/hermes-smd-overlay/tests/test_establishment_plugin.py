@@ -77,6 +77,8 @@ def establishment(monkeypatch, tmp_path):
             # these tests count the staging and submit calls, so that read-only
             # lookup is not listed.
             return {"ok": True, "rules": []}
+        if payload.get("action") == plugin._PENDING_ACTION:
+            return {"ok": True, "pending": []}
         requests.append(payload)
         return {"ok": True, "staging_id": "set-1", "doc_id": "doc-1", "run_id": "run-1"}
 

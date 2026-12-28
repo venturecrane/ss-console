@@ -48,7 +48,7 @@ path), through ``EstablishmentStore.propose`` and ``commit_rule``, which no verb
 of the wire reaches. What it cannot record goes to SMD to record by hand; no
 rule waits for anyone's yes.
 
-AN ACT IS HELD FOR A YES (``act_propose`` / ``act_commit``). The committed act
+AN ACT IS HELD FOR A YES (``act_propose`` / ``act_claim`` / ``act_commit``). The committed act
 comes out of the pending row, never off the wire: the person said yes to one
 specific act. Consumption is a conditional UPDATE, so it commits exactly once.
 
@@ -92,7 +92,7 @@ from __future__ import annotations
 #   establishment_rules.py       RuleProposals: propose / lapse_notified / pending_rules
 #   establishment_notify.py      OutcomeNotifications: notify_claim / notify_release
 #   establishment_ops.py         OpsRequests: ops_propose / ops_resolve / ops_ask_sent
-#   establishment_acts.py        ActProposals: act_propose / act_commit
+#   establishment_acts.py        ActProposals: act_propose / act_claim / act_commit
 #
 # Those five are internals of the store and are not re-exported here.
 #
@@ -155,7 +155,9 @@ from .establishment_validation import (  # noqa: F401 - re-exported so the surfa
 __all__ = [
     "ACT_COMMITTED_ACTION_TYPE",
     "ACT_CONFIG_KEYS",
+    "ACT_DECLINED_ACTION_TYPE",
     "ACT_NAME_KEYS",
+    "ACT_NOT_DONE_ACTION_TYPE",
     "ACT_PROPOSED_ACTION_TYPE",
     "ACT_TOOLS",
     "CREATE_PENDING_RULES_INDEX_SQL",

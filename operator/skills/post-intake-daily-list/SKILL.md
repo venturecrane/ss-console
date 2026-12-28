@@ -33,7 +33,7 @@ The firm's office manager emails the day's scanned post to the Operator, often
 in several scans. `combined-post-intake` files each letter it can place and
 keys what it can, and records what it did with each bundle. This skill is the
 one email she gets about it: once a day, only the lines that need her, numbered
-so one reply answers all of them.
+so each can be found again when she answers.
 
 A firm that does not author this skill keeps the intake's reply per scan,
 unchanged. Authoring it (the skill enabled with `settings.recipient` and a
@@ -105,9 +105,9 @@ run is recorded.
 
 A reply to the list is a new rostered request, and `combined-post-intake`
 answers it (its step 6): the subject carries the list's reference, and
-`get_post_list` gives each numbered line's email, attachment and pages. Her
-reply names the matter, or says yes to the one matter the list named for
-that letter.
+`get_post_list` gives each numbered line's email, attachment and pages. She
+answers in her own words: which line and which matter she means is worked out
+there from what she wrote, and she is never told how to write it.
 
 ## Rules that do not bend
 

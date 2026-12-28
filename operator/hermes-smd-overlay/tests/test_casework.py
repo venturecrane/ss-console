@@ -2,8 +2,8 @@
 
 The contract sentences (ss-console ``docs/specs/operator/case-manager-deadline-work.md``):
 
-* a reply "yes except 2" to a task review writes ``approved`` for every line but 2
-  and ``held`` for 2, and the task writes that follow are EXACTLY the approved
+* a reply that approves every line of a task review but 2, and holds 2, writes
+  ``approved`` for each and ``held`` for 2, and the task writes that follow are EXACTLY the approved
   tasks, taken from the raise rows, never from the model;
 * a close the firm's level permits happens before the review is rendered, and
   the review says "Closed just now" only for what actually closed;
@@ -18,13 +18,12 @@ from datetime import datetime, timezone
 
 import pytest
 
-from shared import casework_acts, casework_ledger, inbound
+from shared import casework_acts, casework_ledger, inbound, sent_lines
 from shared.casework_acts import CASEWORK_ACTS, TaskWrite
 from tests.conftest import load_plugin
 
 plugin = load_plugin("hermes-smd-escalation")
 casework = plugin.casework
-reply_items = plugin.reply_items
 
 SESSION = "cron_job-tlk_20260928_080500"
 REPLY_SESSION = "sess-reply-cw"
@@ -66,105 +65,6 @@ def _clean(monkeypatch):
 @pytest.fixture
 def rows(_clean):
     return _clean
-
-
-# ---------------------------------------------------------------------------
-# parse_reply_verdicts (pure)
-# ---------------------------------------------------------------------------
-
-
-def _verdicts(text):
-    v = reply_items.parse_reply_verdicts(text)
-    return (sorted(v["approve"]), sorted(v["hold"]), v["all"], v["conflict"])
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("yes to all", ([], [], True, False)),
-        ("All", ([], [], True, False)),
-        ("yes except 3", ([], [3], True, False)),
-        ("all except 3", ([], [3], True, False)),
-        ("all but 2", ([], [2], True, False)),
-        ("yes to all except 2 and 4", ([], [2, 4], True, False)),
-        ("leave 2", ([], [2], False, False)),
-        ("keep 2, close the rest? no, just 1", ([1], [2], False, False)),
-        ("not 3", ([], [3], False, False)),
-        ("skip 4", ([], [4], False, False)),
-        ("hold 5", ([], [5], False, False)),
-        ("yes on 1", ([1], [], False, False)),
-        ("1", ([1], [], False, False)),
-        ("yes on 1, leave 2", ([1], [2], False, False)),
-        ("leave 2 yes on 3", ([3], [2], False, False)),
-        ("yes on 2, leave 2", ([2], [2], False, True)),
-        ("Hi all, yes on 2", ([2], [], False, False)),
-        # A leaked quoted list is nothing at all.
-        ("yes\n> 1. 2026-PI-104: Discovery follow-up", ([], [], False, False)),
-        ("thanks\n1. matter 2026-PI-101, due 2026-09-20", ([], [], False, False)),
-        # A signature's digits are not lines.
-        ("yes on 1\n\nThanks,\nDana\nSuite 200\n(602) 555-1234", ([1], [], False, False)),
-        ("2\n-- \nDana | 602 555 1234", ([2], [], False, False)),
-        ("call me at 602-555-1234", ([], [], False, False)),
-    ],
-)
-def test_parse_reply_verdicts(text, expected):
-    assert _verdicts(text) == expected
-
-
-@pytest.mark.parametrize("text", ["yes", "Yes please", "ok", "sounds good", "go ahead."])
-def test_a_bare_yes_is_flagged(text):
-    assert reply_items.parse_reply_verdicts(text)["bare_yes"] is True
-
-
-@pytest.mark.parametrize("text", ["yes on 1", "yes to all", "thanks", ""])
-def test_not_a_bare_yes(text):
-    assert reply_items.parse_reply_verdicts(text)["bare_yes"] is False
-
-
-@pytest.mark.parametrize(
-    ("text", "asked"),
-    [
-        ("Who is handling 3?", [3]),
-        ("Can you move 2 to Monday?", [2]),
-        ("can you reschedule 1", [1]),
-        ("what about 4", [4]),
-        ("is 2 done?", [2]),
-        ("1 and 3 are fine, but when is 2 due?", [2]),
-        ("Could you do all of them by Friday", [0]),
-    ],
-)
-def test_a_question_about_a_line_approves_nothing(text, asked):
-    v = reply_items.parse_reply_verdicts(text)
-    assert sorted(v["asked"]) == asked
-    assert _verdicts(text) == ([], [], False, False)
-    assert v["complete"] == set() and v["bare_yes"] is False
-    assert reply_items.parse_reply_items(text) == {"all": False, "numbers": []}
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("1 and 3 are fine", ([1, 3], [], False, False)),
-        ("approve 2", ([2], [], False, False)),
-        ("yes on 1. Thanks!", ([1], [], False, False)),
-        # A question with no line in it does not undo the answer beside it.
-        ("yes on 1, how was your weekend?", ([1], [], False, False)),
-        ("thank you, 2 is done", ([2], [], False, False)),
-    ],
-)
-def test_plain_approvals_still_approve(text, expected):
-    assert _verdicts(text) == expected
-    assert reply_items.parse_reply_verdicts(text)["asked"] == set()
-
-
-def test_the_wrapper_is_approve_or_all_minus_holds():
-    assert reply_items.parse_reply_items("yes except 3") == {
-        "all": True,
-        "numbers": [],
-        "except": [3],
-    }
-    assert reply_items.parse_reply_items("yes on 2, leave 2") == {"all": False, "numbers": []}
-    assert reply_items.parse_reply_items("1, not 2") == {"all": False, "numbers": [1]}
 
 
 # ---------------------------------------------------------------------------
@@ -234,11 +134,34 @@ def test_a_failed_call_writes_write_failed(rows, kwargs):
     assert [r["event"] for r in rows] == ["write_failed"]
 
 
+@pytest.mark.parametrize(
+    ("error", "known"),
+    [
+        ("SmokeballApiError: Smokeball PUT /tasks/t-1 -> HTTP 400: bad", True),
+        ("SmokeballApiError: Smokeball GET /tasks/t-1 -> HTTP 404: gone", True),
+        ("SmokeballApiError: Smokeball PUT /tasks/t-1 -> HTTP 408: slow", False),
+        ("SmokeballApiError: Smokeball PUT /tasks/t-1 -> HTTP 503: down", False),
+        ("ReadTimeout: timed out", False),
+    ],
+)
+def test_only_smokeballs_own_refusal_says_the_task_was_not_changed(rows, error, known):
+    CASEWORK_ACTS.load(SESSION, [_write()])
+    CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
+    CASEWORK_ACTS.on_post_tool(
+        casework_acts.UPDATE_TASK_TOOL, SESSION, {"result": json.dumps({"error": error})}
+    )
+    [row] = rows
+    assert row["event"] == "write_failed" and row.get("landed", "unsaid") == (
+        False if known else "unsaid"
+    )
+
+
 def test_an_outcome_that_never_arrived_is_not_a_success(rows):
     CASEWORK_ACTS.load(SESSION, [_write("t-1", K1), _write("t-2", K2)])
     CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
     CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
     assert [(r["item_key"], r["event"]) for r in rows] == [(K1, "write_failed")]
+    assert "landed" not in rows[0]
 
 
 def test_a_malformed_write_is_never_queued(rows):
@@ -276,7 +199,7 @@ def test_the_gate_replays_and_a_refused_ceiling_is_write_failed(rows, monkeypatc
     )
     assert verdict["action"] == "block"
     assert args["task_id"] == "t-1"
-    assert [r["event"] for r in rows] == ["write_failed"]
+    assert [(r["event"], r["landed"]) for r in rows] == [("write_failed", False)]
 
 
 def test_the_gate_refuses_beyond_the_queue(rows, monkeypatch):
@@ -344,14 +267,25 @@ def _ledger(tmp_path, rows_):
     return str(path)
 
 
-def _reply_origin(text, *, thread=THREAD, address=ATTORNEY):
+@pytest.fixture
+def says(reader):
+    """Record a reply whose reading is ``answers`` (see ``conftest.StubReader``)."""
+
+    def reply(answers, *, address=ATTORNEY):
+        reader.says = answers
+        _reply_origin(address=address)
+
+    return reply
+
+
+def _reply_origin(*, address=ATTORNEY):
     inbound.SESSION_INBOUND_ORIGIN.record(
         REPLY_SESSION,
         inbound.InboundOrigin(
             sender_address=address,
             message_id="msg-r",
-            conversation_id=thread,
-            reply_text=text,
+            conversation_id=THREAD,
+            reply_text="their words",
         ),
     )
 
@@ -380,9 +314,9 @@ def _three(tmp_path):
     )
 
 
-def test_yes_except_2_changes_exactly_the_approved_tasks(tmp_path, rows):
+def test_two_approved_and_one_held_changes_exactly_the_approved_tasks(tmp_path, rows, says):
     path = _three(tmp_path)
-    _reply_origin("yes except 2")
+    says({1: "approve", 2: "hold", 3: "approve"})
     broker: list = []
     out = _answer(path, broker)
     assert out["status"] == "writes_queued" and out["writes"] == 2
@@ -416,74 +350,148 @@ def test_yes_except_2_changes_exactly_the_approved_tasks(tmp_path, rows):
     assert final["confirmation_text"] == "Got it. Closed 1. Reassigned 3. Leaving 2 as it is."
 
 
-def test_a_failed_write_is_named_in_the_confirmation(tmp_path, rows):
+@pytest.mark.parametrize(
+    ("line", "error", "text"),
+    [
+        (
+            1,
+            "Smokeball PUT /tasks/t-1 -> HTTP 400: bad",
+            "I couldn't update 1 in Smokeball just now, so it is unchanged.",
+        ),
+        (
+            1,
+            "ReadTimeout: timed out",
+            "Smokeball did not confirm the change to 1, so it may still be open.",
+        ),
+        (
+            3,
+            "ReadTimeout: timed out",
+            "Smokeball did not confirm the change to 3, so it may not have been reassigned.",
+        ),
+    ],
+    ids=["refused", "close-unknown", "reassign-unknown"],
+)
+def test_a_failed_write_is_named_in_the_confirmation(tmp_path, rows, says, line, error, text):
     path = _three(tmp_path)
-    _reply_origin("yes on 1")
+    says({line: "approve"})
     broker: list = []
     _answer(path, broker)
     CASEWORK_ACTS.replay(REPLY_SESSION, casework_acts.UPDATE_TASK_TOOL, {})
-    CASEWORK_ACTS.on_post_tool(casework_acts.UPDATE_TASK_TOOL, REPLY_SESSION, {"status": "failed"})
-    final = _answer(path, broker)
-    assert final["confirmation_text"] == (
-        "Got it. I couldn't update 1 in Smokeball just now, so it is unchanged."
+    CASEWORK_ACTS.on_post_tool(
+        casework_acts.UPDATE_TASK_TOOL, REPLY_SESSION, {"result": json.dumps({"error": error})}
     )
+    assert _answer(path, broker)["confirmation_text"] == f"Got it. {text}"
 
 
 @pytest.mark.parametrize(
-    ("text", "status", "phrase"),
+    ("answers", "status", "text"),
     [
-        ("yes on 1 and 9", "unknown_numbers", "I don't see 9 on that list"),
-        ("yes on 2, leave 2", "conflict", "both yes and leave it"),
-        ("yes", "nothing_parsed", "to go ahead with, so nothing has changed yet."),
-        ("thanks", "nothing_parsed", "to go ahead with, so nothing has changed yet."),
-        # A question about a line is not a yes to it: approving would close or
-        # reassign a Smokeball task on a guess.
-        ("Who is handling 3?", "nothing_parsed", "a question about 3, not a yes"),
-        ("Can you move 2 to Monday?", "nothing_parsed", "a question about 2"),
-        ("1 is fine. Why is 2 on here?", "nothing_parsed", "a question about 2"),
-        ("Could you do all of them by Friday", "nothing_parsed", "a question, not a yes"),
+        (
+            {2: "unclear"},
+            "done",
+            "I couldn't tell whether to go ahead with 2, so it is unchanged.",
+        ),
+        ({}, "not_an_answer", ""),
+        (
+            None,
+            "unread",
+            "I couldn't read your answer, so nothing has changed and the list is still open.",
+        ),
     ],
 )
-def test_ambiguity_writes_nothing_and_asks(tmp_path, rows, text, status, phrase):
+def test_no_clear_answer_writes_nothing(tmp_path, rows, says, answers, status, text):
     path = _three(tmp_path)
-    _reply_origin(text)
+    says(answers)
     broker: list = []
     out = _answer(path, broker)
-    assert out["status"] == status and phrase in out["confirmation_text"]
+    assert (out["status"], out["confirmation_text"]) == (status, text)
     assert broker == [] and CASEWORK_ACTS.pending(REPLY_SESSION) == 0
 
 
-def test_a_bare_yes_to_a_one_line_list_approves_it(tmp_path, rows):
-    path = _ledger(tmp_path, [_raise_row(1, K1, "t-1")])
-    _reply_origin("yes please")
+@pytest.mark.parametrize(
+    ("before", "again", "text"),
+    [
+        (
+            ["approved"],
+            "approve",
+            "Smokeball did not confirm the change to 1, so it may still be open.",
+        ),
+        (
+            ["approved", "write_failed"],
+            "approve",
+            "Smokeball did not confirm the change to 1, so it may still be open.",
+        ),
+        (["approved", "completed"], "approve", "I already had your answer on 1."),
+        (["held"], "hold", "I already had your answer on 1."),
+    ],
+    ids=["no-outcome", "unknown", "made", "held"],
+)
+def test_a_second_answer_writes_nothing_and_says_what_is_known(
+    tmp_path, rows, says, before, again, text
+):
+    raised = _raise_row(1, K1, "t-1")
+    path = _ledger(tmp_path, [raised, *({**raised, "event": event} for event in before)])
+    says({1: again})
     broker: list = []
+    out = _answer(path, broker)
+    assert (out["status"], out["confirmation_text"]) == ("done", f"Got it. {text}")
+    assert broker == [] and CASEWORK_ACTS.pending(REPLY_SESSION) == 0
+
+
+def test_an_unclear_line_does_not_stop_the_clear_one(tmp_path, rows, says):
+    path, broker = _three(tmp_path), []
+    says({1: "approve", 2: "unclear"})
     assert _answer(path, broker)["writes"] == 1
+    assert [e["item_key"] for e in broker] == [K1]
+    assert _close_one(path, broker)["confirmation_text"] == (
+        "Got it. Closed 1. I couldn't tell whether to go ahead with 2, so it is unchanged."
+    )
 
 
-def test_a_thread_with_two_lists_is_ambiguous(tmp_path, rows):
-    path = _ledger(tmp_path, [_raise_row(1, K1, "t-1"), _raise_row(1, K9, "t-9", ref="f" * 32)])
-    _reply_origin("yes on 1")
+def test_the_reader_is_told_what_a_yes_to_each_line_does(tmp_path, rows, says, reader):
+    """FALSIFIER: ask about the line alone and a yes to a hand-over reads as a yes to a close."""
+    sent_lines.record(REF, {1: "matter 2026-PI-104: Memo to file", 3: "2026-PI-104: Call"})
+    says({})
+    _answer(_three(tmp_path), [])
+    [asked] = reader.asked
+    assert [(a["text"], a["does"]) for a in asked] == [
+        ("1. matter 2026-PI-104: Memo to file", "Close the task"),
+        ("2. line 2 of the list", "Close the task"),
+        ("3. 2026-PI-104: Call", "Reassign the task"),
+    ]
+    assert asked[0]["allowed"] == ["approve", "hold", "unclear", "not_an_answer"]
+
+
+def test_a_thread_with_two_lists_acts_only_on_the_one_answered(tmp_path, rows, says):
     broker: list = []
-    assert _answer(path, broker)["status"] == "ambiguous_thread"
+    both = _ledger(tmp_path, [_raise_row(1, K1, "t-1"), _raise_row(1, K9, "t-9", ref="f" * 32)])
+    says({1: "approve"})
+    assert _answer(both, broker)["status"] == "ambiguous_thread"
+    says({})
+    assert _answer(both, broker)["confirmation_text"] == ""
     assert broker == []
+    path = _ledger(tmp_path, [_raise_row(1, K1, "t-1"), _raise_row(2, K9, "t-9", ref="f" * 32)])
+    says({2: "approve"})
+    assert _answer(path, broker)["writes"] == 1
+    assert [e["item_key"] for e in broker] == [K9]
 
 
-def test_a_thread_with_no_casework_rows_falls_through(tmp_path, rows):
+def test_a_thread_with_no_casework_rows_falls_through(tmp_path, rows, says):
     path = _ledger(tmp_path, [_raise_row(1, K1, "t-1", thread="another-thread")])
-    _reply_origin("got it on 1")
+    says({})
     assert _answer(path, [])["status"] == "digest"
 
 
-def test_an_off_roster_sender_gets_nothing(tmp_path, rows):
+def test_an_off_roster_sender_gets_nothing(tmp_path, rows, says):
     path = _three(tmp_path)
-    _reply_origin("yes to all", address="stranger@elsewhere.example")
+    says({1: "approve"}, address="stranger@elsewhere.example")
     broker: list = []
     out = _answer(path, broker)
     assert out["status"] == "not_rostered" and out["confirmation_text"] == ""
     assert broker == []
 
 
-def test_an_answered_line_is_not_acted_on_twice(tmp_path, rows):
+def test_an_answered_line_is_not_acted_on_twice(tmp_path, rows, says):
     rows_ = [_raise_row(1, K1, "t-1"), _raise_row(2, K2, "t-2")]
     rows_.append(
         {
@@ -496,14 +504,14 @@ def test_an_answered_line_is_not_acted_on_twice(tmp_path, rows):
         }
     )
     path = _ledger(tmp_path, rows_)
-    _reply_origin("yes to all")
+    says({1: "approve", 2: "approve"})
     broker: list = []
     out = _answer(path, broker)
     assert out["writes"] == 1
     assert [e["item_key"] for e in broker] == [K2]
 
 
-def test_an_approved_step_is_returned_for_the_router(tmp_path, rows):
+def test_an_approved_step_is_returned_for_the_router(tmp_path, rows, says):
     step = {
         "catalog_id": "witness_list_finalize",
         "skill": "trial-binder-assembler",
@@ -517,7 +525,7 @@ def test_an_approved_step_is_returned_for_the_router(tmp_path, rows):
             _raise_row(2, K_DATE, None, "step", event="briefed", step={**step, "level": "handles"}),
         ],
     )
-    _reply_origin("yes on 1, leave 2")
+    says({1: "approve", 2: "hold"})
     broker: list = []
     out = _answer(path, broker)
     assert out["status"] == "done"
@@ -547,103 +555,16 @@ def test_the_tool_schemas_take_no_ids():
 # ---------------------------------------------------------------------------
 
 
-def _threaded(broker: list, event: str) -> list[dict]:
-    """The raises a send wrote, as the broker would stamp them on the thread."""
-    return [
-        {**e, "ts": "2026-09-28T15:07:00Z", "thread_ref": THREAD}
-        for e in broker
-        if e["event"] == event
-    ]
-
-
 def _close_one(path, broker):
     CASEWORK_ACTS.replay(REPLY_SESSION, casework_acts.UPDATE_TASK_TOOL, {})
     CASEWORK_ACTS.on_post_tool(casework_acts.UPDATE_TASK_TOOL, REPLY_SESSION, {"tool_call_id": "t"})
     return _answer(path, broker)
 
 
-def test_a_legacy_list_with_no_kept_labels_confirms_by_number(tmp_path, rows):
+def test_a_legacy_list_with_no_kept_labels_confirms_by_number(tmp_path, rows, says):
     # Rows written before labels were kept: nothing under their dispatch_ref.
     path = _three(tmp_path)
-    _reply_origin("yes on 1")
+    says({1: "approve"})
     broker: list = []
     _answer(path, broker)
     assert _close_one(path, broker)["confirmation_text"] == "Got it. Closed 1."
-
-
-# ---------------------------------------------------------------------------
-# A choice made in words
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("text", "approve"),
-    [
-        ("The first one", [1]),
-        ("Number one", [1]),
-        ("the first two", [1, 2]),
-        ("The first and third", [1, 3]),
-        ("The first, second and third.", [1, 2, 3]),
-        ("Hi Sam, the last one please", [3]),
-        ("one and three", [1, 3]),
-        ("the 2nd one\nDana Whitfield\nParalegal\n(602) 555-1234", [2]),
-        # Not a choice, or not one that can be told from something else.
-        ("both", []),
-        ("the first one is wrong", []),
-        ("give me one day", []),
-        ("just two", []),
-        ("the first one, if the judge agrees", []),
-        ("the first ten days are the hard ones", []),
-        ("the second one\nWrong matter though", []),
-        ("First, look at 2", [2]),
-        ("do 2 first", [2]),
-    ],
-)
-def test_a_choice_in_words_is_read_only_when_the_reply_is_nothing_else(text, approve):
-    v = reply_items.parse_reply_verdicts(text, valid=[1, 2, 3], sender="dana.w@firm.example")
-    assert sorted(v["approve"]) == approve and not v["hold"] and not v["all"]
-
-
-@pytest.mark.parametrize(("valid", "approve"), [([1, 2], [1, 2]), ([4, 7], [4, 7]), ([1], [])])
-def test_both_needs_exactly_two_lines(valid, approve):
-    assert (
-        sorted(reply_items.parse_reply_verdicts("Both, please", valid=valid)["approve"]) == approve
-    )
-
-
-@pytest.mark.parametrize("text", ["is the first one closed?", "Is the first one closed"])
-def test_a_question_about_the_first_one_is_a_question(text):
-    v = reply_items.parse_reply_verdicts(text, valid=[1, 2])
-    assert v["asked"] == {1} and not v["approve"] and not v["complete"]
-
-
-@pytest.mark.parametrize("text", ["None", "None yet", "No", "no, thanks", "leave them as they are"])
-def test_none_leaves_a_list_as_it_is_and_asks_nothing(tmp_path, rows, text):
-    path, broker = _three(tmp_path), []
-    _reply_origin(text)
-    out = _answer(path, broker)
-    assert out["confirmation_text"] == "Got it. Leaving everything as it is."
-    assert broker == [] and CASEWORK_ACTS.pending(REPLY_SESSION) == 0
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "don't close 1",
-        "don\u2019t close 1",
-        "not yet done with 1",
-        "1 not yet",
-        "leave the first one",
-        "1 no 2 yes",
-        "I'll close 1 after the hearing",
-        "everything is not done",
-        "all but the memo",
-        "the first one is wrong",
-    ],
-)
-def test_a_line_the_words_hold_back_is_never_written(tmp_path, rows, text):
-    path, broker = _three(tmp_path), []
-    _reply_origin(text)
-    _answer(path, broker)
-    assert [e for e in broker if e["event"] == "approved"] == []
-    assert CASEWORK_ACTS.pending(REPLY_SESSION) == 0

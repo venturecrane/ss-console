@@ -745,7 +745,7 @@ def test_a_yes_cannot_commit_an_operations_request(tmp_path):
     with pytest.raises(EstablishmentValidationError, match="operations request"):
         _call(
             broker,
-            action="act_commit",
+            action="act_claim",
             proposal_id=recorded["proposal_id"],
             instructed_by=ADMIN,
             source_ref="msg-99",

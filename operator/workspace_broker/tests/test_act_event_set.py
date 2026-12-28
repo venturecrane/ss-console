@@ -29,7 +29,11 @@ TOOL = "mcp_smokeball_delete_events"
 M1 = "8d7c2a4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f"
 M2 = "11111111-2222-3333-4444-555555555555"
 
-SEAT = """\
+SEAT = f"""\
+scope:
+  admins:
+    - {ADMIN}
+    - second@firm.example
 personas:
   - slug: operator
     entitlements:
@@ -93,18 +97,34 @@ def _propose(broker: Broker, payload=None, **over):
     return _call(broker, **request)
 
 
-def _commit(broker: Broker, proposal_id: str, **over):
+def _claim(broker: Broker, proposal_id: str, **over):
     request = {
-        "action": "act_commit",
+        "action": "act_claim",
         "proposal_id": proposal_id,
         "tool": TOOL,
         "payload": json.loads(json.dumps(PAYLOAD)),
         "confirmed_by": ADMIN,
         "confirmed_message_id": "AAMk-reply",
-        "outcome": {"ok": True, "ref": "deleted=2 pending=0 skipped=1 failed=0"},
     }
     request.update(over)
     return _call(broker, **request)
+
+
+def _commit(broker: Broker, proposal_id: str, result: str = "done", **over):
+    """The yes end to end: taken, run, and its outcome recorded."""
+    run_id = _claim(broker, proposal_id, **over)["run_id"]
+    return _outcome(broker, proposal_id, run_id, result)
+
+
+def _outcome(broker: Broker, proposal_id: str, run_id: str, result: str):
+    return _call(
+        broker,
+        action="act_commit",
+        proposal_id=proposal_id,
+        run_id=run_id,
+        result=result,
+        outcome={"ok": True, "ref": "deleted=2 pending=0 skipped=1 failed=0"},
+    )
 
 
 def _rows(broker: Broker, action_type: str) -> list[dict]:

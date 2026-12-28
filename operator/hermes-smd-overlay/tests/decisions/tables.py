@@ -314,7 +314,7 @@ WALL = Decision(
     file="plugins/hermes-smd-trust/enforce.py",
     wrap=(
         "PENDING_ACTS.peek_confirmed",
-        "PENDING_ACTS.take_in_flight",
+        "agreed_act.start",
         "PENDING_SEND.approved_match",
         "PENDING_SEND.capture",
         "PENDING_SEND.take_for_send",
@@ -376,6 +376,7 @@ WALL = Decision(
     resets=SHARED_REGISTERS,
     library=(
         "__init__.py",
+        "agreed_act.py",
         "approval.py",
         "outbound.py",
         "outbound_send.py",

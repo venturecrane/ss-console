@@ -111,7 +111,8 @@ class JobsBrokerClient:
         return self._request({"action": "library_setup_submit", "envelope": envelope})
 
     def library_setup_choose(self, envelope: dict[str, Any]) -> dict[str, Any]:
-        """The administrator's choice from a list (ss-console library_setup_choose.py)."""
+        """The lists open in this thread, or, with ``answers``, the administrator's choices
+        from them recorded (ss-console library_setup_choose.py)."""
         return self._request({"action": "library_setup_choose", "envelope": envelope})
 
     # -- the litigation status job (ss-console operator/workspace_broker/litigation_verbs.py) --
@@ -140,6 +141,16 @@ class JobsBrokerClient:
         """What this mailbox sent in the thread of the turn's own email, and the
         drafting files delivered for it: times, previews and file names."""
         return self._request({"action": "thread_recent", "graph_message_id": graph_message_id})
+
+    def thread_answered(self, graph_message_id: str) -> str:
+        """The text of the message of ours that a received email answers, or ``""``."""
+        answer = self._request({"action": "thread_answered", "graph_message_id": graph_message_id})
+        return str(answer.get("text") or "")
+
+    def thread_answered_ref(self, graph_message_id: str) -> str:
+        """The ``dispatch_ref`` of the send a received email names as the one it answers, or ``""``."""
+        answer = self._request({"action": "thread_answered", "graph_message_id": graph_message_id})
+        return str(answer.get("dispatch_ref") or "")
 
     def list_all(self) -> list[dict[str, Any]]:
         return list(self._request({"action": "medchron_job_list"}).get("jobs") or [])

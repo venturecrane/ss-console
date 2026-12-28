@@ -22,10 +22,15 @@ PROPOSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "quote": {
-            "type": "string",
+            "type": "array",
+            "items": {"type": "string"},
             "description": (
-                "The person's exact sentence for the rule, copied character for character from "
-                "what they wrote in THIS email. Take the whole sentence, never a part of it."
+                "The rule in the person's own words, as one or more pieces, each copied character "
+                "for character from what they wrote in THIS email, in the order they stand. They "
+                "are joined and saved, and followed by someone who never sees the email, so give "
+                "every piece that person needs: the whole sentence, and with it a heading above a "
+                "list ('Please never:'), a line after the list, or the sentence that 'this' or "
+                "'the same' points to. Leave out greetings, thanks and other rules."
             ),
         },
         "about": {

@@ -228,3 +228,42 @@ def voice_certified(monkeypatch):
     behaviour is tested in test_voice_live_gate.py and test_voice_gate_spec_regime.py."""
     plugin = load_plugin("hermes-smd-trust")
     monkeypatch.setattr(plugin.enforce.voice_gate, "check_voice_gate", lambda **_kw: None)
+
+
+class StubReader:
+    """``shared.reply_reader.read`` with its answers given by the test: ``says`` maps an asked line's id to
+    its answer (none given is ``not_an_answer``), and None is a reply that could not be read. ``asked`` and
+    ``bodies`` keep what each call was given."""
+
+    def __init__(self) -> None:
+        self.says: dict[Any, str] | None = {}
+        self.asked: list[list[dict[str, Any]]] = []
+        self.bodies: list[str] = []
+
+    def read(self, asked, body, *, message_id=""):
+        from shared import reply_reader
+
+        self.asked.append(asked)
+        self.bodies.append(body)
+        rows = reply_reader._rows(body)
+        spans = reply_reader._lay_out(asked, rows).spans
+        if not spans or not asked:
+            return reply_reader._reading(rows, spans)
+        if self.says is None:
+            return reply_reader._reading(rows, spans, unread=True)
+        said = {str(line): answer for line, answer in self.says.items()}
+        found = {}
+        for item in asked:
+            answer = said.get(item["id"], reply_reader.NOT_AN_ANSWER)
+            assert answer in item["allowed"]
+            found[item["id"]] = (answer, tuple(range(1, len(spans) + 1)))
+        return reply_reader._reading(rows, spans, answers=found)
+
+
+@pytest.fixture
+def reader(monkeypatch) -> StubReader:
+    from shared import reply_reader
+
+    stub = StubReader()
+    monkeypatch.setattr(reply_reader, "read", stub.read)
+    return stub

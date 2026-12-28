@@ -2,7 +2,7 @@
 
 Separate from :mod:`shared.pending_acts` on purpose: that module is a register
 with no I/O, which is what makes the approval invariants testable without a
-socket. This one is the two calls that cross the process boundary, plus the
+socket. This one is the calls that cross the process boundary, plus the
 closed vocabulary of what may be sent.
 
 WHY THE VOCABULARY IS CLOSED. ``act_propose`` writes a row that an administrator
@@ -42,7 +42,9 @@ SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 TIMEOUT_SECONDS = 15.0
 
 ACTION_PROPOSE = "act_propose"
+ACTION_CLAIM = "act_claim"
 ACTION_COMMIT = "act_commit"
+ACTION_DECLINE = "act_decline"
 
 #: The broker's ``kind`` for an act row. Rule rows carry ``"rule"``; the two
 #: share one store and one confirmation channel, so the kind is how a consumer
@@ -196,32 +198,77 @@ def propose(
     )
 
 
-def commit(
+def claim(
     *,
     proposal_id: str,
     tool: str,
     payload: dict[str, Any],
     confirmed_by: str,
     confirmed_message_id: str,
-    ok: bool,
-    ref: str,
 ) -> dict[str, Any]:
-    """Close the broker row against what the vendor actually recorded."""
+    """Take an agreed act, once, BEFORE its tool runs. Only an ``ok`` answer lets the tool run: a second yes, a no or
+    the clock may have come first, and the refusal's ``state`` then says how the act stands."""
     return verdict(
         {
-            "action": ACTION_COMMIT,
+            "action": ACTION_CLAIM,
             "proposal_id": proposal_id,
             "tool": tool,
             "payload": payload,
             "confirmed_by": confirmed_by,
             "confirmed_message_id": confirmed_message_id,
-            "outcome": {"ok": bool(ok), "ref": ref},
+        }
+    )
+
+
+def how_it_stands(proposal_id: str) -> tuple[str, str]:
+    """``(state, the broker's own sentence)`` of an act no longer waiting for a go-ahead, ``("", "")`` of any other.
+
+    A claim that names no tool: the broker says first how an act that has ended stands, and refuses one still open."""
+    try:
+        answer = claim(
+            proposal_id=proposal_id, tool="", payload={}, confirmed_by="", confirmed_message_id=""
+        )
+    except Exception:  # noqa: BLE001 - not known, and the caller says so
+        logger.warning("act_broker: how act %s stands was not read", proposal_id, exc_info=True)
+        answer = {}
+    state = str(answer.get("state") or "")
+    return (state, refusal(answer)) if state else ("", "")
+
+
+def commit(*, proposal_id: str, run_id: str, result: str, ref: str) -> dict[str, Any]:
+    """Record how the claimed run ended: ``done``, ``not_done`` (known: the act is open again) or ``unknown``."""
+    return verdict(
+        {
+            "action": ACTION_COMMIT,
+            "proposal_id": proposal_id,
+            "run_id": run_id,
+            "result": result,
+            "outcome": {"ok": result == "done", "ref": ref},
+        }
+    )
+
+
+def refusal(answer: dict[str, Any]) -> str:
+    """The broker's own sentence for a request it refused."""
+    return str(answer.get("message") or answer.get("refused") or "").strip()
+
+
+def decline(*, proposal_id: str, declined_by: str, source_ref: str) -> dict[str, Any]:
+    """Close a held act somebody said no to, so nobody is asked about it again. Raises as :func:`verdict` does."""
+    return verdict(
+        {
+            "action": ACTION_DECLINE,
+            "proposal_id": proposal_id,
+            "declined_by": declined_by,
+            "source_ref": source_ref,
         }
     )
 
 
 __all__ = [
+    "ACTION_CLAIM",
     "ACTION_COMMIT",
+    "ACTION_DECLINE",
     "ACTION_PROPOSE",
     "ACT_ARG_KEYS",
     "ACT_PAYLOAD_KEYS",
@@ -230,10 +277,13 @@ __all__ = [
     "KIND_TOOL_CALL",
     "SOCKET_ENV",
     "call_payload",
+    "claim",
     "commit",
+    "how_it_stands",
     "is_act_tool",
     "is_call_payload_act",
     "propose",
+    "refusal",
     "tool_arguments",
     "verdict",
 ]

@@ -1,12 +1,8 @@
 """A firm's confirmed wording rule takes effect where the document is made (2026-11-06).
 
-Two halves, each with the input the absent control would have waved through:
-
-* **The record.** The spec applier writes each ``work_product`` rule that carries
-  a reach, and only those, to ``wording.json`` under the root manifest; the
-  intake and the applier refuse a malformed reach.
-* **The reach.** The kinds a rule covers are the ones the person's own words
-  name, read against a fixed list.
+The spec applier writes each ``work_product`` rule that carries
+a reach, and only those, to ``wording.json`` under the root manifest; the
+intake and the applier refuse a malformed reach.
 
 Fixture names are made up.
 """
@@ -19,7 +15,7 @@ import json
 import pytest
 
 from establish_intake.intake import EstablishIntake
-from shared import rule_reach, wording_rules_store
+from shared import wording_rules_store
 from spec_applier.applier import SCHEMA_VERSION, apply
 
 RULE = "5e1f00aa"
@@ -184,86 +180,10 @@ def test_a_rule_is_selected_only_for_its_kind_and_its_attorney():
 # ---- the reach -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "words, kinds",
-    [
-        ("In every mediation brief, open with the posture.", ("mediation_brief",)),
-        ("Memos and depo outlines get a summary up top.", ("memo", "depo_outline")),
-        ("Dana's demands close with Cordially.", ("demand_letter",)),
-        ("In all our documents, no contractions.", wording_rules_store.KINDS),
-        ("Double space the headings.", ()),
-    ],
-)
-def test_kinds_are_read_from_the_words_against_a_fixed_list(words, kinds):
-    assert rule_reach.kinds_named(words) == kinds
-
-
-# ---- 2026-11-21, the A&P seat: a rule about discovery responses reached no draft ----
-@pytest.mark.parametrize(
-    "words",
-    [
-        "In our responses to the requests for production, object to the definitions first.",
-        "In RFP responses, object to the definitions first.",
-        "When responding to requests for production, object to the definitions first.",
-        "In answers to interrogatories, restate each question.",
-        "Our responses to opposing counsel's special interrogatories restate each question.",
-    ],
-)
-def test_words_about_discovery_responses_name_the_response_kind(words):
-    """FALSIFIER: the old pattern, which read "requests for production" as a set
-    of requests and named no response, so the reach was cut to nothing."""
-    assert "discovery_response" in rule_reach.kinds_named(words)
-
-
-# ---- 2026-11-23: changes to a delivered response, with standing rules beside them ----------
-_CHANGES_WITH_RULES = """Please make these changes to the responses in our letter of the 4th:
-
-Response #3: add the privacy objection.
-
-Anytime a request asks for wage loss documents, a privacy objection should be included
-that says tax returns are privileged. This should be a firm rule.
-"""
-
-
-@pytest.mark.parametrize(
-    "words",
-    [
-        _CHANGES_WITH_RULES,
-        "Anytime a special interrogatory asks for 10 years of provider history, object.",
-        "If any form interrogatory asks for the address, give the office address.",
-    ],
-)
-def test_rules_in_changes_to_discovery_responses_name_discovery_responses(words):
-    """FALSIFIER: the reach read the kind as "letter" only, or found none, and
-    the attorney was asked to restate the rule."""
-    assert "discovery_response" in rule_reach.kinds_named(words)
-
-
-@pytest.mark.parametrize(
-    "words",
-    [
-        "For letters to adjusters, always ask them to produce the declarations page.",
-        "In demand letters, say we object to the offer.",
-    ],
-)
-def test_bare_objection_and_produce_words_do_not_name_discovery_responses(words):
-    """A rule about letters that uses the words of discovery stays a rule about letters."""
-    assert "discovery_response" not in rule_reach.kinds_named(words)
-
-
-def test_a_set_of_requests_is_still_not_a_response():
-    assert rule_reach.kinds_named("Our requests for production go out numbered.") == (
-        "discovery_set",
-    )
-
-
 def test_a_discovery_response_rule_is_recorded_for_the_kind_the_lane_reads(tmp_path, monkeypatch):
-    """The words name only requests for production, and still name the
-    response kind; the applier writes it
-    to wording.json, and the store the drafting lane reads selects it for a
-    discovery response."""
+    """The applier writes it to wording.json, and the store the drafting lane
+    reads selects it for a discovery response."""
     words = "In our responses to the requests for production, object to the definitions first."
-    assert "discovery_response" in rule_reach.kinds_named(words)
     _, spec_dir = _install(
         tmp_path, monkeypatch, [_adj(text=words, doc_kinds=["discovery_response"])]
     )

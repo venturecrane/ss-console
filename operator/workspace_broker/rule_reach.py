@@ -2,19 +2,16 @@
 
 A firm rule about the firm's documents may name the document kinds it covers
 and the attorney whose documents it covers (2026-11-06). WHICH kinds and whose
-documents is the seat's question, decided in code against the requester's own
-words (overlay ``shared/rule_reach.py``) and re-checked by the intake and the
-spec applier (overlay ``shared/wording_rules.py``). The broker cannot read the
+documents is the seat's question (``rule_reach_said``), re-checked by the intake
+and the spec applier (overlay ``shared/wording_rules.py``). The broker cannot read the
 seat's registry, so it checks only that the two fields are well formed and
 carries them from the proposal row to the committed adjustment unchanged: what
 the person confirmed is what is installed.
 
 SET TYPES (2026-12-02). A discovery-response rule may name the served sets it
-covers (``set_types``, the runner's ``drafting/set_types.py`` keys). The
-recorder holds the email to check it against: each
-set type must be named in the sender's own words (:data:`SET_TYPE_WORDS`,
-:func:`set_types_named`), else the record is refused, never widened to every
-set.
+covers (``set_types``, the runner's ``drafting/set_types.py`` keys). Only SMD's
+recorder gives them; whether the sender meant those sets is SMD's to read in the
+dry run.
 """
 
 from __future__ import annotations
@@ -38,37 +35,6 @@ SET_TYPES: tuple[str, ...] = (
 )
 #: The document kinds a set type may narrow.
 SET_TYPE_KINDS = frozenset({"discovery_response"})
-#: Each set type's names in a sender's own words, matched against the words
-#: lowered, apostrophes dropped and every other mark a space
-#: (:func:`_plain_words`). "Interrogatories" alone names neither kind of
-#: interrogatory, so it names no set type.
-SET_TYPE_WORDS: dict[str, re.Pattern[str]] = {
-    "special_interrogatories": re.compile(r"\bspecial (?:interrogator(?:y|ies)|rogs?)\b|\bsrogs?\b"),
-    "requests_for_production": re.compile(
-        r"\brequests? for (?:the )?production\b|\bproduction (?:requests?|responses?|answers?)\b"
-        r"|\brfps?\b|\bdocument (?:requests?|demands?)\b|\bdemands? for (?:inspection|production)\b"
-    ),
-    "form_interrogatories": re.compile(r"\bform (?:interrogator(?:y|ies)|rogs?)\b|\bfrogs?\b"),
-    "requests_for_admission": re.compile(
-        r"\brequests? for admissions?\b|\badmissions? (?:requests?|responses?|answers?)\b|\brfas?\b"
-        r"|\b(?:responses?|answers?) to (?:the |our |their )?admissions?\b"
-    ),
-}
-#: How a set type is said back to SMD in a refusal.
-SET_TYPE_SAID = {k: k.replace("_", " ") for k in SET_TYPES}
-_APOSTROPHES = str.maketrans({"‘": "'", "’": "'"})
-
-
-def _plain_words(text: str) -> str:
-    """Lowered, curly quotes straightened, apostrophes dropped, other marks spaces."""
-    lowered = text.translate(_APOSTROPHES).casefold().replace("'", "")
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", lowered).split())
-
-
-def set_types_named(text: str) -> tuple[str, ...]:
-    """The set types the words name, in :data:`SET_TYPES` order."""
-    words = _plain_words(text)
-    return tuple(k for k in SET_TYPES if SET_TYPE_WORDS[k].search(words))
 
 
 def _set_types(raw: Any, kinds: list[str] | None) -> list[str]:
@@ -166,8 +132,8 @@ def adjustment_for(
     empty one leaves ``at`` (now), since an empty ``at`` refuses the whole spec
     document; ``replaces``, the installed rules this one takes the place of,
     which the root intake re-checks before dropping any; ``refers_to``, the
-    sentence a pointing rule's text opens with, so the root can compare the
-    rule's own part with a bare one it replaces. ``applied_as`` (2026-12-22):
+    words of the email a rule's text opens with before its last piece, so the root
+    can compare that piece with a bare one it replaces. ``applied_as`` (2026-12-22):
     what the installed rule says applied it, in place of the committing
     address, for a rule the seat recorded from a signer's revision request
     (``preference_marker.APPLIED_AS``), so the rule itself carries the mark."""
@@ -191,11 +157,8 @@ __all__ = [
     "REACH_KEYS",
     "SET_TYPES",
     "SET_TYPE_KINDS",
-    "SET_TYPE_SAID",
-    "SET_TYPE_WORDS",
     "adjustment_for",
     "canon_subject",
     "firm_subject",
     "reach_of",
-    "set_types_named",
 ]

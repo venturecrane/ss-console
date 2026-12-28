@@ -38,7 +38,7 @@ def _seat(tmp_path: Path, yaml_text: str = FIRM, unique: str = smd.UNIQUE_HTML):
 def _stated(broker, **over) -> dict:
     req = {"action": "rule_record_stated", "sender": smd.ATTORNEY, "message_id": rb.GRAPH_ID, "text": RULE}
     kinds = SUBJECT["doc_kinds"]
-    declared = {"about": "wording", "doc_kinds": kinds, "whose": "everyone", "named": kinds}
+    declared = {"about": "wording", "doc_kinds": kinds, "whose": "everyone"}
     return smd._agent(broker, **{**req, **declared, **over})
 
 
@@ -91,25 +91,15 @@ def test_a_failure_to_write_is_technical_and_not_their_words_is_not(tmp_path: Pa
 @pytest.mark.parametrize(
     ("over", "why"),
     [
-        ({"text": "Always cite the deposition page and line."}, "not certain from the email"),
+        ({"text": "Always cite the deposition page and line."}, "does not appear"),
         ({"sender": "someone@firm.example"}, "sent by"),
-        ({"text": "This should be a firm rule."}, "characters"),
+        ({"text": [RULE, "Always cite the deposition page and line."]}, "does not appear"),
     ],
 )
 def test_the_mailbox_checks_hold(tmp_path: Path, over: dict, why: str) -> None:
     broker, _ = _seat(tmp_path)
     out = _stated(broker, **over)
     assert out["accepted"] is False and why in out["reason"] and out["technical"] is False, out
-    smd._nothing_written(broker)
-
-
-def test_a_rule_that_points_elsewhere_is_left_to_smd(tmp_path: Path) -> None:
-    rule = "That applies to every set we serve from now on."
-    html = f"<html><body><p>Hi,</p><p>{rule}</p></body></html>"
-    broker, _ = _seat(tmp_path, unique=html)
-    out = _stated(broker, text=rule)
-    assert out["accepted"] is False and "point" in out["reason"]
-    assert (out["technical"], out["to_smd"]) == (False, True)
     smd._nothing_written(broker)
 
 

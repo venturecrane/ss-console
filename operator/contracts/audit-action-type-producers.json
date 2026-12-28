@@ -355,7 +355,7 @@
     "CONFIRM_SEND_INTENT": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/send_intent.py",
-      "reason": "Record-before-send (2026-10-20). The workspace broker appends this row before every vendor call (dispatch_transmit in transmit_verbs.py, and the send-as transmit in send_as_acts.py) and refuses to send when it cannot land. It carries the recipients attempted, the input digest, the verb and the session/matter joins, never the body; the confirm row names it as intent_row."
+      "reason": "Record-before-send (2026-10-20). The workspace broker appends this row before every vendor call (dispatch_transmit in transmit_verbs.py, the send-as transmit in send_as_acts.py, and an approved act in establishment_acts.py act_claim) and refuses to send when it cannot land. It carries the recipients attempted, the input digest, the verb and the session/matter joins, never the body; the confirm row names it as intent_row."
     },
     "SPEC_GATE_TRIGGERED": {
       "side": "overlay",
@@ -630,7 +630,17 @@
     "ACT_COMMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",
-      "reason": "ss#2536. Appended after the confirmed tool call succeeded, naming who confirmed it and the message id their confirmation arrived in, so an admin approval is joinable to the inbound row that carried it (the ss#2497 joins) rather than merely asserted. A tool call that failed writes no row: the proposal stays open for its TTL, so a transport failure does not spend a person's yes."
+      "reason": "ss#2536. Appended after the confirmed tool call succeeded, naming who confirmed it and the message id their confirmation arrived in, so an admin approval is joinable to the inbound row that carried it (the ss#2497 joins) rather than merely asserted. The act was taken before its tool ran (act_claim), and the row names the record written then (intent_row); a run known not to have happened writes ACT_NOT_DONE, and one whose outcome is unknown writes neither."
+    },
+    "ACT_DECLINED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. The workspace broker appends one row when a Named Administrator, or the person who asked for it, says no to a held act (act_decline): the proposal id, the tool, who asked, who said no and the message their no arrived in, never the act's details. The act is then ended and nobody is asked about it again."
+    },
+    "ACT_NOT_DONE": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. The workspace broker appends one row when an approved act was taken for running (act_claim) and is known not to have happened: the proposal id, the run id, the tool, who said yes and in which message, and the record-before-send row it settles (intent_row), never the act's details. The act is open again for another yes."
     },
     "RULE_DECLINED": {
       "side": "ss-console",
@@ -750,7 +760,7 @@
     "LIBRARY_SETUP_CHOSEN": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/library_setup_choose.py",
-      "reason": "Broker-written on library_setup_choose when the administrator's reply named exactly one listed document and every check passed. The job ids and the number; never the words."
+      "reason": "Broker-written on library_setup_choose when the administrator's reply chose a listed document for a kind and every check passed. The job ids and the number; never the words."
     },
     "LIBRARY_SETUP_ACCEPTED": {
       "side": "ss-console",

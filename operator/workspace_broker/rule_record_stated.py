@@ -11,30 +11,39 @@ what the person meant and declares it (``about``, ``doc_kinds``, ``whose``, ``re
 what it declared, and the sentence for the reply says back exactly what was recorded.
 
 THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` and ``_record``): the email is a
-received message from them in this mailbox, logged arriving and not a forward, and the rule is word for word in what
-they wrote. It carries the mark of a rule a person stated themselves (``preference_marker``), which is what lets them
-take it back (``rule_undo``). Nothing replaces an installed rule, and the same words for the same documents are one
-rule, whoever says them second.
+received message from them in this mailbox, logged arriving, and every piece of the rule is word for word in what they
+wrote. That the pieces say the whole rule, and nothing else, the seat's model reads before it asks
+(``shared/rule_reading.py``). The rule carries the mark of one a person stated themselves (``preference_marker``),
+which is what lets them take it back (``rule_undo``). Nothing replaces an installed rule, and the same words for the
+same documents are one rule, whoever says them second.
 
-ONLY WHAT IS CERTAIN. A sentence that may be cut off or is in a list, one that points at something else, and one said again after a
-later rule for the same documents (which of the two stands is not code's to guess) go to SMD. So does every rule on a seat
-with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
+A rule said again after a later one for the same documents goes to SMD: which of the two stands is not code's to guess.
+So does every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
 not one the seat records (not about a document, no one kind, not theirs to state, not certain), so it
-goes to SMD to record by hand. With neither, it is not theirs to state or not their words, and nobody is told.
+goes to SMD to record by hand. With neither, it is not theirs to state or not their words. The overlay tells the
+person of every one of them, and SMD.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from . import preference_purge, preference_record, rule_email, rule_reach_said, rule_record_verbs, rule_said
+from . import (
+    preference_purge,
+    preference_record,
+    rule_email,
+    rule_owed_close,
+    rule_reach_said,
+    rule_record_verbs,
+    rule_said,
+)
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
 from .recipient_policy import authored_policy, normalize_address
 from .rule_reach_said import ForSmd
-from .rule_record_words import NotTheirRule, RecordRefused, clear_sentence, points_elsewhere
+from .rule_record_words import NotTheirRule, RecordRefused
 
 VERB = "rule_record_stated"
 #: Who committed it, on the installed rule: SMD's operations address (the intake requires any non-empty address).
@@ -74,7 +83,7 @@ def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request:
         raise ForSmd("it is not about how the client's documents are written")
     attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
     reader = rule_reach_said.reader(request.get("reader"))
-    found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"), request.get("named"))
+    found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"))
     return {
         "output_class": preference_record.OUTPUT_CLASS,
         "property": prop,
@@ -89,16 +98,10 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
     sender = require_address(request.get("sender"), "sender")
     message_id = str(request.get("message_id") or "").strip()
-    email, own = rule_record_verbs._evidence(broker, sender, message_id)
+    email, _own = rule_record_verbs._evidence(broker, sender, message_id)
     subject = _subject(broker, email, sender, request)
-    quote = str(request.get("text") or "")
-    text = clear_sentence(own, quote)
-    if not text:
-        raise ForSmd("their whole sentence for it is not certain from the email")
-    fields = {"sender": sender, "message_id": message_id, "text": text, "subject": subject}
+    fields = {"sender": sender, "message_id": message_id, "text": request.get("text"), "subject": subject}
     p = rule_record_verbs.preview(broker, {**fields, "recorded_by": RECORDED_BY, "reason": REASON})
-    if points_elsewhere(quote, p["text"]):
-        raise ForSmd("the rule may point at something its own words do not hold")
     if p["replacing"]:
         raise ForSmd("the rule would replace an installed rule; SMD decides that")
     rule = rule_said.installed(p["text"], p["subject"])
@@ -114,6 +117,9 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     )
     if out.get("already_recorded") and not held and rule_said.installed(p["text"], p["subject"]) is None:
         raise RecordRefused(f"rule {out['proposal_id']} with these words is recorded but no longer installed")
+    installed = bool(held or out.get("installed_at"))
+    ref, rule_id = email["internet_message_id"], str(out["proposal_id"])
+    rule_owed_close.sent_back(broker.audit_db_path, ref, request.get("sent_back"), rule_id, installed)
     theirs = preference_record.attorney_by_email(sender) if p["subject"].get("attorney") else None
     say = rule_said.set_sentence(p["text"], p["subject"], theirs)
     rule = {"id": str(out["proposal_id"]), "text": p["text"], **p["subject"]}

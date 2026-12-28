@@ -91,7 +91,8 @@ def test_every_registered_tool_is_function_shaped(plugin_name, expected_count, r
         params = schema["parameters"]
         assert isinstance(params, dict), f"{name}: parameters is not a dict"
         props = params.get("properties")
-        assert props, f"{name}: parameters.properties is empty"
+        # The one tool here that takes nothing: a choice is read from the email, never from the agent.
+        assert props or name == "library_setup_choose", f"{name}: parameters.properties is empty"
         # Description must live inside the schema (get_definitions does not
         # spread entry.description into the model-facing function dict).
         assert schema.get("description"), f"{name}: schema carries no description"

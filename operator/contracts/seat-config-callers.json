@@ -8814,41 +8814,6 @@
      "status": "executable",
      "tree": "overlay"
     },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-research/__init__.py::_breaker": {
-     "behaviour": {
-      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
-      "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
-      "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
-      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "prefers-alternate",
-      "returns-none-on-empty",
-      "returns-none-on-unset",
-      "returns-value-on-both",
-      "returns-value-on-padded",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "empty": null,
-      "unset": null
-     },
-     "status": "executable",
-     "tree": "overlay"
-    },
     "operator/hermes-smd-overlay/shared/admin_possession.py::_customer_slug": {
      "behaviour": {
       "both": "return value:str c050305c1eda4d11",
@@ -8945,6 +8910,41 @@
       "SMD_CUSTOMER_SLUG"
      ],
      "slug_values": {},
+     "status": "executable",
+     "tree": "overlay"
+    },
+    "operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker": {
+     "behaviour": {
+      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
+      "empty": "return none 74234e98afe7498f",
+      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
+      "unset": "return none 74234e98afe7498f",
+      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
+      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
+     },
+     "calls": [
+      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-whitespace",
+      "keeps-padding",
+      "prefers-alternate",
+      "returns-none-on-empty",
+      "returns-none-on-unset",
+      "returns-value-on-both",
+      "returns-value-on-padded",
+      "returns-value-on-valid",
+      "returns-value-on-whitespace"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG",
+      "SMD_CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "empty": null,
+      "unset": null
+     },
      "status": "executable",
      "tree": "overlay"
     },

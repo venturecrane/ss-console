@@ -605,6 +605,21 @@ class PendingRuleStore:
         finally:
             conn.close()
 
+    def decline_act(self, proposal_id: str, declined_by: str, now: float | None = None) -> bool:
+        """End one open act on a no. True iff THIS call ended it; every condition is in the WHERE clause."""
+        now = time.time() if now is None else now
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "UPDATE pending_rules SET declined_at=?, declined_by=? WHERE proposal_id=? AND kind='tool_call' "
+                "AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL",
+                (now, declined_by, proposal_id),
+            )
+            conn.commit()
+            return bool(cursor.rowcount)
+        finally:
+            conn.close()
+
     def resolve_ops(
         self,
         proposal_id: str,
@@ -742,8 +757,11 @@ class PendingRuleStore:
         finally:
             conn.close()
 
-    def consume(self, proposal_id: str, run_id: str) -> bool:
+    def consume(self, proposal_id: str, run_id: str, act_claim: dict[str, Any] | None = None) -> bool:
         """Mark one proposal committed. True iff THIS call consumed it.
+
+        ``act_claim`` takes an act BEFORE it runs: the row is ``running`` until
+        ``act_runs.settle`` records how the run ended.
 
         A conditional UPDATE, so consume-once is enforced by the database rather
         than by a read-then-write the caller could interleave. A second
@@ -752,7 +770,7 @@ class PendingRuleStore:
         alternative is the firm's sentence rendered twice.
 
         AN OPERATIONS ROW IS REFUSED HERE (ss-console#2546), in the WHERE clause
-        rather than above it. ``_claim_proposal`` already names the kind and
+        rather than above it. ``claim_proposal`` already names the kind and
         gives the reader a sentence; this is the structural half, so a future
         caller that reaches ``consume`` by some other route still cannot turn a
         routine change into something the firm committed. ``ops_resolve`` is the
@@ -763,10 +781,10 @@ class PendingRuleStore:
         conn = self._connect()
         try:
             cursor = conn.execute(
-                "UPDATE pending_rules SET consumed_at=?, consumed_run_id=? "
-                "WHERE proposal_id=? AND consumed_at IS NULL "
+                "UPDATE pending_rules SET consumed_at=?, consumed_run_id=?, act_state=?, act_claim=? "
+                "WHERE proposal_id=? AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
                 "AND kind != 'ops_request'",
-                (now, run_id, proposal_id),
+                (now, run_id, *(("running", json.dumps(act_claim)) if act_claim else (None, None)), proposal_id),
             )
             conn.commit()
             return bool(cursor.rowcount)
@@ -821,6 +839,9 @@ class PendingRuleStore:
             # 2026-12-02; same tolerance again: absent is "standing".
             "replaced_by": _column(row, "replaced_by"),
             "replaced_at": _column(row, "replaced_at"),
+            # An act taken before it ran (``consume``); NULL on every other row.
+            "act_state": _column(row, "act_state"),
+            "act_claim": json.loads(_column(row, "act_claim") or "{}"),
             # The participant fence; NULL on a row written before it existed.
             "origin": _decoded_origin(_column(row, "origin_json")),
         }

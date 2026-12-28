@@ -201,7 +201,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("establish_submit", _only(AGENT), establish_verbs.establish),
     Verb("establish_status", _only(AGENT), establish_verbs.establish),
     Verb("act_propose", _only(AGENT), establish_verbs.establish),
+    Verb("act_claim", _only(AGENT), establish_verbs.establish),
     Verb("act_commit", _only(AGENT), establish_verbs.establish),
+    Verb("act_decline", _only(AGENT), establish_verbs.establish),
     Verb("establish_lapse_notified", _only(AGENT), establish_verbs.establish),
     Verb("establish_notify_claim", _only(AGENT), establish_verbs.establish),
     Verb("establish_notify_release", _only(AGENT), establish_verbs.establish),
@@ -384,6 +386,8 @@ VERBS: tuple[Verb, ...] = (
     # the drafting files delivered for it (thread_recent.py, 2026-11-23): the
     # turn's context, so a reply never contradicts the thread. Gateway-only.
     Verb("thread_recent", _only(GATEWAY), thread_recent.recent_verb),
+    # The text of the one message of ours that email answers, for reading it.
+    Verb("thread_answered", _only(GATEWAY), thread_recent.answered_verb),
     # ADR 0089 staff send-as: propose and decide transmit (the approval email;
     # the send AS a staff member), so they are gateway-only like the channels.
     # The reply notice goes to a fixed recipient about an already-sent draft and

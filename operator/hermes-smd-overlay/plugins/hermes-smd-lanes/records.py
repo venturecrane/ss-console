@@ -18,9 +18,8 @@ inbound origin; the schema has no field for any of them. ``request_text`` is
 ``origin.reply_text``, the sender's OWN words: on a Graph seat the poller cuts
 the body above its quoted history (``shared.reply_text.strip_quoted_reply``,
 called in ``shared.msgraph_client``; not Graph ``uniqueBody``), so a request
-quoted under someone's "please see below" submits only "please see below". A
-forward (``Fwd:`` / ``FW:`` subject) submits nothing at all: the person sending
-it did not write what is below it.
+quoted or forwarded under someone's "please see below" submits only "please see
+below", and a forward with none of the sender's own words submits nothing.
 """
 
 from __future__ import annotations
@@ -39,8 +38,6 @@ MAX_SUBJECT_CHARS = 998
 #: A Smokeball matter id. The tool takes the matter NUMBER the colleague wrote,
 #: and the workspace finds the matter from it.
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
-#: A subject that marks a forward (the person sending it did not write what is below).
-_FORWARD = re.compile(r"^\s*(?:fwd?|fw)\s*:", re.IGNORECASE)
 
 
 def _refuse(reason: str) -> str:
@@ -58,11 +55,6 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         return _refuse(
             "the request email's id is not available on this turn, so the reply could not find "
             "its thread; nothing was started"
-        )
-    if _FORWARD.match(origin.subject or ""):
-        return _refuse(
-            "this email forwards someone else's request; a records request is submitted only from "
-            "the asker's own email, so nothing was started"
         )
     if not (origin.reply_text or "").strip():
         return _refuse(

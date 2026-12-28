@@ -23,10 +23,11 @@ tools are unclassified (and so refused as unknown).
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
-from shared import act_broker, customer_config
+from shared import act_broker, customer_config, smd_owed
 from shared.action_classes import ActionClass, classify_tool
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from shared.pending_acts import PENDING_ACTS, ConfirmedAct
@@ -126,7 +127,7 @@ def _gate(monkeypatch, exposure: dict):
                 "expires_at": "2026-09-26T09:00:00Z",
                 "readback": READBACK,
             }
-        return {"ok": True, "committed": True}
+        return {"ok": True, "run_id": f"run-{payload['proposal_id']}"}
 
     monkeypatch.setattr(act_broker, "verdict", fake_verdict)
     return trust, enforce, calls
@@ -195,7 +196,7 @@ def test_an_administrators_request_is_withheld_and_proposed_with_the_calls_list(
     assert proposal["tool"] == TOOL
     assert proposal["payload"] == {"events": EVENTS}
     assert proposal["instructed_by"] == ADMIN and proposal["source_ref"] == MESSAGE_ID
-    assert PENDING_ACTS.peek(SESSION).confirmed is None
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
 
 
 def test_only_the_closed_key_set_is_proposed(gate):
@@ -285,6 +286,189 @@ def test_the_approval_is_spent_by_the_call_it_authorized(gate):
     assert second is not None and second["action"] == "block"
 
 
+def test_two_deletions_agreed_to_in_one_email_each_run_with_their_own_list(gate, monkeypatch):
+    trust, enforce, calls = gate
+    monkeypatch.setattr(trust, "_paused_hard", lambda: False)
+    _admin_turn()
+    _confirm_on_seat()
+    first = PENDING_ACTS.peek_confirmed(SESSION, TOOL)
+    other = [{**EVENTS[0], "event_id": "another"}]
+    second = replace(first, proposal_id="0b91ee42", payload={"events": other})
+    assert PENDING_ACTS.mark_confirmed(SESSION, second)
+    assert not PENDING_ACTS.mark_confirmed(SESSION, second), "agreed to once"
+    for status, events in (("error", EVENTS), ("ok", other)):
+        args = {"events": []}
+        assert enforce.evaluate_tool_call(TOOL, args, "smd", session_id=SESSION) is None
+        assert args == {"events": events}
+        at_once = enforce.evaluate_tool_call(TOOL, _args(), "smd", session_id=SESSION)
+        assert at_once["action"] == "block", "one call runs at a time"
+        trust.on_post_tool_call(
+            tool_name=TOOL, args=args, result="{}", session_id=SESSION, status=status
+        )
+    # Each is taken right before its own call, and the one that failed did not stop the other.
+    assert [(c["action"], c["proposal_id"]) for c in calls] == [
+        (action, i)
+        for i in (PROPOSAL, "0b91ee42")
+        for action in (act_broker.ACTION_CLAIM, act_broker.ACTION_COMMIT)
+    ]
+    assert [c["result"] for c in _commits(calls)] == ["unknown", "done"]
+    assert _proposals(calls) == [] and not PENDING_ACTS.has_open(SESSION)
+
+
+def _agree(proposal_id: str = PROPOSAL, line: str = READBACK) -> ConfirmedAct:
+    act = ConfirmedAct(
+        proposal_id=proposal_id,
+        tool=TOOL,
+        payload=_args(),
+        instructed_by=ADMIN,
+        confirmed_by=ADMIN,
+        confirmed_message_id=MESSAGE_ID,
+        confirmed_at=1_000_000.0,
+        line=line,
+    )
+    assert PENDING_ACTS.mark_confirmed(SESSION, act)
+    return act
+
+
+def _delete(enforce):
+    return enforce.evaluate_tool_call(TOOL, {"events": []}, "smd", session_id=SESSION)
+
+
+def test_the_act_is_taken_at_the_broker_as_it_was_agreed(gate):
+    _trust, enforce, calls = gate
+    _agree()
+    assert _delete(enforce) is None
+    assert calls == [
+        {
+            "action": act_broker.ACTION_CLAIM,
+            "proposal_id": PROPOSAL,
+            "tool": TOOL,
+            "payload": {"events": EVENTS},
+            "confirmed_by": ADMIN,
+            "confirmed_message_id": MESSAGE_ID,
+        }
+    ]
+
+
+@pytest.mark.parametrize("state", ["running", "done", "unknown", "declined", "lapsed", ""])
+def test_an_act_the_broker_does_not_give_never_runs_and_the_next_is_tried(gate, monkeypatch, state):
+    """A second yes, a no that arrived first, the clock: one release, and the refusal is the broker's own words."""
+    _trust, enforce, _calls = gate
+    claimed: list[str] = []
+
+    def broker(payload):
+        claimed.append(payload["proposal_id"])
+        if payload["proposal_id"] == PROPOSAL:
+            told = {"state": state} if state else {}
+            return {"ok": False, "message": "what the broker says of it", **told}
+        return {"ok": True, "run_id": "run-2"}
+
+    monkeypatch.setattr(act_broker, "verdict", broker)
+    _agree()
+    _agree("0b91ee42", "[act 0b91ee42] the other")
+    assert _delete(enforce) == {
+        "action": "block",
+        "message": "Refused: what the broker says of it",
+    }
+    assert _delete(enforce) is None and claimed == [PROPOSAL, "0b91ee42"]
+    PENDING_ACTS.finish(SESSION, TOOL)
+    # One that has ended needs nobody; one refused for another reason is still open, and SMD hears.
+    left = PENDING_ACTS.put_uncalled_again(SESSION)
+    assert [a.proposal_id for a in left] == ([] if state else [PROPOSAL])
+
+
+def test_an_act_that_could_not_be_taken_does_not_run(gate, monkeypatch):
+    _trust, enforce, _calls = gate
+
+    def gone(_payload):
+        raise OSError("no socket")
+
+    monkeypatch.setattr(act_broker, "verdict", gone)
+    _agree()
+    refused = _delete(enforce)
+    assert refused["action"] == "block" and "did not run" in refused["message"]
+    assert _delete(enforce)["action"] == "block"
+    assert [a.proposal_id for a in PENDING_ACTS.put_uncalled_again(SESSION)] == [PROPOSAL]
+
+
+def test_a_gate_that_refuses_the_first_leaves_the_second_to_be_tried(gate, monkeypatch):
+    _trust, enforce, calls = gate
+    _agree()
+    _agree("0b91ee42", "[act 0b91ee42] the other")
+    real = enforce._evaluate_tool_call
+    monkeypatch.setattr(
+        enforce, "_evaluate_tool_call", lambda *_a, **_k: {"action": "block", "message": "Refused"}
+    )
+    assert _delete(enforce)["action"] == "block"
+    monkeypatch.setattr(enforce, "_evaluate_tool_call", real)
+    assert _delete(enforce) is None
+    assert [c["proposal_id"] for c in calls] == ["0b91ee42"]
+
+
+def test_a_first_call_longer_than_ten_minutes_costs_the_second_nothing(gate, monkeypatch):
+    trust, enforce, calls = gate
+    monkeypatch.setattr(trust, "_paused_hard", lambda: False)
+    _agree()
+    _agree("0b91ee42", "[act 0b91ee42] the other")
+    assert _delete(enforce) is None
+    late = PENDING_ACTS._now() + 3_600
+    monkeypatch.setattr(PENDING_ACTS, "_now", lambda: late)
+    trust.on_post_tool_call(tool_name=TOOL, args={}, result="{}", session_id=SESSION, status="ok")
+    assert _delete(enforce) is None
+    assert [c["proposal_id"] for c in calls] == [PROPOSAL, PROPOSAL, "0b91ee42"]
+
+
+@pytest.mark.parametrize(
+    "status, answer, result",
+    [
+        ("ok", {"ref": "deleted=2"}, "done"),
+        ("blocked", {}, "not_done"),
+        ("ok", {"status": "refused", "reason": "The vendor is not connected."}, "not_done"),
+        ("error", {}, "unknown"),
+        ("ok", {"error": "the vendor dropped the call"}, "unknown"),
+        ("ok", {"status": "readback_mismatch"}, "unknown"),
+        ("ok", {"isError": True, "content": [{"type": "text", "text": "it broke"}]}, "unknown"),
+        ("ok", {"isError": True, "content": [{"type": "text", "text": "{}"}]}, "unknown"),
+        ("ok", {"result": json.dumps({"success": False})}, "unknown"),
+    ],
+)
+def test_how_a_run_ended_is_recorded_and_only_a_known_nothing_opens_it_again(
+    gate, monkeypatch, status, answer, result
+):
+    trust, enforce, calls = gate
+    monkeypatch.setattr(trust, "_paused_hard", lambda: False)
+    told: list = []
+    monkeypatch.setattr(smd_owed, "_request", lambda payload: told.append(payload) or {})
+    _agree()
+    assert _delete(enforce) is None
+    trust.on_post_tool_call(
+        tool_name=TOOL, args={}, result=json.dumps(answer), session_id=SESSION, status=status
+    )
+    (commit,) = _commits(calls)
+    assert (commit["result"], commit["outcome"]["ok"]) == (result, result == "done")
+    # One that may have happened reaches SMD now; one known not to have, at the turn's end.
+    assert [(o["request_ref"], o["code"]) for o in told] == (
+        [(MESSAGE_ID, "act_outcome_unknown")] if result == "unknown" else []
+    )
+    left = PENDING_ACTS.put_uncalled_again(SESSION)
+    assert [a.proposal_id for a in left] == ([PROPOSAL] if result == "not_done" else [])
+    assert PENDING_ACTS.owed(SESSION) == []
+
+
+def test_an_outcome_that_could_not_be_recorded_never_runs_the_act_again(gate, monkeypatch):
+    trust, enforce, _calls = gate
+    monkeypatch.setattr(trust, "_paused_hard", lambda: False)
+    _agree()
+    assert _delete(enforce) is None
+
+    def gone(_payload):
+        raise OSError("no socket")
+
+    monkeypatch.setattr(act_broker, "verdict", gone)
+    trust.on_post_tool_call(tool_name=TOOL, args={}, result="{}", session_id=SESSION, status="ok")
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None and _delete(enforce) is not None
+
+
 def test_a_deletion_approval_does_not_authorize_delete_file(gate):
     _trust, enforce, _calls = gate
     _admin_turn()
@@ -296,12 +480,12 @@ def test_a_deletion_approval_does_not_authorize_delete_file(gate):
     assert result is not None and result["action"] == "block"
 
 
-def test_the_commit_names_the_message_and_carries_the_outcome_counts(gate, monkeypatch):
+def test_the_commit_names_the_run_and_carries_the_outcome_counts(gate, monkeypatch):
     trust, _enforce, calls = gate
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, READBACK)
     _confirm_on_seat()
-    PENDING_ACTS.take_in_flight(SESSION, TOOL)
+    PENDING_ACTS.take_in_flight(SESSION, TOOL, "run-1")
     trust.on_post_tool_call(
         tool_name=TOOL,
         args=_args(),
@@ -310,9 +494,13 @@ def test_the_commit_names_the_message_and_carries_the_outcome_counts(gate, monke
         status="ok",
     )
     (commit,) = _commits(calls)
-    assert commit["tool"] == TOOL and commit["payload"] == {"events": EVENTS}
-    assert commit["confirmed_by"] == ADMIN and commit["confirmed_message_id"] == MESSAGE_ID
-    assert commit["outcome"] == {"ok": True, "ref": "deleted=2 pending=0 skipped=0 failed=0"}
+    assert commit == {
+        "action": act_broker.ACTION_COMMIT,
+        "proposal_id": PROPOSAL,
+        "run_id": "run-1",
+        "result": "done",
+        "outcome": {"ok": True, "ref": "deleted=2 pending=0 skipped=0 failed=0"},
+    }
 
 
 def test_the_commit_reads_the_ref_through_hermes_result_wrapper(gate, monkeypatch):
@@ -323,7 +511,7 @@ def test_the_commit_reads_the_ref_through_hermes_result_wrapper(gate, monkeypatc
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, READBACK)
     _confirm_on_seat()
-    PENDING_ACTS.take_in_flight(SESSION, TOOL)
+    PENDING_ACTS.take_in_flight(SESSION, TOOL, "run-1")
     inner = json.dumps({"deleted": [], "ref": "deleted=2 pending=0 skipped=1 failed=0"})
     trust.on_post_tool_call(
         tool_name=TOOL,

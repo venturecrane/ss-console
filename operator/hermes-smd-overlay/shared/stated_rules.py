@@ -3,29 +3,33 @@ them taken back.
 
 People never learn how to write to the Operator (Captain, 2026-12-27): they say how they want documents written, or
 that they want it back the way it was, in their own words. The Operator Agent reads what they mean and declares it:
-the exact sentence, what it is about, which kinds of document and whose. Code never reads a meaning. It does the rest:
+their exact words, what it is about, which kinds of document and whose. Code never reads a meaning. It does the rest:
 
+* THE WORDS ARE READ ALONE before they are recorded (``shared.rule_reading``): only when they say what the person asked
+  by themselves are they sent. Words left out go back to the agent once, with the lines to add. After that,
+  or when the read fails, or the rule is not allowed, or its write fails, the rule goes to SMD and the reply says it
+  was not set up. SMD's item opens when a rule first goes back, so one the agent drops is not lost, and closes when
+  that rule installs. What is no rule goes to SMD too, and the reply says nothing about rules;
 * WHAT IS ALLOWED is the broker's to check (``rule_record_stated``, ``rule_reach_said``, ``rule_undo``): the staff
-  list, the mailbox's own copy of the email, the roster, the thread's work. This module sends what was declared, with
-  the kinds the email itself names beside it. A rule that is not about documents, or not allowed, goes to SMD
-  (``rule_stated``) with nothing promised;
+  list, the mailbox's own copy of the email, the roster, the thread's work. This module sends what was declared;
 * THE SENTENCE is the broker's, returned as ``say`` only once it is true: after the install run has landed
   (:data:`POLL_DELAYS`), or once the store no longer holds the rule;
-* A FAILURE claims nothing (``forbid``) and pages SMD once (``rule_stated_unrecorded``). The person is never told
-  SMD will look at it.
+* A FAILURE claims nothing (``forbid``) and pages SMD once (``rule_stated_unrecorded``).
 
 Never raises.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import textwrap
 import time
 from collections.abc import Callable
 from typing import Any
 
-from shared import provenance, rule_confirm, rule_reach, rules_by_hand, smd_owed
+from shared import layout_rules, provenance, rule_reading, rules_by_hand, smd_owed
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +38,6 @@ VERB = "rule_record_stated"
 VERB_STATUS = "establish_status"
 VERB_LIST = "rule_undo_list"
 VERB_UNDO = "rule_stated_undo"
-#: The fewest characters a rule's quote may have: a rule, not a word of one. The words taking one back have no
-#: minimum ("undo that"): the broker finds them in the email.
-MIN_QUOTE = 12
 #: How long the turn waits out the intake's converge window: front-loaded, about 100 s in all
 #: (the plugin's ``_INSTALL_POLL_DELAYS``; a pilot install took 20 s).
 POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.0, 18.0)
@@ -48,6 +49,21 @@ _AGAIN = (
     " If they did state a standing rule for the documents made here, call establish_propose again "
     "with `quote` set to their exact words for it."
 )
+_REST = (
+    "Not recorded yet: read alone, `quote` does not say what they asked, or doc_kinds, whose or reader "
+    "do not match it. Call establish_propose again now: add to `quote` each of these lines it does not "
+    "have, copied as it stands, in the order of the email, and set those fields to what they say:\n{}\n"
+    "Say nothing about this rule in your reply unless you do not call again; the reply then carries "
+    "exactly this about it: {}"
+)
+_WHY = {
+    rule_reading.MISSING: "its words do not say it by themselves",
+    rule_reading.NOT_A_RULE: "it does not read as a standing rule",
+    rule_reading.UNREAD: "its words could not be read back",
+}
+#: What the person is told of a rule that was not recorded.
+NOT_SET_UP = 'I haven\'t set this up as a standing rule: "{}".'
+_QUOTED_MAX = 300
 _UNDO_AGAIN = (
     " If they do want a standing rule gone, call establish_undo again with `quote` set to their "
     "exact words for that, from this email."
@@ -76,12 +92,19 @@ def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, An
     }
 
 
-def _own_words(quote: Any, entry: dict[str, Any]) -> str:
-    """The quote, when it is a verbatim run of what this turn's sender wrote; else ''."""
-    own = entry.get("own_text")
-    if not isinstance(quote, str) or not isinstance(own, str) or len(quote.strip()) < MIN_QUOTE:
-        return ""
-    return " ".join(quote.split()) if rule_confirm.quote_is_in(quote, own) else ""
+def _own_words(quote: Any, entry: dict[str, Any]) -> list[str]:
+    """The quote's pieces, when each is a verbatim run of what this turn's sender wrote, in that order; else none."""
+    theirs, at = " ".join(layout_rules.normalize(str(entry.get("own_text") or "")).split()), 0
+    pieces = [
+        " ".join(str(p or "").split()) for p in (quote if isinstance(quote, list) else [quote])
+    ]
+    for piece in pieces:
+        words = " ".join(layout_rules.normalize(piece).split())
+        found = theirs.find(words, at) if words else -1
+        if found < 0:
+            return []
+        at = found + len(words)
+    return pieces
 
 
 def ask(broker: Callable[..., Any], request: dict[str, Any]) -> dict[str, Any]:
@@ -149,6 +172,41 @@ def _turn(
     return session_id, entry, known
 
 
+def _key(first: list[str]) -> str:
+    """How SMD's item names a rule sent back, without its words; the broker closes it by this."""
+    return hashlib.sha256(" ".join(first).encode()).hexdigest()[:8]
+
+
+def _sent_back(entry: dict[str, Any], quote: Any) -> list[str]:
+    """This rule's pieces as they were when it went back to the agent on this turn: the quote still holds each."""
+    pieces = quote if isinstance(quote, list) else [quote]
+    text = layout_rules.normalize(" ".join(str(p or "") for p in pieces))
+    before = entry.get("rules_sent_back") or []
+    return next((b for b in before if all(layout_rules.normalize(p) in text for p in b)), [])
+
+
+def _owe(session_id: Any, why: str, first: list[str]) -> None:
+    """SMD's item for a rule not recorded. One sent back keeps the item opened then (the same words write no other)."""
+    why = f"{_WHY[rule_reading.MISSING]} ({_key(first)})" if first else why
+    rules_by_hand.record(session_id, f"rule stated; not the seat's to record: {why}")
+
+
+def _not_set_up(
+    session_id: Any, why: str, text: str, first: list[str], failed: bool = False
+) -> dict[str, Any]:
+    """The end of every rule that was read and not recorded: SMD has it, and the reply says it was not set up."""
+    if failed:
+        _page(session_id, f"rule stated; not recorded as stated: {why}")
+    if first or not failed:
+        _owe(session_id, why, first)
+    return {"say": _said(text), "forbid": NO_PROMISE}
+
+
+def _said(text: str) -> str:
+    words = textwrap.shorten(text.replace('"', "'"), _QUOTED_MAX, placeholder=" ...")
+    return NOT_SET_UP.format(words.removesuffix("."))
+
+
 def propose(
     session_id: Any,
     args: dict[str, Any],
@@ -158,28 +216,42 @@ def propose(
     sleep: Callable[[float], Any] = time.sleep,
 ) -> dict[str, Any]:
     """The tool's whole result for one stated rule."""
-    words = _own_words(args.get("quote"), entry)
     if not known:
         return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
-    if not words:
-        why = "Not recorded: the quote is not their exact words from this email."
-        return _nothing(why, NO_PROMISE, _AGAIN)
+    first = _sent_back(entry, args.get("quote"))
+    pieces = _own_words(args.get("quote"), entry)
+    if not pieces:
+        why = "the quote is not their exact words from this email, in order"
+        if first:
+            return _not_set_up(session_id, why, " ".join(first), first)
+        return _nothing(f"Not recorded: {why}.", NO_PROMISE, _AGAIN)
+    text = " ".join(pieces)
     declared = {k: args.get(k) for k in ("about", "doc_kinds", "whose", "reader")}
-    named = list(rule_reach.kinds_named(str(entry.get("own_text") or "")))
+    read, lines = rule_reading.read(entry["own_text"], text, declared)
+    if read == rule_reading.MISSING and not first:
+        entry.setdefault("rules_sent_back", []).append(pieces)
+        _owe(session_id, "", pieces)
+        rest = _REST.format("\n".join(lines), _said(text))
+        return {"say": "none", "instruction": rest, "forbid": NO_PROMISE}
+    if read == rule_reading.NOT_A_RULE:
+        _owe(session_id, _WHY[read], first)
+        why = "Not a standing rule: handle what they asked as the request it is."
+        return _nothing(why, NO_PROMISE)
+    if read != rule_reading.SAME:
+        unread = read == rule_reading.UNREAD
+        return _not_set_up(session_id, _WHY[read], text, first, failed=unread)
+    request = {"action": VERB, **known, "text": pieces, **declared}
+    if first:
+        request["sent_back"] = _key(first)
     try:
-        answer = ask(broker, {"action": VERB, **known, "text": words, **declared, "named": named})
+        answer = ask(broker, request)
         run_id = str(answer.get("run_id") or "")
         # Already in the store, whoever said it first: there is no run to wait for.
         if not answer.get("installed_at") and (run_id or not answer.get("already_recorded")):
             _installed(broker, run_id, sleep)
         return _sentence(answer)
-    except Refused as exc:
-        if exc.to_smd:
-            rules_by_hand.record(session_id, f"rule stated; not the seat's to record: {exc}")
-        return _nothing(f"Not recorded: {exc}.", NO_PROMISE)
-    except Failed as exc:
-        _page(session_id, f"rule stated; not recorded as stated: {exc}")
-        return _nothing("Not recorded: it could not be recorded just now.", NO_PROMISE)
+    except (Refused, Failed) as exc:
+        return _not_set_up(session_id, str(exc), text, first, failed=isinstance(exc, Failed))
 
 
 def undo(
@@ -274,7 +346,6 @@ def undo_note(sender: Any, broker: Callable[..., Any]) -> str:
 
 
 __all__ = [
-    "MIN_QUOTE",
     "NOT_UNDONE",
     "NO_PROMISE",
     "POLL_DELAYS",
