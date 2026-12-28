@@ -910,7 +910,7 @@ def test_an_administrator_is_matched_whatever_the_case(verbs):
         "Pat <pat@example.test> for other.admin@example.test",
         "Other Admin <other.admin@example.test>",
         "not-other.admin@example.test",
-        "Christa, Example Firm",
+        "Nadine, Example Firm",
         "",
     ],
 )
@@ -994,7 +994,7 @@ def _set_updated_at(v, job_id: str, when: str) -> None:
 
 def test_a_hold_superseded_by_a_later_delivery_does_not_refuse_a_fresh_request(verbs):
     """An A&P matter, 2026-10-13: a 09-23 upload hold whose package was delivered
-    09-24 (a backfill row) and re-delivered 10-09 refused Christa's request for
+    09-24 (a backfill row) and re-delivered 10-09 refused Nadine's request for
     the complete chronology as a 'duplicate', and the request left the
     chronology lane for the operations route. A later delivery on the matter
     means the held work is not waiting on anything."""

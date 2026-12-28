@@ -434,7 +434,7 @@ def test_a_tag_over_somebody_elses_words_is_not_our_question(plugin):
     [
         f'> [act {ACT}] Delete 1 calendar event on\n> matter 200213 ("Old\n> deadline"). Should I go\n> ahead?\n',
         f"> *[act {ACT}]* Delete 1 calendar event  on matter 200213 (\u201cOld deadline\u201d). Should I go ahead?\n",
-        f'> Hi Chris,\n>\n> [act\n> {ACT}] Delete 1 calendar event on matter 200213 ("Old deadline"). Should I\u00a0go ahead?\n',
+        f'> Hi Nolan,\n>\n> [act\n> {ACT}] Delete 1 calendar event on matter 200213 ("Old deadline"). Should I\u00a0go ahead?\n',
     ],
 )
 def test_a_mail_apps_wrapping_never_turns_a_real_yes_away(plugin, quoted):
