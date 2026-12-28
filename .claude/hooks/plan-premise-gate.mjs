@@ -21,6 +21,9 @@
  * /auto-build plan has) must also open with the Captain's page, "## For the
  * Captain": see captainPageOk.
  *
+ * Since 2026-12-28 a client-work plan must also list who makes each decision,
+ * code or reasoning: see whoDecidesOk.
+ *
  * Plan text source, in order (per the 2026-08-01 critique consensus -- a
  * cross-session file hunt can silently gate one session on another session's
  * plan, and a guessing gate must not claim to enforce):
@@ -340,6 +343,55 @@ export function captainPageOk(planText) {
   return { ok: true, words }
 }
 
+/**
+ * Law 18, who decides (2026-12-28). Of 15 corrections where code did
+ * reasoning's work or reasoning did code's, 12 were visible in the design and
+ * none was asked about there: the Captain had to ask "Are we doing this with
+ * code or with reasoning here?" himself. So a client-work plan lists each
+ * decision it makes and who makes it, and the critic judges the list. This gate
+ * checks only that the list is there and complete; whether a row is right is
+ * the critic's reading, since a pattern judging meaning is the fault itself.
+ */
+const DECIDES_NONE_RE = /^\s*Who decides:\s*none\s*\(\s*[^)\s][^)]*\)/im
+const DECIDES_SECTION_RE = /^##\s*Who decides\b[^\n]*\n([\s\S]*?)(?=^#{1,2}\s|(?![\s\S]))/im
+const DECIDERS = ['code', 'reasoning', 'both']
+const DECIDES_TEACH =
+  'Law 18 (docs/doctrine/agent-operating-doctrine.md): a client-work plan lists each decision it makes. Ask of each: would sensible people have to read and understand something to decide it? Yes: reasoning. No: code. Often both: reasoning reads, code checks its answer before anything happens. Add:\n' +
+  '## Who decides\n' +
+  '| Decision | Who | Why | What reasoning may return, and what code checks |\n|---|---|---|---|\n' +
+  '| <did the person agree?> | both | <it takes reading the sentence> | <yes / no / unclear; the sender may, the item is open, once only> |\n' +
+  '"Who" is code, reasoning or both; a code row may leave the last column as "-". A plan that changes no decision states "Who decides: none (<why>)".'
+
+/** A client-work plan's "## Who decides" table is there, and each row is whole. */
+export function whoDecidesOk(planText) {
+  const text = String(planText ?? '')
+  if (!isClientPlan(text)) return { ok: true, mode: 'not-client' }
+  if (DECIDES_NONE_RE.test(text)) return { ok: true, mode: 'opt-out' }
+  const section = text.match(DECIDES_SECTION_RE)
+  if (!section) return { ok: false, why: 'no "## Who decides" section' }
+  const rows = section[1]
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('|') && !/^\|[\s:|-]+$/.test(l) && !/^\|\s*Decision\s*\|/i.test(l))
+    .map((l) => l.replace(/^\||\|$/g, '').split('|').map(plainLine))
+  if (rows.length === 0) return { ok: false, why: 'a "## Who decides" section with no rows' }
+  const empty = (cell) => !cell || cell === '-' || HOLLOW_RE.test(cell)
+  for (const [decision, who, reason, bounds] of rows) {
+    const label = `"${String(decision).slice(0, 80)}"`
+    const decider = String(who ?? '').toLowerCase()
+    if (!DECIDERS.includes(decider)) {
+      return { ok: false, why: `a "## Who decides" row ${label} whose second column is not code, reasoning or both` }
+    }
+    if (empty(decision) || empty(reason)) {
+      return { ok: false, why: `a "## Who decides" row ${label} with no reason` }
+    }
+    if (decider !== 'code' && empty(bounds)) {
+      return { ok: false, why: `a "## Who decides" row ${label} that does not say what reasoning may return and what code checks` }
+    }
+  }
+  return { ok: true, mode: 'table', rows: rows.length }
+}
+
 function log(entry) {
   try {
     const dir = process.env.SS_BOARD_DIR || join(homedir(), '.claude', 'ss-board')
@@ -444,7 +496,10 @@ function main() {
 
   const { captain, critic } = critiquedPlanReasons(planText, planFilePath(payload))
   const premises = check.ok ? null : `This plan has ${check.why}. ${teach ?? TEACH}`
-  const reasons = [captain, premises, critic].filter(Boolean)
+  const decides = whoDecidesOk(planText)
+  log({ event: 'who-decides', ...decides })
+  const who = decides.ok ? null : `This client-work plan has ${decides.why}. ${DECIDES_TEACH}`
+  const reasons = [captain, premises, who, critic].filter(Boolean)
   if (reasons.length > 0) deny(`[premise-gate] ${reasons.join('\n\n')}`)
 }
 
