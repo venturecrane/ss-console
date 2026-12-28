@@ -493,7 +493,7 @@ sub_codes:
   lane_unproven:
     # runners/jobs/jobs/lane_proof.py: "lane_unproven: <key>", the kind of job
     # that waited for its lane's proof (lane_key). The gate notes it on the job
-    # in the same state; the broker writes that note as DRAFTING_JOB_LANE_HELD
+    # in the same state; the broker writes that note as DRAFTING_TASK_KIND_HELD
     # (workspace_broker/drafting_verbs.py _record), the only row the deriver
     # reads it from, stage lane_gate (review r30 H2). The sub is the key's shape.
     subs: [fresh, revise, amended, library_setup, unknown]

@@ -300,7 +300,7 @@ def test_a_second_record_is_refused(seat):
     dbs.apply(lane, _plan(lane, jid))
     with pytest.raises(dbs.Refused, match="delivered"):
         _plan(lane, jid)
-    assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_JOB_DELIVERED") == 1
+    assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
 
 
 # -- the rest of drafting's checks, on the demand lane --------------------------------

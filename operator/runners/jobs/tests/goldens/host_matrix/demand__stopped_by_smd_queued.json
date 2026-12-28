@@ -104,7 +104,7 @@
   {
     "audit": [
       {
-        "action_type": "DEMAND_JOB_FAILED",
+        "action_type": "DEMAND_TASK_FAILED",
         "actor": "workspace-broker",
         "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
         "metadata": {

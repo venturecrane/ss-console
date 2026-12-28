@@ -24,7 +24,7 @@ STOPPED = {"sticky_stop_level": "HARD_STOP"}
 
 def _job(state: str, hours: int, **md: Any) -> dict[str, Any]:
     at = (NOW - timedelta(hours=hours)).isoformat()
-    return {"ts": at, "action_type": f"NEGOTIATION_JOB_{state}", "metadata": {"job_id": ROW, **md}}
+    return {"ts": at, "action_type": f"NEGOTIATION_TASK_{state}", "metadata": {"job_id": ROW, **md}}
 
 
 def _requests(how: str, minutes: int, paused: bool) -> list[wh.Item]:

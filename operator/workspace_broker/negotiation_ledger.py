@@ -43,7 +43,12 @@ from .lane_take import WORKRUNNER_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
-AUDIT_TYPE = {s: f"NEGOTIATION_JOB_{'SUBMITTED' if s == 'queued' else s.upper()}" for s in STATES}
+AUDIT_TYPE = {
+    "queued": "NEGOTIATION_TASK_SUBMITTED",
+    "running": "NEGOTIATION_TASK_RUNNING",
+    "delivered": "NEGOTIATION_TASK_DELIVERED",
+    "failed": "NEGOTIATION_TASK_FAILED",
+}
 _ALLOWED_NEXT = {
     "queued": {"running", "failed"},
     "running": {"delivered", "failed"},

@@ -396,10 +396,11 @@ export function bothActions(name: string): readonly string[] {{
 
 
 def render_vocabulary(text: str) -> str:
-    """The vocabulary contract with ``renamed`` (declared name -> current name) set by the rule."""
+    """The vocabulary contract with ``renamed`` (older name -> declared name) set by the rule."""
     vocab = json.loads(text)
     names = [*vocab["overlayTypes"], *vocab["consoleOnly"]]
-    vocab["renamed"] = {n: current_action(n) for n in sorted(names) if current_action(n) != n}
+    both = [both_actions(n) for n in sorted(names)]
+    vocab["renamed"] = {pair[0]: pair[1] for pair in both if len(pair) == 2}
     return json.dumps(vocab, indent=2, ensure_ascii=False) + "\n"
 
 

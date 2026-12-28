@@ -162,7 +162,7 @@ approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
 - **Release** keeps SMD's approval file and the attempts, decision and cost in
   the job dir (a later take restores them), removes the rest, and puts the row
   back `submitted` with its `lane_unproven:` note, audited as its own
-  `MEDCHRON_JOB_RELEASED` row (never a second `MEDCHRON_JOB_SUBMITTED`, which
+  `MEDCHRON_TASK_RELEASED` row (never a second `MEDCHRON_TASK_SUBMITTED`, which
   read as a new submission). **End** records `failed` with the workspace's code and
   sets the envelope aside.
 - The recorder below requires the take and closes it.

@@ -22,7 +22,7 @@ def _row(job: str, state: str, minutes: float, run: dict | None = None, matter: 
     return {
         "id": f"{job}-{minutes}",
         "ts": (T0 + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-        "action_type": f"MEDCHRON_JOB_{state}",
+        "action_type": f"MEDCHRON_TASK_{state}",
         "matter_ref": matter,
         "metadata": json.dumps(md),
     }

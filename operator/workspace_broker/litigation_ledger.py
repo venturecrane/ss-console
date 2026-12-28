@@ -72,7 +72,13 @@ STATES = ("queued", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
 #: The audit type each state writes. ``queued`` is the submit, so it writes
 #: SUBMITTED (the vocabulary's word for the request edge in every lane).
-AUDIT_TYPE = {s: f"LITIGATION_JOB_{'SUBMITTED' if s == 'queued' else s.upper()}" for s in STATES}
+AUDIT_TYPE = {
+    "queued": "LITIGATION_TASK_SUBMITTED",
+    "running": "LITIGATION_TASK_RUNNING",
+    "held": "LITIGATION_TASK_HELD",
+    "delivered": "LITIGATION_TASK_DELIVERED",
+    "failed": "LITIGATION_TASK_FAILED",
+}
 _ALLOWED_NEXT = {
     "queued": {"running", "held", "failed"},
     "running": {"held", "delivered", "failed"},

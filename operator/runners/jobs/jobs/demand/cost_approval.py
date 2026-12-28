@@ -19,7 +19,7 @@ It writes ``cost-approval.json`` to the job dir (the approved dollars, who and
 when), which the runner reads when it opens the job and adds to the firm's
 cap FOR THIS JOB ONLY, at the estimate and on every paid call. The monthly
 cost budget still binds exactly as the firm set it. Then it asks the broker
-for the job's resume, whose ``DEMAND_JOB_RESUME_REQUESTED`` row carries the
+for the job's resume, whose ``DEMAND_TASK_RESUME_REQUESTED`` row carries the
 reason with the approved amount in cents and who approved.
 
 What it refuses: a job that is not ``failed`` on ``per_job_cap_usd``; a job

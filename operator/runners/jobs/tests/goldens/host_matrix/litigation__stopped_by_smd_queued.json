@@ -104,7 +104,7 @@
   {
     "audit": [
       {
-        "action_type": "LITIGATION_JOB_FAILED",
+        "action_type": "LITIGATION_TASK_FAILED",
         "actor": "workspace-broker",
         "matter_ref": null,
         "metadata": {

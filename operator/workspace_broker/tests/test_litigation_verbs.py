@@ -163,7 +163,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
         "folder_name": "Litigation Status",
     }
     ((kind, meta),) = audit_rows(db)
-    assert kind == "LITIGATION_JOB_SUBMITTED"
+    assert kind == "LITIGATION_TASK_SUBMITTED"
     assert meta["job_id"] == out["job_id"] and meta["trigger"] == "request"
     assert "request_text" not in meta
 
@@ -193,7 +193,7 @@ def test_my_cases_is_the_requesters_own_files_never_the_whole_firm(seat) -> None
     assert out["accepted"] is True, out
     scopes = [json.loads(p.read_text())["scope"] for p in queued(queue)]
     assert _people(["Dana Field"], ADMIN) in scopes
-    metas = [m for k, m in audit_rows(db) if k == "LITIGATION_JOB_SUBMITTED"]
+    metas = [m for k, m in audit_rows(db) if k == "LITIGATION_TASK_SUBMITTED"]
     assert [(m["scope"], m["people_count"], m["mine"]) for m in metas] == [("people", 0, True), ("people", 1, True)]
 
 
@@ -252,7 +252,7 @@ def test_a_named_paralegal_alone_and_with_attorneys_resolves(seat) -> None:
     assert out["accepted"] is True
     scopes = [json.loads(p.read_text())["scope"] for p in queued(queue)]
     assert {"attorney_staff_ids": sorted([ATTORNEY_A, ATTORNEY_B]), "paralegal_staff_ids": [PARALEGAL_P]} in scopes
-    metas = [m for k, m in audit_rows(db) if k == "LITIGATION_JOB_SUBMITTED"]
+    metas = [m for k, m in audit_rows(db) if k == "LITIGATION_TASK_SUBMITTED"]
     assert [(m["scope"], m["attorney_count"], m["paralegal_count"]) for m in metas] == [
         ("people", 0, 0),
         ("attorneys+paralegals", 2, 1),
@@ -511,7 +511,7 @@ def test_the_record_audit_carries_counts_and_never_a_file_list(seat) -> None:
         fields={"reason": "gate_refused: a value cites no document", "matters_total": 4},
     )
     kinds = [k for k, _ in audit_rows(db)]
-    assert kinds == ["LITIGATION_JOB_SUBMITTED", "LITIGATION_JOB_RUNNING", "LITIGATION_JOB_HELD"]
+    assert kinds == ["LITIGATION_TASK_SUBMITTED", "LITIGATION_TASK_RUNNING", "LITIGATION_TASK_HELD"]
     assert audit_rows(db)[-1][1]["matters_total"] == 4
 
 
@@ -527,7 +527,7 @@ def test_a_discovery_breakdowns_delivered_record_with_its_counts_lands(seat) -> 
         fields={"stage": "report", "cents": 100, "counts": counts},
     )  # fmt: skip
     assert out["job"]["state"] == "delivered" and out["job"]["counts"] == counts
-    assert [k for k, _ in audit_rows(db)][-1] == "LITIGATION_JOB_DELIVERED"
+    assert [k for k, _ in audit_rows(db)][-1] == "LITIGATION_TASK_DELIVERED"
 
 
 def test_a_lost_wake_on_a_delivered_job_is_audited_never_refused(seat) -> None:
@@ -541,7 +541,7 @@ def test_a_lost_wake_on_a_delivered_job_is_audited_never_refused(seat) -> None:
     out = call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered", fields={"wake": wake})
     assert out["job"]["state"] == "delivered" and "wake" not in out["job"]
     kind, meta = audit_rows(db)[-1]
-    assert kind == "LITIGATION_JOB_DELIVERED" and meta["wake"] == wake
+    assert kind == "LITIGATION_TASK_DELIVERED" and meta["wake"] == wake
 
 
 def test_record_refuses_an_unknown_field_and_an_illegal_move(seat) -> None:
@@ -573,7 +573,7 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
         call(broker, "litigation_job_resume", **root, job_id=job, reason="")
     out = call(broker, "litigation_job_resume", **root, job_id=job, reason="the extractor is fixed")
     assert out["queued"] is True and (queue / f".resume-{job}.json").is_file()
-    assert audit_rows(db)[-1][0] == "LITIGATION_JOB_RESUME_REQUESTED"
+    assert audit_rows(db)[-1][0] == "LITIGATION_TASK_RESUME_REQUESTED"
     # failed -> running bumps the attempt (the reply binding's key).
     call(broker, "litigation_job_record", **root, job_id=job, state="running", fields={})
     assert broker.litigation.ledger.read(job)["attempt"] == 2
@@ -629,7 +629,7 @@ def test_close_moves_a_held_job_to_failed_once_with_an_ids_only_audit_row(seat) 
     assert row["state"] == "failed" and row["reason"] == "closed"
     assert row["close_reason"] == CLOSE_WHY and row["close_ref"] == VFY
     rows = audit_rows(db)[before:]
-    assert [k for k, _ in rows] == ["LITIGATION_JOB_FAILED"]
+    assert [k for k, _ in rows] == ["LITIGATION_TASK_FAILED"]
     meta = rows[0][1]
     assert meta == {
         "job_id": job,

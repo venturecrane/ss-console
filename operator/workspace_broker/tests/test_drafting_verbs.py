@@ -133,7 +133,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
         "file_to_matter_id": None,
         "file_to_matter_number": None,
     }
-    assert audit_types(db) == ["DRAFTING_JOB_SUBMITTED"]
+    assert audit_types(db) == ["DRAFTING_TASK_SUBMITTED"]
     conn = sqlite3.connect(db)
     meta = conn.execute("SELECT metadata FROM audit_log").fetchone()[0]
     conn.close()
@@ -307,7 +307,7 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
     assert proj["state"] == "delivered" and proj["files"][0]["name"] == "Mediation Brief.docx"
     assert proj["markers"][0]["kind"] == "ATTORNEY" and proj["caption_discrepancies"] == [{"field": "case_number"}]
     assert proj["caption_corrections"][0]["field"] == "plaintiff"
-    assert audit_types(db)[-2:] == ["DRAFTING_JOB_RUNNING", "DRAFTING_JOB_DELIVERED"]
+    assert audit_types(db)[-2:] == ["DRAFTING_TASK_RUNNING", "DRAFTING_TASK_DELIVERED"]
     conn = sqlite3.connect(db)
     meta = json.loads(conn.execute("SELECT metadata FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()[0])
     conn.close()
@@ -351,7 +351,7 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
     assert call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed", by="pat")["queued"] is True
     marker = json.loads((queue / f".resume-{job}.json").read_text())
     assert marker == {"job_id": job, "reason": "renderer fixed", "by": "pat"}
-    assert audit_types(db)[-1] == "DRAFTING_JOB_RESUME_REQUESTED"
+    assert audit_types(db)[-1] == "DRAFTING_TASK_RESUME_REQUESTED"
     held = submit(broker, document_class="memo")["job_id"]
     call(broker, "drafting_job_record", uid=0, job_id=held, state="held", fields={"reason": "no pleadings"})
     with pytest.raises(ValueError, match="not failed"):

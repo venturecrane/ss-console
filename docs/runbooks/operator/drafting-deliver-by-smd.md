@@ -200,7 +200,7 @@ task, and records the revised files on it with this tool.
 **SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
 with `revise_of` in its envelope must carry `by` beside the envelope (who at SMD
 started it); without it the broker refuses and nothing is queued. The task's
-`DRAFTING_JOB_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
+`DRAFTING_TASK_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
 
 **A served set SMD owed on a delivered response task.** When a response task
 delivers the sets the Operator drafted, the attorney's reply lists the others
