@@ -12,9 +12,12 @@ the court papers (``courtdates.py``) and who a deponent is (``depos.py``).
   that did not is asked once more.
 * A reading is kept in ``calendar-readings.json`` in the lane's state
   directory, which outlives the job, under a hash of the entry's words, its
-  all-day flag and its LawToolBox mark: the same words are never paid for
-  twice. The file holds no words: a deponent's name is kept as its place in
-  the entry.
+  all-day flag, its LawToolBox mark, the instructions and the model: the same
+  words are paid for again only when one of those changes. The file holds no
+  words: a deponent's name, and the day an entry says it moved to, are kept as
+  their places in the entry.
+* An entry that says it moved to another day is still on when that day is its
+  own ("Trial continued to 4/5", on 4/5); code compares the two.
 * A matter with a live entry that has no reading is left out of the calendar
   handed on, as one whose calendar read raised is: the list says the calendar
   was not read. Nothing falls back to patterns.
@@ -24,12 +27,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Any
 
 from ..limits import LimitHold
-from . import courtdates, workers
+from . import courtdates, discdetails, workers
 from .tools import _json_answer, dump
 
 NAME = "calendar-readings.json"
@@ -64,6 +68,8 @@ off: is the event not happening on this entry's day?
 - true when the entry says it is cancelled, vacated, off, off calendar or hidden, or gives another day it goes to ("continued to 5/1", "advanced to 5/1", "now 5/1").
 - false when it gives the day it came from ("from 5/1", "was 5/1"), or says continued or rescheduled and gives no day.
 
+to: when off is true because the entry gives another day it goes to, that date copied exactly from the words, the date alone with no weekday or time ("5/1", "May 1, 2027"). Otherwise "".
+
 who: for a deposition, the person or company being deposed, copied exactly from the words as one unbroken piece, with a title or role written beside the name ("Plaintiff", "Dr.", "PMQ of"). Leave out who noticed it. If only a role is given, the role. Otherwise "".
 
 Answer for every entry, once each."""
@@ -80,9 +86,10 @@ SCHEMA: dict[str, Any] = {
                     "is": {"type": "string", "enum": list(IS)},
                     "itself": {"type": "boolean"},
                     "off": {"type": "boolean"},
+                    "to": {"type": "string"},
                     "who": {"type": "string"},
                 },
-                "required": ["n", "is", "itself", "off", "who"],
+                "required": ["n", "is", "itself", "off", "to", "who"],
                 "additionalProperties": False,
             },
         }
@@ -96,9 +103,12 @@ def words(e: dict[str, Any]) -> str:
     return " ".join(str(e.get("subject") or "").split())
 
 
-def key(e: dict[str, Any]) -> str:
+def key(e: dict[str, Any], model: str) -> str:
+    """The entry's own hash after the reader's (its instructions and model), so
+    a reading is kept only as long as the reader that made it."""
     said = [words(e), bool(e.get("allDay")), bool(e.get("ltb"))]
-    return hashlib.sha256(json.dumps(said).encode()).hexdigest()
+    reader, entry = (hashlib.sha256(json.dumps(x).encode()).hexdigest() for x in ([SYSTEM, EFFORT, model], said))
+    return f"{reader[:12]}:{entry}"
 
 
 def _live(e: dict[str, Any]) -> bool:
@@ -117,24 +127,25 @@ def ask(entries: list[dict[str, Any]]) -> str:
 
 
 def _reading(r: dict[str, Any], e: dict[str, Any]) -> dict[str, Any] | None:
-    """One answered row as it is kept, ``who`` as its place in the entry's
-    words; None when a value is not allowed or the name is not in the words."""
-    who = r.get("who")
+    """One answered row as it is kept, ``to`` and ``who`` as their places in
+    the entry's words; None when a value is not allowed or not in the words."""
     if r.get("is") not in IS or not all(isinstance(r.get(k), bool) for k in ("itself", "off")):
         return None
-    if not isinstance(who, str):
-        return None
     out: dict[str, Any] = {"is": r["is"], "itself": r["itself"], "off": r["off"]}
-    who = " ".join(who.split())
-    if r["is"] == DEPOSITION and who:
-        at = words(e).find(who)
-        if at < 0:
+    for part, wanted in (("to", r["off"]), ("who", r["is"] == DEPOSITION)):
+        said = r.get(part)
+        if not isinstance(said, str):
             return None
-        out["who"] = [at, at + len(who)]
+        said = " ".join(said.split())
+        if wanted and said:
+            at = words(e).find(said)
+            if at < 0:
+                return None
+            out[part] = [at, at + len(said)]
     return out
 
 
-def checked(entries: list[dict[str, Any]], answer: Any) -> dict[str, dict[str, Any]]:
+def checked(entries: list[dict[str, Any]], answer: Any, model: str) -> dict[str, dict[str, Any]]:
     """``{key: reading}`` for each entry the answer names exactly once, with allowed values."""
     rows = answer.get("entries") if isinstance(answer, dict) else None
     rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
@@ -143,7 +154,7 @@ def checked(entries: list[dict[str, Any]], answer: Any) -> dict[str, dict[str, A
         mine = [r for r in rows if r.get("n") == n]
         got = _reading(mine[0], e) if len(mine) == 1 else None
         if got is not None:
-            out[key(e)] = got
+            out[key(e, model)] = got
     return out
 
 
@@ -156,25 +167,46 @@ def load(path: Path) -> dict[str, dict[str, Any]]:
     return got if isinstance(got, dict) else {}
 
 
-def missing(calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any]) -> list[dict[str, Any]]:
+def missing(calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any], model: str) -> list[dict[str, Any]]:
     """One live entry for each reading not held."""
-    return list({k: e for es in calendar.values() for e in es if _live(e) and (k := key(e)) not in have}.values())
+    live = {key(e, model): e for es in calendar.values() for e in es if _live(e)}
+    return [e for k, e in live.items() if k not in have]
 
 
-def attach(calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def attach(
+    calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any], model: str
+) -> dict[str, list[dict[str, Any]]]:
     """``calendar`` with each live entry's ``reading``; a matter with an entry
     that has none is left out (``courtdates.shown`` says it was not read)."""
     out = {}
     for mid, entries in calendar.items():
-        live = [e for e in entries if _live(e)]
-        if all(key(e) in have for e in live):
-            out[mid] = [{**e, "reading": _said(e, have[key(e)])} for e in live]
+        live = [(e, have.get(key(e, model))) for e in entries if _live(e)]
+        if all(r is not None for _e, r in live):
+            out[mid] = [{**e, "reading": _said(e, r)} for e, r in live if r is not None]
     return out
 
 
 def _said(e: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
-    start, end = r.get("who") or (0, 0)
-    return {**r, "who": words(e)[start:end]}
+    """The kept reading with its words put back, and ``off`` settled: an entry
+    moved to its own day is on. ``to`` stays only where it is not a date."""
+    who, to = (words(e)[slice(*r[part])] if r.get(part) else "" for part in ("who", "to"))
+    own = str(e.get("startTime") or "")[:10]
+    day = _date(to, own[:4])
+    return {**r, "who": who, "off": r["off"] and not (day and day == own), "to": "" if day else to}
+
+
+def _date(said: str, year: str) -> str | None:
+    """A date as an entry writes it ("4/5", "4-5-27", "March 3rd"), in ISO
+    form; ``year`` stands in for one not written."""
+    t = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", said, flags=re.IGNORECASE)
+    slashed = re.sub(r"(?<=\d)[-.](?=\d)", "/", t)
+    tries = (t, slashed, f"{slashed}/{year}", f"{t}, {year}")
+    return next((iso for s in tries if (iso := discdetails.to_iso(s))), None)
+
+
+def undated(calendar: dict[str, list[dict[str, Any]]]) -> int:
+    """How many read entries say they moved to a day code could not read (each stays off)."""
+    return sum(1 for es in calendar.values() for e in es if e["reading"]["to"])
 
 
 def calendar(run: Any, seat: Any, matter_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
@@ -184,13 +216,14 @@ def calendar(run: Any, seat: Any, matter_ids: list[str]) -> dict[str, list[dict[
     cal = courtdates.pull(seat, matter_ids, run.data, run.log)
     path, lock = Path(run.state) / NAME, threading.Lock()
     have, sent, raised = load(path), [], []
+    model = run.firm.model("read")
 
     def one(batch: list[dict[str, Any]]) -> None:
         sent.append(len(batch))
         try:
             res = run.doorway.call(
                 STAGE,
-                model=run.firm.model("read"),
+                model=model,
                 system=SYSTEM,
                 messages=[{"role": "user", "content": ask(batch)}],
                 max_tokens=16000,
@@ -202,14 +235,14 @@ def calendar(run: Any, seat: Any, matter_ids: list[str]) -> dict[str, list[dict[
             raised.append(exc)
             run.log(f"[calendar] a batch of entries could not be read ({type(exc).__name__})")
             return
-        got = checked(batch, _json_answer(res.message))
+        got = checked(batch, _json_answer(res.message), model)
         with lock:
             have.update(got)
             path.parent.mkdir(parents=True, exist_ok=True)
             dump(path, have)
 
     for _ in range(2):
-        todo = missing(cal, have)
+        todo = missing(cal, have, model)
         batches = [(todo[i : i + BATCH],) for i in range(0, len(todo), BATCH)]
         if seat is None:  # an offline replay: ``in_parallel`` shares the run's seat
             for (batch,) in batches:
@@ -218,7 +251,7 @@ def calendar(run: Any, seat: Any, matter_ids: list[str]) -> dict[str, list[dict[
             workers.in_parallel(run, batches, one, int(run.firm.get("read_workers")))
     if raised and len(raised) == len(sent):
         raise raised[0]
-    out = attach(cal, have)
+    out = attach(cal, have, model)
     if len(out) < len(cal):
         run.log(f"[calendar] {len(cal) - len(out)} matters have an entry that could not be read")
     return out

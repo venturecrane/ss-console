@@ -5,16 +5,17 @@ Reads the job's ``shown.json`` (what it printed), and its ``final.json`` and
 ``calendar.json`` (the papers' and the calendar's dates), with "today" frozen
 to the job's own as-of day from ``book-printout.json``. The court dates and the
 depositions are worked out again from what each calendar entry was read as
-(``calread.py``): ``--readings`` names the file of readings, by default the
-lane's own. A matter with an entry not in it says its calendar was not read; no
-file at all keeps every date as printed, and so does a case whose final values
+(``calread.py``) when ``--readings`` names a file of readings and
+``--read-model`` the model that made them. A matter with an entry not in it
+says its calendar was not read; without them every date is as printed, and so is a case whose final values
 carry no papers' date (a discovery job's). ``--layout`` is a YAML file holding
 the ``printout`` map (alone, or under a ``printout`` key, as in ``litigation-firm.yaml``); absent
 means the default recipe.
 
 Prints counts only, never a case's text: rows per section, the court-date
 events that printed twice before and once now, the calendar dates the list
-gained and lost against what it printed, and the read-back result.
+gained and lost against what it printed, the entries that say they moved to a
+day that could not be read as a date, and the read-back result.
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ from . import (
     discdetails,
     inventory,
     layout as layout_mod,
-    manifest,
     printout,
     upcoming,
 )
@@ -151,19 +151,21 @@ def main(argv: list[str]) -> int:
     ap.add_argument("data", type=Path, help="the job's data dir")
     ap.add_argument("--layout", type=Path, default=None, help="a YAML file holding the printout recipe")
     ap.add_argument("--readings", type=Path, default=None, help="what each calendar entry was read as")
+    ap.add_argument("--read-model", default=None, help="the model the readings were made with (models.read)")
     ap.add_argument("--out", type=Path, required=True, help="where to write the PDF")
     args = ap.parse_args(argv)
+    if bool(args.readings) != bool(args.read_model):
+        ap.error("--readings and --read-model go together")
     lay = load_layout(args.layout)
     shown = _json(args.data, "shown.json")
     if not isinstance(shown, list):
         raise SystemExit(f"{args.data}: no shown.json")
     today = as_of(args.data)
-    kept, cal = args.readings or manifest.state_dir() / calread.NAME, _json(args.data, courtdates.CALENDAR_NAME)
-    now = shown
-    if kept.is_file() and isinstance(cal, dict):
-        read = calread.attach(cal, calread.load(kept))
+    now, cal = shown, _json(args.data, courtdates.CALENDAR_NAME)
+    if args.readings and isinstance(cal, dict):
+        read = calread.attach(cal, calread.load(args.readings), args.read_model)
         now = redeposed(args.data, remerged(shown, _json(args.data, "final.json"), read, today), read, today)
-        print(f"calendars_read: {len(read)} of {len(cal)}")
+        print(f"calendars_read: {len(read)} of {len(cal)}\nmoved_to_no_date: {calread.undated(read)}")
         was, new = calendar_dates(shown), calendar_dates(now)
         print(f"calendar_dates_gained: {len(new - was)}\ncalendar_dates_lost: {len(was - new)}")
     else:

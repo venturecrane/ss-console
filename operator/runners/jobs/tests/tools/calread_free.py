@@ -1,15 +1,22 @@
-"""The calendar reader (``jobs.litigation.calread``) run on this machine's
-Claude subscription instead of the paid doorway, so it costs nothing.
+"""The calendar reader (``jobs.litigation.calread``) without the paid doorway.
 
     PYTHONPATH=. python tests/tools/calread_free.py exam --model <model>
-    PYTHONPATH=. python tests/tools/calread_free.py job <job data dir> --readings <file> --model <model>
+    PYTHONPATH=. python tests/tools/calread_free.py ask <job data dir> --readings <file> --model <model>
+    PYTHONPATH=. python tests/tools/calread_free.py keep <job data dir> --readings <file> --model <model>
 
 ``exam`` reads the saved entries (``litigation_calendar_answer_key.json``,
-invented) and prints every miss. ``job`` reads a saved list's own
-``calendar.json`` into ``--readings``, for ``python -m jobs.litigation.printout
-<job data dir> --readings <file> --out <pdf>``; it prints counts only. The
-model must be the firm's ``models.read``. Every API key is taken out of the
-environment, and the model is given no tools. Never run in CI.
+invented) through ``claude -p`` on SMD's own machine, on the subscription, and
+prints every miss. Every API key is taken out of the environment and the model
+is given no tools. It refuses to run on a client's workspace, where a ``claude``
+that code starts is billed to that client (``ops-machine/bin/claude``).
+
+``ask`` and ``keep`` are for a hand-work session on the workspace, which is on
+the plan and is itself the reader; they start no model. ``ask`` lays a saved
+list's unread entries in ``calendar-asked/`` in the job's data dir:
+``instructions.txt`` and ``batch-NNN.txt``. The session, itself on ``--model``,
+writes each answer to ``batch-NNN.json``; ``keep`` checks them as the run does
+and adds them to ``--readings``. Counts only are printed. Never while a list is
+running, when ``--readings`` is the lane's own file. Never run in CI.
 """
 
 from __future__ import annotations
@@ -28,52 +35,45 @@ from jobs.litigation import calread, courtdates
 from jobs.litigation.tools import dump
 
 KEY = Path(__file__).parents[1] / "litigation_calendar_answer_key.json"
-FORM = '\n\nReturn ONLY JSON: {"entries":[{"n":1,"is":"trial","itself":true,"off":false,"who":""}]}'
+FORM = '\n\nReturn ONLY JSON: {"entries":[{"n":1,"is":"trial","itself":true,"off":false,"to":"","who":""}]}'
+ASKED = "calendar-asked"
+#: What marks a client's workspace (``ops-machine/bin/claude``).
+WORKSPACE = (Path("/etc/smd-ops-workspace"), Path.home() / ".ops-secrets")
+#: The day of a saved entry whose day does not matter.
+DAY = "2027-06-17"
 
 
-def _ask(batch: list[dict[str, Any]], model: str) -> dict[str, dict[str, Any]]:
+def _batches(calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any], model: str) -> list[list[dict[str, Any]]]:
+    todo = calread.missing(calendar, have, model)
+    return [todo[i : i + calread.BATCH] for i in range(0, len(todo), calread.BATCH)]
+
+
+def _claude(batch: list[dict[str, Any]], model: str) -> dict[str, dict[str, Any]]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE"))}
-    cmd = [
-        "claude",
-        "-p",
-        "--model",
-        model,
-        "--effort",
-        calread.EFFORT,
-        "--system-prompt",
-        calread.SYSTEM + FORM,
-        "--tools",
-        "",
-    ]
-    cmd += ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
+    cmd = ["claude", "-p", "--model", model, "--effort", calread.EFFORT, "--system-prompt", calread.SYSTEM + FORM]
+    cmd += ["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
     with tempfile.TemporaryDirectory() as empty:
         r = subprocess.run(  # noqa: S603 - no shell: fixed claude flags and the model named on our own command line
             cmd, input=calread.ask(batch), capture_output=True, text=True, env=env, cwd=empty, timeout=300, check=False
         )
-    m = re.search(r"\{.*\}", r.stdout, re.S)
+    return _answer(batch, r.stdout, model)
+
+
+def _answer(batch: list[dict[str, Any]], text: str, model: str) -> dict[str, dict[str, Any]]:
+    m = re.search(r"\{.*\}", text, re.S)
     try:
-        return calread.checked(batch, json.loads(m.group(0)) if m else None)
+        return calread.checked(batch, json.loads(m.group(0)) if m else None, model)
     except ValueError:
         return {}
-
-
-def read(calendar: dict[str, list[dict[str, Any]]], have: dict[str, Any], model: str, at_once: int) -> dict[str, Any]:
-    """``have`` with every entry it lacks read, asked twice at most, as the run does."""
-    for _ in range(2):
-        todo = calread.missing(calendar, have)
-        batches = [todo[i : i + calread.BATCH] for i in range(0, len(todo), calread.BATCH)]
-        with ThreadPoolExecutor(min(at_once, 12)) as pool:
-            for got in pool.map(lambda b: _ask(b, model), batches):
-                have = {**have, **got}
-    return have
 
 
 def cases() -> list[tuple[dict[str, Any], dict[str, Any]]]:
     """Each saved case with its calendar entry."""
     return [
-        (c, {"subject": c["words"], "allDay": c.get("all_day"), "ltb": c.get("lawtoolbox"), "isDeleted": False})
+        (c, {"subject": c["words"], "allDay": c.get("all_day"), "ltb": c.get("lawtoolbox"), "isDeleted": False,
+             "startTime": f"{c.get('day', DAY)}T09:00:00"})
         for c in json.loads(KEY.read_text(encoding="utf-8"))
-    ]
+    ]  # fmt: skip
 
 
 def outcome(e: dict[str, Any]) -> tuple[str | None, str]:
@@ -85,22 +85,56 @@ def outcome(e: dict[str, Any]) -> tuple[str | None, str]:
 
 
 def exam(model: str, at_once: int) -> int:
-    all_cases = cases()
-    have = read({"exam": [e for _c, e in all_cases]}, {}, model, at_once)
+    if any(p.exists() for p in WORKSPACE):
+        raise SystemExit("refused: on a client's workspace this would run on that client's key")
+    all_cases, have = cases(), {}
+    for _ in range(2):  # asked twice at most, as the run does
+        batches = _batches({"exam": [e for _c, e in all_cases]}, have, model)
+        with ThreadPoolExecutor(min(at_once, 12)) as pool:
+            for got in pool.map(lambda b: _claude(b, model), batches):
+                have.update(got)
     misses = 0
     for c, e in all_cases:
-        read_e = calread.attach({"x": [e]}, have).get("x")
-        got = outcome(read_e[0]) if read_e else "NO READING"
+        read = calread.attach({"x": [e]}, have, model).get("x")
+        got = outcome(read[0]) if read else "NO READING"
         if got != (c["want"], c.get("who", "")):
             misses += 1
-            print(f"MISS {c['words']!r}: want {c['want']} {c.get('who', '')!r}, got {got}")
+            print(f"MISS {c['words']!r} on {c.get('day', DAY)}: want {c['want']} {c.get('who', '')!r}, got {got}")
     print(f"{model}: {len(all_cases) - misses}/{len(all_cases)} right")
     return 1 if misses else 0
 
 
+def ask(data: Path, readings: Path, model: str) -> None:
+    out = data / ASKED
+    out.mkdir(exist_ok=True)
+    for old in out.glob("batch-*"):
+        old.unlink()
+    (out / "instructions.txt").write_text(calread.SYSTEM + FORM, encoding="utf-8")
+    batches = _batches(_calendar(data), calread.load(readings), model)
+    for i, batch in enumerate(batches, 1):
+        (out / f"batch-{i:03}.txt").write_text(calread.ask(batch), encoding="utf-8")
+    print(f"batches to answer: {len(batches)}")
+
+
+def keep(data: Path, readings: Path, model: str) -> None:
+    have = calread.load(readings)
+    for asked in sorted((data / ASKED).glob("batch-*.txt")):
+        rows = [json.loads(line) for line in asked.read_text(encoding="utf-8").splitlines()]
+        batch = [{"subject": r["words"], "allDay": r["all_day"], "ltb": r["lawtoolbox"]} for r in rows]
+        answer = asked.with_suffix(".json")
+        if answer.is_file():
+            have.update(_answer(batch, answer.read_text(encoding="utf-8"), model))
+    dump(readings, have)
+    print(f"readings: {len(have)}, entries still unread: {len(calread.missing(_calendar(data), have, model))}")
+
+
+def _calendar(data: Path) -> dict[str, list[dict[str, Any]]]:
+    return json.loads((data / courtdates.CALENDAR_NAME).read_text(encoding="utf-8"))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("exam", "job"))
+    ap.add_argument("what", choices=("exam", "ask", "keep"))
     ap.add_argument("data", type=Path, nargs="?")
     ap.add_argument("--readings", type=Path)
     ap.add_argument("--model", required=True)
@@ -109,11 +143,8 @@ def main() -> int:
     if a.what == "exam":
         return exam(a.model, a.at_once)
     if a.data is None or a.readings is None:
-        ap.error("job needs a data dir and --readings")
-    cal = json.loads((a.data / courtdates.CALENDAR_NAME).read_text(encoding="utf-8"))
-    have = read(cal, calread.load(a.readings), a.model, a.at_once)
-    dump(a.readings, have)
-    print(f"readings {len(have)}, entries still unread {len(calread.missing(cal, have))}")
+        ap.error("ask and keep need a data dir and --readings")
+    (ask if a.what == "ask" else keep)(a.data, a.readings, a.model)
     return 0
 
 

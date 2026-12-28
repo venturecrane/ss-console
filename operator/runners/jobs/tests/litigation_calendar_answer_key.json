@@ -223,5 +223,72 @@
   { "words": "CMC D. 12 Zoom", "want": "cmc" },
   { "words": "Two weeks to MSC", "all_day": true, "want": null },
   { "words": "Mediation w/ Ann Sample (paid)", "want": "mediation" },
-  { "words": "DISCOVERY CUT-OFF", "all_day": true, "lawtoolbox": true, "want": "discovery_cutoff" }
+  { "words": "DISCOVERY CUT-OFF", "all_day": true, "lawtoolbox": true, "want": "discovery_cutoff" },
+  { "words": "Court trial - 3 day estimate, bring binders", "want": "trial" },
+  { "words": "Trial vacated, new date TBD", "want": null },
+  { "words": "Informal discovery conference", "want": "hearing" },
+  { "words": "IDC Dept 30", "want": "hearing" },
+  { "words": "Motion for summary judgment", "want": "hearing" },
+  { "words": "Settlement conference with adjuster by phone", "want": null },
+  { "words": "Mandatory settlement conf. - carrier rep must attend", "want": "msc" },
+  { "words": "CMC from 8/8", "want": "cmc" },
+  { "words": "Mediation (submit brief one week before)", "want": "mediation" },
+  { "words": "Opp to demurrer due", "all_day": true, "want": null },
+  {
+    "words": "**CMC- Case Management Conference (File CMC statement 15 days before)",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "cmc"
+  },
+  {
+    "words": "CMC- *Meet and confer before CMC",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": null
+  },
+  {
+    "words": "Last day to complete expert depos",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": null
+  },
+  {
+    "words": "MOTION- Hearing on motion to strike",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "hearing"
+  },
+  {
+    "words": "Defendant driver depo, 2 hours, Sacramento",
+    "want": "deposition",
+    "who": "Defendant driver"
+  },
+  { "words": "Depo: Kim Oh, taken by plaintiff", "want": "deposition", "who": "Kim Oh" },
+  {
+    "words": "Video depo of custodian of records, Delta Example",
+    "want": "deposition",
+    "who": "custodian of records, Delta Example"
+  },
+  { "words": "Pick up depo exhibits", "want": null },
+  { "words": "Depo of Kim Oh CXL", "want": null },
+  { "words": "Final pretrial conf - joint statement due 7 days before", "want": "pretrial" },
+  { "words": "Trial call the week of trial, D. 8", "want": "pretrial" },
+  { "words": "Minor's comp hearing", "want": "hearing" },
+  { "words": "Trial continued to 4/5", "day": "2027-04-05", "want": "trial" },
+  { "words": "MSC advanced to March 3", "day": "2027-03-03", "want": "msc" },
+  { "words": "MSC advanced to March 3", "day": "2027-03-17", "want": null },
+  { "words": "Trial cont'd to 4/5/27", "day": "2027-04-05", "want": "trial" },
+  { "words": "Trial cont'd to 4/5/27", "day": "2027-02-01", "want": null },
+  { "words": "Trial cont'd to 4/5/27", "day": "2028-04-05", "want": null },
+  { "words": "CMC now 5/1 at 9:00", "day": "2027-05-01", "want": "cmc" },
+  { "words": "CMC now 5/1 at 9:00", "day": "2027-04-24", "want": null },
+  {
+    "words": "Depo of K. Oh moved to Tues. June 8th, 10 am",
+    "day": "2027-06-08",
+    "want": "deposition",
+    "who": "K. Oh"
+  },
+  { "words": "Depo of K. Oh moved to Tues. June 8th, 10 am", "day": "2027-06-01", "want": null },
+  { "words": "Demurrer (was 2/2) reset to 3-9-27", "day": "2027-03-09", "want": "hearing" },
+  { "words": "Demurrer (was 2/2) reset to 3-9-27", "day": "2027-02-02", "want": null }
 ]

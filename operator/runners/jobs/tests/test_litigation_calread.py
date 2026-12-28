@@ -82,6 +82,7 @@ def test_words_are_read_once_and_kept_across_jobs_without_the_words(tmp_path: Pa
     lambda a: [], lambda a: trials(a) * 2, lambda a: [{**trials(a)[0], "is": "party"}],
     lambda a: [{**trials(a)[0], "off": "no"}], lambda a: [{**trials(a)[0], "n": 9}],
     lambda a: [{"n": 1, **read_as("deposition", who="Someone Else")}],
+    lambda a: [{"n": 1, **read_as("trial", off=True, to="4/5")}],
 ])  # fmt: skip
 def test_an_entry_not_answered_once_with_allowed_values_is_asked_again_then_its_calendar_is_not_read(
     tmp_path: Path, bad: Any
@@ -125,17 +126,44 @@ def test_the_deponent_is_kept_as_its_place_in_the_entry(tmp_path: Path):
     assert "Li" not in (tmp_path / "state" / calread.NAME).read_text()
 
 
+@pytest.mark.parametrize("words,to,day,on", [
+    ("Trial continued to 4/5", "4/5", "2027-04-05", True), ("Trial continued to 4/5", "4/5", "2027-03-01", False),
+    ("MSC advanced to March 3", "March 3", "2027-03-03", True), ("Trial cont'd to 4/5/27", "4/5/27", "2027-04-05", True),
+    ("Trial cont'd to 4/5/27", "4/5/27", "2028-04-05", False), ("now 5/1 at 9:00", "5/1", "2027-05-01", True),
+    ("reset to Sept. 2nd", "Sept. 2nd", "2027-09-02", True), ("reset to 3-9-27", "3-9-27", "2027-03-09", True),
+    ("moved to spring", "spring", "2027-03-01", False), ("vacated", "", "2027-03-01", False),
+])  # fmt: skip
+def test_an_entry_moved_to_its_own_day_is_on(tmp_path: Path, words: str, to: str, day: str, on: bool):
+    run = _run(tmp_path, {M1: [ev(words, day)]}, lambda _a: [{"n": 1, **read_as("trial", off=True, to=to)}])
+    got = _calendar(run)
+    assert (courtdates.kind(got[M1][0]) == "trial") is on
+    assert calread.undated(got) == (to == "spring")
+    assert not to or to not in (tmp_path / "state" / calread.NAME).read_text()
+
+
+def test_new_instructions_or_a_new_model_read_every_entry_again(tmp_path: Path, monkeypatch: Any):
+    events = {M1: [ev("Trial")]}
+    _calendar(_run(tmp_path, events))
+    other = _run(tmp_path, events, job="b")
+    other.firm.model = lambda _role: "another"
+    _calendar(other)
+    monkeypatch.setattr(calread, "SYSTEM", calread.SYSTEM + " More.")
+    changed = _run(tmp_path, events, job="c")
+    _calendar(changed)
+    assert other.doorway.sent == changed.doorway.sent == [["Trial"]]
+
+
 def test_the_saved_entries_are_whole():
     cases = json.loads(KEY.read_text(encoding="utf-8"))
-    assert len({c["words"] for c in cases}) == len(cases) >= 80
+    assert len({(c["words"], c.get("day")) for c in cases}) == len(cases) >= 80
     assert {c["want"] for c in cases} == {*calread.IS, None} - {calread.NOTHING}
     for c in cases:
         assert ("who" in c) == (c["want"] == calread.DEPOSITION) and c.get("who", "") in c["words"]
 
 
 def test_the_replay_works_a_saved_list_out_again_from_a_readings_file(tmp_path: Path, capsys: Any):
-    entries = [ev("Jury selection"), ev("Depo of J. Li", "2027-01-05")]
-    said = [read_as("trial"), read_as("deposition", who="J. Li")]
+    entries = [ev("Jury selection"), ev("Depo of J. Li", "2027-01-05"), ev("CMC moved to spring")]
+    said = [read_as("trial"), read_as("deposition", who="J. Li"), read_as("cmc", off=True, to="spring")]
     rows = [{"n": n, **r} for n, r in enumerate(said, 1)]
     none = {"date": None, "event": None, "source": None}
     m = {"matter_id": M1, "number": "1", "case_name": "Gamma v. Delta", "next_court_date": none}
@@ -144,10 +172,26 @@ def test_the_replay_works_a_saved_list_out_again_from_a_readings_file(tmp_path: 
                        ("book-printout", {"as_of": "2026-12-28"})):  # fmt: skip
         dump(tmp_path / f"{name}.json", body)
     readings, recipe, out = tmp_path / "r.json", tmp_path / "recipe.yaml", tmp_path / "x.pdf"
-    dump(readings, calread.checked(entries, {"entries": rows}))
+    dump(readings, calread.checked(entries, {"entries": rows}, "m"))
     recipe.write_text('sections: ["dates", "depositions"]')
-    assert printout.main([str(tmp_path), "--readings", str(readings), "--layout", str(recipe), "--out", str(out)]) == 0
+    assert (
+        printout.main(
+            [
+                str(tmp_path),
+                "--readings",
+                str(readings),
+                "--read-model",
+                "m",
+                "--layout",
+                str(recipe),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
     got = capsys.readouterr().out
     assert "calendars_read: 1 of 1" in got and "calendar_dates_gained: 2" in got and "calendar_dates_lost: 0" in got
+    assert "moved_to_no_date: 1" in got
     text = "\n".join(printout.text_of(out))
     assert "2027-03-01" in text and "2027-01-05" in text and "J. Li" in text
