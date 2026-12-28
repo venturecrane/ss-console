@@ -76,8 +76,8 @@ const setupSteps: SetupStep[] =
           : {
               title: 'Setup questionnaire',
               state: 'done',
-              detail: intake?.agent_name
-                ? `Received. Your Operator will be called ${intake.agent_name}.`
+              detail: intake?.operator_name
+                ? `Received. Your Operator will be called ${intake.operator_name}.`
                 : 'Received.',
             },
         keyReceived
@@ -299,11 +299,11 @@ const stMessage =
       <div class="mt-10 flex flex-col gap-6">
         <div class="border-[3px] border-[color:var(--ss-color-complete)] p-8 md:p-10">
           <p class="font-body text-2xl md:text-3xl font-black uppercase tracking-[-0.02em] text-[color:var(--ss-color-text-primary)]">
-            {intake?.agent_name ?? 'Your Operator'} is live
+            {intake?.operator_name ?? 'Your Operator'} is live
           </p>
-          {intake?.channel_details && (
+          {intake?.communication_channel_details && (
             <p class="mt-4 font-body text-lg leading-relaxed whitespace-pre-wrap text-[color:var(--ss-color-text-primary)]">
-              {intake.channel_details}
+              {intake.communication_channel_details}
             </p>
           )}
         </div>

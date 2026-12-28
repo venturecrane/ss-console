@@ -63,7 +63,7 @@ from pathlib import Path
 
 import yaml
 
-from . import person_orphans, person_purge
+from . import person_orphans, person_purge, seat_config
 from .logic_in_code import DEFAULT_PATH as DEFAULT_CONFIG
 from .logic_in_code import PATH_ENVS as CONFIG_ENVS
 from .sender_enrollment import EnrollmentError, EnrollmentStore
@@ -130,7 +130,7 @@ def partition_roots(config: Path) -> tuple[list[Path], str]:
     ``partition: sender``. A config that cannot be read is an error, never an
     empty list: a probe that could not look must not report clean."""
     try:
-        doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+        doc = seat_config.load(config, encoding="utf-8", on_missing="raise")
     except (OSError, yaml.YAMLError) as exc:
         return [], f"{config}: {type(exc).__name__}"
     stores = doc.get("record_stores") if isinstance(doc, dict) else None
@@ -152,7 +152,7 @@ def listed_addresses(config: Path, store: EnrollmentStore | None) -> tuple[list[
     roster's exact addresses, its administrators and its enrolled list. Raises
     when the config or the enrolled list cannot be read: an orphan count that
     could not look must not read as none."""
-    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc = seat_config.load(config, encoding="utf-8", on_missing="raise")
     scope = doc.get("scope") if isinstance(doc, dict) else None
     scope = scope if isinstance(scope, dict) else {}
     entries = [e for e in (scope.get("inbound_allow_from") or []) if isinstance(e, str)]

@@ -50,7 +50,6 @@ from __future__ import annotations
 import functools
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -79,8 +78,7 @@ from .drafting_ledger import (
     validate_envelope,
 )
 from .drafting_unlisted import UNHANDED, switched_off, unhanded, unlisted
-from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml
-from . import seat_config
+from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
 
 #: The audit types, spelled as literals here so a reader (and the producer
 #: manifest's token check) finds them in this file; pinned to the ledger's.
@@ -114,24 +112,6 @@ VERBS = (
     "drafting_job_resume",
     "drafting_job_add_to_request",
 )
-
-
-def drafting_skill_settings(path: str | Path) -> dict[str, Any] | None:
-    """The drafting skill's authored settings, or None unless the seat LISTS
-    the skill and does not disable it. Omission is refusal (ADR 0035)."""
-    try:
-        doc = seat_config.load(Path(path), encoding="utf-8", on_missing="raise") or {}
-    except Exception:  # noqa: BLE001 - an unreadable seat config enables nothing
-        return None
-    for persona in doc.get("personas") or []:
-        for skill in (persona or {}).get("skills") or []:
-            if not isinstance(skill, dict) or skill.get("name") != SKILL_NAME:
-                continue
-            if skill.get("enabled") is False:
-                return None
-            settings = skill.get("settings")
-            return settings if isinstance(settings, dict) else {}
-    return None
 
 
 def allowance_of(settings: dict[str, Any] | None) -> int | None:
@@ -300,7 +280,7 @@ class DraftingVerbs:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
         # The clock read once, before the allowance's own writes move a test's clock.
         exclude, now = str(request.get("exclude_job_id") or ""), self._now()
-        settings = drafting_skill_settings(self.customer_yaml)
+        settings = skill_settings(self.customer_yaml, SKILL_NAME)
         state = self._db.allowance(
             allowance_of(settings), anchor_day=anchor, effective_from=effective_from, exclude=exclude
         )
@@ -426,7 +406,7 @@ class DraftingVerbs:
         # by the agent could stop a firm's job short).
         if CAP_KEY in envelope and peer_uid != 0:
             return refused(f"{CAP_KEY} is accepted from root only; nothing was queued", "cap_root_only")
-        settings = drafting_skill_settings(self.customer_yaml)
+        settings = skill_settings(self.customer_yaml, SKILL_NAME)
         if settings is None:
             return refused(
                 "the drafting lane is not enabled on this seat (document-drafter is not listed); nothing was queued",
@@ -669,6 +649,5 @@ __all__ = [
     "ThreadUnknown",
     "allowance_of",
     "drafting_dispatch",
-    "drafting_skill_settings",
     "enabled_classes_of",
 ]

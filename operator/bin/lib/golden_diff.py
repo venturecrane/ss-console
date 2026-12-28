@@ -29,8 +29,9 @@ import functools
 import json
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 ALLOWED = "allowed-changes.json"
 FILE = "<file>"
@@ -131,13 +132,12 @@ def tree_diffs(
     got: dict[str, Path],
     *,
     only_losses: bool = False,
-    view: Callable[[Any], Any] | None = None,
+    compare: Callable[[str, Any, Any], list[str]] | None = None,
 ) -> dict[str, list[str]]:
     """Per golden name, every path where ``got`` differs from ``want`` (or, with
     ``only_losses``, every path ``got`` does not keep). A file on one side only
     is ``<file>``, except a file only ``got`` has when only losses count.
-    ``view`` is the set's own comparison form of a document (the caller table
-    takes line numbers out), applied to both sides."""
+    ``compare`` (name, want, got) stands in for the comparison of one golden."""
     out: dict[str, list[str]] = {}
     for name in sorted(set(want) | set(got)):
         if name not in got or name not in want:
@@ -145,9 +145,7 @@ def tree_diffs(
                 out[name] = [FILE]
             continue
         a, b = read_golden(want[name]), read_golden(got[name])
-        if view is not None:
-            a, b = view(a), view(b)
-        found = losses(a, b) if only_losses else diffs(a, b)
+        found = compare(name, a, b) if compare else losses(a, b) if only_losses else diffs(a, b)
         if found:
             out[name] = found
     return out

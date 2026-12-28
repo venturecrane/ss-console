@@ -1,33 +1,16 @@
-"""The litigation lane's config readers (litigation_intake.py), and the parity
-of its library-number copy with the drafting lane's."""
+"""The litigation lane's config readers (litigation_intake.py)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import drafting_intake, litigation_intake as li
+from workspace_broker import litigation_intake as li
 
 REPO = Path(__file__).resolve().parents[3]
-
-CASES = {
-    "authored": "self_initiation:\n  document_library:\n    operator_matter:\n      number: ' OPS-LIB '\n",
-    "blank": "self_initiation:\n  document_library:\n    operator_matter:\n      number: '  '\n",
-    "missing": "self_initiation: {}\n",
-    "not_yaml": ": : :\n",
-    "empty": "",
-}
-
-
-@pytest.mark.parametrize("case", sorted(CASES))
-def test_the_library_number_copy_matches_the_drafting_lane(tmp_path, case) -> None:
-    path = tmp_path / "customer.yaml"
-    path.write_text(CASES[case])
-    assert li.operator_library_number(path) == drafting_intake.operator_library_number(path)
 
 
 def test_recipients_are_a_scalar_list() -> None:

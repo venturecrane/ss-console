@@ -76,6 +76,10 @@ const PAUSE_BANNERS: Record<string, Banner> = {
     text: 'We could not read this Operator configuration. Nothing was changed.',
     tone: 'error',
   },
+  entitlement_unconfirmed: {
+    text: 'We could not confirm whether the Operator made this change. Try again, or contact us if the problem persists.',
+    tone: 'error',
+  },
   entitlement_failed: {
     text: 'We could not reach the Operator to change this setting. Nothing was changed. Try again, or contact us if the problem persists.',
     tone: 'error',

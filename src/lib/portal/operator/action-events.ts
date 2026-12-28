@@ -95,7 +95,7 @@ export interface PortalActionEventRow {
  * seat fence: every writer above attributes its event to the instance it was
  * performed on (`ctx.instance` / `access.customerSlug` / `auth.customerSlug`),
  * the feed that consumes this is itself per-instance, and its slug-keyed
- * siblings (`listPauseEvents`, `listEntitlementChanges`) already scope this
+ * siblings (`listPauseEvents`, `listPermissionChanges`) already scope this
  * way. Reading on `entity_id` alone showed one seat's role grants and config
  * submissions on a sibling seat's activity feed for any multi-seat entity
  * (#2281 — the same identity-key defect migration 0093 fixed in fleet_status;

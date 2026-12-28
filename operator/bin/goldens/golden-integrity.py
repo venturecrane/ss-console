@@ -19,7 +19,10 @@ Four checks, each a failure on its own:
    has no golden of is INTRODUCED by the PR: there is no recorded behaviour to
    hold it to, so nothing is regenerated against the base; its own tests must
    pass on the PR's tree instead, and the job says so in a NOTICE line. A set
-   the base already has is never skipped.
+   the base already has is never skipped. In a set of rows named by function
+   (the caller table) a row that went while another came is a move: its entry
+   names the pair, ``<old> -> <new>``, and the new row is held to the old one's
+   answers (``bin/lib/golden_moves.py``).
 2. **Nothing pinned is lost (H4).** The PR's committed goldens against the
    base's committed goldens: a golden file, a key, a step or a list item the
    base held and the PR drops, or a value it changes (an aged schema, a stored
@@ -61,6 +64,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +79,7 @@ from bin.goldens.integrity_families import (  # noqa: E402 - imported only once 
     Family,
 )
 from bin.lib import golden_diff as gd  # noqa: E402 - imported only once sys.path holds the operator tree
+from bin.lib.golden_moves import row_diffs  # noqa: E402 - imported only once sys.path holds the operator tree
 
 RUNNER_TESTS = "runners/jobs/tests"
 OVERLAY_DIR = "hermes-smd-overlay"
@@ -96,9 +101,10 @@ def run(cmd: list[str], cwd: Path, env: dict[str, str] | None = None, *, check: 
 
 
 def extract(sha: str, dest: Path) -> Path:
-    """``operator/`` as it was at ``sha``, extracted (no worktree registered)."""
+    """The tree as it was at ``sha``, extracted (no worktree registered); its ``operator/``. All of it: the caller
+    capture reads every script the repo tracks."""
     dest.mkdir(parents=True, exist_ok=True)
-    raw = subprocess.run(["git", "archive", sha, "operator"], cwd=REPO, check=True, capture_output=True).stdout  # noqa: S603 - a fixed git argv over this repo, no input in it
+    raw = subprocess.run(["git", "archive", sha], cwd=REPO, check=True, capture_output=True).stdout  # noqa: S603 - a fixed git argv over this repo, no input in it
     subprocess.run(["tar", "-x", "-C", str(dest)], input=raw, check=True)  # noqa: S603 - this repo's own archive
     return dest / "operator"
 
@@ -131,7 +137,7 @@ def index(root: Path) -> None:
     anything runs: the caller capture lists its files with ``git ls-files``."""
     git = ["git", *NO_AUTO_GC, "-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=base"]
     subprocess.run([*git, "init", "--quiet"], cwd=root, check=True)  # noqa: S603 - fixed git argv in a temp dir
-    subprocess.run([*git, "add", "-A", "operator"], cwd=root, check=True)  # noqa: S603 - fixed git argv in a temp dir
+    subprocess.run([*git, "add", "-A", "-f", "."], cwd=root, check=True)  # noqa: S603 - fixed git argv in a temp dir
 
 
 def venv(work: Path, at: Path, python: str, reqs: list[list[str]]) -> Path:
@@ -355,14 +361,15 @@ def got_root(f: Family, work: Path, out: Path) -> Path:
     return out / f.out if f.regen == "out" else work / f.root
 
 
-def view_of(f: Family) -> Any:
-    """A set's own comparison form: the caller table is compared without line
-    numbers (a site a peer's merge moved down a file is the same site)."""
-    if f.name == "seat_callers":
-        from bin.lib.seat_callers.diff import comparable
+def rows_compared(f: Family, own: dict[str, list[str]]) -> Callable[[bool], Callable[..., list[str]] | None]:
+    """How one golden of ``f`` is compared: a row that moved is held to its old answers (``golden_moves``)."""
 
-        return comparable
-    return None
+    def pick(only_losses: bool) -> Callable[..., list[str]] | None:
+        if not f.rows:
+            return None
+        return lambda name, old, new: row_diffs(old, new, f.rows, own.get(name, []), only_losses=only_losses)
+
+    return pick
 
 
 def check_family(f: Family, base: Path, work: Path, out: Path) -> tuple[list[str], list[str]]:
@@ -370,9 +377,10 @@ def check_family(f: Family, base: Path, work: Path, out: Path) -> tuple[list[str
     committed = gd.goldens(OPERATOR / f.root, f.pattern)
     regenerated = gd.goldens(got_root(f, work, out), f.pattern, f.inputs)
     kept = {k: v for k, v in committed.items() if v.name not in f.inputs}
-    behaviour = gd.tree_diffs(kept, regenerated, view=view_of(f))
-    lost = gd.tree_diffs(gd.goldens(base / f.root, f.pattern), committed, only_losses=True, view=view_of(f))
     allowed, base_allowed = allowed_of(OPERATOR, f.allowed), allowed_of(base, f.allowed)
+    by_row = rows_compared(f, gd.this_change(allowed, base_allowed))
+    behaviour = gd.tree_diffs(regenerated, kept, compare=by_row(False))
+    lost = gd.tree_diffs(gd.goldens(base / f.root, f.pattern), committed, only_losses=True, compare=by_row(True))
     found = (behaviour, lost)
     return judge(f.name, allowed, base_allowed, *found), claimed_notices(f.name, allowed, base_allowed, *found)
 

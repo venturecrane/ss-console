@@ -164,7 +164,7 @@ There is no Cloudflare drift cron and no Sentry event. `.github/workflows/custom
 
 Three client-owned controls change seat behavior without touching `customer.yaml`. They are deliberate and are not drift; the reconcilers do not see them.
 
-- **Entitlement level** under the authored ceiling: the console posts to the Machine's `/entitlement/set` override store, which clamps to the authored ceiling and survives restart and reprovision (`src/lib/portal/operator/entitlement-change.ts:7-26`, `:124`).
+- **Entitlement level** under the authored ceiling: the console posts to the Machine's `/entitlement/set` override store, which clamps to the authored ceiling and survives restart and reprovision (`src/lib/portal/operator/permission-change.ts`).
 - **Pause**: the console posts to `/sticky-stop/set` and records the governance row control-plane-side (`src/lib/portal/operator/pause-control.ts:5-19`, `:72`).
 - **Output-class specs**: the console writes `vaults/<slug>/output-classes.json`, a key structurally separate from `customer.yaml`, which the overlay's `spec_applier` installs root-owned (`src/lib/operator/output-class-specs.ts:5-21`, `:78`; ADR 0083).
 

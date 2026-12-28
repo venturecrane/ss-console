@@ -66,6 +66,9 @@ class Family:
     #: ``tests`` are then under ``hermes-smd-overlay/`` and run from there with
     #: ``SMD_DECISIONS_WRITE=1`` and ``-k corpus_writes``).
     writes_with: str = "runner"
+    #: The key of the set's maps of rows named by function, whose moves are
+    #: compared as pairs (``golden_moves``); empty when it has none.
+    rows: str = ""
 
 
 _RT = "runners/jobs/tests"
@@ -213,6 +216,7 @@ FAMILIES: tuple[Family, ...] = (
         "contracts",
         checks=("bin/tests/test_seat_config_callers.py",),
         check_with="capture",
+        rows="rows",
     ),
 )
 

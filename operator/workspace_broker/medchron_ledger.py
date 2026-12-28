@@ -335,17 +335,16 @@ def validate_envelope(req: dict[str, Any]) -> dict[str, Any]:
     return env
 
 
-def _medchron_skill_settings(path: str | Path) -> dict[str, Any] | None:
-    """The authored settings map for this skill, or None when the skill is
-    absent or disabled. One walk, so the allowance and the cycle keys can never
-    be read off different skills."""
+def skill_settings(path: str | Path, name: str) -> dict[str, Any] | None:
+    """The authored settings of the skill called ``name``, or None unless the
+    seat LISTS it and does not disable it. Omission is refusal (ADR 0035)."""
     try:
         doc = seat_config.load(Path(path), encoding="utf-8", on_missing="raise") or {}
     except Exception:  # noqa: BLE001 - an unreadable seat config is "nothing authored"
         return None
     for persona in doc.get("personas") or []:
         for skill in (persona or {}).get("skills") or []:
-            if not isinstance(skill, dict) or skill.get("name") != SKILL_NAME:
+            if not isinstance(skill, dict) or skill.get("name") != name:
                 continue
             if skill.get("enabled") is False:
                 return None
@@ -386,7 +385,7 @@ def cycle_from_customer_yaml(path: str | Path) -> tuple[int | None, str | None]:
     an error, because an authored control the seat cannot honour would
     otherwise silently meter the firm on a different window than it believes.
     """
-    settings = _medchron_skill_settings(path)
+    settings = skill_settings(path, SKILL_NAME)
     if settings is None:
         return (None, None)
     return (resolve_anchor(settings), resolve_effective_from(settings))

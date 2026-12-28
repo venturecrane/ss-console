@@ -30,6 +30,8 @@ import sys
 
 import yaml
 
+from shared import seat_config
+
 _STATE_DIR = "/opt/data/.smokeball-mcp"
 _HASH_FILE = os.path.join(_STATE_DIR, "webhook-reconcile.json")  # {connector_key: {hash, key_fp}}
 _STATUS_FILE = os.path.join(_STATE_DIR, "webhook-reconcile.status")  # one terminal line
@@ -183,8 +185,7 @@ def _dispatch(intent: dict) -> dict:
 
 def reconcile_all(customer_yaml: str, trigger: str) -> int:
     try:
-        with open(customer_yaml, encoding="utf-8") as f:
-            customer = yaml.safe_load(f) or {}
+        customer = seat_config.load(customer_yaml, encoding="utf-8", on_missing="raise") or {}
     except (OSError, yaml.YAMLError) as exc:
         log(f"could not read {customer_yaml}: {exc} — nothing to do")
         _write_status("error:bad_customer_yaml")

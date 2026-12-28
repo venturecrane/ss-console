@@ -38,7 +38,7 @@ const selfServeRow = offerings.selfServe
       return {
         slug: 'setup',
         href: '/portal/products/operator/setup',
-        displayName: state.intake?.agent_name ?? 'Your Operator',
+        displayName: state.intake?.operator_name ?? 'Your Operator',
         status:
           state.surfaceState === 'live'
             ? 'live'

@@ -40,7 +40,6 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from pathlib import Path
 from typing import Any
 
 from . import job_measures
@@ -59,8 +58,8 @@ from .demand_ledger import (
     digest,
     validate_envelope,
 )
-from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml
-from . import seat_config
+from .drafting_intake import operator_library_number
+from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
 
 #: The audit types, spelled as literals here so a reader (and the producer
 #: manifest's token check) finds them in this file; pinned to the ledger's.
@@ -92,36 +91,6 @@ VERBS = (
     "demand_job_record",
     "demand_job_resume",
 )
-
-
-def demand_skill_settings(path: str | Path) -> dict[str, Any] | None:
-    """The demand skill's authored settings, or None unless the seat LISTS the
-    skill and does not disable it. Omission is refusal (ADR 0035)."""
-    try:
-        doc = seat_config.load(Path(path), encoding="utf-8", on_missing="raise") or {}
-    except Exception:  # noqa: BLE001 - an unreadable seat config enables nothing
-        return None
-    for persona in doc.get("personas") or []:
-        for skill in (persona or {}).get("skills") or []:
-            if not isinstance(skill, dict) or skill.get("name") != SKILL_NAME:
-                continue
-            if skill.get("enabled") is False:
-                return None
-            settings = skill.get("settings")
-            return settings if isinstance(settings, dict) else {}
-    return None
-
-
-def operator_library_number(path: str | Path) -> str | None:
-    """The firm's own authored library matter number (``self_initiation.
-    document_library.operator_matter.number``), the one matter a rehearsal may
-    file on instead of the matter it reads. None when unauthored."""
-    try:
-        doc = seat_config.load(Path(path), encoding="utf-8", on_missing="raise") or {}
-        number = doc["self_initiation"]["document_library"]["operator_matter"]["number"]
-    except Exception:  # noqa: BLE001 - unauthored or unreadable authorizes nothing
-        return None
-    return number.strip() if isinstance(number, str) and number.strip() else None
 
 
 def allowance_of(settings: dict[str, Any] | None) -> int | None:
@@ -196,7 +165,7 @@ class DemandVerbs:
         # The job asking (the runner, before a paid stage) is excluded from the
         # count as well as from the spend: it must not take its own slot.
         state = self._db.allowance(
-            allowance_of(demand_skill_settings(self.customer_yaml)),
+            allowance_of(skill_settings(self.customer_yaml, SKILL_NAME)),
             anchor_day=anchor,
             effective_from=effective_from,
             exclude=exclude,
@@ -268,7 +237,7 @@ class DemandVerbs:
             envelope = validate_envelope(request.get("envelope") or {})
         except EnvelopeError as exc:
             return refused(str(exc))
-        settings = demand_skill_settings(self.customer_yaml)
+        settings = skill_settings(self.customer_yaml, SKILL_NAME)
         if settings is None:
             return refused(
                 "the demand lane is not enabled on this seat (demand-letter-drafter is not listed); nothing was queued"
@@ -492,4 +461,4 @@ def _resolve_request_graph_id(broker: BrokerContext, envelope: dict[str, Any], p
     return {"envelope": out}
 
 
-__all__ = ["VERBS", "DemandVerbs", "allowance_of", "demand_dispatch", "demand_skill_settings"]
+__all__ = ["VERBS", "DemandVerbs", "allowance_of", "demand_dispatch"]

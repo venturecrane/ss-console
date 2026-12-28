@@ -5,12 +5,16 @@ Installed once in the child before the site's module is imported:
   * any path whose basename is customer.yaml / customer.yml is redirected to
     the current input file, and any path ending .sock (and every AF_UNIX
     connect) to the current socket target, so a site reading a hard-coded
-    seat path reads the synthetic input instead;
+    seat path reads the synthetic input instead; the repo's customers folder is
+    this input's own folder, so no row depends on which clients are on file;
   * a subprocess, an exec, a fork, a network connect or DNS lookup, and a
     write outside the run's scratch root raise `Blocked`, a BaseException so a
     site's `except Exception` cannot swallow it and pass it off as behaviour;
   * the clock reads 2026-01-15T12:00:00Z, so a site that dates its answer
     digests the same every day;
+  * what a site compresses is stored as it is, so an archive's size is its
+    contents' and not the Python release's (GitHub's 3.15 and a laptop's 3.14
+    pack one packet to different sizes, which the packet's CLI prints);
   * every environment read is recorded by name, and (when `STATE.track` is
     on) every key read from a customer.yaml load is recorded by path, which is
     how the block a site reads is found by running it rather than reading it.
@@ -24,9 +28,13 @@ import io
 import os
 import socket
 import sqlite3
+import struct
 import subprocess
 import time
+import zlib
 from typing import Any
+
+from .inputs import NEIGHBOUR_SLUG
 
 FROZEN = _dt.datetime(2026, 1, 15, 12, 0, 0, tzinfo=_dt.UTC)
 YAML_NAMES = ("customer.yaml", "customer.yml")
@@ -43,6 +51,7 @@ class Blocked(BaseException):
 class _State:
     def __init__(self) -> None:
         self.tmp = ""
+        self.customers: tuple[str, str] | None = None  # the repo's customers folder, and this input's
         self.yaml_target: str | None = None
         self.yaml_text: str | None = None
         self.sock_target: str | None = None
@@ -72,7 +81,11 @@ def redirect(p: Any) -> Any:
         return p
     if isinstance(s, bytes):
         return p
+    if STATE.customers is not None and f"{s}/".startswith(f"{STATE.customers[0]}/"):
+        p = s = STATE.customers[1] + s[len(STATE.customers[0]) :]
     base = s.rsplit("/", 1)[-1]
+    if f"/{NEIGHBOUR_SLUG}/" in s:
+        return p
     if base in YAML_NAMES and STATE.yaml_target is not None and s != STATE.yaml_target:
         return STATE.yaml_target
     if base.endswith(".sock") and STATE.sock_target is not None and s != STATE.sock_target:
@@ -289,12 +302,50 @@ def _install_network() -> None:
     socket.gethostbyname = _refuse("network")  # type: ignore[assignment]
 
 
+def _stored(data: bytes, wbits: int) -> bytes:
+    """``data`` as an uncompressed deflate stream in the container ``wbits`` names: raw, gzip or zlib."""
+    parts = [data[i : i + 0xFFFF] for i in range(0, len(data), 0xFFFF)] or [b""]
+    blocks = b"".join(
+        bytes([n == len(parts)]) + struct.pack("<HH", len(p), len(p) ^ 0xFFFF) + p for n, p in enumerate(parts, 1)
+    )
+    if wbits < 0:
+        return blocks
+    if wbits > zlib.MAX_WBITS:
+        head = b"\x1f\x8b\x08\0\0\0\0\0\0\xff"
+        return head + blocks + struct.pack("<LL", zlib.crc32(data), len(data) & 0xFFFFFFFF)
+    return b"\x78\x01" + blocks + struct.pack(">L", zlib.adler32(data))
+
+
+class _Compressor:
+    """zlib's compressor: it hands everything back at the end, however the caller split what it gave."""
+
+    def __init__(self, level: int = -1, method: int = zlib.DEFLATED, wbits: int = zlib.MAX_WBITS, *_: Any, **__: Any):
+        self._wbits = wbits
+        self._held = b""
+
+    def compress(self, data: Any) -> bytes:
+        self._held += bytes(data)
+        return b""
+
+    def flush(self, mode: int = zlib.Z_FINISH) -> bytes:
+        return _stored(self._held, self._wbits) if mode == zlib.Z_FINISH else b""
+
+
+def _install_compression() -> None:
+    zlib.compressobj = _Compressor  # type: ignore[assignment]
+    zlib.compress = lambda data, /, level=-1, wbits=zlib.MAX_WBITS: _stored(bytes(data), wbits)  # type: ignore[assignment]
+
+
 def _install_clock_and_env() -> None:
     _dt.datetime = _FrozenDateTime  # type: ignore[misc]
     _dt.date = _FrozenDate  # type: ignore[misc]
     stamp = FROZEN.timestamp()
     time.time = lambda: stamp  # type: ignore[assignment]
     time.time_ns = lambda: int(stamp * 1e9)  # type: ignore[assignment]
+    for name in ("gmtime", "localtime", "ctime"):
+        setattr(time, name, lambda secs=None, _fn=getattr(time, name): _fn(stamp if secs is None else secs))
+    strftime = time.strftime
+    time.strftime = lambda form, t=None: strftime(form, t or time.localtime())  # type: ignore[assignment]
     environ_cls = type(os.environ)
     _ORIG["environ.getitem"] = environ_cls.__getitem__
     environ_cls.__getitem__ = _environ_getitem  # type: ignore[method-assign]
@@ -307,6 +358,7 @@ def install(tmp: str) -> None:
     _install_processes()
     _install_network()
     _install_clock_and_env()
+    _install_compression()
 
 
 def block_fork() -> None:

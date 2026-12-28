@@ -1050,13 +1050,13 @@ def test_a_drafting_job_held_by_the_lane_gate_is_waiting_not_stuck_in_queue():
     rows = [_job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3))]
     assert _kinds(wh.job_items(SEAT, rows, CFG, NOW)) == ["job_stuck"]
     card = {
-        "job_lane": "drafting",
-        "lane_key": "document-drafter.discovery_set",
+        "work_kind": "drafting",
+        "task_kind": "document-drafter.discovery_set",
         "event_at": (NOW - timedelta(hours=3) + timedelta(seconds=40)).isoformat(),
     }
     items = wh.job_items(SEAT, rows, CFG, NOW, None, [card])
     assert _kinds(items) == ["job_held"] and "document-drafter.discovery_set" in items[0].what
-    other_lane = {**card, "job_lane": "demand"}
+    other_lane = {**card, "work_kind": "demand"}
     assert _kinds(wh.job_items(SEAT, rows, CFG, NOW, None, [other_lane])) == ["job_stuck"]
 
 
@@ -1456,8 +1456,8 @@ def test_a_job_waiting_on_a_revoked_lane_is_the_work_runners_not_a_proof_to_run(
 def test_a_drafting_job_on_a_revoked_lane_reads_from_the_seats_card():
     rows = [_job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3))]
     card = {
-        "job_lane": "drafting",
-        "lane_key": "document-drafter.memo",
+        "work_kind": "drafting",
+        "task_kind": "document-drafter.memo",
         "event_at": (NOW - timedelta(hours=3) + timedelta(seconds=40)).isoformat(),
     }
     items = wh.job_items(SEAT, rows, CFG, NOW, None, [card], revoked={"document-drafter.memo"})

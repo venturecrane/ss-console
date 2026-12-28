@@ -12,7 +12,7 @@ import DomainSurface from '../../../../../../components/portal/operator/DomainSu
 import { hasPortalVisibleInvoices } from '../../../../../../lib/portal/offerings'
 import { env } from 'cloudflare:workers'
 import { readPausePosture } from '../../../../../../lib/portal/operator/pause-control'
-import { readLiveOverrides } from '../../../../../../lib/portal/operator/entitlement-change'
+import { readLiveLevels } from '../../../../../../lib/portal/operator/permission-change'
 import {
   isFixedLevel,
   resolveLiveTier,
@@ -98,9 +98,8 @@ const pausedNow = await readPausePosture(env.DB, instance ?? '')
 // Entitlement dial (#2003 Q7): the seat's routine grid, each row with the
 // tiers it may legally be set to (compiler-derived, so the control can never
 // offer a choice the route would reject). The tier DISPLAYED is the tier
-// ENFORCED: the Machine's live override store is overlaid onto the projected
-// authored exposure (a portal-set change is runtime posture the projection
-// never carries).
+// ENFORCED (readLiveLevels: a portal-set change is runtime posture the
+// projection never carries).
 //
 // ss#2314: neither half of that is asserted blindly any more. `liveConfirmed`
 // is false whenever the seat did not answer with this persona's rows, so the
@@ -108,27 +107,10 @@ const pausedNow = await readPausePosture(env.DB, instance ?? '')
 // what is running. And a row whose grid key names an action class the Operator
 // cannot enforce is marked `configDefect`: it stays fail-closed AND is called
 // out, instead of rendering as the surface-only level a working routine shows.
-const gridPersona = config?.routine_grid?.persona ?? ''
-const authoredExposure = (config?.personas.find((p) => p.slug === gridPersona)?.entitlements
-  .exposure ?? {}) as Record<string, string>
-const liveRead =
-  instance && gridPersona
-    ? await readLiveOverrides(
-        {
-          OPERATOR_RUNTIME_READ_SECRET: env.OPERATOR_RUNTIME_READ_SECRET,
-          OPERATOR_RUNTIME_READ_URL: env.OPERATOR_RUNTIME_READ_URL,
-        },
-        instance,
-        gridPersona
-      )
-    : ({ status: 'unconfigured' } as const)
-const liveOverrides = liveRead.status === 'ok' ? liveRead.overrides : {}
-const liveConfirmed = liveRead.status === 'ok'
-const routineRows = (config?.routine_grid?.rows ?? []).map((row) => {
-  const resolved = resolveLiveTier(row, {
-    personaSlug: gridPersona,
-    exposure: { ...authoredExposure, ...liveOverrides },
-  })
+const levels = config ? await readLiveLevels(env.DB, env, instance, config) : null
+const liveConfirmed = levels?.status === 'ok'
+const routineRows = (levels?.grid.rows ?? []).map((row) => {
+  const resolved = resolveLiveTier(row, levels!.live)
   return {
     routine: row.routine,
     liveTier: resolved.tier,

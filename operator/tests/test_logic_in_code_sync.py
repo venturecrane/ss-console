@@ -6,13 +6,14 @@ so each carries a byte-identical copy, written by operator/bin/gen-skill-shared.
 from operator/contracts/skill-shared-modules.yaml (module ``logic_in_code``), whose
 ``--check`` holds the bytes equal in CI. Edit the canonical and regenerate.
 
-The behaviour table runs against every copy, loaded by path with nothing else of
-its process on ``sys.path``, which also proves each stands alone.
+The behaviour table runs against every copy, each loaded in a package that holds
+only the files beside it, which also proves the shared reader it imports
+(``seat_config``) is in all three.
 """
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -45,12 +46,10 @@ _FOUR = (
 
 def _load(path: Path) -> ModuleType:
     name = f"_logic_in_code_{path.parent.name}"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # dataclasses reads the module of a class it builds
-    spec.loader.exec_module(module)
-    return module
+    package = ModuleType(name)
+    package.__path__ = [str(path.parent)]
+    sys.modules[name] = package
+    return importlib.import_module(f"{name}.{path.stem}")
 
 
 @pytest.fixture(params=_ALL, ids=lambda p: p.parent.name)

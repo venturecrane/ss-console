@@ -1,9 +1,9 @@
 /**
  * Columns with a new name (migration 0156), written under both names.
  *
- * Every reader still uses the old name. The new one is filled alongside it, from
- * the same value, so the readers can move over without a gap. The old names and
- * this file go away together once nothing reads them.
+ * Every reader uses the new name. The old one is still filled, from the same
+ * value, for a checkout or a Worker from before the readers moved. The old names
+ * and this file go away together.
  */
 export const NEW_COLUMN_NAME = {
   // operator_request_cards

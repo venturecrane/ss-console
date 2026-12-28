@@ -47,19 +47,19 @@ function card(rid: string, suffix: string, over: Partial<Card> = {}): Card {
     kind: suffix.split(':')[0],
     received_at: '2026-11-02T10:00:00.000Z',
     event_at: '2026-11-02T10:05:00.000Z',
-    job_lane: null,
-    job_state: null,
-    lane_key: null,
-    jobs_queued: null,
+    work_kind: null,
+    task_state: null,
+    task_kind: null,
+    tasks_queued: null,
     could_not: null,
     ...over,
   }
 }
 
 const replied = (rid: string, queued: string | null, over: Partial<Card> = {}) =>
-  card(rid, 'replied', { jobs_queued: queued, ...over })
+  card(rid, 'replied', { tasks_queued: queued, ...over })
 const ended = (rid: string, lane: string, state: string, attempt: number, at: string) =>
-  card(rid, `job_done:${state}-${attempt}`, { job_lane: lane, job_state: state, event_at: at })
+  card(rid, `job_done:${state}-${attempt}`, { work_kind: lane, task_state: state, event_at: at })
 
 function row(cards: Card[], lane: string, seat: SeatInfo = SEAT) {
   const [report] = build({ cards, shortfalls: [] }, [seat], LANES, false)
@@ -70,11 +70,11 @@ describe('a request handed to the workspace (0155)', () => {
   it('a handed job request with no ending yet is open, and its workspace ending is counted', () => {
     // FALSIFIER: drop 'handed' from REQUEST_KINDS and the request is not counted at all;
     // drop 'handed_done' from ENDING_KINDS and the delivered request reads open.
-    const handed = card(h('k'), 'handed', { job_lane: 'drafting' })
+    const handed = card(h('k'), 'handed', { work_kind: 'drafting' })
     expect(row([handed], 'drafting')).toMatchObject({ jobs: 1, open: 1 })
     const done = card(h('k'), 'handed_done', {
-      job_lane: 'drafting',
-      job_state: 'delivered',
+      work_kind: 'drafting',
+      task_state: 'delivered',
       event_at: '2026-11-02T12:00:00Z',
     })
     expect(row([handed, done], 'drafting')).toMatchObject({ jobs: 1, first: 1, open: 0 })
@@ -138,11 +138,11 @@ describe('one request, one lane', () => {
 describe('new kinds of ask', () => {
   it('counts an unproven kind and whether the request later got a job in its lane', () => {
     const cards = [
-      card(h('g'), 'lane_unproven:document-drafter.memo', { lane_key: 'document-drafter.memo' }),
+      card(h('g'), 'lane_unproven:document-drafter.memo', { task_kind: 'document-drafter.memo' }),
       replied(h('g'), 'drafting'),
-      card(h('i'), 'lane_unproven:document-drafter.memo', { lane_key: 'document-drafter.memo' }),
+      card(h('i'), 'lane_unproven:document-drafter.memo', { task_kind: 'document-drafter.memo' }),
       replied(h('i'), ''),
-      card(h('j'), 'lane_unproven:no-such-skill', { lane_key: 'no-such-skill' }),
+      card(h('j'), 'lane_unproven:no-such-skill', { task_kind: 'no-such-skill' }),
     ]
     expect(row(cards, 'drafting')).toMatchObject({ unproven: 2, unprovenGotJob: 1, jobs: 1 })
     const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
@@ -217,7 +217,7 @@ const endedAs = (
   kind: string | null
 ) => ({
   ...ended(rid, lane, state, attempt, at),
-  lane_key: kind,
+  task_kind: kind,
 })
 
 function noKindCards(): Card[] {
@@ -230,7 +230,7 @@ function noKindCards(): Card[] {
     replied(h('c'), 'medchron'),
     ended(h('c'), 'medchron', 'delivered', 1, '2026-11-02T11:00:00Z'),
     replied(h('d'), 'medchron'),
-    card(h('g'), 'lane_unproven:document-drafter.memo', { lane_key: 'document-drafter.memo' }),
+    card(h('g'), 'lane_unproven:document-drafter.memo', { task_kind: 'document-drafter.memo' }),
     replied(h('g'), 'drafting'),
     replied(h('k'), '', { could_not: 'cannot_find' }),
   ]
@@ -316,7 +316,7 @@ describe('request kinds on job endings (2026-12-01)', () => {
   it('marks proof when the same request also raised a new-kind card for the key', () => {
     const memo = 'document-drafter.memo'
     const cards = [
-      card(h('p'), `lane_unproven:${memo}`, { lane_key: memo }),
+      card(h('p'), `lane_unproven:${memo}`, { task_kind: memo }),
       replied(h('p'), 'drafting'),
       endedAs(h('p'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z', memo),
     ]

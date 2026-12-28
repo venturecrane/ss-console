@@ -16,6 +16,7 @@ import { execFileSync } from 'child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
+import { discoverNumericMigrations } from '@venturecrane/crane-test-harness'
 import {
   fulfilledLabel,
   parseArgs,
@@ -41,8 +42,8 @@ function row(key: string, kind: string, overrides: Partial<CardRow> = {}): CardR
     replies: 0,
     refused: 0,
     failed: 0,
-    job_lane: null,
-    job_state: null,
+    work_kind: null,
+    task_state: null,
     status: 'sent',
     attempts: 1,
     ...overrides,
@@ -72,7 +73,7 @@ describe('the footer', () => {
       row(A, 'no_reply'),
       row(A, 'replied', { minutes: 41 }),
       row(B, 'no_reply'),
-      row(B, 'job_done', { job_lane: 'demand', job_state: 'delivered' }),
+      row(B, 'job_done', { work_kind: 'demand', task_state: 'delivered' }),
     ]
     const s = summarize(rows)
     expect(s).toMatchObject({ requests: 2, noReply: 2, replied: 1, jobDone: 1, stillUnanswered: 1 })
@@ -84,8 +85,11 @@ describe('the footer', () => {
 
   it('a new kind of ask is listed and counted', () => {
     const rows = [
-      row(A, 'lane_unproven', { job_lane: 'drafting', lane_key: 'document-drafter.discovery_set' }),
-      row(B, 'lane_unproven', { lane_key: 'file-work-requests' }),
+      row(A, 'lane_unproven', {
+        work_kind: 'drafting',
+        task_kind: 'document-drafter.discovery_set',
+      }),
+      row(B, 'lane_unproven', { task_kind: 'file-work-requests' }),
     ]
     expect(summarize(rows).laneUnproven).toBe(2)
     const text = renderReport(rows, 'then')
@@ -97,14 +101,14 @@ describe('the footer', () => {
   })
 
   it('a reply line says what the request queued; a pre-0134 card says unknown, never none', () => {
-    // FALSIFIER: render a NULL jobs_queued as 'queued none' and the third
+    // FALSIFIER: render a NULL tasks_queued as 'queued none' and the third
     // expectation fails. That conflation is the 2026-10-22 defect: a queued
     // chronology read as "no job" because the only job field was empty.
-    expect(queuedLabel(row(A, 'replied', { jobs_queued: 'medchron' }))).toBe('QUEUED medchron')
-    expect(queuedLabel(row(A, 'replied', { jobs_queued: '' }))).toBe('queued none')
-    expect(queuedLabel(row(A, 'replied', { jobs_queued: null }))).toBe('queued ?')
+    expect(queuedLabel(row(A, 'replied', { tasks_queued: 'medchron' }))).toBe('QUEUED medchron')
+    expect(queuedLabel(row(A, 'replied', { tasks_queued: '' }))).toBe('queued none')
+    expect(queuedLabel(row(A, 'replied', { tasks_queued: null }))).toBe('queued ?')
     expect(queuedLabel(row(A, 'replied'))).toBe('queued ?')
-    expect(renderReport([row(A, 'replied', { jobs_queued: 'medchron' })], 'then')).toContain(
+    expect(renderReport([row(A, 'replied', { tasks_queued: 'medchron' })], 'then')).toContain(
       'replied in 30m, QUEUED medchron'
     )
   })
@@ -121,8 +125,8 @@ describe('the footer', () => {
       replies: 1,
       refused: 0,
       failed: 0,
-      job_lane: null,
-      job_state: null,
+      work_kind: null,
+      task_state: null,
       status: 'pending',
       attempts: 0,
     }
@@ -145,7 +149,7 @@ describe('the footer', () => {
   })
 
   it('a requester message on a held job is listed and counted (0136)', () => {
-    const rows = [row(A, 'held_reply', { job_lane: 'medchron', job_state: 'held', minutes: 98 })]
+    const rows = [row(A, 'held_reply', { work_kind: 'medchron', task_state: 'held', minutes: 98 })]
     expect(summarize(rows).heldReply).toBe(1)
     const text = renderReport(rows, 'then')
     expect(text).toContain('REQUESTER WROTE on held medchron job at +98m')
@@ -154,10 +158,10 @@ describe('the footer', () => {
 
   it('a handed request nobody picked up stays unanswered until a reply reached them (0155)', () => {
     const waiting = row(A, 'handed_waiting', { minutes: 40 })
-    const couldNot = row(A, 'handed_done', { job_state: 'failed', replies: 0, minutes: 700 })
+    const couldNot = row(A, 'handed_done', { task_state: 'failed', replies: 0, minutes: 700 })
     expect(summarize([waiting]).stillUnanswered).toBe(1)
     expect(summarize([waiting, couldNot]).stillUnanswered).toBe(1)
-    const delivered = row(A, 'handed_done', { job_state: 'delivered', replies: 1, minutes: 90 })
+    const delivered = row(A, 'handed_done', { task_state: 'delivered', replies: 1, minutes: 90 })
     expect(summarize([waiting, delivered]).stillUnanswered).toBe(0)
     const text = renderReport([row(B, 'handed', { minutes: 2 }), waiting], 'then')
     expect(text).toContain('handed to the workspace at +2m')
@@ -227,18 +231,10 @@ process.stdout.write(JSON.stringify([{ results, success: true }]))
     const { DatabaseSync } = await import('node:sqlite')
     const file = join(dir, 'd1.sqlite')
     const db = new DatabaseSync(file)
-    // Every migration that shapes the table, in order: the reader selects the
-    // newest columns (0134's jobs_queued), so a database short of one fails here.
-    for (const m of [
-      '0122_operator_request_cards',
-      '0123_request_card_drafting_lane',
-      '0124_request_card_litigation_lane',
-      '0125_request_card_lane_unproven',
-      '0134_request_card_jobs_queued',
-      '0146_request_card_could_not',
-      '0147_request_card_email_skipped',
-    ]) {
-      db.exec(readFileSync(resolve(`migrations/${m}.sql`), 'utf8'))
+    // Every migration, in order: the reader selects the newest columns, so a
+    // database short of the one that adds them fails here.
+    for (const m of discoverNumericMigrations(resolve('migrations'))) {
+      db.exec(readFileSync(m, 'utf8'))
     }
     const recent = new Date(Date.now() - 3_600_000).toISOString()
     const old = new Date(Date.now() - 30 * 86_400_000).toISOString()
@@ -250,7 +246,7 @@ process.stdout.write(JSON.stringify([{ results, success: true }]))
     insert.run('ashton-price', `${A}:no_reply`, 'no_reply', recent, recent, 30)
     insert.run('pilot-smokeball', `${B}:replied`, 'replied', recent, recent, 4)
     insert.run('ashton-price', `${B}:replied`, 'replied', old, old, 4)
-    db.prepare('UPDATE operator_request_cards SET jobs_queued = ? WHERE customer_slug = ?').run(
+    db.prepare('UPDATE operator_request_cards SET tasks_queued = ? WHERE customer_slug = ?').run(
       'medchron',
       'pilot-smokeball'
     )
@@ -275,7 +271,7 @@ process.stdout.write(JSON.stringify([{ results, success: true }]))
     expect(ours.code).toBe(0)
     const parsed = JSON.parse(ours.out) as { rows: CardRow[] }
     expect(parsed.rows.map((r) => r.customer_slug)).toEqual(['pilot-smokeball'])
-    expect(parsed.rows[0].jobs_queued).toBe('medchron')
+    expect(parsed.rows[0].tasks_queued).toBe('medchron')
   })
 })
 
