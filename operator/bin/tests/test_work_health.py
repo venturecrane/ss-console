@@ -77,6 +77,38 @@ def test_a_replied_request_is_not_an_item():
     assert wh.request_items(SEAT, rows, CFG, NOW) == []
 
 
+def _bound_reply(at: datetime, vid: str = VID, binding: str = "handover_job:W1:1:delivered", outcome: str = "sent"):
+    """The broker's own row for a reply it sent itself (reply_binding.py): no REPLY_SENT goes with it."""
+    return _row("CONFIRM_SEND_DISPATCHED", at, verb="msgraph_reply_bound", outcome=outcome, in_reply_to=vid,
+                reply_binding=binding)  # fmt: skip
+
+
+@pytest.mark.parametrize("binding", ["handover_job:W1:1:delivered", "note_job:N1:1:recorded"])
+def test_a_request_the_broker_answered_itself_is_not_an_item(binding):
+    """FALSIFIER: 17 finished requests of Dec 21-23 read as "NO reply": the workspace's reply, and a note SMD
+    sends, go out through the broker, which writes no REPLY_SENT."""
+    rows = [_inbound(NOW - timedelta(hours=2)), _bound_reply(NOW - timedelta(hours=1), binding=binding)]
+    assert wh.request_items(SEAT, rows, CFG, NOW) == []
+    held = _row("REPLY_HELD", NOW - timedelta(minutes=90), message_id=VID, reason="output_checklist")
+    assert wh.request_items(SEAT, [*rows, held], CFG, NOW) == []
+    assert src._held_then_sent([*rows, held], held["id"])
+
+
+def test_a_request_the_broker_did_not_answer_stays_listed():
+    """Its row still open, ended failed, or closed with nothing sent leaves no sent row at all; a send that
+    failed, and a reply to another request of the same thread, are not its reply."""
+    asked, later = _inbound(NOW - timedelta(hours=2)), NOW - timedelta(hours=1)
+    handed = _row("DELIVERY_PROOF_FAILED", later, job_id="W1", code="smd_owed", kind="reply_not_fulfilled")
+    other = _bound_reply(later, vid=OTHER_VID)
+    for rows in (
+        [asked],
+        [asked, handed],
+        [asked, _bound_reply(later, outcome="transport_error")],
+        [asked, _inbound(NOW - timedelta(hours=2), vid=OTHER_VID), other],
+    ):
+        assert _kinds(wh.request_items(SEAT, rows, CFG, NOW)) == ["no_reply"], rows
+
+
 def test_a_job_row_does_not_excuse_a_missing_reply():
     """The seat's NO REPLY card is suppressed once any job exists; that is the
     gap this email closes. A job ran, nobody acknowledged the request: item."""
@@ -1334,6 +1366,23 @@ def test_a_could_not_reply_stays_listed_after_later_replies():
     assert wh.card_id(VID) in items[0].what and "cannot_complete" in items[0].what
     # The request itself is answered, so it is not also a no-reply line.
     assert wh.request_items(SEAT, _declined(), CFG, NOW) == []
+
+
+def test_a_could_not_request_the_workspace_then_finished_drops_off():
+    """The work itself was done and answered: the request's own hand-over ended delivered with its reply sent."""
+    at = NOW - timedelta(minutes=5)
+    assert src.could_not_items(SEAT, [*_declined(), _bound_reply(at)], CFG, NOW) == []
+    # Not the work done: the seat's own later reply, a note, a hand-over not delivered, a send that failed, another
+    # request's hand-over.
+    for row in (
+        _row("CONFIRM_SEND_DISPATCHED", at, verb="msgraph_reply", outcome="sent", in_reply_to=VID),
+        _bound_reply(at, binding=f"message:{VID}"),
+        _bound_reply(at, binding="note_job:N1:1:recorded"),
+        _bound_reply(at, binding="handover_job:W1:1:could_not"),
+        _bound_reply(at, outcome="transport_error"),
+        _bound_reply(at, vid=OTHER_VID),
+    ):
+        assert _kinds(src.could_not_items(SEAT, [*_declined(), row], CFG, NOW)) == ["could_not"], row
 
 
 def test_a_could_not_request_is_emailed_new_once_then_carried():

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from bin.lib import cron_slots
-from bin.lib.work_health import Config, Item, Page, card_id, hhmm, item, meta, parse_ts, span, stamped
+from bin.lib.work_health import Config, Item, Page, answers, card_id, hhmm, item, meta, parse_ts, span, stamped
 from bin.lib.work_health_proof import job_holds
 
 _BIN = Path(__file__).resolve().parents[1]
@@ -102,7 +102,7 @@ def _held_then_sent(rows: list[dict], row_id: Optional[str]) -> bool:
     held_at = parse_ts(held.get("ts"))
     if not message_id or held_at is None:
         return False
-    return any(r.get("action_type") == "REPLY_SENT" and meta(r).get("in_reply_to") == message_id for r in rows)
+    return any(answers(r) == message_id for r in rows)
 
 
 #: Broker rows that close an outcome letter's request: written by the overlay
@@ -549,6 +549,13 @@ def _is_smd_address(value: object) -> bool:
     return test(value)
 
 
+def _work_delivered(row: dict) -> bool:
+    """A reply the broker sent for a hand-over the firm's workspace delivered (its key, ``reply_binding.reply_key``:
+    ``handover_job:<row>:<attempt>:delivered``)."""
+    key = str(meta(row).get("reply_binding") or "")
+    return key.startswith("handover_job:") and key.endswith(":delivered")
+
+
 def could_not_items(
     seat: str, rows: list[dict], cfg: Config, now: datetime, closed: Optional[set] = None, owed: frozenset = frozenset()
 ) -> list[Item]:
@@ -557,7 +564,9 @@ def could_not_items(
     SMD owes the answer, so it stays listed until SMD closes its card in
     ``work-health-closed.yaml`` or it passes the request horizon. A LATER REPLY
     DOES NOT CLEAR IT (2026-11-19): the could-not reply is itself a reply, and
-    the seat's next answer to anyone says nothing about this person. Work SMD
+    the seat's next answer to anyone says nothing about this person. The work
+    itself done does: the firm's workspace delivered this same request and its
+    reply went (:func:`_work_delivered`). Work SMD
     owes after an our-side stop is NOT this line: the broker records it, and
     ``work_health_owed.smd_owed_items`` lists it (owner's ruling, 2026-11-19).
     Since 2026-11-25 the reply plugin records such a reply as an owed item
@@ -578,11 +587,12 @@ def could_not_items(
             # person owed an answer (the heartbeat's own test of the address).
             if not _is_smd_address(md.get("recipient")):
                 declined.setdefault(to, (ts, code))
+    delivered = {answers(row) for row in rows if _work_delivered(row)}
     horizon = now - timedelta(hours=cfg.request_horizon_hours)
     out: list[Item] = []
     for vid, (said_at, code) in declined.items():
         received = first_seen.get(vid)
-        if received is None or received < horizon or vid in owed:
+        if received is None or received < horizon or vid in owed or vid in delivered:
             continue
         card = card_id(vid)
         if closed and (seat, card) in closed:
