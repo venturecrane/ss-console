@@ -19,6 +19,8 @@ import json
 import sqlite3
 from typing import Any, Callable
 
+from .job_lanes import both_actions
+
 # The rule every lane shares lives in ``lane_take``; these names are its, kept here
 # for the chronology's readers.
 from .lane_take import DEBIT_NOW as DEBIT_NOW
@@ -105,7 +107,7 @@ class WorkspaceRelease:
         database file, ``audit_log``), so its next take is not a new start."""
         conn = self._connect()  # type: ignore[attr-defined]
         try:
-            hit = conn.execute(_RELEASED_SQL, (RELEASED_AUDIT_TYPE, job_id)).fetchone()
+            hit = conn.execute(_RELEASED_SQL, (*both_actions(RELEASED_AUDIT_TYPE), job_id)).fetchone()
         except sqlite3.OperationalError:
             return False  # no audit table on this file yet: nothing was released
         finally:
@@ -113,7 +115,7 @@ class WorkspaceRelease:
         return hit is not None
 
 
-_RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type=? AND json_extract(metadata,'$.job_id')=? LIMIT 1"
+_RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND json_extract(metadata,'$.job_id')=? LIMIT 1"
 
 
 __all__ = [

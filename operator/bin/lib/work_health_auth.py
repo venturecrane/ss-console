@@ -31,7 +31,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Optional
 
-from bin.lib.work_health import _JOB_TYPE, Config, Item, Page, hhmm, item, meta, stamped
+from bin.lib.work_health import Config, Item, Page, hhmm, item, meta, stamped, task_entry
 
 AUTH_PROBE_SKILL = "connector-auth-check"
 OK, REFUSED, UNSAVED, UNCHECKED, SECONDHAND = "ok", "refused", "unsaved", "unchecked", "secondhand"
@@ -69,8 +69,8 @@ def evidence(rows: list[dict]) -> list[tuple[datetime, str, str]]:
                 out.append((ts, OK, "a Smokeball call"))
             elif _AUTH_WORDS.search(str(md.get("error_type") or "")):
                 out.append((ts, SECONDHAND, f"{md.get('tool')} failed ({md.get('error_type')})"))
-        elif _JOB_TYPE.match(action) and _AUTH_WORDS.search(str(md.get("reason") or "")):
-            out.append((ts, SECONDHAND, f"a {action.split('_JOB_')[0].lower()} job failed on sign-in"))
+        elif (entry := task_entry(row)) and _AUTH_WORDS.search(str(md.get("reason") or "")):
+            out.append((ts, SECONDHAND, f"a {entry[0]} job failed on sign-in"))
     return out
 
 
