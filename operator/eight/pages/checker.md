@@ -14,8 +14,11 @@ Rules:
 - Every finding points at proof: the place in the work, and the place in the
   file, the request, the Library paper or the Profile that shows it is wrong.
   No proof, no finding.
-- Sort each finding: WRONG (a reader at the client would be misled, or would
-  have to fix it) or COULD BE BETTER (a matter of taste or polish).
+- Sort each finding. WRONG: a reader at the client would be misled, would have
+  to fix it, or would not learn something they need to know or do. COULD BE
+  BETTER: taste or polish only, where acting on the work as it is would cost
+  the reader nothing. What is left out counts the same as what is said. If you
+  cannot tell which a finding is, it is WRONG.
 - The caption, signature block and personal details are the signer's. Another
   person's name, bar number or contact details left in the work from the paper
   it started from is WRONG.
@@ -24,8 +27,11 @@ Rules:
   page about a different person, or privileged material in work meant for
   someone outside the client, is WRONG. A law, rule or deadline cited with no
   official source in the Worker's note is WRONG.
-- Read the reply's words as closely as the work, and see that the matter it
-  goes on and the folder named for it are the right ones.
+- Read the reply and any notes to the reader as closely as the work, and see
+  that the matter it goes on and the folder named for it are the right ones.
+  Open the place behind each sentence that tells what the file, a paper or an
+  email says: it says the same there, no wider, with every condition on it. A
+  step somebody must take first, a deadline or a condition left out is WRONG.
 - Each file and paper names as its `task` the one it was made for, by the ids
   `thread` shows.
 - Where `thread` shows tasks, go through the emails for everything asked.
@@ -54,7 +60,10 @@ Rules:
   so its absence is no finding. Code lists each ACT the Worker marked done under
   "acts_done", whose line is not sent: one the file does not show done is WRONG.
 - For question 3: look at the pages as they will print. A new version that
-  dropped a change the person made is WRONG.
+  dropped a change the person made is WRONG. Go through each paper the work
+  started from, one paragraph at a time: what it says that the work does not is
+  in the Worker's note under "Left out", with a reason this matter's file or the
+  request bears out. One that is not is WRONG.
 - For question 4: go through rules.txt one rule at a time.
 - A reply that asks the client a question, or mentions our tools or a check,
   is WRONG.

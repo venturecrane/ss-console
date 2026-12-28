@@ -627,4 +627,4 @@ def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
 def test_the_checker_tells_an_amended_paper_from_a_later_draft_and_reads_where_it_goes() -> None:
     checker = page("checker.md")
     assert "An amended or supplemental paper is a new paper, and a later draft of one on the matter" in checker
-    assert "Read the reply's words" in checker and "the folder named for it" in checker
+    assert "Read the reply and any notes" in checker and "the folder named for it" in checker

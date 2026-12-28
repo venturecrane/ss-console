@@ -69,7 +69,8 @@ refuses, once.
 ## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
-finding. Sorts findings into wrong and could-be-better. One round.
+finding. Sorts findings into wrong and could-be-better. Leaving out something
+the reader needs to know or do is wrong. One round.
 
 ## 5. Supervisor (pages/supervisor.md)
 

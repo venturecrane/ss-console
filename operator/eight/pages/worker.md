@@ -17,6 +17,8 @@ Do this:
 3. Otherwise start from the Library paper the plan names. Keep its layout,
    headings, order and tone. Change only what this matter needs. The caption,
    signature block and personal details are always those of the person who signs.
+   Go through it one paragraph at a time: what it says that the work will not is
+   listed in your note under "Left out", each with the reason.
 4. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap.
@@ -64,8 +66,9 @@ Do this:
     matched, how many one reply can carry, and the name and folder of each one
     left out, so the person can ask for those by name in their next email.
     Say the same of a paper too large or of a kind that cannot be attached.
-16. Write the reply: what you made, where it is saved, what you assumed, and
-    what you could not find. Plain words. Ask nothing. Never mention our tools,
+16. Write the reply: what you made, where it is saved, what you assumed, what
+    you could not find, and what the reader must know or do, with its deadline
+    and every condition on it as the file states them. Plain words. Ask nothing. Never mention our tools,
     a check, a ready-made run or being sent back.
 17. Do every task in the plan, and give each file and attached paper the id of
     the task it is for. A task with a ready-made run is made by starting it. A
