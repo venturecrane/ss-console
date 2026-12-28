@@ -14,6 +14,13 @@ deadline). The record's own ``at`` will not do: SMD reading the request (hand_fi
 NOT WHILE ANOTHER REQUEST OF THE SAME CONVERSATION IS OPEN HERE. Its Lead would be sent back to read these words as a reply it
 had not seen, paid for, and the second time the request would go to SMD.
 
+NOT WHERE THE LEAD FOUND NOTHING TO DO: nothing was asked, it was answered, or it could not tell which matter. "I'm still
+working on this" would not be true, and SMD may have to ask the person.
+
+BEFORE THE SWITCH IS FIRST TURNED ON, two things elsewhere: the seat must stop counting this note as SMD's answer to an open
+item from the same email (workspace_broker/ops_owed.py), and the older hand finish (handover_finish.py ``answered_since``)
+must pass over these words as hand_finish.py does; until then it sends the work back once because of them.
+
 NOT COVERED, on purpose: a row the seat opened as "no_reply" (the seat would take these words for the answer and refuse the
 finished one: workspace_broker/thread_answered.py ``after_finish``), and a row the seat itself ends at its deadline.
 """
@@ -27,6 +34,7 @@ import traceback
 from calendar import timegm
 from pathlib import Path
 
+from eight.coordinator import last_line
 from eight.plumbing import cost, take
 from eight.plumbing.thread import whole
 from eight.record import ROW, Place, Record
@@ -45,9 +53,18 @@ def ours(text: str) -> bool:
     return " ".join(text.split()) in (WORDS, f"{WORDS} Thanks,")
 
 
+def no_work(rec: Record) -> bool:
+    """Whether the Lead's latest word on the request is that there is nothing to do."""
+    said = rec.state.get("said") or {}
+    if again := said.get("lead again"):  # as eight/coordinator.py ``work`` takes each: any other word means work
+        return last_line(again).startswith("LEAD: ALREADY ANSWERED")
+    first = last_line(said["lead"]) if said.get("lead") else ""
+    return first.startswith("LEAD: ") and first != "LEAD: PLAN"
+
+
 def waiting(rec: Record) -> bool:
     """Whether, by what lies here alone, the person is owed the words."""
-    if not str(rec.state.get("ended") or "").startswith("person:") or (rec.dir / MARK).exists():
+    if not str(rec.state.get("ended") or "").startswith("person:") or (rec.dir / MARK).exists() or no_work(rec):
         return False
     said = [p.read_text(encoding="utf-8") for p in (rec.place.home / "outbox").glob(f"task-monitor-*-{rec.row}.md")]
     ends = [timegm(time.strptime(at, "%Y%m%dT%H%M%SZ")) for text in said for at in CLOSED.findall(text)]

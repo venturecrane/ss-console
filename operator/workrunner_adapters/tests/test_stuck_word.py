@@ -185,6 +185,24 @@ def test_a_request_finished_open_again_or_being_worked_on_gets_nothing(stuck: Do
     assert stuck.asked == []
 
 
+@pytest.mark.parametrize(
+    ("which", "end"),
+    [
+        ("lead", "NOTHING ASKED"),
+        ("lead", "ALREADY ANSWERED m-9"),
+        ("lead", "MATTER NOT FOUND"),
+        ("lead again", "ALREADY ANSWERED"),
+    ],
+)
+def test_a_request_the_lead_found_nothing_to_do_on_gets_nothing(stuck: Door, which: str, end: str) -> None:
+    """FALSIFIER: tell somebody who only said thanks that the Operator is still working on it."""
+    rec = stuck.stand.rec
+    rec.save(said={**rec.state["said"], which: f"Read it.\nLEAD: {end}"})
+    assert stuck.tick() == 0 and stuck.asked == [] and mark(stuck.stand) == ""
+    rec.save(said={**rec.state["said"], which: "Read it.\nLEAD: PLAN"})
+    assert stuck.tick() == 1
+
+
 def test_a_routine_nobody_emailed_for_gets_nothing(stuck: Door) -> None:
     (stuck.stand.rec.dir / take.ROUTE).write_text(f"{take.ROUTINE} watch\n")
     assert stuck.tick() == 0 and stuck.asked == []
