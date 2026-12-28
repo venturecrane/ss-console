@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
-from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
+from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped, task_entry
 
 
 _PROOF_WORDS = {
@@ -219,9 +219,9 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
         elif row.get("action_type") == "DELIVERY_PROOF_FAILED":
             code = reason_token(md.get("code"))
             (unrecorded if code == UNRECORDED else owed if code == OWED else failures)[job_id] = (ts, md)
-        elif str(row.get("action_type") or "").endswith(("_JOB_FAILED", "_JOB_HELD", "_JOB_DELIVERED")):
+        elif (entry := task_entry(row)) and entry[1] in ("FAILED", "HELD", "DELIVERED"):
             ended[job_id] = ts
-            if not str(row["action_type"]).endswith("_JOB_DELIVERED"):
+            if entry[1] != "DELIVERED":
                 ended_bad[job_id] = ts
     rejected = {r.job: r.at for r in review_rejections(rows)}
     return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed)
