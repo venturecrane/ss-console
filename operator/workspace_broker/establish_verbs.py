@@ -46,7 +46,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import own_rule_verbs
+from . import litigation_asks, own_rule_verbs
 from .broker_context import BrokerContext
 
 #: verb -> EstablishmentStore method name. ``establish_status`` is the
@@ -84,7 +84,11 @@ def establish(
     method = getattr(broker.establishment, _METHODS[action])
     with broker._establish_lock:
         broker.establishment.sweep()
-        return method(request)
+        litigation_asks.settle(broker)
+        out = method(request)
+        if action in ("act_decline", "act_commit"):
+            litigation_asks.settle(broker)
+        return out
 
 
 def install(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:

@@ -39,6 +39,7 @@ from . import (
     litigation,
     negotiation,
     records,
+    staff_reassign,
 )
 
 logger = logging.getLogger(__name__)
@@ -385,7 +386,7 @@ LANE_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
     "demand": demand.TOOLS,
     "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
-    "litigation": litigation.TOOLS,
+    "litigation": {**litigation.TOOLS, **staff_reassign.TOOLS},
     "negotiation": negotiation.TOOLS,
     # An SMD note is sent by the broker itself (note_send), with no model turn: no tools.
     "note": {},

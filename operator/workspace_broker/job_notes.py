@@ -13,6 +13,11 @@ read; the binding refuses those states as well, so a gateway turn cannot send
 one either. (#3816 had this verb send a fixed "we are checking it" note; that
 note is gone.)
 
+THE EXCEPTION (2026-12-28): a staff reassignment's question to the person who
+asked, the list of what would move above all (``litigation_asks``). The act the
+list's yes answers is opened here, just before the send, and ended if the send
+does not happen.
+
 WHAT IT DOES otherwise. Root only (the runner daemon). For a kind in
 ``reply_text.CODE_SENT_KINDS``: verify the job's binding exactly as the
 gateway's bind does (``reply_binding.verify``: the requester's own email in
@@ -29,7 +34,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from . import reply_binding, reply_text, stop_note
+from . import litigation_asks, reply_binding, reply_text, stop_note
 from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 
@@ -54,8 +59,8 @@ def send_verb(
 ) -> dict[str, Any]:
     kind = str(request.get("kind") or "")
     job_id = str(request.get("job_id") or "").strip()
-    if kind not in reply_text.CODE_SENT_KINDS:
-        raise ValueError(f"job_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} replies")
+    if kind not in reply_text.CODE_SENT_KINDS and kind != "litigation_job":
+        raise ValueError(f"job_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_job replies")
     binding = {"kind": kind, "job_id": job_id}
     row = _row(broker, kind, job_id)
     about = {
@@ -70,6 +75,8 @@ def send_verb(
 
     if about["stop_class"]:
         return answer("not_owed", "a stopped job's requester is told nothing; SMD is paged")
+    if kind == "litigation_job" and not litigation_asks.asks(kind, row):
+        return answer("not_owed", "only a staff reassignment's question is sent here")
     try:
         v = reply_binding.verify(broker, binding)
     except reply_binding.BindingRefused as exc:
@@ -80,24 +87,41 @@ def send_verb(
         return answer("refused", str(exc))
     except (MsGraphRefused, MsGraphTransportError, ValueError) as exc:
         return answer("failed", f"the binding could not be checked: {type(exc).__name__}")
-    texts = reply_text.fixed_texts(broker, kind, v.row)
+    if not litigation_asks.asks(kind, v.row):
+        return answer(*_send(broker, kind, binding, v.row, pid, uid))
+    row, outcome = v.row, ("refused", "the list could not be written")
+    with broker._establish_lock:  # the act beneath the list opens here, and nobody answers it before it is sent
+        try:
+            row = litigation_asks.ready(broker, row, v.graph_message_id)
+            outcome = _send(broker, kind, binding, row, pid, uid)
+        finally:
+            litigation_asks.sent(broker, row, outcome[0] in ("sent", "already_sent"))
+    return answer(*outcome)
+
+
+def _send(
+    broker: BrokerContext, kind: str, binding: dict[str, Any], row: dict[str, Any], pid: int, uid: int | None
+) -> tuple[str, str]:
+    """(outcome, why) of sending the row's one text on its verified binding."""
+    texts = reply_text.fixed_texts(broker, kind, row)
     if len(texts) != 1 or not texts[0].strip():
-        return answer("refused", "the record gives no single wording for this reply")
+        return "refused", "the record gives no single wording for this reply"
+    payload = {"comment": texts[0]}
+    if litigation_asks.asks(kind, row):
+        payload["html"] = litigation_asks.as_html(texts[0])
     try:
         reply_binding.reply_verb(
             broker,
             "msgraph_reply_bound",
-            {"binding": binding, "payload": {"comment": texts[0]}, "audit_extra": {"sent_by": "job_note"}},
+            {"binding": binding, "payload": payload, "audit_extra": {"sent_by": "job_note"}},
             pid,
             uid,
         )
     except reply_binding.BindingRefused as exc:
-        if "already" in str(exc):
-            return answer("already_sent")
-        return answer("refused", str(exc))
+        return ("already_sent", "") if "already" in str(exc) else ("refused", str(exc))
     except (MsGraphRefused, MsGraphTransportError, ValueError, OSError) as exc:
-        return answer("failed", f"the send failed: {type(exc).__name__}")
-    return answer("sent")
+        return "failed", f"the send failed: {type(exc).__name__}"
+    return "sent", ""
 
 
 __all__ = ["VERBS", "send_verb"]

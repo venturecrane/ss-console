@@ -3,6 +3,10 @@
     "type": "str",
     "value": "ACT_COMMITTED"
   },
+  "ACT_DECLINED_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_DECLINED"
+  },
   "ACT_CONFIG_KEYS": {
     "type": "tuple",
     "value": ["self_initiation", "document_library", "operator_matter"]
@@ -69,6 +73,7 @@
       "ops_resolve",
       "pending_rules",
       "propose",
+      "propose_move",
       "stage_document",
       "status",
       "submit",

@@ -52,6 +52,7 @@ from . import (
     demand_verbs,
     drafting_verbs,
     enrollment_verbs,
+    litigation_moves,
     litigation_verbs,
     medchron_redo_reply,
     medchron_verbs,
@@ -326,6 +327,10 @@ VERBS: tuple[Verb, ...] = (
     Verb("litigation_job_resume", _only(ROOT), litigation_verbs.litigation_dispatch),
     # SMD's close of a held job it finished by hand: root only, no agent tool.
     Verb("litigation_job_close", _only(ROOT), litigation_verbs.litigation_dispatch),
+    # Moving a colleague's cases (litigation_moves.py): what a person asked for, and the yes to the list. The
+    # gateway's tool calls or root.
+    Verb("staff_reassign_submit", GATEWAY_OR_ROOT, litigation_moves.dispatch),
+    Verb("staff_reassign_go", GATEWAY_OR_ROOT, litigation_moves.dispatch),
     # The negotiation watch's request edge (negotiation_verbs.py): scheduled
     # only, so submit is the cron pre_run's agent uid or root, never a turn.
     # Status serves the completion turn a notice's message. Resume has no tool.
@@ -456,6 +461,8 @@ if set(library_stock_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) 
     raise RuntimeError("the library stock rows above and library_stock_verbs.VERBS disagree")
 if set(litigation_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is litigation_verbs.litigation_dispatch}:
     raise RuntimeError("the litigation rows above and litigation_verbs.VERBS disagree")
+if set(litigation_moves.VERBS) != {v.name for v in VERBS if _base(v.handler) is litigation_moves.dispatch}:
+    raise RuntimeError("the staff reassignment rows above and litigation_moves.VERBS disagree")
 if set(negotiation_verbs.VERBS) != {
     v.name for v in VERBS if _base(v.handler) is negotiation_verbs.negotiation_dispatch
 }:

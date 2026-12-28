@@ -132,7 +132,7 @@ def test_the_deadlines_report_carries_each_count_under_its_exact_label_and_both_
     assert "9" not in text
 
 
-def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
+def test_a_staff_reassignment_names_the_requests_people() -> None:
     row = {
         "state": "delivered",
         "report": "reassign",
@@ -145,15 +145,13 @@ def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
                 "statuses": ["Open", "Pending"],
             }
         ),
-        "counts_json": json.dumps({"cases_moved": 41, "tasks_moved": 109, "cases_outside_scope": 12}),
+        "counts_json": json.dumps({"cases_moved": 41, "tasks_moved": 109}),
     }
     assert fixed_wording.render("litigation_job", row) == [
-        "Cases moved from Pat Doe and Sam to Dana Roe: 41. Scope: Open and Pending litigation cases, responsible "
-        "attorney Lee Example. Open tasks moved with them: 109. Cases left as they were because they are outside "
-        "this request: 12."
+        "Cases moved from Pat Doe and Sam to Dana Roe: 41. Open tasks moved with them: 109."
     ]
     nothing = {**row, "counts_json": json.dumps({"cases_moved": 0, "cases_skipped": 2})}
-    assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Scope:")
+    assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Cases on the list left")
 
 
 def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> None:

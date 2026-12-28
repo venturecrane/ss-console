@@ -59,6 +59,7 @@ from .establishment_validation import (
     require_address,
     safe_slug,
 )
+from . import act_staff_move
 from .pending_rule_store import PendingRuleStore
 from .preference_marker import result_row
 from .rule_reach import adjustment_for
@@ -329,6 +330,10 @@ class EstablishmentStore:
 
     def act_claim(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._acts.act_claim(request)
+
+    def propose_move(self, request: dict[str, Any]) -> dict[str, Any]:
+        """The one act the broker asks about itself (``litigation_asks``): no wire verb reaches this."""
+        return self._acts.propose_call_payload_act(request, act_staff_move.MOVE_TOOL)
 
     def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._acts.act_commit(request)

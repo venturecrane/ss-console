@@ -66,6 +66,7 @@ ACT_PAYLOAD_KEYS: dict[str, tuple[str, ...]] = {
     ),
     "mcp_smokeball_delete_events": ("events",),
     "mcp_smokeball_place_records_order": ("order",),
+    "staff_reassign_move": ("reassign", "from", "to", "list"),
 }
 
 #: Acts whose payload rides on the WITHHELD CALL rather than on the authored
@@ -89,6 +90,10 @@ CALL_PAYLOAD_ACTS: dict[str, str] = {
     # The broker re-checks its digest and renders every facility into the line;
     # the connector re-reads the matter and client before it orders anything.
     "mcp_smokeball_place_records_order": "commitment",
+    # Moving a colleague's cases (ss-console 2026-12-28). The broker proposes
+    # this act itself, from the list a first run made, and refuses a proposal
+    # from the seat: a call without a confirmed act has no list to stand on.
+    "staff_reassign_move": "commitment",
 }
 
 #: The subset of the payload the TOOL is called with. The authored names are for
@@ -99,6 +104,7 @@ ACT_ARG_KEYS: dict[str, frozenset[str]] = {
     ),
     "mcp_smokeball_delete_events": frozenset({"events"}),
     "mcp_smokeball_place_records_order": frozenset({"order"}),
+    "staff_reassign_move": frozenset({"list"}),
 }
 
 #: Keys without which the act cannot be proposed at all. ``number`` is optional
@@ -111,6 +117,7 @@ ACT_REQUIRED_KEYS: dict[str, frozenset[str]] = {
     ),
     "mcp_smokeball_delete_events": frozenset({"events"}),
     "mcp_smokeball_place_records_order": frozenset({"order"}),
+    "staff_reassign_move": frozenset({"reassign", "from", "to", "list"}),
 }
 
 

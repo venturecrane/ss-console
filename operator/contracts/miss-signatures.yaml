@@ -360,6 +360,8 @@ codes:
       roles_unlisted,
       staff_tags_unlisted,
       list_allowance,
+      awaiting_go,
+      case_unresolved,
     ]
   # The note lane writes no job rows (no audit_prefix in job-lanes.yaml): it
   # has no ending of its own to list.

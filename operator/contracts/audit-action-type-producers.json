@@ -642,6 +642,11 @@
       "producerFile": "operator/workspace_broker/establishment_constants.py",
       "reason": "2026-12-28. The workspace broker appends one row when an approved act was taken for running (act_claim) and is known not to have happened: the proposal id, the run id, the tool, who said yes and in which message, and the record-before-send row it settles (intent_row), never the act's details. The act is open again for another yes."
     },
+    "ACT_DECLINED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. Appended when an open act is closed without being performed: a Named Administrator said no, or the broker replaced its question with a newer one. Carries the proposal id, who closed it and where from."
+    },
     "RULE_DECLINED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",

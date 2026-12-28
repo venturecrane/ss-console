@@ -1191,6 +1191,13 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # inbound, not tool arguments. Status returns states and counts only.
     "litigation_job_submit": ActionClass.INTERNAL_WRITE,
     "litigation_job_status": ActionClass.READ,
+    # Moving a colleague's cases (hermes-smd-lanes/staff_reassign.py, ss-console
+    # litigation_moves.py). The ask queues a job that only makes the list:
+    # INTERNAL_WRITE. The move writes to the firm's cases, tasks and calendar:
+    # COMMITMENT, with a call-payload act shape (shared/act_broker.py) the
+    # broker proposes itself, so only a confirmed yes ever runs it.
+    "staff_reassign": ActionClass.INTERNAL_WRITE,
+    "staff_reassign_move": ActionClass.COMMITMENT,
     # A request for papers from a matter's file (hermes-smd-lanes/records.py,
     # ss-console records_verbs.py). Submit hands the email to the firm's
     # workspace, or records it for SMD; nothing leaves the seat: INTERNAL_WRITE.

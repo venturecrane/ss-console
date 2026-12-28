@@ -2,9 +2,9 @@
 package is not on the runner's venv; ``workspace_broker/litigation_reassign.py``
 validates the same shape before it queues), and the staff resolution.
 
-``all_events`` (optional, false when absent: a job queued before the calendar
-step carries none) says the email asked for every upcoming calendar event the
-FROM people are on, not only those on the cases that move (``events.py``).
+``approved`` is null on a first run, which only makes the list, else exactly what
+an administrator said yes to, by id. It is required: a runner from before it
+refuses the job, and this one refuses a job without it.
 
 RESOLUTION, against ``GET /staff``. A name matches a staff record by its full
 name (whitespace and case normalized: one record on the first client reads
@@ -27,6 +27,11 @@ MAX_FROM = 6
 MAX_ATTORNEYS = 6
 MAX_NAME = 100
 ROLES = ("from", "to", "attorney")
+_KEYS = frozenset(
+    "from_names to_name attorney_names litigation_only statuses all_events leave keep_to approved".split()
+)
+_APPROVED = frozenset("from_ids to_id cases events seen".split())
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 
 class SpecError(ValueError):
@@ -42,17 +47,39 @@ def _names(raw: Any, key: str, cap: int, allow_empty: bool) -> list[str]:
     return names
 
 
+def _cases(raw: Any, key: str) -> list[dict[str, str]]:
+    shaped = isinstance(raw, list) and all(
+        isinstance(c, dict)
+        and set(c) == {"case", "words"}
+        and all(isinstance(v, str) and v.strip() for v in c.values())
+        for c in raw
+    )
+    if not shaped:
+        raise SpecError(f"reassign.{key} must be a list of {{case, words}}")
+    return [{"case": " ".join(c["case"].split()), "words": " ".join(c["words"].split())} for c in raw]
+
+
+def _approved(raw: Any) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) != _APPROVED:
+        raise SpecError(f"reassign.approved carries exactly {sorted(_APPROVED)}, or null")
+    lists = {k: raw[k] for k in ("from_ids", "cases", "events", "seen")}
+    if not all(isinstance(v, list) for v in lists.values()) or not lists["from_ids"]:
+        raise SpecError("reassign.approved holds lists of ids")
+    if not all(isinstance(i, str) and _ID.match(i) for i in [raw["to_id"], *(i for v in lists.values() for i in v)]):
+        raise SpecError("reassign.approved holds ids only")
+    return {"to_id": raw["to_id"], **lists}
+
+
 def validate(raw: Any) -> dict[str, Any]:
-    keys = {"from_names", "to_name", "attorney_names", "litigation_only", "statuses"}
-    if not isinstance(raw, dict) or not keys <= set(raw) <= keys | {"all_events"}:
-        raise SpecError(f"reassign carries exactly {sorted(keys)}, and all_events when asked")
-    if not isinstance(raw.get("all_events", False), bool):
-        raise SpecError("reassign.all_events must be true or false")
+    if not isinstance(raw, dict) or set(raw) != _KEYS:
+        raise SpecError(f"reassign carries exactly {sorted(_KEYS)}")
     to = raw["to_name"]
     if not isinstance(to, str) or not to.strip() or len(to) > MAX_NAME:
         raise SpecError("reassign.to_name must be one name")
-    if not isinstance(raw["litigation_only"], bool):
-        raise SpecError("reassign.litigation_only must be true or false")
+    if not isinstance(raw["litigation_only"], bool) or not isinstance(raw["all_events"], bool):
+        raise SpecError("reassign.litigation_only and reassign.all_events must be true or false")
     st = raw["statuses"]
     if not (isinstance(st, list) and st and set(st) <= set(STATUSES) and len(set(st)) == len(st)):
         raise SpecError(f"reassign.statuses must be a non-empty subset of {list(STATUSES)}")
@@ -62,7 +89,10 @@ def validate(raw: Any) -> dict[str, Any]:
         "attorney_names": _names(raw["attorney_names"], "attorney_names", MAX_ATTORNEYS, True),
         "litigation_only": raw["litigation_only"],
         "statuses": [s for s in STATUSES if s in st],
-        "all_events": raw.get("all_events", False),
+        "all_events": raw["all_events"],
+        "leave": _cases(raw["leave"], "leave"),
+        "keep_to": _cases(raw["keep_to"], "keep_to"),
+        "approved": _approved(raw["approved"]),
     }
 
 
@@ -90,10 +120,11 @@ class Person:
 
 class Unresolved(Exception):
     """A name the staff list cannot settle. ``kind``: unknown, ambiguous,
-    inactive (TO only), same (TO is also a FROM person)."""
+    inactive (TO only), same (TO is also a FROM person). ``index``: which of
+    the request's names in that role it is, so the reply names that one."""
 
-    def __init__(self, role: str, kind: str, name: str, matches: int = 0) -> None:
-        super().__init__(f"staff_unresolved: {role} {kind}")
+    def __init__(self, role: str, kind: str, name: str, matches: int = 0, index: int = 0) -> None:
+        super().__init__(f"staff_unresolved: {role} {kind} {index}")
         self.role, self.kind, self.name, self.matches = role, kind, name, matches
 
 
@@ -107,31 +138,67 @@ def _hits(q: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in rows if norm(r.get("firstName")).startswith(q)]
 
 
-def resolve(name: str, rows: list[dict[str, Any]], role: str) -> Person:
+def resolve(name: str, rows: list[dict[str, Any]], role: str, index: int = 0) -> Person:
     q = norm(re.sub(r"['’]s$", "", name.strip()))
     staff = [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].strip()]
     hits = _hits(q, staff) if q else []
     if not hits:
-        raise Unresolved(role, "unknown", name)
+        raise Unresolved(role, "unknown", name, 0, index)
     people = {norm(full_name(r)) for r in hits}
     if len(people) > 1:
-        raise Unresolved(role, "ambiguous", name, len(people))
+        raise Unresolved(role, "ambiguous", name, len(people), index)
     ids = tuple(sorted({r["id"].strip().lower() for r in hits}))
     act = tuple(sorted({r["id"].strip().lower() for r in hits if active(r)}))
     return Person(full_name(hits[0]), ids, act)
 
 
+def _people(names: list[str], rows: list[dict[str, Any]], role: str) -> list[Person]:
+    """Each person once, however many ways the request names them."""
+    return list(dict.fromkeys(resolve(n, rows, role, i) for i, n in enumerate(names)))
+
+
 def resolve_all(spec: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     """{"from": [Person], "to": Person, "to_id": str, "attorneys": [Person]}
     or ``Unresolved``."""
-    frm = [resolve(n, rows, "from") for n in spec["from_names"]]
+    frm = _people(spec["from_names"], rows, "from")
     to = resolve(spec["to_name"], rows, "to")
     if len(to.active_ids) != 1:
         raise Unresolved("to", "inactive" if not to.active_ids else "ambiguous", spec["to_name"], len(to.active_ids))
     if set(to.ids) & {i for p in frm for i in p.ids}:
         raise Unresolved("to", "same", spec["to_name"])
-    attorneys = [resolve(n, rows, "attorney") for n in spec["attorney_names"]]
+    attorneys = _people(spec["attorney_names"], rows, "attorney")
     return {"from": frm, "to": to, "to_id": to.active_ids[0], "attorneys": attorneys}
 
 
-__all__ = ["Person", "SpecError", "Unresolved", "active", "full_name", "norm", "resolve", "resolve_all", "validate"]
+def of_approved(spec: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The people of an approved list, by the ids it was approved with: a name is never resolved a second time.
+    The person the cases go to must still be active, or ``Unresolved``."""
+    ok = spec["approved"]
+    by_id = {str(r.get("id") or "").strip().lower(): r for r in rows if isinstance(r, dict)}
+    if not active(by_id.get(ok["to_id"]) or {}):
+        raise Unresolved("to", "inactive", spec["to_name"])
+    names: dict[str, list[str]] = {}
+    for i in ok["from_ids"]:
+        names.setdefault(full_name(by_id.get(i) or {}) or " and ".join(spec["from_names"]), []).append(i)
+    frm = [Person(n, tuple(ids), ()) for n, ids in names.items()]
+    to = Person(full_name(by_id[ok["to_id"]]), (ok["to_id"],), (ok["to_id"],))
+    return {
+        "from": frm,
+        "to": to,
+        "to_id": ok["to_id"],
+        "attorneys": [Person(n, (), ()) for n in spec["attorney_names"]],
+    }
+
+
+__all__ = [
+    "Person",
+    "SpecError",
+    "Unresolved",
+    "active",
+    "full_name",
+    "norm",
+    "of_approved",
+    "resolve",
+    "resolve_all",
+    "validate",
+]

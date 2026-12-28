@@ -52,11 +52,7 @@ THE SUBMIT CHECKS, in order, none of which spends anything:
    (``mine``): a people scope, every matter those people (the requester found
    by email in Smokeball's staff list) hold any staff role on, resolved by the
    runner (2026-10-24);
-   (A staff reassignment, told apart by the email's own words in
-   ``litigation_reassign``, skips 7: its people are read from those words,
-   never the turn's scope, and resolved by the runner against the practice
-   system's staff list. It needs the skill setting ``staff_reassignment:
-   enabled`` and a shape the code can read, or nothing is queued.)
+   (A staff reassignment is submitted by its own verbs, ``litigation_moves``.)
 8. no unfinished job for the same scope, and this email (or this Pacific
    date's scheduled run) has not already queued one (re-checked in the
    ledger's write transaction). A FAILED requested run does not count: it
@@ -85,7 +81,16 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import job_measures
-from . import delivery_proof, hold_class, litigation_allowance, litigation_take, page_store_meta, run_meta
+from . import (
+    delivery_proof,
+    hold_class,
+    litigation_allowance,
+    litigation_asked,
+    litigation_take,
+    page_store_meta,
+    run_meta,
+)
+from .asked_words import NotTheirWords
 from .broker_context import BrokerContext
 from .drafting_intake import operator_library_number
 from .litigation_intake import (
@@ -98,8 +103,6 @@ from .litigation_intake import (
     initiation_allows,
     monthly_budget_cents,
     paralegal_roster,
-    requested_report,
-    wants_discovery12,
     DISCOVERY12_KEY,
     DISCOVERY12_ON,
     named_attorneys,
@@ -119,11 +122,11 @@ from .litigation_ledger import (
     EnvelopeError,
     LitigationLedger,
     SubmitRefused,
+    UnapprovedMove,
+    approved,
     scope_key,
     validate_envelope,
 )
-from .litigation_reassign import REASSIGN_KEY, REASSIGN_ON, ReassignUnreadable, is_reassignment
-from .litigation_reassign import parse as parse_reassignment
 from .litigation_report import writes as report_writes
 from .medchron_ledger import admins_from_customer_yaml
 
@@ -152,7 +155,7 @@ VERBS = (
     "litigation_job_close",
 )
 
-_REQUEST_KEYS = {"trigger", "requester", "message_ref", "request_text", "scope"}
+_REQUEST_KEYS = {"trigger", "requester", "message_ref", "request_text", "scope", "asked"}
 #: Scope keys only root may set (resolved ids, and the people scope, whose
 #: requester is the verified sender the broker fills); a turn names people.
 _STAFF_ID_KEYS = ("attorney_staff_ids", "paralegal_staff_ids", "people")
@@ -220,8 +223,9 @@ class LitigationVerbs:
             raise ValueError("litigation ledger not configured on this broker")
         return self.ledger
 
-    def _audit(self, action_type: str, metadata: dict[str, Any]) -> None:
-        self._audit_append(
+    def _audit(self, action_type: str, metadata: dict[str, Any]) -> Any:
+        """The audit row's id."""
+        return self._audit_append(
             {
                 "action_type": action_type,
                 "actor": "workspace-broker",
@@ -293,13 +297,14 @@ class LitigationVerbs:
                 )
             # 2026-10-29: root may author a scheduled run's request text (SMD
             # sending the firm a list nobody emailed for, e.g. "court columns
-            # only"); the cron's pre_run never does, and the text only narrows
-            # what is read (the runner's ``court_only``), never who is told.
-            if peer_uid == 0 and set(raw) == {"trigger", "request_text"}:
+            # only"), with what it asks for as values (``litigation_asked``);
+            # the cron's pre_run never does. It says what is made, never who
+            # is told.
+            if peer_uid == 0 and set(raw) == {"trigger", "request_text", "asked"}:
                 text = raw["request_text"]
                 if not isinstance(text, str) or not text.strip() or len(text) > MAX_REQUEST_TEXT:
                     raise EnvelopeError(f"request_text must be 1 to {MAX_REQUEST_TEXT} characters")
-                return {"trigger": "scheduled", "request_text": text}
+                return {"trigger": "scheduled", "request_text": text, "asked": raw["asked"]}
             if set(raw) != {"trigger"}:
                 raise EnvelopeError('a scheduled envelope carries only {"trigger": "scheduled"}')
             return {"trigger": "scheduled"}
@@ -327,7 +332,7 @@ class LitigationVerbs:
             given = self._input(request.get("envelope"), peer_uid=peer_uid, from_gateway=from_gateway)
             settings, admins = self._seat_gates(given["trigger"], peer_uid)
             requester, message_ref, request_text, scope_in = self._who(given, settings, admins)
-            report, extra = self._kind(given["trigger"], request_text, settings)
+            report, extra = self._kind(given, request_text, settings)
             library, file_to, folder = self._filing_target(settings, report)
             firm, cents = self._budget(spends=report in ("status", "discovery12"))
             envelope = {
@@ -335,9 +340,7 @@ class LitigationVerbs:
                 "requester": requester,
                 "message_ref": message_ref,
                 "request_text": request_text,
-                # A reassignment's people come from the email's words (``extra``),
-                # never the turn's scope; one runs at a time on the seat.
-                "scope": {"all": True} if report == "reassign" else self._resolve_scope(scope_in, firm, requester),
+                "scope": self._resolve_scope(scope_in, firm, requester),
                 "file_to_matter_id": file_to,
                 "file_to_matter_number": library,
                 "folder_name": folder,
@@ -347,7 +350,7 @@ class LitigationVerbs:
             job_id = self._db.submit(valid, over_allowance_ref=None if over is None else str(over))
         except EnvelopeError as exc:
             return _refusal(str(exc))
-        except _Refused as exc:
+        except (_Refused, litigation_asked.Unasked, NotTheirWords) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
             return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
@@ -359,8 +362,7 @@ class LitigationVerbs:
             "state": "queued",
             "trigger": valid["trigger"],
             "report": valid.get("report") or "status",
-            **({"workbooks": valid["workbooks"]} if valid.get("workbooks") else {}),
-            **({"reassign": valid["reassign"]} if valid.get("reassign") else {}),
+            **{k: valid[k] for k in ("workbooks", "columns") if valid.get(k)},
         }
 
     def _seat_gates(self, trigger: str, peer_uid: int | None) -> tuple[dict[str, Any], tuple[str, ...]]:
@@ -408,29 +410,15 @@ class LitigationVerbs:
         return requester, given["message_ref"], given["request_text"], given["scope"]
 
     @staticmethod
-    def _kind(trigger: str, text: str, settings: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        """(report, the envelope's extra keys) from the request's OWN words, in
-        code. A reassignment is checked first: it is the only kind that writes
-        to the firm's matters, so it must be switched on for the seat and its
-        shape read exactly, or nothing is queued."""
-        if wants_discovery12(text):
-            # A request's own words, or (2026-10-29) the text root authored for
-            # a scheduled run: the cron's pre_run never carries text, so its
-            # scheduled run stays the status list.
-            if str(settings.get(DISCOVERY12_KEY) or "").strip() != DISCOVERY12_ON:
-                raise _Refused("the discovery breakdown is not switched on for this seat; nothing was queued")
-            return "discovery12", {"report": "discovery12"}
-        if trigger != "request":
+    def _kind(given: dict[str, Any], text: str, settings: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """(report, the envelope's extra keys): the values the caller passed, each with the text's own words. The
+        cron's scheduled run asks for nothing in words: the status list, every column."""
+        if "asked" not in given:
             return "status", {}
-        if is_reassignment(text):
-            if str(settings.get(REASSIGN_KEY) or "").strip() != REASSIGN_ON:
-                raise _Refused("moving cases between staff is not switched on for this seat; nothing was queued")
-            try:
-                return "reassign", {"report": "reassign", "reassign": parse_reassignment(text)}
-            except ReassignUnreadable as exc:
-                raise _Refused(str(exc)) from exc
-        report, books = requested_report(text)
-        return report, ({"report": report, "workbooks": list(books)} if report == "deadlines" else {})
+        report, extra = litigation_asked.read(given["asked"], text)
+        if report == "discovery12" and str(settings.get(DISCOVERY12_KEY) or "").strip() != DISCOVERY12_ON:
+            raise _Refused("the discovery breakdown is not switched on for this seat; nothing was queued")
+        return report, extra
 
     def _filing_target(self, settings: dict[str, Any], report: str = "status") -> tuple[str, str, str]:
         """The library matter and the folder: ``folder_name`` for the status
@@ -542,7 +530,7 @@ class LitigationVerbs:
                     if scope.get(k)
                 ),
                 "report": valid.get("report") or "status",
-                **({"reassign": valid["reassign"]} if valid.get("reassign") else {}),
+                **{k: valid[k] for k in ("reassign", "columns") if valid.get(k)},
                 "attorney_count": len(scope.get("attorney_staff_ids") or []),
                 "paralegal_count": len(scope.get("paralegal_staff_ids") or []),
                 **({"people_count": len(people["names"]), "mine": bool(people["requester"])} if people else {}),
@@ -612,7 +600,15 @@ class LitigationVerbs:
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
         if row.get("close_ref"):
             raise ValueError(f"job {job_id} was closed by SMD ({row['close_ref']}); a closed job never runs again")
-        twin = self._db.unfinished_for_scope(row["scope_key"])
+        spec = json.loads(row["reassign_json"]) if row["report"] == "reassign" else {"approved": None}
+        if "approved" not in spec:
+            raise ValueError(f"job {job_id} was queued before a move waited for a yes; nobody was shown its list")
+        move = approved(spec) is not None
+        if move and (newer := self._db.reassignments("since", row["created_at"])):
+            raise ValueError(
+                f"job {newer[0]['id']} was asked for since; resuming {job_id} would move what the later request may not want"
+            )
+        twin = self._db.unfinished_for_scope(row["scope_key"], move)
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway for this scope; resuming {job_id} would run it twice")
         again = self._db.live_for_ref(row["request_ref"], job_id)
@@ -676,7 +672,20 @@ def litigation_dispatch(
     verbs = broker.litigation
     if verbs is None:
         raise ValueError("litigation verbs not configured on this broker")
-    return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
+    try:
+        return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
+    except UnapprovedMove as exc:  # it ends here, once, and SMD is told; the runner that asked is refused
+        job_id = str(request["job_id"])
+        if (verbs._db.read(job_id) or {}).get("state") != "failed":
+            verbs._record({"job_id": job_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
+            delivery_proof.append_alert(
+                broker,
+                lane="litigation",
+                job_id=job_id,
+                code="job_stopped",
+                detail=f"{exc}; the requester was not told",
+            )
+        raise
 
 
 __all__ = [

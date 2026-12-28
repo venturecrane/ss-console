@@ -20,7 +20,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import re
 import traceback
 from pathlib import Path
 from typing import Any, Callable
@@ -74,31 +73,6 @@ STAGES = (
     "file",
     "report",
 )
-
-#: The court-paper columns a person may name. A request that names one of
-#: these and no discovery is a court-only list.
-_COURT_WORDS = re.compile(r"\b(complaint|summons|serv(ed|ice)|answer(s|ed)?|default)\b", re.I)
-_DISCOVERY_WORD = re.compile(r"\bdiscovery\b", re.I)
-
-
-def court_only(trigger: str, request_text: str, discovery_rx: list[re.Pattern[str]]) -> bool:
-    """True when a person's request names court-paper columns and no discovery.
-
-    2026-10-23: an attorney asked for complaint filed, service and answers on every
-    litigation file; the run read discovery on 152 matters he did not ask
-    about. A court-only run neither reads the discovery group nor shows a
-    Discovery tab; the stored discovery values stand untouched for the next
-    list that asks. The weekday list (scheduled) and a request that names no
-    columns at all read everything, as before: the cron's scheduled text names
-    no column. 2026-10-29: a scheduled run whose text ROOT authored (the
-    broker allows only root to) is read by the same words test, so SMD can
-    send the firm a court-only list nobody emailed for. ``trigger`` is kept
-    for the callers' shape."""
-    del trigger
-    if not _COURT_WORDS.search(request_text or ""):
-        return False
-    text = request_text or ""
-    return not (_DISCOVERY_WORD.search(text) or any(rx.search(text) for rx in discovery_rx))
 
 
 class LitigationRun(BookStages, RunBase):
@@ -179,7 +153,9 @@ class LitigationRun(BookStages, RunBase):
         dump(self.data / "plan.json", plan)
 
     def _court_only(self) -> bool:
-        return court_only(self.job.trigger, self.job.request_text, self.firm.discovery_rx)
+        """The person asked for the court-paper columns alone (2026-10-23: a list asked for as complaint, service and
+        answers read discovery on 152 cases). Discovery is neither read nor shown; what is stored of it stands."""
+        return self.job.court_only
 
     def _plan(self) -> dict[str, Any]:
         plan = self._json("plan.json")

@@ -55,6 +55,8 @@ GATED: dict[str, str] = {
     "operations_request": "no verified sender",
     # code_execution is unauthored on the hosted template (refused by design).
     "start_background_job": "code_execution refused",
+    # Only an administrator's yes to a list runs it, and the template authors no commitment.
+    "staff_reassign_move": "refused: no authored exposure (fail-closed, ADR 0056) or a floor refuses it",
     # DESTRUCTIVE needs a current-turn approval no scripted turn can give.
     "workspace_gmail_archive": "refused: no authored exposure (fail-closed, ADR 0056) or a floor refuses it",
     "workspace_gmail_modify": "refused: no authored exposure (fail-closed, ADR 0056) or a floor refuses it",

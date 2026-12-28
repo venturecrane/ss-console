@@ -235,7 +235,7 @@ class ActProposals(ProposalLifecycle):
         pending = self._require_pending()
         tool = self._require_act_tool(request.get("tool"))
         if tool in act_call_payloads.CALL_PAYLOAD_ACTS:
-            return self._propose_call_payload_act(request, tool)
+            return self._propose_withheld_act(request, tool)
         payload = self._require_act_payload(request.get("payload"), tool)
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
@@ -324,9 +324,15 @@ class ActProposals(ProposalLifecycle):
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
 
-    def _propose_call_payload_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
-        """Propose an act whose payload rides on the withheld call (the calendar
-        deletion and the vendor's records order, :mod:`.act_call_payloads`).
+    def _propose_withheld_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
+        """The seat's door to :meth:`propose_call_payload_act`; an act the broker asks about itself has none."""
+        if act_call_payloads.ACTS[tool].by_broker:
+            raise EstablishmentValidationError(f"{tool} is proposed by the broker, from a list it made")
+        return self.propose_call_payload_act(request, tool)
+
+    def propose_call_payload_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
+        """Propose an act whose payload rides on the call (:mod:`.act_call_payloads`):
+        one the seat withheld, or the broker's own (``litigation_asks``).
         Same row, same tag, same ledger types as an authored act; the difference
         is only where the values come from, and the connector re-verifies them
         against the vendor before it acts on any."""
@@ -381,6 +387,11 @@ class ActProposals(ProposalLifecycle):
     def _administrators(self) -> tuple[str, ...]:
         path = self._store.customer_path
         return (path and medchron_ledger.admins_from_customer_yaml(path)) or ()
+
+    def _performed(self, row: dict[str, Any]) -> bool | None:
+        """Whether the broker holds this act's effect; None for an act whose effect it does not hold."""
+        act = act_call_payloads.ACTS.get(row["subject"].get("tool"))
+        return act.performed(self._require_pending()._db_path, row["proposal_id"]) if act and act.performed else None
 
     def _require_same_act(self, row: dict[str, Any], request: dict[str, Any]) -> str:
         """The stored tool, when the call about to run is the act that was proposed: same tool, same values."""
@@ -456,6 +467,9 @@ class ActProposals(ProposalLifecycle):
         if not isinstance(outcome, dict):
             raise EstablishmentValidationError("outcome must be an object when present")
         row = pending.get(proposal_id)
+        performed = self._performed(row) if row else None
+        if performed is not None:  # the broker holds the effect itself, so it knows better than the seat
+            result = "done" if performed else "not_done"
         if row is None or not act_runs.settle(pending, proposal_id, run_id, result):
             raise EstablishmentValidationError(f"act {proposal_id} has no run {run_id} waiting for its outcome")
         tool = row["subject"].get("tool")
@@ -506,6 +520,8 @@ class ActProposals(ProposalLifecycle):
                 f"only a Named Administrator, or the person who asked, can decline act {row['proposal_id']}; "
                 "nothing was changed"
             )
+        if self._performed(row):
+            raise EstablishmentValidationError(f"act {row['proposal_id']} is already under way; nothing was changed")
         if not pending.decline_act(row["proposal_id"], declined_by):
             self._refuse_taken(request)
         metadata = {

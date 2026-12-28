@@ -187,6 +187,9 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
         # The litigation status job's two (litigation.py).
         "litigation_job_submit",
         "litigation_job_status",
+        # Moving a colleague's cases: the ask, and the act a yes runs (staff_reassign.py).
+        "staff_reassign",
+        "staff_reassign_move",
         # The negotiation watch's one (negotiation.py): scheduled only, no submit.
         "negotiation_job_status",
         # A matter-records request's one (records.py): it queues; the review sweeper sends.
@@ -567,6 +570,7 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
         **plugin.litigation.TOOLS,
         **plugin.negotiation.TOOLS,
         **plugin.records.TOOLS,
+        **plugin.staff_reassign.TOOLS,
     }
     assert set(owners) == set(every), "a tool with no lane owner"
     assert all(len(v) == 1 for v in owners.values()), {
@@ -580,6 +584,8 @@ def test_a_seat_registers_only_its_authored_lanes_tools(monkeypatch, tmp_path):
         "negotiation_job_status",
         "litigation_job_submit",
         "litigation_job_status",
+        "staff_reassign",
+        "staff_reassign_move",
     }
 
 
