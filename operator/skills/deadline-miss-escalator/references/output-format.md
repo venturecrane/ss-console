@@ -199,8 +199,8 @@ numbers went quiet (naming each item), for how long, which numbers are still
 open, and, when the person said a line was done, what closed in Smokeball
 ("Closed 1 (2026-PI-900 Doe: Update exhibit list ...)."), under whose staff
 record when that is not the replier, what could not close and why ("2 (...) is a
-date; it clears when it passes. Quiet for 7 days."), and the one question for a
-line the words left unclear ("Is 1 (...) done, or still open?"). A reply with a
+date; it clears when it passes. Quiet for 7 days."), and any
+line the words left unclear ("1 (...) isn't marked done, so it stays open."). A reply with a
 `writes_queued` status is the same reply mid-flight: the queued `update_task`
 calls run, then the tool renders the confirmation. When it wrote nothing (the reply named no number, named a number
 the digest does not have, or the thread holds no digest rows), its text is a

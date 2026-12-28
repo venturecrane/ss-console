@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
-from workspace_broker import own_rule_verbs, rule_record, rule_store_read, smd_owed
+from workspace_broker import own_rule_verbs, preference_marker, rule_record, rule_store_read, smd_owed
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULES = (
@@ -366,14 +366,72 @@ def test_2_a_rule_stated_again_in_a_later_email_closes_that_emails_item(tmp_path
     assert rr._record(broker)["owed_closed"] == [] and len(_open_of(broker, IMID2)) == 1
 
 
-def test_2_an_open_twin_committed_from_a_later_email_closes_that_emails_item(tmp_path: Path, specs: Path) -> None:
+def test_2_a_rule_left_open_and_recorded_from_a_later_email_closes_that_emails_item(
+    tmp_path: Path, specs: Path
+) -> None:
     broker, _ = _seat(tmp_path, rr.RULE)
-    rr._open_twin(broker)  # proposed from an older email, "msg-1"
+    rr._left_open(broker)  # proposed from an older email, "msg-1"
     _owe(broker)
     out = rr._record(broker)
-    assert out["open_twin_committed"] is True
     rr._installed(broker, out)
-    assert _open(broker) == []
+    assert _open(broker) == [], "the rule left open is this rule: its own task closes with the later email's item"
+
+
+def _task_rules(broker) -> list[str]:
+    """The rule each open task of a rule left waiting names."""
+    return [json.loads(r["envelope_json"])["proposal_id"] for r in _open(broker) if r["envelope_json"]]
+
+
+@pytest.mark.parametrize("first", [0, 1])
+@pytest.mark.parametrize("unnamed", [0, 1])
+def test_two_rules_left_waiting_in_one_email_each_close_their_own_task(
+    tmp_path: Path, specs: Path, first: int, unnamed: int
+) -> None:
+    """Whichever SMD records first, and with another statement of the same email owed beside them. FALSIFIER: close
+    the email's oldest item, and the other rule's only words are swept away with it."""
+    broker, _ = _seat(tmp_path, *RULES)
+    left = [
+        broker.establishment.propose(
+            {"subject": rr.SUBJECT, "text": text, "instructed_by": rr.ATTORNEY, "source_ref": rb.IMID}
+        )["proposal_id"]
+        for text in RULES[:2]
+    ]
+    broker.establishment.sweep()
+    for _ in range(unnamed):
+        _owe(broker)
+    assert _task_rules(broker) == left
+    for n, still in ((first, [left[1 - first]]), (1 - first, [])):
+        rr._installed(broker, rr._record(broker, text=RULES[n]))
+        assert _task_rules(broker) == still
+        assert len(_open(broker)) == len(still) + unnamed, "the other statement is still SMD's"
+
+
+@pytest.mark.parametrize("seats_own", [False, True])
+@pytest.mark.parametrize("told", [False, True])
+def test_a_rule_whose_commit_raised_and_is_stated_again_is_owed_nothing_once_installed(
+    tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch, seats_own: bool, told: bool
+) -> None:
+    """The try left its row, its task and (``told``) the seat's word that it failed; another rule of that email
+    still waits on SMD. ``seats_own``: the seat recorded it from a revision request."""
+    broker, _ = _seat(tmp_path, rr.RULE)
+    with monkeypatch.context() as once:
+        once.setattr(broker.establishment, "commit_rule", lambda *_a, **_k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            rr._record(broker)
+    if told:
+        _owe(broker, f"rule stated; not recorded as stated: refused; from {rr.ATTORNEY}")
+    _owe(broker)
+    out = rr._record(broker)
+    assert len(_task_rules(broker)) == 1
+    if seats_own:
+        marked = {
+            "actor": preference_marker.MARK,
+            "actor_role": "agent",
+            "action_type": RULE_RECORDED_BY_SMD_ACTION_TYPE,
+        }
+        broker.ledger.append({**marked, "metadata": json.dumps({"proposal_id": out["proposal_id"]})})
+    rr._installed(broker, out)
+    assert [r["detail"] for r in _open(broker)] == [STATED]
 
 
 def test_3_an_unrelated_body_mid_rewrite_does_not_hold_the_answer_back(

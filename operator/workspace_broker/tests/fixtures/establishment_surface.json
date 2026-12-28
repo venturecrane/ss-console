@@ -45,13 +45,12 @@
       "_staging_created_at",
       "_stamp_installed",
       "_submit_analyze",
-      "_submit_firm_adjust",
       "_submit_install",
       "_submit_person",
       "_validate_assertions",
       "act_commit",
       "act_propose",
-      "decline",
+      "commit_rule",
       "lapse_notified",
       "notify_claim",
       "notify_release",
@@ -154,10 +153,6 @@
     "type": "frozenset",
     "value": ["ops_request", "rule", "tool_call"]
   },
-  "PROPOSAL_SCOPES": {
-    "type": "frozenset",
-    "value": ["act", "firm_adjust", "ops", "person"]
-  },
   "PROPOSAL_TTL_SECONDS": {
     "type": "int",
     "value": 86400
@@ -168,10 +163,8 @@
       "_hydrate",
       "claim_notify",
       "close_ops_by_smd",
-      "close_rule_by_smd",
       "consume",
       "create",
-      "decline",
       "ensure_schema",
       "find_committed_duplicate",
       "find_open_duplicate",

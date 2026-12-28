@@ -47,12 +47,13 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections.abc import Callable
 from typing import Any
 
 from shared import escalation_ledger, inbound, sent_lines
 from shared.digest_reply_ref import RAISE_EVENTS, valid_digest_number, valid_snooze_days
+
+from .reply_parse import parse_reply_items, parse_reply_verdicts, selection
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,9 @@ AMBIGUOUS_THREAD = "ambiguous_thread"
 NOTHING_PARSED = "nothing_parsed"
 UNKNOWN_NUMBERS = "unknown_numbers"
 NOT_RECORDED = "not_recorded"
+#: The reader said none of the lines, or only which to leave: nothing is written or asked.
+LEFT_AS_IS = "left_as_is"
+LEFT_EVERYTHING = "Got it. Leaving everything as it is."
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -83,374 +87,6 @@ DESCRIPTION = (
     "verbatim (send nothing when it is empty). Nothing is recorded unless every "
     "number in the reply is on that email's list."
 )
-
-# ---------------------------------------------------------------------------
-# Parsing the reader's words (pure)
-# ---------------------------------------------------------------------------
-
-# A number is a standalone 1..999 token. Digits joined to other digits by
-# - . / : are a phone number, a date, a time or a decimal, never an item.
-_NUMBER = re.compile(r"(?<![\w])(?<!\d[-./:])([1-9]\d{0,2})(?![\w])(?![-./:]\d)")
-_ALL = re.compile(r"\b(all(?:\s+of\s+them)?|every\s+one|everything)\b")
-# Words that put the numbers after them on HOLD, until an approving word or
-# the end of the clause: "got 1, not 2", "leave 2 and 3", "still working on 3",
-# "all except 3", "all but 2". A hold is never an approval, so on the deadline
-# digest path a held number is simply not acked.
-_HOLD_WORDS = frozenset(
-    {
-        "not",
-        "no",
-        "except",
-        "excluding",
-        "but",
-        "without",
-        "still",
-        "yet",
-        "leave",
-        "keep",
-        "skip",
-        "hold",
-        "wait",
-        "haven't",
-        "havent",
-        "hasn't",
-        "hasnt",
-        "didn't",
-        "didnt",
-        "don't",
-        "dont",
-        "isn't",
-        "isnt",
-        "can't",
-        "cant",
-        "cannot",
-        "won't",
-        "wont",
-        "waiting",
-        "pending",
-    }
-)
-# The hold words that make "yes" mean "yes to all but these": "yes except 3".
-_EXCEPT_WORDS = frozenset({"except", "excluding", "but", "without"})
-# Words that turn a hold off again inside one clause: "leave 2 yes on 3".
-_APPROVE_WORDS = frozenset(
-    {
-        "yes",
-        "yeah",
-        "yep",
-        "ok",
-        "okay",
-        "approve",
-        "approved",
-        "go",
-        "do",
-        "got",
-        "done",
-        "fine",
-        "sure",
-        "close",
-        "agreed",
-        "confirm",
-        "confirmed",
-        "please",
-    }
-)
-_YES_WORDS = frozenset({"yes", "yeah", "yep", "ok", "okay", "approve", "approved", "sure"})
-# A person saying a task is FINISHED, as opposed to acknowledging the reminder
-# ("got it", a bare number) or approving a proposal ("yes"). On a deadline
-# digest a completion closes the task in Smokeball; everything else only quiets
-# it. Closed set, exact words; "closing" and "closer" are not in it.
-_COMPLETE_WORDS = frozenset(
-    {"done", "finished", "complete", "completed", "close", "closed", "handled", "resolved"}
-)
-# Phrases that mean handled, folded to one word before tokenizing.
-_COMPLETE_PHRASES = (("taken care of", "handled"), ("took care of", "handled"))
-# A completion word next to one of these is a promise or a plan, not a
-# completion: "will get 1 done today", "I'll close 1 after the FSC". The
-# contraction is checked by suffix ("i'll", "we'll").
-_FUTURE_WORDS = frozenset(
-    {
-        "will",
-        "going",
-        "gonna",
-        "tomorrow",
-        "later",
-        "soon",
-        "once",
-        "after",
-        "when",
-        "before",
-        "plan",
-        "planning",
-        "next",
-        "today",
-    }
-)
-# A reply that says yes and names nothing ("yes", "yes please", "sounds good").
-_BARE_YES = re.compile(
-    r"^\s*(?:yes|yeah|yep|ok|okay|sure|sounds good|go ahead|please do|do it|approved?)"
-    r"(?:[\s,]+(?:please|thanks|thank you|go ahead|do it|sounds good))*[\s.!]*$"
-)
-# A greeting, a thank-you or a closing is not "all of them": "Hi all",
-# "thanks all", "that's all", "1 is all I have".
-_ALL_GREETERS = frozenset(
-    {
-        "hi",
-        "hey",
-        "hello",
-        "thanks",
-        "thank",
-        "you",
-        "morning",
-        "afternoon",
-        "evening",
-        "at",
-        "that's",
-        "thats",
-        "is",
-        "was",
-    }
-)
-# Where the reader's words end: the standard signature delimiter, a phone
-# client's footer, or a line that is only a sign-off. A signature's phone
-# number or suite number must never read as an item.
-_SIGNOFF = re.compile(
-    r"^\s*(?:--\s*|sent from my\b.*|(?:thanks|thank you|best|regards|best regards|"
-    r"kind regards|cheers|sincerely|warmly|respectfully|talk soon)[\s,.!]*)$",
-    re.IGNORECASE,
-)
-# A clause ends at punctuation, but a period inside a number ("1.5") does not.
-_CLAUSE = re.compile(r"(?:[,;!?\n]|\.(?!\d))+")
-# A clause that ASKS rather than answers: "Who is handling 3?", "Can you move 2
-# to Monday?". A number in it is the subject of a question or a request for a
-# different act, never a yes. Read as a question when the clause ends in "?",
-# opens with an interrogative, carries a verb asking for some other change, or
-# says "can/could/would/will you".
-_INTERROGATIVES = frozenset(
-    {"who", "whom", "whose", "what", "when", "where", "why", "how", "which"}
-)
-_REQUEST_VERBS = frozenset(
-    {
-        "move",
-        "reschedule",
-        "postpone",
-        "delay",
-        "push",
-        "shift",
-        "change",
-        "reassign",
-        "assign",
-        "switch",
-        "swap",
-        "extend",
-        "update",
-    }
-)
-_ASKING_AUX = frozenset({"can", "could", "would", "will"})
-_WORD = re.compile(r"[a-z']+|\d+")
-# A list's own item line, quoted or not: the digest's ("1. matter 2026-PI-101,
-# ...") and the casework list's ("1. 2026-PI-104: ...").
-_DIGEST_ITEM_LINE = re.compile(r"^[\s>]*\d{1,3}\.\s+(?:matter\b|\d{4}-)", re.MULTILINE)
-
-
-def _own_words(text: str) -> str:
-    """The reply above its signature."""
-    kept: list[str] = []
-    for line in text.replace("\r\n", "\n").split("\n"):
-        if _SIGNOFF.match(line):
-            break
-        kept.append(line)
-    return "\n".join(kept)
-
-
-def _no_verdicts() -> dict[str, Any]:
-    return {
-        "asked": set(),
-        "approve": set(),
-        "hold": set(),
-        "all": False,
-        "conflict": False,
-        "bare_yes": False,
-        "complete": set(),
-        "uncertain": set(),
-        "all_complete": False,
-        "bare_complete": False,
-    }
-
-
-def _asking(clause: str, ends_in_question: bool) -> bool:
-    """Whether one clause is a question or a request for some other act."""
-    tokens = _WORD.findall(clause)
-    if not tokens:
-        return False
-    if ends_in_question or tokens[0] in _INTERROGATIVES:
-        return True
-    if any(t in _REQUEST_VERBS for t in tokens):
-        return True
-    return any(a in _ASKING_AUX and b == "you" for a, b in zip(tokens, tokens[1:], strict=False))
-
-
-def _selects_all(text: str) -> bool:
-    """Whether ``text`` says "all" as a selector, not a greeting or a closing."""
-    for match in _ALL.finditer(text):
-        before = _WORD.findall(text[: match.start()])[-1:]
-        if before and before[0] in _ALL_GREETERS | _HOLD_WORDS:
-            continue
-        return True
-    return False
-
-
-def _asked_about(words: str) -> set[int]:
-    """The numbers a reply asks ABOUT, with 0 standing in for "all of them".
-
-    Empty when no clause that names a number (or "all") is a question or a
-    request. Non-empty means the reply is not an answer the caller may act on.
-    """
-    asked: set[int] = set()
-    parts = re.split(f"({_CLAUSE.pattern})", words)
-    for index in range(0, len(parts), 2):
-        clause = parts[index]
-        separator = parts[index + 1] if index + 1 < len(parts) else ""
-        numbers = {int(m.group(1)) for m in _NUMBER.finditer(clause)}
-        selects_all = _selects_all(clause)
-        if not (numbers or selects_all):
-            continue
-        if _asking(clause, "?" in separator):
-            asked |= numbers or {0}
-    return asked
-
-
-def _future(token: str) -> bool:
-    return token in _FUTURE_WORDS or token.endswith("'ll")
-
-
-def _completion(clause: str, numbers: set[int]) -> tuple[set[int], set[int], bool]:
-    """What one clause says about finishing: ``(complete, uncertain, said_done)``.
-
-    Clause-level and conservative. A clause with a completion word and no
-    hold or future word marks every number in it complete ("done with 1 and
-    3", "1 is done"). A clause with a completion word AND a hold or future
-    word marks its numbers uncertain ("not done with 1", "2 not yet", "I'll
-    close 1 after the FSC"): neither closed nor quieted, asked about instead.
-    ``said_done`` is True when the clause carried a completion word at all,
-    so a bare "done" or "all done" can be told from "got it"."""
-    tokens = [m.group(0) for m in _WORD.finditer(clause)]
-    said_done = any(t in _COMPLETE_WORDS for t in tokens)
-    if not said_done:
-        return set(), set(), False
-    guarded = any(t in _HOLD_WORDS or _future(t) for t in tokens)
-    return (set(), numbers, True) if guarded else (numbers, set(), True)
-
-
-def parse_reply_verdicts(text: object) -> dict[str, Any]:
-    """The reader's verdict per number.
-
-    Returns ``{"approve": set, "hold": set, "all": bool, "conflict": bool,
-    "bare_yes": bool}``. Pure and literal, over the reader's OWN words above any
-    signature. A number is a standalone 1..999 token. Inside one clause a hold
-    word ("leave", "keep", "not", "skip", "hold", "except", "but", "still"...)
-    holds every number after it until an approving word ("yes", "ok", "done"...)
-    turns it off; every other number approves. "all" / "yes to all" / "all of
-    them" / "every one" / "everything" select every line, and the holds come off
-    ("all except 3", "all but 2"); "yes except 3" reads the same way. A greeting
-    ("Hi all") is not "all". A number both approved and held is a CONFLICT: the
-    caller writes nothing and asks. ``bare_yes`` is a reply that says yes and
-    names nothing, which only a one-line list can resolve.
-
-    A reply that ASKS about a number ("Who is handling 3?", "Can you move 2 to
-    Monday?") reads as nothing at all, with the asked numbers under ``asked``:
-    on the casework path an approval closes or reassigns a Smokeball task, so a
-    question about a line must never be taken as yes to it. The caller's empty
-    reading routes to the ask path, which costs one email.
-
-    A line shaped like the list's own item line means the quoted list leaked
-    into the text (a quote marker the provider or :mod:`shared.reply_text` did
-    not recognize). Then the reader's words cannot be told from the list, and
-    the whole reply reads as nothing: asking costs one email, acting on every
-    quoted number acts on things nobody chose."""
-    if not isinstance(text, str) or not text.strip():
-        return _no_verdicts()
-    words = _own_words(text).lower()
-    for phrase, word in _COMPLETE_PHRASES:
-        words = words.replace(phrase, word)
-    if _DIGEST_ITEM_LINE.search(words):
-        return _no_verdicts()
-    asked = _asked_about(words)
-    if asked:
-        verdicts = _no_verdicts()
-        verdicts["asked"] = asked
-        return verdicts
-    approve: set[int] = set()
-    hold: set[int] = set()
-    complete: set[int] = set()
-    uncertain: set[int] = set()
-    said_done = False
-    clean_done = False
-    saw_except = False
-    saw_yes = False
-    for clause in _CLAUSE.split(words):
-        numbers = {match.start(1) for match in _NUMBER.finditer(clause)}
-        clause_numbers: set[int] = set()
-        holding = False
-        for match in _WORD.finditer(clause):
-            token = match.group(0)
-            if token.isdigit():
-                if match.start() in numbers:
-                    (hold if holding else approve).add(int(token))
-                    clause_numbers.add(int(token))
-            elif token in _HOLD_WORDS:
-                holding = True
-                saw_except = saw_except or token in _EXCEPT_WORDS
-            elif token in _APPROVE_WORDS:
-                holding = False
-                saw_yes = saw_yes or token in _YES_WORDS
-        done_here, unsure_here, said = _completion(clause, clause_numbers)
-        complete |= done_here
-        uncertain |= unsure_here
-        said_done = said_done or said
-        clean_done = clean_done or (said and not unsure_here and not done_here) or bool(done_here)
-    select_all = _selects_all(words)
-    if saw_except and saw_yes and hold and not approve:
-        # "yes except 3": yes to every line but the named exception.
-        select_all = True
-    bare_yes = not (select_all or approve or hold) and bool(_BARE_YES.match(words))
-    # A number that is complete in one clause and uncertain in another is
-    # uncertain: the person said two things about it, so ask.
-    complete -= uncertain
-    return {
-        "asked": set(),
-        "approve": approve,
-        "hold": hold,
-        "all": select_all,
-        "conflict": bool(approve & hold),
-        "bare_yes": bare_yes,
-        "complete": complete,
-        "uncertain": uncertain,
-        # "all done" / "done with all of them": every line is finished.
-        "all_complete": select_all and clean_done,
-        # "done", "all handled, thanks" with no number and no "all": the person
-        # says something is finished and names nothing; one line resolves it.
-        "bare_complete": said_done and not (select_all or approve or hold or uncertain),
-    }
-
-
-def parse_reply_items(text: object) -> dict[str, Any]:
-    """The item numbers a reader's reply confirms: ``{"all": bool, "numbers": [...]}``.
-
-    A wrapper over :func:`parse_reply_verdicts`: the approved numbers minus the
-    held ones, or "all" with the held numbers under ``"except"`` ("all except
-    2" is ``{"all": True, "numbers": [], "except": [2]}``; the key is present
-    only when something was held). A conflicting reply reads as nothing."""
-    verdicts = parse_reply_verdicts(text)
-    if verdicts["conflict"]:
-        return {"all": False, "numbers": []}
-    if verdicts["all"]:
-        result: dict[str, Any] = {"all": True, "numbers": []}
-        if verdicts["hold"]:
-            result["except"] = sorted(verdicts["hold"])
-        return result
-    return {"all": False, "numbers": sorted(verdicts["approve"] - verdicts["hold"])}
-
 
 # ---------------------------------------------------------------------------
 # Rendering the reply (code, never the model)
@@ -483,6 +119,7 @@ def render_confirmation(
     all_selected: bool = False,
     snooze_days: int | None = None,
     names: dict[int, str] | None = None,
+    left: list[int] | None = None,
 ) -> str:
     """The sentence the seat sends back. Empty means send nothing: an auto-reply,
     an unverified sender and a sender off the roster get no answer at all.
@@ -516,8 +153,13 @@ def render_confirmation(
                 f"please send {pronoun} again."
             )
         return text
+    if status == LEFT_AS_IS:
+        if not left:
+            return LEFT_EVERYTHING
+        tail = "as it is" if len(left) == 1 else "as they are"
+        return f"Got it. Leaving {sent_lines.name_numbers(left, names)} {tail}."
     if status == NOTHING_PARSED:
-        return "Which numbers do you have? Reply with the numbers from the list, or say all."
+        return "I couldn't tell which of the numbered lines you have, so nothing has changed yet."
     if status == UNKNOWN_NUMBERS:
         return f"I don't see {_join(unknown or [], 'or')} on that list. {_span(valid or [])}"
     if status == NOT_A_DIGEST_REPLY:
@@ -655,6 +297,25 @@ def ack_numbers(
     return acked, failed
 
 
+def parse_of(origin: Any, valid: list[int], *, asked_done: bool = False) -> dict[str, Any]:
+    """:func:`parse_reply_verdicts` of a verified reply to a list carrying ``valid``."""
+    text, sender = getattr(origin, "reply_text", ""), getattr(origin, "sender_address", "")
+    return parse_reply_verdicts(text, valid=valid, sender=sender, asked_done=asked_done)
+
+
+def _left(
+    verdicts: dict, valid: list[int], open_now: list[int], dispatch_ref: Any, session_id: str
+) -> str:
+    """The answer when no line was chosen: what is left alone, or the question. Writes nothing."""
+    left = [] if verdicts["conflict"] else sorted(verdicts["hold"] | verdicts["doubted"])
+    if set(left) - set(valid):
+        return _result(UNKNOWN_NUMBERS, unknown=sorted(set(left) - set(valid)), valid=valid)
+    if not left and not verdicts["none"]:
+        return _result(NOTHING_PARSED, still_open=open_now)
+    names = sent_lines.labels(dispatch_ref)
+    return _result(LEFT_AS_IS, still_open=open_now, left=left, names=names, session_id=session_id)
+
+
 def thread_has_digest(ledger_path: str, thread_ref: str) -> bool:
     """Whether a thread carries a numbered deadline digest (``fired``/``chased``
     rows). ``reply_verdicts`` asks this BEFORE reading the casework ledger: a
@@ -716,8 +377,8 @@ def escalation_reply_ack(
     states = escalation_ledger.derive_state(events)
     valid = sorted(digest)
     open_now = [n for n in valid if not all(_quiet(states.get(k)) for k in digest[n])]
-    text = getattr(origin, "reply_text", "")
-    verdicts = parse_reply_verdicts(text)
+    asked_done = digest_reply.asked_which_are_done(origin)
+    verdicts = parse_of(origin, valid, asked_done=asked_done)
     # The one dispatch this thread's rows carry (two were refused above).
     dispatch_ref = next(iter(_dispatch_refs(events, thread_ref)), None)
     if (
@@ -743,12 +404,12 @@ def escalation_reply_ack(
             casework_append=casework_append,
             acts=acts,
         )
-    parsed = parse_reply_items(text)
+    parsed = selection(verdicts)
     held = parsed.get("except", [])
     selected = [n for n in valid if n not in held] if parsed["all"] else parsed["numbers"]
     unknown = [n for n in [*selected, *held] if n not in digest]
     if not selected and not unknown:
-        return _result(NOTHING_PARSED, still_open=open_now)
+        return _left(verdicts, valid, open_now, dispatch_ref, session_id)
     if unknown:
         # All or nothing: one number off the list writes no row at all.
         return _result(UNKNOWN_NUMBERS, still_open=open_now, unknown=unknown, valid=valid)

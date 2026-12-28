@@ -41,9 +41,9 @@ ROBIN, SECOND = "robin@firm.example", "blake@firm.example"
 SCANNER, OPERATOR = "scanner@firm.example", rb.MAILBOX
 RULE = "Always open with the total of the medical bills."
 UNDO = "Actually never mind, go back to how it was."
-ON = rb.YAML.replace(
+FIRM = rb.YAML.replace(
     "  admins:", f"  device_senders:\n    - address: {SCANNER}\n      replies_to: {ADMIN}\n  admins:"
-) + ("logic_in_code:\n  rules_by_hand: enforce\n")
+)
 ID2 = "<CAsecond-email@mail.firm.example>"
 
 
@@ -62,7 +62,7 @@ class Desk:
 
     def __init__(self, seat):
         self.broker, self.intake, self.vault = seat
-        self.broker.customer_path.write_text(ON)
+        self.broker.customer_path.write_text(FIRM)
         self.box = rb.FakeMailbox()
         self.broker.msgraph._opener = self.box
         self.db = self.broker.audit_db_path
@@ -358,14 +358,6 @@ def test_a_forwarded_email_states_and_undoes_nothing(desk) -> None:
     desk.email(PARALEGAL, "Always close with the policy limit.", UNDO, imid=ID2, subject="FW: Letters")
     assert desk.state("Always close with the policy limit.", "demand_letter")["accepted"] is False
     assert desk.undo(kept)["accepted"] is False and kept in desk.store()
-
-
-def test_with_the_switch_off_nothing_is_recorded_listed_or_undone(desk) -> None:
-    kept = desk.recorded()
-    desk.broker.customer_path.write_text(rb.YAML)
-    desk.email(PARALEGAL, "Always close with the policy limit.", UNDO, imid=ID2)
-    assert "rules_by_hand" in desk.state("Always close with the policy limit.", "demand_letter")["reason"]
-    assert desk.undo(kept)["accepted"] is False and desk.rules(PARALEGAL) == {} and kept in desk.store()
 
 
 # -- taking it back --------------------------------------------------------------------------------------------

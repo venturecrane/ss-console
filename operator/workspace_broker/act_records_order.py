@@ -194,7 +194,7 @@ def order_readback(payload: dict[str, Any]) -> str:
         f"{_shown(order['order_by_email'], 254)}, {len(order['locations'])} {noun}: {lines}. {_authorization_line(order)}; "
         f"pre-approved custodian fee "
         f"${float(order['pre_approved_custodian_fee']):,.2f}; {cert}. "
-        'Reply "yes, place it" to proceed.'
+        "Should I go ahead?"
     )
 
 

@@ -112,9 +112,9 @@ def test_the_act_line_states_the_whole_order(tmp_path):
         "Medical and Billing, 2021-10-05 to 2026-10-05; "
         "2) Example Chiropractic (not in the vendor's directory yet): Medical, 2024-01-01 to 2026-10-05. "
         "Authorization, with the HIPAA form uploaded from the matter ('HIPAA Authorization - signed.pdf'); "
-        'pre-approved custodian fee $100.00; certification not requested. Reply "yes, place it" to proceed.'
+        "pre-approved custodian fee $100.00; certification not requested. Should I go ahead?"
     )
-    assert result["payload"] == PAYLOAD and result["for_admin"] is True
+    assert result["payload"] == PAYLOAD
 
 
 def test_the_proposal_row_keeps_the_digest_never_the_order(tmp_path):

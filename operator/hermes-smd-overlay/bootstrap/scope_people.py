@@ -14,8 +14,7 @@ reviewable as the literal set of people who speak for the firm.
 
 ``scope.note_recipients``: who a new-message SMD note may reach (the broker's
 ``workspace_broker/note_recipients.py``), the seat-level home of what the
-smd-note skill's ``settings.scheduled_recipients`` authored. The rules are
-``scope.rule_requests_to``'s, for the same reason: the broker refuses a note to
+smd-note skill's ``settings.scheduled_recipients`` authored. The broker refuses a note to
 anyone who is not a Named Administrator, so an entry that is not on
 ``scope.admins`` would author a recipient no note can reach. Exact person
 addresses, no address twice, every address an admin. Absent is valid: the

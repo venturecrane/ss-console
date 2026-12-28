@@ -1,5 +1,5 @@
 """A standing rule one of the client's staff wrote, recorded and in the wording store in the same turn, and one of
-them taken back, on a seat whose ``logic_in_code.rules_by_hand`` is ``enforce``.
+them taken back.
 
 People never learn how to write to the Operator (Captain, 2026-12-27): they say how they want documents written, or
 that they want it back the way it was, in their own words. The Operator Agent reads what they mean and declares it:
@@ -61,9 +61,10 @@ class Failed(Exception):
 class Refused(Exception):
     """Nothing failed and nothing was written. ``to_smd``: it is SMD's to do by hand."""
 
-    def __init__(self, reason: str, to_smd: bool = False) -> None:
+    def __init__(self, reason: str, to_smd: bool = False, no_mailbox: bool = False) -> None:
         super().__init__(reason)
         self.to_smd = to_smd
+        self.no_mailbox = no_mailbox  # the seat is set up without one: never a page
 
 
 def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, Any]:
@@ -95,7 +96,11 @@ def ask(broker: Callable[..., Any], request: dict[str, Any]) -> dict[str, Any]:
         return answer
     reason = str(answer.get("reason") or "refused")[:200]
     if answer.get("technical") is False:
-        raise Refused(reason, to_smd=answer.get("to_smd") is True)
+        raise Refused(
+            reason,
+            to_smd=answer.get("to_smd") is True,
+            no_mailbox=answer.get("no_mailbox") is True,
+        )
     raise Failed(reason[:160])
 
 
@@ -202,7 +207,9 @@ def undo(
         raise Failed(f"rule {rule_id} still there after {int(sum(POLL_DELAYS))} s")
     except Refused as exc:
         if exc.to_smd:
-            _page(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
+            # A rule still in force that its own people want gone pages SMD, except where no rule is ever the seat's.
+            write = rules_by_hand.record if exc.no_mailbox else _page
+            write(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
         again = "" if exc.to_smd else _UNDO_AGAIN
         return _nothing(f"Nothing was undone: {exc}.", NOT_UNDONE, again)
     except Failed as exc:
@@ -216,7 +223,7 @@ def propose_tool(
     stash: dict[str, Any],
     broker: Callable[..., Any],
 ) -> str:
-    """``establish_propose`` on a rules-by-hand seat: :func:`propose` for this turn."""
+    """``establish_propose``: :func:`propose` for this turn."""
     session_id, entry, known = _turn(kwargs, stash)
     return json.dumps(propose(session_id, args, entry, known, broker), ensure_ascii=False)
 
@@ -227,7 +234,7 @@ def undo_tool(
     stash: dict[str, Any],
     broker: Callable[..., Any],
 ) -> str:
-    """``establish_undo`` on a rules-by-hand seat: :func:`undo` for this turn."""
+    """``establish_undo``: :func:`undo` for this turn."""
     session_id, _entry, known = _turn(kwargs, stash)
     return json.dumps(undo(session_id, args, known, broker), ensure_ascii=False)
 

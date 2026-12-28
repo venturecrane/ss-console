@@ -10,12 +10,11 @@ carries them from the proposal row to the committed adjustment unchanged: what
 the person confirmed is what is installed.
 
 SET TYPES (2026-12-02). A discovery-response rule may name the served sets it
-covers (``set_types``, the runner's ``drafting/set_types.py`` keys). Only SMD's
-recorder carries one, because only it holds the email to check it against: each
+covers (``set_types``, the runner's ``drafting/set_types.py`` keys). The
+recorder holds the email to check it against: each
 set type must be named in the sender's own words (:data:`SET_TYPE_WORDS`,
 :func:`set_types_named`), else the record is refused, never widened to every
-set. The agent's propose path has no such check, so a ``set_types`` there is
-refused rather than dropped (``set_types_checked`` false).
+set.
 """
 
 from __future__ import annotations
@@ -72,12 +71,7 @@ def set_types_named(text: str) -> tuple[str, ...]:
     return tuple(k for k in SET_TYPES if SET_TYPE_WORDS[k].search(words))
 
 
-def _set_types(raw: Any, kinds: list[str] | None, checked: bool) -> list[str]:
-    if not checked:
-        raise EstablishmentValidationError(
-            "subject.set_types is recorded only by SMD's recorder, which checks it against the email; "
-            "nothing was recorded"
-        )
+def _set_types(raw: Any, kinds: list[str] | None) -> list[str]:
     if (
         not isinstance(raw, list)
         or not raw
@@ -92,10 +86,9 @@ def _set_types(raw: Any, kinds: list[str] | None, checked: bool) -> list[str]:
     return list(raw)
 
 
-def reach_of(subject_raw: dict[str, Any], *, set_types_checked: bool = False) -> dict[str, Any]:
+def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
     """``{doc_kinds?, attorney?, reader?, set_types?}`` from a proposal's subject,
-    each only when given. ``set_types`` only when the caller checked it against
-    the sender's own words (``set_types_checked``); otherwise it is refused."""
+    each only when given."""
     out: dict[str, Any] = {}
     kinds = subject_raw.get("doc_kinds")
     if kinds is not None:
@@ -131,16 +124,16 @@ def reach_of(subject_raw: dict[str, Any], *, set_types_checked: bool = False) ->
             raise EstablishmentValidationError("subject.reader needs subject.doc_kinds beside it")
         out["reader"] = reader
     if subject_raw.get("set_types") is not None:
-        out["set_types"] = _set_types(subject_raw["set_types"], out.get("doc_kinds"), set_types_checked)
+        out["set_types"] = _set_types(subject_raw["set_types"], out.get("doc_kinds"))
     return out
 
 
-def firm_subject(subject_raw: dict[str, Any], *, set_types_checked: bool = False) -> dict[str, Any]:
+def firm_subject(subject_raw: dict[str, Any]) -> dict[str, Any]:
     """A firm rule's subject: its class and property, and its reach when given."""
     return {
         "output_class": _require_class_slug(subject_raw.get("output_class")),
         "property": _require_property(subject_raw.get("property")),
-        **reach_of(subject_raw, set_types_checked=set_types_checked),
+        **reach_of(subject_raw),
     }
 
 

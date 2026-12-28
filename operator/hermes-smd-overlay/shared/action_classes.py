@@ -1083,12 +1083,10 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "establish_stage_document": ActionClass.INTERNAL_WRITE,
     "establish_submit": ActionClass.INTERNAL_WRITE,
     "establish_status": ActionClass.READ,
-    # ss-console#2529. INTERNAL_WRITE rather than READ: a proposal writes a row
-    # the firm can be shown and later acts on, even though it installs nothing.
-    # establish_pending reads and is classed as a read.
+    # ss-console#2529. INTERNAL_WRITE rather than READ: a stated rule is a row
+    # the firm can be shown, and it changes how its documents are written.
     "establish_propose": ActionClass.INTERNAL_WRITE,
     "establish_undo": ActionClass.INTERNAL_WRITE,
-    "establish_pending": ActionClass.READ,
     # ss-console#2546. INTERNAL_WRITE on the same argument establish_propose
     # carries: the tool itself writes nothing client-facing and reaches no
     # tenant surface, and every seat authors internal_write at draft_for_review

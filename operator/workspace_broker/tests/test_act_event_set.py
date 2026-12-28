@@ -125,10 +125,9 @@ def test_the_act_line_names_every_event_by_matter_date_and_subject(tmp_path):
     assert result["readback"] == (
         f"[act {pid}] Delete 3 Smokeball calendar events: 2 on matter 200213 "
         '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"); and 1 on matter 200214 '
-        '(2026-01-05 "Old deadline"). Reply "yes, delete them" to proceed.'
+        '(2026-01-05 "Old deadline"). Should I go ahead?'
     )
     assert result["payload"] == PAYLOAD
-    assert result["for_admin"] is True
 
 
 def test_a_subject_cannot_render_a_second_tag(tmp_path):

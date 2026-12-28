@@ -1,20 +1,18 @@
-"""The two tools of a rules-by-hand seat (``shared.stated_rules``): ``establish_propose`` as that seat takes a standing
-rule, and ``establish_undo``, which takes one back.
+"""The two tools for standing rules (``shared.stated_rules``): ``establish_propose``, which records one, and ``establish_undo``, which takes one back.
 
 THE OPERATOR AGENT READS THE MEANING and declares it in the fields; the broker checks what is declared, and the
 sentence for the reply says back what was recorded. The examples of what is and is not a rule about documents are here
 and nowhere else.
 
 ``establish_undo`` is offered by the turn's own note, which lists the rules this sender may take back, and only when
-there are any (``stated_rules.undo_note``). A seat with the switch off has neither."""
+there are any (``stated_rules.undo_note``)."""
 
 from __future__ import annotations
 
-import json
 import sys
 from typing import Any
 
-from shared import rules_by_hand, stated_rules, wording_rules_store
+from shared import stated_rules, wording_rules_store
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import SOCKET_ENV
 
@@ -115,22 +113,11 @@ _UNDO_DESCRIPTION = (
 
 
 def _undo(args: dict[str, Any], **kwargs: Any) -> str:
-    if not rules_by_hand.on():
-        return json.dumps({"ok": False, "error": "there is no standing rule to undo this way"})
     plugin = sys.modules[__name__.rpartition(".")[0]]
     return stated_rules.undo_tool(args, kwargs, plugin._ADMIN_STASH, plugin._broker_request)
 
 
-def propose_words(schema: dict[str, Any], description: str) -> dict[str, Any]:
-    """``establish_propose``'s schema and description on this seat: its own here, else the read-back's as given."""
-    if rules_by_hand.on():
-        return {"schema": PROPOSE_SCHEMA, "description": PROPOSE_DESCRIPTION}
-    return {"schema": schema, "description": description}
-
-
 def register(ctx: Any) -> None:
-    if not rules_by_hand.on():
-        return
     register_wrapped_tool(
         ctx,
         name=TOOL_UNDO,
@@ -143,4 +130,4 @@ def register(ctx: Any) -> None:
     )
 
 
-__all__ = ["PROPOSE_DESCRIPTION", "PROPOSE_SCHEMA", "TOOL_UNDO", "propose_words", "register"]
+__all__ = ["PROPOSE_DESCRIPTION", "PROPOSE_SCHEMA", "TOOL_UNDO", "register"]

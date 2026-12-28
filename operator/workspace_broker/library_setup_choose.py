@@ -18,7 +18,8 @@ exact-match posture, and anything short of every check makes nothing:
    firm), and nothing was chosen for that kind from it yet;
 5. the words (``read_acts``): per kind, a line naming the kind ("memos: use 2"),
    or on a one-kind list any line, gives exactly one answer: a listed number or
-   file id, a listed document's matter number, "keep" (nothing changes), a
+   file id, a listed document's matter number, or the way people name one: its
+   date, "the second one", "the newest" (``library_setup_words``), "keep" (nothing changes), a
    matter that is not on the list or a quoted name (a new list of what was
    pointed at, ``pointed``). Two answers for one kind, a number not on its list,
    or numbers with no kind on the library's lists refuse the whole reply. A line
@@ -52,6 +53,7 @@ from typing import Any
 from . import library_setup_wording as wording
 from .audit_ledger import _iso_utc, _ulid
 from .library_setup_ledger import JOB_KIND, KINDS, LIBRARY, EnvelopeError, SetupLedger, Underway
+from . import library_setup_words as words
 from .logic_in_code import LIBRARY_SETUP, load_switch
 from .medchron_ledger import admins_from_customer_yaml
 from .recipient_policy import normalize_address
@@ -71,8 +73,6 @@ SCOPE = "library_accept"
 #: The outcomes of a list a reply can answer.
 LIST_OUTCOMES = ("candidates", "none_found", "library")
 _ITEM_LINE = re.compile(r"(?i)^\s*\d+\.\s+(matter|saved)\b")
-#: A bare number: not part of a date, a decimal, an id or a longer number.
-_NUMBER = re.compile(r"(?<![\w.,/:-])(\d{1,3})(?![\w/:-]|[.,]\d)")
 
 
 def _refused(key: str, **values: Any) -> dict[str, Any]:
@@ -81,20 +81,12 @@ def _refused(key: str, **values: Any) -> dict[str, Any]:
 
 def choice_of(text: str, candidates: list[dict[str, Any]]) -> tuple[int | None, str]:
     """(the one listed candidate's index, "") or (None, the refusal's key)."""
-    ids = {str(c.get("file_id")): i for i, c in enumerate(candidates) if isinstance(c, dict) and c.get("file_id")}
-    picked: set[int] = set()
-    for line in (text or "").splitlines():
-        if _ITEM_LINE.match(line):
-            continue
-        for fid, i in ids.items():
-            if fid and fid in line:
-                picked.add(i)
-                line = line.replace(fid, " ")
-        for m in _NUMBER.finditer(line):
-            n = int(m.group(1))
-            if not 1 <= n <= len(candidates):
-                return None, "refused_not_listed"
-            picked.add(n - 1)
+    if _taken_back(text):
+        return None, "refused_no_choice"
+    lines = [line for line in (text or "").splitlines() if not _ITEM_LINE.match(line)]
+    picked = set().union(*(words.chosen(line, candidates) for line in lines))
+    if words.UNLISTED in picked:
+        return None, "refused_not_listed"
     if len(picked) > 1:
         return None, "refused_two"
     if not picked:
@@ -264,6 +256,18 @@ def _kinds_named(line: str) -> tuple[list[str], str]:
     return named, "".join(pieces)
 
 
+def _taken_back(text: str) -> bool:
+    """Whether a line of the paragraph that chooses, naming no kind of its own, takes the choice back: "The first
+    one, but let me" on one line and "check with Dana" on the next. A footer is a paragraph of its own."""
+    for paragraph in re.split(r"\n[ \t]*\n", text or ""):
+        lines = [x for x in paragraph.splitlines() if not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+        if any(words.CHOOSES.search(words.with_dates(x)) for x in lines) and any(
+            words.doubted(x) and not _KEEP.search(x) and not _kinds_named(x)[0] for x in lines
+        ):
+            return True
+    return False
+
+
 def _act(kind: str, line: str, row: dict[str, Any], whole: bool = False) -> Act | str:
     """The one answer ``line`` gives for ``kind`` on list ``row``, or a refusal key."""
     candidates = (_kind_entry(row, kind) or {}).get("candidates") or []
@@ -276,19 +280,29 @@ def _act(kind: str, line: str, row: dict[str, Any], whole: bool = False) -> Act 
         on_it = [i for i, c in enumerate(candidates) if str(c.get("matter_number") or "").lower() == number.lower()]
         if len(on_it) > 1:
             return "refused_two"
-        if on_it:
-            return Act(kind, "pick", index=on_it[0], row=row)
-        return Act(kind, "matter", value=number, row=row)
+        if not on_it:
+            return Act(kind, "matter", value=number, row=row)
     if _KEEP.search(line):
         return Act(kind, "keep", row=row)
-    if whole and _RECOMMENDED.search(line) and candidates:
-        return Act(kind, "pick", index=0, row=row)
     index, why = choice_of(line, candidates)
     return Act(kind, "pick", index=index, row=row) if index is not None else why
 
 
 def _lines(text: str) -> list[str]:
-    return [x for x in (text or "").splitlines() if x.strip() and not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+    lines = (text or "").splitlines()
+    kept = [words.with_dates(x) for x in lines if x.strip() and not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+    return [part for line in kept for part in _by_kind(line)]
+
+
+def _by_kind(line: str) -> list[str]:
+    """A line that answers several kinds ("memos 2, briefs 1") as one piece for each; else the line whole, so
+    "memos and briefs: 2" still answers both."""
+    parts = re.split(r"[,;]|\band\b", line)
+    each = [_kinds_named(part) for part in parts]
+    split = (
+        len(parts) > 1 and not _QUOTED.search(line) and all(len(k) == 1 and words.CHOOSES.search(r) for k, r in each)
+    )
+    return parts if split else [line]
 
 
 def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> list[Act] | tuple[str, str]:
@@ -303,6 +317,8 @@ def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> l
     newest = lists[-1]
     if model_kind and newest["document_class"] not in (model_kind, LIBRARY):
         return "refused_no_list", ""
+    if _taken_back(text):
+        return "refused_no_choice", ""
     acts: dict[str, Act] = {}
     unplaced = False
     for line in _lines(text):
@@ -315,7 +331,7 @@ def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> l
                 whole = True
                 named = [k for k in KINDS if (_kind_entry(newest, k) or {}).get("candidates")]
             else:
-                unplaced = unplaced or bool(_NUMBER.search(rest) or _MATTER.search(rest) or _KEEP.search(rest))
+                unplaced = unplaced or bool(words.CHOOSES.search(rest) or _KEEP.search(rest))
                 continue
         for kind in named:
             row = _newest_for(lists, kind) if not whole else newest

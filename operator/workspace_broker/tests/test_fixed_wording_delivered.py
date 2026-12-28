@@ -243,7 +243,7 @@ def test_a_demand_names_where_it_is_and_asks_the_one_question_only_with_a_list()
     row = {"state": "delivered", "matter_number": "900201", "matter_id": MATTER, "file_to_matter_id": MATTER}
     (text,) = fixed_wording.render("demand_job", {**row, "delivery_json": files})
     assert "filed in its dated folder in the client matter" in text and '"Demand.Doe.docx"' in text
-    assert text.endswith("Reply yes and I'll prepare the orders for your OK.")
+    assert text.endswith("I'll prepare the orders for your OK first.")
     library = {**row, "file_to_matter_id": "library-id", "delivery_json": _files(("demand", "Demand.Doe.docx"))}
     (text,) = fixed_wording.render("demand_job", library)
     assert "the firm's library matter, not the client matter" in text and "order" not in text

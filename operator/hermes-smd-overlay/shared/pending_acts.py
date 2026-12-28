@@ -40,6 +40,13 @@ THE INVARIANTS, and why each exists:
   (24 hours); this register only has to survive the gap between the proposal and
   the answer inside one live conversation, and a shorter life means a stale
   approval cannot attach to a later turn.
+
+ONE HOME FOR WHAT A REPLY MAY ASK ABOUT A HELD ACT. Besides the act this session
+proposed, a turn can put an open act to a person again, or ask which of several
+they mean (:meth:`ask_again`). The check that the act's own sentence is in the
+reply (:meth:`owed`) and the check that a firm is never asked a question
+(:meth:`act_questions`, read by ``shared.firm_question``) both read this
+register, so what one requires the other allows.
 """
 
 from __future__ import annotations
@@ -112,6 +119,18 @@ class PendingAct:
     in_flight: bool = False
 
 
+#: The one question a reply may ask when several acts are open and their email does not say which.
+WHICH_QUESTION = "Which one do you mean?"
+
+
+@dataclass
+class AskedAct:
+    """A sentence about a held act that this turn's reply may ask. ``owed``: it must carry it, word for word."""
+
+    line: str
+    owed: bool
+
+
 @dataclass
 class PendingActRegister:
     """Session-keyed single-outstanding-act register."""
@@ -119,6 +138,7 @@ class PendingActRegister:
     ttl_seconds: float = _DEFAULT_TTL_SECONDS
     max_sessions: int = _MAX_SESSIONS
     _records: OrderedDict[str, PendingAct] = field(default_factory=OrderedDict)
+    _asked: OrderedDict[str, list[AskedAct]] = field(default_factory=OrderedDict)
 
     # -- time ---------------------------------------------------------------
     def _now(self) -> float:
@@ -188,11 +208,50 @@ class PendingActRegister:
 
     def mark_delivered(self, session_id: Any, readback: str) -> bool:
         """Note that the read-back shipped, so it is no longer owed."""
+        for asked in self._asked.get(str(session_id), []):
+            if asked.owed and asked.line == readback:
+                asked.owed = False
+                return True
         rec = self._live(session_id)
         if rec is None or rec.readback != readback:
             return False
         rec.delivered = True
         return True
+
+    # -- ask again (establishment pre_llm_call) ------------------------------
+    def begin_turn(self, session_id: Any) -> None:
+        """A new email: only a sentence still owed carries over from the last one."""
+        kept = [a for a in self._asked.pop(str(session_id), []) if a.owed]
+        if kept:
+            self._asked[str(session_id)] = kept
+
+    def ask_again(self, session_id: Any, *lines: str, owed: bool = False) -> None:
+        """This turn's reply may ask each of ``lines``; with ``owed`` it must carry them."""
+        if not isinstance(session_id, str) or not session_id:
+            return
+        asked = self._asked.setdefault(session_id, [])
+        for line in lines:
+            known = next((a for a in asked if a.line == line), None)
+            if known is not None:
+                known.owed = known.owed or owed
+            elif line:
+                asked.append(AskedAct(line, owed))
+        self._asked.move_to_end(session_id)
+        while len(self._asked) > self.max_sessions:
+            self._asked.popitem(last=False)
+
+    def owed(self, session_id: Any) -> list[str]:
+        """Every act sentence the next reply must carry one of: asked again, then proposed."""
+        again = [a.line for a in self._asked.get(str(session_id), []) if a.owed]
+        return again + self.proposed(session_id)
+
+    def act_questions(self, session_id: Any) -> list[str]:
+        """Every sentence about a held act this turn's reply may ask, sent or not: a reply that carried one can
+        still be held for something else and written again."""
+        pending = self.peek(session_id)
+        lines = [a.line for a in self._asked.get(str(session_id), [])]
+        proposed = getattr(pending, "readback", "") or ""
+        return lines + ([proposed] if proposed and proposed not in lines else [])
 
     # -- confirm (establishment pre_llm_call, the admin's own words) --------
     def mark_confirmed(self, session_id: Any, act: ConfirmedAct) -> bool:
@@ -308,8 +367,10 @@ class PendingActRegister:
         """Drop one session's record, or every record when called with no id."""
         if session_id is None:
             self._records.clear()
+            self._asked.clear()
             return
         self._records.pop(str(session_id), None)
+        self._asked.pop(str(session_id), None)
 
 
 #: Process-wide register, keyed by session. The trust gate proposes, replays and
@@ -318,6 +379,8 @@ PENDING_ACTS = PendingActRegister()
 
 __all__ = [
     "PENDING_ACTS",
+    "WHICH_QUESTION",
+    "AskedAct",
     "ConfirmedAct",
     "PendingAct",
     "PendingActRegister",

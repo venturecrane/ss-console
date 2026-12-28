@@ -80,9 +80,9 @@ and the confirmation says "recorded in Smokeball under <name>" when that is not
 the replier. What cannot close is quieted and told why in words: a court date
 ("it clears when it passes"), a group number (one number over several tasks), a
 task line with no owner, or a replier the firm authored no name for. "Not done
-with 1", "I'll close 1 after the FSC" close nothing and are asked about; the
+with 1", "I'll close 1 after the FSC" close nothing, and the reply says so; the
 clear numbers in the same reply are still acted on. A bare "done" closes a
-one-line digest and asks on a longer one. Everything above is decided in code
+one-line digest and says it can't tell which on a longer one. Everything above is decided in code
 (`reply_verdicts` → the overlay's `digest_reply`); the turn sends
 `confirmation_text` verbatim.
 

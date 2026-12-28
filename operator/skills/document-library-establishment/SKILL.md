@@ -198,12 +198,12 @@ any of them, you do not vary any of them, and you cannot invent one that is miss
 4. **Nothing is created on this turn.** The call does not go through: the trust layer holds it
    and hands you back one bracketed line beginning `[act ` and an eight-character tag. That is
    the offer, rendered by the platform from the authored values rather than composed by you.
-5. **Put that line in your reply verbatim**, on its own line, and ask the admin to reply
-   **"yes, create it"** if they want it. Say in your own words what the matter will be: the
+5. **Put that line in your reply verbatim**, on its own line. It ends by asking the admin
+   whether to go ahead; never tell them what words to answer with. Say in your own words what the matter will be: the
    firm's own internal file, named by the description, with the firm itself as the client, used
    to hold the library and nothing else. Then stop.
 
-On "yes, create it", call `mcp_smokeball_create_matter` again with exactly the same four values,
+When they say yes, in any words, call `mcp_smokeball_create_matter` again with exactly the same four values,
 once, and report every field that came back (id, number, description, type, client, status). A
 `pending` result is a success reported honestly, never a reason to create a second matter. Then
 the administrator can ask again to set up the document library.

@@ -1,6 +1,6 @@
 """Record a firm rule a client asked for in writing, as SMD (2026-11-23).
 
-    python -m workspace_broker.rule_record --sender <attorney> --message-id <graph id> \\
+    python -m workspace_broker.rule_record --sender <attorney> --message-id <mailbox id> \\
       --text "<the rule, verbatim from that email>" --doc-kinds discovery_response \\
       [--output-class work_product] [--property voice] [--attorney "<name>"] \\
       --by <smd address> --reason "<why>" --dry-run
@@ -77,7 +77,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--probe", metavar="PROPOSAL_ID", help="print where a recorded rule stands, and exit")
     ap.add_argument("--specs", default=seat_layout.SPECS, help="the seat's spec store (read by --probe)")
     ap.add_argument("--sender", help="the attorney who asked, as the email's sender")
-    ap.add_argument("--message-id", help="the email's Graph id (requests index vendor_message_id)")
+    ap.add_argument("--message-id", help="the email's id in the seat's mailbox (requests index vendor_message_id)")
     ap.add_argument("--text", help="the rule, verbatim from the email")
     ap.add_argument("--text-file")
     ap.add_argument("--output-class", default="work_product")

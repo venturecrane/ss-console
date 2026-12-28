@@ -38,6 +38,7 @@ from workspace_broker.establishment import (
     EstablishmentValidationError,
 )
 from workspace_broker.server import Broker
+from workspace_broker.tests.broker_kit import _rule
 
 AGENT_UID = 1000
 GATEWAY_PID = 42
@@ -248,20 +249,11 @@ def test_a_second_close_is_refused(tmp_path):
 
 def test_a_rule_is_refused(tmp_path):
     broker = _broker(tmp_path)
-    rule_id = _agent(
-        broker,
-        action="establish_propose",
-        scope="firm_adjust",
-        subject={"output_class": "outbound", "property": "voice"},
-        text="In client letters, no pleasantries.",
-        instructed_by=REQUESTER,
-        source_ref="msg-3",
-        for_admin=True,
-    )["proposal_id"]
+    rule_id = _rule(broker, by=REQUESTER)
     with pytest.raises(EstablishmentValidationError, match="not an operations request"):
         _close(broker, rule_id)
     assert broker.establishment.pending.close_ops_by_smd(rule_id, SMD, REASON) is False
-    assert broker.establishment.pending.get(rule_id)["lapse_notified_at"] is None
+    assert broker.establishment.pending.get(rule_id)["smd_closed_at"] is None
 
 
 def test_an_old_request_the_sweep_leaves_open_closes_quietly(tmp_path):

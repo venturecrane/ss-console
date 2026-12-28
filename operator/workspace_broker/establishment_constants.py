@@ -23,10 +23,9 @@ import re
 ESTABLISHMENT_SUBMITTED_ACTION_TYPE = "ESTABLISHMENT_SUBMITTED"
 ESTABLISHMENT_RESULT_ACTION_TYPE = "ESTABLISHMENT_RESULT"
 RULE_PROPOSED_ACTION_TYPE = "RULE_PROPOSED"
-# ss-console#2546. The two ways a proposal ends without being committed, each
-# pinned to exactly one writing verb so neither can forge the other:
-# establish_decline writes RULE_DECLINED, establish_lapse_notified writes
-# RULE_LAPSED.
+# RULE_DECLINED is written by nothing now (a rule waits for nobody to refuse it)
+# and stays named so past Record entries read; establish_lapse_notified writes
+# RULE_LAPSED, for an act nobody answered.
 RULE_DECLINED_ACTION_TYPE = "RULE_DECLINED"
 RULE_LAPSED_ACTION_TYPE = "RULE_LAPSED"
 # ss-console#2536. The same propose-read-back-confirm channel, carrying a TOOL
@@ -52,8 +51,8 @@ OPS_REQUEST_LAPSED_ACTION_TYPE = "OPS_REQUEST_LAPSED"
 # and this row means the opposite half of that sentence.
 OPS_REQUEST_CLOSED_BY_SMD_ACTION_TYPE = "OPS_REQUEST_CLOSED_BY_SMD"
 # 2026-11-20 (the rules-by-hand stopgap). Root ends a stated RULE with no
-# letter to anyone: SMD records rules by hand on that seat. ``rule_close_by_smd``
-# appends only this type.
+# letter to anyone. Nothing writes it since no rule waits to be ended; the name
+# stays for the rows a seat already holds.
 RULE_CLOSED_BY_SMD_ACTION_TYPE = "RULE_CLOSED_BY_SMD"
 
 # The two spec properties an output class carries (ADR 0083 §2-3). Mirrors
@@ -113,12 +112,6 @@ _ID_PATTERN = re.compile(r"\A[a-z0-9][a-z0-9_-]{7,63}\Z")
 _NAME_SLUG_KEEP = set("abcdefghijklmnopqrstuvwxyz0123456789._-")
 
 # --- proposed rules (ss-console#2529) --------------------------------------
-
-# The two scopes a spoken rule can carry. ``firm_adjust`` is one sentence about
-# how a kind of firm output reads; ``person`` is one about the speaker's own
-# work. There is deliberately no third: a rule about somebody ELSE's work is a
-# firm rule, and it should be said as one.
-PROPOSAL_SCOPES: frozenset[str] = frozenset({"person", "firm_adjust", "act", "ops"})
 
 # ``ops`` is the fourth, and like ``act`` it is not a rule: it is one change to
 # how the seat OPERATES (a routine, a schedule, a channel, a memory setting, an

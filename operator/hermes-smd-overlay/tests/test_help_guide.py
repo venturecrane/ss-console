@@ -315,7 +315,7 @@ def test_the_guide_answers_how_to_ask_for_a_draft_from_its_own_section(hg):
         section.split()
     )
     assert "reply in that draft's own email thread" in section
-    assert "state it as a rule in one line" in section
+    assert "say so in your own words" in section
     assert "matter number in the subject or the first" in body
     assert "\u2014" not in body
 

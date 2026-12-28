@@ -60,7 +60,7 @@ EVENTS = [
 ]
 READBACK = (
     f"[act {PROPOSAL}] Delete 2 Smokeball calendar events: 2 on matter 200213 "
-    '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"). Reply "yes, delete them" to proceed.'
+    '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"). Should I go ahead?'
 )
 
 
@@ -123,7 +123,6 @@ def _gate(monkeypatch, exposure: dict):
                 "proposal_id": PROPOSAL,
                 "kind": act_broker.KIND_TOOL_CALL,
                 "tool": payload.get("tool"),
-                "for_admin": True,
                 "expires_at": "2026-09-26T09:00:00Z",
                 "readback": READBACK,
             }

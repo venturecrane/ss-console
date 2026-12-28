@@ -277,10 +277,6 @@ class ActProposals(ProposalLifecycle):
             subject={"tool": tool, "payload_sha256": payload_sha256},
             text=text,
             instructed_by=instructed_by,
-            # ALWAYS for an admin. An act is the firm's own record changing;
-            # the person who may bless it is a Named Administrator, and the
-            # seat-side gate decides who that is.
-            for_admin=True,
             kind="tool_call",
             payload=authored,
             origin=request.get("origin"),
@@ -315,7 +311,6 @@ class ActProposals(ProposalLifecycle):
             "tool": tool,
             "payload": authored,
             "payload_sha256": payload_sha256,
-            "for_admin": True,
             "expires_at": row["expires_at"],
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
@@ -339,7 +334,6 @@ class ActProposals(ProposalLifecycle):
             subject={"tool": tool, "payload_sha256": payload_sha256},
             text=text,
             instructed_by=instructed_by,
-            for_admin=True,
             kind="tool_call",
             payload=payload,
             origin=request.get("origin"),
@@ -371,7 +365,6 @@ class ActProposals(ProposalLifecycle):
             "tool": tool,
             "payload": payload,
             "payload_sha256": payload_sha256,
-            "for_admin": True,
             "expires_at": row["expires_at"],
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }

@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 from workspace_broker import rule_record
+from workspace_broker.tests import broker_kit as kit
 from workspace_broker.establishment import EstablishmentStore
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
@@ -139,7 +140,7 @@ def test_the_clients_own_words_are_recorded_and_install_through_the_yes_path(tmp
 
     row = broker.establishment.pending.get(proposal_id)
     assert (row["scope"], row["subject"], row["text"], row["instructed_by"]) == ("firm_adjust", SUBJECT, RULE, ATTORNEY)
-    assert row["consumed_run_id"] == run_id and row["for_admin"] is False
+    assert row["consumed_run_id"] == run_id
 
     [sub] = _runs(broker)
     assert (sub["scope"], sub["phase"], sub["output_class"], sub["property"]) == (
@@ -172,21 +173,6 @@ def test_the_proposed_and_committed_rows_name_smd_not_the_operator(tmp_path: Pat
     _record(broker)
     assert _actors(broker, "RULE_PROPOSED") == [("smd", "captain")]
     assert _actors(broker, "ESTABLISHMENT_SUBMITTED") == [("smd", "captain")]
-
-
-def test_the_agent_path_still_writes_operator_rows(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path)
-    _agent(
-        broker,
-        action="establish_propose",
-        scope="firm_adjust",
-        subject=SUBJECT,
-        text=RULE,
-        instructed_by=ATTORNEY,
-        source_ref="msg-1",
-        by_smd=True,
-    )
-    assert _actors(broker, "RULE_PROPOSED") == [("operator", "agent")]
 
 
 def test_the_dry_run_shows_the_rule_and_writes_nothing(tmp_path: Path) -> None:
@@ -438,48 +424,28 @@ def test_a_committed_rule_whose_install_failed_is_not_a_duplicate(tmp_path: Path
     assert "failed to install" in _dry(broker)["reason"]
 
 
-def _open_twin(broker, subject=SUBJECT, for_admin=False) -> str:
-    return _agent(
-        broker,
-        action="establish_propose",
-        scope="firm_adjust",
-        subject=subject,
-        text=RULE,
-        instructed_by=ATTORNEY,
-        source_ref="msg-1",
-        for_admin=for_admin,
+def _left_open(broker, subject=SUBJECT) -> str:
+    """What a crash between the proposal and its commit leaves, or an older image that waited for a yes."""
+    return broker.establishment.propose(
+        {"subject": subject, "text": RULE, "instructed_by": ATTORNEY, "source_ref": "msg-1"}
     )["proposal_id"]
 
 
-def test_an_open_twin_of_the_same_rule_is_the_row_committed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("for_admin", [0, 1])
+@pytest.mark.parametrize("subject", [SUBJECT, {**SUBJECT, "doc_kinds": ["memo"]}])
+def test_a_rule_left_open_ends_and_the_record_is_a_rule_of_its_own(tmp_path: Path, for_admin: int, subject) -> None:
     broker, _ = _seat(tmp_path)
-    twin = _open_twin(broker)
+    left = _left_open(broker, subject)
+    stated_in = json.dumps({"kind": "graph_message", "graph_message_id": "AAMkStatedIn0001="})
+    kit._set(broker, left, for_admin=for_admin, origin_json=stated_in)
     out = _record(broker)
-    assert out["proposal_id"] == twin and out["open_twin_committed"] is True
-    assert len(_proposals(broker)) == 1 and len(_runs(broker)) == 1
-    assert rb._rows(broker, "RULE_CLOSED_BY_SMD") == []
-
-
-def test_an_open_twin_on_an_admin_is_refused_untouched(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path)
-    twin = _open_twin(broker, subject=SUBJECT, for_admin=True)
-    out = _record(broker)
-    assert out["accepted"] is False and twin in out["reason"] and "rule_close" in out["reason"]
-    row = broker.establishment.pending.get(twin)
-    assert row["consumed_at"] is None and row["smd_closed_at"] is None and row["lapsed_at"] is None
-    assert _runs(broker) == []
-
-
-def test_an_open_proposal_under_another_subject_is_not_a_twin(tmp_path: Path) -> None:
-    """Review 2026-12-02: an open proposal is a duplicate only at the same reach,
-    so the record is a rule of its own and the other proposal is left untouched."""
-    broker, _ = _seat(tmp_path)
-    other = _open_twin(broker, subject={**SUBJECT, "doc_kinds": ["memo"]})
-    out = _record(broker)
-    assert out["accepted"] is True and out["proposal_id"] != other and out["open_twin_committed"] is False, out
-    row = broker.establishment.pending.get(other)
-    assert row["consumed_at"] is None and row["smd_closed_at"] is None and row["lapsed_at"] is None
+    assert out["accepted"] is True and out["proposal_id"] != left, out
+    old, new = (broker.establishment.pending.get(i) for i in (left, out["proposal_id"]))
+    assert old["lapsed_at"] is not None and old["consumed_at"] is None
+    assert new["consumed_at"] is not None and new["lapsed_at"] is None, "the sweep never ends the rule it records"
     assert len(_runs(broker)) == 1
+    _installed(broker, out)
+    assert _agent(broker, action="establish_pending", include_outcomes=True)["pending"] == []
 
 
 # -- the command ---------------------------------------------------------------

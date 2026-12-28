@@ -110,7 +110,7 @@ scope:
   #   agreements call Named Administrator. Person addresses only; an @domain or a duplicate
   #   is refused. Empty or absent: nobody can instruct the Operator as an admin. Changed by PR.
   # Also validated here: outbound_roster, staff_send_as (ADR 0089), note_recipients,
-  # device_senders, rule_requests_to, ops_reply_from. Rules in sections-scope.ts and its imports.
+  # device_senders, rule_requests_to (accepted, no longer read), ops_reply_from. Rules in sections-scope.ts and its imports.
 
 escalation: # REQUIRED
   red_flag_recipients: <list<email>> # at least one

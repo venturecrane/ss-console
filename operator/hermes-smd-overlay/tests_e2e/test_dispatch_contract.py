@@ -45,12 +45,10 @@ PINNED_TOOL = "smd_send_message"
 #: must still produce. Their handler signatures stay covered by the static
 #: guard; their dispatch is not exercised in PR 1, and the CI summary lists them.
 GATED: dict[str, str] = {
-    # A rule, a correction or an operations request is recorded under the
+    # A correction or an operations request is recorded under the
     # verified sender of an inbound email. Only a gateway email turn binds one,
     # and the gateway platform is not driven in PR 1.
     "correction_capture": "only when an administrator on the firm's",
-    "establish_pending": "no verified sender",
-    "establish_propose": "no verified sender",
     "establish_stage_document": "only the firm's Operator admins",
     "establish_status": "only the firm's Operator admins",
     "establish_submit": "only the firm's Operator admins",

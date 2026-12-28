@@ -178,32 +178,21 @@ def normalize_outcome_reason(value: Any) -> str | None:
     return folded[:MAX_OUTCOME_REASON]
 
 
-def readback_for(proposal_id: str, text: str, kind: str = "rule") -> str:
-    """The canonical block the seat must send verbatim, rendered broker-side.
+def readback_for(proposal_id: str, text: str, kind: str) -> str:
+    """The canonical block the seat must send verbatim, rendered broker-side, so
+    the sentence the person is shown is the sentence in the row.
 
-    Rendered HERE rather than composed by the model, and returned from
-    ``establish_propose``, so the sentence the person is shown is the sentence
-    in the row. The seat's containment gate refuses any send-shaped tool on a
-    proposing turn unless this appears in the outgoing body (overlay PR 2), and
-    that is what makes "you confirmed exactly this" checkable rather than
-    asserted.
-
-    Three tags, one shape. ``[rule XXXX]`` marks a sentence about how the firm's
-    work reads; ``[act XXXX]`` marks one act the Operator is asking to perform;
+    ``[act XXXX]`` marks one act the Operator is asking to perform;
     ``[ops XXXX]`` marks a change to how the seat runs, which only SMD makes.
-    They are distinct words because the person answering them is agreeing to
-    three different things, and the confirming matcher binds the tag to the row
-    it came from. The ops tag is also the CAPABILITY on that row: quoting it is
-    how an answer from SMD is bound to the request it answers, so a name or a
-    reason that could contain a second tag is refused everywhere it is read.
+    The confirming matcher binds the tag to the row it came from. The ops tag is
+    also the CAPABILITY on that row: quoting it is how an answer from SMD is
+    bound to the request it answers, so a name or a reason that could contain a
+    second tag is refused everywhere it is read. A rule has no tag: nobody
+    answers for one.
     """
-    if kind == "tool_call":
-        tag = "act"
-    elif kind == OPS_REQUEST_KIND:
-        tag = "ops"
-    else:
-        tag = "rule"
-    return f"[{tag} {proposal_id}] {text}"
+    if kind == "rule":
+        raise EstablishmentValidationError("a rule is not read back")
+    return f"[{'act' if kind == 'tool_call' else 'ops'} {proposal_id}] {text}"
 
 
 def _require_display_name(value: Any, field: str) -> str:
@@ -239,7 +228,7 @@ def act_readback_text(tool: str, payload: dict[str, Any], *, contact_name: str, 
     return (
         f'Create Smokeball matter "{payload["description"]}" '
         f"(number {payload['number']}; client: {contact_name}; type: {matter_type_name}). "
-        'Reply "yes, create it" to proceed.'
+        "Should I go ahead?"
     )
 
 

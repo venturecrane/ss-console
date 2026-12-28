@@ -168,37 +168,16 @@ def test_the_set_type_phrase_table(words: str, named: tuple[str, ...]) -> None:
 def test_set_types_only_ride_with_discovery_responses() -> None:
     base = {"output_class": "work_product", "property": "voice"}
     with pytest.raises(EstablishmentValidationError, match="discovery_response"):
-        rule_reach.firm_subject({**base, "doc_kinds": ["memo"], "set_types": [FORM]}, set_types_checked=True)
+        rule_reach.firm_subject({**base, "doc_kinds": ["memo"], "set_types": [FORM]})
     # Contract (lead, 2026-12-02): propounded sets never take set_types.
     with pytest.raises(EstablishmentValidationError, match="discovery_response"):
-        rule_reach.firm_subject({**base, "doc_kinds": ["discovery_set"], "set_types": [FORM]}, set_types_checked=True)
+        rule_reach.firm_subject({**base, "doc_kinds": ["discovery_set"], "set_types": [FORM]})
     with pytest.raises(EstablishmentValidationError, match="set_types"):
-        rule_reach.firm_subject(
-            {**base, "doc_kinds": ["discovery_response"], "set_types": ["rogs"]}, set_types_checked=True
-        )
+        rule_reach.firm_subject({**base, "doc_kinds": ["discovery_response"], "set_types": ["rogs"]})
     with pytest.raises(EstablishmentValidationError, match="set_types"):
-        rule_reach.firm_subject({**base, "doc_kinds": ["discovery_response"], "set_types": []}, set_types_checked=True)
+        rule_reach.firm_subject({**base, "doc_kinds": ["discovery_response"], "set_types": []})
     mixed = {**base, "doc_kinds": ["memo", "discovery_response"], "set_types": [PROD, FORM]}
-    assert rule_reach.firm_subject(mixed, set_types_checked=True)["set_types"] == [PROD, FORM]
-
-
-def test_the_agent_path_refuses_set_types_it_cannot_check(tmp_path: Path) -> None:
-    """establish_propose has no email to check a set type against: refused, not dropped."""
-    broker, _ = _seat(tmp_path, RULE)
-    with pytest.raises(EstablishmentValidationError, match="set_types"):
-        rule_reach.firm_subject({**FORM_ONLY})
-    with pytest.raises(EstablishmentValidationError, match="set_types"):
-        rr._agent(
-            broker,
-            action="establish_propose",
-            scope="firm_adjust",
-            subject=FORM_ONLY,
-            text=RULE,
-            instructed_by=rr.ATTORNEY,
-            source_ref="msg-1",
-            by_smd=True,
-        )
-    assert rr._proposals(broker) == []
+    assert rule_reach.firm_subject(mixed)["set_types"] == [PROD, FORM]
 
 
 def test_the_same_sentence_for_every_set_is_not_the_narrowed_rule(tmp_path: Path) -> None:
@@ -208,9 +187,9 @@ def test_the_same_sentence_for_every_set_is_not_the_narrowed_rule(tmp_path: Path
     same reach."""
     broker, _ = _seat(tmp_path, f"For the form interrogatories only: {RULE}")
     narrowed = _installed_rule(broker, subject=FORM_ONLY)
-    request = {"scope": "firm_adjust", "subject": WIDE, "text": RULE, "instructed_by": rr.ATTORNEY}
+    request = {"subject": WIDE, "text": RULE, "instructed_by": rr.ATTORNEY}
     # The same reach is still the duplicate it always was.
-    again = broker.establishment.propose({**request, "subject": FORM_ONLY, "source_ref": "msg-3"}, by_smd=True)
+    again = broker.establishment.propose({**request, "subject": FORM_ONLY, "source_ref": "msg-3"})
     assert again["already_recorded"] is True and again["proposal_id"] == narrowed["proposal_id"], again
     out = broker.establishment.propose({**request, "source_ref": "msg-2"})
     assert not out.get("already_recorded") and out["proposal_id"] != narrowed["proposal_id"], out
@@ -220,7 +199,7 @@ def test_the_same_sentence_for_every_set_is_not_the_narrowed_rule(tmp_path: Path
 def test_a_narrowed_record_is_not_handed_the_open_wider_proposal(tmp_path: Path) -> None:
     """Review 2026-12-02: an open proposal is a duplicate only at the same reach."""
     broker, _ = _seat(tmp_path, f"For the form interrogatories only: {RULE}")
-    request = {"scope": "firm_adjust", "subject": WIDE, "text": RULE, "instructed_by": rr.ATTORNEY}
+    request = {"subject": WIDE, "text": RULE, "instructed_by": rr.ATTORNEY}
     wide = broker.establishment.propose({**request, "source_ref": "msg-1"})
     assert wide.get("duplicate_of") is None, wide
     out = rr._record(broker, subject=FORM_ONLY)

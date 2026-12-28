@@ -27,8 +27,9 @@ HOW THE ANCHOR IS RECONSTRUCTED (what the new overlay would have passed):
     ``escalation``;
   * a send in a job's completion wake (a job event row just before the
     session's first row) anchors on that job;
-  * a ``[rule ...]`` request to the administrators rides ``rule_dispatch``; a
-    rule's outcome letter anchors on its row (whose origin an old row lacks);
+  * a ``[rule ...]`` request to the administrators is a letter the Operator no
+    longer writes, so it is counted as ``retired`` and not judged; a rule's
+    outcome letter anchors on its row (whose origin an old row lacks);
   * any other send in a session anchors on the email that opened it, INFERRED
     as the ``INBOUND_RECEIVED`` row just before the session's first row, and
     the output says so;
@@ -221,6 +222,10 @@ def _latest_before(items: list[tuple[datetime, Any]], start: datetime, window: t
     return found[-1] if found else None
 
 
+#: The path of a letter asking the administrators to approve a rule, sent until 2026-12.
+RETIRED = "rule_request(retired)"
+
+
 def derive(
     fence: ModuleType, facts: Any, ledger: Ledger, send: Send, subject: str, channel_kind: str
 ) -> tuple[str, dict[str, str] | None, str | None]:
@@ -234,20 +239,20 @@ def derive(
     tag = _RULE_TAG.search(subject)
     if tag and not subject.lower().startswith("a rule for the firm"):
         return "rule_outcome", {"kind": "rule", "proposal_id": tag.group(1)}, None
-    lane = fence.LANE_RULE_DISPATCH if tag else None
+    if tag:
+        return RETIRED, None, None
     if send.session_id.startswith("cron_"):
-        return "cron", None, lane
+        return "cron", None, None
     start = ledger.session_start.get(send.session_id)
     if start is not None:
         wake = _latest_before([(w, (k, j)) for w, k, j in ledger.job_events], start, _WAKE_WINDOW)
         if wake is not None:
-            return f"job_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, lane
+            return f"job_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, None
         email = _latest_before(ledger.inbound, start, _INBOUND_WINDOW)
         if email is not None:
             key = "graph_message_id" if channel_kind == "graph_message" else "message_id"
-            path = "rule_dispatch" if tag else "email_turn(inferred)"
-            return path, {"kind": channel_kind, key: email}, lane
-    return ("rule_dispatch" if tag else "unanchored"), None, lane
+            return "email_turn(inferred)", {"kind": channel_kind, key: email}, None
+    return "unanchored", None, None
 
 
 def resolver(fence: ModuleType, mail: Mail, ledger: Ledger, channel_kind: str) -> Callable[[Any], Any]:
@@ -313,6 +318,9 @@ def judge(fence: ModuleType, facts: Any, ledger: Ledger, mail: Mail, send: Send,
     if send.verb in REPLY_VERBS:
         verdict.note = "answers its own email (the reply target is the anchor)"
         return verdict
+    if path == RETIRED:
+        verdict.decision = "retired"
+        return verdict
     resolve = resolver(fence, mail, ledger, channel_kind)
     anchor = fence.parse_anchor(raw_anchor) if raw_anchor else None
     try:
@@ -349,7 +357,7 @@ def report(facts: Any, verdicts: list[Verdict]) -> dict[str, Any]:
             "why": v.note,
         }
         for v in verdicts
-        if v.decision != "allowed"
+        if v.decision not in ("allowed", "retired")
     ]
     return {
         "sends": len(verdicts),

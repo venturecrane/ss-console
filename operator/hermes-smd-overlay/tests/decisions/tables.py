@@ -268,12 +268,6 @@ RELAY = Decision(
             "result reaches the recorded relay.gate_body as its allowed_case_names argument",
         ),
         (
-            "outbound_gate.gate_kwargs",
-            "reads this session's own verified rule sentences for the citation exemption "
-            "(R2.4, 2026-11-19); {} in every case, and its effect reaches the recorded "
-            "relay.gate_body as its firm_sentences argument",
-        ),
-        (
             "champion.walls",
             "reads the enrolled list and the seat's product-guide audience setting; "
             "non-empty only for a client champion recipient (the champion knob) or an "
