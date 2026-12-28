@@ -15,6 +15,7 @@ row this run created; ten rows is the tab's limit.
   amount (or neither states one) and the same date. Another party's figure is
   another event and is entered. Anything between is surfaced, never taken for
   the row in silence, and no row is overwritten: a party or date not known, the
+  same day and amount under another name (one insurer goes by two names), the
   same day where one of the two states no figure, and the same party's same
   amount, limits or acceptance on a new date. The other side's figure goes to
   the firm (the 10-09 rule); our own, an acceptance and an event with no figure
@@ -224,7 +225,7 @@ def seen(plan: Plan, o: Outcome) -> tuple[int, str] | None:
         same, day = named and same_party(who, o.party), bool(o.date) and _dates_of(plan, o, n, prefix)
         if same and day and held == want:
             return n, ""
-        if named and not same and held and want:
+        if named and not same and held and want and not (day and held == want):
             continue  # another party's figure
         if day and (held == want or acceptance or not (held and want)):
             unclear.append(
