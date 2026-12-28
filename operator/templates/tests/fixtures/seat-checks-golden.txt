@@ -6,7 +6,7 @@ check |customer-yaml-not-agent-writable| |setpriv --reuid=hermes --regid=hermes 
 check |customer-yaml-dir-not-agent-writable| |setpriv --reuid=hermes --regid=hermes --init-groups sh -c "! test -w /var/lib/smd-config"|
 check |customer-yaml-absent-from-agent-volume| |! test -e /opt/data/customer.yaml|
 check |hermes-profiles-dir| |test -d /opt/data/profiles && [ -n "$(ls -A /opt/data/profiles)" ]|
-check |no-unauthored-profile-homes| |/opt/hermes/.venv/bin/python3 -c "import sys, yaml, pathlib; a = {p[\"slug\"] for p in (yaml.safe_load(open(\"/var/lib/smd-config/customer.yaml\")) or {}).get(\"personas\", [])}; d = {e.name for e in pathlib.Path(\"/opt/data/profiles\").iterdir() if e.is_dir() and not e.name.startswith(\".\")}; drift = sorted(d - a) + sorted(a - d); sys.stderr.write(f\"profile-home drift: orphans={sorted(d - a)} missing={sorted(a - d)}\n\") if drift else None; sys.exit(1 if drift else 0)"|
+check |no-unauthored-profile-homes| |/opt/hermes/.venv/bin/python3 -c "import sys, pathlib; from shared import seat_config; a = {p[\"slug\"] for p in (seat_config.load(\"/var/lib/smd-config/customer.yaml\", encoding=None, on_missing=\"raise\") or {}).get(\"personas\", [])}; d = {e.name for e in pathlib.Path(\"/opt/data/profiles\").iterdir() if e.is_dir() and not e.name.startswith(\".\")}; drift = sorted(d - a) + sorted(a - d); sys.stderr.write(f\"profile-home drift: orphans={sorted(d - a)} missing={sorted(a - d)}\n\") if drift else None; sys.exit(1 if drift else 0)"|
 check_script |retired-skills-absent| |R=
 f="$R/app/retired-skills.txt"
 names="$(grep -vE "^[[:space:]]*(#|$)" "$f" 2>/dev/null)"
@@ -46,9 +46,10 @@ done
 echo "checked: $checked staged script(s)"
 exit "$bad"|
 check_script |omitted-skills-absent| |/opt/hermes/.venv/bin/python3 -c '
-import os, sys, yaml
+import os, sys
+from shared import seat_config
 p = os.environ.get("SMD_CUSTOMER_YAML_PATH") or next((c for c in ("/var/lib/smd-config/customer.yaml", "/opt/data/customer.yaml") if os.path.exists(c)), "")
-doc = yaml.safe_load(open(p)) or {}
+doc = seat_config.load(p, encoding=None, on_missing="raise") or {}
 on = {s["name"] for q in doc.get("personas") or [] for s in (q or {}).get("skills") or [] if isinstance(s, dict) and s.get("enabled") is not False and isinstance(s.get("name"), str)}
 if not on:
     sys.exit("no enabled skill read from customer.yaml")
@@ -148,7 +149,7 @@ for home in live:
     if reason != WANT:
         sys.exit(f"{os.path.basename(home)}: multiplex_standalone_reason={reason!r}, want the gateway.standalone guard")
 PY|
-check |gateway-loop-watchdog-budget-authored| |/opt/hermes/.venv/bin/python3 -c "import sys, yaml, pathlib; c = yaml.safe_load(open(\"/var/lib/smd-config/customer.yaml\")) or {}; mb = int((c.get(\"machine\") or {}).get(\"memory_mb\") or 0); want = 12 if mb <= 1024 else 6; got = {str(p): ((yaml.safe_load(open(p)) or {}).get(\"gateway\") or {}).get(\"loop_watchdog_max_strikes\") for p in pathlib.Path(\"/opt/data/profiles\").glob(\"*/config.yaml\")}; bad = {k: v for k, v in got.items() if v != want}; sys.stderr.write(f\"loop-watchdog budget drift: want max_strikes={want} for {mb} MB, got {bad}\n\") if (bad or not got) else None; sys.exit(1 if (bad or not got) else 0)"|
+check |gateway-loop-watchdog-budget-authored| |/opt/hermes/.venv/bin/python3 -c "import sys, yaml, pathlib; from shared import seat_config; c = seat_config.load(\"/var/lib/smd-config/customer.yaml\", encoding=None, on_missing=\"raise\") or {}; mb = int((c.get(\"machine\") or {}).get(\"memory_mb\") or 0); want = 12 if mb <= 1024 else 6; got = {str(p): ((yaml.safe_load(open(p)) or {}).get(\"gateway\") or {}).get(\"loop_watchdog_max_strikes\") for p in pathlib.Path(\"/opt/data/profiles\").glob(\"*/config.yaml\")}; bad = {k: v for k, v in got.items() if v != want}; sys.stderr.write(f\"loop-watchdog budget drift: want max_strikes={want} for {mb} MB, got {bad}\n\") if (bad or not got) else None; sys.exit(1 if (bad or not got) else 0)"|
 check |overlay-pack-root-owned| |[ "$(stat -c %U /app/overlay-pack)" = root ]|
 check |overlay-pack-not-agent-writable| |setpriv --reuid=hermes --regid=hermes --init-groups sh -c "! test -w /app/overlay-pack"|
 check |activation-handler-not-agent-writable| |setpriv --reuid=hermes --regid=hermes --init-groups sh -c "! test -w /app/overlay-pack/hooks/smd-overlay-activation/handler.py"|
