@@ -5,6 +5,7 @@ The Captain approved this plan on 2026-12-28 ("yes, approved, start on the conso
 **Changed since the design was written:**
 
 - **Piece 1 touches nothing under `operator/`.** Every file under `operator/bin` is on the image path list, so changing the release tool or a generator there builds an image and restarts the Operators. The release tool's second bundle key, and the two files `operator/bin` generates into `src/lib/operator/` (`job-lanes.generated.ts`, `lane-takers.generated.ts`), move to piece 2. That is soon enough: no Operator writes a new name before piece 3.
+- **The `readiness_*` files stay for now.** They are one program with other callers (`python -m workrunner_adapters.readiness_sweep`, run by hand on a firm's workspace), not loose files. Before piece 4, find out when it was last run and what its other callers still need.
 - **The test Operator is not a required first stop.** Stored-name moves are rehearsed on a copy of the data instead.
 
 ## Counts
