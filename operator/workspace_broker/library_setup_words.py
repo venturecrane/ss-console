@@ -30,14 +30,13 @@ _COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine
 _ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 _THING = r"(?:one|document|file|item|option|choice)\b"
 _ORD = rf"({'|'.join(_ORDINALS)}|\d{{1,2}}(?:st|nd|rd|th))"
-_END = r"\s*(?:please\b|and\b|for\b|on\s+the\s+list\b|[.,;!)]|$)"
-_NTH = re.compile(rf"(?i)\bthe\s+{_ORD}(?=\s+{_THING}|{_END})|\b{_ORD}(?=\s+{_THING})|^[^\w\x00]*{_ORD}[^\w\x00]*$")
+_NTH = re.compile(rf"(?i)\bthe\s+{_ORD}\b|\b{_ORD}(?=\s+{_THING})|^[^\w\x00]*{_ORD}[^\w\x00]*$")
 _COUNT = re.compile(
     rf"(?i)\b(?:number|no\.|item|option)\s+({'|'.join(_COUNTS)})\b|^[^\w\x00]*({'|'.join(_COUNTS)})[^\w\x00]*$"
 )
 #: A bare number: not part of a date, a decimal, an id or a longer number.
 _NUMBER = re.compile(r"(?i)(?:\bno\.?\s*|#\s*)?(?<![\w.,/:@-])(\d{1,3})(?![\w/:@-]|[.,]\d)")
-_BY_AGE = re.compile(rf"(?i)\b(most\s+recent|newest|latest|oldest)(?=\s+{_THING}|{_END})")
+_BY_AGE = re.compile(r"(?i)\b(most\s+recent|newest|latest|oldest)\b")
 _RECOMMENDED = re.compile(r"(?i)\brecommend(?:ed|ation|ations)?\b")
 _TOKEN = re.compile(r"[\w.-]*\d[\w.-]*")
 #: What people say around the name of the document they choose.
@@ -49,8 +48,7 @@ _CHOOSING = frozenset(
 )
 _YES = frozenset({"yes", "yep", "yeah", "ok", "okay", "sure"})
 _CHOSEN = "\x00"
-_CLAUSE_END = re.compile(r"[,;:!]|\.(?=\s|$)|\s[-\u2013\u2014]+\s")
-#: Whether a piece of a line says which document, or to leave the kind alone.
+_CLAUSE  #: Whether a piece of a line says which document, or to leave the kind alone.
 CHOOSES = re.compile(
     rf"(?i)\d|{_NTH.pattern[4:]}|{_COUNT.pattern[4:]}|{_BY_AGE.pattern[4:]}|\brecommend|\bkeep\b|\bleave\b"
 )

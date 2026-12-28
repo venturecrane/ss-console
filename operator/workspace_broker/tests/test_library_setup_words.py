@@ -85,7 +85,7 @@ def test_the_ways_people_name_a_listed_document(text, picked):
         ("Let me check with Pat on January 9 and get back to you", ASK),
         ("I'm back on March 2", ASK),
         ("3/2 works for a call", ASK),
-        ("the second newest", ASK),
+        ("the second newest", TWO),
         ("The one after the first one", ASK),
         ("The second one from the bottom", ASK),
         ("Give me 2 days", ASK),
