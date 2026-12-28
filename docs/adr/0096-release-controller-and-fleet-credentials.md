@@ -77,6 +77,14 @@ release-tick.yml`) the moment its candidate is published, and
    further dispatch would only replace the pending one and leave a cancelled
    run behind.
 
+   **Amended 2026-12-27: a run that never begins covers nothing.** GitHub left
+   one tick `queued` on 2026-12-07 and never ran it, so every start after it was
+   skipped as covered and releases moved only on the cron. The rule now has one
+   home, `scripts/ci-start-workflow.sh`, which all five starts call (the three
+   publish jobs, the next ring, and the Deploy that republishes the seat specs):
+   a waiting run covers a change only while it is under three hours old, and when
+   GitHub's answer cannot be read the run is started.
+
 2. **A tick is resumable and advances at most one ring**
    (`operator/bin/lib/fleet/tick.py`). It takes the fleet lease (another holder
    means wait, exit 5), reads each seat's latest rollout of this release, and:

@@ -473,15 +473,14 @@ def _volume_state(tree: Path, before: int, after: int) -> None:
 
 
 def _moved_seat(seat: dict[str, Path]) -> Path:
-    """A seat after the ADR 0103 R2 boot: the tree at /opt/data/jobs, both run dirs bound to it."""
+    """A seat after the ADR 0103 R2 boot: the tree at /opt/data/jobs, the run dir bound to it."""
     root = seat["root"]
     _write(seat["shims"] / "mountpoint", MOUNTPOINT_SHIM, 0o755)
     _write(root / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     tree = root / "opt/data/jobs"
     _volume_state(tree, 3, 3)
-    for name in ("smd-jobs", "smd-medchron"):
-        (root / "run" / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / "run" / name).symlink_to(tree)
+    (root / "run").mkdir(parents=True, exist_ok=True)
+    (root / "run/smd-jobs").symlink_to(tree)
     return tree
 
 
@@ -495,9 +494,9 @@ def test_a_moved_jobs_tree_passes_the_volume_checks_and_each_one_can_fail(seat: 
 
     _write(root / "opt/data/medchron/queue/late.json", "{}")
     _volume_state(tree, 3, 2)
-    (root / "run/smd-medchron").unlink()
+    (root / "run/smd-jobs").unlink()
     (root / "opt/data/elsewhere").mkdir()
-    (root / "run/smd-medchron").symlink_to(root / "opt/data/elsewhere")
+    (root / "run/smd-jobs").symlink_to(root / "opt/data/elsewhere")
     planted = _once(seat, "hourly")
     assert _check(planted, "jobs-volume-old-tree-holds-no-files")["ok"] is False
     assert _check(planted, "jobs-volume-run-dirs-bound")["ok"] is False

@@ -14,8 +14,8 @@
 #   EXECUTED (operator/bin/lib/fleet): run
 #     render-fly-toml.sh <slug> <out-path>
 #   It reads operator/customers/<slug>/customer.yaml from THIS checkout, derives
-#   the same fields provisioning derives (machine-size.sh for the cpu fields),
-#   and renders. R2_BUCKET_CONFIG defaults to smd-customer-config, as in
+#   the same fields provisioning derives (bin/customer-setting machine), and
+#   renders. R2_BUCKET_CONFIG defaults to smd-customer-config, as in
 #   provisioning.
 #
 # Every substituted value is checked against a narrow shape first: these land in
@@ -71,19 +71,11 @@ _render_main() { # <slug> <out-path>
   yaml="${repo}/operator/customers/${SLUG}/customer.yaml"
   _render_check slug "${SLUG}" '^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$' || return 1
   [ -f "${yaml}" ] || { echo "render-fly-toml: ${yaml} missing" >&2; return 1; }
-  fields="$(uv run --quiet --with pyyaml python3 -c '
-import sys, yaml
-c = yaml.safe_load(open(sys.argv[1])) or {}
-m = c.get("machine") or {}
-print(c.get("customer_id", ""), c.get("fly_region", ""), m.get("size", "shared-cpu-2x"), m.get("memory_mb", 2048))
-' "${yaml}")" || return 1
+  fields="$("${repo}/operator/bin/customer-setting" machine "${yaml}")" || return 1
   local cid
-  read -r cid FLY_REGION MACHINE_SIZE MEMORY_MB <<<"${fields}"
+  { read -r cid; read -r FLY_REGION; read -r MACHINE_SIZE; read -r MEMORY_MB
+    read -r MACHINE_CPU_KIND; read -r MACHINE_CPUS; } <<<"${fields}"
   [ "${cid}" = "${SLUG}" ] || { echo "render-fly-toml: customer_id '${cid}' != slug '${SLUG}'" >&2; return 1; }
-  # shellcheck source=machine-size.sh
-  source "${repo}/operator/bin/lib/machine-size.sh"
-  MACHINE_CPU_KIND="$(machine_cpu_kind "${MACHINE_SIZE}")" || return 1
-  MACHINE_CPUS="$(machine_cpus "${MACHINE_SIZE}")" || return 1
   R2_BUCKET_CONFIG="${R2_BUCKET_CONFIG:-smd-customer-config}"
   render_fly_toml "$2"
 }

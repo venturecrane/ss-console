@@ -65,7 +65,7 @@ Tools required on the operator machine: `fly`, `aws` (any version with S3-compat
 These are set as `[env]` entries in `fly.toml.template` (rendered per-customer):
 
 - `R2_BUCKET_CONFIG` — the bucket name (NOT a credential).
-- `SMD_D1_AUDIT_BINDING` — defaults to `/opt/data/audit.db`.
+- `SMD_D1_AUDIT_BINDING` — defaults to `/opt/data/audit/audit.db`.
 - `SMD_D1_OBSERVATIONS_BINDING` / `HONCHO_BASE_URL` / `HONCHO_DATABASE_URL` — **deferred to Phase 2** (no Honcho in Phase 1; these env entries are not rendered).
 - `HERMES_HOME` — `/opt/data`.
 - `CUSTOMER_SLUG` — the slug, propagated for log filtering and skill resolution.
@@ -79,7 +79,7 @@ The 10GB Fly volume mounts at `/opt/data` and hosts everything stateful. `custom
 | `/opt/data/customer.yaml`    | Live customer config. Fetched from R2 at first boot; refreshed by sidecar.                                                  |
 | `/opt/data/honcho/pg/`       | Postgres data dir — **Phase 2** (Honcho's store; unused in Phase 1).                                                        |
 | `/opt/data/honcho/redis/`    | Redis AOF — **Phase 2** (Honcho's cache; unused in Phase 1).                                                                |
-| `/opt/data/audit.db`         | Per-customer audit log SQLite (`hermes-smd-audit` writes).                                                                  |
+| `/opt/data/audit/audit.db`   | Per-customer audit log SQLite (`hermes-smd-audit` writes).                                                                  |
 | `/opt/data/observations.db`  | Honcho-mirror SQLite — **Phase 2** (its writer plugin was removed 2026-11-10 until Phase 2 is built). ADR 0016.             |
 | `/opt/data/profiles/<slug>/` | Hermes per-persona profiles + flat-file memory (`MEMORY.md`/`USER.md`), one per `customer.yaml.personas[]`. ADR 0011, 0019. |
 | `/opt/data/oauth/`           | Per-provider OAuth token files. ADR 0010.                                                                                   |
@@ -152,7 +152,7 @@ The most common state at the target-buyer profile is no working PM system at all
 | Run connector prod smoke tests | `uv run python3 operator/adapter/run_prod_smoke_test.py --customer <slug> --app hermes-<slug> --customer-yaml operator/customers/<slug>/customer.yaml` |
 | Inspect logs                   | `fly logs -a hermes-<slug>`                                                                                                                            |
 | Interactive shell              | `fly ssh console -a hermes-<slug>`                                                                                                                     |
-| Generate evidence packet       | `fly ssh console -a hermes-<slug> --command "tar czf - /opt/data/audit.db /opt/data/observations.db" > evidence-<slug>-$(date +%Y%m%d).tar.gz`         |
+| Generate evidence packet       | `fly ssh console -a hermes-<slug> --command "tar czf - /opt/data/audit/audit.db /opt/data/observations.db" > evidence-<slug>-$(date +%Y%m%d).tar.gz`   |
 | Force customer.yaml resync     | `fly ssh console -a hermes-<slug> --command "kill -HUP \$(pgrep -f customer-sync)"`                                                                    |
 
 ### Boot smoke test scope

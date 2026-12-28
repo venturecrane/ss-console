@@ -37,7 +37,7 @@ const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
  * review. This is the one place that list lives.
  */
 const RELEASE_TOOLING_RE =
-  /^(operator\/bin\/lib\/fleet\/|operator\/bin\/(fleet|reprovision\.sh)$|operator\/bin\/lib\/(select-release-image|fly-transport|render-fly-toml|machine-size)\.sh$|\.github\/workflows\/(release-tick|deploy|hermes-release-watch)\.yml$)/
+  /^(operator\/bin\/lib\/fleet\/|operator\/bin\/(fleet|reprovision\.sh)$|operator\/bin\/lib\/(select-release-image|fly-transport|render-fly-toml)\.sh$|operator\/bin\/(customer-setting|lib\/customer_setting\.py)$|\.github\/workflows\/(release-tick|deploy|hermes-release-watch)\.yml$)/
 const REVIEW_LINE = 'bug review required (release and fleet tooling)'
 
 /**

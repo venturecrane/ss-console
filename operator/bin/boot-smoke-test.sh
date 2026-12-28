@@ -405,11 +405,9 @@ done
 # ss#2612: the template hardcoded `cpus = 1`, so an authored shared-cpu-2x
 # rendered a 2x label on a one-vCPU guest and nothing noticed. The guest Fly
 # reports is compared to the authored size and memory, and the cpu count is
-# derived by the same function provisioning used (operator/bin/lib/machine-size.sh).
+# derived by the same function provisioning used (operator/bin/customer-setting).
 CUSTOMER_YAML="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/operator/customers/${SLUG}/customer.yaml"
 if [ -f "${CUSTOMER_YAML}" ]; then
-  # shellcheck source=lib/machine-size.sh
-  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/machine-size.sh"
   # Parse with the same interpreter shape provisioning and step 7b use (uv +
   # pyyaml): the workstation python3 has no yaml module (step 7b's comment,
   # re-proven here 2026-08-31), and the first cut's bare
@@ -422,16 +420,8 @@ if [ -f "${CUSTOMER_YAML}" ]; then
   # feeding an empty value into the comparison.
   command -v uv >/dev/null 2>&1 \
     || fail "guest-matches-authored-size — uv not on PATH ($(command -v python3 || echo python3) has no pyyaml; this script parses customer.yaml via 'uv run --with pyyaml' — install uv or run from a shell where it resolves)"
-  AUTHORED_SIZE="$(uv run --quiet --with pyyaml python3 -c 'import sys, yaml; print((yaml.safe_load(open(sys.argv[1])) or {})["machine"]["size"])' "${CUSTOMER_YAML}")" \
-    || fail "guest-matches-authored-size — could not parse machine.size from ${CUSTOMER_YAML}"
-  AUTHORED_MEM="$(uv run --quiet --with pyyaml python3 -c 'import sys, yaml; print((yaml.safe_load(open(sys.argv[1])) or {})["machine"]["memory_mb"])' "${CUSTOMER_YAML}")" \
-    || fail "guest-matches-authored-size — could not parse machine.memory_mb from ${CUSTOMER_YAML}"
-  # Same silent-empty pattern, same comparison: machine_cpus already refuses
-  # an unrecognised size loudly on stderr — let that surface instead of
-  # muting it into the empty string the [ -n ... ] guard below turns into
-  # the same misleading FATAL.
-  AUTHORED_CPUS="$(machine_cpus "${AUTHORED_SIZE}")" \
-    || fail "guest-matches-authored-size — machine_cpus has no cpu count for authored machine.size '${AUTHORED_SIZE}'"
+  AUTHORED_GUEST="$("$(dirname "${BASH_SOURCE[0]}")/customer-setting" guest "${CUSTOMER_YAML}" | paste -sd- -)" \
+    || fail "guest-matches-authored-size — could not read a Fly guest from machine: in ${CUSTOMER_YAML} (reason above)"
   GUEST="$(fly status -a "${APP_NAME}" --json 2>/dev/null \
     | python3 -c "import sys, json
 try:
@@ -440,10 +430,10 @@ try:
     print(f\"{g.get('cpu_kind')}-{g.get('cpus')}-{g.get('memory_mb')}\")
 except Exception:
     print('error')" 2>/dev/null || echo "error")"
-  if [ -n "${AUTHORED_CPUS}" ] && [ "${GUEST}" = "$(machine_cpu_kind "${AUTHORED_SIZE}")-${AUTHORED_CPUS}-${AUTHORED_MEM}" ]; then
-    pass "guest-matches-authored-size (${AUTHORED_SIZE}, ${AUTHORED_MEM} MB, ${AUTHORED_CPUS} vCPU)"
+  if [ "${GUEST}" = "${AUTHORED_GUEST}" ]; then
+    pass "guest-matches-authored-size (${AUTHORED_GUEST})"
   else
-    check_fail "guest-matches-authored-size — authored ${AUTHORED_SIZE}/${AUTHORED_MEM}MB, Fly reports ${GUEST}"
+    check_fail "guest-matches-authored-size — authored ${AUTHORED_GUEST}, Fly reports ${GUEST}"
   fi
 fi
 
@@ -525,7 +515,7 @@ EXPECTED_HERMES_SHA="${BOOT_SMOKE_EXPECTED_HERMES_SHA:-}"
 if [ -z "${EXPECTED_HERMES_SHA}" ] && [ -f "${DOCKERFILE_FOR_PIN}" ]; then
   EXPECTED_HERMES_SHA="$(grep -m1 -E '^ARG HERMES_UPSTREAM_SHA=' "${DOCKERFILE_FOR_PIN}" | cut -d= -f2 | tr -d '"[:space:]')"
 fi
-printf '%s' "${EXPECTED_HERMES_SHA}" | grep -qE '^[0-9a-f]{40}$' \
+grep -qE '^[0-9a-f]{40}$' <<<"${EXPECTED_HERMES_SHA}" \
   || fail "hermes-sha-matches-pin — could not read a 40-hex ARG HERMES_UPSTREAM_SHA from ${DOCKERFILE_FOR_PIN} (or BOOT_SMOKE_EXPECTED_HERMES_SHA)"
 
 # The lane expectation source over ssh: the PRIVATE engagements checkout, where
@@ -573,7 +563,7 @@ lane_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
   local out
   out="$(running_lanes)" || return 0
-  printf '%s\n' "${out}" | grep -qxF "$1"
+  grep -qxF "$1" <<<"${out}"
 }
 any_lane_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
@@ -586,15 +576,16 @@ lane_skill_enabled() {
   # A firm-input lane's skill (operator/contracts/job-lanes.yaml), or marketing's.
   case " ${SMD_FIRM_INPUT_LANES} marketing " in *" $1 "*) ;; *) return 1 ;; esac
   if [ "$1" = marketing ]; then skill=marketing-request-router; else skill="$(smd_lane_skill "$1")"; fi
-  # Cannot evaluate (no file, unparseable, no uv) reads as authored, never as
-  # absent: exit 1 is the only "not enabled" answer.
+  # No customer.yaml reads as authored. One that cannot be read stops the smoke, with the
+  # reason: it says neither that the skill is enabled nor that it is not.
   [ -f "${CUSTOMER_YAML}" ] || return 0
-  local rc=0
-  uv run --quiet --with pyyaml python3 -c 'import sys, yaml
-d = yaml.safe_load(open(sys.argv[1])) or {}
-on = {s["name"] for p in d.get("personas") or [] for s in (p or {}).get("skills") or [] if isinstance(s, dict) and s.get("enabled") is not False and isinstance(s.get("name"), str)}
-sys.exit(0 if sys.argv[2] in on else 1)' "${CUSTOMER_YAML}" "${skill}" 2>/dev/null || rc=$?
-  [ "${rc}" -ne 1 ]
+  local on
+  on="$(PYTHONPATH="${OVERLAY_DIR}" uv run --quiet --no-project --with pyyaml python3 -c 'import sys
+from shared import capabilities, seat_config
+doc = seat_config.load(sys.argv[1], encoding="utf-8", on_missing="raise")
+print(*capabilities.enabled_skills(doc), sep="\n")' "${CUSTOMER_YAML}")" \
+    || fail "lane-skill-enabled — could not read the enabled skills from ${CUSTOMER_YAML} (reason above)"
+  grep -qxF "${skill}" <<<"${on}"
 }
 
 # shellcheck source=../templates/seat-checks.sh

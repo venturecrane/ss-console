@@ -585,7 +585,11 @@ Two workflows run the release (ADR 0096).
   backstop, and on manual dispatch (with an optional release id and a dry run
   that records nothing). A dispatch is skipped while a run is already waiting,
   so starts never pile up as cancelled runs; the old trigger on Deploy's
-  completion is gone for the same reason (2026-11-05).
+  completion is gone for the same reason (2026-11-05). A run that has waited
+  three hours is not going to begin and does not count as waiting
+  (`scripts/ci-start-workflow.sh`, the one place that decides; from 2026-12-07 to
+  2026-12-27 one run GitHub never began held back every start, and releases
+  moved only on the backstop).
   Ticks never overlap. One tick takes the fleet lease, reads every seat's
   rollout of the image releases still in flight from D1, and advances every
   ring that is ready, one release per ring (`operator/bin/lib/fleet/tick.py`).
@@ -927,10 +931,9 @@ be used.
 
 What the R2 image does at boot, and what holds it afterwards
 (`operator/templates/entrypoint-lanes.sh`, the `jobs-volume` block): it renames
-the tree once, binds it at `/run/smd-jobs` and, for one release, at
-`/run/smd-medchron`, and writes the regular-file count before and after the
-move to `/opt/data/jobs/volume-epoch.state`. When both names exist it never
-merges them. An old tree that holds directories only (what an R1 boot leaves
+the tree once, binds it at `/run/smd-jobs`, and writes the regular-file count
+before and after the move to `/opt/data/jobs/volume-epoch.state`. When both
+names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
 old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one

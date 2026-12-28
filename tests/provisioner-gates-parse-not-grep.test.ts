@@ -26,7 +26,7 @@
 import { execFileSync, execSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
@@ -58,6 +58,26 @@ describe('structural: gates no longer grep the raw yaml', () => {
       rawGates,
       'these lines read COMMENTS as authoring — the A&P history comment re-staged the AgentMail key this way'
     ).toEqual([])
+  })
+
+  it('no pipefail script pipes a writer into grep -q', () => {
+    // grep -q exits at its first match; the writer can then die on the closed
+    // pipe, pipefail fails the pipeline, and a match reads as no match.
+    const tracked = execFileSync(
+      'git',
+      ['grep', '-l', '-E', '^set -[a-z]*o pipefail', '--', 'operator/bin', 'operator/templates'],
+      { encoding: 'utf8' }
+    )
+    const files = tracked.split('\n').filter((f) => f && !f.includes('/tests/'))
+    expect(files).toContain('operator/bin/provision-customer.sh')
+    const offenders = files.flatMap((f) =>
+      readFileSync(f, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${f}:${i + 1}` }))
+        .filter(({ line }) => !/^\s*#/.test(line) && /\|\s*grep\s+-[a-zA-Z]*q/.test(line))
+        .map(({ at }) => at)
+    )
+    expect(offenders, 'use `grep -q PATTERN <<<"$value"`').toEqual([])
   })
 
   it('the authored-channel-facts block exists and all five gates consume it', () => {
@@ -107,6 +127,7 @@ function channelMatches(yaml: string, regex: string): boolean {
   const harness = [
     'set -euo pipefail',
     `CUSTOMER_YAML=${JSON.stringify(yamlPath)}`,
+    `BIN_DIR=${JSON.stringify(resolve('operator/bin'))}`,
     factsBlock(),
     // Distinct tokens, deliberately: an earlier draft used MATCH/NOMATCH with
     // `out.includes('MATCH')` — which is true for BOTH ("NOMATCH".includes("MATCH")),

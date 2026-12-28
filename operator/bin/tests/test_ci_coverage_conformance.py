@@ -1062,19 +1062,23 @@ def test_seat_artifacts_need_the_migrations_job_not_the_web_deploy() -> None:
             assert "d1 migrations apply" not in yaml.safe_dump(job), f"{name} must not apply migrations"
 
 
+#: How a workflow starts another run on main: the one script that holds the rule for
+#: a run already waiting (tests/ci-start-workflow.test.ts runs it, and fails if a
+#: workflow writes its own copy).
+START_TICK = "bash scripts/ci-start-workflow.sh release-tick.yml"
+START_DEPLOY = "bash scripts/ci-start-workflow.sh deploy.yml"
+
+
 def _dispatches(job: dict) -> list[str]:
-    return [
-        s.get("run") or "" for s in job.get("steps") or [] if "gh workflow run release-tick.yml" in (s.get("run") or "")
-    ]
+    return [s.get("run") or "" for s in job.get("steps") or [] if START_TICK in (s.get("run") or "")]
 
 
 def test_the_tick_re_dispatches_itself_after_progress_and_deploy_dispatches_it_on_publish() -> None:
     """A tick advances one ring per run. The run that advanced one starts the next
     run, and Deploy's publish jobs start a run the moment an artifact is published,
     so A&P follows staging in minutes and no artifact waits for the whole Deploy run.
-    Every dispatch is skipped while a run is already waiting (queued, or pending on
-    the concurrency lane). FALSIFIER: drop the guard and every merge leaves a
-    cancelled tick run behind (a dispatch replaces the pending run); drop the chain
+    Every start goes through scripts/ci-start-workflow.sh, which skips it while a run
+    is really waiting. FALSIFIER: drop the chain
     and A&P waits for the cron; drop the publish-job dispatch and an artifact waits
     for the web deploy and the rest of Deploy."""
     tick_wf = yaml.safe_load(RELEASE_TICK_PATH.read_text(encoding="utf-8"))
@@ -1082,8 +1086,8 @@ def test_the_tick_re_dispatches_itself_after_progress_and_deploy_dispatches_it_o
     assert (tick.get("permissions") or {}).get("actions") == "write"
     assert (tick.get("permissions") or {}).get("contents") == "read"
     runs = _job_runs(tick)
-    assert runs.index("--tick") < runs.index("gh workflow run release-tick.yml"), "the chain runs after the tick"
-    chain = next(s for s in tick["steps"] if "gh workflow run release-tick.yml" in (s.get("run") or ""))
+    assert runs.index("--tick") < runs.index(START_TICK), "the chain runs after the tick"
+    chain = next(s for s in tick["steps"] if START_TICK in (s.get("run") or ""))
     assert "steps.tick.outputs.fleet_rc == '0'" in str(chain.get("if")), "chain only after progress (exit 0)"
     assert "env.DRY_RUN == ''" in str(chain.get("if")) and "env.SEAT == 'none'" in str(chain.get("if"))
     tick_step = next(s for s in tick["steps"] if s.get("name") == "Tick")
@@ -1092,18 +1096,14 @@ def test_the_tick_re_dispatches_itself_after_progress_and_deploy_dispatches_it_o
     dispatching = [deploy_jobs["publish-skills"], deploy_jobs["build-seat-image"], deploy_jobs["publish-bundle"], tick]
     for job in dispatching:
         assert (job.get("permissions") or {}).get("actions") == "write"
-        found = _dispatches(job)
-        assert found, "this job must start the release tick"
-        for run in found:
-            assert "--status queued" in run and "--status pending" in run, "every dispatch is guarded"
-            assert "--ref main" in run
+        assert _dispatches(job), "this job must start the release tick"
     publish = _dispatches(deploy_jobs["publish-skills"])[0]
     steps = deploy_jobs["publish-skills"]["steps"]
     names = [s.get("run") or "" for s in steps]
     assert names.index(publish) > next(i for i, r in enumerate(names) if "ci-publish-skills.sh" in r)
     build_steps = deploy_jobs["build-seat-image"]["steps"]
     build_runs = [s.get("run") or "" for s in build_steps]
-    start = next(s for s in build_steps if "gh workflow run release-tick.yml" in (s.get("run") or ""))
+    start = next(s for s in build_steps if START_TICK in (s.get("run") or ""))
     assert start.get("if") == "steps.changes.outputs.relevant == 'true'"
     assert build_runs.index(start["run"]) > next(i for i, r in enumerate(build_runs) if "fleet build" in r)
     assert "FLY_" not in str(deploy_jobs["publish-skills"]), "publish-skills holds no Fly secret"
@@ -1111,7 +1111,7 @@ def test_the_tick_re_dispatches_itself_after_progress_and_deploy_dispatches_it_o
     # after the publish and only when one ran.
     bundle_steps = deploy_jobs["publish-bundle"]["steps"]
     bundle_runs = [s.get("run") or "" for s in bundle_steps]
-    bstart = next(s for s in bundle_steps if "gh workflow run release-tick.yml" in (s.get("run") or ""))
+    bstart = next(s for s in bundle_steps if START_TICK in (s.get("run") or ""))
     assert bstart.get("if") == "steps.changes.outputs.relevant == 'true'"
     assert bundle_runs.index(bstart["run"]) > next(i for i, r in enumerate(bundle_runs) if "ci-publish-bundle.sh" in r)
 
@@ -1158,9 +1158,7 @@ def test_a_tick_that_decided_a_seat_starts_the_seat_spec_republish() -> None:
     cond = str(repub.get("if"))
     assert "always()" in cond and "env.DRY_RUN == ''" in cond
     run = repub["run"]
-    assert "gh workflow run deploy.yml" in run and "--ref main" in run
-    assert run.count("--workflow deploy.yml --status queued") == 1
-    assert run.count("--workflow deploy.yml --status pending") == 1
+    assert START_DEPLOY in run
     deploy = yaml.safe_load(DEPLOY_PATH.read_text(encoding="utf-8"))
     assert "workflow_dispatch" in _on_block(deploy)
     for name, job in deploy["jobs"].items():

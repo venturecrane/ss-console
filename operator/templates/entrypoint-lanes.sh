@@ -73,9 +73,8 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # ADR 0103: the volume tree's NAME, behind one constant. Epoch 1 was R1:
 # /opt/data/medchron bound at /run/smd-medchron, nothing moved. Epoch 2 (R2,
 # this image): once, /opt/data/medchron is RENAMED to /opt/data/jobs (same
-# filesystem: one rename, no copy), then bound at /run/smd-jobs AND at
-# /run/smd-medchron, the second for the jobs held across the release, whose
-# envelopes store that path. Idempotent: a later boot finds only the new name.
+# filesystem: one rename, no copy), then bound at /run/smd-jobs. Idempotent: a
+# later boot finds only the new name.
 # Never merged: when both names exist and the old one holds anything but
 # directories, the lanes do not boot at all (one loud line, and the self-test's
 # jobs-volume checks fail; a root hand decides which tree is the seat's). An old
@@ -96,7 +95,6 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 JOBS_VOLUME_EPOCH=3
 _SMD_JV="${SMD_JOBS_VOLUME_ROOT:-}"
 JOBS_RUN_DIR="${_SMD_JV}/run/smd-medchron"
-_smd_jobs_run_dirs=("${JOBS_RUN_DIR}")
 _jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
 if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ]; then
   _jv_old="${_SMD_JV}/opt/data/medchron" _jv_new="${_SMD_JV}${SMD_LAYOUT_JOBS_DATA}"
@@ -141,18 +139,15 @@ if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ]; then
   else
     export JOBS_DATA_DIR="${_jv_new}"
     JOBS_RUN_DIR="${_SMD_JV}${SMD_LAYOUT_JOBS_RUN}"
-    _smd_jobs_run_dirs=("${JOBS_RUN_DIR}" "${_SMD_JV}/run/smd-medchron")
   fi
 fi
 # ADR 0100: the lane tree exists only on a seat that authors a lane.
 if [ -n "${SMD_AUTHORED_LANES//,/}" ]; then
 install -d -o root -g root -m 0755 "${JOBS_DATA_DIR}"
-for _rd in "${_smd_jobs_run_dirs[@]}"; do
-  mkdir -p "${_rd}"
-  mountpoint -q "${_rd}" \
-    || mount --bind "${JOBS_DATA_DIR}" "${_rd}" \
-    || { log "FATAL: could not bind-mount ${JOBS_DATA_DIR} -> ${_rd}"; exit 1; }
-done
+mkdir -p "${JOBS_RUN_DIR}"
+mountpoint -q "${JOBS_RUN_DIR}" \
+  || mount --bind "${JOBS_DATA_DIR}" "${JOBS_RUN_DIR}" \
+  || { log "FATAL: could not bind-mount ${JOBS_DATA_DIR} -> ${JOBS_RUN_DIR}"; exit 1; }
 fi
 # The move's record: written by the boot that moved the tree (again, if a hand
 # rollback put it back and a later boot moved it once more), or once on a seat
