@@ -1368,21 +1368,10 @@ def test_a_could_not_reply_stays_listed_after_later_replies():
     assert wh.request_items(SEAT, _declined(), CFG, NOW) == []
 
 
-def test_a_could_not_request_the_workspace_then_finished_drops_off():
-    """The work itself was done and answered: the request's own hand-over ended delivered with its reply sent."""
-    at = NOW - timedelta(minutes=5)
-    assert src.could_not_items(SEAT, [*_declined(), _bound_reply(at)], CFG, NOW) == []
-    # Not the work done: the seat's own later reply, a note, a hand-over not delivered, a send that failed, another
-    # request's hand-over.
-    for row in (
-        _row("CONFIRM_SEND_DISPATCHED", at, verb="msgraph_reply", outcome="sent", in_reply_to=VID),
-        _bound_reply(at, binding=f"message:{VID}"),
-        _bound_reply(at, binding="note_job:N1:1:recorded"),
-        _bound_reply(at, binding="handover_job:W1:1:could_not"),
-        _bound_reply(at, outcome="transport_error"),
-        _bound_reply(at, vid=OTHER_VID),
-    ):
-        assert _kinds(src.could_not_items(SEAT, [*_declined(), row], CFG, NOW)) == ["could_not"], row
+def test_a_could_not_request_stays_listed_after_a_workspace_delivery():
+    """A delivery can leave part of the request not made, and its record does not say which."""
+    rows = [*_declined(), _bound_reply(NOW - timedelta(minutes=5))]
+    assert _kinds(src.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
 
 
 def test_a_could_not_request_is_emailed_new_once_then_carried():
