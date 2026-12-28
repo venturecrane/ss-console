@@ -225,7 +225,7 @@ from shared.inbound import (
 from shared.outbound_recipient import DRAFT_RECORD_TOOLS, extract_to_recipients
 from shared.output_classes import OUTPUT_CLASSES, is_output_class
 from shared.output_classes import catalogue as output_class_catalogue
-from shared.pending_acts import PENDING_ACTS, ConfirmedAct
+from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION, ConfirmedAct
 from shared.pending_send import PENDING_SEND
 from shared.result_unwrap import peel_envelopes
 from shared.tool_registration import register_wrapped_tool
@@ -336,15 +336,6 @@ def _revoke_read_exemption(session_id: str) -> None:
     _EXEMPT_OWNER.pop(session_id, None)
     matter_gate.clear_establishment_read_exempt(session_id)
 
-
-#: Held-act sentences this session owes the person again, written when an act is
-#: put to them a second time (:func:`_single_outstanding_note`) and cleared when a
-#: send-shaped call carries one verbatim. The recipient-lock pattern applied to
-#: content rather than to an address: what the person is asked to answer has to
-#: be the sentence in the broker's row, byte for byte, or their yes is a yes to
-#: something else. Bounded like ``_STAGE_PLANS``.
-_READBACK_OWED: OrderedDict[str, list[str]] = OrderedDict()
-_MAX_READBACKS = 8
 
 #: Sessions whose person was asked WHICH of several held acts they mean. Their
 #: answer names one in their own words ("the calendar one"), which is neither a
@@ -999,7 +990,7 @@ _ASK_SINGLE_NOTE = (
     "their go-ahead. Their reply did not say what it was about, so nothing will be "
     "done on this turn. Open your reply with this block, before any other detail, "
     "word for word, unedited:\n\n{readback}\n\n"
-    "and ask plainly whether you should go ahead with it. Never tell them which "
+    "It asks them whether to go ahead, so ask nothing else. Never tell them which "
     "words to answer with."
 )
 
@@ -1009,9 +1000,10 @@ _ASK_WHICH_NOTE = (
     "More than one thing is waiting for this person's go-ahead, and nothing was "
     "done on this turn:\n{acts}\n"
     "If their email says in plain words which one they mean, open your reply with "
-    "that one line from the list, word for word, and ask whether you should go "
-    "ahead with it. Otherwise ask which one they mean, describing each in a "
-    "sentence. Never tell them which words to answer with."
+    "that one line from the list, word for word; it asks them whether to go ahead. "
+    "Otherwise describe each in a sentence and ask which one they mean, in exactly "
+    f"these words: {WHICH_QUESTION} Ask nothing else, and never tell them which "
+    "words to answer with."
 )
 
 #: Its line in that list when one of the things waiting is a withheld send.
@@ -1029,8 +1021,9 @@ _ASK_NOTES: dict[str, str] = {
     ),
     "needs_affirmative": (
         "This email is about an action waiting for a go-ahead, and the person did "
-        "not agree to it in their own words. Do not do it. Ask plainly whether to "
-        "go ahead, describing it in a sentence.\n{acts}"
+        "not agree to it in their own words. Do not do it. Answer what they wrote, "
+        "and put the action to them again with its own line, word for word, which "
+        "asks whether to go ahead. Ask nothing else.\n{acts}"
     ),
     "unknown_tag": (
         "The person answered about an action ({candidates}) that this seat is no "
@@ -1040,8 +1033,10 @@ _ASK_NOTES: dict[str, str] = {
     "qualified": (
         "The person answered with a change or a condition rather than a plain yes. "
         "That is not agreement to the action as stated, and it is not a refusal "
-        "either. Do not do it. Put the action to them again as they now mean it, "
-        "and ask plainly whether to go ahead.\n{acts}"
+        "either. Do not do it. If they want something different, make the call again "
+        "as they now mean it, and the seat gives you the line to ask with. Otherwise "
+        "put the action to them again with its own line, word for word, which asks "
+        "whether to go ahead. Ask nothing else.\n{acts}"
     ),
 }
 
@@ -1436,18 +1431,6 @@ def _customer_slug() -> str:
         return get_secret("SMD_CUSTOMER_SLUG")
     except Exception:  # noqa: BLE001 -- a slug is a label
         return ""
-
-
-def _remember_readback(session_id: str, readback: str) -> None:
-    """Record that this session owes the person a verbatim readback."""
-    if not session_id or not readback:
-        return
-    owed = _READBACK_OWED.setdefault(session_id, [])
-    if readback not in owed:
-        owed.append(readback)
-    _READBACK_OWED.move_to_end(session_id)
-    while len(_READBACK_OWED) > _MAX_READBACKS:
-        _READBACK_OWED.popitem(last=False)
 
 
 def _origin_field(session_id: Any) -> dict[str, Any]:
@@ -2423,13 +2406,10 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
     """
     if not isinstance(session_id, str) or not session_id:
         return None
-    asked_again = _READBACK_OWED.get(session_id) or []
-    # A proposed COMMITMENT owes the same debt for the same reason: the sentence
-    # the administrator is asked to answer has to be the sentence the broker
-    # rendered, or their "yes, create it" agrees to something they never read
-    # (ss-console operator-own-matter).
-    act_owed = PENDING_ACTS.proposed(session_id)
-    owed = [*asked_again, *act_owed]
+    # Put to them again on this turn, or proposed on it: either way the sentence the
+    # administrator answers has to be the one the broker rendered, or their "yes,
+    # create it" agrees to something they never read (ss-console operator-own-matter).
+    owed = PENDING_ACTS.owed(session_id)
     if not owed:
         return None
     try:
@@ -2438,12 +2418,7 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
         blob = str(args)
     for readback in owed:
         if _readback_present(readback, blob):
-            if readback in asked_again:
-                asked_again.remove(readback)
-                if not asked_again:
-                    _READBACK_OWED.pop(session_id, None)
-            else:
-                PENDING_ACTS.mark_delivered(session_id, readback)
+            PENDING_ACTS.mark_delivered(session_id, readback)
             return None
     logger.info(
         "hermes-smd-establishment: %s blocked; the held act's own sentence "
@@ -2485,9 +2460,7 @@ def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str,
     An act block the seat itself asks for word for word is never read as a claim.
     """
     body = "\n".join(_strings_of(args))
-    quoted: list[str] = []
-    if isinstance(session_id, str):
-        quoted.extend(_READBACK_OWED.get(session_id) or [])
+    quoted = PENDING_ACTS.act_questions(session_id)
     claim = work_claims.unsupported_claim(_discount(body, quoted), _LIVE_WORK_READER)
     if claim is None:
         return None
@@ -3267,6 +3240,16 @@ def _report_ended(session_id: str, sender: str, rows: list[dict[str, Any]]) -> N
         logger.debug("hermes-smd-establishment: outcome report failed", exc_info=True)
 
 
+def _authored_name(sender: str) -> str:
+    """The firm's own name for ``sender``, or "". Without one their yes is read by their address alone."""
+    try:
+        cfg = _load_config()
+        return (cfg.authored_person_name(sender) or "") if cfg is not None else ""
+    except Exception:  # noqa: BLE001 -- a name that cannot be read must not cost the turn
+        logger.debug("hermes-smd-establishment: sender name unreadable", exc_info=True)
+        return ""
+
+
 def _confirmation_note(
     session_id: str, sender: str, is_admin: bool, user_message: Any
 ) -> str | None:
@@ -3298,7 +3281,14 @@ def _confirmation_note(
     # A withheld send carries no tag and cannot be named, but it is still
     # something outstanding, so a yes with nothing else open is answered about it.
     extra_open = 1 if PENDING_SEND.peek() is not None else 0
-    verdict = rule_confirm.resolve(user_message, acts, is_admin, extra_open=extra_open)
+    verdict = rule_confirm.resolve(
+        user_message,
+        acts,
+        is_admin,
+        extra_open=extra_open,
+        sender=sender,
+        name=_authored_name(sender),
+    )
     named = [r for r in acts if str(r.get("proposal_id")) in verdict.candidates]
     if verdict.kind == rule_confirm.CONFIRMED and named:
         proposal_id = str(verdict.proposal_id)
@@ -3308,7 +3298,7 @@ def _confirmation_note(
     if verdict.kind == rule_confirm.ASK:
         return _ask_note(session_id, sender, is_admin, verdict, named, bool(extra_open))
     if asked_which and acts and is_admin:
-        return _ASK_WHICH_NOTE.format(acts=_act_lines(acts))
+        return _which_acts(session_id, acts)
     return None
 
 
@@ -3342,6 +3332,8 @@ def _ask_note(
     template = _ASK_NOTES.get(reason)
     if template is None:
         return None
+    if named:
+        PENDING_ACTS.ask_again(session_id, *map(_act_block, named))
     return template.format(candidates=", ".join(verdict.candidates), acts=_act_lines(named))
 
 
@@ -3351,10 +3343,13 @@ def _which_note(session_id: str, acts: list[dict[str, Any]], withheld_send: bool
     _ASKED_WHICH.move_to_end(session_id)
     while len(_ASKED_WHICH) > _MAX_ASKED_WHICH:
         _ASKED_WHICH.popitem(last=False)
-    lines = _act_lines(acts)
-    if withheld_send:
-        lines += f"\n{_WITHHELD_SEND_LINE}"
-    return _ASK_WHICH_NOTE.format(acts=lines)
+    return _which_acts(session_id, acts, f"\n{_WITHHELD_SEND_LINE}" if withheld_send else "")
+
+
+def _which_acts(session_id: str, acts: list[dict[str, Any]], more: str = "") -> str:
+    """The note that asks which, with the only questions the reply may ask registered."""
+    PENDING_ACTS.ask_again(session_id, *map(_act_block, acts), WHICH_QUESTION)
+    return _ASK_WHICH_NOTE.format(acts=_act_lines(acts) + more)
 
 
 def _act_block(row: dict[str, Any]) -> str:
@@ -3377,7 +3372,7 @@ def _single_outstanding_note(session_id: str, row: dict[str, Any]) -> str | None
     readback = _act_block(row)
     if not readback:
         return None
-    _remember_readback(session_id, readback)
+    PENDING_ACTS.ask_again(session_id, readback, owed=True)
     return _ASK_SINGLE_NOTE.format(readback=readback)
 
 
@@ -3405,6 +3400,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
         raw_sender = kwargs.get("sender_id")
         if not raw_sender:
             return None
+        PENDING_ACTS.begin_turn(session_id)
         # The person, not the route (ss#2222). Everything below — the admin
         # classification, the stash the pre_tool_call gate reads, the
         # possession confirmations, the per-person pointer — keys on this.

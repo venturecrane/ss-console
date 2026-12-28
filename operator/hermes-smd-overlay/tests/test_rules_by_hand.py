@@ -14,6 +14,7 @@ import pytest
 
 from shared import smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
+from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
 
@@ -78,7 +79,7 @@ def seat(monkeypatch, tmp_path):
         # No reply plugin on this seat, whatever an earlier test loaded.
         monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
         mod._ADMIN_STASH.clear()
-        mod._READBACK_OWED.clear()
+        PENDING_ACTS.clear()
         SESSION_INBOUND_ORIGIN._origins.clear()
         SESSION_TAINT._tainted.clear()
         email_arrived(InboundOrigin(sender_address=SENDER, message_id=MSG, inbox_id="op@x"))

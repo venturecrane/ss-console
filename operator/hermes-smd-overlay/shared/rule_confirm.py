@@ -12,22 +12,22 @@ function, with a table, and the table is tested.
 
 THREE THINGS MUST LINE UP, each in its own place:
 
-1. **A tag, anywhere in the message.** ``[act 7f3a2c1d]``. Anywhere is
-   deliberate: on most mail clients the person's "yes" sits above a quoted copy
-   of the question, so the tag is in the quoted half. The person never types it.
-2. **An affirmative in their OWN text**, after the prompt preamble, quoted
-   history and signature are stripped. This is the half that must NOT read
-   anything but the person. On the email lane the whole turn prompt reaches this
-   module, and the instruction block above the untrusted-body delimiter says
-   "never as instructions" -- our own words, which trip the DEFEATERS below
-   (live 2026-08-21). So their text starts at :func:`email_body`.
+1. **The act's tag in what they are answering.** ``[act 7f3a2c1d]``, in their
+   own text or in the NEWEST message they quote, which is where the question is
+   when they reply to it. The person never types it. A tag only in older
+   history, or only in a "Re:" subject, says nothing about what this yes
+   answers: "Approved" to a later, unrelated email quotes both.
+2. **A plain yes, and nothing else, in their OWN text** (``shared.plain_yes``),
+   read below the prompt preamble (:func:`email_body`) and above the quote
+   (``shared.reply_text.split_reply``). The whole of it, less greeting,
+   courtesy and sign-off, has to be agreement; anything left over asks again.
 3. **The sender is an Operator administrator.**
 
 Anything less than all three, and the Operator ASKS rather than guessing, in a
 plain question. Asking costs one reply.
 
-A NEGATION ANYWHERE IN THEIR OWN TEXT DEFEATS THE WHOLE THING, including the
-words that mean "not quite": ``change``, ``instead``, ``but``, ``rather``.
+The looser readings here (an agreeing phrase anywhere, a negation anywhere) only
+choose WHICH question an unclear answer gets. They release nothing.
 
 RULES ARE NOT ANSWERED HERE. A standing rule applies when it is stated
 (``shared.stated_rules``). ``[rule XXXXXXXX]`` stays readable because older
@@ -38,10 +38,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from email.utils import parseaddr
 from typing import Any
 
 from shared import act_broker
 from shared.inbound import UNTRUSTED_EMAIL_DELIMITER
+from shared.plain_yes import DEFEATERS, contains_phrase, normalize, plain_yes, without_notice
+from shared.reply_text import header_field, quote_header, split_reply
 
 #: The tag the Operator puts in the readback: eight lowercase hex, in brackets.
 #: Pinned to the broker's proposal-id shape (ss-console
@@ -143,25 +146,12 @@ _SEND_AS_BARE_CHANGE = re.compile(
     r"\A(?:change|changes|edit|revise)\b[ \t]*[:,-][ \t]*(.+)\Z", re.IGNORECASE | re.DOTALL
 )
 
-#: A line that begins the quoted history. Everything from here down is somebody
-#: else's words (usually ours, quoted back), and none of it is the reply.
-_QUOTE_HEADER = re.compile(
-    r"\A\s*(?:"
-    r"On\b.*\bwrote:"  # Gmail, Apple Mail, most clients
-    r"|From:\s"  # Outlook block header
-    r"|Sent:\s"
-    r"|-{2,}\s*Original Message"
-    r"|-{2,}\s*Forwarded message"
-    r"|_{5,}"  # Outlook's horizontal rule above the quoted header
-    r")",
-    re.IGNORECASE,
-)
-
 #: The signature separator, per RFC 3676 §4.3: a line of exactly "-- ". Matched
 #: with an optional trailing space because plenty of clients strip it.
 _SIGNATURE = re.compile(r"\A--\s*\Z")
 
-#: Plain agreement, found as a word or phrase in what they wrote.
+#: Agreement found as a word or phrase anywhere in what they wrote. Enough to ask them about a held act, never to
+#: release one (``shared.plain_yes``).
 BARE_AFFIRMATIVES: tuple[str, ...] = (
     "yes please",
     "yes",
@@ -180,43 +170,6 @@ BARE_AFFIRMATIVES: tuple[str, ...] = (
     "that works",
     "apply that",
     "apply it",
-    "apply theirs",
-)
-
-#: Agreement people also answer a plain question with. Each is a yes only when the first line says nothing else
-#: (:func:`_agrees`): found as a word, "make sure the trial stays" would release a deletion.
-WHOLE_AFFIRMATIVES: tuple[str, ...] = (
-    "sure", "sure thing", "of course", "absolutely", "definitely", "certainly", "yup", "please do", "proceed",
-    "please proceed", "approved", "go for it", "looks good", "looks good to me", "that's fine", "thats fine", "fine",
-    "fine by me", "fine with me", "sounds great", "all good", "works for me", "\U0001f44d",
-)  # fmt: skip
-#: A greeting clause ("Hi Quill"), and the courtesies that may sit beside agreement and change nothing.
-_GREETS = re.compile(r"(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: [a-z]+){0,2}")
-_COURTESY = re.compile(r"\b(?:thanks|thank you|please|great|perfect)\b|[\U0001f3fb-\U0001f3ff]")
-
-#: Anything here in the sender's own text defeats an affirmative. The last four
-#: are not negations in the dictionary sense and are the important ones: "yes
-#: but make it letters only" is not a yes to the rule as stated, and a readback
-#: that commits the unqualified sentence anyway was never a control.
-DEFEATERS: tuple[str, ...] = (
-    "no",
-    "not",
-    "nope",
-    "don't",
-    "dont",
-    "do not",
-    "never",
-    "cancel",
-    "stop",
-    "hold off",
-    "wait",
-    "actually",
-    "change",
-    "instead",
-    "but",
-    "rather",
-    "except",
-    "unless",
 )
 
 #: An explicit refusal, in the sender's OWN words. A strict subset of
@@ -257,7 +210,7 @@ _DECLINE_OPENER = re.compile(
 def _is_refusal(own: str) -> bool:
     """Whether the sender's OWN text (fence and quote already cut) is a refusal."""
     for raw in RULE_TAG.sub(" ", own).splitlines():
-        line = _normalize(raw)
+        line = normalize(raw)
         if not line or _OPS_GREETING_ONLY.match(line):
             continue
         if "?" in line:
@@ -331,37 +284,42 @@ def email_body(user_message: Any) -> str:
     return user_message[line_end + 1 :]
 
 
-def strip_quoted(body: Any) -> str:
-    """The sender's OWN words: quoted history and signature removed.
+def _from_name(message: Any, sender: str) -> str:
+    """The display name on the prompt's own ``from:`` line, when that line is ``sender``'s."""
+    head = str(message).partition(UNTRUSTED_EMAIL_DELIMITER)
+    line = re.search(r"^from: (.+)$", head[0], re.M) if head[1] else None
+    name, address = parseaddr(line.group(1)) if line else ("", "")
+    return name if address.lower() == sender.lower() else ""
 
-    Three cuts, in the order a mail body presents them: a line that opens the
-    quoted history truncates everything below it, ``>``-prefixed lines are
-    dropped wherever they appear, and a signature separator truncates the rest.
 
-    Conservative by construction. A quote style this does not recognize leaves
-    quoted text in the result, which can only make an affirmative appear where
-    the person did not write one — so this function is never the ONLY thing
-    standing between a stray "yes" and a committed rule. The sender's standing
-    over the specific rule is the other half, and the tag is the third.
-    """
-    if not isinstance(body, str) or not body:
-        return ""
-    kept: list[str] = []
-    for raw_line in body.splitlines():
-        line = raw_line.rstrip()
-        if _QUOTE_HEADER.match(line):
-            break
-        if _SIGNATURE.match(line):
-            break
-        if line.lstrip().startswith(">"):
+#: The Operator's own question about a held act, quoted with nothing to mark it as a quote.
+_ACT_LINE = re.compile(r"\A[\s*_-]*\[act [0-9a-f]{8}\]")
+_ACT_ASKS = "should i go ahead?"
+
+
+def _split(message: Any) -> tuple[str, str]:
+    """``(own, newest)`` of a turn prompt: their words with the signature kept, and the message they answer.
+
+    An ``[act X]`` line that goes on to our question is ours wherever it stands, so their text ends there and it is
+    what they answer; one they typed themselves ("[act X] yes") is theirs."""
+    own, newest = split_reply(email_body(message))
+    lines = own.splitlines()
+    for i, line in enumerate(lines):
+        if not _ACT_LINE.match(line):
             continue
-        kept.append(line)
-    return "\n".join(kept).strip()
+        paragraph = "\n".join(lines[i:]).split("\n\n")[0]
+        if _ACT_ASKS in normalize(paragraph):
+            return "\n".join(lines[:i]).strip(), "\n".join(lines[i:])
+    return own, newest
 
 
-#: Outlook's block header lines that follow its ``From:`` line. Skipped inside
-#: a quoted block: they are metadata, never anybody's words.
-_QUOTE_META = re.compile(r"\A\s*(?:Sent|To|Cc|Bcc|Subject|Date):\s", re.IGNORECASE)
+def strip_quoted(body: Any) -> str:
+    """The sender's OWN words: quoted history and what follows a signature separator removed."""
+    if not isinstance(body, str):
+        return ""
+    lines = _split(body)[0].splitlines()
+    end = next((i for i, line in enumerate(lines) if _SIGNATURE.match(line)), len(lines))
+    return "\n".join(lines[:end]).strip()
 
 
 def requester_text(body: Any, sender: Any) -> str:
@@ -372,7 +330,7 @@ def requester_text(body: Any, sender: Any) -> str:
     an attorney who writes "the permanent changes in this email and the prior
     one" has quoted his own earlier email below his reply, and those rules are
     his too (A&P, 2026-11-04). A quoted block attributed to anyone else, a
-    block whose header names no address (a wrapped "On ... wrote:" line), and
+    block whose header names no address, and
     anything nested two quotes deep are dropped: fail closed, because this text
     is what lets a rule be recorded on a turn that also read outside mail.
     """
@@ -383,21 +341,24 @@ def requester_text(body: Any, sender: Any) -> str:
     owner_is_sender = True
     in_header = False
     seen_header = False
-    for raw_line in email_body(body).splitlines():
-        line = raw_line.rstrip()
-        # Inside a header block first: Outlook's "Sent:" line also opens a
-        # header by _QUOTE_HEADER's reading, and must not reset its owner.
-        if in_header and _QUOTE_META.match(line):
+    lines = [ln.rstrip() for ln in email_body(body).splitlines()]
+    skip = 0
+    for i, line in enumerate(lines):
+        if skip:
+            skip -= 1
             continue
-        if _QUOTE_HEADER.match(line):
+        # Inside a header block first: Outlook's "Sent:" line can open a header
+        # of its own, and must not reset this one's owner.
+        if in_header and header_field(line):
+            continue
+        header = quote_header(lines, i)
+        if header:
             # A new quoted block opens. Outlook prints a rule, then From:; the
-            # From: line (or Gmail's "On ... wrote:") carries the address.
+            # From: line (or "On ... wrote:", however it wraps) carries the address.
             in_header = True
             seen_header = True
-            if re.match(r"\A\s*(?:On\b.*\bwrote:|From:\s)", line, re.IGNORECASE):
-                owner_is_sender = bool(address) and address in line.lower()
-            else:
-                owner_is_sender = False
+            owner_is_sender = bool(address) and address in "".join(lines[i : i + header]).lower()
+            skip = header - 1
             continue
         in_header = False
         if _SIGNATURE.match(line):
@@ -432,7 +393,7 @@ def _fold_for_quote(text: str) -> str:
     # List markers differ between an email and a quote of it without changing
     # a single word, so they come off each line before the lines are joined.
     text = re.sub(r"(?m)^\s*(?:[-*\u2022]|\d+[.)])\s+", "", text)
-    folded = _normalize(text).replace("\u201c", '"').replace("\u201d", '"')
+    folded = normalize(text).replace("\u201c", '"').replace("\u201d", '"')
     folded = re.sub(r"[\u2010-\u2015]", "-", folded)
     return re.sub(r"\s+", " ", folded).strip(" .;:,")
 
@@ -446,14 +407,9 @@ def find_tags(message: Any, kinds: tuple[str, ...] = CONFIRMABLE_TAG_KINDS) -> t
     to every caller on the confirmation path. The ops hook passes
     ``kinds=("ops",)`` to ask the opposite question.
 
-    Reads the WHOLE message, prompt preamble and quoted history included: on
-    most mail clients the person's "yes" sits above a quoted copy of the
-    readback, so the quoted half is exactly where the tag will be, and on the
-    email lane a "Re:" subject rendered ABOVE the untrusted-body fence can
-    carry it too. Unlike :func:`read_own_text` this is safe to widen: the
-    preamble contains no tag, and a tag on its own commits nothing -- it names
-    which rule an affirmative would be about, and the affirmative is still read
-    from the person's own words alone.
+    Reads the WHOLE message it is given, quoted history and a "Re:" subject
+    included. Naming an act is not answering it: what a yes can release is
+    :func:`answered_tags`, never this.
     """
     if not isinstance(message, str) or not message:
         return ()
@@ -467,20 +423,9 @@ def find_tags(message: Any, kinds: tuple[str, ...] = CONFIRMABLE_TAG_KINDS) -> t
     return tuple(seen)
 
 
-def _contains_phrase(text: str, phrase: str) -> bool:
-    """Whole-word/phrase containment.
-
-    Word boundaries matter more than they look: a substring test makes "but"
-    match "attribute" and "no" match "another", so every reply would read as a
-    refusal. Apostrophes are normalized before this is called.
-    """
-    return re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text) is not None
-
-
-def _normalize(text: str) -> str:
-    """Lowercase, curly quotes folded to straight, whitespace collapsed."""
-    lowered = text.lower().replace("’", "'").replace("‘", "'")
-    return re.sub(r"\s+", " ", lowered).strip()
+def answered_tags(message: Any) -> tuple[str, ...]:
+    """The acts this reply can be answering: tagged in the sender's own text or in the newest message they quote."""
+    return find_tags("\n".join(_split(message)), ("act",))
 
 
 @dataclass(frozen=True)
@@ -493,44 +438,23 @@ class Reading:
     declining: bool = False
 
 
-def _agrees(own: str) -> bool:
-    """The first line of what they wrote (after a greeting) is agreement and nothing else."""
-    for line in own.splitlines():
-        clauses = [
-            " ".join(c.split())
-            for c in re.split(r"[,.;:!]+|\s[-\u2013\u2014]+\s?", _normalize(line))
-        ]
-        plain = [
-            (c, " ".join(_COURTESY.sub(" ", c).split()))
-            for c in clauses
-            if not _GREETS.fullmatch(c)
-        ]
-        said = [(c, bare) for c, bare in plain if bare]
-        if said:
-            known = {*WHOLE_AFFIRMATIVES, *BARE_AFFIRMATIVES}
-            return "?" not in line and all(c in known or bare in known for c, bare in said)
-    return False
-
-
 def read_own_text(body: Any) -> Reading:
     """Classify the sender's own words.
 
     Neither our prompt preamble nor quoted history reaches the classifier: the
     fence comes off first (:func:`email_body`), the quote and signature second
-    (:func:`strip_quoted`). Both halves are load-bearing and each was, on its
+    (:func:`strip_quoted`), and a confidentiality notice last. The first two are load-bearing and each was, on its
     own, enough to make every reply unreadable in one direction or the other.
     """
-    own = strip_quoted(email_body(body))
-    text = _normalize(own)
+    own = without_notice(strip_quoted(body))
+    text = normalize(own)
     if not text:
         return Reading(affirmative=False, negated=False)
-    negated = any(_contains_phrase(text, token) for token in DEFEATERS)
-    agrees = any(_contains_phrase(text, token) for token in BARE_AFFIRMATIVES) or _agrees(own)
-    declining = _is_refusal(own)
     return Reading(
-        affirmative=agrees,
-        negated=negated,
-        declining=declining,
+        affirmative=any(contains_phrase(text, token) for token in BARE_AFFIRMATIVES)
+        or plain_yes(own),
+        negated=any(contains_phrase(text, token) for token in DEFEATERS),
+        declining=_is_refusal(own),
     )
 
 
@@ -644,7 +568,7 @@ def _ops_answer_line(message: Any) -> str:
     "done" from the instructions we wrote into it. Reading either would make
     every reply answer itself.
     """
-    own = strip_quoted(email_body(message))
+    own = strip_quoted(message)
     if not own:
         return ""
     for raw in own.splitlines():
@@ -733,7 +657,7 @@ def read_send_as_command(message: Any) -> SendAsCommand | None:
     (two tags, or "send" and "cancel") return :data:`SEND_AS_AMBIGUOUS` rather
     than picking one; a command repeated identically is one command.
     """
-    own = strip_quoted(email_body(message))
+    own = strip_quoted(message)
     if not own:
         return None
     matches = list(_SEND_AS_COMMAND.finditer(own))
@@ -767,7 +691,8 @@ def _bare_send_as_command(own: str, message: Any) -> SendAsCommand | None:
     the answer could belong to any open draft, and guessing would send a letter
     the person was not looking at.
     """
-    text = " ".join(own.split()).strip().strip(".!").lower()
+    said = [ln for ln in own.splitlines() if not _DRAFT_TAG_ANY.fullmatch(ln.strip())]
+    text = " ".join(" ".join(said).split()).strip().strip(".!").lower()
     change = _SEND_AS_BARE_CHANGE.match(own.strip())
     if change:
         decision, instruction = SEND_AS_CHANGE, change.group(1).strip()
@@ -811,6 +736,8 @@ def resolve(
     pending: list[dict[str, Any]],
     is_admin: bool,
     extra_open: int = 0,
+    sender: str = "",
+    name: str = "",
 ) -> Verdict:
     """Decide what this reply did, over the acts held for a go-ahead.
 
@@ -828,10 +755,12 @@ def resolve(
     ``extra_open`` counts outstanding things that carry NO tag and so can never
     be named: today that is a withheld send waiting on a Telegram yes. They
     cannot be confirmed here, but a yes with nothing else open is answered about
-    them rather than met with silence.
+    them rather than met with silence. ``sender`` is the address it came from
+    (``shared.plain_yes`` tells their name from an instruction by it), and
+    ``name`` the firm's own name for them, else the one on the email's From line.
     """
     held = {
-        str(r["proposal_id"])
+        str(r["proposal_id"]): RULE_TAG.sub("", str(r.get("text") or r.get("readback") or ""))
         for r in pending
         if isinstance(r, dict)
         and r.get("proposal_id")
@@ -845,32 +774,35 @@ def resolve(
             # person believes they just answered a question.
             return Verdict(kind=ASK, reason=ASK_UNNAMEABLE)
         return Verdict(kind=NONE)
-    tags = find_tags(message, ("act",))
+    tags = answered_tags(message)
+    named = tuple(t for t in tags if t in held)
+    own = _split(message)[0]
+    name = name or _from_name(message, sender)
+    plain = any(plain_yes(own, sender, held[i], name) for i in named or held)
     if not tags:
-        if reading.affirmative and not reading.negated:
+        if plain or (reading.affirmative and not reading.negated):
             # They agreed with something, and there is something to agree with,
             # but nothing says which. Asking is cheap; picking is not.
             return Verdict(kind=ASK, reason=ASK_NEEDS_TAG, candidates=_open_ids(pending, held))
         return Verdict(kind=NONE)
-    named = tuple(t for t in tags if t in held)
     if not named:
         return Verdict(kind=ASK, reason=ASK_UNKNOWN_TAG, candidates=tags)
-    if reading.negated:
+    if not is_admin and (plain or (reading.affirmative and not reading.negated)):
+        return Verdict(kind=ASK, reason=ASK_NOT_THEIRS, candidates=named)
+    if not plain:
         # A QUALIFIED answer is not a refusal, and must not be reported as one:
         # "yes but make it Friday" is agreement to something else.
         if reading.affirmative:
             return Verdict(kind=ASK, reason=ASK_QUALIFIED, candidates=named)
-        return _refused_or_ask(named, reading)
-    if not reading.affirmative:
+        if reading.negated:
+            return _refused_or_ask(named, reading)
         return Verdict(kind=ASK, reason=ASK_NEEDS_AFFIRMATIVE, candidates=named)
-    if not is_admin:
-        return Verdict(kind=ASK, reason=ASK_NOT_THEIRS, candidates=named)
     if len(named) > 1:
         return Verdict(kind=ASK, reason=ASK_AMBIGUOUS, candidates=named)
     return Verdict(kind=CONFIRMED, proposal_id=named[0], candidates=named)
 
 
-def _open_ids(pending: list[dict[str, Any]], held: set[str]) -> tuple[str, ...]:
+def _open_ids(pending: list[dict[str, Any]], held: dict[str, str]) -> tuple[str, ...]:
     """The held acts' ids in the broker's order."""
     ids = (str(r.get("proposal_id")) for r in pending if isinstance(r, dict))
     return tuple(i for i in ids if i in held)
@@ -908,6 +840,7 @@ __all__ = [
     "SEND_AS_SEND",
     "SendAsCommand",
     "Verdict",
+    "answered_tags",
     "email_body",
     "find_tags",
     "read_ops_reply",

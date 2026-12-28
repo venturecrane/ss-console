@@ -39,8 +39,8 @@ An act the trust gate withheld for the firm's go-ahead (asked about with "Should
 sent to the person while the email is held: every owed-act delivery passes :func:`hold_owed_act`, and the act
 goes in the note as not done (:data:`OWED_ACT_NOTE`) with its read-back line word for word. The pending act is
 left as it is: the lead's reply states that it is not done and carries the line, and the attorney's later reply
-quoting it completes it through the trust gate's usual confirm path (``rule_confirm.find_tags`` reads the quoted
-half; an administrator's yes within the broker row's day, after which the act lapses and is asked again).
+quoting it completes it through the trust gate's usual confirm path (``rule_confirm.answered_tags`` reads the
+newest quoted message; an administrator's yes within the broker row's day, after which the act lapses and is asked again).
 
 THE OPEN MARK, only on the seat's own word. The lead's reply waits while the seat's turn on the email runs
 (``workspace_broker/seat_note.py``). The row is marked open only by a call of the seat's that names the email it

@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import pytest
 
-from shared import rule_dispatch, smd_owed
+from shared import firm_question, rule_dispatch, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
-from shared.pending_acts import PENDING_ACTS
+from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION
 from tests.conftest import load_plugin
 from tests.rule_turns import bound_turn
 
@@ -60,6 +60,9 @@ class _FakeConfig:
 
     def sender_on_roster(self, sender):
         return True
+
+    def authored_person_name(self, address):
+        return "Morgan Ellery" if address == ADMIN else None
 
 
 class _FakeCustomerConfig:
@@ -104,7 +107,7 @@ def plugin(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
 
     def clear():
-        for register in (mod._ADMIN_STASH, mod._READBACK_OWED, mod._ASKED_WHICH, PENDING_ACTS):
+        for register in (mod._ADMIN_STASH, mod._ASKED_WHICH, PENDING_ACTS):
             register.clear()
         SESSION_INBOUND_ORIGIN._origins.clear()
         SESSION_TAINT._tainted.clear()
@@ -145,6 +148,15 @@ def test_an_administrators_plain_yes_releases_exactly_the_act_it_answers(plugin,
     assert confirmed is not None and confirmed.proposal_id == OTHER
     assert confirmed.payload == _act(OTHER)["payload"] and confirmed.confirmed_by == ADMIN
     assert TOOL in context and ACT not in context
+
+
+def test_the_firms_own_name_for_them_signs_a_yes(plugin):
+    mod, state = plugin
+    state["pending"] = [_act()]
+    _turn(mod, ADMIN, _yes_to(ACT, "Yes\n\nSomebody"))
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+    _turn(mod, ADMIN, _yes_to(ACT, "Yes\n\nMorgan"))
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is not None
 
 
 #: A yes the way people write one: warm words, their signature, the thread below it.
@@ -312,6 +324,111 @@ def test_the_reply_that_asks_must_carry_the_acts_own_sentence(plugin):
 def test_a_session_that_owes_nothing_sends_freely(plugin):
     mod, _state = plugin
     assert _send(mod, "hi", session="sess-quiet") is None
+
+
+# ---------------------------------------------------------------------------
+# On a firm seat the reply may ask that and nothing else
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def firm(plugin):
+    """Both checks a reply on a law firm's seat passes: the act's own sentence is in it, and it asks the firm
+    nothing else. ``send(body)`` answers "" when it goes, else what the model is told."""
+    mod, state = plugin
+
+    def send(body, attempt=1, html=""):
+        blocked = _send(mod, body)
+        if blocked:
+            return blocked["message"]
+        held = firm_question.hold(
+            "law-firm", False, ADMIN, body, html, (), lambda: attempt, firm_question.AT_CAP, SESSION
+        )
+        return held[1] if held else ""
+
+    return mod, state, send
+
+
+def test_on_a_firm_seat_the_act_can_be_put_to_the_administrator_again(firm):
+    """FALSIFIER: exempt only an act this session proposed. The re-ask is then held for asking, and at its cap the
+    model is told to send the look-into line, which the other check refuses: the administrator hears nothing."""
+    mod, state, send = firm
+    state["pending"] = [_act()]
+    block = _act()["readback"]
+    _turn(mod, ADMIN, "ok, thanks")
+    assert block in send(firm_question.LOOK_INTO), "the act's own sentence is owed"
+    extra = f"Happy to.\n\n{block}\n\nWhich calendar do you use?"
+    refused = send(extra)
+    assert "Which calendar do you use?" in refused and block in refused
+    capped = send(extra, attempt=firm_question.MAX_REDRAFTS + 1)
+    assert block in capped and firm_question.LOOK_INTO not in capped
+    # What it is told to send goes, as does the sentence among statements, in either part.
+    for body in (block, f"Happy to. {block}", f"Nothing is deleted yet.\n\n{block}\n\nThanks,"):
+        assert send(body) == ""
+    page = "<p>Nothing is deleted yet.</p><p>" + block.replace('"', "&quot;") + "</p>"
+    assert send(block, html=page) == ""
+    assert send(block, html=page + "<p>Which calendar do you use?</p>")
+
+
+@pytest.mark.parametrize("words", ["yes, once Dana signs off", "What is this about"])
+def test_on_a_firm_seat_an_unclear_answer_gets_the_same_question(firm, words):
+    mod, state, send = firm
+    state["pending"] = [_act()]
+    _turn(mod, ADMIN, _yes_to(ACT, words))
+    assert send(f"Nothing is deleted yet.\n\n{_act()['readback']}") == ""
+    assert send("Nothing is deleted yet. When will Dana sign off?")
+
+
+def test_on_a_firm_seat_the_reply_may_ask_which_act_they_mean(firm):
+    mod, state, send = firm
+    state["pending"] = [_act(), _act(OTHER)]
+    note = _turn(mod, ADMIN, "yes, thanks")
+    assert WHICH_QUESTION in note
+    two = "Two deletions wait: the old deadline on 200213 and the status hearing on 200977."
+    assert send(f"{two} {WHICH_QUESTION}") == ""
+    assert send(f"{two}\n\n{WHICH_QUESTION} Or would you like me to delete both?")
+    assert send(f"{two}\n\nWhich matter is urgent?")
+    # The next email names one, and that one can be put to them.
+    _turn(mod, ADMIN, "The status hearing one.")
+    assert send(_act(OTHER)["readback"]) == ""
+    # An email about something else brings none of it along.
+    _turn(mod, ADMIN, "Can you pull the Reyes file?")
+    assert send(WHICH_QUESTION)
+
+
+def _quoting(words, *emails):
+    """``words`` over the thread below them, newest first, each email one level deeper."""
+    text = words + "\n\nOn Fri, 22 Aug 2026 at 09:10, Operator <\nops@firm.com> wrote:\n"
+    for depth, email in enumerate(emails, 1):
+        text += "".join(f"{'>' * depth} {line}\n" for line in email.splitlines())
+    return text
+
+
+def test_after_a_re_ask_about_one_of_two_acts_a_yes_releases_that_one(firm):
+    """The whole exchange. The thread still holds both acts below the newest question.
+
+    FALSIFIER: count a tag anywhere in the thread, and the yes to one act is asked "which one" without end."""
+    mod, state, send = firm
+    state["pending"] = [_act(), _act(OTHER)]
+    both = f"{_act()['readback']}\n\n{_act(OTHER)['readback']}\n\n{WHICH_QUESTION}"
+    for words in ("yes", "No problem, go ahead"):
+        note = _turn(mod, ADMIN, _quoting(words, both))
+        assert WHICH_QUESTION in note, "the newest question carries both"
+        assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+        assert send(f"Two deletions are waiting.\n\n{WHICH_QUESTION}") == ""
+    _turn(mod, ADMIN, _quoting("The status hearing one.", both))
+    again = _act(OTHER)["readback"]
+    assert send(again) == ""
+    footer = "If you are not the intended recipient, do not copy this email."
+    _turn(mod, ADMIN, _quoting(f"Yes.\n\n{footer}", again, both))
+    confirmed = PENDING_ACTS.peek_confirmed(SESSION, TOOL)
+    assert confirmed is not None and confirmed.proposal_id == OTHER
+
+
+def test_a_firm_seat_with_no_act_open_asks_nothing(firm):
+    mod, _state, send = firm
+    _turn(mod, ADMIN, "ok, thanks")
+    assert send("Should I go ahead?") and send(WHICH_QUESTION)
 
 
 # ---------------------------------------------------------------------------

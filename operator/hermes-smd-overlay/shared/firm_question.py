@@ -320,20 +320,27 @@ def _drop_sentence(text: str, sentence: str) -> str:
     return re.sub(pattern, r"\1", text, flags=re.MULTILINE)
 
 
-def _owed_act_line(session_id: str) -> str:
-    """The confirmation line of an act this session proposed and still owes
-    (``shared.pending_acts``), or "": code's words that a Named Administrator
-    must answer, never a question the model asked."""
+#: Added when the reply may ask about an act held for a go-ahead.
+KEEP_ACT = " The one question it may ask is about the action waiting for a go-ahead, in these words and no others: {act}"
+#: Past the cap on a turn that must put a held act to the person: that sentence is the whole reply, never
+#: :data:`LOOK_INTO`, or the administrator never hears that something waits on them.
+AT_CAP_ACT = (
+    "firm_question: nothing was sent. This reply has been held too many times for asking the firm something else. "
+    "Draft it once more with exactly this as the whole body, nothing else: {act}"
+)
+
+
+def _act_questions(session_id: str) -> list[str]:
+    """What this reply may ask about a held act (``shared.pending_acts``): code's words that an administrator must
+    answer, never a question the model made up."""
     if not session_id:
-        return ""
+        return []
     try:
         from shared.pending_acts import PENDING_ACTS
 
-        pending = PENDING_ACTS.peek(session_id)
+        return PENDING_ACTS.act_questions(session_id)
     except Exception:  # noqa: BLE001 - no act read is no exemption
-        return ""
-    line = getattr(pending, "readback", "") or "" if pending is not None else ""
-    return line if isinstance(line, str) else ""
+        return []
 
 
 def hold(
@@ -352,7 +359,8 @@ def hold(
     but SMD's own address, is read; ``say`` is the turn's required blocks (a
     ``turn_says.FORBID`` entry is not a block). ``count`` notes this email's hold
     and returns how many it has had; past :data:`MAX_REDRAFTS` the detail is
-    ``stop_detail``, which tells the model to send :data:`LOOK_INTO` alone."""
+    ``stop_detail``, which tells the model to send :data:`LOOK_INTO` alone, or
+    :data:`AT_CAP_ACT` when the reply is to ask about a held act."""
     from shared.heartbeat import _is_smd_address
     from shared.turn_says import FORBID, html_lines
 
@@ -366,22 +374,21 @@ def hold(
         else ()
     )
     blocks = tuple(b for b in said if isinstance(b, str) and not b.startswith(FORBID))
-    act = _owed_act_line(session_id)
-    read_blocks = blocks + ((act,) if act else ())
-    if act:
-        # The act's own ask ("Should I go ahead?") is code's,
-        # even on a line the model edited around it.
-        ask = re.split(r"(?<=[.?!])\s+", act.strip())[-1]
-        text, html = _drop_sentence(text, ask), _drop_sentence(html or "", ask)
-    asked = question_in(text, read_blocks) or question_in(
-        html_lines(_own_html(html or "")), read_blocks
-    )
+    acts = _act_questions(session_id)
+    read_blocks = (*blocks, *acts)
+    # An act's own ask ("Should I go ahead?") is code's, even on a line the model edited around it.
+    asks = {re.split(r"(?<=[.?!])\s+", act.strip())[-1] for act in acts}
+    asked = ""
+    for part in (text, html_lines(_own_html(html or ""))):
+        for ask in asks:
+            part = _drop_sentence(part, ask)
+        asked = asked or question_in(part, read_blocks)
     if not asked:
         return None
     if count() > MAX_REDRAFTS:
-        return "firm_question_cap", stop_detail
-    detail = REDRAFT.format(q=asked.replace('"', "'"))
-    return "firm_question", detail + (KEEP_BLOCKS if blocks else "")
+        return "firm_question_cap", AT_CAP_ACT.format(act=acts[0]) if acts else stop_detail
+    detail = REDRAFT.format(q=asked.replace('"', "'")) + (KEEP_BLOCKS if blocks else "")
+    return "firm_question", detail + (KEEP_ACT.format(act="\n".join(acts)) if acts else "")
 
 
 __all__ = [

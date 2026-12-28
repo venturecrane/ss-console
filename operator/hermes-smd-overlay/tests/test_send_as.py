@@ -679,7 +679,7 @@ def establishment(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
     monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
     mod._ADMIN_STASH.clear()
-    mod._READBACK_OWED.clear()
+    PENDING_ACTS.clear()
     return mod, state
 
 
