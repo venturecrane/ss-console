@@ -51,7 +51,7 @@ def _send(action: str, session_id: str, said: str, **values: Any) -> str:
     try:
         resp = JobsBrokerClient().staff_reassign(action, {**mail, **values})
     except JobsBrokerError as exc:
-        return _refuse(f"the request could not be queued: {exc}")
+        return _refuse(f"it was not confirmed that the request was queued: {exc}")
     if resp.get("accepted") is not True:
         return _refuse(str(resp.get("reason") or "the request was refused; nothing was queued"))
     if resp.get("state") == "delivered":  # a yes said again
