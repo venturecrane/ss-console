@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
@@ -17,6 +19,7 @@ from . import inputs as inp
 from .discover import CONCEPTS, SiteSpec, discover
 from .loader import tree_of
 from .modes import fails_open, modes
+from .sites import OVERRIDES
 
 CHILD = Path(__file__).resolve().parent / "child.py"
 SITE_DEADLINE = 600
@@ -50,18 +53,26 @@ def run_site(spec: SiteSpec, repo: Path, python: str, reals: list[tuple[str, str
     tmp = Path(tempfile.mkdtemp(prefix="seatcall-")).resolve()
     sockdir = Path(tempfile.mkdtemp(prefix="sc", dir="/tmp")).resolve()
     try:
-        payload = {**asdict(spec), "repo": str(repo), "tmp": str(tmp), "sockdir": str(sockdir), "reals": reals}
+        payload = {
+            **asdict(spec),
+            "name": spec.name,
+            "repo": str(repo),
+            "tmp": str(tmp),
+            "sockdir": str(sockdir),
+            "reals": reals,
+        }
         spec_file = tmp / "spec.json"
         spec_file.write_text(json.dumps(payload), encoding="utf-8")
         proc = subprocess.run(  # noqa: S603 - argv is this interpreter plus the tracked child script and a spec file this run wrote
             [python, str(CHILD), str(spec_file)],
             env=_clean_env(tmp),
             cwd=str(tmp),
+            stdin=subprocess.DEVNULL,  # a program that reads its input gets an empty one
             capture_output=True,
             timeout=SITE_DEADLINE,
         )
         if os.environ.get("SEAT_CALLERS_DEBUG"):
-            sys.stderr.write(f"== {spec.file}::{spec.qualname}\n{proc.stderr.decode('utf-8', 'replace')[-4000:]}\n")
+            sys.stderr.write(f"== {spec.name}\n{proc.stderr.decode('utf-8', 'replace')[-4000:]}\n")
         out = tmp / "result.json"
         if out.exists():
             return json.loads(out.read_text(encoding="utf-8"))
@@ -118,7 +129,7 @@ def _status(spec: SiteSpec, result: dict[str, Any]) -> tuple[str, str | None]:
     if runs and all(r.get("outcome") in ("not-executable", "not-applicable") for r in runs):
         return "not-executable", "; ".join(reasons)
     kinds = sorted({r.get("kind", "") for r in runs if r.get("outcome") == "blocked"})
-    if runs and all(r.get("outcome") in ("blocked", "not-applicable") for r in runs):
+    if kinds and all(r.get("outcome") in ("blocked", "not-applicable") for r in runs):
         return "not-executable", f"attempts a side effect on every input: {', '.join(kinds)}"
     return ("inline" if spec.kind in ("module", "script") else "executable"), None
 
@@ -127,15 +138,11 @@ def _row(spec: SiteSpec, result: dict[str, Any], real_digests: bool) -> dict[str
     status, reason = _status(spec, result)
     runs = result.get("runs", [])
     row: dict[str, Any] = {
-        "file": spec.file,
-        "symbol": spec.qualname or f"<{spec.kind}>:{spec.line}",
         "tree": tree_of(spec.file),
         "kind": spec.kind,
         "status": status,
-        "calls": [f"{spec.file}:{c['line']} {c['expr']}" for c in spec.calls],
+        "calls": spec.calls,
     }
-    if spec.assign:
-        row["assign"] = spec.assign
     if spec.bind:
         row["bind"] = spec.bind
     if reason:
@@ -157,48 +164,72 @@ def _row(spec: SiteSpec, result: dict[str, Any], real_digests: bool) -> dict[str
     return row
 
 
+#: Inputs with no settings in them: a site that answers one of these as it answers a seat's file read nothing from it.
+NO_SETTINGS = ("missing", "empty", "not-mapping", "block-missing")
+
+
+def _failed(answer: str) -> bool:
+    return answer.startswith(("raise ", "blocked ", "timeout", "crashed", "harness-error", "not-executable")) or (
+        answer.startswith("exit ") and not re.match(r"exit (0|None)\b", answer)
+    )
+
+
+def _shows_nothing(concept: str, row: dict[str, Any]) -> str:
+    """Why a row could not change if its reader did ("" when it could)."""
+    if row["status"] == "not-executable":
+        return f"not executable: {row.get('reason')}"
+    ran = {i: a for i, a in row["behaviour"].items() if not a.startswith("not-applicable")}
+    real = {i: a for i, a in ran.items() if i.startswith("real-")}
+    same = set((real or ran).values())
+    if len(same) == 1 and _failed(next(iter(same))):
+        return f"the same failure on every {'real client file' if real else 'input'}: {same.pop()}"
+    if concept != "customer-yaml":
+        return ""
+    # A real file's answer is recorded by kind alone, so only the good file can show what a setting's value does.
+    answers = {i: re.sub(r" reads=\S+", "", a) for i, a in ran.items()}
+    alike = [i for i in NO_SETTINGS if i in answers and answers[i] == answers.get("good")]
+    return f"the good file is answered as {', '.join(alike)}: {answers['good']}" if alike else ""
+
+
+def unproven(table: dict[str, Any]) -> list[str]:
+    """Every row that proves nothing: no edit to its reader would change it, so it would pass whatever the reader did.
+    A site that cannot run without a side effect says why in sites.py (``skip``)."""
+    return [
+        f"{concept} {name}: {why}"
+        for concept, body in table.items()
+        for name, row in body["rows"].items()
+        if "skip" not in OVERRIDES.get(name, {}) and (why := _shows_nothing(concept, row))
+    ]
+
+
 def capture(
     repo: Path, python: str = sys.executable, jobs: int = 0, only: str = "", real_digests: bool = False
 ) -> dict[str, Any]:
-    files, sites = discover(repo)
-    if only:
-        sites = [s for s in sites if only in s.file]
+    """Every row by its site's name. Nothing in the table counts or lists the rows, so one row's change is its own."""
+    sites = [s for s in discover(repo) if only in s.file]
     workers = jobs or max(2, (os.cpu_count() or 2))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(lambda s: run_site(s, repo, python), sites))
-    table: dict[str, Any] = {}
-    for concept in CONCEPTS:
-        rows = [_row(s, r, real_digests) for s, r in zip(sites, results, strict=True) if s.concept == concept]
-        rows.sort(key=lambda r: (r["file"], r["symbol"]))
-        with_sites = {r["file"] for r in rows}
-        table[concept] = {
-            "census": CENSUS_IDS[concept],
-            "files": files[concept],
-            "files_without_sites": [f for f in files[concept] if f not in with_sites],
-            "rows": rows,
-            "fail_open": [
-                {"file": r["file"], "symbol": r["symbol"], "labels": fails_open(r.get("modes", []))}
-                for r in rows
-                if fails_open(r.get("modes", []))
-            ],
-        }
+    table: dict[str, Any] = {c: {"census": CENSUS_IDS[c], "rows": {}} for c in CONCEPTS}
+    for spec, result in zip(sites, results, strict=True):
+        rows = table[spec.concept]["rows"]
+        if spec.name in rows:
+            raise ValueError(f"two {spec.concept} sites are named {spec.name}")
+        rows[spec.name] = _row(spec, result, real_digests)
     return table
 
 
 def summary(table: dict[str, Any]) -> dict[str, Any]:
+    """What a run prints: counts, and which sites answer from a file or a broker they could not read."""
     out: dict[str, Any] = {}
     for concept, body in table.items():
-        by_tree: dict[str, int] = {}
-        by_status: dict[str, int] = {}
-        for r in body["rows"]:
-            by_tree[r["tree"]] = by_tree.get(r["tree"], 0) + 1
-            by_status[r["status"]] = by_status.get(r["status"], 0) + 1
+        rows = body["rows"]
         out[concept] = {
-            "files": len(body["files"]),
-            "sites": len(body["rows"]),
-            "by_tree": dict(sorted(by_tree.items())),
-            "by_status": dict(sorted(by_status.items())),
-            "fail_open": len(body["fail_open"]),
+            "files": len({name.split("::")[0] for name in rows}),
+            "sites": len(rows),
+            "by_tree": dict(sorted(Counter(r["tree"] for r in rows.values()).items())),
+            "by_status": dict(sorted(Counter(r["status"] for r in rows.values()).items())),
+            "fail_open": {n: found for n, r in rows.items() if (found := fails_open(r.get("modes", [])))},
         }
     return out
 
@@ -206,9 +237,9 @@ def summary(table: dict[str, Any]) -> dict[str, Any]:
 def document(table: dict[str, Any]) -> dict[str, Any]:
     return {
         "$comment": (
-            "GENERATED by operator/bin/capture-seat-config-callers.py; do not hand-edit. Every customer.yaml hand "
-            "parser, broker socket client and CUSTOMER_SLUG read, EXECUTED over fixed inputs; behaviour is what it "
-            "returned (shape and a content-free digest) or raised. Modes are derived from behaviour by "
+            "GENERATED by operator/bin/capture-seat-config-callers.py; do not hand-edit. Every customer.yaml "
+            "parser, broker socket client and CUSTOMER_SLUG read, named by file and function and EXECUTED over fixed inputs; "
+            "behaviour is what it returned (shape and a content-free digest) or raised. Modes are derived from behaviour by "
             "operator/bin/lib/seat_callers/modes.py. Real customer.yaml inputs are named by a hash of their folder "
             "and recorded by outcome class only, so a seat's config edit does not move this file; pass "
             "--with-real-digests for the digests. Regenerate: python3 operator/bin/capture-seat-config-callers.py "
@@ -220,6 +251,7 @@ def document(table: dict[str, Any]) -> dict[str, Any]:
                 *[i for i, _, _ in inp.FAILURE_INPUTS],
                 *inp.BLOCK_INPUTS,
                 "real-<sha256(folder)[:10]>",
+                *[i for i, _, _ in inp.ADDED_INPUTS],
             ],
             "broker-socket": [
                 f"{s}/{p}" for s in inp.SOCKET_SCENARIOS for p, _ in (inp.PAYLOADS if s == "ok" else inp.PAYLOADS[:1])
@@ -227,6 +259,5 @@ def document(table: dict[str, Any]) -> dict[str, Any]:
             "slug": [s for s, _ in inp.SLUG_STATES],
             "payloads": {pid: payload for pid, payload in inp.PAYLOADS},
         },
-        "summary": summary(table),
         "concepts": table,
     }

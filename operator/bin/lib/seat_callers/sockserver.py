@@ -4,6 +4,7 @@ One server per input, in a thread of the per-input child. It records the exact
 bytes the client put on the wire, then behaves per scenario:
 
   ok                a JSON object with ok true, newline-terminated, then close
+  healthy           the broker's own health answer: ok, and ready for the seat it serves
   not-ok            a JSON object with ok false and an error, then close
   empty-reply       close without writing anything
   non-json          a line that is not JSON, then close
@@ -27,6 +28,7 @@ from .sandbox import original
 
 REPLIES: dict[str, bytes | None] = {
     "ok": b'{"ok": true, "result": {"recorded": true}}\n',
+    "healthy": b'{"ok": true, "customer_ready": true, "credential_ready": false, "audit_ready": true}\n',
     "not-ok": b'{"ok": false, "error": "refused-by-recorder"}\n',
     "empty-reply": b"",
     "non-json": b"this is not json\n",

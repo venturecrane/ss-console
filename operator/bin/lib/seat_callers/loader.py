@@ -35,6 +35,8 @@ def roots(repo: Path) -> list[Path]:
 def tree_of(rel: str) -> str:
     """The tree a site belongs to, by path."""
     parts = rel.split("/")
+    if parts[0] != "operator":
+        return parts[0]
     table = {
         "hermes-smd-overlay": "overlay",
         "workspace_broker": "broker",

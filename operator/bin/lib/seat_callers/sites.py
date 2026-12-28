@@ -1,12 +1,15 @@
 """How to reach the sites whose parameters args.py cannot name by itself.
 
-Keyed `<repo path>::<qualname>`. Each entry is one of:
+Keyed by the site's name (`SiteSpec.name`). Each entry is one of:
 
   kwargs:   (ctx, module) -> dict    extra keyword arguments (args.py fills the rest)
   init:     (ctx, module) -> dict    keyword arguments for the class, for a method site
   instance: (ctx, module) -> object  the instance a method site runs on
   argv:     (ctx, module) -> list    sys.argv[1:] for a script-entry site
-  skip:     str                      why the site cannot run without a side effect
+  env:      (ctx) -> dict            environment the site needs and the harness cannot name
+  answer:   (ctx, module, value) -> object   all that is recorded, for an answer whose bytes differ by machine
+  skip:     str                      why the site cannot run without a side effect; the one way a row
+                                     that shows nothing is let stand (capture.unproven)
 
 An entry says how to CALL a site, never what it does. Where a site takes the
 parsed document rather than the file, `parsed` hands it the input as the seat's
@@ -16,6 +19,12 @@ applicable to that site.
 
 from __future__ import annotations
 
+import base64
+import json
+import sqlite3
+import subprocess
+import tarfile
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,7 +32,8 @@ import yaml
 
 from bin.lib import seat_config
 
-from .args import Ctx, NoValue
+from .args import Ctx, NoValue, file_bytes
+from .inputs import GOOD_PERSONA, GOOD_SKILL, GOOD_SLUG
 
 
 def parsed(ctx: Ctx) -> Any:
@@ -41,58 +51,203 @@ def _profile_config(ctx: Ctx) -> Any:
     return path
 
 
-def _skill(ctx: Ctx, name: str) -> Any:
-    return ctx.repo / "operator" / "skills" / name
+def _beside(ctx: Ctx, module: Any) -> None:
+    """The files a seat's folder holds next to customer.yaml, and the module's customers directory pointed there."""
+    module.CUSTOMERS = ctx.customers_dir
+    seat = ctx.customers_dir / ctx.slug
+    command = {"say": "synthetic", "rehearsal": "green", "backed_by": GOOD_SKILL}
+    (seat / "initiation-card.yaml").write_text(yaml.safe_dump({"stages": [{"commands": [command]}]}), encoding="utf-8")
+    row = {"id": "synthetic", "skills": [GOOD_SKILL]}
+    (seat / "routine-grid.yaml").write_text(yaml.safe_dump({"rows": [row]}), encoding="utf-8")
+
+
+def _with_folder(ctx: Ctx, module: Any, **kwargs: Any) -> dict[str, Any]:
+    _beside(ctx, module)
+    return kwargs
+
+
+def _state_in_scratch(ctx: Ctx, module: Any) -> dict[str, Any]:
+    """The reconciler keeps its state in one directory of the volume, named by constants."""
+    for name in ("_HASH_FILE", "_STATUS_FILE"):
+        setattr(module, name, str(ctx.tmp / "state" / Path(getattr(module, name)).name))
+    module._STATE_DIR = str(ctx.tmp / "state")
+    return {"customer_yaml": str(ctx.path), "trigger": "boot"}
+
+
+def _skill_catalog(ctx: Ctx, home: str = "catalog") -> str:
+    """A catalog of the skills this input names, each at the version it is pinned to: what the boot writes from
+    customer.yaml is recorded, and an edit to a skill's own text is not."""
+    catalog = ctx.tmp / home
+    catalog.mkdir(parents=True)
+    try:
+        personas = parsed(ctx)["personas"]
+        names = {s["name"] for p in personas for s in p["skills"]}
+    except (NoValue, KeyError, TypeError):
+        names = set()
+    for name in names:
+        (catalog / name).mkdir()
+        (catalog / name / "SKILL.md").write_text(f"---\nname: {name}\n---\nSynthetic.\n", encoding="utf-8")
+    return str(catalog)
+
+
+def _booted_home(ctx: Ctx) -> dict[str, Any]:
+    """A volume whose boot has already made the good seat's profile and laid out the skills."""
+    _skill_catalog(ctx, "hermes/skills")
+    (ctx.tmp / "hermes" / "profiles" / GOOD_PERSONA).mkdir(parents=True)
+    return {"hermes_home": ctx.tmp / "hermes", "customer_yaml": ctx.path}
+
+
+def _limit_changed(ctx: Ctx) -> dict[str, str]:
+    """A client's own change to one limit, filed under the good seat's name."""
+    db = ctx.tmp / "limits.db"
+    db.unlink(missing_ok=True)  # the slug states share one scratch
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE exposure_override (customer, persona, action_class, ceiling)")
+        conn.execute(
+            "INSERT INTO exposure_override VALUES (?, ?, 'external_send', 'refused')", (GOOD_SLUG, GOOD_PERSONA)
+        )
+    conn.close()
+    return {"SMD_EXPOSURE_OVERRIDE_DB_PATH": str(db)}
+
+
+def _signing_env() -> dict[str, str]:
+    """A key made from a fixed synthetic seed; it signs nothing outside this run."""
+    from cryptography.hazmat.primitives import serialization as s
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.from_private_bytes(b"\x01" * 32)
+    pem = key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption())
+    return {"EVIDENCE_PACKET_SIGNING_KEY_B64": base64.b64encode(pem).decode()}
+
+
+def _packet_config(ctx: Ctx, module: Any, value: Any) -> Any:
+    """The customer.yaml inside the packet a site wrote. The packet's size and hashes are the archive library's."""
+    for packet in ctx.tmp.rglob("*.tar.gz"):
+        with tarfile.open(packet) as tar:
+            member = next(m for m in tar.getmembers() if "customer-yaml" in m.name)
+            held = tar.extractfile(member)
+            return yaml.safe_load(held.read()) if held else None
+    return value
+
+
+def _archiver(ctx: Ctx, module: Any) -> dict[str, Any]:
+    return {
+        "customers_root": ctx.customers_dir,
+        "signing_env": _signing_env(),
+        "audit_writer": _Trail(),
+    }
+
+
+class _Trail:
+    """An audit trail that keeps nothing."""
+
+    async def write(self, *_a: Any, **_k: Any) -> None:
+        return None
+
+
+def _snapshot(ctx: Ctx) -> Path:
+    archive = ctx.tmp / "archive"
+    archive.mkdir()
+    sqlite3.connect(archive / "machine-snapshot-2026-01-15.sqlite").close()
+    return archive
+
+
+def _packet_args(ctx: Ctx, module: Any) -> Any:
+    period = ["--from", "2026-01-01T00:00:00Z", "--to", "2026-01-15T00:00:00Z"]
+    files = ["--output", str(ctx.tmp / "packet.tar.gz"), "--customer-yaml", str(ctx.path)]
+    who = ["--customer", ctx.slug, "--matter", "all", "--actor", "synthetic"]
+    return module.parse_args([*who, *period, *files, "--audit-db", str(ctx.tmp / "audit.db")])
+
+
+def _connector_pull(ctx: Ctx, module: Any) -> dict[str, Any]:
+    """The practice-management pull a routine's gate starts in the connector's own environment, answered with one
+    open task that is overdue: the gate parses it and decides, and what it prints and writes is its answer."""
+    task = {
+        "id": "task-0001",
+        "subject": "Verification; records request roster",
+        "dueDate": "2026-01-10",
+        "matterId": "matter-0001",
+        "matterNumber": "0001",
+    }
+    pull = json.dumps({"tasks": {"value": [task]}, "events": {"value": []}})
+    module.subprocess.run = lambda args, **_k: subprocess.CompletedProcess(args, 0, stdout=pull, stderr="")
+    return {}
 
 
 OVERRIDES: dict[str, dict[str, Any]] = {
+    "operator/adapter/d1_env.py::namespaced_executor_from_env": {
+        "env": lambda c: {"CF_ACCOUNT_ID": "synthetic", "AIE_D1_DATABASE_ID": "synthetic", "CF_API_TOKEN": "synthetic"},
+    },
+    # A builder is handed the loader its callers pass; the two callers below are rows of their own.
+    "operator/adapter/evidence/packet.py::EvidencePacketBuilder._parse_yaml": {
+        "init": lambda c, m: {"reader": None, "audit_writer": None, "yaml_loader": yaml.safe_load},
+        "kwargs": lambda c, m: {"text": file_bytes(c)},
+    },
+    "operator/bin/lib/decommission_archiver.py::EvidencePacketArchiver.archive": {
+        "init": _archiver,
+        "kwargs": lambda c, m: {"customer_slug": c.slug, "archive_dir": _snapshot(c)},
+        "answer": _packet_config,
+    },
+    "operator/bin/lib/evidence.py::_run": {
+        "kwargs": lambda c, m: {"args": _packet_args(c, m)},
+        "answer": _packet_config,
+    },
+    "operator/bin/lib/fleet/settings_names.py::in_new_words": {
+        "kwargs": lambda c, m: {"raw": file_bytes(c), "where": "synthetic"},
+    },
+    "operator/bin/rehearse-card.py::load": {"kwargs": lambda c, m: _with_folder(c, m, slug=c.slug)},
     "operator/bin/seat-readiness.py::check_initiation_card": {
-        "kwargs": lambda c, m: {"rep": m.Report(slug=c.slug), "cfg": parsed(c)},
+        "kwargs": lambda c, m: _with_folder(c, m, rep=m.Report(slug=c.slug), cfg=parsed(c)),
     },
-    "operator/bin/seat-readiness.py::coverage_rows": {"kwargs": lambda c, m: {"cfg": parsed(c)}},
-    "operator/bin/webhook_reconcile.py::reconcile_all": {
-        "kwargs": lambda c, m: {"customer_yaml": str(c.path), "trigger": "boot"}
+    "operator/bin/seat-readiness.py::coverage_rows": {
+        "kwargs": lambda c, m: _with_folder(c, m, cfg=parsed(c)),
     },
-    "operator/hermes-smd-overlay/bootstrap/role_persona.py::load_role_persona": {
-        "kwargs": lambda c, m: {"customer": parsed(c)}
+    "operator/bin/webhook_reconcile.py::reconcile_all": {"kwargs": _state_in_scratch},
+    "operator/connectors/_sdk/operator_connector_sdk/seat_limit.py::_level": {
+        "env": _limit_changed,
+        "kwargs": lambda c, m: {"action_class": "external_send"},
     },
     "operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml": {
-        "kwargs": lambda c, m: {"customer_yaml_path": str(c.path), "hermes_home": str(c.tmp / "hermes")},
+        "env": lambda c: {"WEBHOOK_SECRET_SMOKEBALL": "synthetic"},
+        "kwargs": lambda c, m: {
+            "customer_yaml_path": str(c.path),
+            "hermes_home": str(c.tmp / "hermes"),
+            "skills_dir": _skill_catalog(c),
+            "roles_dir": str(c.repo / "operator" / "roles"),
+        },
+    },
+    "operator/workspace_broker/sender_block.py::main": {
+        "kwargs": lambda c, m: {"argv": ["seed", "--sender", "principal@example.com", "--socket", c.sock]},
+    },
+    "operator/workspace_broker/server.py::Broker.__init__": {
+        "env": lambda c: {"SMD_GATEWAY_PID": "1"},
+        "answer": lambda c, m, broker: broker.customer_slug,  # the broker also holds stores with random ids
     },
     "operator/hermes-smd-overlay/bootstrap/webhook_toolsets.py::reassert": {
+        "env": lambda c: {"WEBHOOK_SECRET_SMOKEBALL": "synthetic"},  # a route is written only with its secret
         "kwargs": lambda c, m: {"customer_yaml": c.path, "profile_config": _profile_config(c)},
-    },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/seat_facts.py::_skill_frontmatter": {
-        "kwargs": lambda c, m: {"slug": "statute-watch", "roots": (c.repo / "operator" / "skills",)},
     },
     "operator/hermes-smd-overlay/shared/logic_in_code.py::load_switch": {
         "kwargs": lambda c, m: {"key": sorted(m.KEYS)[0], "path": str(c.path)},
     },
     "operator/hermes-smd-overlay/skills_applier/sync.py::refresh_profiles": {
-        "kwargs": lambda c, m: {"hermes_home": c.tmp / "hermes"},
-    },
-    "operator/hermes-smd-overlay/tests_e2e/_seat.py::build_seat_home": {
-        "kwargs": lambda c, m: {
-            "root": c.tmp / "seat",
-            "model_base_url": "http://127.0.0.1:9",
-            "extra_plugins": [],
-            "customer_yaml_text": c.text,
-        },
+        "kwargs": lambda c, m: _booted_home(c),
     },
     "operator/runners/jobs/jobs/lane_memory.py::main": {"kwargs": lambda c, m: {"argv": [str(c.path)]}},
-    "operator/templates/ensure-disabled-skills.py::_frontmatter_name": {
-        "kwargs": lambda c, m: {"skill_md": _skill(c, "statute-watch") / "SKILL.md"},
-    },
+    "operator/skills/client-verification-tracker/pre_run.py::main": {"kwargs": _connector_pull},
+    "operator/skills/deadline-miss-escalator/pre_run.py::main": {"kwargs": _connector_pull},
+    "operator/skills/medical-records-chaser/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/templates/pre_run_gate.py::routine_label": {"kwargs": lambda c, m: {"skill": "statute-watch"}},
+    "operator/workspace_broker/sender_enrollment_cli.py::partition_roots": {"kwargs": lambda c, m: {"config": c.path}},
+    "operator/workspace_broker/sender_enrollment_cli.py::listed_addresses": {
+        "kwargs": lambda c, m: {"config": c.path, "store": SimpleNamespace(enrolled_addresses=list)},
+    },
     "operator/workspace_broker/establishment_acts.py::ActProposals._seat_config": {
         # The method reads one attribute of its store; a full broker is not needed to reach it.
         "instance": lambda c, m: _bare(m.ActProposals, _store=SimpleNamespace(customer_path=c.path)),
     },
     "operator/safety_substrate/invariants/invariant_7.py::_emit_boot_failure_audit": {
         "kwargs": lambda c, m: {"violation": m.Invariant7Violation(customer_slug=c.slug), "broker_socket": c.sock},
-    },
-    "operator/skills/operator-help/pre_run.py::read_week": {
-        "kwargs": lambda c, m: {"path": c.tmp / "week.db", "now": 1768478400.0},
     },
     "operator/templates/skill_helpers.py::writer_factory": {
         "kwargs": lambda c, m: {"writer_cls": lambda sock, slug: {"socket": sock, "slug": slug}},
@@ -105,6 +260,9 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     },
     "operator/hermes-smd-overlay/webhook_gate.py::_Handler._handle_runtime": {
         "skip": "an HTTP request handler method: it runs only on a live request object the gate's server builds"
+    },
+    "operator/hermes-smd-overlay/webhook_gate.py::main": {
+        "skip": "it listens on the gate's port before it reads the slug, then serves until it is stopped"
     },
     "operator/hermes-smd-overlay/shared/cost_breaker.py::pin_hard_stops": {
         "kwargs": lambda c, m: {"path": str(c.tmp / "hard-stops.json")},
