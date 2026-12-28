@@ -369,5 +369,4 @@ __all__ = [
     "delivered_templates",
     "refusal",
     "render",
-    "templates",
 ]

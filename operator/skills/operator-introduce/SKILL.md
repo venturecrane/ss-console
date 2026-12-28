@@ -155,7 +155,8 @@ half its entries reads exactly like a small seat.
 Steps 2 through 6, except step 6's document library, are the reads `operator_seat_facts` performs when it is among
 your tools: call it once and read its result instead. The steps stay written out
 in full because they are the specification of what that tool returns, and because
-on a turn without the tool they are still yours to do.
+on a turn without the tool they are still yours to do. An introduction made from the tool leaves
+the document library out.
 
 ### 1. Observe the client systems
 

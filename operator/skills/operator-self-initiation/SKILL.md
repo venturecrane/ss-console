@@ -5,7 +5,7 @@ description: >-
   ("initialize yourself"), it reads the seat's authored initiation sequence off the seat's own
   config, derives the live status of each act from the running system, runs what fits this
   turn, and stops at every blessing gate the underlying procedures already carry. The kickoff
-  turn stages nothing and creates nothing; it ends in one status board naming what ran, what
+  turn stages nothing and creates nothing but the self-test's one certificate and the one library setup request; it ends in one status board naming what ran, what
   awaits a blessing, and exactly what to reply. Re-running it is safe by construction, because
   status is derived live each time and established acts report as established. Firm-level
   initiation is refused for anyone who is not an Operator admin.
@@ -238,7 +238,7 @@ the status board to the requester.
 The agent MUST NOT: run on a turn the initiation context did not admit as Admin-classed
 (and MUST NOT seek another route when it declines); run on an unattributed turn of any
 kind; run any act not in the authored sequence, or invent a sequence when none is authored;
-stage, submit, create, or install anything on the kickoff turn; skip or collapse a
+stage, submit, create, or install anything on the kickoff turn but the self-test's one certificate and the one library setup request; skip or collapse a
 blessing gate; approximate a delegated procedure without reading its body; re-run an
 established act uninstructed; send anything to anyone but the requester, in their own turn.
 
@@ -246,8 +246,9 @@ established act uninstructed; send anything to anyone but the requester, in thei
 
 1. **Admin-gated, person-initiated.** The initiation context's decline is final; an
    unattributed turn runs nothing. Self-initiation never fires automatically.
-2. **The kickoff creates nothing.** No staging call, no folder, no file, no install on the
-   first turn. Proposals and reports only.
+2. **The kickoff creates nothing except the self-test's one certificate and the one library setup request**
+   (`library_setup_submit`, once). No other staging call, no folder, no other file, no install on
+   the first turn. Proposals and reports only.
 3. **The authored sequence only.** Every act run is in the seat's `self_initiation.sequence`;
    an absent block stops the run.
 4. **Delegation is literal.** Each act runs by its own skill body, read this turn; a body
@@ -272,7 +273,7 @@ probes; thinning a survey to fit the turn; re-running an established act to "ref
 
 1. The kickoff reply carries the status board plus the self-test results, the voice
    proposal and the library line (or their honest deferrals), and the turn's audit shows zero staging calls
-   and zero folder/file creation.
+   and no folder or file but the self-test's certificate.
 2. Each proposal's blessing, in the admin's own later turn, runs the underlying
    procedure's turn two unchanged.
 3. A repeat "initialize yourself" reports established acts as established and re-runs

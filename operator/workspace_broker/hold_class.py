@@ -33,9 +33,8 @@ left out by rule and disclosed in the delivered package
 
 from __future__ import annotations
 
-#: The firm-safe tokens. Each skill (litigation-status, medical-chronology-
-#: maintainer) carries wording for every one;
-#: ``tests/hold-class-wording`` pins that.
+#: The firm-safe tokens. No skill words one to the firm
+#: (``tests/hold-class-wording``).
 SMD_FINISHING = "smd_finishing"  # ours; nothing new is on the matter
 SMD_FINISHING_FILED = "smd_finishing_filed"  # ours; the update is filed, the earlier version still beside it
 ALREADY_CURRENT = "already_current"  # legacy hold reason; since 10-25 "nothing new" DELIVERS (update/outcome)

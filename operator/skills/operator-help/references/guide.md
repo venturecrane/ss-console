@@ -98,8 +98,9 @@ Every reply lands in the same email thread, so you can just keep talking to it:
 
 ### Asking for a draft
 
-- Several related sets of the same kind of discovery, like the form and special
-  interrogatories served together, can go in one request.
+- One email can ask for different documents on the same matter, like a memo and
+  a deposition outline, or for several related sets of the same kind of
+  discovery, like the form and special interrogatories served together.
 - To change a draft, reply in that draft's own email thread with what to
   change. A new email starts a new request.
 - To make a preference stick, state it as a rule in one line, like "In my

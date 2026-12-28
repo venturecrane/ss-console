@@ -123,8 +123,8 @@ yes`. The wake's `Files:` line lists ROLES and sizes (`demand`, `gap_audit`,
 `attorney_notes`, `coverage_report`), never file names. The wake is a pointer; the job's
 own record is the fact.
 
-**First, the outcome decides who hears.** When `Outcome:` is `failed` (and the job row
-agrees), the failure is SMD's, not the firm's. Send the client NOTHING: no reply, no
+**First, the outcome decides who hears.** When `Outcome:` is `failed` or `held` (and the job
+row agrees), it is SMD's, not the firm's. Send the client NOTHING: no reply, no
 bind, no message to anyone at the firm. Call `demand_job_status` with the `job_id` once
 (that call is what raises SMD's shortfall alert to SMD's team, naming the job and its
 reason) and end the turn. The client hears only on `delivered`, a delivery with a
