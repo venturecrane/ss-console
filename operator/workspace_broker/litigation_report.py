@@ -82,7 +82,7 @@ ALL_COUNTS = tuple(dict.fromkeys((*DEADLINES_COUNTS, *REASSIGN_COUNTS, *DISCOVER
 #: and tasks, each write possibly sent up to three times.
 MAX_WRITES = 20000
 #: What each write says was there before, by the kind of record: staff ids only.
-_BEFORE = {"matters": {"main", "additional"}, "tasks": {"assignees", "owner"}, "events": {"attendees"}}
+_BEFORE = {"matters": {"main", "additional", "tasks"}, "tasks": {"assignees", "owner"}, "events": {"attendees"}}
 _STAFF_ID = re.compile(r"^[0-9A-Za-z-]{0,64}$")
 _WRITE_PATH = re.compile(r"^/(matters|tasks|events)/[0-9a-fA-F-]{32,40}$")
 
@@ -163,9 +163,13 @@ def _before(kind: str, raw: Any) -> dict[str, Any]:
     """The staff ids a write replaced. A runner from before 2026-12-28 sends none."""
     if raw is None:
         return {}
-    ids = [i for v in raw.values() for i in (v if isinstance(v, list) else [v])] if isinstance(raw, dict) else [None]
+    if not isinstance(raw, dict):
+        raise ValueError(f"a write to {kind} says what was there before: {sorted(_BEFORE[kind])}")
+    tasks = raw.get("tasks") or {}  # a case's open tasks of the outgoing person's: {task id: [whose]}
+    said = [*(v for k, v in raw.items() if k != "tasks"), *([list(tasks), *tasks.values()] if tasks else [])]
+    ids = [i for v in said for i in (v if isinstance(v, list) else [v])]
     if not all(isinstance(i, str) and _STAFF_ID.match(i) for i in ids) or not set(raw) <= _BEFORE[kind]:
-        raise ValueError(f"a write to {kind} says what was there before in staff ids: {sorted(_BEFORE[kind])}")
+        raise ValueError(f"a write to {kind} says what was there before in ids: {sorted(_BEFORE[kind])}")
     return dict(raw)
 
 

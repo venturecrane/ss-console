@@ -231,17 +231,25 @@ class ReassignRun:
                 keys.append(m["id"])
             else:  # someone else changed it since select: no FROM person is on it now
                 skipped.append(m["number"])
-        writer = self._writer()
+        writer, by_id, gone = self._writer(), {m["id"]: m for m in plan["move"]}, set()
 
         def write(mid: str) -> None:
-            main, extra = assisting.state(self._matter(mid))
-            before = {"main": main, "additional": extra}
+            row = self._matter(mid)
+            if assisting.moved(row, from_ids, to):
+                return
+            if not assisting.names_from(row, from_ids):  # someone else's since the check above: left as it is
+                gone.add(mid)
+                return
+            main, extra = assisting.state(row)
+            before = {"main": main, "additional": extra, "tasks": by_id[mid]["baseline"]}
             writer.send("PATCH", f"/matters/{mid}", assisting.body(main, extra, from_ids, to), before=before)
 
-        not_moved, reads = self._converge(keys, write, lambda mid: assisting.moved(self._matter(mid), from_ids, to))
-        number = {m["id"]: m["number"] for m in plan["move"]}
-        dump(self.data / "matters.json", {"moved": [k for k in keys if k not in not_moved],
-                                          "not_moved": [number[k] for k in not_moved], "skipped": skipped,
+        not_moved, reads = self._converge(
+            keys, write, lambda mid: mid in gone or assisting.moved(self._matter(mid), from_ids, to)
+        )
+        skipped += [by_id[k]["number"] for k in keys if k in gone]
+        dump(self.data / "matters.json", {"moved": [k for k in keys if k not in not_moved and k not in gone],
+                                          "not_moved": [by_id[k]["number"] for k in not_moved], "skipped": skipped,
                                           "reads": reads})  # fmt: skip
 
     def _settle(self) -> None:
@@ -313,7 +321,7 @@ class ReassignRun:
         day = events_mod.today(str(self.firm.get("timezone")))  # today, not the plan's day: a resume may be later
         mover = events_mod.Mover(self.get, self._writer().send, set(res["from_ids"]), res["to_id"], self.data, day)
         cases = set(self._load("matters.json")["moved"])
-        move, fell = events_mod.in_moved_cases(ev, cases)
+        move, fell = events_mod.in_moved_cases(ev, cases, set((self.approved or {"cases": []})["cases"]))
         done = events_mod.done_ids(self.data)
         todo = [e for e in move if e not in done]
         not_moved, reads = [], 0
@@ -455,7 +463,7 @@ class ReassignRun:
             v = Verdict("failed", stage=self._current(), reason=str(exc), counts=self._counts())
         except Exception as exc:  # noqa: BLE001 - the verdict carries a sentence; the trace goes to the log
             self.log(traceback.format_exc())
-            v = Verdict("failed", stage=self._current(),
+            v = Verdict("failed", stage=self._current(), counts=self._counts(),
                         reason=f"unexpected: {type(exc).__name__} at {self._current()}: {str(exc)[:300]}")  # fmt: skip
         if v.reason and not REASON.match(v.reason):
             v.reason = f"unexpected: {v.reason}"

@@ -6,6 +6,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -13,6 +14,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -94,6 +100,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -101,6 +108,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -182,6 +194,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -189,6 +202,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -270,6 +288,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -277,6 +296,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -358,6 +382,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -365,6 +390,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -446,6 +476,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -453,6 +484,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -534,6 +570,7 @@
           "index_list": [
             ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+            ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
             ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
           ],
           "sqlite_master": [
@@ -541,6 +578,11 @@
               "index",
               "idx_litigation_jobs_created",
               "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+            ],
+            [
+              "index",
+              "uq_litigation_jobs_answers_ask",
+              "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
             ],
             [
               "index",
@@ -622,6 +664,7 @@
       "index_list": [
         ["idx_litigation_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
         ["sqlite_autoindex_litigation_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
+        ["uq_litigation_jobs_answers_ask", 1, "c", 1, [[0, 33, "answers_ask"]]],
         ["uq_litigation_jobs_request_ref_live", 1, "c", 1, [[0, 6, "request_ref"]]]
       ],
       "sqlite_master": [
@@ -629,6 +672,11 @@
           "index",
           "idx_litigation_jobs_created",
           "CREATE INDEX idx_litigation_jobs_created ON litigation_jobs(created_at)"
+        ],
+        [
+          "index",
+          "uq_litigation_jobs_answers_ask",
+          "CREATE UNIQUE INDEX uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) WHERE answers_ask IS NOT NULL"
         ],
         [
           "index",

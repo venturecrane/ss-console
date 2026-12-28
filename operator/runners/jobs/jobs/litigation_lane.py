@@ -168,6 +168,19 @@ class LitigationLane(DraftingLane):
         gated = self._gate(job_id)
         return gated if gated is not None else self._allowance_hold(job_id)
 
+    def _start(self, job_id: str) -> Path | None:
+        """A move queued before moves waited for a yes is ended by the broker at its first record, and SMD told
+        (``litigation_verbs.litigation_dispatch``): it ends here too, and is not tried again."""
+        jd = super()._start(job_id)
+        if jd is None and "approved" not in (self._envelope(job_id).get("reassign") or {"approved": None}):
+            try:
+                ended = (self.broker.status(job_id) or {}).get("state") == "failed"
+            except BrokerError:
+                ended = False  # the broker did not answer: tried again
+            if ended:
+                self._write_state(job_id, state="failed", finished_at=self.clock())
+        return jd
+
     def _inputs_error(self) -> Exception | None:
         from .litigation import firm as lit_firm
 
@@ -277,11 +290,9 @@ class LitigationLane(DraftingLane):
     def _report(self, job_id: str, code: int, out: str) -> str:
         v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)
         if v is None:
-            v = {
-                "verdict": "failed",
-                "stage": None,
-                "reason": f"no_verdict: the runner exited {code} without a verdict",
-            }
+            from .litigation.reassign.write import no_verdict
+
+            v = no_verdict(self.job_dir(job_id), code)
         state = str(v["verdict"])
         fields: dict[str, Any] = {k: v.get(k) for k in ("stage", "folder_id")}
         for k in ("cents", "matters_total", "matters_reread", "flags_new"):

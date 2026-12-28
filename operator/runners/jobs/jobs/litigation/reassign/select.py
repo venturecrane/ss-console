@@ -112,7 +112,8 @@ def read_candidate(get: Callable[..., Any], stub: dict[str, Any], need_lit: bool
         vals = _layout_values(get, mid)
         rec["caseNumber"], rec["filed"] = vals.get(CASE_NUMBER), vals.get(FILED)
         rec["fileNames"] = file_names(get, mid)
-    rec["baseline"] = [t["id"] for t in open_tasks(get, mid) if set(task_ids(t)) & from_ids]
+    on = {t["id"]: [i for i in dict.fromkeys(task_ids(t)) if i in from_ids] for t in open_tasks(get, mid)}
+    rec["baseline"] = {tid: people for tid, people in on.items() if people}
     return rec
 
 

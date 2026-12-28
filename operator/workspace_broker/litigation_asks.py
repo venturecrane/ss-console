@@ -15,7 +15,6 @@ here or in ``fixed_wording``, and close when they are sent. The go-ahead is the 
 from __future__ import annotations
 
 import html as html_lib
-import json
 import sqlite3
 import time
 from datetime import datetime
@@ -48,10 +47,11 @@ def hold_of(row: dict[str, Any]) -> str:
 
 
 def asks(kind: str, row: dict[str, Any] | None) -> bool:
-    """A held reassignment whose requester is written to."""
-    if kind != "litigation_job" or not row:
+    """A held reassignment whose requester is written to. One that came with no list to show is an ordinary stop."""
+    if kind != "litigation_job" or not row or row.get("state") != "held" or row.get("report") != "reassign":
         return False
-    return row.get("state") == "held" and row.get("report") == "reassign" and hold_of(row) in TOLD
+    hold = hold_of(row)
+    return hold in TOLD and (hold == hold_class.STAFF_UNRESOLVED or bool(row.get("plan_json")))
 
 
 #: Why a case of theirs stays, by the runner's word for it; ``attorney`` names the attorney instead.
@@ -169,7 +169,7 @@ def _body(spec: dict[str, Any], plan: dict[str, Any]) -> list[str]:
         _moving(plan),
         _left(spec, plan),
         _scope(spec, plan),
-        f"Open tasks that would move with them: {plan['tasks']}.\n{_events(plan)}",
+        f"Their open tasks on these cases, including any added before the move: {plan['tasks']}.\n{_events(plan)}",
     ]
 
 
@@ -249,11 +249,25 @@ def is_open(act: dict[str, Any] | None) -> bool:
     return float(act["expires_at"]) >= time.time()
 
 
+def answers(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any] | None:
+    """The job a yes to this list queued."""
+    verbs = broker.litigation
+    return next(iter(verbs._db.reassignments("answering", row.get("ask_id"))), None) if verbs is not None else None
+
+
+def under_way(act: dict[str, Any] | None) -> bool:
+    """A yes was taken and no job answers it yet: neither over, nor open to another answer."""
+    return bool(act and act.get("consumed_at") and not act.get("declined_at") and not act.get("lapsed_at"))
+
+
 def end(broker: BrokerContext, row: dict[str, Any], why: str, by: str = "") -> None:
-    """Stop asking: the act is over if it was still open, and the held job is closed. Nothing is moved."""
+    """Stop asking: the act is over if it was still open, and the held job is closed. Nothing is moved, unless a job
+    already answers the act: then the list ends as approved, whatever else was said."""
     verbs, store = broker.litigation, broker.establishment
     if verbs is None:
         return
+    if answers(broker, row):
+        why = "approved"
     if why != "approved" and store is not None and is_open(_act(broker, row.get("ask_id"))):
         store.act_decline(
             {"proposal_id": row["ask_id"], "declined_by": by or row["requester"], "source_ref": f"list {why}"}
@@ -274,13 +288,11 @@ def waiting(broker: BrokerContext) -> list[dict[str, Any]]:
 
 
 def settle(broker: BrokerContext) -> None:
-    """Close every list whose question is over: a no, no answer in time, or a yes whose close was lost."""
+    """Close every list whose question is over: a no, no answer in time, or a yes whose job is queued."""
     for row in waiting(broker):
         act = _act(broker, row["ask_id"])
-        if is_open(act):
-            continue
-        said_no = bool(act and act.get("declined_at"))
-        end(broker, row, "approved" if act and act.get("consumed_at") else "declined" if said_no else "no_answer")
+        if not (is_open(act) or under_way(act)) or answers(broker, row):
+            end(broker, row, "declined" if act and act.get("declined_at") else "no_answer")
 
 
 def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dict[str, Any]:
@@ -335,31 +347,32 @@ def answered(db_path: str, act_id: str) -> bool:
         conn.close()
 
 
-def open_payload(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any] | None:
-    """What the act beneath this list holds, while a yes may still be said to it."""
-    act = _act(broker, row["ask_id"])
-    return act["payload"] if act is not None and is_open(act) else None
-
-
-def stored(row: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(row["reassign_json"])
+def of_list(broker: BrokerContext, wanted: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The newest list whose act carries ``wanted``, with that act."""
+    verbs = broker.litigation
+    for row in verbs._db.reassignments("asked") if verbs is not None else []:
+        act = _act(broker, row["ask_id"])
+        if act is not None and act["payload"]["list"] == wanted:
+            return row, act
+    return None
 
 
 __all__ = [
     "MAX_LIST_BYTES",
     "TOLD",
     "answered",
+    "answers",
     "as_html",
     "asks",
     "end",
     "is_open",
     "nothing_words",
-    "open_payload",
+    "of_list",
     "ready",
     "sent",
     "settle",
-    "stored",
     "too_long",
+    "under_way",
     "waiting",
     "words",
     "zone_of",

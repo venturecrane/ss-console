@@ -158,12 +158,13 @@ def where(move: list[list[str]], cases: set[str]) -> dict[str, int]:
     return out
 
 
-def in_moved_cases(ev: dict[str, Any], moved: set[str]) -> tuple[list[str], int]:
-    """(the event ids of ``ev["move"]`` still in scope, how many fell out). On the
-    cases' scope an event follows its case only when the case MOVED: one the
-    matters stage skipped (someone else changed it since) or could not move
-    keeps its events as they are, counted outside the request."""
-    keep = [e for e, mid in ev["move"] if ev["scope"] == "all" or mid in moved]
+def in_moved_cases(ev: dict[str, Any], moved: set[str], on_list: set[str]) -> tuple[list[str], int]:
+    """(the event ids of ``ev["move"]`` still in scope, how many fell out). An
+    event of a case on the approved list follows it only when the case MOVED:
+    one that is someone else's since, or could not move, keeps its events as
+    they are, counted outside the request. An event on another case, or on
+    none, moves only when every event was asked for."""
+    keep = [e for e, mid in ev["move"] if mid in moved or (ev["scope"] == "all" and mid not in on_list)]
     return keep, len(ev["move"]) - len(keep)
 
 

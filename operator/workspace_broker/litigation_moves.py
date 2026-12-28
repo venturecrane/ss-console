@@ -85,16 +85,20 @@ def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], 
         raise EnvelopeError(f"staff_reassign_go carries exactly {sorted(_MAIL_KEYS | {'list'})}")
     mail = _mail(request)
     settings = _gates(verbs, broker, mail["requester"], uid)
-    for row in litigation_asks.waiting(broker):
-        payload = litigation_asks.open_payload(broker, row)
-        if payload is not None and payload["list"] == request["list"]:
-            out = _queue(verbs, mail, settings, payload["reassign"], answers_ask=row["ask_id"])
-            litigation_asks.end(broker, row, "approved")
-            return out
-    for row in verbs._db.reassignments("answers"):  # the same yes, asked again after its first answer was lost
-        if act_staff_move.digest(litigation_asks.stored(row)) == request["list"]:
-            return {"ok": True, "accepted": True, "job_id": row["id"], "state": row["state"], "report": "reassign"}
-    raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
+    row, act = litigation_asks.of_list(broker, str(request["list"])) or (None, None)
+    job = litigation_asks.answers(broker, row) if row else None
+    if job is not None:  # the same yes, said again: one act never queues two moves
+        if job["state"] in ("held", "failed"):
+            raise _Refused(
+                "that list was already approved, and its move stopped before it finished; SMD has it, and nothing new "
+                "was queued"
+            )
+        return {"ok": True, "accepted": True, "job_id": job["id"], "state": job["state"], "report": "reassign"}
+    if row is None or row["state"] != "held" or not (litigation_asks.is_open(act) or litigation_asks.under_way(act)):
+        raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
+    out = _queue(verbs, mail, settings, act["payload"]["reassign"], answers_ask=row["ask_id"])
+    litigation_asks.end(broker, row, "approved")
+    return out
 
 
 def _mail(request: dict[str, Any]) -> dict[str, Any]:

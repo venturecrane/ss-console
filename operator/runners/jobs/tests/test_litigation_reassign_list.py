@@ -161,7 +161,9 @@ def test_each_write_records_who_was_there_before(tmp_path: Path) -> None:
     plan = verdict(make_first(tmp_path, v))["plan"]
     r = make_second(tmp_path, v, plan)
     before = {w["path"]: w["before"] for w in verdict(r)["writes"]}
-    assert before[f"/matters/{mid(1)}"] == {"main": PAT, "additional": [CHR]}
+    assert before[f"/matters/{mid(1)}"] == {
+        "main": PAT, "additional": [CHR], "tasks": {tid(1): [PAT], tid(2): [PAT]},
+    }  # fmt: skip
     assert before[f"/tasks/{tid(2)}"]["assignees"] == [PAT, CHR]
     assert before[f"/events/{eid(2)}"] == {"attendees": [OTHER, WEN, CHR]}
     assert all(x["before"] for x in r.journal.rows() if x["phase"] == "intent")

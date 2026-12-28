@@ -11,8 +11,9 @@ the request, result after, flushed to disk), and the verdict carries the list
 (``litigation_job_record`` ``writes``). Nothing in it names a client: a method,
 ``/matters/<id>`` or ``/tasks/<id>``, a status, a digest of the body, and
 ``before``: the staff ids that were there (a matter's main and additional
-assisting staff, a task's assignees and owner, an event's attendees), so a
-move can be put back from the audit row when the job's folder is gone.
+assisting staff with the open tasks that were the outgoing person's, a task's
+assignees and owner, an event's attendees), so a move can be put back from
+the audit row when the job's folder is gone.
 
 CONVERGENCE. Smokeball applies a write some seconds after it answers, and one
 task PUT on 2026-10-15 showed no change on two reads and then took. So one read
@@ -66,18 +67,23 @@ class Journal:
         return out
 
     def results(self) -> list[dict[str, Any]]:
-        """The verdict's write list: one entry per sent write, in order."""
-        return [
-            {
-                "method": r["method"],
-                "path": r["path"],
-                "status": r.get("status"),
-                "ok": r.get("ok") is True,
-                "before": r.get("before") or {},
-            }
-            for r in self.rows()
-            if r.get("phase") == "result"
-        ]
+        """The verdict's write list: one entry per write begun, in order. One whose answer was never written down (the
+        run was cut short, or the seat held it) is on it too, not ok, with what was there before."""
+        out: list[dict[str, Any]] = []
+        for r in self.rows():
+            if r.get("phase") == "intent":
+                out.append({"method": r["method"], "path": r["path"], "status": None, "ok": False,
+                            "before": r.get("before") or {}})  # fmt: skip
+            elif out:
+                out[-1].update(status=r.get("status"), ok=r.get("ok") is True)
+        return out
+
+
+def no_verdict(job_dir: Path, code: int) -> dict[str, Any]:
+    """The ending of a litigation run that left no verdict, with every write a move had begun by then."""
+    writes = Journal(job_dir / "data").results()
+    reason = f"no_verdict: the runner exited {code} without a verdict"
+    return {"verdict": "failed", "stage": None, "reason": reason, **({"writes": writes} if writes else {})}
 
 
 class Writer:
@@ -119,7 +125,8 @@ def converge(
     check_first: bool = True,
 ) -> tuple[list[str], int]:
     """(the keys that never showed the change, reads made). ``check`` reads
-    the far end; a read that raises counts as not yet. ``check_first=False``
+    the far end; a read that raises counts as not yet, and so does a ``write``
+    that does, unless the seat holds every write. ``check_first=False``
     skips the read before the first write, for a ``write`` that reads the item
     itself and sends nothing when it already shows the change."""
     pending, reads = list(dict.fromkeys(keys)), 0
@@ -138,7 +145,12 @@ def converge(
         if not pending:
             break
         for k in pending:
-            write(k)
+            try:
+                write(k)
+            except SeatPaused:
+                raise
+            except Exception:  # noqa: BLE001 - its fresh read failed: "not yet", written on the next round
+                continue
         for _ in range(polls):
             sleep(pause)
             pending = [k for k in pending if not shows(k)]
@@ -147,4 +159,4 @@ def converge(
     return pending, reads
 
 
-__all__ = ["ATTEMPTS", "JOURNAL", "POLLS", "POLL_SECONDS", "Journal", "Writer", "converge"]
+__all__ = ["ATTEMPTS", "JOURNAL", "POLLS", "POLL_SECONDS", "Journal", "Writer", "converge", "no_verdict"]

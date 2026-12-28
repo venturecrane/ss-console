@@ -122,6 +122,8 @@ from .litigation_ledger import (
     EnvelopeError,
     LitigationLedger,
     SubmitRefused,
+    UnapprovedMove,
+    approved,
     scope_key,
     validate_envelope,
 )
@@ -609,7 +611,15 @@ class LitigationVerbs:
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
         if row.get("close_ref"):
             raise ValueError(f"job {job_id} was closed by SMD ({row['close_ref']}); a closed job never runs again")
-        twin = self._db.unfinished_for_scope(row["scope_key"])
+        spec = json.loads(row["reassign_json"]) if row["report"] == "reassign" else {"approved": None}
+        if "approved" not in spec:
+            raise ValueError(f"job {job_id} was queued before a move waited for a yes; nobody was shown its list")
+        move = approved(spec) is not None
+        if move and (newer := self._db.reassignments("since", row["created_at"])):
+            raise ValueError(
+                f"job {newer[0]['id']} was asked for since; resuming {job_id} would move what the later request may not want"
+            )
+        twin = self._db.unfinished_for_scope(row["scope_key"], move)
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway for this scope; resuming {job_id} would run it twice")
         again = self._db.live_for_ref(row["request_ref"], job_id)
@@ -673,7 +683,20 @@ def litigation_dispatch(
     verbs = broker.litigation
     if verbs is None:
         raise ValueError("litigation verbs not configured on this broker")
-    return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
+    try:
+        return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
+    except UnapprovedMove as exc:  # it ends here, once, and SMD is told; the runner that asked is refused
+        job_id = str(request["job_id"])
+        if (verbs._db.read(job_id) or {}).get("state") != "failed":
+            verbs._record({"job_id": job_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
+            delivery_proof.append_alert(
+                broker,
+                lane="litigation",
+                job_id=job_id,
+                code="job_stopped",
+                detail=f"{exc}; the requester was not told",
+            )
+        raise
 
 
 __all__ = [

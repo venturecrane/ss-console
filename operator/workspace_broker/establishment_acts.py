@@ -388,6 +388,8 @@ class ActProposals(ProposalLifecycle):
             raise EstablishmentValidationError(
                 f"only a Named Administrator can decline act {row['proposal_id']}; nothing was changed"
             )
+        if self._performed(row):
+            raise EstablishmentValidationError(f"act {row['proposal_id']} is already under way; nothing was changed")
         if not pending.decline_act(row["proposal_id"], declined_by):
             raise EstablishmentValidationError(f"act {row['proposal_id']} already ended; nothing was changed")
         metadata = {
@@ -406,6 +408,11 @@ class ActProposals(ProposalLifecycle):
             }
         )
         return {"ok": True, "proposal_id": row["proposal_id"]}
+
+    def _performed(self, row: dict[str, Any]) -> bool | None:
+        """Whether the broker holds this act's effect; None for an act whose effect it does not hold."""
+        act = act_call_payloads.ACTS.get(row["subject"].get("tool"))
+        return act.performed(self._require_pending()._db_path, row["proposal_id"]) if act and act.performed else None
 
     def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
         """Record that a proposed act was performed. Consumes the row exactly once.
@@ -447,7 +454,7 @@ class ActProposals(ProposalLifecycle):
         if outcome_raw is not None and not isinstance(outcome_raw, dict):
             raise EstablishmentValidationError("outcome must be an object when present")
         outcome = outcome_raw or {}
-        if call_payload and call_payload.performed and not call_payload.performed(pending._db_path, row["proposal_id"]):
+        if self._performed(row) is False:
             raise EstablishmentValidationError(f"act {row['proposal_id']} was not performed; it is still open")
 
         run_id = secrets.token_hex(16)

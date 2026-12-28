@@ -202,8 +202,8 @@ It has a tool of its own, `staff_reassign`, and it takes two emails: the ask, an
    that can be read two ways ("Jo, Mr. Reyes's new paralegal") is passed as you read it, and
    the list shows that reading before anyone says yes. Code sends it to the thread with one question. You never write the list or repeat it.
 3. **The answer.** A plain yes from an administrator is confirmed before your turn; then
-   call `staff_reassign_move` with the eight characters of the tag, and say it is
-   underway. **An answer that changes the list moves nothing**: "yes, but leave 2291 with
+   call `staff_reassign_move` with the eight characters of the tag, and say what it
+   returns (queued, already done, or refused and why). **An answer that changes the list moves nothing**: "yes, but leave 2291 with
    her" is a new ask, so call `staff_reassign` with `list` and the whole request as it now
    stands, every value that still holds with its words from whichever email says it, and
    a new list goes out in place of the old one. A no, or no answer by the hour the list

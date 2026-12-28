@@ -199,7 +199,7 @@ def test_the_lopez_matter_is_left_alone_and_nothing_moves_before_a_yes(firm: Fir
         "From Pat Doe, the responsible attorney is Edward Lawyer (3): 2291, 200456, 200460\n\n"
         'Cases left alone:\n2305, because the request says "Do not touch the Lopez matter"\n\n'
         "This covers Pat Doe's open and pending cases.\n\n"
-        "Open tasks that would move with them: 3.\n"
+        "Their open tasks on these cases, including any added before the move: 3.\n"
         "Upcoming calendar events that would move: 1 on these cases.\n"
         "Upcoming calendar events that stay with Pat Doe: 2.\n\n"
         "If anything here should be different, tell me and I will send you a new list. This question stays open until "

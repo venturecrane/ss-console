@@ -194,6 +194,16 @@ CREATE_UNIQUE_REF_SQL = (
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_jobs_request_ref_live ON litigation_jobs(request_ref) "
     "WHERE NOT (state = 'failed' AND trigger = 'request')"
 )
+#: One job per yes: an act never queues two moves.
+CREATE_UNIQUE_ANSWER_SQL = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) "
+    "WHERE answers_ask IS NOT NULL"
+)
+#: An unfinished job for the same scope. A move is compared with moves only: a list being made moves nothing.
+_TWIN_SQL = (
+    "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
+    "AND (NOT ? OR json_extract(reassign_json, '$.approved') IS NOT NULL) ORDER BY created_at DESC LIMIT 1"
+)
 CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
@@ -204,8 +214,9 @@ ASK_READS = {
     "waiting": "SELECT * FROM litigation_jobs WHERE report='reassign' AND state='held' AND ask_id IS NOT NULL "
     "ORDER BY created_at DESC",
     "of_ask": "SELECT * FROM litigation_jobs WHERE report='reassign' AND ask_id=?",
-    "answers": "SELECT * FROM litigation_jobs WHERE report='reassign' AND answers_ask IS NOT NULL "
-    "ORDER BY created_at DESC LIMIT 50",
+    "asked": "SELECT * FROM litigation_jobs WHERE report='reassign' AND ask_id IS NOT NULL ORDER BY created_at DESC",
+    "answering": "SELECT * FROM litigation_jobs WHERE answers_ask=?",
+    "since": "SELECT * FROM litigation_jobs WHERE report='reassign' AND created_at > ? ORDER BY created_at DESC",
 }
 PROJECTION = tuple(
     "created_at updated_at state trigger requester stage cents matters_total matters_reread flags_new reason "
@@ -219,6 +230,15 @@ class SubmitRefused(ValueError):
     def __init__(self, message: str, job_id: str | None = None) -> None:
         super().__init__(message)
         self.job_id = job_id
+
+
+class UnapprovedMove(ValueError):
+    """A move from a release that asked for no yes: it never starts."""
+
+
+def approved(spec: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The list a reassignment's yes approved; None on the run that makes the list, and on every other report."""
+    return (spec or {}).get("approved")
 
 
 def digest(obj: Any) -> str:
@@ -355,6 +375,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 # import); DDL takes no bound parameters.
                 # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query, python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
                 conn.execute(f"ALTER TABLE litigation_jobs ADD COLUMN {name} {kind}")
+        conn.execute(CREATE_UNIQUE_ANSWER_SQL)
 
     def delivered_lists(self, start: str, end: str, exclude: str = "") -> int:
         """Status lists that reached delivery (filed) among jobs created in
@@ -394,14 +415,10 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         finally:
             conn.close()
 
-    def unfinished_for_scope(self, key: str) -> str | None:
+    def unfinished_for_scope(self, key: str, move: bool = False) -> str | None:
         conn = self._connect()
         try:
-            row = conn.execute(
-                "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
-                "ORDER BY created_at DESC LIMIT 1",
-                (key,),
-            ).fetchone()
+            row = conn.execute(_TWIN_SQL, (key, move)).fetchone()
             return row["id"] if row else None
         finally:
             conn.close()
@@ -440,11 +457,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             if env.get("report") not in ACTS:
                 stamp = job_measures.STAMP if job_measures.lifted() else {}
                 job_intake.at_create(conn, {"matter_id": env["file_to_matter_id"]}, {**env, **stamp})
-            twin = conn.execute(
-                "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
-                "ORDER BY created_at DESC LIMIT 1",
-                (key,),
-            ).fetchone()
+            twin = conn.execute(_TWIN_SQL, (key, approved(env.get("reassign")) is not None)).fetchone()
             if twin is not None:
                 conn.rollback()
                 what = {"deadlines": "a deadlines report", "reassign": "a staff reassignment"}.get(
@@ -457,8 +470,25 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id))
+        try:
+            self._write_queue(job_id, queue_record(env, job_id))
+        except OSError as exc:
+            self._never_queued(job_id, exc)
+            raise
         return job_id
+
+    def _never_queued(self, job_id: str, exc: OSError) -> None:
+        """No job file was written, so nothing will ever run this row: it ends here, holding neither its scope nor the
+        yes it answered."""
+        conn = self._connect()
+        try:
+            conn.execute(
+                "UPDATE litigation_jobs SET state='failed', updated_at=?, reason=?, answers_ask=NULL WHERE id=?",
+                (_iso_utc(), f"unexpected: the job file could not be written ({type(exc).__name__})", job_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     @staticmethod
     def _insert(
@@ -555,6 +585,8 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         self._closed_guard(job_id, cur, state)
         guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+        if state == "running" and cur["report"] == "reassign" and "approved" not in json.loads(cur["reassign_json"]):
+            raise UnapprovedMove(f"job {job_id} was queued before a move waited for a yes; nobody was shown its list")
 
     def _apply(
         self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
@@ -675,6 +707,8 @@ __all__ = [
     "LitigationLedger",
     "SCOPE_ID_KEYS",
     "SubmitRefused",
+    "UnapprovedMove",
+    "approved",
     "queue_record",
     "scope_key",
     "validate_envelope",

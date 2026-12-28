@@ -54,6 +54,10 @@ def _send(action: str, session_id: str, said: str, **values: Any) -> str:
         return _refuse(f"the request could not be queued: {exc}")
     if resp.get("accepted") is not True:
         return _refuse(str(resp.get("reason") or "the request was refused; nothing was queued"))
+    if resp.get("state") == "delivered":  # a yes said again
+        said = (
+            "That move is already done, and its result went to this thread. Nothing new was queued."
+        )
     return json.dumps(
         {
             "accepted": True,
