@@ -621,14 +621,25 @@ def _hand_step_item(
 # ---------------------------------------------------------------------------
 
 
+def answers(row: dict) -> Optional[str]:
+    """The request a reply that went out answered, or None when ``row`` is not one. The seat's own reply plugin
+    writes REPLY_SENT; a reply the broker sends itself (the firm's workspace's, a job's, an SMD note) has only the
+    broker's CONFIRM_SEND_DISPATCHED. The seat's request cards read the same two (overlay ``shared/request_answers``)."""
+    md, action = meta(row), row.get("action_type")
+    if action == "REPLY_SENT" or (action == "CONFIRM_SEND_DISPATCHED" and md.get("outcome") == "sent"):
+        to = md.get("in_reply_to")
+        return to if isinstance(to, str) and to else None
+    return None
+
+
 def request_items(
     seat: str, rows: list[dict], cfg: Config, now: datetime, closed: Optional[set[tuple[str, str]]] = None
 ) -> list[Item]:
-    """A firm person's request (INBOUND_RECEIVED, trust_class internal) with no
-    REPLY_SENT threaded to it. Unlike the seat's own NO REPLY card, a job row
+    """A firm person's request (INBOUND_RECEIVED, trust_class internal) that no
+    reply answered (:func:`answers`). Unlike the seat's own NO REPLY card, a job row
     does NOT excuse it: the acknowledgement is owed whether or not a job runs."""
     first_seen: dict[str, datetime] = {}
-    replied: set[str] = set()
+    replied = {answers(row) for row in rows}
     held: dict[str, tuple[datetime, Optional[str]]] = {}
     for ts, row in stamped(rows):
         action = row.get("action_type")
@@ -637,8 +648,6 @@ def request_items(
             vid = md.get("vendor_message_id")
             if isinstance(vid, str) and vid and vid not in first_seen:
                 first_seen[vid] = ts
-        elif action == "REPLY_SENT" and isinstance(md.get("in_reply_to"), str):
-            replied.add(md["in_reply_to"])
         elif action == "REPLY_HELD" and isinstance(md.get("message_id"), str):
             if md.get("held_for_release") in (1, True):
                 continue
