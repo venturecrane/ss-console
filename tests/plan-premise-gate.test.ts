@@ -115,6 +115,7 @@ describe('premise-gate: via tool_input.plan', () => {
 // number measured on the real request or the real inputs.
 const MECHANICS_CLIENT_PLAN = [
   '# Matter records lane for the ashton-price seat',
+  'Who decides: none (no decision changes)',
   '## Premises',
   '| Premise | Evidence |',
   '|---|---|',
@@ -154,6 +155,7 @@ const NUMBER_WITHOUT_PROBE_PLAN = MECHANICS_CLIENT_PLAN.replace(
 
 const CLIENT_OPTOUT_PLAN = [
   '# Rename a variable in the seat helper',
+  'Who decides: none (no decision changes)',
   'Premises: none (no external premises)',
 ].join('\n')
 
@@ -214,6 +216,7 @@ describe('premise-gate: Law 18, seat plans name their off-seat rehearsal', () =>
   it('a client plan that lands on no seat is unaffected', () => {
     const plan = [
       '# Quote page for a matter in the client portal',
+      'Who decides: none (no decision changes)',
       '## Premises',
       '| Premise | Evidence |',
       '|---|---|',
@@ -304,6 +307,7 @@ describe('premise-gate: measured rows accept the units a probe counts', () => {
   const plan = (row: string) =>
     [
       '# Lane report for the client seats',
+      'Who decides: none (no decision changes)',
       '## Premises',
       '| Premise | Evidence |',
       '|---|---|',
@@ -610,5 +614,57 @@ describe('premise-gate: a critiqued plan opens with the Captain page', () => {
 
   it('a plan with no critics directory needs no Captain page (other plan-mode exits unchanged)', () => {
     expect(permission(gate(`# Plan\n${EVIDENCED}`, null))).toBeNull()
+  })
+})
+
+// Law 18 (2026-12-28): a client-work plan lists who makes each decision.
+describe('premise-gate: a client-work plan says who makes each decision', () => {
+  const NONE_LINE = 'Who decides: none (no decision changes)'
+  const table = (...rows: string[]) =>
+    MEASURED_CLIENT_PLAN.replace(
+      NONE_LINE,
+      [
+        '## Who decides',
+        '| Decision | Who | Why | What reasoning may return, and what code checks |',
+        '|---|---|---|---|',
+        ...rows,
+      ].join('\n')
+    )
+  const READ =
+    '| did the person agree | **both** | it takes reading the sentence | yes, no or unclear; the sender may, once only |'
+  const FACT = '| may this sender approve | code | the roster says | - |'
+  const run = (plan: string) => runHook(payload({ tool_input: { plan } }))
+
+  it('DENIES a client plan that says nothing about it (control)', () => {
+    const r = run(MEASURED_CLIENT_PLAN.replace(`${NONE_LINE}\n`, ''))
+    expect(permission(r)).toBe('deny')
+    expect(r.stdout).toMatch(/no \\"## Who decides\\" section/)
+  })
+
+  it('passes a whole table, and a code row needs no last column', () => {
+    expect(permission(run(table(READ, FACT)))).toBeNull()
+  })
+
+  it('the opt-out needs its reason', () => {
+    expect(permission(run(MEASURED_CLIENT_PLAN))).toBeNull()
+    expect(permission(run(MEASURED_CLIENT_PLAN.replace(NONE_LINE, 'Who decides: none')))).toBe(
+      'deny'
+    )
+  })
+
+  for (const [name, row] of [
+    ['no rows', ''],
+    ['a decider that is neither', '| did they agree | a pattern | it is quick | - |'],
+    ['no reason', '| did they agree | code | - | - |'],
+    ['reasoning with nothing checking it', '| did they agree | reasoning | it takes reading | - |'],
+    ['an unfilled reason', '| did they agree | code | TBD | - |'],
+  ]) {
+    it(`denies ${name}`, () => {
+      expect(permission(run(table(row)))).toBe('deny')
+    })
+  }
+
+  it('a plan that is not client work is unaffected', () => {
+    expect(permission(run(GOOD_PLAN))).toBeNull()
   })
 })
