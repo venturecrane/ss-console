@@ -25,7 +25,7 @@ ACT_TEXT = (
     "ordered by requester@example.com, 1 facility: 1) Example Hospital (Sacramento, "
     "CA 95608): Medical and Billing, 2021-10-14 to 2026-10-14. Authorization by the "
     "vendor's e-signature; pre-approved custodian fee $100.00; certification not "
-    'requested. Reply "yes, place it" to proceed.'
+    "requested. Should I go ahead?"
 )
 
 
@@ -60,61 +60,14 @@ def test_the_quoted_fee_is_what_the_scan_refuses():
     assert _scan_refuses("subject", body)
 
 
-@pytest.mark.parametrize("kind", ["lapsed", "declined"])
-def test_an_act_letter_with_a_fee_passes_the_scan(kind):
-    send = _Capture()
-    rule_dispatch.notify_outcome(
-        kind=kind,
-        proposal_id="7fbf43bb",
-        text=ACT_TEXT,
-        requester="requester@example.com",
-        send=send,
-        row_kind="tool_call",
-    )
-    call = send.calls[0]
-    assert "$" not in call["text"]
-    assert "[act 7fbf43bb]" in call["text"]
-    assert not _scan_refuses(call["subject"], call["text"])
-
-
-def test_an_act_is_called_a_request_never_a_rule():
-    send = _Capture()
-    rule_dispatch.notify_outcome(
-        kind="lapsed",
-        proposal_id="7fbf43bb",
-        text="Send the intake packet to the client",
-        requester="requester@example.com",
-        send=send,
-        row_kind="tool_call",
-    )
-    call = send.calls[0]
-    assert "rule" not in call["subject"].lower()
-    assert "rule" not in call["text"].lower()
-    assert "Send the intake packet to the client" in call["text"]
-    assert "—" not in call["text"]
-
-
-def test_a_clean_rule_is_still_quoted_in_full():
-    """The fallback is for a hit only: a clean request keeps its quotation."""
-    send = _Capture()
-    rule_dispatch.notify_outcome(
-        kind="lapsed",
-        proposal_id="ab12cd34",
-        text="Always copy the paralegal on demand letters",
-        requester="requester@example.com",
-        send=send,
-    )
-    # No id reaches the person who asked (R2.2): the sentence alone.
-    assert "Always copy the paralegal on demand letters" in send.calls[0]["text"]
-    assert "ab12cd34" not in send.calls[0]["text"] + send.calls[0]["subject"]
-
-
-def test_an_ops_letter_with_a_figure_passes_the_scan():
+@pytest.mark.parametrize("text", ["Raise the monthly drafting cap to $500", ACT_TEXT])
+@pytest.mark.parametrize("kind", ["done", "declined"])
+def test_a_letter_quoting_a_figure_passes_the_scan(kind, text):
     send = _Capture()
     rule_dispatch.notify_ops_outcome(
-        kind="declined",
+        kind=kind,
         proposal_id="ef56ab78",
-        text="Raise the monthly drafting cap to $500",
+        text=text,
         requester="requester@example.com",
         send=send,
     )

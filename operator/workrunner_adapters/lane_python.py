@@ -74,6 +74,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.order_rules",
         "records_contract.set_names",
         "records_contract.wall",
+        "records_contract.wordxml",
     ),
     # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,
     # shared with the old route (packs/law_ca/chronology/exhibits.py).
@@ -84,7 +85,10 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "extract_msg",
         "records_contract",
         "records_contract.exhibits",
+        "records_contract.money",
         "records_contract.providers",
+        "records_contract.word_compare",
+        "records_contract.wordxml",
     ),
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
     # jobs runner's own code (negotiation_sitting.py).

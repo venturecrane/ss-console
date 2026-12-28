@@ -99,11 +99,8 @@ def _gate(plugin, tool=None, session="sess-1", args=None):
 def _DOCUMENT_TOOLS(plugin):  # noqa: N802 — reads as a constant at the call sites
     """The three verbs the possession ceremony gates on the admin predicate.
 
-    ss-console#2529 added ``establish_propose`` and ``establish_pending``, which
-    carry their OWN predicates (the instructor must be the speaker, a personal
-    rule's subject must be them, a firm rule from a non-admin must wait for one)
-    and so cannot be swept up in a loop that only sets an admin stash. Their
-    possession behaviour is asserted where those predicates are.
+    ``establish_propose`` is not one of them: anyone on the staff may state a rule,
+    and the tool itself checks the words are theirs (``shared.stated_rules``).
     """
     return (plugin.TOOL_STAGE, plugin.TOOL_SUBMIT, plugin.TOOL_STATUS)
 

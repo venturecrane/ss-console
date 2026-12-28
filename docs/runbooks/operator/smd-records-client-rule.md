@@ -17,10 +17,14 @@ turn, from their own words, through these same checks and this same install path
 its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
 `operator:stated-in-revision`). The Operator Agent reads what they
 mean and declares it: which kinds of document, and whose. Code checks only that it
-is allowed (`workspace_broker/rule_reach_said.py`): a kind the email does not name is
-taken only when it is the one kind of all the work in the thread; a rule for one
+is allowed (`workspace_broker/rule_reach_said.py`): each kind is one the rules are kept
+for, and with none declared the rule is for the one kind of all the work in the thread; a rule for one
 attorney's own documents comes from that attorney or an administrator, and the
-roster must have them as a signing attorney. Once it is installed the
+roster must have them as a signing attorney. Before anything is recorded a model
+reads the words alone, beside the whole email
+(`hermes-smd-overlay/shared/rule_reading.py`): only words that say by themselves
+what the person asked, for the documents declared, are recorded. When a heading, an
+exception or an earlier sentence is missing the agent is told once which lines to add. Once it is installed the
 person is told so in one sentence that quotes them and says what it covers, so a
 wrong reading is seen and taken back, on the seat's reply or, when the
 email also asked for work, on the one reply that work gets
@@ -31,15 +35,15 @@ They take it back the same way, in any words and any email
 (`workspace_broker/rule_undo.py`): their own rules, or anyone's for an
 administrator. The person is told once it is gone.
 
-SMD gets the rest, and the person is promised nothing:
+SMD gets the rest, and the person is promised nothing. When the words
+did not say the rule by themselves or could not be read, the reply says it was not set
+up as a standing rule; for a one-time ask it says nothing about rules:
 
 - `rule_stated`: a rule the seat leaves to SMD (not about how a document is
-  written, no single kind, not theirs to state), and one it cannot be certain of
-  from the email: a rule in a list or after a line ending in a colon, a sentence a
-  line break may have cut, one with "this", "these", "those" or "same" in it, or
-  the same words again after a later rule for the same documents. Read the email
-  and record it here.
-- `rule_stated_unrecorded`, which pages: the write failed, or a rule was to be
+  written, no single kind, not theirs to state), one the reading did not find to be
+  a rule or whose words still did not say it by themselves, and the same words again
+  after a later rule for the same documents. Read the email and record it here.
+- `rule_stated_unrecorded`, which pages: the write or the reading failed, or a rule was to be
   undone and was not (its detail says which, and why). Record or undo it by hand;
   a rule stated by an administrator before this was built is one the seat cannot
   remove itself. Its third use: the sentence could not go on the one reply, because
@@ -47,14 +51,16 @@ SMD gets the rest, and the person is promised nothing:
   the rule, send nothing and close it. The owed item for a rule not recorded closes when the rule installs.
 
 **The rule is his words.** The text you record must appear verbatim in the email
-(spacing, case and curly quotes do not matter), and must say at least 20
-characters beyond "this should be a firm rule". You may drop that closing line
-and anything around the rule; you may not reword it.
+(spacing, case and curly quotes do not matter). You may drop a closing "this
+should be a firm rule" and anything around the rule; you may not reword it. When
+the rule needs other words of the email to be understood (the heading over its
+list, a line after the list, the sentence "this" points to), give each as its own
+piece, in the order they stand: `--text` or `--text-file` once for each. They are
+joined in that order. Read the dry run's text as someone who never saw the email.
 
 **What the broker checks, against the mailbox itself:** the sender is on the
 seat's roster (`scope.inbound_allow_from`); the email is a received message in
-the Operator's Inbox from that sender, and not a forward (an `FW:` or `Fwd:`
-subject is refused); the audit log recorded it arriving; and the rule's text is
+the Operator's Inbox from that sender; the audit log recorded it arriving; and the rule's text is
 in what he wrote: the part of the email that is his, cut at the first line
 where someone else's words begin (a `---- Forwarded` line, `From:`, `On ...
 wrote:`, `Original Message`, an underscore rule, or a `>` quote line), with any
@@ -107,10 +113,8 @@ recorded as owed to SMD, so the hourly triage lists it.
 kinds in any order), already installed, answer with the existing rule and write
 nothing. The same words committed and not yet installed, or whose install
 failed, are refused naming the run: probe it, or fix the failure. The same
-words under a different subject are refused: decide which is right first. An
-open, unconfirmed proposal of the same words under the same subject is the row
-that gets committed; one under another subject, or waiting on an administrator,
-is refused untouched, and you end it with `workspace_broker.rule_close` first.
+words under a different subject are refused: decide which is right first. No
+rule waits for anyone, so there is no open proposal to end first.
 
 **The record.** One `RULE_RECORDED_BY_SMD` audit row: the rule and run ids, who
 recorded it, who asked, the email's ids, and the rule's digest; never its words
@@ -133,8 +137,7 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 ## A rule stored twice: SMD retires the duplicate
 
 When the store holds the same rule twice, SMD takes the duplicate out.
-`rule_close` cannot (it refuses a committed rule), and a new record replaces
-only the same person's same words. Reach alone never proves two rules the same,
+A new record replaces only the same person's same words. Reach alone never proves two rules the same,
 so the broker and the root intake both require one proof from the stored words:
 the two rules say the same words once spacing and case are ignored
 (`same_words`). A rule that repeats another and adds a sentence that only seems

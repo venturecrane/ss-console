@@ -1,5 +1,5 @@
-"""The administrator's choice from a "set up our ..." list, read in code
-(library_setup_choose.py), and the made file's hand-off to the root writer.
+"""The administrator's choice from a "set up our ..." list: the open list handed out,
+what each answer read from their reply does (library_setup_choose.py), and the made file's hand-off to the root writer.
 Every refusal path makes nothing; both switch states; the audit rows of a
 switched-on seat. Made-up firm."""
 
@@ -17,7 +17,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import library_setup_wording as W
-from workspace_broker.library_setup_choose import choice_of
 from workspace_broker.tests.test_library_setup_verbs import ADMIN, OFF, ON, _yaml, call, seat, submit  # noqa: F401 - the fixture, used by name
 
 CANDIDATES = [
@@ -60,9 +59,22 @@ def _list(broker, ref="<setup1@mail.firm.example>", donors=None, **over) -> str:
     return jid
 
 
-def choose(broker, text="Use 2 please.", sender=ADMIN, ref="<reply1@mail.firm.example>"):
-    env = {"requested_by": sender, "request_ref": ref, "reply_text": text}
+def ask(broker, sender=ADMIN, ref="<reply1@mail.firm.example>") -> dict:
+    """The first call: which lists are open in this thread."""
+    return call(broker, "library_setup_choose", envelope={"requested_by": sender, "request_ref": ref})
+
+
+def answer(broker, asked, sender=ADMIN, ref="<reply1@mail.firm.example>", text="their line", **answers) -> dict:
+    """The second call: ``answers`` by kind, each resting on the reply's one line, about the lists ``asked`` gave."""
+    lists = {a["id"]: a["list"] for a in asked.get("asked", [])}
+    given = {k: {"answer": a, "said": ["their line"], "list": lists.get(k)} for k, a in answers.items()}
+    env = {"requested_by": sender, "request_ref": ref, "reply_text": text, "answers": given}
     return call(broker, "library_setup_choose", envelope=env)
+
+
+def choose(broker, memo="2", ref="<reply1@mail.firm.example>") -> dict:
+    asked = ask(broker, ref=ref)
+    return answer(broker, asked, ref=ref, memo=memo) if asked.get("asked") else asked
 
 
 @pytest.fixture
@@ -83,26 +95,6 @@ def _audit(db: str) -> list[str]:
         conn.close()
 
 
-# ---- reading the choice -------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "text,index,why",
-    [
-        ("2", 1, ""),
-        ("Let's go with number 1.", 0, ""),
-        ("use f-new", 1, ""),
-        ("1 and 2", None, "refused_two"),
-        ("number 3", None, "refused_not_listed"),
-        ("thanks, looks good", None, "refused_no_choice"),
-        ("2\n1. Matter 1002, saved November 7, 2023, file f-old", 1, ""),  # the list's own line is skipped
-        ("use 2, the one saved 2026-05-08", 1, ""),
-    ],
-)
-def test_the_choice_is_exactly_one_listed_number_or_file_id(text, index, why):
-    assert choice_of(text, CANDIDATES) == (index, why)
-
-
 # ---- the verb -------------------------------------------------------------------------------
 
 
@@ -117,48 +109,68 @@ def test_a_valid_choice_queues_one_accept_job_with_the_chosen_documents_ids(live
         "n": 2,
         **{k: CANDIDATES[1][k] for k in ("file_id", "matter_id", "matter_number", "saved_on", "sha256")},
     }
-    assert "reply_text" not in json.dumps(record)
+    assert "their line" not in json.dumps(record)
     assert _audit(db)[-1] == "LIBRARY_SETUP_CHOSEN"
 
 
+def test_the_open_list_is_one_item_in_the_words_the_reader_was_measured_with(live):
+    broker, *_ = live
+    parent = _list(broker)
+    text = (
+        "Memos: which should we use? 1. Matter 1002, saved November 7, 2023. "
+        "2. Matter 1001, saved May 8, 2026. We recommend 1."
+    )
+    allowed = ["1", "2", "keep", "point", "unclear", "not_an_answer"]
+    item = {"id": "memo", "kind": "library_kind", "text": text, "allowed": allowed, "list": parent}
+    assert ask(broker) == {"ok": True, "accepted": False, "asked": [item]}
+
+
 @pytest.mark.parametrize(
-    "text,sender,key",
+    "said,key",
     [
-        ("1 and 2", ADMIN, "refused_two"),
-        ("9", ADMIN, "refused_not_listed"),
-        ("ok", ADMIN, "refused_no_choice"),
-        ("2", "staff@firm.example", "refused_not_requester"),
+        ("unclear", "refused_unclear"),
+        ("unread", "refused_unread"),
+        ("9", "refused_unclear"),
+        ("0", "refused_unclear"),
+        ("yes", "refused_unclear"),
     ],
 )
-def test_every_refusal_is_a_wording_file_sentence_and_makes_nothing(live, text, sender, key):
+def test_an_answer_that_chooses_nothing_says_so_and_makes_nothing(live, said, key):
     broker, _db, _y, queue = live
     _list(broker)
     before = set(queue.glob("*.json"))
-    out = choose(broker, text=text, sender=sender)
-    assert (
-        out["accepted"] is False
-        and out["reason_key"] == key
-        and out["reason"] in {W.say(key, **W.names("memo")) if "{" in W.SENTENCES[key] else W.SENTENCES[key]}
-    )
+    out = choose(broker, said)
+    assert (out["accepted"], out["reason_key"], out["reason"]) == (False, key, W.say(key, many="memos"))
+    assert "The list is still open." in out["reason"] and "?" not in out["reason"]
     assert set(queue.glob("*.json")) == before
+    assert choose(broker)["accepted"] is True  # it was
 
 
-def test_a_choice_the_model_says_is_of_another_kind_is_refused(live):
+def test_a_reply_about_something_else_says_nothing(live):
     broker, *_ = live
     _list(broker)
-    env = {
-        "requested_by": ADMIN,
-        "request_ref": "<reply1@mail.firm.example>",
-        "reply_text": "2",
-        "kind": "mediation_brief",
-    }
-    assert call(broker, "library_setup_choose", envelope=env)["reason_key"] == "refused_no_list"
+    out = choose(broker, "not_an_answer")
+    assert out["accepted"] is False and not {"say", "reason", "point"} & set(out)
+
+
+def test_an_answer_that_rests_on_no_line_of_the_email_makes_nothing(live):
+    broker, *_ = live
+    _list(broker)
+    assert answer(broker, ask(broker), text="another line", memo="2")["reason_key"] == "refused_unclear"
+
+
+def test_only_the_administrator_who_asked_is_asked_or_heard(live):
+    broker, *_ = live
+    _list(broker)
+    asked = ask(broker)
+    for out in (ask(broker, sender="staff@firm.example"), answer(broker, asked, sender="staff@firm.example", memo="2")):
+        assert (out["accepted"], out["reason_key"]) == (False, "refused_not_requester") and "asked" not in out
 
 
 def test_a_reply_in_another_thread_has_no_list(live):
     broker, *_ = live
     _list(broker)
-    assert choose(broker, ref="<elsewhere@mail.firm.example>")["reason_key"] == "refused_no_list"
+    assert ask(broker, ref="<elsewhere@mail.firm.example>")["reason_key"] == "refused_no_list"
 
 
 def test_a_thread_the_mailbox_cannot_read_refuses_rather_than_guesses(live):
@@ -175,15 +187,68 @@ def test_a_thread_the_mailbox_cannot_read_refuses_rather_than_guesses(live):
 def test_a_list_a_later_request_replaced_cannot_be_chosen_from(live):
     broker, *_ = live
     _list(broker)
+    asked = ask(broker)
     submit(broker, request_ref="<setup9@mail.firm.example>")  # a later "set up our memos"
-    assert choose(broker)["reason_key"] == "refused_superseded"
+    assert ask(broker)["reason_key"] == "refused_superseded"
+    assert answer(broker, asked, memo="2")["reason_key"] == "refused_superseded"
 
 
-def test_a_second_choice_from_the_same_list_is_refused(live):
+def test_an_answer_is_held_to_the_list_it_was_asked_about(live):
+    """A number means a document on the list they were reading, never the same number on a newer one."""
     broker, *_ = live
     _list(broker)
-    assert choose(broker)["accepted"] is True
-    assert choose(broker, ref="<reply1@mail.firm.example>")["reason_key"] == "refused_chosen"
+    asked = ask(broker)
+    _list(broker)
+    assert answer(broker, asked, memo="2")["reason_key"] == "refused_superseded"
+
+
+@pytest.mark.parametrize(
+    "said,key",
+    [
+        ("2", "already_chosen"),
+        ("1", "refused_chosen"),
+        ("keep", "refused_chosen"),
+        ("unclear", "refused_chosen"),
+    ],
+)
+def test_a_new_answer_for_a_kind_already_chosen_is_told_what_stands_and_sets_nothing(live, said, key):
+    broker, _db, _y, queue = live
+    _list(broker)
+    assert choose(broker, "2")["accepted"] is True
+    before = set(queue.glob("*.json"))
+    assert ask(broker)["asked"][0]["text"].endswith(" Already chosen: 2.")
+    out = choose(broker, said)
+    assert (out["accepted"], out["reason_key"], out["reason"]) == (False, key, W.say(key, n=2, many="memos"))
+    assert set(queue.glob("*.json")) == before
+
+
+def test_another_document_named_for_a_kind_already_chosen_is_a_new_search(live):
+    broker, *_ = live
+    _list(broker)
+    choose(broker, "2")
+    out = choose(broker, "point")
+    assert [p["kind"] for p in out["point"]] == ["memo"] and "reason" not in out
+
+
+@pytest.mark.parametrize("ending", ["unusable", "not_a_form", "changed"])
+def test_a_choice_whose_document_could_not_be_used_leaves_the_kind_open(live, ending):
+    broker, _db, _y, queue = live
+    _list(broker)
+    jid = choose(broker, "2")["job_id"]
+    for state, fields in (("running", {}), ("delivered", {"cents": 0, "report": {"setup_outcome": ending}})):
+        call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state=state, fields=fields)
+    assert "Already chosen" not in ask(broker)["asked"][0]["text"]
+    assert choose(broker, "keep")["say"] == W.chosen_library([("memo", None)])
+    assert [p["kind"] for p in choose(broker, "point")["point"]] == ["memo"]
+    assert choose(broker, "1")["say"] == W.chosen("memo", 1)
+    assert choose(broker, "2")["reason"] == W.say("refused_chosen", n=1, many="memos")  # the new one stands
+
+
+def test_a_kind_already_chosen_that_the_reply_leaves_alone_says_nothing(live):
+    broker, *_ = live
+    _list(broker)
+    choose(broker)
+    assert not {"say", "reason", "point"} & set(choose(broker, "not_an_answer"))
 
 
 def test_off_the_choice_is_answered_as_today_and_nothing_is_queued(live):
@@ -191,7 +256,8 @@ def test_off_the_choice_is_answered_as_today_and_nothing_is_queued(live):
     _list(broker)
     yaml_path.write_text(_yaml(switch=OFF))
     before = set(queue.glob("*.json"))
-    assert choose(broker) == {"ok": True, "accepted": False, "live": False}
+    off = {"ok": True, "accepted": False, "live": False}
+    assert ask(broker) == off and answer(broker, {}, memo="2") == off
     assert set(queue.glob("*.json")) == before and "LIBRARY_SETUP_CHOSEN" not in _audit(db)
 
 

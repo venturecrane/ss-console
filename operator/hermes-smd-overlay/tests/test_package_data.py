@@ -32,3 +32,8 @@ def test_wheel_contains_consumes_contract(wheel_namelist: list[str]) -> None:
     those degrade silently on every Machine. Permanent guard for that regression.
     """
     assert "contracts/consumes.yaml" in wheel_namelist
+
+
+@pytest.mark.parametrize("prompt", ["reply_reader_prompt.txt", "rule_reading_prompt.txt"])
+def test_wheel_contains_the_readers_prompts(wheel_namelist: list[str], prompt: str) -> None:
+    assert f"shared/{prompt}" in wheel_namelist

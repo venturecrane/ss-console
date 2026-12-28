@@ -259,7 +259,7 @@ def intent_invariant(rows: list[dict], now: Optional[datetime] = None) -> list[I
                 rule="send_unconfirmed",
                 skill_name=str(row.get("skill_name") or _metadata(row).get("verb") or ""),
                 hashed_key=str(row.get("id") or ""),
-                detail="a send was attempted and no confirm row records its outcome; it may have gone out",
+                detail="a send or an approved act was started and no row records its outcome; it may have gone through",
             )
         )
     return findings

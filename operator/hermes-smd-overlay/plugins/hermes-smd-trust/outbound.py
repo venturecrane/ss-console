@@ -50,7 +50,7 @@ from shared.action_classes import TOOL_ACTION_CLASS_MAP, ActionClass
 from shared.audit_contract import CANONICAL_TOOL_CALL_KEY, agent_event_params
 from shared.audit_contract import INSERT_SQL as _INSERT_SQL
 from shared.audit_status import NoAuditWarner
-from shared.outbound_gate import GateDecision, evaluate, firm_sentences_for
+from shared.outbound_gate import GateDecision, evaluate
 
 logger = logging.getLogger(__name__)
 
@@ -976,10 +976,8 @@ def _evaluate(
     body: str, cohort: Any, vertical: Any, register: Any, session_id: str
 ) -> GateDecision:
     """The fabrication and citation gate with this session's provenance: the
-    captions and money it read (ss #1758, ss-console#2258), and the firm's own
-    rule sentences it rendered from the broker's row (2026-11-19), exempt from
-    the citation scan alone and only as written. None of either: the gate as it
-    was. The captions also take those the firm wrote in the email the session
+    captions and money it read (ss #1758, ss-console#2258). None of either: the
+    gate as it was. The captions also take those the firm wrote in the email the session
     answers (2026-12-15, ``shared.firm_captions``)."""
     return evaluate(
         body,
@@ -987,7 +985,6 @@ def _evaluate(
         vertical,
         allowed_case_names=firm_captions.quotable(register.captions(), session_id),
         allowed_money=register.money(),
-        firm_sentences=firm_sentences_for(session_id),
     )
 
 

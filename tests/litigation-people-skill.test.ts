@@ -45,7 +45,7 @@ describe('litigation-status: whose files a request names', () => {
 
   it('names the two-email sequence and submits from the email that names the columns', () => {
     expect(SKILL).toContain('A request can arrive in two emails.')
-    expect(SKILL).toContain('The job reads only the words of the email whose turn submits it.')
+    expect(SKILL).toContain('The quotes you pass must be in the email whose turn submits it.')
     expect(SKILL).toContain("submit from that email's turn")
     expect(SKILL).toContain('Never submit the same ask twice.')
   })

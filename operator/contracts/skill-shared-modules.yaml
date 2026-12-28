@@ -129,8 +129,8 @@ modules:
       - operator/connectors/smokeball/smokeball_connector/logic_in_code.py
 
   # An HTML mail body as text: the seat reads a Graph email with it, and the
-  # broker's signature-block seed (sender_block) learns from the same mailbox
-  # with it, so his signature reads the same lines in both (2026-11-20). The
+  # broker reads the same mailbox with it (firm_answer, handover_mail,
+  # nothing_asked), so an email reads the same lines in both (2026-11-20). The
   # msgraph-mail connector reads an inbound email's HTML body with it too, in
   # place of the hand-kept converter it carried in normalize.py (2026-12-01).
   # This list, not the source's docstring, is the record of every copy.

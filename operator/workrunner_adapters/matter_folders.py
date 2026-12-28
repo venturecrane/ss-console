@@ -1,7 +1,7 @@
 """The folder a lead's new file is filed into, resolved by code from the matter's folders as they are at filing time.
 
 WHY. A lead names a folder by ``folder_name`` only, and the seat's filing made a folder of that name whenever it was
-given no id (eight/plumbing/scripts.py ``FOLDER_HEAD``), so every filing into a folder the matter already had made a second one of
+given no id (seat_scripts.py ``FOLDER_HEAD``), so every filing into a folder the matter already had made a second one of
 the same name beside it, and a path ("Discovery/Responses") was made as one top-level folder of that whole name. The
 Operator's own filings look the folder up first (jobs/filing.py ``top_folder``); the lead's did not.
 

@@ -105,9 +105,11 @@ def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand:
     given = {step: " ".join(m.split()) for step, m in stand.ran}
     assert len(given) == 5 and all("Nobody resumes you." in g and "-m eight.tool <verb>" in g for g in given.values())
     assert not any("row_tools" in g for g in given.values())
+    form = page("worker.md").partition("## The hand-back")[2]
+    assert "Nothing made at all is new_document with no files, never answer." in form
+    assert '"preferences": [{"quote": ["<their words>"' in form
     for step in ("worker", "fix"):
-        assert "Nothing made at all is new_document with no files, never answer." in given[step]
-        assert '"preferences": [{"quote": ' in given[step]
+        assert "in the form your page ends with" in given[step]
 
 
 # -- stopped, and started again ----------------------------------------------------------------------------------------
@@ -378,7 +380,7 @@ def test_measured_work_is_saved_by_the_firms_own_settings_and_work_with_no_run_b
     covered = {"covered": {"covered": ["f-1"], "uncovered": []}, "read": [{"file_id": "f-1", "pages": [1]}]}
     bar.recipe(made, 1, "", bar.chronology(bar.MEASURED), record=covered)
     path = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}  # what the workspace has installed
-    monkeypatch.setattr(ready_made, "_env", lambda _settings: path)
+    monkeypatch.setattr(ready_made, "_there", lambda _settings, **more: {"env": path | more, "cwd": OPERATOR})
     start = ["{python}", "-c", PROGRAM, "{home_root}", "{row}", str(made / "recipe")]
     stand.settings["ready_made"] = [{**entry, "start": start}]
     stand.seat.rows[ROW]["document_class"] = "medical_chronology"
@@ -622,7 +624,7 @@ def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
     assert "name, bar number or contact details left in the work from the paper it started from is WRONG." in checker
 
 
-def test_the_checker_holds_a_later_draft_to_being_a_new_version_and_reads_where_it_goes() -> None:
+def test_the_checker_tells_an_amended_paper_from_a_later_draft_and_reads_where_it_goes() -> None:
     checker = page("checker.md")
-    assert "a later draft of a file already on the matter is saved as a new version of that file" in checker
-    assert "Read the reply's words" in checker and "the folder named for it" in checker
+    assert "An amended or supplemental paper is a new paper, and a later draft of one on the matter" in checker
+    assert "Read the reply and any notes" in checker and "the folder named for it" in checker

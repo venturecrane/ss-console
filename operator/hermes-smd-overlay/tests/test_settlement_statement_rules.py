@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import json
 
-from shared import rule_reach, wording_rules, wording_rules_store
+from shared import wording_rules, wording_rules_store
 from spec_applier.applier import SCHEMA_VERSION, apply
 
 RULE = "5e7a0c11"
@@ -51,9 +51,6 @@ def test_settlement_statement_is_a_kind_a_rule_may_name():
         "settlement statement",
         "settlement statements",
     )
-    assert rule_reach.kinds_named("Please do this on our settlement statements.") == (
-        "settlement_statement",
-    )
 
 
 def test_a_settlement_statement_rule_reaches_the_statement_and_no_discovery_response(
@@ -72,6 +69,5 @@ def test_a_settlement_statement_rule_reaches_the_statement_and_no_discovery_resp
     # The drafting lane selects by kind: a discovery response never gets it.
     assert wording_rules_store.applicable(store.rules, "discovery_response") == []
     # No queued job makes a settlement statement, so no lane is said to read it.
-    assert wording_rules.lane_reads("work_product", ["settlement_statement"], on=True) == ()
     assert "settlement_statement" in wording_rules_store.CHAT_KINDS
     assert "settlement_statement" not in wording_rules_store.LANE_KINDS

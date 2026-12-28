@@ -60,9 +60,8 @@ Each check is an existing one, never a copy:
 * every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
   is named in the reply (exhibit_check.py).
 * a chronology (a new Word file of a medical chronology row, or one in the short form): only a finished recipe run's
-  output whose record shows the bar MET, kept paragraph for paragraph, the lead's corrections swept as a revision's
-  are against the run's file (result_bar.py: ``chronology_not_measured``, ``chronology_not_the_measured``,
-  ``chronology_entry_removed``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
+  output whose record shows the bar MET, the lead's corrections swept as a revision's are against the run's file
+  (result_bar.py: ``chronology_not_measured``, ``chronology_not_the_measured``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
 * last, only when nothing above refuses and the workspace switches it on (workspaces.json ``monitor.verify``): each
   factual statement of each Word file read against the page it rests on by readers that did not write it
   (result_verify.py): ``fact_differs_from_page`` (both readers find the cited page says otherwise) and

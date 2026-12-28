@@ -4,16 +4,12 @@ Transcript In, each naming where it came from. $0.
 
 The firm's markups (2026-12-03):
 
-* Date Set and Date Taken come from the matter's deposition calendar entries
-  (``courtdates.pull``, the same read the court dates use), leaving out the
-  entries about a deposition that are not the deposition: its prep, its notice
-  ("Notice of", "depo notice served", "NOD"; "noticed by" and "confirmed" are
-  the deposition), its subpoena, a due or last-day reminder; and an entry
-  cancelled, vacated, off calendar, or continued or rescheduled TO another
-  day, which never sets either date ("continued from 10/5" is the deposition;
-  on the screen only cancelled, vacated or off calendar clears a date). The next
-  entry on or after today is the Date Set; the latest before today is the
-  Date Taken. Tagged "calendar".
+* Date Set and Date Taken come from the matter's deposition calendar entries,
+  as ``calread.py`` read them: the deposition itself, never its prep, notice or
+  subpoena, nor one cancelled or moved to another day. The next entry on or
+  after today is the Date Set; the latest before today is the Date Taken.
+  Tagged "calendar". Where the Date Set's entry says it moved and gives no new
+  day, the row prints the entry's own words, so it never looks settled.
 * The Discovery Details screen's Depositions tab (``discdetails.py``: Party,
   Deponent, Description, Date, Court Reporter, Notes) gives a Date Set or Date
   Taken the calendar does not have, tagged "Discovery Details"; and a
@@ -22,8 +18,8 @@ The firm's markups (2026-12-03):
   that deponent's deposition transcript, saved on or after the Date Taken,
   tagged "file saved date".
 
-Who is deposed is read from the words: the screen's Deponent, an entry's words
-after "of" ("Depo of Gamma Example, noticed by Defendant"), a transcript's name.
+Who is deposed is the screen's Deponent, the name read in a calendar entry, or
+the words of a transcript's file name.
 Entries whose name words one holds all of the other's are one deponent
 ("Gamma" and "Gamma Example"; a shared surname alone is two people); a name
 that fits two deponents ("Dr. Smith" beside Jane and Robert Smith) joins
@@ -55,18 +51,11 @@ ROLE_PLAINTIFF, ROLE_DEFENDANT, ROLE_WITNESS = "plaintiff", "defendant", "witnes
 _ROLE_OF = {PLAINTIFF: ROLE_PLAINTIFF, DEFENDANTS: ROLE_DEFENDANT}
 FIELDS = ("date_set", "date_taken", "transcript_in")
 _DEPO = re.compile(r"(?i)\bdepo(s|sitions?)?\b")
-#: An entry about a deposition that is not the deposition: its notice (the
-#: paper: "Notice of Depo", "Depo notice served", "Send depo notice", a
-#: re-notice, "NOD"), prep, subpoena, serving or sending, a due or last-day
-#: reminder. "Noticed by Defendant" and "CONFIRMED" are the deposition itself.
-_NOT_THE_DEPO = re.compile(
+#: A file that names a transcript and is a paper about it, never the transcript.
+_NOT_THE_TRANSCRIPT = re.compile(
     r"(?i)\bprep\w*|\b(re-?)?notice\b|\bNOD\b|\bsubpoena\w*|\bSDT\b|\bdue\b|\blast\s+day\b|\bdeadline\b|"
     r"\breminder\b|\boutline\b|\bsummary\b|\bserved?\b|\bsend\b|\bobjection\w*"
 )
-#: A calendar entry for a deposition not happening on its date: cancelled,
-#: vacated, off calendar, or moved TO another day. One moved FROM another day
-#: ("continued from 10/5", "RESCHEDULED", "reset from") is the deposition.
-_OFF = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b|\b(continued|resched\w*|reset)\s+(to|until)\b")
 #: A Discovery Details row whose date is not a deposition: cancelled, vacated
 #: or off calendar. "Continued from 10/5 by stipulation" keeps its date.
 _OFF_SCREEN = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b")
@@ -82,12 +71,13 @@ _STOP = {
     "inc", "llc", "llp", "ltd", "corp", "corporation", "company", "the", "and", "dba", "doe", "does", "et", "al",
     "individually", "individual", "trust", "trustee", "estate", "of", "an", "a", "co", "city", "county", "state",
     "california", "department", "dept", "minor", "guardian", "litem", "ad", "by", "through", "his", "her", "their",
+    "mr", "ms", "dr", "jr", "sr", "md", "vs", "re", "no", "to", "in", "on", "at", "or",
 }  # fmt: skip
 #: Words that are not a name: the side words, and the words a deposition entry is written in.
 _NOT_A_NAME = _STOP | {
     "plaintiff", "plaintiffs", "pltf", "pltfs", "defendant", "defendants", "deft", "defts", "dft", "dfts", "defs",
     "pmq", "pmk", "person", "most", "qualified", "knowledgeable", "depo", "depos", "deposition", "depositions",
-    "transcript", "transcripts", "copy", "final", "rough", "pdf", "video", "remote", "zoom", "cont", "continued",
+    "transcript", "transcripts", "copy", "final", "rough", "pdf", "video", "remote", "zoom", "cont", "continued", "am", "pm",
 }  # fmt: skip
 _V = re.compile(r"(?i)\s+vs?\.?\s+")
 _CLAUSE = re.compile(r"(?i)[,;(]|\s-\s|\b(?:noticed|by|re|for|with|taken|at)\b")
@@ -102,10 +92,17 @@ AMBIGUOUS = "names more than one deponent"
 _ORDER = {ROLE_PLAINTIFF: 0, ROLE_DEFENDANT: 1, ROLE_WITNESS: 2}
 
 
+#: A word of a name, two letters included ("Li"), never an initial or the "am" of "9am".
+_NAME_WORD = re.compile(r"[a-z]{3,}|\b[a-z]{2}\b")
+
+
 def words_of(names: list[str]) -> set[str]:
+    """The words that name a party. Two-letter ones count only in a name with
+    nothing longer ("Li"): "De" and "CA" are in many names and tell none apart."""
     out = set()
     for n in names:
-        out |= {w for w in re.findall(r"[a-z]{3,}", n.lower()) if w not in _STOP}
+        got = {w for w in _NAME_WORD.findall(n.lower()) if w not in _STOP}
+        out |= {w for w in got if len(w) > 2} or got
     return out
 
 
@@ -123,23 +120,16 @@ def names(m: dict[str, Any]) -> dict[str, set[str]]:
 
 
 def _deponent_text(text: str) -> str:
-    """Who an entry names as deposed: its words after "of", up to the next clause."""
+    """Who a file name or an entry says was deposed: its words after "of", up to the next clause."""
     tail = re.split(r"(?i)\bof\b", text, maxsplit=1)
     return _CLAUSE.split(tail[1], maxsplit=1)[0] if len(tail) == 2 else ""
 
 
-def side_of(text: str, words: dict[str, set[str]]) -> str | None:
-    """The one side ``text`` names. A deposition "of" someone is read from the
-    words after "of" first ("Depo of Plaintiff, noticed by Defendant")."""
-    deponent = _deponent_text(text)
-    for t in ([deponent] if deponent.strip() else []) + [text]:
-        toks = set(re.findall(r"[a-z]{3,}", t.lower()))
-        hit = {s for s in (PLAINTIFF, DEFENDANTS) if _SIDE_WORDS[s].search(t) or toks & words[s]}
-        if len(hit) == 1:
-            return hit.pop()
-        if hit:
-            return None
-    return None
+def side_of(who: str, words: dict[str, set[str]]) -> str | None:
+    """The one side ``who`` names, by its own word or a party's name."""
+    toks = set(_NAME_WORD.findall(who.lower()))
+    hit = {s for s in (PLAINTIFF, DEFENDANTS) if _SIDE_WORDS[s].search(who) or toks & words[s]}
+    return hit.pop() if len(hit) == 1 else None
 
 
 def same_name(a: set[str] | frozenset[str], b: set[str] | frozenset[str]) -> bool:
@@ -150,7 +140,7 @@ def same_name(a: set[str] | frozenset[str], b: set[str] | frozenset[str]) -> boo
 
 
 def _name_words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z]{3,}", text.lower()) if w not in _NOT_A_NAME}
+    return {w for w in _NAME_WORD.findall(text.lower()) if w not in _NOT_A_NAME}
 
 
 def _clean_name(text: str) -> str:
@@ -194,19 +184,19 @@ def _entries(
             off = _OFF_SCREEN.search(str(r.get("description") or ""))
             out.append(("screen", str(r.get("deponent") or r.get("party") or ""), {**r, "date": None} if off else r))
     for e in events:
-        subj = " ".join(str(e.get("subject") or "").split())
-        day = str(e.get("startTime") or "")[:10]
-        skip = _NOT_THE_DEPO.search(subj) or _OFF.search(subj)
-        if e.get("isDeleted") or not _DEPO.search(subj) or skip or not dd.to_iso(day):
+        r = courtdates.event(e)
+        if r.get("is") != "deposition" or not (day := courtdates.day_of(e)):
             continue
-        who = _deponent_text(subj) or subj
-        out.append(("calendar", who, (day, courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
+        subject = " ".join(str(e.get("subject") or "").split())
+        who = r["who"] or _deponent_text(subject).strip() or subject  # no name was read: its own words
+        by = courtdates.LTB if e.get("ltb") else courtdates.STAFF
+        out.append(("calendar", who, (day, by, subject if r["moved"] else "")))
     for f in files:
         name = str(f.get("name") or "")
         if f.get("deleted") or _EMAIL.match(name) or str(f.get("ext") or "").lower() in (".msg", ".eml"):
             continue
         day = _saved(f)
-        if _TRANSCRIPT.search(name) and not _NOT_THE_DEPO.search(name) and day:
+        if _TRANSCRIPT.search(name) and not _NOT_THE_TRANSCRIPT.search(name) and day:
             out.append(("file", _deponent_text(name) or name, (day, name)))
     return out
 
@@ -230,7 +220,9 @@ def _homes(entries: list[tuple[str, str, Any]]) -> list[frozenset[str]]:
 
 def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> list[dict[str, Any]]:
     """One deponent per name; an entry naming only a side joins the one deponent
-    of that role, or stands as its own (a transcript alone does not). A name
+    of that role, or stands as its own (a transcript alone does not). A calendar
+    entry naming no one and no side ("Deposition - Zoom") is a row of its own,
+    in its own words: every deposition on the calendar is on the list. A name
     that fits more than one deponent ("Dr. Smith" beside Jane and Robert
     Smith) joins neither: it stands as its own row, every date "Not in file"."""
     homes = _homes(entries)
@@ -257,6 +249,10 @@ def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> l
     for kind, who, payload in loose:
         role = _role(who, words)
         same = [p for p in people if p["role"] == role and "note" not in p]
+        if role == ROLE_WITNESS and kind == "calendar":
+            row = {**_new(who, role), kind: [payload]}
+            people += [row] if row not in people else []
+            continue
         if role == ROLE_WITNESS or (not same and kind == "file"):
             continue
         p = same[0] if len(same) == 1 else None
@@ -275,6 +271,7 @@ def _row(p: dict[str, Any], t: str) -> dict[str, Any]:
     ahead, past = (sorted(x for x in cal if x[0] >= t), sorted(x for x in cal if x[0] < t))
     if ahead:
         row["date_set"] = _value(ahead[0][0], TAG_CALENDAR, ahead[0][1])
+        row["deponent"] = ahead[0][2] or row["deponent"]
     if past:
         row["date_taken"] = _value(past[-1][0], TAG_CALENDAR, past[-1][1])
     dates = sorted(d for r in p["screen"] if (d := dd.to_iso(r.get("date"))))
@@ -302,11 +299,12 @@ def depositions(
     files: list[dict[str, Any]],
     today: dt.date,
 ) -> dict[str, Any]:
-    """One matter: ``{calendar_read, details_read, rows: [{deponent, role,
-    date_set, date_taken, transcript_in}]}``, plaintiffs, defendants, then
-    witnesses, each by name. ``events`` / ``details`` None: that source was not
-    read for this matter."""
+    """One matter: ``{calendar_read, calendar_partly_read, details_read, rows:
+    [{deponent, role, date_set, date_taken, transcript_in}]}``, plaintiffs,
+    defendants, then witnesses, each by name. ``events`` / ``details`` None:
+    that source was not read for this matter."""
+    read, partly = courtdates.how_read(events)
     people = _group(_entries(events or [], details or [], files), names(m))
     rows = [_row(p, today.isoformat()) for p in people]
     rows.sort(key=lambda r: (_ORDER[r["role"]], r["deponent"].lower()))
-    return {"calendar_read": events is not None, "details_read": details is not None, "rows": rows}
+    return {"calendar_read": read, "calendar_partly_read": partly, "details_read": details is not None, "rows": rows}

@@ -45,6 +45,7 @@ from .broker_context import BrokerContext
 from .canon import canonical
 from .send_as_links import SEND_AS_TTL_SECONDS as _LINK_TTL_SECONDS
 from .send_as_links import (
+    held_reason,
     notify_link_decision,
     tag_for,
     approval_email,
@@ -475,12 +476,9 @@ def _authority_refusal(
 def _apply_cancel(
     broker: BrokerContext, store: SendAsStore, row: dict[str, Any], decided_by: str, meta: dict[str, Any]
 ) -> dict[str, Any]:
-    store.claim(
-        row["id"],
-        from_status=STATUS_OPEN,
-        to_status=STATUS_CANCELLED,
-        fields={"decided_by": decided_by, "decided_at": store._now()},
-    )
+    fields = {"decided_by": decided_by, "decided_at": store._now()}
+    if not store.claim(row["id"], from_status=STATUS_OPEN, to_status=STATUS_CANCELLED, fields=fields):
+        return _refused("this draft was answered already")
     _audit(broker, "SEND_AS_CANCELLED", "send_as_decide", meta)
     return {**_BASE, "status": "CANCELLED", "reason": "cancelled; nothing was sent"}
 
@@ -494,7 +492,7 @@ def _apply_change(
     meta: dict[str, Any],
 ) -> dict[str, Any]:
     if not instruction:
-        return _refused("say what to change after 'change:'")
+        return _refused("say what to change")
     fields = {"decided_by": decided_by, "decided_at": store._now(), "instruction": instruction}
     # The row STAYS OPEN (2026-09-22). It used to close here, which left the
     # approver with nothing when the redraft did not arrive: on smd-staging a
@@ -550,6 +548,10 @@ def _report_failure(
 def _apply_send(
     broker: BrokerContext, store: SendAsStore, row: dict[str, Any], decided_by: str, meta: dict[str, Any]
 ) -> dict[str, Any]:
+    # A paused Operator sends nothing, by email or by the button. The draft stays open for the same answer later.
+    if why := held_reason():
+        _audit(broker, "SEND_AS_REFUSED", "send_as_decide", {**meta, "stage": "paused", "reason": why})
+        return _refused(why)
     approver = row["approver"]
     msg = json.loads(row["payload_json"])
     if (

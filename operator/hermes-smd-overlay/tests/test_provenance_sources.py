@@ -378,7 +378,6 @@ _EXPECTED_NON_SEEDING: frozenset[str] = frozenset(
         # certify anything in it — the same reasoning that keeps the agent's own
         # unsent drafts off the seeding side, and the reason a number inside a
         # proposed rule is still a number nobody read from the firm's records.
-        "establish_pending",
         "escalation_state",
         # A rostered sender's voice memo as text (hermes-smd-voice-notes,
         # 2026-09-29). Dictation, not a record: the open-house skill writes it

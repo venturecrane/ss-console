@@ -2,8 +2,10 @@
 for every document of a kind (2026-12-22; any request, not only a revision, 2026-12-23).
 
 The lead decides whether a message of the signer's says how they want EVERY document of a kind written (not only a
-fix to this one), and names each such sentence in result.json: ``"preferences": [{"quote", "kind"}]``, whatever the
-result's form (a new document, a revision or an answer). Code never judges that. It checks only that each quote is the signer's own sentence, and the seat keeps it as their rule
+fix to this one), and gives the words of each such rule in result.json: ``"preferences": [{"quote", "kind"}]``, whatever
+the result's form (a new document, a revision or an answer). ``quote`` is one text, or a list of pieces in the order
+they stand, enough to be followed by someone who never sees the message (finisher.md, "Which words a rule needs").
+Code never judges that. It checks only that each quote is the signer's own words, and the seat keeps it as their rule
 for the kind (workspace_broker/preference_record.py, which checks it again against the mailbox and the roster), so
 their next document of the kind is written that way the first time.
 
@@ -15,11 +17,9 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
   requester as signer when the roster names them an attorney (the row's kept roster, else the seat's, read after
   delivery: :data:`ASK_SEAT`); a paralegal's is dropped and not listed. The lead is never told to lay another kind's
   library for one, which would hand that kind's papers to this row's own checks;
-* it is one or more whole sentences, verbatim (punctuation aside), of a message THE REQUESTER sent in the request's
-  thread, their own words only (result_departure ``own``: quoted history and ``>`` lines off): never a forwarded or
-  pasted message (a laid message whose subject opens with the protocol's forward prefix is skipped whole), never
-  anybody else's;
-* it is :data:`MIN_CHARS` to :data:`MAX_CHARS` characters, at most :data:`MAX_KEPT` of them, for any kind the root's
+* its pieces stand in order, verbatim (punctuation aside), in one message THE REQUESTER sent in the request's thread, their own words only (result_departure ``own``: quoted history, a forwarded message and ``>`` lines off, so
+  what they wrote above a forwarded message counts), never anybody else's;
+* it is at most :data:`MAX_CHARS` characters, joined, at most :data:`MAX_KEPT` of them, for any kind the root's
   wording store holds, laid for this row or not, named as the store names it (:func:`canonical`: a library slot or the
   pack's name for it maps to the store's kind, and a kind the store cannot hold, ``medical_chronology``, is
   dropped here, so nothing is asked of the seat that the root would refuse);
@@ -36,7 +36,8 @@ asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. No
 the delivery.
 
 NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
-that could not run is kept in :data:`DROPPED` (its place and code), and :func:`listed` prints
+that could not run is kept in :data:`DROPPED` (its place and code), where the Document Deliverables System
+leaves each one it did not get kept (:data:`NOT_KEPT`), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
 only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
@@ -62,7 +63,7 @@ RECORDED = "finish/preferences.json"
 DROPPED = "preferences-dropped.json"
 #: MAX_KEPT pairs with the seat's PER_ATTORNEY_KIND (workspace_broker/preference_record.py), which this side cannot
 #: import; test_result_preferences pins the two equal.
-MIN_CHARS, MAX_CHARS, MAX_KEPT = 20, 300, 5
+MAX_CHARS, MAX_KEPT = 300, 5
 #: How many times one preference is asked of the seat in all, one try per delivery pass.
 MAX_TRIES = 4
 #: All of a pass's calls, this row's and the retries of others: the delivery is already done.
@@ -70,12 +71,13 @@ BUDGET_S = 300.0
 ABOUT = ("wording", "layout")
 NOT_SIGNER = "the requester is not the attorney who signs this document"
 NOT_STORE_KIND = "not a kind the firm's rules can be kept for"
-NOT_SHAPE = 'a preference is {"quote": text, "kind": name, "about": "wording" or "layout"}'
+NOT_SHAPE = 'a preference is {"quote": text or a list of texts, "kind": name, "about": "wording" or "layout"}'
 NOT_CHECKED = "the preferences could not be checked"
-SIZE = f"a preference is {MIN_CHARS} to {MAX_CHARS} characters"
-NOT_SENTENCE = "not a whole sentence the requester wrote in this thread"
+SIZE = f"a preference is at most {MAX_CHARS} characters"
+NOT_THEIR_WORDS = "not the words of a message the requester sent in this thread, in order"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
+NOT_KEPT = "not_kept"  # the Document Deliverables System's one code (eight/finish.py ``_preferences``), in DROPPED too
 LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
 SEAT_REFUSED, SEAT_UNANSWERED, UNREADABLE = "seat_refused", "seat_unanswered", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
@@ -84,9 +86,6 @@ KEPT_STATE, REFUSED_STATE, RETRY_STATE, NOT_THEIRS_STATE = "kept", "refused", "r
 ASK_SEAT = "?requester"
 #: A seat's own refusal of the call's shape: asking again changes nothing.
 _FINAL_ERRORS = frozenset({"bad_id"})
-_SENTENCES = re.compile(r"(?<=[.!?])\s+|\s*\n\s*")
-#: A forward's subject (the mail protocol's own prefix): its words are another message's, never the sender's.
-_FORWARD = re.compile(r"(?im)^subject:\s*(?:fwd?|fw)\s*:")
 
 
 def canonical(name: Any) -> str:
@@ -117,28 +116,27 @@ def _their_texts(home: Path, who: str) -> list[str]:
         received = []
     laid = [rd._read(request / rd.REQUEST), *rd._read(request / rd.ALSO).split(rd.SPLIT)]
     laid += rd._read(request / rd.THREAD).split(rd.SPLIT)
-    out = [rd.body(m) for m in laid if m.strip() and rd._sender(m) == who and not _forwarded(m)]
+    out = [rd.body(m) for m in laid if m.strip() and rd._sender(m) == who]
     return out + [
         rd.own(str(m.get("text") or "")) for m in received if parseaddr(str(m.get("sender") or ""))[1].lower() == who
     ]
 
 
-def _forwarded(message: str) -> bool:
-    return bool(_FORWARD.search(message.partition("\n\n")[0]))
+def pieces(quote: Any) -> list[str]:
+    """The quote as its pieces, each on one line: one text is one piece."""
+    return [" ".join(piece.split()) for piece in (quote if isinstance(quote, list) else [quote])]
 
 
-def sentences(texts: list[str]) -> list[list[str]]:
-    """Each paragraph of the texts, as its sentences' words (punctuation off)."""
-    paragraphs = [p for t in texts for p in re.split(r"\n\s*\n", t) if p.strip()]
-    return [[rd._run(s) for s in _SENTENCES.split(p.strip()) if rd._run(s)] for p in paragraphs]
-
-
-def whole(quote: str, said: list[list[str]]) -> bool:
-    """Whether the quote's words are one sentence, or several in a row, of one paragraph."""
-    want = rd._run(quote)
-    return bool(want) and any(
-        " ".join(p[i:j]) == want for p in said for i in range(len(p)) for j in range(i + 1, len(p) + 1)
-    )
+def said(quote: list[str], text: str) -> bool:
+    """Whether every piece's words stand in ``text``, whole words, each after the piece before it."""
+    rest = f" {rd._run(text)} "
+    for piece in quote:
+        words = rd._run(piece)
+        _before, found, after = rest.partition(f" {words} ")
+        if not words or not found:
+            return False
+        rest = f" {after}"
+    return bool(quote)
 
 
 def _people(home: Path) -> list[dict[str, Any]] | None:
@@ -178,20 +176,22 @@ def _signer_of(home: Path, who: str) -> tuple[str, str]:
 def _shaped(entry: Any) -> bool:
     return (
         isinstance(entry, dict)
-        and isinstance(entry.get("quote"), str)
+        and isinstance(entry.get("quote"), (str, list))
+        and all(isinstance(piece, str) for piece in entry["quote"])
         and isinstance(entry.get("kind"), str)
         and entry.get("about", "wording") in ABOUT
     )
 
 
-def _why(entry: Any, said: list[list[str]]) -> str:
+def _why(entry: Any, texts: list[str]) -> str:
     if not _shaped(entry):
         return NOT_SHAPE
-    if not MIN_CHARS <= len(" ".join(entry["quote"].split())) <= MAX_CHARS:
+    quote = pieces(entry["quote"])
+    if len(" ".join(quote)) > MAX_CHARS:
         return SIZE
     if not canonical(entry["kind"]):
         return NOT_STORE_KIND
-    return "" if whole(entry["quote"], said) else NOT_SENTENCE
+    return "" if any(said(quote, text) for text in texts) else NOT_THEIR_WORDS
 
 
 def checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -215,14 +215,21 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     notes: list[dict[str, Any]] = []
     who = requester(home)
     signer, whole_why = _signer_of(home, who)
-    said = sentences(_their_texts(home, who)) if asked else []
+    texts = _their_texts(home, who) if asked else []
     for i, entry in enumerate(asked):
-        why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, said))
+        why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, texts))
         if why:
             notes.append({"code": "preference_dropped", "answer": i + 1, "what": why})
         else:
-            quote, about = " ".join(entry["quote"].split()), entry.get("about", "wording")
-            kept.append({"quote": quote, "kind": canonical(entry["kind"]), "about": about, "signer": signer})
+            quote, about = pieces(entry["quote"]), entry.get("about", "wording")
+            kept.append(
+                {
+                    "quote": quote if isinstance(entry["quote"], list) else quote[0],
+                    "kind": canonical(entry["kind"]),
+                    "about": about,
+                    "signer": signer,
+                }
+            )
             kept[-1].update({"requester": who} if signer == ASK_SEAT else {})
     _whole(home / KEPT, kept)
     _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes
@@ -363,7 +370,7 @@ def _listed_row(row: Path) -> list[str]:
                 code = SEAT_UNANSWERED
             else:
                 continue
-            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED}:
+            if code in {*LISTED_CODES.values(), NOT_KEPT, SEAT_REFUSED, SEAT_UNANSWERED}:
                 out.append(f"PREFERENCE {at} {row.name} {code}")
     return out
 
@@ -394,15 +401,14 @@ __all__ = [
     "MAX_CHARS",
     "MAX_KEPT",
     "MAX_TRIES",
-    "MIN_CHARS",
     "RECORDED",
     "after_delivery",
     "canonical",
     "checked",
     "listed",
     "main",
-    "sentences",
-    "whole",
+    "pieces",
+    "said",
 ]
 
 

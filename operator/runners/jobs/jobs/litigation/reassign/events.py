@@ -13,16 +13,19 @@ every one by replacing her with him among the event's attendees):
   replaced by the TO person, every other attendee kept in order, once each;
 * THE SCOPE, read from the email's own words as the cases are:
   - an event on a case that moves (``plan.json`` ``move``) follows its case;
-  - when the email asks for every calendar event (``all_events``, the broker's
-    reading of "all calendar events", "her whole calendar"), every upcoming
-    event naming a FROM person moves, on any case or on none: what an office
-    manager means when someone leaves;
+  - when the email asks for every calendar event (``all_events``), every
+    upcoming event naming a FROM person moves, on any case or on none: what an
+    office manager means when someone leaves. Those on another case or on no
+    case are named as such in the list the administrator says yes to;
+  - an event on a case the person said to leave stays with it, always;
   - otherwise an event on another case, or on no case at all (a staff meeting,
     a day off), is not part of the cases asked about: it is left as it is and
     counted by which of the two it is, so the reply can say what was left.
 * a repeating event cannot be changed through the practice system's API
   (the connector refuses its PUT, ``event_update.merge_event_update``): it is
-  counted as not moved, by that reason, and holds the job as ours.
+  never on the list, and both the list and the reply say how many stay;
+* THE APPROVED RUN (``plan_approved``) moves only the events on the list, and
+  counts the ones that were put on those cases since.
 
 THE WRITE is the connector's own full-replace body (``merge_event_update``:
 the event's matter link, times, zone, description and LawToolBox data re-sent
@@ -48,7 +51,9 @@ from .select import staff_ids, swapped
 
 DONE = "events_done.jsonl"
 #: Why an event left as it was is outside the request.
-OTHER_CASE, NO_CASE = "another case", "no case"
+OTHER_CASE, NO_CASE, LEFT_CASE = "another case", "no case", "a case left alone"
+#: An event put on an approved case after the list was made.
+SINCE = "since the list"
 #: Why an event that should have moved did not.
 REPEATING, READ_BACK = "repeating", "no change on read-back"
 #: Why an event is done: moved by this job, or left (gone, past, or someone
@@ -82,47 +87,85 @@ def listing(get: Callable[..., Any], day: dt.date) -> list[dict[str, Any]]:
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].strip()]
 
 
-def plan(
-    rows: list[dict[str, Any]], day: dt.date, from_ids: set[str], cases: set[str], all_events: bool
-) -> dict[str, Any]:
-    """Which upcoming events naming a FROM person move, which are left outside
-    the request and why, and which cannot be written (repeating). ``move`` and
-    ``repeating`` hold ``[event id, matter id]`` pairs: the events stage keeps
-    only those whose case actually moved (``in_moved_cases``)."""
-    move: list[list[str]] = []
-    repeating: list[list[str]] = []
-    outside = {OTHER_CASE: 0, NO_CASE: 0}
-    naming = 0
+def _naming(rows: list[dict[str, Any]], day: dt.date, from_ids: set[str]) -> list[tuple[dict[str, Any], str, bool]]:
+    """(row, matter id, whether it repeats) of each upcoming event naming a FROM person, once each."""
+    out, seen = [], set()
     for r in rows:
-        if r.get("isDeleted") or not upcoming(r, day) or not set(staff_ids(r.get("attendees"))) & from_ids:
+        eid = r["id"].strip()
+        if eid in seen or r.get("isDeleted") or not upcoming(r, day):
             continue
-        naming += 1
-        mid = matter_of(r)
-        if not (all_events or mid in cases):
+        if set(staff_ids(r.get("attendees"))) & from_ids:
+            seen.add(eid)
+            out.append((r, matter_of(r), r.get("type") not in (None, "Normal")))
+    return out
+
+
+def plan(
+    rows: list[dict[str, Any]], day: dt.date, from_ids: set[str], cases: set[str], all_events: bool,
+    left: frozenset[str] | set[str] = frozenset(),
+) -> dict[str, Any]:  # fmt: skip
+    """Which upcoming events naming a FROM person move, which are left outside
+    the request and why, and how many repeat (they stay). ``move`` holds
+    ``[event id, matter id]`` pairs: the events stage keeps only those whose
+    case actually moved (``in_moved_cases``)."""
+    move, repeating = [], 0
+    outside = {OTHER_CASE: 0, NO_CASE: 0, LEFT_CASE: 0}
+    naming = _naming(rows, day, from_ids)
+    for r, mid, repeats in naming:
+        if mid in left:
+            outside[LEFT_CASE] += 1
+        elif not (all_events or mid in cases):
             outside[OTHER_CASE if mid else NO_CASE] += 1
-            continue
-        (move if r.get("type") in (None, "Normal") else repeating).append([r["id"].strip(), mid])
+        elif repeats:
+            repeating += 1
+        else:
+            move.append([r["id"].strip(), mid])
+    return _planned(len(naming), move, repeating, outside, all_events)
+
+
+def plan_approved(
+    rows: list[dict[str, Any]], day: dt.date, from_ids: set[str], cases: set[str], all_events: bool, on_list: set[str]
+) -> dict[str, Any]:
+    """Of the upcoming events naming a FROM person, those on the approved list."""
+    move, repeating, outside = [], 0, {SINCE: 0}
+    naming = _naming(rows, day, from_ids)
+    for r, mid, repeats in naming:
+        if r["id"].strip() in on_list and not repeats:
+            move.append([r["id"].strip(), mid])
+        elif all_events or mid in cases:
+            repeating += repeats
+            outside[SINCE] += not repeats
+    return _planned(len(naming), move, repeating, outside, all_events)
+
+
+def _planned(
+    naming: int, move: list[list[str]], repeating: int, outside: dict[str, int], every: bool
+) -> dict[str, Any]:
     return {
         "naming_from": naming,
-        "move": _once(move),
-        "repeating": _once(repeating),
+        "move": move,
+        "repeating": repeating,
         "outside": {k: v for k, v in outside.items() if v},
-        "scope": "all" if all_events else "cases",
+        "scope": "all" if every else "cases",
     }
 
 
-def _once(pairs: list[list[str]]) -> list[list[str]]:
-    seen: set[str] = set()
-    return [p for p in pairs if not (p[0] in seen or seen.add(p[0]))]
+def where(move: list[list[str]], cases: set[str]) -> dict[str, int]:
+    """The events that move, by whether they are on a case that moves, on another case, or on none."""
+    out = {"on_cases": 0, "another_case": 0, "no_case": 0}
+    for _eid, mid in move:
+        out["on_cases" if mid in cases else "another_case" if mid else "no_case"] += 1
+    return out
 
 
-def in_moved_cases(ev: dict[str, Any], moved: set[str], key: str) -> tuple[list[str], int]:
-    """(the event ids of ``ev[key]`` still in scope, how many fell out). On the
-    cases' scope an event follows its case only when the case MOVED: one the
-    matters stage skipped (someone else changed it since) or could not move
-    keeps its events as they are, counted outside the request."""
-    keep = [e for e, mid in ev[key] if ev["scope"] == "all" or mid in moved]
-    return keep, len(ev[key]) - len(keep)
+def in_moved_cases(ev: dict[str, Any], moved: set[str], on_list: set[str]) -> tuple[list[str], int]:
+    """(the event ids of ``ev["move"]`` still in scope, how many fell out). An
+    event of a case on the approved list follows it only when the case MOVED:
+    one that is someone else's since, or could not move, keeps its events as
+    they are, counted outside the request. An event on another case, or on
+    none, moves only when every event was asked for."""
+    keep = [e for e, mid in ev["move"] if mid in moved or (ev["scope"] == "all" and mid not in on_list)]
+    return keep, len(ev["move"]) - len(keep)
 
 
 def done_ids(data: Path) -> dict[str, str]:
@@ -161,7 +204,7 @@ class Mover:
     run sent a PUT, TO is on it; or the event is gone or past."""
 
     def __init__(
-        self, get: Callable[..., Any], send: Callable[[str, str, dict[str, Any]], bool],
+        self, get: Callable[..., Any], send: Callable[..., bool],
         from_ids: set[str], to: str, data: Path, day: dt.date,
     ) -> None:  # fmt: skip
         self.get, self.send, self.from_ids, self.to, self.data, self.day = get, send, from_ids, to, data, day
@@ -198,7 +241,7 @@ class Mover:
             self.refused.add(eid)
             return
         self.sent.add(eid)
-        self.send("PUT", f"/events/{eid}", body)
+        self.send("PUT", f"/events/{eid}", body, before={"attendees": ids})
 
     def check(self, eid: str) -> bool:
         if eid in self.refused:
@@ -212,11 +255,13 @@ class Mover:
 __all__ = [
     "DONE",
     "LEFT",
+    "LEFT_CASE",
     "MOVED",
     "NO_CASE",
     "OTHER_CASE",
     "READ_BACK",
     "REPEATING",
+    "SINCE",
     "Mover",
     "done_ids",
     "in_moved_cases",
@@ -224,6 +269,8 @@ __all__ = [
     "mark_done",
     "matter_of",
     "plan",
+    "plan_approved",
     "today",
     "upcoming",
+    "where",
 ]

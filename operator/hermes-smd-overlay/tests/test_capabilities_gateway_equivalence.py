@@ -41,6 +41,7 @@ def _medchron_today() -> set[str]:
             **m.drafting.TOOLS,
             **m.library_setup.TOOLS,
             **m.litigation.TOOLS,
+            **m.staff_reassign.TOOLS,
             **m.negotiation.TOOLS,
             **m.records.TOOLS,
         }

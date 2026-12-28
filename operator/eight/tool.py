@@ -30,12 +30,12 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import traceback
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, REQUEST_DIR, SEAT_APP, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, library, ready_made, thread
+from eight.plumbing import REQUEST_DIR, SEAT_APP, Row, Seat, cost, files, later, library, ready_made, thread
 from eight.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
@@ -43,6 +43,7 @@ VERBS: dict[str, tuple[int, int | None]] = {
     **{"thread": (0, 0), "new": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
+_say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
 firm = partial(cost.firm, block="workrunner")  # what the Library's work is given
 STOP = {
     "not_here": "This workspace has no open request by that name. Use the one in your instructions, copied exactly.",
@@ -56,13 +57,13 @@ def stopped(code: str) -> str:
     """Why nothing may be done on the request now, and what to do about it."""
     if code in STOP:
         return STOP[code]
-    if code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER:
+    if later(code):
         return f"The Operator could not be reached ({code}). Nothing was changed. Wait a few minutes and run it again."
     return f"The Operator would not give this request ({code}). Nothing was changed. Run it once more, then say so."
 
 
 def new(seat: Seat, home: Path, row: Row, say: Say) -> bool:
-    if not (read_to := thread.read_to(home)):
+    if not (read_to := thread._after(home).get("read_to")):
         say("The conversation has not been laid out whole yet: run `thread` and read it.")
         return False
     count = thread.new_mail(seat, row, read_to)
@@ -110,10 +111,6 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
     }[verb]()
 
 
-def _say(line: str) -> None:
-    print(line, flush=True)  # at once: a command cut short by its shell has still said what it had done
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m eight.tool", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
@@ -137,12 +134,11 @@ def main(argv: list[str] | None = None) -> int:
         seat = open_seat(a.seat_app, Path(a.repo), home)
         return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings) else 1
     except Exception as exc:  # noqa: BLE001 - whatever broke, the agent is told in words what to do next
-        at = exc.__traceback__
-        while at is not None and at.tb_next is not None:
-            at = at.tb_next
-        where = f"{Path(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}" if at is not None else "-"
-        # Its own words may be the client's.
-        print(f"eight.tool {a.what} {a.request} {type(exc).__name__} {where}", file=sys.stderr)
+        at = traceback.extract_tb(exc.__traceback__)[-1]  # where, and not its own words: they may be the client's
+        print(
+            f"eight.tool {a.what} {a.request} {type(exc).__name__} {Path(at.filename).name}:{at.lineno}",
+            file=sys.stderr,
+        )
         _say(f"This command broke ({type(exc).__name__}). Run it once more. If it breaks again, go on without it where "
              "you can, and say what you could not reach.")  # fmt: skip
         return 1

@@ -56,7 +56,7 @@ from urllib.parse import quote
 # parsing, the body is capped at 2 MB, and expat resolves no external entities.
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
-from shared import model_call, safe_fetch
+from shared import model_call, reader_models, safe_fetch
 from shared.reader_items import (
     MAX_DATE_CHARS,
     MAX_ITEMS,
@@ -79,7 +79,7 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "web_research"
 
-MODEL = "claude-haiku-5-5"
+MODEL = reader_models.WEB_PAGES
 ANTHROPIC_HOST = model_call.API_HOST
 BRAVE_HOST = "api.search.brave.com"
 BRAVE_PATH = "/res/v1/web/search"

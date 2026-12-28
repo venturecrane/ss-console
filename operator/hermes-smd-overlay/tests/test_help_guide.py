@@ -314,8 +314,8 @@ def test_the_guide_answers_how_to_ask_for_a_draft_from_its_own_section(hg):
     assert "One email can ask for different documents on the same matter" in " ".join(
         section.split()
     )
-    assert "reply in that draft's own email thread" in section
-    assert "state it as a rule in one line" in section
+    assert "A reply to that draft's email" in section and "changes that draft" in section
+    assert "say so in your own words" in section
     assert "matter number in the subject or the first" in body
     assert "\u2014" not in body
 
@@ -375,3 +375,17 @@ def test_a_question_the_guide_does_not_answer_is_noted_and_handed_off(hg):
     assert rule and "your reply must contain its say exactly, as its own paragraph" in rule[0]
     assert hg.NOT_IN_GUIDE_SAY == "Let me research that and get back to you in this thread."
     assert "smd" not in hg.NOT_IN_GUIDE_SAY.lower()
+
+
+def test_no_reply_to_a_draft_or_a_held_ask_is_told_how_to_be_written(hg):
+    """The guide, the tips and the shape say what the Operator can do; none of
+    them gives the reader words, a length or a form for a reply."""
+    roots = (_REAL_HELP.parent,)
+    shape = {part["part"]: part["say"] for part in hg.ANSWER_SHAPE}
+    tips = {t["id"]: t["text"] for t in hg.read_tips(roots)}
+    told = [shape["keep_going"], hg.read_guide(roots)]
+    told += [tips[k] for k in ("held_identity_check", "repeat_ask", "wants_changes")]
+    for text in told:
+        said = " ".join(text.split()).lower()
+        for form in ("one-line answer", "in a line", "ask for a corrected version", "reply with"):
+            assert form not in said, (form, said[:80])

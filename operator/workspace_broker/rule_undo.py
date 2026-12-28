@@ -18,7 +18,6 @@ goes too, so saying the rule again records it again.
 from __future__ import annotations
 
 import json
-import re
 import time
 from typing import Any
 
@@ -27,7 +26,7 @@ from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
 from .rule_reach_said import ForSmd, administrator
 from .rule_record_stated import may_state, refused
-from .rule_record_words import NotTheirRule, RecordRefused, fold
+from .rule_record_words import NotTheirRule, RecordRefused, fold, stands_in
 
 VERB, LIST = "rule_stated_undo", "rule_undo_list"
 #: How many rules the Operator Agent is shown at most, the newest first.
@@ -128,8 +127,8 @@ def list_verb(
 def _asked(broker: BrokerContext, sender: str, request: dict[str, Any]) -> dict[str, str]:
     """The email, once the words that asked are found in what ``sender`` wrote in it."""
     email, own = rule_record_verbs._evidence(broker, sender, str(request.get("message_id") or "").strip())
-    quote = fold(str(request.get("quote") or ""))
-    if not any(c.isalnum() for c in quote) or not re.search(rf"(?<!\w){re.escape(quote)}(?!\w)", fold(own)):
+    quote = str(request.get("quote") or "")
+    if not any(c.isalnum() for c in quote) or not stands_in(own, [quote]):
         raise NotTheirRule("the quoted words are not in what the sender wrote in this email")
     return email
 

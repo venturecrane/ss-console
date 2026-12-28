@@ -29,7 +29,7 @@ const update = body
 const run = body.slice(body.indexOf('## RUN'), body.indexOf('## UPDATE')).replace(/\s+/g, ' ')
 
 const OFFER =
-  "Also not yet in the chronology: <file name>, <N> pages. Reply add and I'll put them in a second update."
+  'Also not yet in the chronology: <file name>, <N> pages. They can go in a second update if you want them.'
 const ALREADY =
   "These files aren't listed among the records the chronology reviewed, so the update will check them against it."
 const NO_CHARGE = "There's no charge to your allowance for this."
@@ -77,8 +77,8 @@ describe('medical-chronology-maintainer: an update request gets one useful reply
     expect(shapes).toContain('`smd_page_credit_pages` is above 0')
   })
 
-  it('leads with any question', () => {
-    expect(update).toContain('**The reply: any question first, then the detail.**')
-    expect(shapes).toContain('## Every reply: any question first, then the detail')
+  it('leads with what has not started', () => {
+    expect(update).toContain('**The reply: what has not started first, then the detail.**')
+    expect(shapes).toContain('## Every reply: what has not started first, then the detail')
   })
 })

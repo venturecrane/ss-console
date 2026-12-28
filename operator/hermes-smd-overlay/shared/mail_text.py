@@ -1,12 +1,10 @@
 """An HTML mail body as plain text: ONE function for every process that reads one.
 
 WHY A MODULE OF ITS OWN (2026-11-20). The seat reads a Graph email's HTML body
-as text with :func:`html_to_text` (``shared/msgraph_client``), and the plain-yes
-grammar judges that text against the sender's signature block. The block is
-learned by the broker's root seed (``workspace_broker/sender_block``) from the
-same mailbox, and a second converter there gave different lines for the same
-HTML (an unclosed ``<p>``, a ``<style>`` block), so his own signature could fail
-to match his own block. The broker runs in its own virtualenv and imports
+as text with :func:`html_to_text` (``shared/msgraph_client``), and the broker reads
+the same mailbox in ``firm_answer``, ``handover_mail`` and ``nothing_asked``. A
+second converter there gave different lines for the same HTML (an unclosed
+``<p>``, a ``<style>`` block), so one email read two ways. The broker runs in its own virtualenv and imports
 nothing from the overlay, so it carries a byte-identical copy written by
 ``operator/bin/gen-skill-shared.py`` (module ``mail_text`` in
 ``operator/contracts/skill-shared-modules.yaml``). Edit this file and regenerate.
@@ -21,7 +19,10 @@ from html.parser import HTMLParser
 from typing import Any
 
 _DROP_CONTENT_TAGS = {"script", "style", "head", "title"}
-_BREAK_TAGS = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
+_BREAK_TAGS = {
+    "br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pre", "center"
+}  # fmt: skip
+_CELL_TAGS = {"td", "th"}
 
 
 class _TextExtractor(HTMLParser):
@@ -38,6 +39,8 @@ class _TextExtractor(HTMLParser):
             self._skip_depth += 1
         elif tag in _BREAK_TAGS:
             self._parts.append("\n")
+        elif tag in _CELL_TAGS:
+            self._parts.append(" ")  # two cells of a row are two words, on one line
 
     def handle_startendtag(self, tag: str, attrs: Any) -> None:
         if tag in _BREAK_TAGS:

@@ -16,8 +16,7 @@ What is saved and said is held against the record. A line each, then the count. 
 MATCHES, the roles' own: each file goes to the matter and folder recorded, as a new file or over the version recorded,
 with its name and bytes; the same folders are made; and there is one reply, with the words and papers recorded. The one
 before: every file saved is one the record staged, with its bytes, its name and folder or the version it goes over, and
-the one reply is the record's; where the later-draft rule of that code (``result_drafts``) refuses a file, the only match
-is the finish refusing the same files for that, and saving nothing: a save there is a difference.
+the one reply is the record's.
 
 NOT SHOWN BY IT, whichever the shape:
   the agents' judgment    no Lead, Worker or Checker runs: the last hand-back is taken as given, and whether it was
@@ -50,7 +49,7 @@ from unittest import mock
 
 from records_contract import first_copy
 
-from workrunner_adapters import matter_copies, result_bar, result_drafts
+from workrunner_adapters import matter_copies, result_bar
 
 from eight import finish, save
 from eight.plumbing import AFTER_CLAIM, CASE_FILES, LISTING, STAGED, ready_made
@@ -60,7 +59,6 @@ from eight.tests.plumbing.fake_seat import CLAIMED, FakeSeat, sha
 
 REPO = Path(__file__).resolve().parents[3]
 OLD = f"{STAGED}/record.json"  # what marks a request of the code before the roles' own save
-LATER_DRAFT = "not_ready_to_save:later_draft"
 
 
 class Skip(BaseException):  # so nothing that forgives an error takes it for an answer
@@ -222,13 +220,6 @@ class Case:
             raise Skip(gone)
         return found
 
-    def later_drafts(self) -> set[str]:
-        """What the code before refuses as a later draft of a file on the matter, as the finish says each."""
-        live = [{"file_id": i, "name": p.name.partition(" ")[2]} for i, p in self.seat.copies.items()]
-        found = [(f["name"], result_drafts.filed_as_new(f["name"], self.home, live)) for f in self.filings
-                 if f["kind"] == "new"]  # fmt: skip
-        return {f"WRONG: not saved: {name} is a later draft of {of['reference']}" for name, of in found if of}
-
     def saves(self) -> list[tuple[str, ...]]:
         out = []
         for w in self.seat.writes(landed=True):
@@ -245,24 +236,16 @@ class Case:
             else ("version", f["sha256"], str(f["file_id"]), f["base_sha256"]) for f in self.filings
         )  # fmt: skip
 
-    def finished(self) -> tuple[str, set[str]]:
-        """(the ending's code, what the Worker was sent back for)."""
+    def finished(self) -> str:
+        """The ending's code."""
         try:
-            code = self.route.finish()
+            return self.route.finish()
         except Exception as exc:  # noqa: BLE001 - it raised where the finish on record did not: a difference
-            code = f"raised_{type(exc).__name__}"
-        told = {line.partition(", which is on the matter")[0] for line in self.route.sent_back().splitlines()}
-        if code == "not_ready_to_save" and told and all(" is a later draft of " in line for line in told):
-            code = LATER_DRAFT
-        return code, told
+            return f"raised_{type(exc).__name__}"
 
     def run(self) -> tuple[str, list[str]]:
         """(the ending's code, the codes of what differs)."""
-        drafts = self.later_drafts()  # before the finish, from the same files
-        code, told = self.finished()
-        if drafts:
-            quiet = not self.saves() and not self.seat.replies
-            return code, [] if code == LATER_DRAFT and told == drafts and quiet else ["later_draft"]
+        code = self.finished()
         said = self.seat.deliveries.get(self.row, {})
         named = [sorted((f["sha256"], str(f.get("revises") or "")) for f in r.get("files") or [])
                  for r in (self.record, said)]  # fmt: skip
@@ -327,6 +310,8 @@ class RolesCase(Case):
             self.seat.add_matter(m, str(n + 2), "")
             self.seat.matters[m]["folders"] = {}  # its list is not among what is kept
         self.seat.add_row(self.row, matter_id=matter)
+        waits = "\n".join(f"Not done: {x}" for x in self.record["message"].splitlines() if "[act " in x)
+        self.seat.rows[self.row]["envelope"] = {"seat_notes": [{"text": waits}]}  # code adds these to the reply
         self.built = [t for t, m in on.items() if m != matter]  # let through as its run's, or it was not saved there
         if named:
             asks = [{"id": t, "lane": "", "matter_id": on.get(t, matter) or None, "envelope": {"built": 1} if t in self.built else {}}
@@ -443,7 +428,7 @@ class RolesCase(Case):
     def run(self) -> tuple[str, list[str]]:
         verdict = {**self.accepted, "built": self.built}
         with mock.patch.object(finish.ready_made, "accept", lambda *_a: dict(verdict)):
-            code, _told = self.finished()
+            code = self.finished()
         if code != "delivered":
             return code, ["ending"]
         want, got, differs = self.recorded(), self.replayed(), list[str]()

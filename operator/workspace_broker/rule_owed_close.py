@@ -13,6 +13,12 @@ proposal closes exactly ONE open item of that email, the oldest, and marks it
 ``closed_why = "rule <id> installed"``, so seeing the same install twice closes
 nothing more. A proposal that failed closes nothing: its item stays open.
 
+THE TASK OF A RULE LEFT WAITING (``waiting_rules``) names its rule in its
+envelope, so it never takes part in that count. It closes for the rule it names
+and no other, whoever recorded it and from whichever email: the same person,
+subject and words (:func:`_waited_as`). Recorded in other words, it stays open
+for SMD to close in work-health-closed.yaml.
+
 Items it never closes: "reply about a rule" items (``rules_by_hand.reply_note``),
 keyed on a reply that may restate, confirm or merely mention a rule. Nothing in
 code says which rule a reply is about, so they stay for SMD to close in
@@ -36,6 +42,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
@@ -44,6 +51,7 @@ from . import rule_record_replace, rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .preference_marker import mark_of, result_row
+from .rule_reach import canon_subject
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +69,8 @@ RETRY_GIVE_UP_S = 50 * 60
 STATED_PREFIX = "rule stated;"
 #: One the seat tried to record itself and could not (the overlay's ``stated_rules``).
 FAILED_PREFIX = f"{STATED_PREFIX} not recorded as stated:"
+#: How an item names the rule that was sent back.
+_KEY = re.compile(r"[0-9a-f]{8}")
 _RULE_SCOPES = ("firm_adjust", "person")
 
 
@@ -87,9 +97,9 @@ def norm_ref(ref: Any) -> str:
     return str(ref or "").strip().strip("<>").strip().casefold()
 
 
-def _proposed(conn: sqlite3.Connection, proposal_id: str | None = None) -> Iterable[dict[str, Any]]:
-    """``RULE_PROPOSED`` metadata of rule scopes (one proposal, or all)."""
-    like = f'%"proposal_id":"{proposal_id}"%' if proposal_id else "%"
+def _proposed(conn: sqlite3.Connection, proposal_id: str) -> Iterable[dict[str, Any]]:
+    """One proposal's ``RULE_PROPOSED`` metadata, of rule scopes."""
+    like = f'%"proposal_id":"{proposal_id}"%'
     try:
         rows = conn.execute(
             "SELECT metadata FROM audit_log WHERE action_type='RULE_PROPOSED' AND metadata LIKE ? ORDER BY ts",
@@ -103,9 +113,8 @@ def _proposed(conn: sqlite3.Connection, proposal_id: str | None = None) -> Itera
             meta = json.loads(raw or "{}")
         except ValueError:
             continue
-        if isinstance(meta, dict) and meta.get("scope") in _RULE_SCOPES and meta.get("proposal_id"):
-            if proposal_id is None or meta["proposal_id"] == proposal_id:
-                out.append(meta)
+        if isinstance(meta, dict) and meta.get("scope") in _RULE_SCOPES and meta.get("proposal_id") == proposal_id:
+            out.append(meta)
     return out
 
 
@@ -149,27 +158,62 @@ def proposal_ref(db_path: str, proposal_id: str) -> str:
     return str(found[0].get("source_ref") or "") if found else ""
 
 
-def refs_by_proposal(conn: sqlite3.Connection) -> dict[str, str]:
-    """Every rule proposal's email (the replay's read), as ``proposal_ref`` picks it."""
-    refs = {str(m["proposal_id"]): str(m.get("source_ref") or "") for m in _proposed(conn)}
-    return {**refs, **_recorded(conn)}
+def _names_of(conn: sqlite3.Connection, ref: str) -> set[str]:
+    """``ref``'s email by each id an item may be keyed on: ``ref`` itself, and the mailbox's own id for it where a
+    recorded rule names both (a rule that waited for an administrator is keyed on that one, ``waiting_rules``)."""
+    names = {norm_ref(ref)}
+    try:
+        rows = conn.execute(
+            "SELECT json_extract(metadata,'$.source_internet_message_id'), json_extract(metadata,'$.source_message_id') "
+            "FROM audit_log WHERE action_type='RULE_RECORDED_BY_SMD'"
+        ).fetchall()
+    except sqlite3.Error:
+        return names
+    return names | {norm_ref(own) for imid, own in rows if own and norm_ref(imid) in names}
 
 
-def _open_stated(conn: sqlite3.Connection, ref: str, seats_own: bool) -> list[sqlite3.Row]:
-    """The open stated items of ``ref``'s email, oldest first. ``seats_own``: the rule installed is one the seat
-    recorded itself, so it answers only an item left by the seat's own failed try, never another rule of the same
-    email that waits on SMD."""
-    want, lead = norm_ref(ref), FAILED_PREFIX if seats_own else STATED_PREFIX
+def _waited_as(conn: sqlite3.Connection, proposal_id: str) -> list[sqlite3.Row]:
+    """The open tasks of waiting rules that ARE rule ``proposal_id``, by the store's own sameness
+    (``PendingRuleStore.find_committed_duplicate``): person, scope, text digest and reach."""
+    try:
+        rows = conn.execute(
+            "SELECT o.id, o.request_ref, left_open.subject_json AS was, rule.subject_json AS now FROM smd_owed o "
+            "JOIN pending_rules left_open ON left_open.proposal_id = json_extract(o.envelope_json, '$.proposal_id') "
+            "JOIN pending_rules rule ON rule.proposal_id = ? AND rule.instructed_by = left_open.instructed_by "
+            "AND rule.scope = left_open.scope AND rule.text_sha256 = left_open.text_sha256 "
+            "WHERE o.kind = ? AND o.closed_at IS NULL ORDER BY o.created_at, o.id",
+            (proposal_id, smd_owed.KIND_RULE),
+        ).fetchall()
+    except sqlite3.OperationalError:  # no rule store in this database: no rule ever waited in it
+        return []
+    return [r for r in rows if canon_subject(json.loads(r["was"])) == canon_subject(json.loads(r["now"]))]
+
+
+def _answered(conn: sqlite3.Connection, proposal_id: str, ref: str, seats_own: bool, counted: bool) -> list[str]:
+    """The open stated items this rule answers: every task of the rule itself left waiting, and, unless ``ref``'s
+    email is already ``counted``, the oldest item of that email that names no rule.
+
+    That one must be the seat's own failed try, never another rule that waits on SMD, when the seat recorded the
+    rule itself (``seats_own``) or the task closing is of this same email: it already stands for the statement, and
+    only a try that failed is owed beside it."""
+    waited = _waited_as(conn, proposal_id)
+    ids = [str(r["id"]) for r in waited]
+    if counted or not ref:
+        return ids
+    names = _names_of(conn, ref)
+    failed_only = seats_own or any(norm_ref(r["request_ref"]) in names for r in waited)
     rows = conn.execute(
         "SELECT id, request_ref, detail FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL "
-        "ORDER BY created_at, id",
+        "AND envelope_json IS NULL ORDER BY created_at, id",
         smd_owed.STATED_KINDS,
     ).fetchall()
-    return [r for r in rows if norm_ref(r["request_ref"]) == want and str(r["detail"]).startswith(lead)]
+    lead = FAILED_PREFIX if failed_only else STATED_PREFIX
+    of_email = (str(r["id"]) for r in rows if norm_ref(r["request_ref"]) in names and r["detail"].startswith(lead))
+    return ids + list(of_email)[:1]
 
 
 def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list[str]:
-    """Close one open stated item of ``ref``'s email and every open install
+    """Close the stated items the rule answers (:func:`_answered`) and every open install
     failure naming ``proposal_id``. Idempotent. Returns the ids closed; never raises."""
     if not db_path:
         return []
@@ -188,9 +232,7 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
                 done = conn.execute(
                     "SELECT 1 FROM smd_owed WHERE kind IN (?, ?) AND closed_why=?", (*smd_owed.STATED_KINDS, why)
                 ).fetchone()
-                stated = _open_stated(conn, ref, own) if ref and done is None else []
-                if stated:
-                    closed.append(str(stated[0]["id"]))
+                closed += _answered(conn, proposal_id, ref, own, done is not None)
                 now = _iso_utc()
                 conn.executemany(
                     "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
@@ -207,8 +249,8 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
 
 
 def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]:
-    """A later email stated an installed rule again: close one open stated
-    item of THAT email, once (review 2026-12-02). Returns the ids closed."""
+    """A later email stated an installed rule again: close what it answers
+    (:func:`_answered`), one item of THAT email, once (review 2026-12-02). Returns the ids closed."""
     if not db_path or not ref:
         return []
     why, own = restated_why(proposal_id), mark_of(db_path, proposal_id=proposal_id) is True
@@ -221,8 +263,7 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
                     "SELECT request_ref FROM smd_owed WHERE kind IN (?, ?) AND closed_why IN (?, ?)",
                     (*smd_owed.STATED_KINDS, why, closed_why(proposal_id)),
                 ).fetchall()
-                stated = [] if any(norm_ref(r[0]) == want for r in done) else _open_stated(conn, ref, own)
-                closed = [str(stated[0]["id"])] if stated else []
+                closed = _answered(conn, proposal_id, ref, own, any(norm_ref(r[0]) == want for r in done))
                 conn.executemany(
                     "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
                     [(_iso_utc(), why, owed_id) for owed_id in closed],
@@ -233,8 +274,29 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
         logger.exception("rule_owed_close: the item of a restated rule %s could not be closed", proposal_id)
         return []
     if closed:
-        logger.info("rule %s stated again and already installed: closed owed item %s", proposal_id, closed[0])
+        logger.info("rule %s stated again and already installed: closed owed items %s", proposal_id, ",".join(closed))
     return closed
+
+
+def sent_back(db_path: str | None, ref: str, key: Any, proposal_id: str, installed: bool) -> None:
+    """The item opened when this rule was sent back for its missing words (``key``, the overlay's ``stated_rules``) is
+    this rule's from now on, and closes when it installs (:func:`_waited_as`); now, when it already is. Never raises."""
+    if not db_path or not _KEY.fullmatch(str(key or "")):
+        return
+    ends = (_iso_utc(), closed_why(proposal_id)) if installed else (None, None)
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE smd_owed SET envelope_json=?, closed_at=?, closed_why=? WHERE kind=? AND closed_at IS NULL "
+                    "AND envelope_json IS NULL AND lower(trim(request_ref, '<> ')) = ? AND detail LIKE ?",
+                    (json.dumps({"proposal_id": proposal_id}), *ends, smd_owed.KIND_RULE, norm_ref(ref), f"%({key})%"),
+                )
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("rule_owed_close: the item of rule %s, sent back once, was not tied to it", proposal_id)
 
 
 def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
@@ -279,7 +341,7 @@ def _stamp(broker: BrokerContext, pending: Any, row: dict[str, Any]) -> None:
     the ledger the way ``EstablishmentStore.status`` does for a run's result:
     one ``ESTABLISHMENT_RESULT`` row whose phase names the store read."""
     run_id = str(row.get("consumed_run_id") or "")
-    if not run_id or row.get("for_admin") or not pending.mark_installed(run_id):
+    if not run_id or not pending.mark_installed(run_id):
         return
     if broker.ledger is None:
         return
@@ -351,8 +413,8 @@ __all__ = [
     "owe_failed",
     "owed_why",
     "proposal_ref",
-    "refs_by_proposal",
     "restated_why",
+    "sent_back",
     "unreadable_why",
 ]
 

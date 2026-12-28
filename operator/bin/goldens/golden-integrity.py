@@ -114,8 +114,13 @@ def overlay(work: Path) -> None:
     for rel in OVERLAY:
         src, dst = OPERATOR / rel, work / rel
         if src.is_dir():
+            # A helper this PR removed or renamed stays: the base's own seat tests, which the decision corpus
+            # replays, still import it.
+            gone = {p.name: p.read_bytes() for p in dst.glob("*.py") if not (src / p.name).exists()}
             shutil.rmtree(dst, ignore_errors=True)
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+            for name, body in gone.items():
+                (dst / name).write_bytes(body)
         elif src.is_file():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)

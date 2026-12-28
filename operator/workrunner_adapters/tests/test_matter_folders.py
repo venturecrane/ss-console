@@ -18,7 +18,7 @@ from workrunner_adapters.tests.test_matter_copies import OWED, MatterSeat, _fini
 
 class FolderSeat(MatterSeat):
     """The matter's folders by id (name, parent) as well as its files; a file given no folder id makes a folder of
-    its name at the top, as the seat's own filing does (eight/plumbing/scripts.py ``FOLDER_HEAD``)."""
+    its name at the top, as the seat's own filing does (seat_scripts.py ``FOLDER_HEAD``)."""
 
     def __init__(self, folders: dict[str, tuple[str, str]], files: dict[str, tuple[str, bytes, str]]) -> None:
         super().__init__({i: (n, d, fo) for i, (n, d, fo) in files.items()})

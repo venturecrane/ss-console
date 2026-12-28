@@ -1,16 +1,15 @@
 """A reply's confirmation names what it quieted, in the words that were sent.
 
 Live evidence (pilot-smokeball, 2026-09-28): "Got it on 1." to a deadline digest
-came back "Got it: 1 is quiet for 7 days. Still open: 2." The reader had to go
+came back "Got it. 1 is quiet for 7 days." The reader had to go
 find the digest to learn what went quiet. The properties pinned here:
 
 * a label is a prefix of the line as SENT (``shared.sent_lines``), captured at
   the send, keyed by that send's ``dispatch_ref``;
-* the digest confirmation keeps its numbers and its "quiet for N days" /
-  "Still open" sentence, and adds each item's label beside its number;
+* the digest confirmation keeps its numbers and its "quiet for N days"
+  sentence, and adds each item's label beside its number;
 * a row with no kept label (legacy) renders its bare number;
-* no label carries a dash the firm's voice refuses, or runs long;
-* unknown-number and nothing-parsed replies are unchanged.
+* no label carries a dash the firm's voice refuses, or runs long.
 """
 
 from __future__ import annotations
@@ -51,9 +50,8 @@ DIGEST_BODY = (
     "(7 days ago)\n"
     "2. 2026-PI-105 Okafor: Update exhibit list, Fri Oct 2, 2026 (in 4 days)\n"
     "   the task is marked URGENT in Smokeball\n\n"
-    "Reply to this email with the numbers you have, or say all. Each one you answer goes "
-    "quiet for 7 days; finishing it in Smokeball clears it for good. This is an internal "
-    "note; no client was contacted.\n"
+    "Let me know what is done and I'll close it in Smokeball. Anything you have in hand goes "
+    "quiet for 7 days and stays open. This is an internal note; no client was contacted.\n"
 )
 CHEN = "2026-PI-101 Chen: Send preservation letter to Sunrise Plaza, Mon Sep 21, 2026"
 OKAFOR = "2026-PI-105 Okafor: Update exhibit list, Fri Oct 2, 2026"
@@ -144,7 +142,7 @@ def test_record_and_read_back_by_dispatch_ref():
 
 
 @pytest.fixture
-def digest(monkeypatch, tmp_path):
+def digest(monkeypatch, tmp_path, reader):
     """Send a two-item digest through the real pre-rendered dispatch, then put
     its raise rows on the ledger the way the broker stamps them."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -192,17 +190,18 @@ def digest(monkeypatch, tmp_path):
             return real({"scope": {"inbound_allow_from": [ADDRESS]}, "users": []})
 
     monkeypatch.setattr(plugin, "CustomerConfig", _Config)
-    return {"plugin": plugin, "ref": ref, "ledger": ledger}
+    return {"plugin": plugin, "ref": ref, "ledger": ledger, "reader": reader}
 
 
-def _answer(digest, text: str) -> dict:
+def _answer(digest, says: dict[int, str] | None) -> dict:
+    digest["reader"].says = says
     inbound.SESSION_INBOUND_ORIGIN.record(
         REPLY_SESSION,
         inbound.InboundOrigin(
             sender_address=ADDRESS,
             message_id="msg-r",
             conversation_id=THREAD,
-            reply_text=text,
+            reply_text="their words",
         ),
     )
     return json.loads(digest["plugin"]._escalation_reply_ack({}, session_id=REPLY_SESSION))
@@ -212,54 +211,38 @@ def test_the_send_keeps_each_numbered_line_as_it_went_out(digest):
     assert sent_lines.labels(digest["ref"]) == {1: CHEN, 2: OKAFOR}
 
 
-def test_a_digest_ack_of_1_of_2_names_both(digest):
-    out = _answer(digest, "Got it on 1.")
-    assert out["status"] == "acked" and out["acked"] == [1] and out["still_open"] == [2]
-    # Before: "Got it: 1 is quiet for 7 days. Still open: 2."
-    assert out["confirmation_text"] == (
-        f"Got it: 1 ({CHEN}) is quiet for 7 days. Still open: 2 ({OKAFOR})."
-    )
+def test_a_digest_ack_names_the_line(digest):
+    out = _answer(digest, {1: "in_hand"})
+    assert out["confirmation_text"] == f"Got it. 1 ({CHEN}) is quiet for 7 days."
 
 
 def test_a_digest_ack_of_all_names_each(digest):
-    out = _answer(digest, "all")
-    # Before: "Got it: all 2 are quiet for 7 days."
+    out = _answer(digest, {1: "in_hand", 2: "in_hand"})
     assert out["confirmation_text"] == (
-        f"Got it: 1 ({CHEN}) and 2 ({OKAFOR}) are quiet for 7 days."
+        f"Got it. 1 ({CHEN}) and 2 ({OKAFOR}) are quiet for 7 days."
     )
 
 
 def test_the_named_digest_ack_passes_the_identifier_gate(digest):
-    text = _answer(digest, "Got it on 1.")["confirmation_text"]
+    text = _answer(digest, {1: "in_hand"})["confirmation_text"]
     assert identifier_filter.check(text, identifier_filter.ProvenanceRegister()).unverified
     assert not identifier_filter.check(text, provenance.register_for(REPLY_SESSION)).unverified
 
 
 def test_a_legacy_digest_with_no_kept_labels_confirms_by_number(digest):
     (sent_lines._dir() / f"{digest['ref']}.json").unlink()
-    out = _answer(digest, "Got it on 1.")
-    assert out["confirmation_text"] == "Got it: 1 is quiet for 7 days. Still open: 2."
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("got it on 9", "I don't see 9 on that list. The numbers were 1 to 2."),
-        ("thanks", "Which numbers do you have? Reply with the numbers from the list, or say all."),
-    ],
-)
-def test_unknown_and_unparsed_replies_are_unchanged(digest, text, expected):
-    assert _answer(digest, text)["confirmation_text"] == expected
+    out = _answer(digest, {1: "in_hand"})
+    assert out["confirmation_text"] == "Got it. 1 is quiet for 7 days."
 
 
 def test_no_confirmation_frame_uses_a_dash(digest):
-    for reply in ("Got it on 1.", "all", "got it on 9", "thanks"):
-        text = _answer(digest, reply)["confirmation_text"]
+    for says in ({1: "in_hand"}, {1: "hold", 2: "unclear"}, {1: "done"}, None):
+        text = _answer(digest, says)["confirmation_text"]
         assert "—" not in text and "–" not in text and " - " not in text
 
 
 def test_a_confirmation_never_quotes_the_digest_aside(digest):
-    text = _answer(digest, "all")["confirmation_text"]
+    text = _answer(digest, {1: "in_hand", 2: "in_hand"})["confirmation_text"]
     assert "(7 days ago)" not in text and "(in 4 days)" not in text
     assert "URGENT" not in text
 

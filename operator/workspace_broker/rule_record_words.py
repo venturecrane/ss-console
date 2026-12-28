@@ -1,28 +1,23 @@
-"""SMD's rule recorder, on the sender's own words (2026-12-02). Stdlib only.
+"""The rule recorders' check that a rule is the sender's own words (2026-12-02). Stdlib only.
 
-What ``rule_record_verbs`` checks a rule against once it holds the email: the
-rule's own sentence is in what the sender wrote; a pointing rule's earlier
-sentence (``refers_to``) is too, BEFORE the rule and a different sentence; and
-every set type the rule is limited to is named there (``rule_reach``'s phrase
-table). A set type his words do not name refuses the record: it is never
-dropped to a rule for every set. Also here: whether a rule may not stand alone,
-and the email's received time as the store's stamp.
+A rule is given as pieces of the email: its own sentence and, when it leans on them, the heading above it, the line
+after its list, the sentence "this" points to. Code checks each stands in what the sender wrote, in the order given,
+and joins them. Whether they say the whole rule is meaning, which is read before (the overlay's
+``shared/rule_reading.py``) or by SMD in the dry run. Also here: the email's received time as the store's stamp.
 """
 
 from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from typing import Any
 
-from .rule_reach import SET_TYPE_SAID, set_types_named
+from .establishment_validation import EstablishmentValidationError, normalize_rule_text
 
 _CURLY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
-NOT_IN_EMAIL = "the rule's text does not appear in what the sender wrote; copy it from the email exactly"
-#: First words that may point at an earlier sentence ("this", "same" ...).
-POINTING_WORDS = frozenset({"this", "that", "these", "it", "same"})
-#: Words before them that do not change that ("Also that goes for ...").
-CONNECTIVES = frozenset({"and", "also", "so", "but", "again"})
-_WORD = re.compile(r"[A-Za-z]+")
+NOT_IN_EMAIL = (
+    "the rule's text does not appear in what the sender wrote; copy each piece from the email exactly, in order"
+)
 _GRAPH_TIME = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)")
 
 
@@ -42,94 +37,59 @@ def fold(text: str) -> str:
     return " ".join(text.translate(_CURLY).split()).casefold()
 
 
-#: Where a sentence surely ends: at its own mark, or at a blank line. A single line break may be a mail program's wrap.
-_BREAK = re.compile(r"(?<=[.!?])\s+|\s*\n\s*\n\s*")
-#: What ``rule_record_verbs._plain`` puts where a list item starts: white space to every other reader.
-ITEM = "\x1f"
-#: A line that may be governed by one before it: a list item, marked by the mail program or typed.
-_LISTED = re.compile(
-    rf"[^\S\n]*(?:{ITEM}|(?:[-*\u2022\u00b7\u00a7\u2013\u2014o]|\(?(?:\d{{1,3}}|[a-z])[.)])\s)", re.IGNORECASE
-)
-_POINTS = re.compile(r"\b(?:this|these|those|same)\b", re.IGNORECASE)
+def _find(own: str, quote: str, at: int = 0) -> re.Match[str] | None:
+    """Where the quote stands in the folded ``own`` as whole words, from ``at`` on."""
+    return re.compile(rf"(?<!\w){re.escape(fold(quote))}(?!\w)").search(own, at)
 
 
-def _bare(text: str) -> str:
-    return fold(text).rstrip(".!")
+def stands_in(own: str, quotes: list[str]) -> bool:
+    """Whether each quote stands in ``own``, each after the one before it."""
+    words, at = fold(own), 0
+    for quote in quotes:
+        found = _find(words, quote, at)
+        if found is None:
+            return False
+        at = found.end()
+    return True
 
 
-def _wholes(own: str, part: str) -> list[tuple[int, int]]:
-    """Where the whole sentence (or sentences) around each place that holds ``part`` starts and ends in ``own``; only
-    the places where ``part`` is whole by itself when there are any."""
-    words = r"\s+".join(re.escape(w) for w in part.translate(_CURLY).split())
-    if not words:
-        return []
-    starts = [0, *(m.end() for m in _BREAK.finditer(own))]
-    ends = [*(m.start() for m in _BREAK.finditer(own)), len(own)]
-    found = [
-        (max(a for a in starts if a <= m.start()), min(b for b in ends if b >= m.end()))
-        for m in re.finditer(words, own.translate(_CURLY), re.IGNORECASE)
-    ]
-    return [(a, b) for a, b in found if _bare(own[a:b]) == _bare(part)] or found
-
-
-def clear_sentence(own: str, part: str) -> str:
-    """The whole sentence of the email that holds ``part``, as they wrote it: a quote that leaves words out ("open with
-    the total" of "Never open with the total") cannot turn a rule round. ``""`` when that is not certain: the email does
-    not hold it, a line break inside it may be the person's or their mail program's, an earlier line may govern it (it
-    is in a list, or a line before it ends in a colon: "Please never do these:"), or two different sentences hold it."""
-    found = _wholes(own, part)
-    if not found:
-        return ""
-    a, b = found[0]
-    whole, line = own[a:b].strip(), own.rfind("\n", 0, a) + 1
-    item = ITEM in own[len(own[:line].rstrip()) : line] or _LISTED.match(own, line)
-    governed = item or re.search(r":\s*\n", own[:a]) or whole.endswith(":")
-    return whole if "\n" not in whole and not governed and len({_bare(own[x:y]) for x, y in found}) == 1 else ""
-
-
-def same_sentence(own: str, a: str, b: str) -> bool:
-    """Whether ``a`` and ``b``, two quotes from the email ``own``, are one sentence of it: the same words, or parts of
-    the one whole sentence that holds either."""
-    if _bare(a) == _bare(b):
-        return True
-    of_a, of_b = ([_bare(own[x:y]) for x, y in _wholes(own, quote)] for quote in (a, b))
-    return len(of_a) == 1 and of_a == of_b
-
-
-def _refers_to_before(words: str, mine: str, refers_to: str) -> None:
-    before = fold(refers_to)
-    if before == mine or before in mine or mine in before:
-        raise RecordRefused(
-            "refers_to and the rule must be two different sentences, not the same words or one inside the "
-            "other; nothing was recorded"
-        )
-    start = words.find(before)
-    if start < 0:
-        raise RecordRefused(
-            "the sentence the rule refers to (refers_to) does not appear in what the sender wrote; "
-            "copy it from the email exactly"
-        )
-    if words.find(mine, start + len(before)) < 0:
-        if mine in words:
-            raise RecordRefused("refers_to must come before the rule in the email: the sentence it points back at")
-        raise RecordRefused(NOT_IN_EMAIL)
-
-
-def said(own: str, part: str, refers_to: str, set_types: list[str] | None) -> None:
-    """The rule's own sentence, the one it refers to (before it), and every set
-    type it is limited to, each in what the sender wrote. Raises ``RecordRefused``."""
-    words, mine = fold(own), fold(part)
-    if refers_to:
-        _refers_to_before(words, mine, refers_to)
-    elif mine not in words:
+def pieces_of(own: str, raw: Any) -> list[str]:
+    """The rule's pieces, each one line, checked against what the sender wrote. Raises ``NotTheirRule``."""
+    try:
+        pieces = [normalize_rule_text(piece) for piece in (raw if isinstance(raw, list) else [raw])]
+    except EstablishmentValidationError as exc:
+        raise NotTheirRule(str(exc)) from exc
+    if not pieces or not stands_in(own, pieces):
         raise NotTheirRule(NOT_IN_EMAIL)
-    missing = [SET_TYPE_SAID[t] for t in set_types or () if t not in set_types_named(own)]
-    if missing:
-        raise NotTheirRule(
-            f"the sender's own words do not name {' or '.join(missing)}, so the rule cannot be limited to "
-            "them (set_types); leave set_types out or record it from the email that names them. "
-            "Nothing was recorded"
-        )
+    return pieces
+
+
+def _places(own: str, text: str) -> list[tuple[int, int]]:
+    """Where the pieces ``text`` was joined from stand in ``own``, in order; none when they do not all stand there."""
+    own, words, at = fold(own), fold(text).split(), 0
+    places: list[tuple[int, int]] = []
+    while words:
+        ends = range(len(words), 0, -1)
+        found, end = next(((f, n) for n in ends if (f := _find(own, " ".join(words[:n]), at))), (None, 0))
+        if found is None:
+            return []
+        places.append(found.span())
+        words, at = words[end:], found.end()
+    return places
+
+
+def same_rule(own: str, quote: str, recorded: str) -> bool:
+    """Whether ``quote`` and ``recorded``, each the joined pieces of a rule in the email ``own``, are one rule: every
+    piece of the one stands within the other's, where it stands in the email."""
+    quote, recorded = (text.strip().rstrip(".!") for text in (quote, recorded))
+    if stands_in(recorded, [quote]):
+        return True
+    one, other = _places(own, quote), _places(own, recorded)
+
+    def within(inner: list[tuple[int, int]], outer: list[tuple[int, int]]) -> bool:
+        return bool(inner) and all(any(a <= start and end <= b for a, b in outer) for start, end in inner)
+
+    return within(one, other) or within(other, one)
 
 
 def stated_at(received: str) -> str:
@@ -147,35 +107,13 @@ def stated_at(received: str) -> str:
     return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
 
 
-def may_not_stand_alone(text: str) -> bool:
-    """True when the rule's first word, past any quote, bracket or other mark
-    and any leading connective, may point elsewhere (review 2026-12-02: a
-    quoted "This applies" slipped by)."""
-    for word in _WORD.finditer(text):
-        first = word.group(0).casefold()
-        if first not in CONNECTIVES:
-            return first in POINTING_WORDS
-    return False
-
-
-def points_elsewhere(quote: str, whole: str) -> bool:
-    """Whether the rule ``quote``, in its whole sentence, may point at something its own words do not hold: either
-    opens with such a word, or "this", "these", "those" or "same" stands anywhere in it."""
-    return may_not_stand_alone(quote) or may_not_stand_alone(whole) or bool(_POINTS.search(whole))
-
-
 __all__ = [
-    "NotTheirRule",
-    "CONNECTIVES",
-    "ITEM",
     "NOT_IN_EMAIL",
-    "POINTING_WORDS",
+    "NotTheirRule",
     "RecordRefused",
-    "clear_sentence",
     "fold",
-    "may_not_stand_alone",
-    "points_elsewhere",
-    "said",
-    "same_sentence",
+    "pieces_of",
+    "same_rule",
+    "stands_in",
     "stated_at",
 ]

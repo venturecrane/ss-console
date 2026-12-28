@@ -3,13 +3,25 @@
     "type": "str",
     "value": "ACT_COMMITTED"
   },
+  "ACT_DECLINED_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_DECLINED"
+  },
   "ACT_CONFIG_KEYS": {
     "type": "tuple",
     "value": ["self_initiation", "document_library", "operator_matter"]
   },
+  "ACT_DECLINED_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_DECLINED"
+  },
   "ACT_NAME_KEYS": {
     "keys": ["mcp_smokeball_create_matter"],
     "type": "dict"
+  },
+  "ACT_NOT_DONE_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_NOT_DONE"
   },
   "ACT_PROPOSED_ACTION_TYPE": {
     "type": "str",
@@ -37,7 +49,6 @@
   },
   "EstablishmentStore": {
     "members": [
-      "_claim_proposal",
       "_load_staged_docs",
       "_materialize_run",
       "_require_pending",
@@ -45,13 +56,14 @@
       "_staging_created_at",
       "_stamp_installed",
       "_submit_analyze",
-      "_submit_firm_adjust",
       "_submit_install",
       "_submit_person",
       "_validate_assertions",
+      "act_claim",
       "act_commit",
+      "act_decline",
       "act_propose",
-      "decline",
+      "commit_rule",
       "lapse_notified",
       "notify_claim",
       "notify_release",
@@ -61,6 +73,7 @@
       "ops_resolve",
       "pending_rules",
       "propose",
+      "propose_move",
       "stage_document",
       "status",
       "submit",
@@ -143,7 +156,9 @@
       "ALTER TABLE pending_rules ADD COLUMN smd_closed_at REAL",
       "ALTER TABLE pending_rules ADD COLUMN replaced_by TEXT",
       "ALTER TABLE pending_rules ADD COLUMN replaced_at REAL",
-      "ALTER TABLE pending_rules ADD COLUMN replaces TEXT"
+      "ALTER TABLE pending_rules ADD COLUMN replaces TEXT",
+      "ALTER TABLE pending_rules ADD COLUMN act_state TEXT",
+      "ALTER TABLE pending_rules ADD COLUMN act_claim TEXT"
     ]
   },
   "PROPOSAL_ID_HEX_BYTES": {
@@ -153,10 +168,6 @@
   "PROPOSAL_KINDS": {
     "type": "frozenset",
     "value": ["ops_request", "rule", "tool_call"]
-  },
-  "PROPOSAL_SCOPES": {
-    "type": "frozenset",
-    "value": ["act", "firm_adjust", "ops", "person"]
   },
   "PROPOSAL_TTL_SECONDS": {
     "type": "int",
@@ -168,10 +179,9 @@
       "_hydrate",
       "claim_notify",
       "close_ops_by_smd",
-      "close_rule_by_smd",
       "consume",
       "create",
-      "decline",
+      "decline_act",
       "ensure_schema",
       "find_committed_duplicate",
       "find_open_duplicate",

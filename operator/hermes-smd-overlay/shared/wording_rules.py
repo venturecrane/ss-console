@@ -11,10 +11,7 @@ bound to nothing the firm got. Three halves, all code:
   carries a recorded reach into ``classes/work_product/wording.json``
   (:func:`compile_adjustments`), committed by the root-computed manifest exactly
   as ``layout.json`` is; the jobs runner reads it through its twin of
-  :mod:`shared.wording_rules_store`;
-* the TRUTH: :func:`lane_truth` answers, from the installed file read the way the
-  lanes read it and from the seat's switch, which of the rule's kinds a job now
-  writes to. The install letter says "in effect" from that and nothing else.
+  :mod:`shared.wording_rules_store`.
 
 A RULE WITH NO RECORDED REACH IS NOT READ BY A LANE. Rules confirmed before the
 reach was recorded say nothing a job could select on except their words, and
@@ -30,10 +27,8 @@ is still written but no lane reads it and no letter calls a rule in effect.
 from __future__ import annotations
 
 import json
-import os
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -370,7 +365,7 @@ def switched_on(path: str | None = None) -> bool:
 def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list[str]:
     """Why a confirmed rule may not install, switched on: a rule about the firm's
     documents that records no kinds would otherwise compile for every kind, the
-    widening the reach rule ends (``shared/rule_reach.py``). Off, ``[]`` always,
+    widening the reach rule ends. Off, ``[]`` always,
     so a seat installs exactly as before."""
     if adjustment is None or output_class != RULE_CLASS or not switched_on():
         return []
@@ -380,64 +375,6 @@ def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list
         "a rule about the firm's documents must name the kinds of document it covers; "
         "ask the person which documents it is for, then propose it again"
     ]
-
-
-def lane_truth(
-    rule_id: str, output_class: str, spec_dir: str | Path | None = None
-) -> dict[str, Any] | None:
-    """``{read, unread, attorney}`` for an installed rule a lane now reads, else ``None``.
-
-    ``read`` is the rule's kinds a queued job makes and now writes to; ``unread``
-    the rest. ``None`` when the switch is off, the class is not the lanes', the
-    store is absent or untrustworthy, the rule is not in it, it says nothing in
-    words, or no kind it covers is a lane's: the letter then says what it said
-    before. Read through the same reader the lanes use, digest included.
-    """
-    if str(output_class or "").strip().lower() != RULE_CLASS or not rule_id:
-        return None
-    if not switched_on():
-        return None
-    root = spec_dir or os.environ.get("SMD_SPEC_DIR") or ""
-    if not root:
-        return None
-    store = wording_rules_store.read(root)
-    if store.status != wording_rules_store.OK:
-        return None
-    for rule in store.rules:
-        if rule.get("rule_id") != rule_id or not rule.get("wording"):
-            continue
-        kinds = list(rule["doc_kinds"])
-        read = [k for k in kinds if k in wording_rules_store.LANE_KINDS]
-        if not read:
-            return None
-        unread = [k for k in kinds if k not in wording_rules_store.LANE_KINDS]
-        return {"read": read, "unread": unread, "attorney": rule.get("attorney")}
-    return None
-
-
-def lane_reads(output_class: Any, doc_kinds: Any, on: bool | None = None) -> tuple[str, ...]:
-    """The kinds whose NEXT draft on this seat reads a rule just committed, in
-    the registry's order; ``()`` when none will (2026-11-19).
-
-    Pure, from the committed row and the switch, and deliberately NOT from the
-    installed file: the reply to a person who just said yes is written before the
-    root applier has polled, so reading ``wording.json`` here would answer "not
-    yet" every time (critic issue 8). A later install that fails is the applier's
-    to page. ``on`` is the seat's switch (:func:`switched_on` when ``None``).
-    A rule outside ``work_product``, one recording no kinds, or one whose kinds
-    no queued job makes (a letter) reads as none, which is the same line
-    :func:`lane_truth` draws on the installed file.
-    """
-    if str(output_class or "").strip().lower() != RULE_CLASS:
-        return ()
-    kinds = doc_kinds if isinstance(doc_kinds, (list, tuple)) else ()
-    if not kinds:
-        return ()
-    if not (switched_on() if on is None else on):
-        return ()
-    return tuple(
-        k for k in wording_rules_store.KINDS if k in kinds and k in wording_rules_store.LANE_KINDS
-    )
 
 
 __all__ = [
@@ -450,8 +387,6 @@ __all__ = [
     "compile_adjustments",
     "firm_zone",
     "fold_text",
-    "lane_reads",
-    "lane_truth",
     "reach_fields",
     "reach_required",
     "render",

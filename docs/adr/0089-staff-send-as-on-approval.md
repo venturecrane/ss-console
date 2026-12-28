@@ -62,7 +62,7 @@ Change stays a reply: a revision needs the person's words, and a button cannot c
 
 ### 6. What the approval email shows, and what the draft may carry
 
-The approval email lists every To and Cc, marking any address on no roster; the subject; the full body with link targets as written; and the three reply forms (`send`, `change: ...`, `cancel`). The draft carries no Bcc and no caller-chosen Reply-To. Reply-To is set by code to the staff member and the Operator's mailbox, so the Operator can see the answer and tell the staff member it arrived.
+The approval email lists every To and Cc, marking any address on no roster; the subject; the full body with link targets as written; and that the approver may reply in their own words to send it, change it or drop it (amendment, 2026-12-28: it listed three typed forms). While the seat is paused an approval, by reply or by button, sends nothing, says so, and leaves the draft open. The draft carries no Bcc and no caller-chosen Reply-To. Reply-To is set by code to the staff member and the Operator's mailbox, so the Operator can see the answer and tell the staff member it arrived.
 
 ### 7. Sent exactly once, and never retried
 

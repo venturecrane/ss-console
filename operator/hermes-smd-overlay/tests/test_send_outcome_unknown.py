@@ -600,7 +600,7 @@ def test_a_graph_reply_with_a_lost_answer_is_outcome_unknown(broker):
 def _act_pending():
     import types
 
-    return types.SimpleNamespace(readback="[act 1234] turn on X", confirmed=None, in_flight=False)
+    return types.SimpleNamespace(readback="[act 1234] turn on X")
 
 
 def test_an_act_line_whose_answer_was_lost_is_not_sent_a_second_time():

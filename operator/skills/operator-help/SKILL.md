@@ -126,9 +126,10 @@ follow-up. Prose, no headings, no tables. Plain sentences.
    `installed` is a voice it has learned; for anything else, say it writes in
    the firm's format. Always true: SMD can teach it an attorney's style from a
    couple of examples they're happy with.
-5. **Keep the conversation going.** Every reply lands in the same thread: reply
-   with changes and ask for a corrected version; a one-line answer to its
-   question is all it needs; ask it questions about a file.
+5. **Keep the conversation going.** Every reply lands in the same thread: it
+   changes a draft after it sends it; where it could not tell what they meant,
+   it picks up once they answer; it answers questions about a file. Never tell
+   them how to word a reply.
 6. **When to train it.** The same kind of document again and again is worth
    training: send SMD a couple of examples they like.
 7. **Close** by inviting questions, in one line.

@@ -122,16 +122,9 @@ def test_a_held_acts_later_go_ahead_completes_it_once(relay_mod, broker) -> None
     assert ORDER_READBACK in note["text"] and "?" not in whole_email.OWED_ACT_NOTE
     lead_reply = f"The records order has not been placed yet. {ORDER_READBACK}"
     later = f"Go ahead\n\nOn Tuesday the Operator wrote:\n> {lead_reply}"
-    row = {
-        "proposal_id": "0a1b2c3d",
-        "kind": "tool_call",
-        "text": ORDER_READBACK,
-        "instructed_by": ADMIN,
-    }
-    verdict = rule_confirm.resolve(later, [row], ADMIN, True)
-    assert verdict.kind == rule_confirm.CONFIRMED and verdict.proposal_id == "0a1b2c3d"
-    # Without the line (the lead paraphrased it), nothing is confirmed: the seat asks which act is meant.
-    assert rule_confirm.resolve("Go ahead", [row], ADMIN, True).reason == rule_confirm.ASK_NEEDS_TAG
+    assert rule_confirm.answered_tags(later) == ("0a1b2c3d",)
+    # Without the line (the lead paraphrased it), their answer names no act.
+    assert rule_confirm.answered_tags("Go ahead") == ()
     # The later email is its own session: the seat adopts the act from the broker's row, and spends it once.
     store = pending_acts.PendingActRegister()
     act = pending_acts.ConfirmedAct(

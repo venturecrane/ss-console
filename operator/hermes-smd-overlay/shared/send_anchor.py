@@ -44,8 +44,6 @@ logger = logging.getLogger(__name__)
 
 GRAPH_MESSAGE = "graph_message"
 AGENTMAIL_MESSAGE = "agentmail_message"
-#: The lanes, by the names the broker knows (participant_fence.LANE_*).
-LANE_RULE_DISPATCH = "rule_dispatch"
 LANE_ESCALATION = "escalation"
 LANE_SKILL_PREFIX = "skill:"
 #: A space-mode seat's people, exactly (ss-console ``space_people.LANE_SPACE``):
@@ -292,7 +290,6 @@ __all__ = [
     "refusal_note",
     "take_replay",
     "LANE_ESCALATION",
-    "LANE_RULE_DISPATCH",
     "LANE_SKILL_PREFIX",
     "Anchor",
     "capture_context",

@@ -262,6 +262,10 @@
             "report": "status",
             "requester": "admin@firm.example",
             "row": {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -281,6 +285,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,

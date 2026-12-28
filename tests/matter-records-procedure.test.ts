@@ -97,9 +97,7 @@ describe('matter records procedure (router)', () => {
   it('carries its absolute guards', () => {
     expect(body).toMatch(/\(a\) never find, read, cut, attach or draft records in the turn/)
     expect(body).toMatch(/\(b\) any rostered colleague may ask, this is not reserved/)
-    expect(body).toMatch(
-      /\(c\) the tool takes the requester and the words from this email, so a forwarded, quoted or attached request submits nothing/
-    )
+    expect(body).toMatch(/\(c\) the tool takes the requester and the words from this email/)
   })
 
   it('keeps the staff-only rule and never sends another person the files', () => {
@@ -171,7 +169,7 @@ describe('matter-records skill', () => {
       /\(b\) Any rostered colleague may ask; this is not reserved to administrators/
     )
     expect(skill).toMatch(/\(c\) The tool takes the requester and the words from this email/)
-    expect(skill).toMatch(/quoted or attached request submits nothing/)
+    expect(skill).toMatch(/quoted or\s+attached part submits nothing/)
   })
 
   it('passes the matter number as the email writes it, never a Smokeball id, looking nothing up', () => {

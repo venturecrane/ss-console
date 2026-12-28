@@ -1,33 +1,17 @@
-"""A firm rule is called "in effect" only where something reads it (2026-11-04).
+"""Which modules read a client's installed document rules, and for which kinds.
 
-THE DEFECT. Audited on the A&P seat: an administrator installed a rule about
-the firm's documents, the seat wrote it to ``specs/classes/work_product/``, and
-the person who asked was sent "Your rule is in effect ... work of that kind is
-written to it." The firm's documents are rendered by the jobs runner, and
-nothing under ``operator/runners/jobs`` reads the spec store, so the sentence
-was false the moment it was sent.
-
-THE FIX AND WHAT PINS IT. :data:`shared.output_classes.LIVE_RULE_READER_CLASSES`
-names the classes a live reader applies. The install letter says "in effect"
-for those and only those; every other class is told the rule is recorded and
-passed to SMD, and SMD is paged. The parity tests below are what keep the
-registry from drifting into the same false claim one level up.
+The spec store is written by root and read by the document work. A third reader,
+or a kind of document claimed as read with no lane behind it, is a rule that looks
+installed and shapes nothing (an audit of a live seat, 2026-11-04), so both sets
+are pinned here.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from pathlib import Path
 
-import pytest
-
-from shared import layout_rules, output_classes, rule_dispatch, seat_layout, spec_gate
-
-RULE = "7f3a2c1d"
-REQUESTER = "paralegal@firm.example"
-ADMIN = "admin@firm.example"
+from shared import layout_rules, seat_layout
 
 _JOBS_RUNNER = Path(__file__).resolve().parents[2] / "runners" / "jobs"
 
@@ -47,93 +31,6 @@ _SPEC_DIR_DEFAULT = "/var/lib/smd-config/specs"
 _SPEC_DIR_CONSTANT = "seat_layout.SPECS"
 
 
-class _Recorder:
-    def __init__(self):
-        self.calls: list[dict] = []
-
-    def __call__(self, **kwargs):
-        self.calls.append(kwargs)
-        return type("R", (), {"sent": True, "reason": "", "outcome_unknown": False})()
-
-
-@pytest.fixture
-def pages(monkeypatch):
-    seen: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        rule_dispatch,
-        "_page_unread_rule",
-        lambda proposal_id, output_class: seen.append((proposal_id, output_class)),
-    )
-    return seen
-
-
-def _install(output_class: str) -> dict:
-    send = _Recorder()
-    result = rule_dispatch.notify_outcome(
-        kind="installed",
-        proposal_id=RULE,
-        text="Briefs open with the procedural posture.",
-        requester=REQUESTER,
-        by=ADMIN,
-        send=send,
-        output_class=output_class,
-    )
-    assert result.sent is True
-    (call,) = send.calls
-    return call
-
-
-@pytest.mark.parametrize("output_class", ["work_product", "record", "", "letter"])
-def test_a_rule_no_live_reader_applies_is_never_called_in_effect(output_class, pages):
-    """FAILS ON THE PRE-FIX CODE: it sent "in effect" for every class alike."""
-    call = _install(output_class)
-    letter = f"{call['subject']}\n{call['text']}"
-    assert "in effect from now" not in letter
-    assert "is in effect" not in letter
-    assert call["subject"] == "Your rule is recorded"
-    assert "passed to SMD" in call["text"]
-    assert call["to"] == [REQUESTER]
-    assert pages == [(RULE, output_class)]
-
-
-def test_the_recorded_letter_names_the_work_in_plain_words(pages):
-    text = _install("work_product")["text"]
-    assert output_classes.describe("work_product") in text
-    assert "—" not in text  # voice rule: no em dashes in client copy
-
-
-def test_the_recorded_letter_states_no_date(pages):
-    text = _install("work_product")["text"]
-    assert not re.search(r"\b(\d{4}-\d{2}-\d{2}|today|tomorrow|this week|within)\b", text)
-
-
-@pytest.mark.parametrize("output_class", sorted(output_classes.LIVE_RULE_READER_CLASSES))
-def test_a_rule_a_live_reader_applies_is_still_in_effect(output_class, pages):
-    call = _install(output_class)
-    assert call["subject"] == "Your rule is in effect"
-    assert "in effect from now" in call["text"]
-    assert pages == []
-
-
-def test_the_registry_is_exactly_the_send_sites_class_map():
-    """PARITY. Every class the registry calls live is resolved at a send site a
-    turn writes through, and every such class is in the registry."""
-    assert output_classes.LIVE_RULE_READER_CLASSES == frozenset(
-        spec_gate.RECIPIENT_OUTPUT_CLASSES.values()
-    )
-    for output_class in output_classes.LIVE_RULE_READER_CLASSES:
-        assert output_classes.is_output_class(output_class)
-        assert any(
-            spec_gate.resolve_output_class(value) == output_class
-            for value in spec_gate.RECIPIENT_OUTPUT_CLASSES
-        )
-
-
-def test_lane_document_classes_are_not_in_the_registry():
-    assert not output_classes.has_live_rule_reader("work_product")
-    assert not output_classes.has_live_rule_reader("record")
-
-
 def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
     """The other half of the parity (rewritten 2026-11-05, when the drafting
     lane gained its first reader, and 2026-11-06, when the job lanes gained the
@@ -141,8 +38,7 @@ def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
     store are ``drafting/firm_rules.py`` (the ``layout.json`` of each class
     :data:`shared.layout_rules.LAYOUT_RULE_CLASSES` names) and ``firm_wording.py``
     (``work_product/wording.json``), each through its byte twin of the overlay's
-    reader. A third reader, or a reader of another file, fails here: give its
-    class a letter that says what it reads, in the same PR."""
+    reader. A third reader, or a reader of another file, fails here."""
     assert _JOBS_RUNNER.is_dir(), f"the jobs runner is not at {_JOBS_RUNNER}"
     readers = sorted(
         str(path.relative_to(_JOBS_RUNNER))
@@ -199,157 +95,13 @@ def test_the_spec_store_scan_sees_a_reader_that_names_only_the_constant():
     assert not _SPEC_STORE_READS.search("DEFAULT_DIR = seat_layout.SPECS_ARCHIVE\n")
 
 
-def _layout(spec_dir: Path, rule_ids: list[str]) -> None:
-    path = spec_dir / layout_rules.layout_rel_path("work_product")
-    path.parent.mkdir(parents=True)
-    clause = {
-        "text": "Two blank lines before the court name.",
-        "layout": {"front_court_gap_lines": 2},
-        "relative": {},
-        "base_owned": [],
-        "carried": False,
-    }
-    rules = [{"rule_id": r, "doc_classes": [], "compiled": [clause], "prose": []} for r in rule_ids]
-    blob = json.dumps({"schema_version": layout_rules.SCHEMA_VERSION, "rules": rules}).encode()
-    path.write_bytes(blob)
-    rel = layout_rules.layout_rel_path("work_product")
-    manifest = {"layouts": {rel: {"sha256": hashlib.sha256(blob).hexdigest()}}}
-    (spec_dir / "manifest.json").write_text(json.dumps(manifest))
-
-
-def test_a_work_product_rule_the_seat_compiled_is_in_effect(tmp_path, monkeypatch, pages):
-    """FAILS ON THE PRE-FIX CODE: every work_product rule was "recorded"."""
-    _layout(tmp_path, [RULE])
-    monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path))
-    call = _install("work_product")
-    assert call["subject"] == "Your rule is in effect"
-    assert pages == []
-
-
-def test_a_work_product_rule_the_seat_left_as_prose_is_recorded(tmp_path, monkeypatch, pages):
-    _layout(tmp_path, ["00000000"])  # another rule compiled; this one did not
-    monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path))
-    call = _install("work_product")
-    assert call["subject"] == "Your rule is recorded"
-    assert pages == [(RULE, "work_product")]
-
-
-def test_a_compiled_rule_of_a_class_with_no_layout_reader_is_still_recorded(
-    tmp_path, monkeypatch, pages
-):
-    _layout(tmp_path, [RULE])
-    monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path))
-    assert _install("record")["subject"] == "Your rule is recorded"
-
-
-def test_the_layout_classes_have_no_send_site_reader():
-    """A layout class is live per rule, never as a class."""
-    assert not (layout_rules.LAYOUT_RULE_CLASSES & output_classes.LIVE_RULE_READER_CLASSES)
-    assert layout_rules.LAYOUT_RULE_CLASSES <= output_classes.OUTPUT_CLASSES
-
-
 # ---- the letter tells the truth clause by clause (2026-11-05) --------------------------------
-def _letter(tmp_path, monkeypatch, text):
-    """A work_product rule installed by the real applier, then the real letter."""
-    import io
-    import json
-
-    from spec_applier.applier import SCHEMA_VERSION, apply
-
-    doc = {
-        "schema_version": SCHEMA_VERSION,
-        "classes": {
-            "work_product": {
-                "format": {
-                    "adjustments": [
-                        {
-                            "id": RULE,
-                            "text": text,
-                            "instructed_by": REQUESTER,
-                            "at": "2026-12-01T00:00:00Z",
-                        }
-                    ]
-                }
-            }
-        },
-    }
-
-    class S3:
-        def get_object(self, **_k):
-            return {"Body": io.BytesIO(json.dumps(doc).encode())}
-
-    assert apply(s3_client=S3(), bucket="b", slug="s", spec_dir=tmp_path).applied
-    monkeypatch.setenv("SMD_SPEC_DIR", str(tmp_path))
-    send = _Recorder()
-    rule_dispatch.notify_outcome(
-        kind="installed",
-        proposal_id=RULE,
-        text=text,
-        requester=REQUESTER,
-        by=ADMIN,
-        send=send,
-        output_class="work_product",
-    )
-    (call,) = send.calls
-    return call
-
-
-def test_every_clause_compiled_says_in_effect_and_lists_them(tmp_path, monkeypatch, pages):
-    call = _letter(tmp_path, monkeypatch, "Two blank lines before the court name.")
-    assert call["subject"] == "Your rule is in effect"
-    assert "- Two blank lines before the court name." in call["text"]
-    assert "Recorded and passed to SMD" not in call["text"]
-    assert pages == []
-
-
-def test_a_mixed_rule_says_which_clause_is_which_and_pages_the_rest(tmp_path, monkeypatch, pages):
-    call = _letter(
-        tmp_path, monkeypatch, "Never use the word plainly; two blank lines before the court name."
-    )
-    assert call["subject"] == "Your rule is partly in effect"
-    effect, recorded = call["text"].split("Recorded and passed to SMD")
-    assert "- two blank lines before the court name." in effect
-    assert "- Never use the word plainly" in recorded
-    assert pages == [(RULE, "work_product")]
-    assert "\u2014" not in call["text"]
-    assert "we " in call["text"].lower()
-
-
-def test_a_relative_clause_says_the_note_will_state_the_value(tmp_path, monkeypatch, pages):
-    call = _letter(
-        tmp_path, monkeypatch, "Leave extra space between the court name and the caption."
-    )
-    assert "note with the document states the value we used" in " ".join(call["text"].split())
-
-
-def test_a_clause_the_base_owns_is_not_called_in_effect_on_a_brief(tmp_path, monkeypatch, pages):
-    call = _letter(tmp_path, monkeypatch, "Charts in 12 point.")
-    assert "your own Word file" in " ".join(call["text"].split())
-
-
-def test_a_damaged_store_is_recorded_not_in_effect(tmp_path, monkeypatch, pages):
-    from shared import layout_rules
-
-    _letter(tmp_path, monkeypatch, "Two blank lines before the court name.")
-    (tmp_path / "manifest.json").write_text("{")
-    assert layout_rules.clause_truth(RULE, "work_product", tmp_path) is None
-    send = _Recorder()
-    rule_dispatch.notify_outcome(
-        kind="installed",
-        proposal_id=RULE,
-        text="x",
-        requester=REQUESTER,
-        by=ADMIN,
-        send=send,
-        output_class="work_product",
-    )
-    assert send.calls[0]["subject"] == "Your rule is recorded"
 
 
 # ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
 def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
-    what the install letter may call in effect. It must be the drafting lane's
+    what a job lane reads rules for. It must be the drafting lane's
     classes plus the demand lane's kind, so a kind added to the set with no
     lane behind it (a letter, a chronology) fails here."""
     from shared import wording_rules_store
@@ -364,7 +116,7 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
     # The seat's own drafting run, which froze the rules for its document's reader and handed them to
     # every drafter it built (drafting/run.py, finish.py, evidence_lane.py), was removed 2026-12-14 with
-    # the seat's closed routes: the firm's workspace drafts. What stays is the set the letter may name.
+    # the seat's closed routes: the firm's workspace drafts. What stays is the set.
 
 
 def test_record_products_and_letters_are_no_lane_kind():
@@ -372,10 +124,3 @@ def test_record_products_and_letters_are_no_lane_kind():
 
     assert "letter" not in wording_rules_store.LANE_KINDS
     assert wording_rules_store.LANE_KINDS < frozenset(wording_rules_store.KINDS)
-    assert not output_classes.has_live_rule_reader("record")
-
-
-@pytest.mark.parametrize("output_class", ["work_product", "record"])
-def test_no_letter_promises_a_second_letter_nothing_sends(output_class, pages):
-    """FAILS ON #3784: "The Operator will write to you again" had no sender."""
-    assert "write to you again" not in " ".join(_install(output_class)["text"].split())

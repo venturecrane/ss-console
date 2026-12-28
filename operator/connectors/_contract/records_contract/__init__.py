@@ -11,6 +11,9 @@
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
 * :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
+* :mod:`records_contract.wordxml`: a Word file's own text, cut into its elements by the standard library alone.
+* :mod:`records_contract.word_compare`: the paragraphs of a Word file, and one Word file beside another.
+* :mod:`records_contract.money`: amounts of money as code reads them, and a total beside its parts.
 * :mod:`records_contract.plan_refusals`: the one closed registry of why a seat's plan read refuses.
 
 Stdlib only, by rule (see README.md).

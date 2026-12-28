@@ -432,36 +432,21 @@ def test_the_undo_tools_sentence_and_its_hold_ride_to_the_relay_too(mod: Any) ->
     assert _check(mod, origin, "Hi,\n\nThanks for letting us know.\n\nThanks,")
 
 
-@pytest.fixture
-def by_hand(mod: Any, monkeypatch) -> None:  # noqa: F811
-    """A seat where a stated rule is recorded as stated."""
-    monkeypatch.setattr(mod.relay_checks.rules_by_hand, "on", lambda: True)
+MODELS_WORDS = "We will ask for $25,000 and cite Rowan v. Vale, 12 Cal.5th 34 (2021)."
 
 
-READ_BACK = (
-    "Always ask for $25,000 and cite Rowan v. Vale, 12 Cal.5th 34 (2021).\n\nReply yes to confirm."
-)
-
-
-@pytest.mark.parametrize("seat_records_rules", [False, True])
 def test_a_required_block_that_may_hold_the_models_words_is_still_read(
     mod: Any,  # noqa: F811
-    monkeypatch,
-    seat_records_rules: bool,
 ) -> None:
-    """FALSIFIER: with every required block left out, the older read-back carried the model's own figure and
-    citation past the content floor, on seats where the switch is off as well."""
-    monkeypatch.setattr(mod.relay_checks.rules_by_hand, "on", lambda: seat_records_rules)
+    """FALSIFIER: leave every required block out of the scan, not only a stated rule's sentence, and a block
+    holding the model's own figure and citation passes the content floor."""
     origin = _email("Always ask for a number.")
-    assert mod.relay_checks.note_turn_say(SESSION, origin.message_id, READ_BACK)
-    _note(mod, "drafting_job_submit", {"say": READ_BACK})
-    if not seat_records_rules:
-        _note(mod, "establish_propose", {"say": READ_BACK})
+    _note(mod, "drafting_job_submit", {"say": MODELS_WORDS})
     ask = (_Cfg(), "law", SESSION, origin, None, SENDER)
-    assert mod.relay_checks._content_floor(*ask, f"Hi,\n\n{READ_BACK}") is None
+    assert mod.relay_checks._content_floor(*ask, f"Hi,\n\n{MODELS_WORDS}") is None
 
 
-def test_a_rule_quoting_a_figure_goes_out_the_models_own_does_not(mod: Any, by_hand) -> None:  # noqa: F811
+def test_a_rule_quoting_a_figure_goes_out_the_models_own_does_not(mod: Any) -> None:  # noqa: F811
     """FALSIFIER: scanned whole, a rule holding a dollar figure held the reply on every try."""
     say = (
         'Got it. From now on, for every demand letter, for everyone here: "Always ask for at least '

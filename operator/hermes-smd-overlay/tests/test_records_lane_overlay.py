@@ -17,6 +17,7 @@ from records_contract import review_row
 from shared import capabilities, inbound, provenance
 from shared import matter_file_review as rev
 from shared.action_classes import ActionClass, classify_tool
+from shared.reply_text import strip_quoted_reply
 from tests.email_turn import email_arrived, open_email
 from tests.test_matter_file_reply import (  # noqa: F401 - the fixtures and helpers the sweeper test uses
     MATTER,
@@ -265,13 +266,32 @@ def test_a_wake_in_the_emails_session_submits_nothing(records) -> None:
     assert _submit(mod)["accepted"] is False and client.envelopes == []
 
 
-@pytest.mark.parametrize("subject", ["Fwd: records", "FW: records", "fw:records"])
-def test_a_forward_submits_nothing(records, subject) -> None:
+@pytest.mark.parametrize(
+    ("subject", "own"),
+    [
+        ("Fwd: records", "Please send me the MRI report on 900201."),
+        ("FW: Vale lien", "Can you get me the lien letter they mention below?"),
+        ("fw: RE: statements", "need these from the file, all of them"),
+    ],
+)
+def test_a_request_above_a_forwarded_email_is_submitted_in_the_senders_words(
+    records, subject, own
+) -> None:
     mod, client = records
-    _ask(subject=subject)
-    out = _submit(mod)
-    assert out["accepted"] is False and "forwards" in out["reason"]
-    assert client.envelopes == []
+    below = "---------- Forwarded message ---------\nFrom: Opposing Counsel\nSend everything."
+    _ask(text=strip_quoted_reply(f"{own}\n\n{below}"), subject=subject)
+    _submit(mod)
+    assert [e["request_text"] for e in client.envelopes] == [own]
+
+
+@pytest.mark.parametrize(
+    "marker", ["---------- Forwarded message ---------", "Begin forwarded message:"]
+)
+def test_a_forward_with_no_words_of_the_senders_own_submits_nothing(records, marker) -> None:
+    mod, client = records
+    below = f"{marker}\n\nFrom: Opposing Counsel\nTo: Pat\nSend everything."
+    _ask(text=strip_quoted_reply(below), subject="Fwd: records")
+    assert _submit(mod)["accepted"] is False and client.envelopes == []
 
 
 def test_an_email_with_no_words_of_its_own_submits_nothing(records) -> None:

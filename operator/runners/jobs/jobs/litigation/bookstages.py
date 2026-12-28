@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import book, courtdates, deliver, gates, layout, percase, printout, review as review_mod, upcoming
+from . import book, calread, deliver, gates, layout, percase, printout, review as review_mod, upcoming
 from .outcome import LitigationFailed
 from .tools import dump
 
@@ -48,7 +48,8 @@ class BookStages:
 
     def _make_shown(self) -> list[dict[str, Any]]:
         """The values the list SHOWS: the final values with the calendar's
-        court dates merged in (``courtdates.py``; a $0 read, resumable). The
+        court dates merged in (``courtdates.py``), each entry's words read by a
+        model the first time they are seen (``calread.py``); resumable. The
         state keeps the papers' values; only the files carry the merge."""
         finals = self._json("final.json")
         try:
@@ -56,8 +57,8 @@ class BookStages:
         except Exception as exc:  # noqa: BLE001 - an offline replay has no seat: every case shows "not read"
             self.log(f"[calendar] no seat to read the calendar from ({type(exc).__name__})")
             seat = None
-        cal = courtdates.pull(seat, [str(m["matter_id"]) for m in finals], self.data, self.log)
-        shown = upcoming.for_run(self, courtdates.shown(finals, cal, self.today), seat)
+        cal = calread.calendar(self, seat, [str(m["matter_id"]) for m in finals])
+        shown = upcoming.for_run(self, finals, seat, cal)
         dump(self.data / "shown.json", shown)
         return shown
 

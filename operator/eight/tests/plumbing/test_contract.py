@@ -5,7 +5,9 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+from functools import partial
 from pathlib import Path
+from types import FunctionType
 from typing import Any
 
 import pytest
@@ -81,7 +83,7 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
 
 
 def test_every_call_has_one_way_to_the_seat() -> None:
-    own = {n for n, f in vars(ops).items() if inspect.isfunction(f) and not n.startswith("_")}
+    own = {n for n, f in vars(ops).items() if isinstance(f, FunctionType | partial) and not n.startswith("_")}
     assert own == set(OPS)
     told = {
         n

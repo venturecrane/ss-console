@@ -115,7 +115,7 @@ def test_an_administrators_request_is_withheld_and_proposed_with_the_calls_order
     (proposal,) = _proposals(calls)
     assert proposal["tool"] == TOOL and proposal["payload"] == {"order": ORDER}
     assert proposal["instructed_by"] == ADMIN and proposal["source_ref"] == MESSAGE_ID
-    assert PENDING_ACTS.peek(SESSION).confirmed is None
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
 
 
 def test_a_call_without_an_order_proposes_nothing_and_names_prepare(gate):
@@ -178,12 +178,12 @@ def test_an_order_approval_does_not_authorize_create_matter(gate):
     assert result is not None and result["action"] == "block"
 
 
-def test_a_failed_placement_commits_no_act_row(gate, monkeypatch):
+def test_a_failed_placement_is_never_recorded_as_done(gate, monkeypatch):
     trust, _enforce, calls = gate
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, "[act x] order")
     _confirm_on_seat()
-    PENDING_ACTS.take_in_flight(SESSION, TOOL)
+    PENDING_ACTS.take_in_flight(SESSION, TOOL, "run-1")
     trust.on_post_tool_call(
         tool_name=TOOL,
         args=_args(),
@@ -191,7 +191,8 @@ def test_a_failed_placement_commits_no_act_row(gate, monkeypatch):
         session_id=SESSION,
         status="error",
     )
-    assert _commits(calls) == []
+    (commit,) = _commits(calls)
+    assert commit["result"] == "unknown" and commit["outcome"]["ok"] is False
 
 
 def test_a_placed_order_commits_with_the_vendor_order_id(gate, monkeypatch):
@@ -199,7 +200,7 @@ def test_a_placed_order_commits_with_the_vendor_order_id(gate, monkeypatch):
     monkeypatch.setattr(trust, "_paused_hard", lambda: False)
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, "[act x] order")
     _confirm_on_seat()
-    PENDING_ACTS.take_in_flight(SESSION, TOOL)
+    PENDING_ACTS.take_in_flight(SESSION, TOOL, "run-1")
     oid = "11111111-2222-4333-8444-555555555555"
     inner = json.dumps({"id": oid, "status": "placed", "matter_id": MATTER})
     trust.on_post_tool_call(
@@ -210,4 +211,4 @@ def test_a_placed_order_commits_with_the_vendor_order_id(gate, monkeypatch):
         status="ok",
     )
     (commit,) = _commits(calls)
-    assert commit["payload"] == {"order": ORDER} and commit["outcome"] == {"ok": True, "ref": oid}
+    assert commit["result"] == "done" and commit["outcome"] == {"ok": True, "ref": oid}

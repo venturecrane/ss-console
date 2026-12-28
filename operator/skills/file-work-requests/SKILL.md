@@ -69,7 +69,7 @@ names each one so she can fill it.
   from a carrier's public address.
 - **Never guesses a facility.** One facility per call. When her wording could be
   one facility or two ("Northgate downtown midtown"), or the firm's contacts hold
-  several records that could be it, ask her; write nothing for that facility.
+  several records that could be it, say which; write nothing for that facility.
 - **Never sends anything outside the firm.** The letters are filed, not mailed,
   faxed or emailed. The only message is one reply to her.
 - **Never signs for the client.** The SR1 is the driver's own report under
@@ -228,9 +228,9 @@ timing.`
 The SR19 asks DMV for the OTHER driver's insurance, for an uninsured case.
 
 1. When the matter already names the other driver's insurer (a Defendants
-   insurer contact or policy number), make nothing, and ask: `Needs a word
+   insurer contact or policy number), make nothing, and say: `Needs a word
 from you: the SR19 is for an uninsured other driver, and <insurer> is on
-file for them. Do you want it anyway?` A "yes" is a new request.
+file for them. I can still make one if you want it.` A "yes" is a new request.
 2. Otherwise, read her license with `read_document` if it is in the file,
    then `render_sr19(matter_id, cited)` citing only `driver_license_number`.
 3. Reply: `Filed: DMV SR19 - for signature.pdf on matter <matter-number>,
@@ -360,7 +360,7 @@ of 9/12 on negotiations").
    entry per demand or offer (a demand and the offer answering it may share an
    entry), amounts as written ("15000"), dates YYYY-MM-DD, `note` only for
    what she asked to have noted. `plaintiff_index` only when a refusal lists
-   several plaintiffs' tabs: ask her which, never pick one.
+   several plaintiffs' tabs: name them, never pick one.
 4. Read the result by `status` and by each entry:
    - `written`: reply `On Negotiation Details (matter <matter-number>): row <row>, <what was entered, as read back>.` one line per entry, from the result's `negotiation` rows, never from your call.
    - `already_present`: `Already on Negotiation Details, row <row>: <the figures>. Nothing changed.`
@@ -383,13 +383,13 @@ For each facility she listed, call
 
 Read the result by `status`:
 
-| status                                  | the reply line                                                                                                                                                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `written`                               | `On the Medicals tab: <linked_as> (<note>).` and, when `created` is true, ` Added to contacts as a new company.`                                                                                                           |
-| `already_present`                       | `Already on the Medicals tab: <linked_as>; left as it was.`                                                                                                                                                                |
-| `needs_contact`                         | `Needs a word from you: <provider>. <reason, in plain words>: <candidate names>. Which one, or is it a different facility?` (the candidates are the firm's contacts or rows already on the Medicals tab, as `reason` says) |
-| `link_not_visible`, `readback_mismatch` | `Check the Medicals tab: <provider> was linked but did not read back as written.`                                                                                                                                          |
-| `refused`                               | `Not entered: <provider>. <reason in plain words>`                                                                                                                                                                         |
+| status                                  | the reply line                                                                                                                                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `written`                               | `On the Medicals tab: <linked_as> (<note>).` and, when `created` is true, ` Added to contacts as a new company.`                                                                                                     |
+| `already_present`                       | `Already on the Medicals tab: <linked_as>; left as it was.`                                                                                                                                                          |
+| `needs_contact`                         | `Needs a word from you: <provider>. <reason, in plain words>: <candidate names>. Nothing written until I know which.` (the candidates are the firm's contacts or rows already on the Medicals tab, as `reason` says) |
+| `link_not_visible`, `readback_mismatch` | `Check the Medicals tab: <provider> was linked but did not read back as written.`                                                                                                                                    |
+| `refused`                               | `Not entered: <provider>. <reason in plain words>`                                                                                                                                                                   |
 
 When she answers a `needs_contact` line with one of the names, call again with
 that exact name. When she says it is a different facility, call again with
@@ -412,7 +412,7 @@ notice faxed"), find that one open task on the matter (`list_tasks`) whose
 subject names it, and complete it with `update_task(task_id,
 is_completed=True, staff_id=<the matter's personResponsibleStaffId>)`. Exactly
 one matching open task: complete it and reply `Closed: <task subject>.` None,
-or several: close nothing and ask which. Closing is the whole act: never
+or several: close nothing and say so, naming them. Closing is the whole act: never
 change a due date, a note or any other task.
 
 ### 6. Reply once

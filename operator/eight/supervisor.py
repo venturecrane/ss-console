@@ -59,8 +59,7 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
     message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
-        settings = Route.agent_settings(place.repo)
-        agents.launch(place, settings, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
+        agents.launch(place, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
         said = agents.words(agents.answer(out))
     except (agents.Stopped, agents.CostLimit):
         return {}
@@ -70,11 +69,7 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 def begin(rec: Record, rows: list[str]) -> None:
     """A new request started, once no other of its conversation is open before it: the second reads the first's reply.
     One that waits is read on the seat at each look: the seat ends a request nobody reads (its deadline)."""
-
-    def talk(row: str) -> str:
-        return take.conversation(rec.home.parent / row)
-
-    same = [row for row in rows if talk(row) == talk(rec.row)]
+    same = [r for r in rows if take.conversation(rec.home.parent / r) == take.conversation(rec.home)]
     if same[0] == rec.row and not any("at" in Record(rec.place, row).state for row in same):
         rec.save()
         start(rec.place, rec.row)
@@ -119,8 +114,7 @@ def resume(rec: Record, why: str) -> None:
 
 def look(place: Place) -> bool:
     """False when a request could not be looked at: the others were, and bin/ops-monitor tells SMD."""
-    recs: list[tuple[Record, bool]] = []
-    well, rows = True, place.open_rows()
+    recs, well, rows = list[tuple[Record, bool]](), True, place.open_rows()
     for row in rows:
         try:
             if thread.held_by_person(place.home / "workrunner" / row):
