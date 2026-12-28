@@ -48,7 +48,8 @@ _CHOOSING = frozenset(
 )
 _YES = frozenset({"yes", "yep", "yeah", "ok", "okay", "sure"})
 _CHOSEN = "\x00"
-_CLAUSE  #: Whether a piece of a line says which document, or to leave the kind alone.
+_CLAUSE_END = re.compile(r"[,;:!]|\.(?=\s|$)|\s[-\u2013\u2014]+\s")
+#: Whether a piece of a line says which document, or to leave the kind alone.
 CHOOSES = re.compile(
     rf"(?i)\d|{_NTH.pattern[4:]}|{_COUNT.pattern[4:]}|{_BY_AGE.pattern[4:]}|\brecommend|\bkeep\b|\bleave\b"
 )
