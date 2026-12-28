@@ -151,6 +151,12 @@ def test_a_run_the_seat_calls_over_is_done_with_no_agent_no_reply_and_smd_not_to
     slot.untouched()
 
 
+def test_a_routine_has_nobody_who_asked_so_no_notes_are_read(slot: Slot, capsys: pytest.CaptureFixture[str]) -> None:
+    slot.go("delivered")
+    assert slot.coordinate(capsys) == "closed:routine_done"
+    assert "person_ways" not in [c.op for c in slot.stand.seat.calls] and not list(slot.home.rglob("person.txt"))
+
+
 def test_one_already_over_is_closed_and_its_program_is_not_started(
     slot: Slot, capsys: pytest.CaptureFixture[str]
 ) -> None:
