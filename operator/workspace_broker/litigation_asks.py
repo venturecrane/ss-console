@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import hold_class, seat_config
+from . import hold_class
 from .act_staff_move import many, move_readback, names, payload_of, shown
 from .broker_context import BrokerContext
 from .delivered_wording import obj
@@ -197,10 +197,16 @@ def as_html(text: str) -> str:
     return "".join(f"<p>{p}</p>" for p in parts)
 
 
+def seat_doc(broker: BrokerContext) -> dict[str, Any]:
+    """The seat's settings, read as every act reads them."""
+    if broker.establishment is None:
+        raise ValueError("this broker holds no acts; no list can be asked about")
+    return broker.establishment._acts._seat_config()
+
+
 def zone_of(broker: BrokerContext) -> str:
     """The seat's own clock (``business_hours.timezone``), as the seat's schedules run on; unauthored is UTC."""
-    doc = seat_config.load(broker.customer_path, encoding="utf-8", on_missing="raise") or {}
-    hours = doc.get("business_hours") if isinstance(doc, dict) else None
+    hours = seat_doc(broker).get("business_hours")
     return str((hours or {}).get("timezone") or "UTC")
 
 

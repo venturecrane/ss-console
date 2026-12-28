@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import act_call_payloads, act_staff_move, litigation_asks, seat_config
+from . import act_call_payloads, act_staff_move, litigation_asks
 from .asked_words import NotTheirWords
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError
@@ -34,8 +34,7 @@ def _gates(verbs: LitigationVerbs, broker: BrokerContext, requester: str, uid: i
         )
     if str(settings.get(REASSIGN_KEY) or "").strip() != REASSIGN_ON:
         raise _Refused("moving cases between staff is not switched on for this seat; nothing was queued")
-    doc = seat_config.load(broker.customer_path, encoding="utf-8", on_missing="raise") or {}
-    act_call_payloads.require_exposure(doc, act_staff_move.MOVE_TOOL)
+    act_call_payloads.require_exposure(litigation_asks.seat_doc(broker), act_staff_move.MOVE_TOOL)
     return settings
 
 

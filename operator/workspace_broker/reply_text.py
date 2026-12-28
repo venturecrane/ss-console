@@ -77,7 +77,7 @@ def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict
     remains for the period), exactly as ``medchron_allowance`` answers it. An
     unreadable read is left out, and its sentence is omitted, never guessed. A
     staff reassignment's list names the hour its question ends, on the seat's clock."""
-    if litigation_asks.asks(kind, row):
+    if litigation_asks.asks(kind, row) and row.get("ask_id"):
         return {"zone": litigation_asks.zone_of(broker)}
     if kind != "medchron_job" or row.get("state") != "delivered" or broker.medchron is None:
         return {}

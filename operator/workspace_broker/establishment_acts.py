@@ -227,9 +227,7 @@ class ActProposals(ProposalLifecycle):
         pending = self._require_pending()
         tool = self._require_act_tool(request.get("tool"))
         if tool in act_call_payloads.CALL_PAYLOAD_ACTS:
-            if act_call_payloads.ACTS[tool].by_broker:
-                raise EstablishmentValidationError(f"{tool} is proposed by the broker, from a list it made")
-            return self.propose_call_payload_act(request, tool)
+            return self._propose_withheld_act(request, tool)
         payload = self._require_act_payload(request.get("payload"), tool)
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
@@ -317,6 +315,12 @@ class ActProposals(ProposalLifecycle):
             "expires_at": row["expires_at"],
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
+
+    def _propose_withheld_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
+        """The seat's door to :meth:`propose_call_payload_act`; an act the broker asks about itself has none."""
+        if act_call_payloads.ACTS[tool].by_broker:
+            raise EstablishmentValidationError(f"{tool} is proposed by the broker, from a list it made")
+        return self.propose_call_payload_act(request, tool)
 
     def propose_call_payload_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
         """Propose an act whose payload rides on the call (:mod:`.act_call_payloads`):
