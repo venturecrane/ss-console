@@ -57,9 +57,9 @@ _KEY = re.compile(r"\A[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?\Z")
 _NOTE = "lane_unproven:"
 
 
-#: Lanes whose lane gate's note is its own LANE_HELD row and was a same-state SUBMITTED row before
+#: Lanes whose lane gate's note is its own KIND_HELD row (LANE_HELD in older entries) and was a same-state SUBMITTED row before
 #: (the chronology, until 2026-12-07, ``medchron_take.LANE_HELD_AUDIT_TYPE``; a job still waiting on a
-#: seat carries that shape). Another lane's LANE_HELD row is read from its card, as before.
+#: seat carries that shape). Another lane's KIND_HELD row is read from its card, as before.
 NOTE_AS_SUBMITTED = frozenset({"medchron"})
 
 
@@ -67,7 +67,7 @@ def row_state(lane: str, state: str, md: dict[str, Any]) -> str:
     """The state a job row says, as ``work_health.jobs_from_rows`` reads it: the chronology's lane note as
     the SUBMITTED note it replaced, and a PROGRESS row that moved the job (it carries ``prev_state``: a
     chronology taken again after a release) as RUNNING. Every other row says its own state."""
-    if state == "LANE_HELD" and lane in NOTE_AS_SUBMITTED:
+    if state == "KIND_HELD" and lane in NOTE_AS_SUBMITTED:
         return "SUBMITTED"
     if state == "PROGRESS" and "prev_state" in md:
         return "RUNNING"

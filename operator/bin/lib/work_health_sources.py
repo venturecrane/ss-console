@@ -25,7 +25,20 @@ from pathlib import Path
 from typing import Optional
 
 from bin.lib import cron_slots
-from bin.lib.work_health import Config, Item, Page, answers, card_id, hhmm, item, meta, parse_ts, span, stamped
+from bin.lib.work_health import (
+    Config,
+    Item,
+    Page,
+    answers,
+    card_id,
+    hhmm,
+    item,
+    meta,
+    parse_ts,
+    span,
+    stamped,
+    task_entry,
+)
 from bin.lib.work_health_proof import job_holds
 
 _BIN = Path(__file__).resolve().parents[1]
@@ -531,9 +544,9 @@ def answered_after(ledger: Optional[list[dict]], ts: datetime) -> bool:
     not open work (review 2026-10-13: the email lists only OPEN work)."""
     for row in ledger or []:
         when = parse_ts(row.get("ts"))
-        action = str(row.get("action_type") or "")
-        if when and when > ts and (action == "REPLY_SENT" or action.endswith("_JOB_DELIVERED")):
-            return True
+        if when and when > ts:
+            if row.get("action_type") == "REPLY_SENT" or (task_entry(row) or ("", ""))[1] == "DELIVERED":
+                return True
     return False
 
 

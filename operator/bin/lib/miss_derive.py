@@ -44,7 +44,8 @@ from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
 
-_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD)\Z")
+#: What happened to a task, where a miss can come of it.
+_READ = frozenset({"SUBMITTED", "RUNNING", "HELD", "FAILED", "DELIVERED", "PROGRESS", "REQUEST_ADDED", "KIND_HELD"})
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
@@ -231,9 +232,9 @@ class Deriver:
             else:
                 job.hands.append((ts, job.release))
         reason = str(md.get("reason") or "")
-        if what == "LANE_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_lane(reason):
+        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_lane(reason):
             # A job waiting on its lane's proof (lane_proof.py; the broker's
-            # *_JOB_LANE_HELD row): a hold at the lane gate. Not on a lane the seat
+            # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
             _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
@@ -241,7 +242,7 @@ class Deriver:
                                   job.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED" and "state" not in md:
             # The submission row only: every broker writes it with no ``state``. A later SUBMITTED row (the
-            # chronology's same-state lane note; a release written before *_JOB_RELEASED) carries a state and
+            # chronology's same-state lane note; a release written before *_TASK_RELEASED) carries a state and
             # no request, and once blanked the job's request and kind (2026-12-07).
             job.kind = _kind(lane, md)
             job.request = ref(md.get("request_ref"))
@@ -297,9 +298,9 @@ class Deriver:
             ts = ts_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
             md = wh.meta(row)
             action = str(row.get("action_type") or "")
-            found = _JOB_ROW.match(action)
-            if found:
-                self._job_row(ts, found.group(1).lower(), found.group(2), md)
+            entry = wh.task_entry(row)
+            if entry and entry[1] in _READ:
+                self._job_row(ts, *entry, md)
             else:
                 self._request_row(ts, action, md)
         return self

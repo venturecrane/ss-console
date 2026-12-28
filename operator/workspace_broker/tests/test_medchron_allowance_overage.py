@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.medchron_ledger import MedchronLedger
+from workspace_broker.medchron_take import WorkspaceRelease
 from workspace_broker.medchron_verbs import MedchronVerbs, medchron_dispatch
 
 GATEWAY_PID = 4242
@@ -389,3 +390,18 @@ def _env_of_matter(matter: str) -> dict:
         "incident": {"date": "2026-01-15", "source": "administrator_request"},
         "requested_by": "admin@example.test",
     }
+
+
+@pytest.mark.parametrize("name", ["MEDCHRON_JOB_RELEASED", "MEDCHRON_TASK_RELEASED"])
+def test_a_release_is_found_under_its_older_name_and_todays(tmp_path, name):
+    db = tmp_path / "a.db"
+
+    class Ledger(WorkspaceRelease):
+        def _connect(self):
+            return sqlite3.connect(db)
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
+        conn.execute("INSERT INTO audit_log VALUES (?, ?)", (name, '{"job_id": "one"}'))
+    assert Ledger().was_released("one") is True
+    assert Ledger().was_released("two") is False
