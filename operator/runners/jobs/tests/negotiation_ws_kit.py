@@ -8,6 +8,7 @@ No client text: every name, address, amount and sentence here is invented.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from email.utils import format_datetime
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ from typing import Any
 from jobs.negotiation import (
     enter_by_workspace as ebw,
     doc_text,
+    messages as msgs,
     plan_by_workspace as pbw,
     scan as scan_mod,
     seat_view,
@@ -48,14 +50,19 @@ ENV = {
 
 def eml(sender: str, to: str, when: datetime, body: str) -> bytes:
     return (
-        f"From: {sender}\r\nTo: {to}\r\nDate: {format_datetime(when)}\r\nSubject: Settlement\r\n"
+        f"From: {sender}\r\nTo: {to}\r\nDate: {format_datetime(when)}\r\nSubject: Settlement, Dana Example\r\n"
         f"Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
     ).encode()
 
 
 def carrier_email(body: str, day: int = 5) -> bytes:
     when = datetime(2026, 10, day, 17, 0, tzinfo=timezone.utc)
-    return eml("Casey Adjuster <casey@carrier.example>", "Pat Lawyer <pat@firmlaw.example>", when, body)
+    return eml(
+        "Casey Adjuster <casey@carrier.example>",
+        "Pat Lawyer <pat@firmlaw.example>",
+        when,
+        f"{body}\r\n\r\nSample Mutual",
+    )
 
 
 class Smokeball:
@@ -69,6 +76,11 @@ class Smokeball:
         self.writes: list[tuple[str, list[dict[str, Any]]]] = []
         #: Each matter's other-side contacts: (name, email).
         self.other: dict[str, list[tuple[str, str]]] = {}
+        #: Each matter's client's own insurer, related to the client's role, and its claim numbers.
+        self.own_insurer: dict[str, str] = {}
+        self.claims: dict[str, list[str]] = {}
+        #: Each matter's date of loss, on the same layout.
+        self.losses: dict[str, str] = {}
         #: The firm's people, by first and last name.
         self.staff: list[tuple[str, str]] = [("Pat", "Lawyer")]
         #: Raise on this write call (1-based), once.
@@ -102,9 +114,17 @@ class Smokeball:
             }
         if parts[0] == "matters" and parts[-1] == "roles":
             people = self.other.get(parts[1], [])
-            return {
-                "roles": [{"isOtherSide": True, "contactId": f"c{n}", "relationships": []} for n in range(len(people))]
-            }
+            roles = [{"isOtherSide": True, "contactId": f"c{n}", "relationships": []} for n in range(len(people))]
+            own = [{"id": "r1", "name": "Insurer", "contactId": "own"}] if parts[1] in self.own_insurer else []
+            return {"roles": [*roles, {"isClient": True, "contactId": "client", "relationships": own}]}
+        if parts[0] == "matters" and parts[-1] == "layouts":
+            return {"value": [{"id": f"i{n}"} for n, _ in enumerate(self.claims.get(parts[1], []))]}
+        if parts[0] == "matters" and parts[2] == "layouts":
+            number = self.claims[parts[1]][int(parts[3][1:])]
+            loss = {"key": "Matter/CaseDetails/AccidentDetails/AccidentDate", "value": self.losses.get(parts[1], "")}
+            return {"values": [{"key": "Matter/Defendants/InsurancePolicy/Claims/Number", "value": number}, loss]}
+        if parts == ["contacts", "own"]:
+            return {"company": {"name": next(iter(self.own_insurer.values()))}}
         if parts[0] == "contacts":
             people = [p for ps in self.other.values() for p in ps]
             name, email = people[int(parts[1][1:])]
@@ -228,11 +248,11 @@ class Seat:
         assert code == 0, out
         return out
 
-    def text_of(self, fid: str) -> str:
+    def text_of(self, fid: str, ext: str = ".eml") -> str:
         p = self.tmp / "ws" / fid
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(self.sb.blobs[fid])
-        return text_mod.text_of(p, ".eml", None)[0]
+        return text_mod.text_of(p, ext, None)[0]
 
     def record(self, job: str, plan: dict[str, Any], reads: dict[str, list[list[dict[str, Any]]]], failed=()) -> dict:
         """The record the workspace sends: every planned document read (``reads`` by file id: three
@@ -240,11 +260,17 @@ class Seat:
         docs = []
         for d in plan["documents"]:
             fid = d["file_id"]
+            ms = msgs.split(self.text_of(fid, d["ext"]), d["ext"]) if reads.get(fid) and fid not in failed else []
+            for e in (e for one in reads.get(fid, []) for e in one):  # a careful reader's quote of the message's date
+                if isinstance(e, dict) and 0 <= int(e.get("message") or 0) < len(ms):
+                    m = ms[int(e.get("message") or 0)]
+                    printed = re.search(r"[A-Z][a-z]+ \d{1,2}, \d{4}", m.body)
+                    e.setdefault("dated", m.sent or (printed.group(0) if printed else ""))
             if fid in failed:
                 docs.append({"file_id": fid, "failed": "fetch_failed"})
             else:
                 docs.append({"file_id": fid, "sha256": d["sha256"], "reads": reads.get(fid, [[], [], []])})
-        return {"job": job, "seen": plan["seen"], "cents": 120, "documents": docs}
+        return {"job": job, "asks": plan["asks"], "seen": plan["seen"], "cents": 120, "documents": docs}
 
     def enter(self, job: str, rec: dict[str, Any], capsys: Any, *, dry: dict | None = None) -> tuple[int, dict]:
         if dry is None:
@@ -277,8 +303,38 @@ class Seat:
         return self.lane._wakes_pending()
 
 
-def read(message: int, sentence: str, kind: str, amount: float | None, by: str = "Sample Mutual") -> dict[str, Any]:
-    return {"message": message, "sentence": sentence, "kind": kind, "amount": amount, "by": by}
+def said(who: str, words: str) -> dict[str, str]:
+    return {"who": who, "words": words}
+
+
+CARRIER, FIRM = said("paying_side", "carrier.example"), said("our_firm", "pat@firmlaw.example")
+
+
+def read(
+    message: int, sentence: str, kind: str, amount: float | None, by: str = "Sample Mutual", **answers: Any
+) -> dict[str, Any]:
+    """One event as a read answers it, with a careful reader's answers for its kind on this kit's emails;
+    ``answers`` changes any of them (``sender`` stands for ``from``)."""
+    ours = kind in ("demand", "998_offer_by_us")
+    out: dict[str, Any] = {
+        "message": message,
+        "sentence": sentence,
+        "kind": kind,
+        "amount": amount,
+        "amount_words": sentence if amount is not None else "",
+        "by": by,
+        "from": answers.pop("sender", FIRM if ours else CARRIER),
+        "to": CARRIER if ours else FIRM,
+        "about": {"matter": "this_matter", "words": "Dana Example"},
+        "draft": False,
+    }
+    if kind == "acceptance":
+        out["accepts"] = True
+    else:
+        out["figure"] = "policy_limits" if amount is None else "stated"
+    if ours:
+        out["sent"] = {"by": "email", "message": 0, "words": "carrier.example"}
+    return out | answers
 
 
 def three(*events: dict[str, Any]) -> list[list[dict[str, Any]]]:
@@ -286,4 +342,4 @@ def three(*events: dict[str, Any]) -> list[list[dict[str, Any]]]:
     return [list(events), list(events), list(events)]
 
 
-__all__ = ["M1", "Seat", "Smokeball", "carrier_email", "eml", "read", "three"]
+__all__ = ["M1", "Seat", "Smokeball", "carrier_email", "eml", "read", "said", "three"]

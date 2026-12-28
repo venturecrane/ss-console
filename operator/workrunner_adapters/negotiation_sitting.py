@@ -86,6 +86,35 @@ def split(document: dict[str, Any], plaintiffs: list[str] | None = None) -> dict
     }
 
 
+def about_of(plan: dict[str, Any]) -> dict[str, Any]:
+    """What the seat knows of the firm and of each matter in the plan, for the readers to judge by: who the
+    firm is, and, for each matter with a document in the run, its clients (its plaintiffs' tabs), other
+    parties, claim numbers, dates of loss and the same client's other matters."""
+    read = {str(d.get("matter_id")) for d in plan.get("documents") or [] if not d.get("unreadable")}
+    matters = {
+        str(m.get("matter_id")): {
+            "number": m.get("number") or "",
+            "title": m.get("title") or "",
+            "clients": [str(t["name"]) for t in m.get("tabs") or [] if isinstance(t, dict) and t.get("name")],
+            **(m.get("known") or {}),
+        }
+        for m in plan.get("matters") or []
+        if str(m.get("matter_id")) in read
+    }
+    return {"firm": plan.get("firm") or {}, "matters": matters}
+
+
+def laid_out(plan: dict[str, Any]) -> dict[str, Any]:
+    """The readers' documents from the seat's plan and, when the seat names the instructions it decides on
+    (``asks``), those and what it knows of each matter (packs/law_ca/negotiation/job.py ``documents_step``)."""
+    joint = plaintiffs_of(plan)
+    documents = [
+        split(d, joint.get(str(d.get("matter_id")))) for d in plan.get("documents") or [] if not d.get("unreadable")
+    ]
+    judged = {"asks": str(plan["asks"]), "about": about_of(plan)} if plan.get("asks") else {}
+    return {**judged, "documents": documents}
+
+
 def lay_out(s: LaneSitting) -> str | None:
     """The plan read once and kept, and the readers' documents written from it."""
     kept = s.home / PLAN
@@ -97,11 +126,7 @@ def lay_out(s: LaneSitting) -> str | None:
     plan = json.loads(kept.read_text(encoding="utf-8"))
     folder = s.home / DOCUMENTS
     folder.mkdir(parents=True, exist_ok=True)
-    joint = plaintiffs_of(plan)
-    documents = [
-        split(d, joint.get(str(d.get("matter_id")))) for d in plan.get("documents") or [] if not d.get("unreadable")
-    ]
-    write_whole(folder / "documents.json", json.dumps({"documents": documents}))
+    write_whole(folder / "documents.json", json.dumps(laid_out(plan)))
     return None
 
 
@@ -206,8 +231,10 @@ __all__ = [
     "deliver",
     "done",
     "doorway",
+    "about_of",
     "inputs_of",
     "kind_of",
+    "laid_out",
     "lay_out",
     "plaintiffs_of",
     "split",

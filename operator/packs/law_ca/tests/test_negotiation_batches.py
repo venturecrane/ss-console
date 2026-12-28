@@ -137,6 +137,18 @@ def test_a_header_line_quoted_inside_a_message_is_not_a_cut() -> None:
 # -- a part's namings ------------------------------------------------------------------------------------------
 
 
+def test_every_later_part_of_an_email_starts_with_the_email_that_sent_it() -> None:
+    """A part holding only the attached letter would show nothing that sent it."""
+    text = _render(["Please see our demand.", _body(900), _body(900)]).replace("0 | letter", "0 | email", 1)
+    cut = batches.parts(text, 3, 1200)
+    assert [(p["first"], p["last"]) for p in cut] == [(0, 0), (1, 1), (2, 2)]
+    assert all(len(p["text"]) <= 1200 for p in cut)
+    assert all(p["text"].startswith("=== MESSAGE 0 | email |") and "Please see our demand." in p["text"] for p in cut)
+    assert all(p["first"] > 0 for p in cut[1:])  # the repeat is no message of that part
+    long_first = _render([_body(900), _body(900)]).replace("0 | letter", "0 | email", 1)
+    assert not batches.parts(long_first, 2, 1200)[-1]["text"].startswith("=== MESSAGE 0")
+
+
 def test_a_part_keeps_only_the_message_numbers_it_holds_and_both_parts_go_to_one_file_id() -> None:
     index = [
         {"doc": 1, "file_id": "f", "messages": 10, "part": 1, "parts": 2, "first_message": 0, "last_message": 4},

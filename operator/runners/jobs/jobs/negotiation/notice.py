@@ -106,11 +106,15 @@ def acceptance(
     matter: dict[str, Any], doc: dict[str, Any], e: dict[str, Any], rec: dict[str, Any], plaintiff: str = ""
 ) -> str:
     """A carrier's acceptance of the firm's demand: who accepted which demand (``e``'s ``by`` and
-    ``answers_date``, the demand's date found on the tab by code), and whether it was entered."""
+    ``answers_date``, the demand's date from the tab, or as the letter prints it), whether it was entered,
+    and, when that demand is not on the tab (``demand_on_tab`` False), that it is not."""
     who = party(e.get("by")) or "The other side"
     d = real_date(e.get("answers_date"))
     line = f"{who} accepted our demand{f' dated {mdy(d)}' if d else ''}, per {_source(doc)}."
-    return _three((_head("Acceptance", matter), line, status_line(rec, plaintiff)))
+    status = status_line(rec, plaintiff)
+    if rec["status"] == "written" and e.get("demand_on_tab") is False:
+        status += " That demand is not on the tab."
+    return _three((_head("Acceptance", matter), line, status))
 
 
 def compose(matter: dict[str, Any], doc: dict[str, Any], rec: dict[str, Any], plaintiff: str = "") -> str:

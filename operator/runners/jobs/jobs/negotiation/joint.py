@@ -4,8 +4,8 @@ Pure.
 The reads say it: on such a matter each event a read names carries ``plaintiff``, the name the making message
 gives (or null: for all of them together, or not said). Code matches a name to exactly one tab
 (``plaintiff.tab_of``). Per making message of a document, two of the three reads must agree (the same
-two-of-three as ``decide``'s; ``decide.Named`` carries no plaintiff, so the tab is chosen here, beside the
-decide call, and each tab is decided on its own plan):
+two-of-three as ``decide``'s). ``decide`` settles first whether the event is one and is this matter's; the tab
+is chosen here, and each tab is placed on its own plan:
 
 * two or more whose names match the same tab: that plaintiff's tab;
 * two or more naming no plaintiff: the first plaintiff's tab, the row's note opening "Joint, all
@@ -72,14 +72,9 @@ def routes(reads: list[list[dict[str, Any]]], tabs: list[dict[str, Any]]) -> dic
     return out
 
 
-def only(reads: list[list[dict[str, Any]]], keep: set[int]) -> list[list[dict[str, Any]]]:
-    """The reads, each cut to the events on the messages ``keep`` names."""
-    return [[n for n in read if n.get("message") in keep] for read in reads]
-
-
 def joint_note(note: str, most: int) -> str:
     txt = note if note.startswith(JOINT_NOTE) else JOINT_NOTE + note
     return txt if len(txt) <= most else txt[: most - 4].rsplit(" ", 1)[0] + "..."
 
 
-__all__ = ["JOINT_NOTE", "SPLIT", "Route", "joint_note", "only", "routes"]
+__all__ = ["JOINT_NOTE", "SPLIT", "Route", "joint_note", "routes"]

@@ -86,7 +86,7 @@ def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
             raise Refused(f"this seat runs no {BINDING.noun} lane")
         fields = enter_record.parse({**rec, "job": name} if isinstance(rec, dict) else rec, name, {})
         with tempfile.TemporaryDirectory(prefix=f"ws-enter-{name}-", dir=lane.run_dir) as tmp:
-            plan = enter_plan.dry_given(lane, fields["documents"], Path(tmp))
+            plan = enter_plan.dry_given(lane, fields, Path(tmp))
     except Changed as exc:
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
         return workspace_write.CHANGED
@@ -96,7 +96,7 @@ def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc)}))
         return workspace_write.REFUSED
-    digest = hand_delivery.digest({"given": name, "documents": fields["documents"]})
+    digest = hand_delivery.digest({"given": name, "asks": fields["asks"], "documents": fields["documents"]})
     print(json.dumps({"dry_run": True, "job_id": name, "digest": digest, "outcomes": outcomes(plan)}))
     return workspace_write.DONE
 

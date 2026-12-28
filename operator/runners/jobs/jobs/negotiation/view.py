@@ -1,12 +1,12 @@
 """What the seat shows the firm's workspace for one negotiation watch run, and reads again before it writes:
-the matters, their tabs and known other side, and each document to read with its text (``doc_text``).
+the matters, their tabs and who is known on them, and each document to read with its text (``doc_text``).
 Read only. Two ways to choose the documents:
 
 * A RUN (``job_view``): the slot's new files by each matter's cursor (``scan``): the offer-named ones,
   oldest saved first, at most ``scan.MAX_DOCS``.
 * GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no job: exactly the files named
   (``--files``), or every file the lane's state holds for SMD or is still retrying (``--held``:
-  ``held.json`` and each ``held:<file>`` counter), each with its matter, oldest first, no cap. Nothing
+  ``held.json`` and each held-retry counter), each with its matter, oldest first, no cap. Nothing
   about the slot's cursor is read or moved.
 * THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the lane's state alone,
   each file's id, its matter and its counters, with nothing fetched from Smokeball. A hold-and-check pages
@@ -31,6 +31,7 @@ from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
 from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod
 from .job import NegotiationJobError, _seed
+from .named import ASKS
 
 
 def _log(msg: str) -> None:
@@ -48,7 +49,8 @@ class View:
     planned: list[tuple[str, str]]
     #: Each planned document as the seat reads it (``doc_text.read``), or ``{"unreadable": code, ...}``.
     docs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    other: dict[str, decide.Other] = field(default_factory=dict)
+    #: What is known of each planned matter (``seat_view.Known``), for the readers.
+    known: dict[str, dict[str, Any]] = field(default_factory=dict)
     left: int = 0
     skipped: list[tuple[str, str]] = field(default_factory=list)
     #: Given file ids no matter looked at holds (``given_view``).
@@ -100,20 +102,17 @@ def read_doc(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str
         return {**scan_mod.doc_of(f), "matter_id": m.id, "unreadable": str(exc) or "unreadable"}
 
 
-def _other_out(o: decide.Other) -> dict[str, Any]:
-    return {"names": list(o.names), "domains": sorted(o.domains)}
-
-
 def _fill(
     v: View,
     seat: Any,
     scratch: Path,
-    firm: decide.Firm,
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
+    known: bool = True,
 ) -> View:
-    """Each planned document read and each planned matter's other side, read back from ``ck`` first and kept
-    there (a document read as unreadable is kept as such: the same file gives the same answer)."""
+    """Each planned document read and, for the readers, what is ``known`` of each planned matter, read back
+    from ``ck`` first and kept there (a document read as unreadable is kept as such: the same file gives the
+    same answer)."""
     ck = ck or plan_budget.Checkpoint(None)
     pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
     for k, (mid, fid) in enumerate(v.planned, 1):
@@ -123,13 +122,12 @@ def _fill(
             lambda mid=mid, fid=fid: pace.step("docs", lambda: read_doc(seat, v.matters[mid], fid, scratch)),
         )
         pace.line("docs", k=k, of=len(v.planned))
-    for mid in sorted({mid for mid, _ in v.planned}):
-        got = ck.memo(
-            "other",
+    for mid in sorted({mid for mid, _ in v.planned}) if known else ():
+        v.known[mid] = ck.memo(
+            "known",
             mid,
-            lambda mid=mid: _other_out(pace.step("other", lambda: seat_view.other_side(seat, mid, firm, _log))),
+            lambda mid=mid: pace.step("other", lambda: seat_view.known(seat, mid, _log).to_json()),
         )
-        v.other[mid] = decide.Other(names=tuple(got.get("names") or ()), domains=frozenset(got.get("domains") or ()))
     return v
 
 
@@ -138,14 +136,13 @@ def job_view(
     env: dict[str, Any],
     seat: Any,
     scratch: Path,
-    firm: decide.Firm,
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
 ) -> View:
     """A run: the slot's new files by each matter's cursor. ``ck``: the job's kept reads (``plan_budget``).
     Written (the plan read), every read is kept and read back. Read only (the seat writer, ``write`` False),
     the open matters, the listings and the tabs of matters it does not plan are read back, and what its
-    "same run" check rests on is read FRESH: each planned document and its matter's tabs and other side."""
+    "same run" check rests on is read FRESH: each planned document and its matter's tabs."""
     try:
         cutoff = _seed(env.get("seed_saved_before"))
     except NegotiationJobError as exc:  # the slot's seed date cannot be read: a fixed code, never a guess
@@ -161,8 +158,8 @@ def job_view(
     v = View({m.id: m for m in got.matters}, tabs, got.planned, left=got.left, skipped=got.skipped)
     if ck is not None and ck.root is not None and not ck.write:
         refresh_tabs(v, seat, env, {mid for mid, _ in v.planned})
-        return _fill(v, seat, scratch, firm)
-    return _fill(v, seat, scratch, firm, ck, pace)
+        return _fill(v, seat, scratch, known=False)
+    return _fill(v, seat, scratch, ck, pace)
 
 
 def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> None:
@@ -173,20 +170,18 @@ def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> Non
 
 
 def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    """The files the lane's state keeps for SMD (``held.json``) or is still retrying (``held:<file>``),
-    and the matters ``held.json`` names for them."""
-    held = state_mod.load(state / "held.json", [])
+    """The files the lane's state keeps for SMD (``held.json``) or is still retrying (their held-retry
+    counters), and the matters ``held.json`` names for them."""
+    held = state_mod.load(state / state_mod.HELD, [])
     attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
-    rows = (
-        {str(h.get("file_id")): h for h in held if isinstance(h, dict) and h.get("file_id")}
-        if isinstance(held, list)
-        else {}
-    )
-    ids = list(rows)
-    for k in attempts if isinstance(attempts, dict) else {}:
-        if str(k).startswith(state_mod.HELD_KEY) and k[len(state_mod.HELD_KEY) :] not in ids:
-            ids.append(k[len(state_mod.HELD_KEY) :])
-    return ids, rows
+    rows = {
+        fid: h
+        for h in (held if isinstance(held, list) else [])
+        if isinstance(h, dict)
+        for fid in state_mod.held_files(h)
+    }
+    counted = [state_mod.held_file(k) for k in (attempts if isinstance(attempts, dict) else {})]
+    return list(dict.fromkeys([*rows, *(f for f in counted if f)])), rows
 
 
 def held_index(state: Path) -> list[dict[str, Any]]:
@@ -211,14 +206,14 @@ def held_index(state: Path) -> list[dict[str, Any]]:
                 "matter_id": str(h.get("matter_id") or kept_on.get(fid) or ""),
                 "held": fid in rows,
                 "attempts": int(attempts.get(fid) or 0),
-                "held_attempts": int(attempts.get(f"{state_mod.HELD_KEY}{fid}") or 0),
+                "held_attempts": int(attempts.get(state_mod.held_key(fid)) or 0),
             }
         )
     return out
 
 
 def given_view(
-    lane: Any, env: dict[str, Any], seat: Any, scratch: Path, firm: decide.Firm, ids: list[str] | None
+    lane: Any, env: dict[str, Any], seat: Any, scratch: Path, ids: list[str] | None, known: bool = True
 ) -> View:
     """Exactly the files named (``ids``), or with None every file the lane's state holds or retries; each
     found on its matter, oldest saved first, no cap."""
@@ -257,7 +252,7 @@ def given_view(
     planned = [(mid, str(f["id"])) for mid, f in found]
     missing = sorted(want - {fid for _, fid in planned})
     v = View(matters, tabs, planned, skipped=skipped, not_found=missing)
-    return _fill(v, seat, scratch, firm)
+    return _fill(v, seat, scratch, known=known)
 
 
 def env_of_seat(lane: Any) -> dict[str, Any]:
@@ -272,8 +267,18 @@ def doc_out(d: dict[str, Any], m: scan_mod.Matter | None, attempts: dict[str, An
         **d,
         "quiet": bool(m is not None and fid in m.quiet),
         "attempts": int(attempts.get(fid) or 0),
-        "held_attempts": int(attempts.get(f"{state_mod.HELD_KEY}{fid}") or 0),
+        "held_attempts": int(attempts.get(state_mod.held_key(fid)) or 0),
     }
+
+
+def _other_matters(v: View, mid: str) -> list[dict[str, str]]:
+    """The other open matters that share a client with ``mid``: the client's name alone then says nothing."""
+    mine = set(v.matters[mid].row.get("client_ids") or [])
+    return [
+        {"number": str(m.row.get("number") or ""), "title": str(m.row.get("title") or "")}
+        for other, m in v.matters.items()
+        if other != mid and mine & set(m.row.get("client_ids") or [])
+    ]
 
 
 def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
@@ -282,6 +287,8 @@ def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
     attempts = attempts if isinstance(attempts, dict) else {}
     mids = [mid for mid, m in v.matters.items() if any(p == mid for p, _ in v.planned) or m.unnamed]
     return {
+        #: The instructions this seat decides on; the workspace reads with them and its record says so.
+        "asks": ASKS,
         "seen": v.seen,
         "planned": [fid for _, fid in v.planned],
         "max_docs": scan_mod.MAX_DOCS,
@@ -295,9 +302,7 @@ def to_json(v: View, lane: Any, firm: decide.Firm) -> dict[str, Any]:
                 "seed": v.matters[mid].seed,
                 "tabs": v.tabs.get(mid) or [],
                 "may_add": [scan_mod.doc_of(f) for f in v.matters[mid].unnamed],
-                "other_side": {"names": list(v.other[mid].names), "domains": sorted(v.other[mid].domains)}
-                if mid in v.other
-                else None,
+                "known": {**(v.known.get(mid) or seat_view.Known().to_json()), "other_matters": _other_matters(v, mid)},
             }
             for mid in mids
         ],
