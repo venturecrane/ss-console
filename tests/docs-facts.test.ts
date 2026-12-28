@@ -284,12 +284,12 @@ describe('product library: the counts it states equal the tree', () => {
   it('kinds of action: permission-model.md and the numbers table equal the enum', () => {
     const limited = actionClasses.length - 2 // read and refused take no limit
     const pm = lib('permission-model.md').match(
-      /There are (\d+) kinds: (\d+) that can be given a limit, plus `read` and `refused`\./
+      /There are (\d+) kinds: (\d+) that can be given a permission, plus `read` and `refused`\./
     )
     expect(pm, 'permission-model.md must keep the "There are N kinds" sentence').not.toBeNull()
     expect([Number(pm![1]), Number(pm![2])]).toEqual([actionClasses.length, limited])
     expect(numbersRow('Kinds of action')).toBe(
-      `${actionClasses.length} (${limited} that take a limit, plus read and refused)`
+      `${actionClasses.length} (${limited} that take a permission, plus read and refused)`
     )
     // The Action classes table lists exactly the enum, each kind once.
     const section = lib('permission-model.md').match(/^## Action classes\n([\s\S]*?)^## /m)?.[1]
@@ -300,19 +300,19 @@ describe('product library: the counts it states equal the tree', () => {
 
   it('SMD-written connections and their tools: the numbers table equals the manifests', () => {
     const real = manifests.filter((d) => !d.startsWith('_')).length
-    expect(numbersRow('SMD-written connections')).toBe(
+    expect(numbersRow('SMD-written connectors')).toBe(
       `${manifests.length} (${real} real plus a test reference)`
     )
     const t = allTools
     const sends = Object.entries(t)
       .filter(([k]) => k.startsWith('external_send'))
       .reduce((a, [, v]) => a + v, 0)
-    expect(numbersRow('Tools in those connections')).toBe(
+    expect(numbersRow('Tools in those connectors')).toBe(
       `${total(t)} (${t.read ?? 0} read, ${t.internal_write ?? 0} internal write, ${sends} send, ` +
         `${t.commitment ?? 0} commitment, ${t.destructive ?? 0} destructive)`
     )
     const together = lib('connections-and-channels.md').match(
-      /The SMD-written connections together hold (\d+) tools\./
+      /The SMD-written connectors together hold (\d+) tools\./
     )
     expect(
       together,
@@ -367,12 +367,12 @@ describe('product library: the counts it states equal the tree', () => {
   })
 
   it('kinds of queued job: jobs.md and the numbers table equal job-lanes.yaml', () => {
-    expect(numbersRow('Kinds of queued job')).toBe(
+    expect(numbersRow('Kinds of queued task')).toBe(
       `${queued.length} (${watched.length} covered by the hourly work-health check), ` +
         'plus a note SMD approves into a digest'
     )
-    const m = lib('jobs.md').match(/There are (\d+) kinds of queued job\./)
-    expect(m, 'jobs.md must keep the "There are N kinds of queued job" sentence').not.toBeNull()
+    const m = lib('jobs.md').match(/There are (\d+) kinds of queued task\./)
+    expect(m, 'jobs.md must keep the "There are N kinds of queued task" sentence').not.toBeNull()
     expect(Number(m![1])).toBe(queued.length)
     // Two lanes have no queue: the note the digest carries, and a request for papers
     // from a matter's file, which the workspace answers.

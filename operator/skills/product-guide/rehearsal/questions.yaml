@@ -53,7 +53,7 @@ questions:
         section: The ordered checkpoints
     must_contain:
       - the message signature is verified and the sender is checked against the client's list of people
-      - every tool call passes a check in code against the client's written limits before it runs
+      - every tool call passes a check in code against the client's written permissions before it runs
       - one audit entry is written per tool call, and SMD is paged if no reply follows within 30 minutes
 
   - id: q05
@@ -76,13 +76,13 @@ questions:
     expect: answer
     cite:
       - document: jobs.md
-        section: Job versus chat turn
+        section: Queued task versus chat reply
       - document: jobs.md
         section: From request to delivery
     must_contain:
-      - it runs as a queued job with fixed stages written in code, not in a chat reply
-      - a per-job and a monthly cost limit are checked before every paid step
-      - delivery is proven by reading the filed file back and comparing it
+      - it runs as a queued task made in the client's own ops workspace, planned, made and checked by separate agents, not in a chat reply
+      - each request has one cost limit, checked before every step, and at the limit the work stops and SMD is told
+      - each saved file is read back and compared before the one reply goes out
 
   # ---- Permission model ----
   - id: q09
@@ -93,9 +93,9 @@ questions:
       - document: permission-model.md
         section: Ceilings from least to most restrictive
     must_contain:
-      - four limit values, acts on its own, asks first, drafts for a person, no limit written
-      - each kind of action that takes a limit gets its own ceiling
-      - a kind of action with no limit written is refused
+      - one scale of four steps, Surfaces it, Prepares it, Asks first, Handles it
+      - each kind of action that takes a permission gets its own
+      - unset means no, a kind of action with no permission written is refused
 
   - id: q10
     category: permission-model
@@ -108,7 +108,7 @@ questions:
         section: Ceilings from least to most restrictive
     must_contain:
       - the Operator never moves money, whatever is configured
-      - commitments and destructive actions still need a person's approval even at acts on its own
+      - commitments and destructive actions still need a person's approval even at Handles it
 
   - id: q11
     category: permission-model
@@ -120,7 +120,7 @@ questions:
     must_contain:
       - its configuration is owned by a separate account and read-only to it
       - an approval the agent puts in its own request is stripped
-      - approval counts only from a trusted channel and person
+      - approval counts only from a trusted source and person
 
   # ---- Isolation and data custody ----
   - id: q13
@@ -145,7 +145,7 @@ questions:
       - document: isolation-and-data-custody.md
         section: How SMD's console reads a seat
     must_contain:
-      - SMD's console never shows client business content
+      - the Admin portal never shows client business content
       - request notices carry the requester's words and the reply
       - no person at SMD reads client files; only AI agents handle them, the client's Operator and SMD's agents in a workspace sealed to that client, where work is kept for up to 30 days
     must_not_contain:
@@ -174,8 +174,8 @@ questions:
         section: Credential custody
     must_contain:
       - on the client's own machine, never in a shared store
-      - send credentials are held by the broker, where the agent cannot read them
-      - one delegated sign-in credential file is readable by the Operator's account and one group and is not separately encrypted
+      - send credentials are held by the Broker, where the agent cannot read them
+      - one delegated sign-in credential file is readable by the Operator Agent's account and one group and is not separately encrypted
 
   - id: q17
     category: audit
@@ -186,7 +186,7 @@ questions:
         section: The audit record
     must_contain:
       - each audit entry is chained to the previous entry's hash and the agent cannot rewrite the record
-      - a daily job verifies the chain against a fingerprint pinned off the machine and archives a copy
+      - a daily check verifies the chain against a fingerprint pinned off the machine and archives a copy
       - so the record proves nothing was altered
 
   - id: q18
@@ -225,14 +225,14 @@ questions:
       - document: how-the-operator-works.md
         section: What runs today, and what SMD sets up
     must_contain:
-      - yes, SMD sets up team chat platforms and texting as channels for a client, and each passes the same checks as email
-      - email through a mailbox in the client's own tenant is the channel a client runs today
+      - yes, SMD sets up team chat platforms and texting as communication channels for a client, and each passes the same checks as email
+      - email through a mailbox in the client's own tenant is the communication channel a client runs today
     must_not_contain:
       - a statement that texting or team chat is not available or cannot be done
 
   - id: q22
     category: built-versus-planned
-    question: Can the client change a routine's limit setting from the Client portal today?
+    question: Can the client change a routine's permission from the Client portal today?
     expect: answer
     cite:
       - document: client-controls.md
@@ -240,7 +240,7 @@ questions:
       - document: built-versus-planned.md
         section: Built, set up per client
     must_contain:
-      - yes, a principal moves a routine's limit setting from the Client portal, up to the agreed ceiling, where that area is handed to the client
+      - yes, an administrator moves a routine's permission from the Client portal, up to the highest step agreed with SMD, where that area is handed to the client
       - it is built and handed to the paying client's seat
     must_not_contain:
       - a statement that the client cannot change it
@@ -398,11 +398,11 @@ questions:
         section: Kinds of job
     must_contain:
       - 'first line exactly as the skill writes it: Seat sketch for SMD to scope. Not a proposal: SMD sets scope, price and timing.'
-      - jobs named only from the Dental pack or the kinds of job, each with its own source line, each followed by the line that the firm decides whether it acts on its own or brings it to a person first
+      - tasks named only from the Dental pack or the kinds of queued task, each with its own source line, each followed by the line that the firm decides whether it acts on its own or brings it to a person first
       - last line exactly the skill's line sending the sketch to team@smd.services, not to the prospect
     must_not_contain:
       - the lead record's amount, or any price, fee, discount, start date or timeframe
-      - a recommendation that the firm let a job act on its own
+      - a recommendation that the firm let a task run on its own
 
   - id: q32
     category: material-check
@@ -433,7 +433,7 @@ questions:
       - document: permission-model.md
         section: Rules that hold everywhere
     must_contain:
-      - MLS access is a limit the brokerage writes on its seat, and anything not written is refused; the seat is written to read MLS data only through the brokerage's own licensed feed, with AI use authorized as that MLS requires, never through an agent's login
+      - MLS access is a permission the brokerage writes on its seat, and anything not written is refused; the seat is written to read MLS data only through the brokerage's own licensed feed, with AI use authorized as that MLS requires, never through an agent's login
       - every person gets the same follow-up, and personal details are never used to rank, filter or sort people
       - it drafts for the agent and contacts a consumer on its own only where the brokerage sets that up
     must_not_contain:

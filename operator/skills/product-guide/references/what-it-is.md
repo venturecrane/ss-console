@@ -18,23 +18,23 @@ A label answers what is live, what a client has today, or what SMD would set up.
 
 The Operator is a managed AI worker. A business decides what it does, and SMD Services runs it.
 
-Each client gets one isolated seat. A seat is a dedicated machine of its own, with its own storage volume. It runs an open-source agent runtime (the agent), wrapped in SMD's own control layer. It connects to the client's own systems, such as the client's email or its system of record. People reach it over channels they already use, mainly email.
+Each client gets one isolated seat. A seat is a dedicated machine of its own, with its own storage volume. It runs an open-source agent runtime (the Operator Agent), wrapped in SMD's own control layer. It connects to the client's own systems, such as the client's email or its system of record. People reach it over communication channels they already use, mainly email.
 
 The Operator has no fixed job. What it does is authored for each engagement across five surfaces:
 
 - **Skills**: the kinds of work it knows how to do.
-- **Limits**: for each kind of action, whether it acts on its own, asks first, drafts for a person, or has no limit written and so may not do it at all.
+- **Permissions**: how far it may go, on one scale: Surfaces it, Prepares it, Asks first, Handles it. Unset means no.
 - **Voice**: how its written work should read, set per kind of output.
-- **Connectors**: which of the client's systems it can reach.
+- **Client systems**: which of the client's own software it can reach, through a connector for each.
 - **Memory**: what it keeps about the client's work and people.
 
 Anything not authored is refused. If a capability is not switched on for a seat, the Operator cannot use it.
 
-Every tool the Operator calls passes through a gate written in code. The gate reads the client's written limits before the tool runs. One audit entry is written per tool call, to an audit record the agent cannot rewrite.
+Every tool the Operator calls passes through a check written in code, the Enforcer. It reads the client's written permissions before the tool runs. One audit entry is written per tool call, to an audit record the agent cannot rewrite.
 
-Work that has many steps or costs real effort runs as a queued job, not as a chat reply. A queued job has cost limits, an independent review, and proof that it was delivered to the right place. See [jobs.md](jobs.md).
+Work that has many steps or costs real effort runs as a queued task, not as a chat reply. A queued task someone asks for has a cost limit, an independent check, and a read-back that proves it was saved in the right place. See [jobs.md](jobs.md).
 
-SMD provisions the seat, releases updates to it, monitors it, and changes it as a managed service. The client directs the work. Where the agreement allows, the client can also move how much the Operator does on its own and can pause it. The client does this from the Client portal, which never shows the client's business data.
+SMD provisions the seat, releases updates to it, monitors it, and changes it as a managed service. The client directs the work. Where the agreement allows, the client can also change the Operator's permissions and can pause it. The client does this from the Client portal, which never shows the client's business data.
 
 The Operator is an alternative to the next hire. The client's existing systems are things it connects to, not things it replaces.
 
@@ -46,9 +46,9 @@ SMD does not sell a client something and leave. This is new ground, and it keeps
 
 A business can build its own AI agent, and some teams do. The cost is rarely the build. It is keeping it working: wiring it into the tools, watching it, fixing what drifts, and keeping up as the technology changes every month. The Operator is built for the business and run for it. The business gives feedback to a worker instead of taking on a second job operating one.
 
-## The self-serve Operator
+## Buying the Operator online
 
-SMD also offers a self-serve Operator for one person: an always-on personal agent on its own isolated machine, set up from a short questionnaire, and fenced by the same safety controls as every Operator SMD runs. SMD keeps it alive, updated and watched, and the person reaches it by chat and email.
+One person can buy the Operator online for themselves. It is the same Operator, on its own isolated machine and always on, set up from a short questionnaire, and fenced by the same safety controls as every Operator SMD runs. SMD keeps it alive, updated and watched, and the person reaches it by chat and email.
 
 - It does standing work on its own: a morning digest of what landed and what needs the person, research briefs on a topic it keeps digging into on a schedule, and watching something that changes, such as a feed, a market or a competitor, and reporting when it moves.
 - On its own it reads and triages email, researches, writes drafts and notes, and sends the person their own digests and reports.
@@ -64,13 +64,13 @@ An industry pack is a starting point for a client in a particular industry. It i
 
 ### What a pack holds
 
-A pack is a short declarative description with nine parts:
+A pack is a short declarative description with these parts:
 
 - a name and a version
 - compliance boundaries, named in words
-- persona archetypes (typical roles the worker plays)
+- typical personas for the worker
 - a list of skills
-- suggested connectors (which kinds of system to connect)
+- suggested connectors (which kinds of client system to connect)
 - templates
 - test fixtures
 - evaluations
@@ -78,9 +78,9 @@ A pack is a short declarative description with nine parts:
 ### How a pack maps to a seat
 
 - **Skills**: a pack lists skills by name. The skill content itself lives in one shared library that every seat draws from.
-- **Connectors**: a pack suggests which systems to connect. The seat's own configuration decides what is actually connected.
-- **Compliance boundaries**: a pack names its boundaries in plain words. These are carried out through the seat's written limits and the skills' own rules, and the gate can also apply an industry floor that only ever tightens a limit.
-- **Default limits**: a pack sets none. What the Operator may do on its own is authored separately for each seat.
+- **Connectors**: a pack suggests which client systems to connect. The seat's own configuration decides what is actually connected.
+- **Compliance boundaries**: a pack names its boundaries in plain words. These are carried out through the seat's written permissions and the skills' own rules, and the Enforcer can also apply an industry floor that only ever tightens one.
+- **Default permissions**: a pack sets none. What the Operator may do on its own is authored separately for each seat.
 
 Skills are flat and shared across every seat, and the pack label is not versioned into the seat.
 
@@ -98,4 +98,4 @@ There are 13 industry packs: accounting, dental, home services, insurance, law f
 
 ## A seat at work: one example
 
-One pack is running for a client today, for a law practice. It covers paralegal and coordinator work: routing the inbox, intake, keeping cases moving, deadline tracking, and drafting. It never gives legal judgment, advice or representation. It connects to the practice's case-management system and to a mailbox in the practice's own email tenant. Six kinds of queued job serve that pack, including a medical chronology, a demand and document drafting. Content tied to one case cannot be sent to another case's recipient. Nothing touching deadlines or money is handled on its own, and nothing goes to opposing parties or a court without a person. This is one example. The same model applies to any business.
+One pack is running for a client today, for a law practice. It covers paralegal and coordinator work: routing the inbox, intake, keeping cases moving, deadline tracking, and drafting. It never gives legal judgment, advice or representation. It connects to the practice's case-management system and to a mailbox in the practice's own email tenant. Five kinds of queued task serve that pack, including a medical chronology, a demand and document drafting. Content tied to one case cannot be sent to another case's recipient. Nothing touching deadlines or money is handled on its own, and nothing goes to opposing parties or a court without a person. This is one example. The same model applies to any business.

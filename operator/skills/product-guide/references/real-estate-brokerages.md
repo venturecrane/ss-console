@@ -30,7 +30,7 @@ For the brokerage:
 
 - Open-house visitor capture, the starting preset for a brokerage seat. (From [industry-packs.md](industry-packs.md), "Real estate".)
 - Keeping each transaction moving: it watches the work in flight, spots what did not happen, and nudges the right person or drafts the message. (From SMD's Operator page, "Where It Fits", the "Keeping work moving" lens.)
-- Work too long or too costly for a reply runs as a queued job, with fixed stages, cost limits, an independent review, and proof that the result landed in the brokerage's own system. A new kind of queued job is set up per engagement on the same stages. (From [jobs.md](jobs.md), "Job versus chat turn", "Kinds of job" and "From request to delivery".)
+- Work too long or too costly for a reply runs as a queued task, with a cost limit, an independent check, and a read-back that proves the result landed in the brokerage's own system. A new kind of queued task is set up per engagement on the same steps. (From [jobs.md](jobs.md), "Queued task versus chat reply", "Kinds of job" and "From request to delivery".)
 - A record of every action it takes, where the brokerage can see it. (From [industry-packs.md](industry-packs.md), "The rule in every industry".)
 
 For its agents and staff:
@@ -42,25 +42,25 @@ For its agents and staff:
 For the brokerage's clients:
 
 - Recurring communication such as status updates and scheduling. For each kind of message, the brokerage chooses whether the draft goes to an agent to review or goes out on its own. (From SMD's Operator page, "Where It Fits", the "Recurring client communication" lens.)
-- Reaching clients on the channels the brokerage chooses, such as email, and texting where the brokerage wants it, which SMD sets up, through the same gate and rules. (From [connections-and-channels.md](connections-and-channels.md), "Email channels" and "Other channels".)
+- Reaching clients on the communication channels the brokerage chooses, such as email, and texting where the brokerage wants it, which SMD sets up, through the same checks and rules. (From [connections-and-channels.md](connections-and-channels.md), "Email channels" and "Other channels".)
 
 ## The line it never crosses
 
 - **It drafts for the agent.** The Operator never contacts a consumer on its own unless the brokerage sets that up for a kind of message, and the brokerage can move that line either way.
 - **Fair housing.** Every person gets the same follow-up. Personal details are never used to rank, filter or sort people, it never infers, asks about or acts on a protected characteristic, and a steering question goes to a person.
-- **MLS data, as a limit the brokerage writes.** The brokerage writes on its seat which systems the Operator may reach and what it may do in each, and anything not written is refused. A brokerage seat is written to read MLS data only through the brokerage's own licensed feed, with AI use authorized in the way that MLS requires, and never through an agent's login. (From [permission-model.md](permission-model.md), "Rules that hold everywhere".)
+- **MLS data, as a permission the brokerage writes.** The brokerage writes on its seat which systems the Operator may reach and what it may do in each, and anything not written is refused. A brokerage seat is written to read MLS data only through the brokerage's own licensed feed, with AI use authorized in the way that MLS requires, and never through an agent's login. (From [permission-model.md](permission-model.md), "Rules that hold everywhere".)
 - **Licensed work stays with licensed people.** It gives no price or value opinion to a consumer, never negotiates, never advises, and never decides what goes in a contract or what gets signed. Those stay with the agents and the broker.
-- **Access codes, as a limit the brokerage writes.** Releasing a lockbox or access code is not written into a brokerage seat's limits, so the Operator is refused it. (From [permission-model.md](permission-model.md), "Rules that hold everywhere".)
+- **Access codes, as a permission the brokerage withholds.** Releasing a lockbox or access code is not written into a brokerage seat's permissions, so the Operator is refused it. (From [permission-model.md](permission-model.md), "Rules that hold everywhere".)
 - **Money.** It never moves money, never touches earnest money, and sends any question about wire instructions or where to send funds to the brokerage's or the escrow company's verified process.
 - **The brokerage holds the controls.** The configuration, the logs and the off switch stay with the brokerage.
 
-Licensed judgment, money, the logs and the off switch come from [industry-packs.md](industry-packs.md), "The rule in every industry". Protected characteristics, steering and wire instructions follow the lines that document states for property management, mortgage, and title and escrow, and moving the sending line either way comes from SMD's Operator page, "Control". MLS data and access codes are limits the brokerage writes on its seat, as the permission model describes. The rest are lines a brokerage seat is configured to hold, drawn from the association sources listed below.
+Licensed judgment, money, the logs and the off switch come from [industry-packs.md](industry-packs.md), "The rule in every industry". Protected characteristics, steering and wire instructions follow the lines that document states for property management, mortgage, and title and escrow, and moving the sending line either way comes from SMD's Operator page, "Control". MLS data and access codes are permissions the brokerage sets on its seat, as the permission model describes. The rest are lines a brokerage seat is configured to hold, drawn from the association sources listed below.
 
 ## Systems it connects to
 
 - The brokerage's email, with reading and sending on separate paths where the brokerage's mail system supports it, and sending as an agent only on that agent's approval. (From [connections-and-channels.md](connections-and-channels.md), "Connections by client system type" and "Email channels".)
-- The brokerage's own systems, such as its MLS feed, its transaction management and compliance system, its CRM, its e-signature service and its calendar, each connected the same way as every other system: the vendor's official server, a vetted community server, or one SMD writes, with every tool classified before it can be used. (From [connections-and-channels.md](connections-and-channels.md), "How a connection is built" and "Connections by client system type".)
-- Events from other systems, routed through the gate. (From [connections-and-channels.md](connections-and-channels.md), "Other channels".)
+- The brokerage's own systems, such as its MLS feed, its transaction management and compliance system, its CRM, its e-signature service and its calendar, each connected the same way as every other client system: the vendor's official server, a vetted community server, or one SMD writes, with every tool classified before it can be used. (From [connections-and-channels.md](connections-and-channels.md), "How a connector is built" and "Connections by client system type".)
+- Events from other client systems, routed through the Gatekeeper. (From [connections-and-channels.md](connections-and-channels.md), "Other channels".)
 - It works on the brokerage's own accounts. (From SMD's Operator page, "Control".)
 
 ## Questions to explore

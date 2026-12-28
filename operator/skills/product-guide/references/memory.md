@@ -6,7 +6,7 @@ Labels used here, as defined in [INDEX.md](INDEX.md): running for a client today
 
 ## How memory is organised
 
-The Operator does not have one undifferentiated memory. It has separate lanes, each with its own owner and its own rules for who may write to it. The Operator itself can write only to the lanes built for it, and never to the lanes that set its rules.
+The Operator does not have one undifferentiated memory. It has separate parts, each with its own owner and its own rules for who may write to it. The Operator itself can write only to the parts built for it, and never to the parts that set its rules.
 
 ## Authored context
 
@@ -32,7 +32,7 @@ Running for a client today.
 
 ## Runtime working memory
 
-The underlying agent runtime keeps its own per-profile working notes on the seat's storage. It can be switched off per seat, so that on a seat serving several people one person's notes do not surface for another.
+The underlying agent runtime keeps its own working notes on the seat's storage. It can be switched off per seat, so that on a seat serving several people one person's notes do not surface for another.
 
 ## Administrator corrections
 
@@ -48,7 +48,7 @@ What it holds: the house voice and the expected shape for each kind of output.
 
 Who writes it: the client's administrator, by conversation with the Operator; the result is installed where the Operator can read but not change it.
 
-How voice works: The Operator drafts in the firm's voice. The voice is written per kind of document from the firm's own examples, and past letters can be the source. It sharpens as the firm's people correct drafts, and the firm's administrators confirm which of those corrections become standing rules (see "Administrator corrections" above). Each voice specification is checked by a gate on outgoing content.
+How voice works: The Operator drafts in the client's voice. The voice is written per kind of document from the client's own examples, and past letters can be the source. It sharpens as the client's people correct drafts, and the client's administrators confirm which of those corrections become standing rules (see "Administrator corrections" above). Each voice specification is checked by a gate on outgoing content.
 
 Running for a client today: declared on a client's seat, and checked by the gate on outgoing content.
 
@@ -66,12 +66,12 @@ A separate service infers patterns nobody stated outright. Configured per engage
 
 ## Skills the Operator writes for itself
 
-The Operator can author new skills for itself. The tool for this is in the code execution kind of action, so it runs only where the client's limits allow code execution. Built, set up per client.
+The Operator can author new skills for itself. The tool for this is in the code execution kind of action, so it runs only where the client's permissions allow code execution. Built, set up per client.
 
 ## Ownership, export and visibility
 
 - The per-client memory belongs to the client.
 - The standard agreement states that at offboarding, the memory and the audit record are exported to the client within 14 days of termination.
-- SMD can read the authored and learned lanes on a read-only administrative page. Each read is logged.
-- The client reads and corrects what the Operator keeps. A person corrects it by telling the Operator, and a restated preference replaces the old one. The Client portal shows a principal the established voice and output shapes, read only.
+- SMD can read the authored and learned parts on a read-only page of the Admin portal. Each read is logged.
+- The client reads and corrects what the Operator keeps. A person corrects it by telling the Operator, and a restated preference replaces the old one. The Client portal shows an administrator the established voice and output shapes, read only.
 - A client-facing view of the whole memory, with a way to dismiss a single remembered item, is configured per engagement.
