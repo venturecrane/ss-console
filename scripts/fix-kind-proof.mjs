@@ -43,7 +43,7 @@
  *
  *   node scripts/fix-kind-proof.mjs --title "fix(x): ..." --body-file body.md [--base origin/main]
  *
- * @see docs/doctrine/agent-operating-doctrine.md - Law 19, rule general-solution-in-code
+ * @see docs/doctrine/agent-operating-doctrine.md - Law 19, rule general-solution
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
