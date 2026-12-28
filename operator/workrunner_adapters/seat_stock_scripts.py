@@ -17,7 +17,7 @@ and words stay on the seat, and its name only in a listing.
 * :data:`RECORD_SCRIPT`: as root, the write record's rows that name a file the Operator filed: the connector's
   document writes (``SMOKEBALL_WRITE``), and the jobs runner's deliveries, which are exempt from those
   (``smokeball_connector/write_record.py``): ``DELIVERY_PROVEN`` (``files[]``: file id and sha256, every lane)
-  and each lane's ``*_JOB_DELIVERED`` row (``files[]``, a file id or sha256 where the lane keeps one). A
+  and each lane's ``*_JOB_DELIVERED`` or ``*_TASK_DELIVERED`` row (``files[]``, a file id or sha256 where the lane keeps one). A
   ``*_JOB_ADDED`` row (files SMD added by hand) and a delivery's cited sources are not read. ``first_ts`` is
   when the record began: the later of the first connector write and the first delivery proof, so the record
   speaks only for files created after every writer was recorded. ``seat_since`` is the earliest row of any
@@ -205,7 +205,8 @@ db, after_ts, after_id, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.a
 FILES = re.compile(r"(?:^|/)matters/[^/?#]+/documents/files(?:/[^/?#]+/content)?/?$")
 FID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
-TYPES = "(action_type IN ('SMOKEBALL_WRITE', 'DELIVERY_PROVEN') OR action_type LIKE '%JOB%DELIVERED')"
+TYPES = ("(action_type IN ('SMOKEBALL_WRITE', 'DELIVERY_PROVEN') OR action_type LIKE '%JOB%DELIVERED'"
+         " OR action_type LIKE '%TASK%DELIVERED')")
 if not os.path.exists(db):
     print("@@SEAT@@" + json.dumps({"ok": True, "absent": True, "first_ts": "", "seat_since": "", "rows": [],
                                    "more": False}))
@@ -248,7 +249,7 @@ for rid, ts, kind, digest, meta in got:
     m = m if isinstance(m, dict) else {}
     if kind == "SMOKEBALL_WRITE":
         rows += write_row(rid, ts, digest, m)
-    elif kind == "DELIVERY_PROVEN" or str(kind).endswith("_JOB_DELIVERED"):
+    elif kind == "DELIVERY_PROVEN" or str(kind).endswith(("_JOB_DELIVERED", "_TASK_DELIVERED")):
         rows += delivered_rows(rid, ts, m)
     else:
         rows.append({"id": rid, "ts": ts})

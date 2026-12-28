@@ -97,9 +97,10 @@ for path in q["paths"]:
     got = dict(zip(["job_id"] + cols, row))
     if q.get("submitted"):
         try:
-            m = conn.execute("SELECT json_extract(metadata,'$.revise_of') FROM audit_log WHERE action_type = ? "
+            m = conn.execute("SELECT json_extract(metadata,'$.revise_of') FROM audit_log WHERE action_type IN ("
+                             + ",".join("?" * len(q["submitted"])) + ") "
                              "AND json_extract(metadata,'$.job_id') = ? ORDER BY rowid DESC LIMIT 1",
-                             (q["submitted"], got["job_id"])).fetchone()
+                             (*q["submitted"], got["job_id"])).fetchone()
         except sqlite3.Error:
             m = None
         got["revise_of"] = str((m[0] if m else "") or "")
@@ -108,7 +109,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "err
 """
 
 #: Every job each lane's ledger holds (``specs``: a tag, its ``<lane>_jobs`` table, its id column, its class
-#: column or "", and for drafting the submitted audit type that marks a revision): the job id, its state, its
+#: column or "", and for drafting every name of the submitted audit type that marks a revision): the job id, its state, its
 #: class and whether it revises. Ids and codes only, never a request, a matter or a name. A seat whose audit db
 #: holds none of the tables answers ``no_ledger``.
 LEDGER_SCRIPT = r"""
@@ -130,8 +131,8 @@ for path in paths:
         if submitted:
             try:
                 revising = {r[0] for r in conn.execute(
-                    "SELECT json_extract(metadata,'$.job_id') FROM audit_log WHERE action_type = ? "
-                    "AND json_extract(metadata,'$.mode') = 'revise'", (submitted,))}
+                    "SELECT json_extract(metadata,'$.job_id') FROM audit_log WHERE action_type IN ("
+                    + ",".join("?" * len(submitted)) + ") AND json_extract(metadata,'$.mode') = 'revise'", submitted)}
             except sqlite3.Error:
                 pass
         for r in rows:
@@ -203,15 +204,15 @@ for path in q["paths"]:
         rev = conn.execute("SELECT rowid, matter_id FROM " + q["table"] + " WHERE id = ?", (q["job"],)).fetchone()
         if rev is None:
             continue
-        sub = conn.execute("SELECT min(rowid) FROM audit_log WHERE action_type = ? AND json_extract(metadata,'$.job_id') = ?",
-                           (q["submitted"], q["job"])).fetchone()
+        sub = conn.execute("SELECT min(rowid) FROM audit_log WHERE action_type IN (" + ",".join("?" * len(q["submitted"]))
+                           + ") AND json_extract(metadata,'$.job_id') = ?", (*q["submitted"], q["job"])).fetchone()
         cut = sub[0] if sub and sub[0] is not None else 1 << 62
         rows = [dict(r) for r in conn.execute("SELECT * FROM " + q["table"] + " WHERE matter_id = ? AND rowid < ? "
                                               "ORDER BY rowid", (rev["matter_id"], rev["rowid"]))]
         # Each row as it stood at the cut: its last state audit row before it, never its state now. A delivery is
         # the one that audit row recorded (its folder, its files' names, sizes and roles); the row's report is
         # kept only where its files are those, else rebuilt from the audit row alone.
-        states = {t: s for s, t in q["states"].items()}
+        states = {t: s for s, names in q["states"].items() for t in names}
         now_only = []
         for r in rows:
             last = conn.execute(
@@ -346,6 +347,13 @@ DRAFTING_COLS = ("matter_id", "matter_number", "file_to_matter_id", "document_cl
                  "state", "request_words")  # fmt: skip
 
 
+def _names(action: str) -> list[str]:
+    """Every name the seat's Record may hold for ``action``, the older one and today's; [] for none."""
+    from workspace_broker.job_lanes import both_actions
+
+    return list(both_actions(action)) if action else []
+
+
 class KeptOps:
     """Mixed into RealSeat: uses its ``_root``, ``_payload`` and ``layout``."""
 
@@ -366,7 +374,8 @@ class KeptOps:
 
     def op_ledger_jobs(self, specs: list[list[str]]) -> dict[str, Any]:
         """Every job each lane's ledger holds: see ``LEDGER_SCRIPT``. Ids and codes only."""
-        got = self._script(LEDGER_SCRIPT, json.dumps(self._audit_paths()), json.dumps(specs), what="ledger")
+        named = [[*spec[:4], _names(spec[4])] for spec in specs]
+        got = self._script(LEDGER_SCRIPT, json.dumps(self._audit_paths()), json.dumps(named), what="ledger")
         if not got.get("ok"):
             return {"ok": False, "error": str(got.get("error") or "no_ledger")}
         jobs = [
@@ -384,7 +393,8 @@ class KeptOps:
     ) -> dict[str, Any]:  # fmt: skip
         """A lane job's ledger row (read only): see ``ROW_SCRIPT``."""
         q = {"paths": self._audit_paths(), "table": table, "id": id_col, "cols": list(cols), "job": job,
-             "ref": request_ref, "number": matter_number, "klass": document_class, "submitted": submitted}  # fmt: skip
+             "ref": request_ref, "number": matter_number, "klass": document_class,
+             "submitted": _names(submitted)}  # fmt: skip
         return self._script(ROW_SCRIPT, json.dumps(q), what="ledger row")
 
     def op_drafting_record(
@@ -413,8 +423,8 @@ class KeptOps:
 
         layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
         q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
-             "submitted": AUDIT_TYPES["submitted"], "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
-             "states": dict(AUDIT_TYPES),
+             "submitted": _names(AUDIT_TYPES["submitted"]), "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
+             "states": {state: _names(name) for state, name in AUDIT_TYPES.items()},
              "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 

@@ -150,6 +150,34 @@ def test_the_snapshot_holds_only_what_stood_when_the_revision_was_submitted(tmp_
     assert snap["threads"][REPLIES[0][0]] == THREADS[REPLIES[0][0]]
 
 
+@pytest.mark.parametrize("kept_old", [0, 1, 99])
+def test_a_record_that_changed_names_part_way_gives_the_same_snapshot(tmp_path: Path, kept_old: int) -> None:
+    """The Record's entries under today's names, but for the first ``kept_old``: the revision, the delivery it
+    revises and their order are read the same. FALSIFIER: read the older name only, and the delivered set is not in
+    the revision's route."""
+    from workspace_broker.job_lanes import current_action
+
+    broker, db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
+    prior = _delivered(broker, writer, ASKED)
+    out = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[0]))
+    _delivered(broker, writer, OTHER)
+    seat, ask = LocalSeat(db, _index(tmp_path), tmp_path / "x"), (out["job_id"], REPLIES[0][0])
+    before, copy = seat.op_revise_snapshot(*ask), tmp_path / "renamed.db"
+    with sqlite3.connect(db) as conn, sqlite3.connect(copy) as new:
+        conn.backup(new)
+        for (name,) in new.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'").fetchall():
+            new.execute(f'DROP TRIGGER "{name}"')
+        rows = new.execute("SELECT rowid, action_type FROM audit_log ORDER BY rowid").fetchall()
+        renamed = [(current_action(a), r) for r, a in rows[kept_old:] if current_action(a) != a]
+        new.executemany("UPDATE audit_log SET action_type = ? WHERE rowid = ?", renamed)
+    assert renamed or kept_old == 99
+    after = LocalSeat(str(copy), tmp_path / "requests.db", tmp_path / "x")
+    after.layout["REQUESTS_DB"] = seat.layout["REQUESTS_DB"]
+    got = after.op_revise_snapshot(*ask)
+    assert got == before and [(r["id"], r["state"]) for r in got["rows"]] == [(prior, "delivered")]
+    assert after.op_drafting_record(job=out["job_id"]) == seat.op_drafting_record(job=out["job_id"])
+
+
 def test_only_the_in_memory_snapshot_is_ever_written(tmp_path: Path) -> None:
     """The rebuild's one write (its in-memory ledger) refuses any file-backed db, and any table not its own."""
     from workrunner_adapters import readiness_revise_set as rs

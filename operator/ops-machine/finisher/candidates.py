@@ -110,6 +110,8 @@ OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
+from bin.lib.job_lanes import current_action  # noqa: E402 - the path is set just above
+
 #: A job still waiting this long after its last state row is the work runner's to take.
 QUEUED_MINUTES = 3
 #: How far back a workspace with the work runner on is read: a job the runner asked the firm about
@@ -120,7 +122,7 @@ WORKRUNNER_REASON = "workrunner_queued"
 #: A hand-over row's kind and reason code on a candidate line.
 HANDOVER_KIND = "as_asked"
 HANDOVER_REASON = "handover"
-STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
+STATE_ROW = re.compile(r"^DRAFTING_TASK_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -156,14 +158,15 @@ class WaitingLane:
 
 
 def _lane_row(prefix: str, states: str) -> re.Pattern[str]:
-    """``<prefix>_(<states>|LANE_HELD|RELEASED|PROGRESS)``: a lane's states and its three take rows."""
-    return re.compile(rf"^{prefix}_({states}|LANE_HELD|RELEASED|PROGRESS)$")
+    """``<prefix>_(<states>|KIND_HELD|RELEASED|PROGRESS)``: a lane's states and its three take rows, in today's names
+    (:func:`_action` reads an older entry's name as today's)."""
+    return re.compile(rf"^{prefix}_({states}|KIND_HELD|RELEASED|PROGRESS)$")
 
 
 #: The chronology (no QUEUED: a waiting chronology stays SUBMITTED; a job noted before its LANE_HELD row
 #: existed still carries a SUBMITTED note). Its first SUBMITTED row carries ``units``.
 CHRON = WaitingLane(
-    row=_lane_row("MEDCHRON_JOB", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
+    row=_lane_row("MEDCHRON_TASK", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
     waiting="SUBMITTED",
     kinds={
         "medical-chronology-maintainer": "medical_chronology",
@@ -176,7 +179,7 @@ CHRON = WaitingLane(
 #: The negotiation watch's slot (workspace_broker/negotiation_ledger.py: its queued state is written
 #: SUBMITTED). Its first SUBMITTED row is the broker's submission, which carries ``trigger``.
 NEGOTIATION = WaitingLane(
-    row=_lane_row("NEGOTIATION_JOB", "SUBMITTED|RUNNING|DELIVERED|FAILED"),
+    row=_lane_row("NEGOTIATION_TASK", "SUBMITTED|RUNNING|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={"negotiation-watch": "negotiation_offers"},
     take_key=re.compile(r"\((negotiation-watch)\)"),
@@ -188,7 +191,7 @@ NEGOTIATION = WaitingLane(
 #: workspace_broker/demand_take.py). Its first SUBMITTED row is the broker's submission, which carries
 #: ``deliverables``. A demand the old lane ever touched is never offered (``old_route_final``).
 DEMAND = WaitingLane(
-    row=_lane_row("DEMAND_JOB", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+    row=_lane_row("DEMAND_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={"demand-letter-drafter": "demand_letter"},
     take_key=re.compile(r"\((demand-letter-drafter)\)"),
@@ -202,7 +205,7 @@ DEMAND = WaitingLane(
 #: ``trigger`` (a request, or the weekday schedule). Every report's key is the one kind, run by the same job. A
 #: job the old lane ever touched is never offered.
 LITIGATION = WaitingLane(
-    row=_lane_row("LITIGATION_JOB", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+    row=_lane_row("LITIGATION_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
     kinds={
         "litigation-status": "litigation_status",
@@ -260,12 +263,17 @@ def enabled(workspaces: dict[str, Any]) -> list[tuple[str, str, str, frozenset[s
     return out
 
 
+def _action(row: dict[str, Any]) -> str:
+    """The entry's action by the name it has today, whichever name it was stored under."""
+    return current_action(str(row.get("action_type") or ""))
+
+
 def jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """job_id -> {kind, state, at, reason} from the drafting state rows, in
     ledger order (the seam serves rows in ULID, that is time, order)."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
-        m = STATE_ROW.match(str(row.get("action_type") or ""))
+        m = STATE_ROW.match(_action(row))
         if not m:
             continue
         md = _meta(row)
@@ -302,14 +310,14 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
     does not know); ``reason``: the newest row's whole reason."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
-        m = lane.row.match(str(row.get("action_type") or ""))
+        m = lane.row.match(_action(row))
         if not m:
             continue
         md = _meta(row)
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not ULID.match(job_id):
             continue
-        if m.group(1) == "LANE_HELD" and job_id not in out:
+        if m.group(1) == "KIND_HELD" and job_id not in out:
             continue  # a note on a job whose state rows were not read notes nothing
         job = out.setdefault(
             job_id,
@@ -337,7 +345,7 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
             continue  # a note on a job's own state that names no take: changes nothing
         if lane.old_route_final and old_route(m.group(1), reason):
             job["old_route"] = True
-        if m.group(1) != "LANE_HELD":  # the note leaves the job in the state it is in
+        if m.group(1) != "KIND_HELD":  # the note leaves the job in the state it is in
             job["state"] = lane.read_as.get(m.group(1), m.group(1))
         job["at"] = _ts(row.get("ts"))
         job["reason"] = reason
