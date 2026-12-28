@@ -39,3 +39,22 @@ export const LANE_FIRM_MODULE = {
 
 /** Firm inputs that are not job lanes. */
 export const FIRM_INPUT_EXTRAS: readonly string[] = ['attorneys']
+
+/** The name an action has now. A name the rule does not cover comes back unchanged. */
+export function currentAction(name: string): string {
+  if (name.startsWith('ENTITLEMENT_')) return name.replace('ENTITLEMENT_', 'PERMISSION_')
+  const old = /^([A-Z0-9_]+?)_JOB_([A-Z0-9_]+)$/.exec(name)
+  if (old === null) return name
+  const [, kind, rest] = old
+  return `${kind}_TASK_${rest === 'LANE_HELD' ? 'KIND_HELD' : rest}`
+}
+
+/** Every name an entry of this action may be stored under: the older one first, the current one last. */
+export function bothActions(name: string): readonly string[] {
+  const now = currentAction(name)
+  if (now.startsWith('PERMISSION_')) return [now.replace('PERMISSION_', 'ENTITLEMENT_'), now]
+  const parts = /^([A-Z0-9_]+?)_TASK_([A-Z0-9_]+)$/.exec(now)
+  if (parts === null) return [now]
+  const [, kind, rest] = parts
+  return [`${kind}_JOB_${rest === 'KIND_HELD' ? 'LANE_HELD' : rest}`, now]
+}

@@ -2156,65 +2156,6 @@
   "customer-yaml": {
    "census": "customer-yaml-hand-parsers",
    "rows": {
-    "bin/connect-smokeball.sh::<program>": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str 0b85e545f21475c4 reads=1",
-      "block-missing": "return value:str 0b85e545f21475c4 reads=1",
-      "empty": "return value:str 0b85e545f21475c4 reads=1",
-      "good": "return value:str 972332c0b5de20e9 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.backend",
-      "connectors.Documents",
-      "connectors.Documents.backend",
-      "connectors.Email",
-      "connectors.Email.backend",
-      "connectors.Files",
-      "connectors.Files.backend",
-      "connectors.PracticeManagement",
-      "connectors.PracticeManagement.backend",
-      "connectors.PracticeManagement.environment",
-      "connectors.PracticeManagement.region",
-      "connectors.Website"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
     "operator/adapter/evidence/packet.py::EvidencePacketBuilder._parse_yaml": {
      "behaviour": {
       "block-malformed": "not-applicable: no customer.yaml key observed read",
@@ -2254,137 +2195,47 @@
      "status": "executable",
      "tree": "adapter"
     },
-    "operator/bin/boot-smoke-test.sh::AUTHORED_MEM": {
+    "operator/bin/boot-smoke-test.sh::lane_skill_enabled:on": {
      "behaviour": {
-      "block-malformed": "raise TypeError reads=1",
-      "block-malformed-deep": "return value:str 83dc536d1080d4f6 reads=1",
-      "block-missing": "raise KeyError reads=1",
-      "empty": "raise KeyError reads=1",
-      "good": "return value:str afa317f193b8f99f reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise TypeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(open(sys.argv[1]))"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-KeyError-on-block-missing",
-      "raises-KeyError-on-empty",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-TypeError-on-block-malformed",
-      "raises-TypeError-on-not-mapping",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep"
-     ],
-     "observed_keys": [
-      "machine",
-      "machine.memory_mb"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/boot-smoke-test.sh::AUTHORED_SIZE": {
-     "behaviour": {
-      "block-malformed": "raise TypeError reads=1",
-      "block-malformed-deep": "return value:str afa355c629b29eef reads=1",
-      "block-missing": "raise KeyError reads=1",
-      "empty": "raise KeyError reads=1",
-      "good": "return value:str f004ca2f7bb8990b reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise TypeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(open(sys.argv[1]))"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-KeyError-on-block-missing",
-      "raises-KeyError-on-empty",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-TypeError-on-block-malformed",
-      "raises-TypeError-on-not-mapping",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep"
-     ],
-     "observed_keys": [
-      "machine",
-      "machine.size"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/boot-smoke-test.sh::lane_skill_enabled": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "exit 1 reads=1",
-      "block-missing": "exit 1 reads=1",
-      "empty": "exit 1 reads=1",
-      "good": "exit 0 reads=1",
+      "block-malformed": "return value:str d7a5e915306d21dc reads=1",
+      "block-malformed-deep": "return value:str d7a5e915306d21dc reads=1",
+      "block-missing": "return value:str d7a5e915306d21dc reads=1",
+      "empty": "return value:str d7a5e915306d21dc reads=1",
+      "good": "return value:str 6e75c4281ba57495 reads=1",
       "missing": "raise FileNotFoundError reads=1",
       "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "exit 1 reads=1",
-      "real-5c81ccbc83": "exit 0 reads=1",
-      "real-7380b64d88": "exit 1 reads=1",
-      "real-87c9d88a05": "exit 1 reads=1",
-      "real-9302036937": "exit 0 reads=1",
-      "real-931453a391": "exit 1 reads=1",
-      "real-b02aa60269": "exit 1 reads=1",
-      "real-c388304bc1": "exit 1 reads=1",
-      "real-c3de4c838e": "exit 0 reads=1",
-      "real-d91ae216e0": "exit 1 reads=1",
+      "real-0e29268fcb": "return value:str reads=1",
+      "real-5c81ccbc83": "return value:str reads=1",
+      "real-7380b64d88": "return value:str reads=1",
+      "real-87c9d88a05": "return value:str reads=1",
+      "real-9302036937": "return value:str reads=1",
+      "real-931453a391": "return value:str reads=1",
+      "real-b02aa60269": "return value:str reads=1",
+      "real-c388304bc1": "return value:str reads=1",
+      "real-c3de4c838e": "return value:str reads=1",
+      "real-d91ae216e0": "return value:str reads=1",
       "undecodable": "raise UnicodeDecodeError reads=1",
       "unreadable": "raise IsADirectoryError reads=1",
       "yaml-syntax-error": "raise ParserError reads=1"
      },
      "calls": [
-      "yaml.safe_load(open(sys.argv[1]))"
+      "seat_config.load(sys.argv[1], encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "kind": "program",
      "modes": [
-      "exits-0-on-real",
-      "exits-1-on-block-malformed-deep",
-      "exits-1-on-block-missing",
-      "exits-1-on-empty",
-      "exits-1-on-real",
-      "raises-AttributeError-on-block-malformed",
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
       "raises-AttributeError-on-not-mapping",
       "raises-FileNotFoundError-on-missing",
       "raises-IsADirectoryError-on-unreadable",
       "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable"
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-value-on-block-malformed",
+      "returns-value-on-block-malformed-deep",
+      "returns-value-on-block-missing",
+      "returns-value-on-empty",
+      "treats-malformed-as-absent"
      ],
      "observed_keys": [
       "personas",
@@ -2658,6 +2509,198 @@
       "vendor_invoice_intake.folder_name",
       "vendor_invoice_intake.is_billable",
       "vertical"
+     ],
+     "status": "executable",
+     "tree": "bin"
+    },
+    "operator/bin/lib/customer_setting.py::_connectors": {
+     "behaviour": {
+      "block-malformed": "raise AttributeError reads=1",
+      "block-malformed-deep": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "block-missing": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "empty": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "good": "return value:list aeeb4436fb7d8ef2 reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:list reads=1",
+      "real-5c81ccbc83": "return value:list reads=1",
+      "real-7380b64d88": "return value:list reads=1",
+      "real-87c9d88a05": "return value:list reads=1",
+      "real-9302036937": "return value:list reads=1",
+      "real-931453a391": "return value:list reads=1",
+      "real-b02aa60269": "return value:list reads=1",
+      "real-c388304bc1": "return value:list reads=1",
+      "real-c3de4c838e": "return value:list reads=1",
+      "real-d91ae216e0": "return value:list reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AttributeError-on-block-malformed",
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-empty-on-block-malformed-deep",
+      "returns-empty-on-block-missing",
+      "returns-empty-on-empty"
+     ],
+     "observed_keys": [
+      "connectors",
+      "connectors.Analytics",
+      "connectors.Documents",
+      "connectors.Email",
+      "connectors.Files",
+      "connectors.PracticeManagement",
+      "connectors.Website"
+     ],
+     "status": "executable",
+     "tree": "bin"
+    },
+    "operator/bin/lib/customer_setting.py::administrator": {
+     "behaviour": {
+      "block-malformed": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "block-malformed-deep": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "block-missing": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "empty": "return empty:list 681db95bcc3bd2b4 reads=1",
+      "good": "return value:list d8e57dd36d7e8696 reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:list reads=1",
+      "real-5c81ccbc83": "return value:list reads=1",
+      "real-7380b64d88": "return value:list reads=1",
+      "real-87c9d88a05": "return value:list reads=1",
+      "real-9302036937": "return value:list reads=1",
+      "real-931453a391": "return value:list reads=1",
+      "real-b02aa60269": "return value:list reads=1",
+      "real-c388304bc1": "return value:list reads=1",
+      "real-c3de4c838e": "return value:list reads=1",
+      "real-d91ae216e0": "return value:list reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "returns-empty-on-block-malformed",
+      "returns-empty-on-block-malformed-deep",
+      "returns-empty-on-block-missing",
+      "returns-empty-on-empty",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "users",
+      "users.[]",
+      "users.[].email",
+      "users.[].role"
+     ],
+     "status": "executable",
+     "tree": "bin"
+    },
+    "operator/bin/lib/customer_setting.py::authored_guest": {
+     "behaviour": {
+      "block-malformed": "raise AttributeError reads=1",
+      "block-malformed-deep": "raise ValueError reads=1",
+      "block-missing": "raise ValueError reads=1",
+      "empty": "raise ValueError reads=1",
+      "good": "return value:tuple 3ccf452e13f7d3b5 reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:tuple reads=1",
+      "real-5c81ccbc83": "return value:tuple reads=1",
+      "real-7380b64d88": "return value:tuple reads=1",
+      "real-87c9d88a05": "return value:tuple reads=1",
+      "real-9302036937": "return value:tuple reads=1",
+      "real-931453a391": "return value:tuple reads=1",
+      "real-b02aa60269": "return value:tuple reads=1",
+      "real-c388304bc1": "return value:tuple reads=1",
+      "real-c3de4c838e": "return value:tuple reads=1",
+      "real-d91ae216e0": "return value:tuple reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AttributeError-on-block-malformed",
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "raises-ValueError-on-block-malformed-deep",
+      "raises-ValueError-on-block-missing",
+      "raises-ValueError-on-empty"
+     ],
+     "observed_keys": [
+      "machine",
+      "machine.memory_mb",
+      "machine.size"
+     ],
+     "status": "executable",
+     "tree": "bin"
+    },
+    "operator/bin/lib/customer_setting.py::machine": {
+     "behaviour": {
+      "block-malformed": "raise AttributeError reads=1",
+      "block-malformed-deep": "raise ValueError reads=1",
+      "block-missing": "raise KeyError reads=1",
+      "empty": "raise KeyError reads=1",
+      "good": "return value:list 4d1772353d7a658d reads=1",
+      "missing": "raise FileNotFoundError reads=1",
+      "not-mapping": "raise AttributeError reads=1",
+      "real-0e29268fcb": "return value:list reads=1",
+      "real-5c81ccbc83": "return value:list reads=1",
+      "real-7380b64d88": "return value:list reads=1",
+      "real-87c9d88a05": "return value:list reads=1",
+      "real-9302036937": "return value:list reads=1",
+      "real-931453a391": "return value:list reads=1",
+      "real-b02aa60269": "return value:list reads=1",
+      "real-c388304bc1": "return value:list reads=1",
+      "real-c3de4c838e": "return value:list reads=1",
+      "real-d91ae216e0": "return value:list reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
+      "unreadable": "raise IsADirectoryError reads=1",
+      "yaml-syntax-error": "raise ParserError reads=1"
+     },
+     "calls": [
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-AttributeError-on-block-malformed",
+      "raises-AttributeError-on-not-mapping",
+      "raises-FileNotFoundError-on-missing",
+      "raises-IsADirectoryError-on-unreadable",
+      "raises-KeyError-on-block-missing",
+      "raises-KeyError-on-empty",
+      "raises-ParserError-on-yaml-syntax-error",
+      "raises-UnicodeDecodeError-on-undecodable",
+      "raises-ValueError-on-block-malformed-deep"
+     ],
+     "observed_keys": [
+      "customer_id",
+      "fly_region",
+      "machine",
+      "machine.memory_mb",
+      "machine.size"
      ],
      "status": "executable",
      "tree": "bin"
@@ -3282,52 +3325,6 @@
      "status": "executable",
      "tree": "bin"
     },
-    "operator/bin/lib/fleet/smoke.py::authored_guest": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "raise ValueError reads=1",
-      "block-missing": "raise ValueError reads=1",
-      "empty": "raise ValueError reads=1",
-      "good": "return value:tuple 3ccf452e13f7d3b5 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "seat_config.load(customer_yaml, encoding=\"utf-8\", on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "raises-ValueError-on-block-malformed-deep",
-      "raises-ValueError-on-block-missing",
-      "raises-ValueError-on-empty"
-     ],
-     "observed_keys": [
-      "machine",
-      "machine.memory_mb",
-      "machine.size"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
     "operator/bin/lib/msgraph_channel.py::msgraph_seats": {
      "behaviour": {
       "block-malformed": "raise AttributeError reads=1",
@@ -3374,56 +3371,6 @@
       "connectors.Email.msgraph_auth.client_id",
       "connectors.Email.msgraph_auth.mailbox",
       "connectors.Email.msgraph_auth.tenant_id"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/lib/render-fly-toml.sh::_render_main:fields": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str fe3a9b181f5eef28 reads=1",
-      "block-missing": "return value:str 9d9b5c3ec44b0cc1 reads=1",
-      "empty": "return value:str 9d9b5c3ec44b0cc1 reads=1",
-      "good": "return value:str 3f01ae4eba8d64e2 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(open(sys.argv[1]))"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "customer_id",
-      "fly_region",
-      "machine",
-      "machine.memory_mb",
-      "machine.size"
      ],
      "status": "executable",
      "tree": "bin"
@@ -3518,358 +3465,6 @@
       "users",
       "users.[]",
       "users.[].email"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/lib/stage-smokeball.sh::SB_PARSE_PY": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str 60c2d91a65862e9d reads=1",
-      "block-missing": "return value:str 60c2d91a65862e9d reads=1",
-      "empty": "return value:str 60c2d91a65862e9d reads=1",
-      "good": "return value:str 2bbd6d86933746cf reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.backend",
-      "connectors.Documents",
-      "connectors.Documents.backend",
-      "connectors.Email",
-      "connectors.Email.backend",
-      "connectors.Files",
-      "connectors.Files.backend",
-      "connectors.PracticeManagement",
-      "connectors.PracticeManagement.account_id",
-      "connectors.PracticeManagement.auth_mode",
-      "connectors.PracticeManagement.backend",
-      "connectors.PracticeManagement.environment",
-      "connectors.PracticeManagement.region",
-      "connectors.Website"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/lib/stage-web-connectors.sh::GA4_PARSE_PY": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return empty:str 12ae32cb1ec02d01 reads=1",
-      "block-missing": "return empty:str 12ae32cb1ec02d01 reads=1",
-      "empty": "return empty:str 12ae32cb1ec02d01 reads=1",
-      "good": "return value:str d83c4037f3d1ba2d reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return empty:str reads=1",
-      "real-5c81ccbc83": "return empty:str reads=1",
-      "real-7380b64d88": "return empty:str reads=1",
-      "real-87c9d88a05": "return empty:str reads=1",
-      "real-9302036937": "return empty:str reads=1",
-      "real-931453a391": "return empty:str reads=1",
-      "real-b02aa60269": "return empty:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return empty:str reads=1",
-      "real-d91ae216e0": "return empty:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-empty-on-block-malformed-deep",
-      "returns-empty-on-block-missing",
-      "returns-empty-on-empty"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.backend",
-      "connectors.Analytics.property_id",
-      "connectors.Documents",
-      "connectors.Email",
-      "connectors.Files",
-      "connectors.PracticeManagement",
-      "connectors.Website"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/lib/stage-web-connectors.sh::WP_PARSE_PY": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str 90594ac0174da847 reads=1",
-      "block-missing": "return value:str 90594ac0174da847 reads=1",
-      "empty": "return value:str 90594ac0174da847 reads=1",
-      "good": "return value:str ff2ecd4347c892f8 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.backend",
-      "connectors.Documents",
-      "connectors.Documents.backend",
-      "connectors.Email",
-      "connectors.Email.backend",
-      "connectors.Files",
-      "connectors.Files.backend",
-      "connectors.PracticeManagement",
-      "connectors.PracticeManagement.backend",
-      "connectors.Website",
-      "connectors.Website.backend",
-      "connectors.Website.secret_ref",
-      "connectors.Website.site_url",
-      "connectors.Website.username"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/provision-customer.sh::MSG_PARSE_PY": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str 0997638cc245750e reads=1",
-      "block-missing": "return value:str 0997638cc245750e reads=1",
-      "empty": "return value:str 0997638cc245750e reads=1",
-      "good": "return value:str 35be0e132796fc06 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.adapter",
-      "connectors.Documents",
-      "connectors.Documents.adapter",
-      "connectors.Email",
-      "connectors.Email.adapter",
-      "connectors.Email.msgraph_auth",
-      "connectors.Email.msgraph_auth.client_id",
-      "connectors.Email.msgraph_auth.mailbox",
-      "connectors.Email.msgraph_auth.secret_ref",
-      "connectors.Email.msgraph_auth.tenant_id",
-      "connectors.Files",
-      "connectors.PracticeManagement",
-      "connectors.Website"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/provision-customer.sh::PARSE_PY": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1 stdout=242d03dcddb8f8b4",
-      "block-malformed-deep": "return value:str 31c80c445fe0ee1d reads=1",
-      "block-missing": "raise KeyError reads=1",
-      "empty": "raise AttributeError reads=1",
-      "good": "return value:str 73e7e5bd099a1612 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-empty",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-KeyError-on-block-missing",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed-deep"
-     ],
-     "observed_keys": [
-      "customer_id",
-      "fly_region",
-      "machine",
-      "machine.memory_mb",
-      "machine.size"
-     ],
-     "status": "executable",
-     "tree": "bin"
-    },
-    "operator/bin/provision-customer.sh::_AUTHORED_CHANNELS": {
-     "behaviour": {
-      "block-malformed": "raise AttributeError reads=1",
-      "block-malformed-deep": "return value:str c2cff343ce6ddc9d reads=1",
-      "block-missing": "return empty:str 12ae32cb1ec02d01 reads=1",
-      "empty": "return empty:str 12ae32cb1ec02d01 reads=1",
-      "good": "return value:str 2a41065282352199 reads=1",
-      "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "raise AttributeError reads=1",
-      "real-0e29268fcb": "return value:str reads=1",
-      "real-5c81ccbc83": "return value:str reads=1",
-      "real-7380b64d88": "return value:str reads=1",
-      "real-87c9d88a05": "return value:str reads=1",
-      "real-9302036937": "return value:str reads=1",
-      "real-931453a391": "return value:str reads=1",
-      "real-b02aa60269": "return value:str reads=1",
-      "real-c388304bc1": "return value:str reads=1",
-      "real-c3de4c838e": "return value:str reads=1",
-      "real-d91ae216e0": "return value:str reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "raise IsADirectoryError reads=1",
-      "yaml-syntax-error": "raise ParserError reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(f)"
-     ],
-     "kind": "program",
-     "modes": [
-      "fails-open-on-block-malformed-deep",
-      "raises-AttributeError-on-block-malformed",
-      "raises-AttributeError-on-not-mapping",
-      "raises-FileNotFoundError-on-missing",
-      "raises-IsADirectoryError-on-unreadable",
-      "raises-ParserError-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-empty-on-block-missing",
-      "returns-empty-on-empty",
-      "returns-value-on-block-malformed-deep"
-     ],
-     "observed_keys": [
-      "connectors",
-      "connectors.Analytics",
-      "connectors.Analytics.adapter",
-      "connectors.Analytics.backend",
-      "connectors.Analytics.webhook_url",
-      "connectors.Documents",
-      "connectors.Documents.adapter",
-      "connectors.Documents.backend",
-      "connectors.Documents.webhook_url",
-      "connectors.Email",
-      "connectors.Email.adapter",
-      "connectors.Email.backend",
-      "connectors.Email.webhook_url",
-      "connectors.Files",
-      "connectors.Files.adapter",
-      "connectors.Files.backend",
-      "connectors.Files.webhook_url",
-      "connectors.PracticeManagement",
-      "connectors.PracticeManagement.adapter",
-      "connectors.PracticeManagement.backend",
-      "connectors.PracticeManagement.webhook_url",
-      "connectors.Website",
-      "connectors.Website.adapter",
-      "connectors.Website.backend",
-      "connectors.Website.webhook_url"
      ],
      "status": "executable",
      "tree": "bin"
@@ -7060,295 +6655,6 @@
      "status": "executable",
      "tree": "runner"
     },
-    "operator/skills/client-verification-tracker/pre_run.py::load_chase_config": {
-     "behaviour": {
-      "block-malformed": "return value:tuple de0f8d4be74b805a reads=1",
-      "block-malformed-deep": "return value:tuple de0f8d4be74b805a reads=1",
-      "block-missing": "return value:tuple de0f8d4be74b805a reads=1",
-      "empty": "return value:tuple de0f8d4be74b805a reads=1",
-      "good": "return value:tuple 728dba934875aa56 reads=1",
-      "missing": "return value:tuple de0f8d4be74b805a reads=1",
-      "not-mapping": "return value:tuple de0f8d4be74b805a reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:tuple de0f8d4be74b805a reads=1",
-      "yaml-syntax-error": "return value:tuple de0f8d4be74b805a reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "escalation",
-      "escalation.refire_days",
-      "personas",
-      "personas.[]",
-      "personas.[].skills",
-      "personas.[].skills.[]",
-      "personas.[].skills.[].name",
-      "personas.[].skills.[].settings",
-      "personas.[].skills.[].settings.chase_cadence_days",
-      "personas.[].skills.[].settings.escalate_after_attempts"
-     ],
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/deadline-miss-escalator/pre_run.py::load_escalation_config": {
-     "behaviour": {
-      "block-malformed": "return value:tuple ae738560313c9a96 reads=1",
-      "block-malformed-deep": "return value:tuple ae738560313c9a96 reads=1",
-      "block-missing": "return value:tuple ae738560313c9a96 reads=1",
-      "empty": "return value:tuple ae738560313c9a96 reads=1",
-      "good": "return value:tuple 744e7070b46923b3 reads=1",
-      "missing": "return value:tuple ae738560313c9a96 reads=1",
-      "not-mapping": "return value:tuple ae738560313c9a96 reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:tuple ae738560313c9a96 reads=1",
-      "yaml-syntax-error": "return value:tuple ae738560313c9a96 reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "escalation",
-      "escalation.ack_snooze_days",
-      "escalation.escalation_window_days",
-      "escalation.near_days",
-      "escalation.notify_days",
-      "escalation.refire_days"
-     ],
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/deadline-miss-escalator/pre_run.py::load_matter_lookup_budget": {
-     "behaviour": {
-      "block-malformed": "return value:int ad57366865126e55 reads=1",
-      "block-malformed-deep": "return value:int ad57366865126e55 reads=1",
-      "block-missing": "return value:int ad57366865126e55 reads=1",
-      "empty": "return value:int ad57366865126e55 reads=1",
-      "good": "return value:int 7902699be42c8a8e reads=1",
-      "missing": "return value:int ad57366865126e55 reads=1",
-      "not-mapping": "return value:int ad57366865126e55 reads=1",
-      "real-0e29268fcb": "return value:int reads=1",
-      "real-5c81ccbc83": "return value:int reads=1",
-      "real-7380b64d88": "return value:int reads=1",
-      "real-87c9d88a05": "return value:int reads=1",
-      "real-9302036937": "return value:int reads=1",
-      "real-931453a391": "return value:int reads=1",
-      "real-b02aa60269": "return value:int reads=1",
-      "real-c388304bc1": "return value:int reads=1",
-      "real-c3de4c838e": "return value:int reads=1",
-      "real-d91ae216e0": "return value:int reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:int ad57366865126e55 reads=1",
-      "yaml-syntax-error": "return value:int ad57366865126e55 reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "escalation",
-      "escalation.matter_lookup_budget"
-     ],
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/lien-ledger-tracker/pre_run.py::load_closeout_config": {
-     "behaviour": {
-      "block-malformed": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "block-malformed-deep": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "block-missing": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "empty": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "good": "return value:tuple 748f1fb5c50997b3 reads=1",
-      "missing": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "not-mapping": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:tuple 5c3cf75db8de2379 reads=1",
-      "yaml-syntax-error": "return value:tuple 5c3cf75db8de2379 reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "escalation",
-      "escalation.refire_days",
-      "personas",
-      "personas.[]",
-      "personas.[].skills",
-      "personas.[].skills.[]",
-      "personas.[].skills.[].name",
-      "personas.[].skills.[].settings",
-      "personas.[].skills.[].settings.chase_cadence_days",
-      "personas.[].skills.[].settings.register_days",
-      "personas.[].skills.[].settings.stall_days",
-      "personas.[].skills.[].settings.trigger_status"
-     ],
-     "status": "executable",
-     "tree": "skill"
-    },
-    "operator/skills/medical-records-chaser/pre_run.py::load_chase_config": {
-     "behaviour": {
-      "block-malformed": "return value:tuple dbbfb23334616935 reads=1",
-      "block-malformed-deep": "return value:tuple dbbfb23334616935 reads=1",
-      "block-missing": "return value:tuple dbbfb23334616935 reads=1",
-      "empty": "return value:tuple dbbfb23334616935 reads=1",
-      "good": "return value:tuple 4f1e01d99909adad reads=1",
-      "missing": "return value:tuple dbbfb23334616935 reads=1",
-      "not-mapping": "return value:tuple dbbfb23334616935 reads=1",
-      "real-0e29268fcb": "return value:tuple reads=1",
-      "real-5c81ccbc83": "return value:tuple reads=1",
-      "real-7380b64d88": "return value:tuple reads=1",
-      "real-87c9d88a05": "return value:tuple reads=1",
-      "real-9302036937": "return value:tuple reads=1",
-      "real-931453a391": "return value:tuple reads=1",
-      "real-b02aa60269": "return value:tuple reads=1",
-      "real-c388304bc1": "return value:tuple reads=1",
-      "real-c3de4c838e": "return value:tuple reads=1",
-      "real-d91ae216e0": "return value:tuple reads=1",
-      "undecodable": "raise UnicodeDecodeError reads=1",
-      "unreadable": "return value:tuple dbbfb23334616935 reads=1",
-      "yaml-syntax-error": "return value:tuple dbbfb23334616935 reads=1"
-     },
-     "calls": [
-      "yaml.safe_load(handle)"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-block-malformed",
-      "fails-open-on-block-malformed-deep",
-      "fails-open-on-empty",
-      "fails-open-on-not-mapping",
-      "fails-open-on-unreadable",
-      "fails-open-on-yaml-syntax-error",
-      "raises-UnicodeDecodeError-on-undecodable",
-      "returns-value-on-block-malformed",
-      "returns-value-on-block-malformed-deep",
-      "returns-value-on-block-missing",
-      "returns-value-on-empty",
-      "returns-value-on-missing",
-      "returns-value-on-not-mapping",
-      "returns-value-on-unreadable",
-      "returns-value-on-yaml-syntax-error",
-      "treats-malformed-as-absent"
-     ],
-     "observed_keys": [
-      "escalation",
-      "escalation.refire_days",
-      "personas",
-      "personas.[]",
-      "personas.[].skills",
-      "personas.[].skills.[]",
-      "personas.[].skills.[].name",
-      "personas.[].skills.[].settings",
-      "personas.[].skills.[].settings.chase_cadence_days"
-     ],
-     "status": "executable",
-     "tree": "skill"
-    },
     "operator/templates/bootstrap.sh::<program>": {
      "behaviour": {
       "block-malformed": "exit message reads=1 connects=1",
@@ -7889,7 +7195,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "yaml.safe_load(handle)"
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "kind": "function",
      "modes": [
@@ -8104,13 +7410,13 @@
      "status": "executable",
      "tree": "templates"
     },
-    "operator/templates/skill_helpers.py::load_customer_yaml": {
+    "operator/templates/skill_helpers.py::read_customer_yaml": {
      "behaviour": {
       "block-malformed": "not-applicable: no customer.yaml key observed read",
       "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
       "block-missing": "not-applicable: no customer.yaml key observed read",
       "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
-      "good": "return value:dict 2f3d11e4d174aa76 reads=1",
+      "good": "return value:dict e0f9c2ea969755c9 reads=1",
       "missing": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "real-0e29268fcb": "return value:dict reads=1",
@@ -8123,19 +7429,19 @@
       "real-c388304bc1": "return value:dict reads=1",
       "real-c3de4c838e": "return value:dict reads=1",
       "real-d91ae216e0": "return value:dict reads=1",
-      "undecodable": "return empty:dict fd0eecc3dff2f4d8 reads=1",
+      "undecodable": "raise UnicodeDecodeError reads=1",
       "unreadable": "return empty:dict fd0eecc3dff2f4d8 reads=1",
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "yaml.safe_load(handle)"
+      "seat_config.load(path, encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "kind": "function",
      "modes": [
+      "raises-UnicodeDecodeError-on-undecodable",
       "returns-empty-on-empty",
       "returns-empty-on-missing",
       "returns-empty-on-not-mapping",
-      "returns-empty-on-undecodable",
       "returns-empty-on-unreadable",
       "returns-empty-on-yaml-syntax-error"
      ],

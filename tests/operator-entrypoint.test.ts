@@ -194,8 +194,8 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
       // cannot list or open siblings (live-caught 2026-08-31 at 0700).
       /install -d -o root -g jobs -m 0710 "\$\{JOBS_DATA_DIR\}\/jobs"/
     )
-    // Every run dir of the epoch (the jobs-volume block, driven below).
-    expect(BOOT_CODE).toMatch(/mount --bind "\$\{JOBS_DATA_DIR\}" "\$\{_rd\}"/)
+    // The epoch's one run dir (the jobs-volume block, driven below).
+    expect(BOOT_CODE).toMatch(/mount --bind "\$\{JOBS_DATA_DIR\}" "\$\{JOBS_RUN_DIR\}"/)
     // Pruned from the hermes chown sweep like the audit subtree: the tree at
     // its name (ADR 0103 R2) and the old name beside it.
     expect(BOOT_CODE).toMatch(/^export JOBS_DATA_DIR="\/opt\/data\/jobs"$/m)
@@ -764,8 +764,7 @@ SMD_AUTHORED_LANES=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
  * mount/install stubbed and a fake root for /opt/data and /run, across two boots
  * of the same volume (a fresh /run each time). The falsifiers: a move that
  * merges into an existing tree (`mv a b` with b a directory nests a inside b),
- * a second boot that moves again, a link planted under /opt/data, a held
- * job's /run/smd-medchron path left unbound, an old tree with a file in it
+ * a second boot that moves again, a link planted under /opt/data, an old tree with a file in it
  * removed as if it were empty, and a move whose file counts are not recorded.
  */
 describe('entrypoint-lanes: the jobs volume epoch (ADR 0103)', () => {
@@ -857,7 +856,7 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(log).not.toMatch(/jobs volume|REFUSED/)
   })
 
-  it('epoch 2, first boot: one rename, then both run dirs bound to the new tree', () => {
+  it('epoch 2, first boot: one rename, then the run dir bound to the new tree', () => {
     const root = volume(HELD)
     const log = boot(root, 2)
     expect(log).toContain(
@@ -869,7 +868,6 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(log).toContain(`RUN=${root}/run/smd-jobs\n`)
     expect(log.match(/^mount .*$/gm)).toEqual([
       `mount --bind ${root}/opt/data/jobs ${root}/run/smd-jobs`,
-      `mount --bind ${root}/opt/data/jobs ${root}/run/smd-medchron`,
     ])
     expect(links(join(root, 'opt/data'))).toEqual([])
     expect(log).not.toMatch(/MISMATCH/)
@@ -906,14 +904,13 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(state(root)).toMatchObject({ outcome: 'moved', files_before: '4', files_after: '4' })
   })
 
-  it('epoch 2, second boot: nothing moves, the same binds', () => {
+  it('epoch 2, second boot: nothing moves, the same bind', () => {
     const root = volume(HELD)
     boot(root, 2)
     const log = boot(root, 2)
     expect(log).not.toMatch(/jobs volume: moved|REFUSED/)
     expect(log.match(/^mount .*$/gm)).toEqual([
       `mount --bind ${root}/opt/data/jobs ${root}/run/smd-jobs`,
-      `mount --bind ${root}/opt/data/jobs ${root}/run/smd-medchron`,
     ])
     expect(readdirSync(join(root, 'opt/data/jobs')).sort()).toEqual([
       'jobs',
@@ -954,7 +951,6 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     expect(log).toContain(`LANES=medchron,records\n`)
     expect(log.match(/^mount .*$/gm)).toEqual([
       `mount --bind ${root}/opt/data/jobs ${root}/run/smd-jobs`,
-      `mount --bind ${root}/opt/data/jobs ${root}/run/smd-medchron`,
     ])
     expect(readFileSync(join(root, 'opt/data/jobs/jobs/j1/job.yaml'), 'utf8')).toBe('x')
     // The first move's record stands.

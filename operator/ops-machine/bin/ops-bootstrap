@@ -51,7 +51,7 @@ if [ -n "$workspace" ]; then
   VIRTUAL_ENV="$HOME/.venvs/tools" uv pip install -q -r "engagements/operator/customers/$workspace/tools/requirements.txt" && echo "tools env ready"
   grep -q venvs/tools "$HOME/.bashrc" || echo 'export PATH="$HOME/.venvs/tools/bin:$PATH"' >> "$HOME/.bashrc"
   /opt/ops/bin/ops-crane-install
-  claude mcp list 2>/dev/null | grep -q '^crane' || claude mcp add -s user crane -- "$HOME/.npm-global/bin/crane-mcp"
+  claude mcp list 2>/dev/null | grep '^crane' >/dev/null || claude mcp add -s user crane -- "$HOME/.npm-global/bin/crane-mcp"
   echo "bootstrap done (workspace $workspace)"
   exit 0
 fi

@@ -88,13 +88,13 @@ prog=""; file=""
 for a in "$@"; do
   case "$a" in
     */customer.yaml) file="$a" ;;
-    *machine*) prog="$a" ;;
+    guest|*enabled_skills*) prog="$a" ;;
   esac
 done
 [ -n "$file" ] || exit 1
 case "$prog" in
-  *memory_mb*)  awk '/^machine:/{m=1;next} m&&/memory_mb:/{print $2;exit} m&&/^[^ ]/{exit}' "$file" ;;
-  *size*)       awk '/^machine:/{m=1;next} m&&/size:/{print $2;exit} m&&/^[^ ]/{exit}' "$file" ;;
+  guest)        printf '%s\\n' shared ${authoredSeatCpus()} ${authoredSeatMemoryMb()} ;;
+  *enabled_skills*) ;; # none
   *)            exit 1 ;;
 esac
 `

@@ -67,8 +67,8 @@ def test_post_deploy_no_staged_secrets_guard_exists() -> None:
     """After the deploy, the script must fail if any secret is left STAGED."""
     lines = _code_lines()
     deploy_idx = _first_index(lines, r"\bfly\s+deploy\s+--config\b")
-    guard_idx = _first_index(lines, r"fly\s+secrets\s+list\b.*\|\s*grep\s+-qw\s+Staged")
-    assert guard_idx != -1, "missing the post-deploy staged-secret guard (`fly secrets list ... | grep -qw Staged`)"
+    guard_idx = _first_index(lines, r"grep\s+-qw\s+Staged\b.*fly\s+secrets\s+list\b")
+    assert guard_idx != -1, "missing the post-deploy staged-secret guard (`grep -qw Staged` over `fly secrets list`)"
     assert guard_idx > deploy_idx, (
         "the staged-secret guard must run AFTER the `fly deploy` image roll, "
         f"not before (guard line {guard_idx + 1}, deploy line {deploy_idx + 1})"

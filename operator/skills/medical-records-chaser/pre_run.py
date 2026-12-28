@@ -220,22 +220,11 @@ def _find_skill_settings(data) -> dict:
 
 def load_chase_config(customer_yaml_path: str | None = None) -> tuple[ChaseConfig, int]:
     """Read (ChaseConfig, refire_days) from the trusted volume customer.yaml.
-    Missing file / PyYAML / parse failure -> unauthored (fail-closed)."""
-    path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
-    if not path:
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
-    try:
-        import yaml
-    except ImportError:
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except (OSError, yaml.YAMLError):
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
+    Missing file / parse failure -> unauthored (fail-closed)."""
+    data = _H.read_customer_yaml(customer_yaml_path)
     settings = _find_skill_settings(data)
     config = ChaseConfig(chase_cadence_days=_pos_int_or_none(settings.get("chase_cadence_days")))
-    esc = data.get("escalation") if isinstance(data, dict) else None
+    esc = data.get("escalation")
     refire_days = _pos_int(esc.get("refire_days") if isinstance(esc, dict) else None, _DEFAULT_REFIRE_DAYS)
     return config, refire_days
 
@@ -885,10 +874,10 @@ def main() -> int:
     if not customer_slug:
         sys.stderr.write("[pre_run] CUSTOMER_SLUG unset; falling back to wake\n")
         return _emit_wake(basis="customer_slug_unset_fail_open")
-    config, refire_days = load_chase_config()
     today = datetime.now(timezone.utc).date()
     source = SmokeballSubprocessSource(today)
     try:
+        config, refire_days = load_chase_config()
         return asyncio.run(
             run_once(
                 [source],

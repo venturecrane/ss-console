@@ -180,25 +180,7 @@ if [ -z "$CUSTOMER_EMAIL" ]; then
   # back to printing the URL only.
   CUSTOMER_YAML="$REPO_ROOT/operator/customers/$CUSTOMER_SLUG/customer.yaml"
   if [ -f "$CUSTOMER_YAML" ]; then
-    CUSTOMER_EMAIL="$(
-      awk '
-        /^users:/ { in_users = 1; next }
-        in_users && /^[^ -]/ { in_users = 0 }
-        in_users && /role:[[:space:]]*(principal|administrator)/ { found = 1 }
-        in_users && /^[[:space:]]*-/ {
-          if (found && email) { print email; exit }
-          email = ""; found = 0
-        }
-        in_users && /email:[[:space:]]*/ {
-          sub(/^[^:]*:[[:space:]]*/, "")
-          gsub(/^["[:space:]]+|["[:space:]]+$/, "")
-          email = $0
-        }
-        END {
-          if (found && email) print email
-        }
-      ' "$CUSTOMER_YAML"
-    )"
+    CUSTOMER_EMAIL="$("$REPO_ROOT/operator/bin/customer-setting" administrator "$CUSTOMER_YAML")"
   fi
 fi
 

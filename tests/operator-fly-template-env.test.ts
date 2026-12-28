@@ -11,8 +11,8 @@
  *
  * ss#2612: the [[vm]] block once hardcoded `cpus = 1` while rendering size and
  * memory from customer.yaml, so an authored shared-cpu-2x ran on one vCPU. The
- * cpu fields come from operator/bin/lib/machine-size.sh, exercised here for
- * every seat size in use and through the render.
+ * cpu fields come from operator/bin/customer-setting; its tests render every
+ * seat size (operator/bin/tests/test_customer_setting.py).
  */
 
 import { describe, it, expect } from 'vitest'
@@ -27,48 +27,32 @@ import { parse as parseYaml } from 'yaml'
 // degrades the whole suite.
 const REQUIRED_PLUGIN_ENV = ['SMD_CUSTOMER_SLUG', 'SMD_D1_AUDIT_BINDING'] as const
 
-const MACHINE_SIZE_LIB = resolve(__dirname, '../operator/bin/lib/machine-size.sh')
 const RENDER_LIB = resolve(__dirname, '../operator/bin/lib/render-fly-toml.sh')
 const TEMPLATE_DIR = resolve(__dirname, '../operator/templates')
-
-function derive(fn: 'machine_cpus' | 'machine_cpu_kind', size: string): string {
-  return execFileSync('bash', ['-c', `source "${MACHINE_SIZE_LIB}" && ${fn} "${size}"`], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim()
-}
 
 interface FlyToml {
   kill_signal?: string
   kill_timeout?: number
   build?: Record<string, unknown>
   env: Record<string, string>
-  vm: Array<{ size: string; memory: string; cpu_kind: string; cpus: number }>
 }
 
 /** Render the template the way provisioning does, then parse it. */
-function render(slug: string, size: string): FlyToml {
+function render(slug: string): FlyToml {
   const out = join(mkdtempSync(join(tmpdir(), 'smd-flytoml-')), 'fly.toml')
   execFileSync(
     'bash',
-    [
-      '-c',
-      'set -euo pipefail; source "$1"; source "$2"; ' +
-        'MACHINE_CPU_KIND="$(machine_cpu_kind "$MACHINE_SIZE")"; ' +
-        'MACHINE_CPUS="$(machine_cpus "$MACHINE_SIZE")"; render_fly_toml "$3"',
-      'render',
-      MACHINE_SIZE_LIB,
-      RENDER_LIB,
-      out,
-    ],
+    ['-c', 'set -euo pipefail; source "$1"; render_fly_toml "$2"', 'render', RENDER_LIB, out],
     {
       encoding: 'utf8',
       env: {
         ...process.env,
         SLUG: slug,
         FLY_REGION: 'phx',
-        MACHINE_SIZE: size,
+        MACHINE_SIZE: 'shared-cpu-2x',
         MEMORY_MB: '4096',
+        MACHINE_CPU_KIND: 'shared',
+        MACHINE_CPUS: '2',
         R2_BUCKET_CONFIG: 'smd-customer-config',
         TEMPLATE_DIR,
       },
@@ -78,7 +62,7 @@ function render(slug: string, size: string): FlyToml {
 }
 
 describe('operator fly.toml: required plugin env', () => {
-  const toml = render('acme-law', 'shared-cpu-2x')
+  const toml = render('acme-law')
 
   for (const key of REQUIRED_PLUGIN_ENV) {
     it(`renders ${key} in [env]`, () => {
@@ -91,37 +75,8 @@ describe('operator fly.toml: required plugin env', () => {
   })
 })
 
-describe('operator fly.toml: [[vm]] renders cpus from machine.size (ss#2612)', () => {
-  it.each([
-    ['shared-cpu-2x', 'shared', 2],
-    ['shared-cpu-4x', 'shared', 4],
-    ['performance-2x', 'performance', 2],
-  ])('a %s seat renders cpu_kind %s and %s cpus', (size, kind, cpus) => {
-    const [vm] = render('acme-law', size).vm
-    expect(vm.size).toBe(size)
-    expect(vm.cpu_kind).toBe(kind)
-    expect(vm.cpus).toBe(cpus)
-  })
-
-  it.each([
-    ['shared-cpu-1x', 'shared', '1'],
-    ['shared-cpu-2x', 'shared', '2'],
-    ['shared-cpu-4x', 'shared', '4'],
-    ['shared-cpu-6x', 'shared', '6'],
-    ['performance-2x', 'performance', '2'],
-  ])('derives %s -> %s x %s', (size, kind, cpus) => {
-    expect(derive('machine_cpu_kind', size)).toBe(kind)
-    expect(derive('machine_cpus', size)).toBe(cpus)
-  })
-
-  it('refuses a size it cannot render instead of falling back to one vCPU', () => {
-    expect(() => derive('machine_cpus', 'shared-cpu-3x')).toThrow()
-    expect(() => derive('machine_cpus', 'medium')).toThrow()
-  })
-})
-
 describe('operator fly.toml: one image for every seat (fleet release, 2026-10-19)', () => {
-  const toml = render('acme-law', 'shared-cpu-2x')
+  const toml = render('acme-law')
 
   it('gives the supervisor its stop allowance: SIGTERM and 300 s', () => {
     // Fly's default (SIGINT, 5 s) killed every running job on every deploy.

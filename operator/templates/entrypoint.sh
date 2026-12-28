@@ -145,7 +145,6 @@ rm -f ${SMD_LAYOUT_VOLUME_CUSTOMER_YAML}
 # broker's append-only audit_append verb.
 AUDIT_DIR="/opt/data/audit"
 AUDIT_DB="${AUDIT_DIR}/audit.db"
-LEGACY_AUDIT_DB="/opt/data/audit.db"
 # The ss#2488 gateway-liveness kill ledger. Declared HERE, next to the audit
 # dir, purely so the chown sweep below can prune it: the supervisor that uses it
 # is defined much further down, but the sweep runs first and would otherwise
@@ -203,18 +202,8 @@ STAGE_DIR="/opt/data/tmp-deliverable"
 install -d -o hermes -g hermes -m 0700 "${STAGE_DIR}"
 
 # Convergent (idempotent, every-boot) audit-ledger establishment. Never drops
-# rows. Fails loud rather than silently diverging two ledgers (R5 / DA #5).
+# rows (R5 / DA #5).
 mkdir -p "${AUDIT_DIR}"
-if [ -f "${LEGACY_AUDIT_DB}" ] && [ -f "${AUDIT_DB}" ]; then
-  log "FATAL: both ${LEGACY_AUDIT_DB} and ${AUDIT_DB} exist; refusing to diverge the audit ledger (manual merge required)"
-  exit 1
-fi
-if [ -f "${LEGACY_AUDIT_DB}" ]; then
-  mv "${LEGACY_AUDIT_DB}" "${AUDIT_DB}"
-  for _s in -journal -wal -shm; do
-    if [ -f "${LEGACY_AUDIT_DB}${_s}" ]; then mv "${LEGACY_AUDIT_DB}${_s}" "${AUDIT_DB}${_s}"; fi
-  done
-fi
 # Pre-create with the correct owner/mode so the broker opens an existing 0640
 # file (sqlite preserves a file's mode/owner; a broker-created file would
 # inherit umask and risk a 0600 the read seam cannot read).

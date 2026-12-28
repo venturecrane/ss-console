@@ -38,7 +38,11 @@ function hasUv(): boolean {
 const scratch = mkdtempSync(join(tmpdir(), 'stage-web-connectors-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
-const DRIVER = `
+// A file, not `bash -c`: macOS bash 3.2 loses BASH_SOURCE after a function that `-c` defined.
+const DRIVER = join(scratch, 'driver.sh')
+writeFileSync(
+  DRIVER,
+  `
 set -euo pipefail
 stage_secret_from_env() { if [ -n "$2" ]; then echo "STAGE $1=$2"; else echo "SKIP $1"; fi; }
 die() { echo "DIE $*"; exit 3; }
@@ -47,6 +51,7 @@ authored_channel() { printf '%s\\n' "$AUTHORED" | grep -qE "$1"; }
 source "$LIB"
 echo END
 `
+)
 
 function run(
   yaml: string,
@@ -56,7 +61,7 @@ function run(
   const file = join(scratch, `c-${Math.random().toString(36).slice(2)}.yaml`)
   writeFileSync(file, yaml)
   try {
-    const out = execFileSync('bash', ['-c', DRIVER], {
+    const out = execFileSync('bash', [DRIVER], {
       encoding: 'utf8',
       env: {
         PATH: process.env.PATH ?? '',
