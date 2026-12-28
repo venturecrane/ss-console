@@ -182,7 +182,7 @@ not delivered, `Reason:`. The wake is a pointer; the job's own record is the fac
 **First, the outcome decides who hears.** **A failed, held or waiting drafting job: the
 firm is told nothing, by you or by code.** The stop is SMD's: SMD is paged (the
 `job_stopped` alert), and the broker refuses the bind for those states. Do not bind, do
-not draft. Call `drafting_job_status` with the `job_id` once (that call is what raises
+not draft. Call `drafting_job_status` with the `job_id` once (for a failed job that call is what raises
 SMD's shortfall alert to SMD's team, naming the job and its reason) and end the turn.
 Only a `delivered` job is replied on.
 

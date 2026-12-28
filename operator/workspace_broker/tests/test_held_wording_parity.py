@@ -71,7 +71,7 @@ CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded
 COMPOSE_BRANCH_SHA256 = {
     # 2026-12-27: re-pinned, both: words for a hold or an ending no seat can reach are gone, and the
     # Product Definition's words are used. What is sent on a delivery, and to whom, did not change.
-    "litigation": "92fa3667865a6a4ca7d8a49add447b5e1a1dc251aaaac489e74ca651397991c2",
+    "litigation": "a4f9e821a0cce11819429cd01a4915c4418cfb72a05f7e10431323cb4740dcc5",
     "medchron": "713138e018a23ce2654129223ae50c11132b2801521f626aa34d592d4ad7adf6",
     "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",
 }

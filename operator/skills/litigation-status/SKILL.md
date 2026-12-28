@@ -266,7 +266,7 @@ change on read-back`; `none` when there are none), `Nothing to move for:` and
 **First, the outcome decides who hears.** **A failed, held or waiting litigation job:
 the firm is told nothing, by you or by code** . SMD is already paged for it. Send the
 client NOTHING: no reply, no bind, no message to anyone at the firm. Call
-`litigation_job_status` with the `job_id` once (that call is what raises SMD's shortfall
+`litigation_job_status` with the `job_id` once (for a failed job that call is what raises SMD's shortfall
 alert, naming the job and its reason) and end the turn. The firm hears only on
 `delivered`; the broker refuses a binding for a failed (`job_failed`), held (`job_held`)
 or waiting (`not_ended`) job in any case.
