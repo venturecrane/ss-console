@@ -12,15 +12,15 @@ Nobody at a client and no portal page sees these names. The tables hold a client
 
 Code goes first. A table or folder left on a seat goes from SMD's own seats first, then from a client's with no task open.
 
-| Store                                                                   | Proof needed first                                                                           |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `casefile_jobs`: no writer, one laptop reader                           | archive its rows                                                                             |
-| `records_jobs`: no writer since 2026-12-25                              | its newest row is older than its readers look back                                           |
-| `jobs`, `idempotency_keys` (ADR 0051, `workspace_broker/job_ledger.py`) | row count and newest row on each seat; if none, the plugin and the heartbeat's counts go too |
-| `/opt/data/jobs/page-index`                                             | nothing writes it; purged on each seat                                                       |
-| `/run/smd-medchron` and the old-folder handling                         | no saved envelope names that path                                                            |
-| `JOBS_LITIGATION_TEXTCACHE_DIR`, `/opt/data/audit.db`                   | absent on each seat                                                                          |
-| `operator/migrations/0001` tables no seat code creates                  | nothing applies or reads that file                                                           |
+| Store                                                                     | Proof needed first                                                                           |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `casefile_jobs`: no writer, one laptop reader                             | archive its rows                                                                             |
+| `records_jobs`: no writer since 2026-12-25                                | its newest row is older than its readers look back                                           |
+| `jobs`, `idempotency_keys` (ADR 0051, `workspace_broker/job_ledger.py`)   | row count and newest row on each seat; if none, the plugin and the heartbeat's counts go too |
+| `/opt/data/jobs/page-index`                                               | nothing writes it; purged on each seat                                                       |
+| The chronology run folder under its old name, and the old-folder handling | no saved envelope names that path                                                            |
+| `JOBS_LITIGATION_TEXTCACHE_DIR`, `/opt/data/audit.db`                     | absent on each seat                                                                          |
+| `operator/migrations/0001` tables no seat code creates                    | nothing applies or reads that file                                                           |
 
 ## The rule for step 7
 
