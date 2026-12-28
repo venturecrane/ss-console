@@ -25,6 +25,8 @@ _HOLD_WORDS = frozenset(
     {
         "not",
         "no",
+        "neither",
+        "nor",
         "except",
         "excluding",
         "but",
@@ -299,8 +301,11 @@ def _clause_verdicts(clause: str) -> tuple[set[int], set[int], set[int], set[str
     if approve and not held and said & _HOLD_WORDS and tokens[0][0] not in _HOLD_WORDS:
         # The hold comes after the numbers and has none of its own: "1 not yet".
         doubted |= approve
-    if approve and hold and tokens[0][0].isdigit() and before in _YES_WORDS:
-        # "1 no 2 yes": each word follows its number, or it does not. Ask.
+    after = tokens and tokens[0][0].isdigit() and before in _YES_WORDS | _HOLD_WORDS
+    if (len(approve | hold) > 1 and after and said & _YES_WORDS and said & _HOLD_WORDS) or (
+        said & {"none", "nothing"} and said & _EXCEPT_WORDS
+    ):
+        # "1 no 2 yes", "none but 2": a word that follows its number, or a hold on all but one. Ask.
         return approve | hold, approve | hold, doubted, said
     return approve, hold, doubted, said
 

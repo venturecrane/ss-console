@@ -189,18 +189,18 @@ interleave two bundles.
 `readable: false` means nothing was read. Map the `reason` to the reply and
 file nothing at all:
 
-| reason                                                      | line                                                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `over_page_cap`                                             | the bundle is longer than the Operator reads in one go; ask for it in parts, naming the page count   |
-| `over_byte_cap`                                             | the scan is larger than the Operator reads in one go; ask for it in parts or at a lower scan quality |
-| `marker_mismatch`                                           | the pages could not be numbered reliably, so nothing was cut or filed                                |
-| `too_long`                                                  | too much text to read in one go; ask for the post in parts                                           |
-| `incomplete_transcription`                                  | the scan could not be read all the way through; nothing was filed                                    |
-| `unsupported`, `not_pdf`                                    | not a readable PDF                                                                                   |
-| `empty`                                                     | the file had no pages                                                                                |
-| `busy`                                                      | another scan is being read right now; send again in a few minutes                                    |
-| `window_too_large`, `window_out_of_range`, `window_invalid` | your own window call was wrong; correct the pages and call again, nothing is charged                 |
-| `disabled`, `no_credential`                                 | the step could not run; say the step failed, not that the document is unreadable                     |
+| reason                                                      | line                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `over_page_cap`                                             | the bundle is longer than the Operator reads in one go; it can go in parts, naming the page count   |
+| `over_byte_cap`                                             | the scan is larger than the Operator reads in one go; it can go in parts or at a lower scan quality |
+| `marker_mismatch`                                           | the pages could not be numbered reliably, so nothing was cut or filed                               |
+| `too_long`                                                  | too much text to read in one go; the post can go in parts                                           |
+| `incomplete_transcription`                                  | the scan could not be read all the way through; nothing was filed                                   |
+| `unsupported`, `not_pdf`                                    | not a readable PDF                                                                                  |
+| `empty`                                                     | the file had no pages                                                                               |
+| `busy`                                                      | another scan is being read right now; send again in a few minutes                                   |
+| `window_too_large`, `window_out_of_range`, `window_invalid` | your own window call was wrong; correct the pages and call again, nothing is charged                |
+| `disabled`, `no_credential`                                 | the step could not run; say the step failed, not that the document is unreadable                    |
 
 **Never work around a cap by re-reading the same bundle in pieces.** Each piece
 is a fresh full charge for the same paper. (Windows of one bundle are not

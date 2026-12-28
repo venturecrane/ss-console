@@ -25,7 +25,7 @@ Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
 
 **Needs a word from you** (`none` with exactly one candidate). This is the
 ordinary outcome for a letter that names a client and nothing else, and it is
-the reason the reply exists. Name that one matter and ask.
+the reason the reply exists. Name that one matter.
 
 ```
 Needs a word from you: pages 7-8, letter from Superior Court of California. The only matter I found for that client is <matter-number>, and I have not filed it there yet.

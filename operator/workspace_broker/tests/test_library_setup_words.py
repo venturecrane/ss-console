@@ -46,7 +46,11 @@ ASK, TWO = (None, "refused_no_choice"), (None, "refused_two")
         ("Yes, let's go with the second one. Thanks!", 1),
         ("We'd like the one saved on January 9, please", 1),
         ("no. 3", 2),
-        ("No, 3", 2),
+        ("Use 2. Can you have it done today?", 1),
+        ("2. It has our current footer.", 1),
+        ("That one's right: 2", 1),
+        ("Use 2\nPat Lee\nBar No. 012345", 1),
+        ("Use 2.\n\nThis email is confidential. If you are not the recipient, do not read it.", 1),
         ("#2", 1),
         ("2 is fine", 1),
         ("Go ahead with 2", 1),
@@ -72,6 +76,14 @@ def test_the_ways_people_name_a_listed_document(text, picked):
         ("24-118", ASK),
         # FALSIFIER: count a name said beside anything else, and each of these makes a file nobody asked for.
         ("Anything but the second one", ASK),
+        ("The first one, but let me check with Pat", ASK),
+        ("The first one, but let me\ncheck with Pat", ASK),
+        ("The second one, no wait", ASK),
+        ("The second one, unless Pat objects", ASK),
+        ("The first one - wrong format", ASK),
+        ("Please avoid: the January 9 one", ASK),
+        ("What is the first one for", ASK),
+        ("No, 3", ASK),
         ("The second one isn't ours", ASK),
         ("no to the second one", ASK),
         ("The first one is wrong, what else do you have?", ASK),
@@ -137,7 +149,15 @@ def test_one_line_may_answer_several_kinds(text, acts):
     assert {a.kind: a.index for a in got} == acts
 
 
-@pytest.mark.parametrize("text", ["Use what you recommend for all but the memos", "The first and second memos"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Use what you recommend for all but the memos",
+        "The first and second memos",
+        "Use the first for every kind, not the memos",
+        "The first one for each, except the memos",
+    ],
+)
 def test_an_exception_or_two_of_a_kind_is_asked_again(text):
     assert read_acts(text, [LIBRARY_LIST]) == ("refused_no_choice", "")
 

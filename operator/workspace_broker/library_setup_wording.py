@@ -124,9 +124,9 @@ SENTENCES: dict[str, str] = {
     "chosen": "We are making the firm's {one} file from number {n}.",
     "chosen_attorney": "We are making {attorney}'s {one} file from number {n}.",
     # The choice's refusals: nothing is made.
-    "refused_no_choice": "Which of the listed documents should we use?",
-    "refused_two": "Your reply names more than one of the documents. Which one should we use?",
-    "refused_not_listed": "The number in your answer is not on the list. Which of the listed documents should we use?",
+    "refused_no_choice": "We could not tell which of the listed documents to use, so nothing was made.",
+    "refused_two": "Your reply names more than one of the documents, so nothing was made.",
+    "refused_not_listed": "The number in your answer is not on the list, so nothing was made.",
     "refused_not_requester": "Only the person who asked to set up these {many} can choose the document.",
     "refused_no_list": "There is no list of documents in this thread to choose from.",
     "refused_superseded": "A later request to set up these {many} replaced this list. Please choose from the newest one.",
@@ -134,10 +134,7 @@ SENTENCES: dict[str, str] = {
     "refused_stale": "This list cannot be chosen from any more. Please ask again to set up these {many}.",
     "refused_unreadable": "We could not read this thread just now, so nothing was made. Please send your answer again.",
     # A reply to the document library's lists: one choice per kind.
-    "refused_which_kind": (
-        "We could not tell which kind of document each choice is for, so nothing was made. Which document "
-        "should we use for each kind?"
-    ),
+    "refused_which_kind": "We could not tell which kind of document each choice is for, so nothing was made.",
     "refused_kind_not_listed": "There is no list of {many} in this thread to choose from, so nothing was made.",
     "refused_chosen_kind": "A document was already chosen for the firm's {many} from this list, so nothing was made.",
     "chosen_library": "We are on it: {parts}.",

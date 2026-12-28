@@ -43,12 +43,12 @@ _TOKEN = re.compile(r"[\w.-]*\d[\w.-]*")
 _CHOOSING = frozenset(
     "a ahead all and any as be base best choice choose dated do document documents each every fine file files firm firm's for "
     "from go going good great happy i i'd i'll in is it item just kind kinds let's lets like looks make matter my number of "
-    "ok okay on one ones option our perfect pick please prefer right saved so sure take template thank thanks that the them "
-    "then these think this to us use using want we we'd we'll what with works would yeah yep yes you your you've".split()
+    "ok okay on one one's ones option our perfect pick please prefer right saved so sure take template thank thanks that the them "
+    "then these think this to us use using want we we'd we'll with works would yeah yep yes you your you've".split()
 )
 _YES = frozenset({"yes", "yep", "yeah", "ok", "okay", "sure"})
 _CHOSEN = "\x00"
-_CLAUSE_END = re.compile(r"[,;:!]|\.(?=\s|$)|\s[-\u2013\u2014]+\s")
+_CLAUSE_END = re.compile(r"[,;!]|(?<=\?)|\.(?=\s|$)|\s[-\u2013\u2014]+\s")
 #: Whether a piece of a line says which document, or to leave the kind alone.
 CHOOSES = re.compile(
     rf"(?i)\d|{_NTH.pattern[4:]}|{_COUNT.pattern[4:]}|{_BY_AGE.pattern[4:]}|\brecommend|\bkeep\b|\bleave\b"
@@ -73,6 +73,17 @@ def with_dates(line: str) -> str:
     for pattern, order in _DATES:
         pieces[0::2] = [pattern.sub(lambda m, o=order: _carried(m, o), x) for x in pieces[0::2]]
     return "".join(pieces)
+
+
+#: Said beside a choice, these take it back or limit it. "Bar No. 0123" says none of them.
+_DOUBT = re.compile(
+    r"(?i)\b(?:no\b(?!\.?\s*#?\d)|not|never|but|wait|except|unless|until|actually|instead|hold|check|wrong)\b|n['\u2019]t\b"
+)
+
+
+def doubted(line: str) -> bool:
+    """Whether ``line`` holds a word that takes a choice back or limits it."""
+    return _DOUBT.search(line) is not None
 
 
 def chosen(line: str, candidates: list[dict[str, Any]]) -> set[int]:
@@ -122,11 +133,11 @@ def chosen(line: str, candidates: list[dict[str, Any]]) -> set[int]:
     if candidates and not picked:
         line = _RECOMMENDED.sub(lambda m: take(m, {0}), line)
     beside = [c for c in _CLAUSE_END.split(_RECOMMENDED.sub(" ", line)) if _CHOSEN in c]
-    said = {w.strip(".'\"()").lower() for c in beside for w in re.findall(r"[^\s\x00]+", c)} - {"", "#"}
+    said = {w.strip(".:'\"()").lower() for c in beside for w in re.findall(r"[^\s\x00]+", c)} - {"", "#"}
     if len(candidates) == 1 and not picked and "?" not in line:
         spoken = {w.strip(".,;:!").lower() for w in line.split()}
         return {0} if spoken & _YES and not spoken - _CHOOSING else set()  # a yes to a list of one is that one
-    return set() if "?" in line or said - _CHOOSING else picked
+    return set() if any("?" in c for c in beside) or said - _CHOOSING or doubted(line) else picked
 
 
-__all__ = ["CHOOSES", "UNLISTED", "chosen", "with_dates"]
+__all__ = ["CHOOSES", "UNLISTED", "chosen", "doubted", "with_dates"]

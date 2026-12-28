@@ -596,3 +596,27 @@ def test_no_answer_to_a_list_asks_the_firm_anything(env, monkeypatch):
         _reply(text)
         said = _ack_call(env)["confirmation_text"]
         assert said and "?" not in said and question_in(said) == "", (text, said)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Just 1 and 3 to do",
+        "Just 1 to go",
+        "1 to do",
+        "1 as is",
+        "Neither 1 nor 2 is done",
+        "None but 2",
+    ],
+)
+def test_what_is_left_to_do_is_never_closed(env, monkeypatch, text):
+    """FALSIFIER: read any choice as the answer to "which are done" and the lines still to do are the ones closed."""
+    _answers(monkeypatch, text, ASKED, DIGEST_QUOTE)
+    _ack_call(env)
+    assert _rows(env, "casework_event_append", "approved") == []
+
+
+@pytest.mark.parametrize("text", ["1 yes 2 no", "1 no 2 yes"])
+def test_a_word_after_each_number_is_not_guessed(text):
+    v = load_plugin("hermes-smd-escalation").reply_items.parse_reply_verdicts(text)
+    assert v["conflict"] is True

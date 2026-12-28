@@ -81,6 +81,8 @@ def _refused(key: str, **values: Any) -> dict[str, Any]:
 
 def choice_of(text: str, candidates: list[dict[str, Any]]) -> tuple[int | None, str]:
     """(the one listed candidate's index, "") or (None, the refusal's key)."""
+    if _taken_back(text):
+        return None, "refused_no_choice"
     lines = [line for line in (text or "").splitlines() if not _ITEM_LINE.match(line)]
     picked = set().union(*(words.chosen(line, candidates) for line in lines))
     if words.UNLISTED in picked:
@@ -254,6 +256,18 @@ def _kinds_named(line: str) -> tuple[list[str], str]:
     return named, "".join(pieces)
 
 
+def _taken_back(text: str) -> bool:
+    """Whether a line of the paragraph that chooses, naming no kind of its own, takes the choice back: "The first
+    one, but let me" on one line and "check with Dana" on the next. A footer is a paragraph of its own."""
+    for paragraph in re.split(r"\n[ \t]*\n", text or ""):
+        lines = [x for x in paragraph.splitlines() if not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+        if any(words.CHOOSES.search(words.with_dates(x)) for x in lines) and any(
+            words.doubted(x) and not _KEEP.search(x) and not _kinds_named(x)[0] for x in lines
+        ):
+            return True
+    return False
+
+
 def _act(kind: str, line: str, row: dict[str, Any], whole: bool = False) -> Act | str:
     """The one answer ``line`` gives for ``kind`` on list ``row``, or a refusal key."""
     candidates = (_kind_entry(row, kind) or {}).get("candidates") or []
@@ -303,6 +317,8 @@ def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> l
     newest = lists[-1]
     if model_kind and newest["document_class"] not in (model_kind, LIBRARY):
         return "refused_no_list", ""
+    if _taken_back(text):
+        return "refused_no_choice", ""
     acts: dict[str, Act] = {}
     unplaced = False
     for line in _lines(text):

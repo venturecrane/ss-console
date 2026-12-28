@@ -47,6 +47,8 @@ _CHOOSING = (
         "resolved".split()
     )
 )
+#: "Just 1 and 3 to do", "1 as is": the lines that are NOT finished.
+_UNDONE = re.compile(r"\bto (?:do|go|close)\b|\bas (?:is|are)\b")
 _THING = r"(?:them|it|those|these|(?:the )?(?:lines|items|rest)|(?:them |it )?all|everything|both)"
 _NONE = re.compile(
     rf"(?:no|nope|none|neither|nothing)(?: of {_THING})?(?: (?:is|are))?"
@@ -211,7 +213,7 @@ def read_choice(text: str, valid: Collection[int] = (), sender: str = "") -> Cho
         parts[2 * at] = f" {digits} "  # apart from its period: "1. 2 is done", never "1.2"
         chose = chose or names
     in_hand = _IN_HAND & set(_TOKEN.findall(words))
-    return Choice("".join(parts), plain=chose and not in_hand)
+    return Choice("".join(parts), plain=chose and not in_hand and not _UNDONE.search(words))
 
 
 __all__ = ["Choice", "read_choice"]

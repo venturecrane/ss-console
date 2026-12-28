@@ -181,10 +181,7 @@ def _explain(kind: str | None, group: bool, number: int, names: dict, period: st
     )
 
 
-_NO_NAME = (
-    "I have no authored name for you on this seat, so I can't close {who} from a reply; "
-    "it is quiet {period}."
-)
+_NO_NAME = "I have no authored name for you on this seat, so I can't close {who} from a reply; it is quiet {period}."
 
 
 def render_digest_confirmation(state: dict, outcomes: dict[str, str]) -> str:
@@ -210,8 +207,7 @@ def render_digest_confirmation(state: dict, outcomes: dict[str, str]) -> str:
     if failed:
         pronoun, verb = ("it", "is") if len(failed) == 1 else ("them", "are")
         parts.append(
-            f"I couldn't update {named(failed)} in Smokeball just now, so {pronoun} {verb} "
-            "unchanged."
+            f"I couldn't update {named(failed)} in Smokeball just now, so {pronoun} {verb} unchanged."
         )
     for number in sorted(state.get("explained") or {}):
         parts.append(state["explained"][number])
@@ -223,8 +219,7 @@ def render_digest_confirmation(state: dict, outcomes: dict[str, str]) -> str:
     if state.get("not_recorded"):
         pronoun = "it" if len(state["not_recorded"]) == 1 else "them"
         parts.append(
-            f"I couldn't record {named(state['not_recorded'])} just now; please send "
-            f"{pronoun} again."
+            f"I couldn't record {named(state['not_recorded'])} just now; please send {pronoun} again."
         )
     if state.get("still_open"):
         parts.append(f"Still open: {named(state['still_open'])}.")
