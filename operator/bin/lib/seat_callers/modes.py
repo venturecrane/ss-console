@@ -9,7 +9,7 @@ site's code. The vocabulary:
                        exits-<code> | blocked-<kind> | timeout | crashed
   fails-open-on-<input>
       customer.yaml: returned a non-empty value from an input it could not
-        read as configuration (empty, not a mapping, bad YAML, unreadable,
+        read as configuration (empty, not a mapping, bad YAML, undecodable, unreadable,
         a block of the wrong type), so its caller cannot tell a broken file
         from a configured seat.
       broker socket: returned exactly what it returns on a good reply, from a

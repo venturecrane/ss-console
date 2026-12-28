@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from adapter.evidence import packet
 from bin.lib.seat_callers.capture import _brief, run_site
 from bin.lib.seat_callers.canon import Normaliser, digest
 from bin.lib.seat_callers.discover import SiteSpec, discover
@@ -58,16 +59,34 @@ def _spells_a_renamed_setting(site: SiteSpec) -> list[str]:
     return found
 
 
+def _whole(doc: Any) -> tuple[str, str]:
+    """The digests of a whole file: as parsed, and as the evidence packet copies it."""
+    return digest(doc, Normaliser([])), digest(packet.redact_customer_yaml(doc), Normaliser([]))
+
+
+def _hands_on(old: str, new: str, wholes: list[tuple[str, str]]) -> bool:
+    """Both answers are the whole file in one form: as parsed in both spellings, or redacted in both."""
+    return any(a in old and b in new for a, b in zip(*wholes, strict=True))
+
+
+def test_a_reader_that_redacts_in_one_spelling_only_is_not_handing_on() -> None:
+    wholes = [("parsed-old", "redacted-old"), ("parsed-new", "redacted-new")]
+    assert _hands_on("return parsed-old", "return parsed-new", wholes)
+    assert _hands_on("return redacted-old", "return redacted-new", wholes)
+    assert not _hands_on("return redacted-old", "return parsed-new", wholes)
+
+
 def test_every_reader_answers_alike_in_both_spellings() -> None:
     """FALSIFIER: parse the file with ``yaml.safe_load`` in any reader of a renamed setting and its row differs.
 
-    One kind of row may differ: a loader whose whole answer is the file as parsed. It may only while neither it nor
-    anything that calls it spells a renamed setting, since what is never asked for cannot be read as unset."""
+    Two kinds of row may differ. A loader whose whole answer is the file as parsed (or as the evidence packet copies
+    it, redacted): only while neither it nor anything that calls it spells a renamed setting, since what is never asked
+    for cannot be read as unset. And a site that asks the shared reader which words a file is in: only by that answer."""
     assert len(words.LIVE) >= 8
     pairs = [words.pair(path) for path in words.EVERY]
     old, new = ([(f"real-{i}", spelled[n]) for i, spelled in enumerate(pairs)] for n in (0, 1))
-    as_parsed = [{i: digest(words.yaml.safe_load(t), Normaliser([])) for i, t in reals} for reals in (old, new)]
-    sites = [s for s in discover(REPO)[1] if s.concept == "customer-yaml" and "/tests" not in s.file]
+    as_parsed = [{i: _whole(words.yaml.safe_load(t)) for i, t in reals} for reals in (old, new)]
+    sites = [s for s in discover(REPO) if s.concept == "customer-yaml" and "/tests" not in s.file]
     assert len(sites) > 90
     with ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as pool:
         jobs = [(site, reals) for site in sites for reals in (old, new)]
@@ -79,8 +98,12 @@ def test_every_reader_answers_alike_in_both_spellings() -> None:
         )
         assert set(one) == set(other), site
         answered += any(said.startswith("return") for said in one.values())
+        if all(call.startswith("seat_config.uses_new_names(") for call in site.calls):
+            assert all(s.startswith("return false") for s in one.values()), site
+            assert all(s.startswith("return value:bool") for s in other.values()), site
+            continue
         changed = [i for i in one if one[i] != other[i]]
-        if changed and all(as_parsed[0][i] in one[i] and as_parsed[1][i] in other[i] for i in changed):
+        if changed and all(_hands_on(one[i], other[i], [whole[i] for whole in as_parsed]) for i in changed):
             handed_on.append(site)
             continue
         differ += [f"{site.file} {site.qualname} {i}: {one[i]} / {other[i]}" for i in changed]

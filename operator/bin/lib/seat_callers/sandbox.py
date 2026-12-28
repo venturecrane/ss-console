@@ -5,7 +5,8 @@ Installed once in the child before the site's module is imported:
   * any path whose basename is customer.yaml / customer.yml is redirected to
     the current input file, and any path ending .sock (and every AF_UNIX
     connect) to the current socket target, so a site reading a hard-coded
-    seat path reads the synthetic input instead;
+    seat path reads the synthetic input instead; the repo's customers folder is
+    this input's own folder, so no row depends on which clients are on file;
   * a subprocess, an exec, a fork, a network connect or DNS lookup, and a
     write outside the run's scratch root raise `Blocked`, a BaseException so a
     site's `except Exception` cannot swallow it and pass it off as behaviour;
@@ -28,6 +29,8 @@ import subprocess
 import time
 from typing import Any
 
+from .inputs import NEIGHBOUR_SLUG
+
 FROZEN = _dt.datetime(2026, 1, 15, 12, 0, 0, tzinfo=_dt.UTC)
 YAML_NAMES = ("customer.yaml", "customer.yml")
 
@@ -43,6 +46,7 @@ class Blocked(BaseException):
 class _State:
     def __init__(self) -> None:
         self.tmp = ""
+        self.customers: tuple[str, str] | None = None  # the repo's customers folder, and this input's
         self.yaml_target: str | None = None
         self.yaml_text: str | None = None
         self.sock_target: str | None = None
@@ -72,7 +76,11 @@ def redirect(p: Any) -> Any:
         return p
     if isinstance(s, bytes):
         return p
+    if STATE.customers is not None and f"{s}/".startswith(f"{STATE.customers[0]}/"):
+        p = s = STATE.customers[1] + s[len(STATE.customers[0]) :]
     base = s.rsplit("/", 1)[-1]
+    if f"/{NEIGHBOUR_SLUG}/" in s:
+        return p
     if base in YAML_NAMES and STATE.yaml_target is not None and s != STATE.yaml_target:
         return STATE.yaml_target
     if base.endswith(".sock") and STATE.sock_target is not None and s != STATE.sock_target:

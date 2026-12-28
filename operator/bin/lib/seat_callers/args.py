@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import inspect
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .inputs import GOOD_SKILL
+from .provenance import NAME_SAYS
 
 PATH_NAMES = {
     "path",
@@ -29,6 +33,7 @@ TEXT_NAMES = {"text", "yaml_text", "source_text", "customer_yaml_text"}
 BYTES_NAMES = {"new_bytes"}
 SLUG_NAMES = {"slug", "customer_slug"}
 DIR_NAMES = {"customers_dir", "customers_root"}
+SKILL_NAMES = {"skill"}
 SOCK_NAMES = {"socket_path", "sock_path", "broker_socket"}
 PAYLOAD_NAMES = {"payload", "request", "event", "row"}
 ENCODED_NAMES = {"encoded"}
@@ -73,6 +78,7 @@ class Ctx:
     """What one input gives a call."""
 
     path: Path
+    raw: bytes | None  # what the file holds, and its text when it is UTF-8
     text: str | None
     tmp: Path
     slug: str
@@ -80,6 +86,12 @@ class Ctx:
     sock: str
     repo: Path
     payload: dict[str, Any] = field(default_factory=dict)
+
+
+def file_bytes(ctx: Ctx) -> bytes:
+    if ctx.raw is None:
+        raise NoValue("the file's bytes (this input has no file)", inapplicable=True)
+    return ctx.raw
 
 
 def _wants_str(annotation: Any) -> bool:
@@ -95,9 +107,7 @@ def value_for(name: str, annotation: Any, ctx: Ctx) -> Any:
             raise NoValue(f"{name} (this input has no text)", inapplicable=True)
         return ctx.text
     if name in BYTES_NAMES:
-        if ctx.text is None:
-            raise NoValue(f"{name} (this input has no text)", inapplicable=True)
-        return ctx.text.encode("utf-8")
+        return file_bytes(ctx)
     if name in SLUG_NAMES:
         return ctx.slug
     if name in DIR_NAMES:
@@ -116,6 +126,20 @@ def value_for(name: str, annotation: Any, ctx: Ctx) -> Any:
         wants_bytes = "bytes" in (annotation if isinstance(annotation, str) else getattr(annotation, "__name__", ""))
         return json.dumps(ctx.payload).encode("utf-8") if wants_bytes else {}
     raise NoValue(name)
+
+
+def shell_value(name: str, default: str | None, ctx: Ctx) -> str:
+    """A shell variable a program is given, by its name; one this module cannot name takes its written default, or
+    is empty. A root, a home or a directory is this input's scratch, never this machine's."""
+    if NAME_SAYS.search(name):
+        return str(ctx.path)
+    if default is not None:
+        return default
+    if "SOCK" in name:
+        return ctx.sock
+    if name.lower() in SKILL_NAMES:
+        return GOOD_SKILL
+    return str(ctx.tmp) if re.search(r"(^|_)(ROOT|HOME|DIR)$", name) else ""
 
 
 def kwargs_for(fn: Any, ctx: Ctx, given: dict[str, Any], skip_first: bool = False) -> dict[str, Any]:

@@ -9,7 +9,9 @@ Inline sites (module-level code) are imported or run inside the fork instead.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import hashlib
 import inspect
 import io
 import json
@@ -30,8 +32,8 @@ sys.path.insert(0, str(HERE.parent.parent.parent))  # operator/, so `bin.lib.sea
 sys.dont_write_bytecode = True
 
 from bin.lib.seat_callers import inputs as inp  # noqa: E402 - imported only once sys.path holds the operator tree
-from bin.lib.seat_callers import loader, sandbox, sockserver, yamltrack  # noqa: E402 - imported only once sys.path holds the operator tree
-from bin.lib.seat_callers.args import Ctx, NoValue, kwargs_for  # noqa: E402 - imported only once sys.path holds the operator tree
+from bin.lib.seat_callers import loader, programs, sandbox, sockserver, yamltrack  # noqa: E402 - imported only once sys.path holds the operator tree
+from bin.lib.seat_callers.args import Ctx, NoValue, kwargs_for, shell_value  # noqa: E402 - imported only once sys.path holds the operator tree
 from bin.lib.seat_callers.canon import Normaliser, canon, digest, shape  # noqa: E402 - imported only once sys.path holds the operator tree
 from bin.lib.seat_callers.sites import OVERRIDES  # noqa: E402 - imported only once sys.path holds the operator tree
 
@@ -47,10 +49,12 @@ class Site:
         self.tmp = Path(spec["tmp"])
         self.sockdir = Path(spec["sockdir"])
         self.file = self.repo / spec["file"]
-        self.key = f"{spec['file']}::{spec['qualname'] or spec['line']}"
-        self.override = OVERRIDES.get(self.key, {})
+        self.override = OVERRIDES.get(spec["name"], {})
         self.module: Any = None
         self.env_names: set[str] = set()
+        self.handed: dict[str, Any] = {}  # this input's arguments, and what each was before the call
+        self.handed_before: dict[str, Any] = {}
+        self.files_before: dict[str, str] = {}
         # Read by main() BEFORE the sandbox is installed: under it every path named customer.yaml is
         # redirected to the current input, so Path.glob's lstat of each candidate found none (0 real rows).
         self.reals: list[tuple[str, str]] = []
@@ -70,18 +74,27 @@ class Site:
 def _materialise(site: Site, input_id: str, kind: str, text: str | None) -> Ctx:
     base = site.tmp / "in" / input_id
     scratch = base / "scratch"
+    raw = (text or "").encode("utf-8") + (b"\xff" if kind == "undecodable" else b"")
+    if kind not in ("file", "undecodable") or text is None:
+        raw = None
     seat_dir = base / "customers" / inp.GOOD_SLUG
     for d in (scratch, seat_dir):
         d.mkdir(parents=True, exist_ok=True)
     for target in (base / "customer.yaml", seat_dir / "customer.yaml"):
         if kind == "dir":
             target.mkdir(exist_ok=True)
-        elif kind == "file" and text is not None:
+        elif raw is not None:
             # The harness's own write: past the customer.yaml redirect, which is for the site.
-            with sandbox.original("open")(target, "w", encoding="utf-8") as fh:
-                fh.write(text)
+            with sandbox.original("open")(target, "wb") as fh:
+                fh.write(raw)
+    if kind == "file" and text is not None:
+        neighbour = base / "customers" / inp.NEIGHBOUR_SLUG / "customer.yaml"
+        neighbour.parent.mkdir(exist_ok=True)
+        with sandbox.original("open")(neighbour, "w", encoding="utf-8") as fh:
+            fh.write(inp.neighbour_text(text))
     return Ctx(
         path=base / "customer.yaml",
+        raw=raw,
         text=text if kind == "file" else None,
         tmp=scratch,
         slug=inp.GOOD_SLUG,
@@ -112,6 +125,8 @@ def _callable(site: Site, ctx: Ctx) -> Any:
         return target
     owner_name, method = qualname.rsplit(".", 1)
     owner = loader.resolve(site.module, owner_name)
+    if method == "__init__":
+        return owner
     if not isinstance(owner, type) or isinstance(inspect.getattr_static(owner, method), staticmethod | classmethod):
         return target
     if "instance" in site.override:
@@ -126,13 +141,66 @@ def _call(site: Site, ctx: Ctx) -> Any:
     if kind == "function":
         fn = _callable(site, ctx)
         given = {**site.spec.get("bind", {}), **site.override.get("kwargs", lambda _c, _m: {})(ctx, site.module)}
-        return fn(**kwargs_for(fn, ctx, given))
+        site.handed = kwargs_for(fn, ctx, given)
+        site.handed_before = _canons(site)
+        site.files_before = _written(site, ctx)
+        value = fn(**site.handed)
+        return asyncio.run(value) if inspect.iscoroutine(value) else value
+    if kind == "program":
+        return _run_program(site, ctx)
     if kind == "script":
         argv = site.override.get("argv", lambda _c, _m: [])(ctx, site.module)
         sys.argv = [str(site.file), *argv]
         return runpy.run_path(str(site.file), run_name="__main__").get(site.spec.get("assign") or "", None)
     module = loader.load(site.file, site.repo)
     return getattr(module, site.spec["assign"]) if site.spec.get("assign") else None
+
+
+def _canons(site: Site) -> dict[str, Any]:
+    return {name: canon(value, site.norm) for name, value in site.handed.items()}
+
+
+def _written(site: Site, ctx: Ctx) -> dict[str, str]:
+    """Every file in this input's scratch: its text's digest, or only that it is there when it is not text (a
+    database's or an archive's bytes are the library's, not the site's)."""
+    out = {}
+    for path in sorted(p for p in ctx.tmp.rglob("*") if p.is_file()):
+        with sandbox.original("open")(path, "rb") as fh:
+            raw = fh.read()
+        try:
+            text = site.norm(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            text = ""
+        is_text = text and "\0" not in text
+        out[path.relative_to(ctx.tmp).as_posix()] = (
+            hashlib.sha256(text.encode("utf-8")).hexdigest()[:16] if is_text else "there"
+        )
+    return out
+
+
+def _left(site: Site, ctx: Ctx) -> dict[str, Any]:
+    """What a call answers besides its return: the files it wrote and the arguments it changed."""
+    files = {k: v for k, v in _written(site, ctx).items() if site.files_before.get(k) != v}
+    handed = {k: v for k, v in _canons(site).items() if v != site.handed_before.get(k)}
+    return {k: v for k, v in (("wrote", files), ("handed", handed)) if v}
+
+
+def _run_program(site: Site, ctx: Ctx) -> None:
+    """A shell script's program as Python runs it, over a small seat (one persona's home and one skill) at the
+    script's root. A variable only the shell knows gets what a parameter of that name would."""
+
+    def filled(text: str) -> str:
+        return programs.fill(text, lambda name, default: shell_value(name, default, ctx))
+
+    program = site.spec["program"]
+    (ctx.tmp / "app" / "skills" / inp.GOOD_SKILL).mkdir(parents=True, exist_ok=True)
+    profile = ctx.tmp / "opt" / "data" / "profiles" / inp.GOOD_PERSONA
+    profile.mkdir(parents=True, exist_ok=True)
+    # The loop-watchdog budget the boot writes for the good document's machine size.
+    (profile / "config.yaml").write_text("gateway: {loop_watchdog_max_strikes: 6}\n", encoding="utf-8")
+    site.files_before = _written(site, ctx)
+    sys.argv = ["-", *(filled(w) for w in program["argv"])]
+    exec(compile(filled(program["text"]), site.spec["name"], "exec"), {"__name__": "__main__"})  # noqa: S102 - a tracked script's own program, in the sandbox
 
 
 def _outcome(site: Site, ctx: Ctx) -> dict[str, Any]:
@@ -144,6 +212,8 @@ def _outcome(site: Site, ctx: Ctx) -> dict[str, Any]:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             try:
                 value = _call(site, ctx)
+                if site.spec["kind"] == "program":
+                    value = buf.getvalue()  # what a program answers its script is what it prints
             finally:
                 sandbox.STATE.track = False  # what the harness reads to digest the value is not the site's read
     except sandbox.Blocked as exc:
@@ -159,11 +229,15 @@ def _outcome(site: Site, ctx: Ctx) -> dict[str, Any]:
     except BaseException as exc:  # noqa: BLE001 - every raise is the behaviour being recorded
         out = {"outcome": "raise", "type": type(exc).__name__}
     else:
-        out = {"outcome": "return", "shape": shape(value), "digest": digest(value, site.norm)}
+        chosen = site.override.get("answer")
+        left = {} if chosen else _left(site, ctx)
+        value = chosen(ctx, site.module, value) if chosen else value
+        answer = {"returned": canon(value, site.norm), **left} if left else value
+        out = {"outcome": "return", "shape": shape(value), "digest": digest(answer, site.norm)}
         if site.spec["concept"] == "slug":
             out.update(_slug_view(value, site.norm))
     printed = buf.getvalue()
-    if printed:
+    if printed and not (site.spec["kind"] == "program" and out["outcome"] == "return"):
         out["stdout"] = digest(printed, site.norm)
     return out
 
@@ -192,7 +266,9 @@ def _seat_paths(site: Site, ctx: Ctx) -> dict[str, str]:
 
 def _in_fork(site: Site, ctx: Ctx, apply: dict[str, Any]) -> dict[str, Any]:
     sandbox.block_fork()
-    _set_env(site, {**_seat_paths(site, ctx), **apply.get("env", {})})
+    given = site.override.get("env", lambda _c: {})(ctx)
+    _set_env(site, {**_seat_paths(site, ctx), **given, **apply.get("env", {})})
+    sandbox.STATE.customers = (str(site.repo / "operator" / "customers"), str(ctx.customers_dir))
     sandbox.STATE.yaml_target = str(ctx.path)
     sandbox.STATE.yaml_text = ctx.text
     sandbox.STATE.track = bool(apply.get("track"))
@@ -240,6 +316,10 @@ def _read_child(fd: int, pid: int) -> dict[str, Any]:
 
 
 def run_input(site: Site, ctx: Ctx, apply: dict[str, Any]) -> dict[str, Any]:
+    # Inputs that differ only in the environment share a folder: what one run wrote is not there for the next,
+    # or a file each of them writes would show as the first one's answer alone.
+    shutil.rmtree(ctx.tmp, ignore_errors=True)
+    ctx.tmp.mkdir()
     read_fd, write_fd = os.pipe()
     pid = os.fork()
     if pid == 0:
@@ -263,32 +343,38 @@ def run_input(site: Site, ctx: Ctx, apply: dict[str, Any]) -> dict[str, Any]:
 
 
 def _learn_paths(site: Site, ctx: Ctx, apply: dict[str, Any]) -> None:
-    """Unrecorded runs that learn which seat path variables the site reads (names only)."""
-    for _ in range(2):  # a second pass sees names read only once the first ones are set
-        site.env_names |= set(run_input(site, ctx, apply).get("env_reads", []))
+    """Unrecorded runs that learn which seat path variables the site reads (names only), until a run reads no
+    new one: some are read only once the ones before them are set."""
+    for _ in range(12):
+        found = set(run_input(site, ctx, apply).get("env_reads", [])) - site.env_names
+        if not found:
+            return
+        site.env_names |= found
 
 
 def _yaml_runs(site: Site) -> list[dict[str, Any]]:
     good = inp.good_text()
-    _learn_paths(site, _materialise(site, "learn", "file", good), {})
+    # A program that asks the broker first never reaches customer.yaml without one: it gets a healthy broker.
+    given: dict[str, Any] = {"scenario": "healthy", "payload": {}} if site.spec["kind"] == "program" else {}
+    _learn_paths(site, _materialise(site, "learn", "file", good), given)
     # The block a site reads is learned from the synthetic document only: a key the
     # site asks for is seen even when absent, and nothing a real seat authors (a
     # person's address used as a key, a block one seat added) reaches the table or
     # moves the mutated inputs.
-    probe = run_input(site, _materialise(site, "probe", "file", good), {"track": True})
+    probe = run_input(site, _materialise(site, "probe", "file", good), {**given, "track": True})
     accessed: dict[tuple, str] = {tuple(p): t for p, t in probe.get("accessed", [])}
-    rows = [{"input": "good", **run_input(site, _materialise(site, "good", "file", good), {})}]
-    for input_id, kind, text in inp.FAILURE_INPUTS:
-        rows.append({"input": input_id, **run_input(site, _materialise(site, input_id, kind, text), {})})
+    rows = [{"input": "good", **run_input(site, _materialise(site, "good", "file", good), given)}]
+    for input_id, kind, text in inp.FAILURE_INPUTS + inp.ADDED_INPUTS:
+        rows.append({"input": input_id, **run_input(site, _materialise(site, input_id, kind, text), given)})
     for input_id, text in inp.block_inputs(accessed).items():
         if text is None:
             rows.append(
                 {"input": input_id, "outcome": "not-applicable", "reason": "no customer.yaml key observed read"}
             )
         else:
-            rows.append({"input": input_id, **run_input(site, _materialise(site, input_id, "file", text), {})})
+            rows.append({"input": input_id, **run_input(site, _materialise(site, input_id, "file", text), given)})
     for rid, text in site.reals:
-        rows.append({"input": rid, "real": True, **run_input(site, _materialise(site, rid, "file", text), {})})
+        rows.append({"input": rid, "real": True, **run_input(site, _materialise(site, rid, "file", text), given)})
     observed = sorted(".".join(map(str, p)) for p in accessed if p and p[-1] != "*")
     rows.append({"input": "$observed-keys", "keys": observed})
     return rows
@@ -308,7 +394,8 @@ def _socket_runs(site: Site) -> list[dict[str, Any]]:
 
 def _slug_runs(site: Site) -> list[dict[str, Any]]:
     good = _materialise(site, "good", "file", inp.good_text())
-    _learn_paths(site, good, {"env": dict(inp.SLUG_STATES[2][1])})
+    for _, state in inp.SLUG_STATES:  # a site reads some paths only when its slug is unset
+        _learn_paths(site, good, {"env": state})
     rows = [{"input": sid, **run_input(site, good, {"env": state})} for sid, state in inp.SLUG_STATES]
     rows.append({"input": "$slug-names", "names": _slug_names(site)})
     return rows
@@ -326,7 +413,7 @@ def main(spec_path: str) -> None:
     yamltrack.install()
     _set_env(site, {})
     sandbox.STATE.yaml_target = str(site.tmp / "absent" / "customer.yaml")
-    result: dict[str, Any] = {"key": site.key}
+    result: dict[str, Any] = {}
     if spec["kind"] == "function" and "skip" not in site.override:
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
