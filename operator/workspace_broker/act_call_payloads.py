@@ -1,12 +1,13 @@
 """Every act whose payload rides on the withheld CALL, in one table.
 
-Two acts have that shape today: the calendar deletion (``act_event_set``,
-DESTRUCTIVE) and the vendor's records order (``act_records_order``,
-COMMITMENT). ``establishment_acts`` proposes and commits both the same way,
+Three acts have that shape: the calendar deletion (``act_event_set``,
+DESTRUCTIVE), the vendor's records order (``act_records_order``, COMMITMENT) and
+the move of a colleague's cases (``act_staff_move``, COMMITMENT), which the
+broker proposes itself. ``establishment_acts`` commits them the same way,
 through the same row, tag, TTL and ledger types; what differs per act is only
 how its payload is validated, how its line is rendered, which exposure class a
 seat must author at ``confirm``, and which bounded counts the ledger keeps.
-This table holds exactly those four things, so a third act is one entry here
+This table holds exactly those things, so another act is one entry here
 rather than another ``if tool ==`` in the lifecycle.
 """
 
@@ -17,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import act_event_set, act_records_order
+from . import act_event_set, act_records_order, act_staff_move
 from .establishment_validation import EstablishmentValidationError, _hash_text
 
 
@@ -28,10 +29,22 @@ class CallPayloadAct:
     readback: Callable[[dict[str, Any]], str]
     proposed_metadata: Callable[[dict[str, Any]], dict[str, Any]]
     committed_metadata: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
+    #: Proposed by the broker alone, never by the seat.
+    by_broker: bool = False
+    #: Whether the broker itself holds the act's effect (given the store's db path and the act's id). None: the seat's
+    #: word that its tool succeeded is all there is.
+    performed: Callable[[str, str], bool] | None = None
 
 
 def _event_count(payload: dict[str, Any]) -> dict[str, Any]:
     return {"event_count": len(payload.get("events") or [])}
+
+
+def _move_queued(db_path: str, act_id: str) -> bool:
+    """A job was queued on this act's yes: a refused move (one already underway, say) leaves the act open."""
+    from .litigation_asks import answered
+
+    return answered(db_path, act_id)
 
 
 ACTS: dict[str, CallPayloadAct] = {
@@ -52,9 +65,18 @@ ACTS: dict[str, CallPayloadAct] = {
         proposed_metadata=act_records_order.proposed_metadata,
         committed_metadata=act_records_order.committed_metadata,
     ),
+    act_staff_move.MOVE_TOOL: CallPayloadAct(
+        exposure_class=act_staff_move.CALL_PAYLOAD_ACTS[act_staff_move.MOVE_TOOL],
+        require=act_staff_move.require_move,
+        readback=act_staff_move.move_readback,
+        proposed_metadata=act_staff_move.counts,
+        committed_metadata=act_staff_move.counts,
+        by_broker=True,
+        performed=_move_queued,
+    ),
 }
 
-#: Tool -> the exposure class it is withheld under (the union of both modules).
+#: Tool -> the exposure class it is withheld under (the union of the modules).
 CALL_PAYLOAD_ACTS: dict[str, str] = {tool: act.exposure_class for tool, act in ACTS.items()}
 
 

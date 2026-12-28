@@ -1,0 +1,122 @@
+"""The two verbs that move a colleague's cases: what a person asked for, and the yes to the list (2026-12-28).
+
+``staff_reassign_submit`` takes the values the agent read in an email, with the person's words
+(``litigation_reassign.read`` checks each is there), and queues a first run, which writes nothing and makes the list.
+``staff_reassign_go`` is the confirmed act's tool: it queues the second run from the list the open act holds, never from
+anything passed here. Both need the sender to be a Named Administrator, and the seat to have the work switched on and to
+hold such an act for a yes. ``list`` on a submit names the list the email answers ("yes, but leave 2291 with her"):
+what the email does not change stays as that list had it, and that list ends unapproved.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from . import act_call_payloads, act_staff_move, litigation_asks, seat_config
+from .asked_words import NotTheirWords
+from .broker_context import BrokerContext
+from .establishment_validation import EstablishmentValidationError
+from .litigation_ledger import EnvelopeError, SubmitRefused, validate_envelope
+from .litigation_reassign import REASSIGN_KEY, REASSIGN_ON, Unasked, read
+from .litigation_verbs import LitigationVerbs, _Refused, _refusal
+
+VERBS = ("staff_reassign_submit", "staff_reassign_go")
+_MAIL_KEYS = {"requester", "message_ref", "request_text"}
+
+
+def _gates(verbs: LitigationVerbs, broker: BrokerContext, requester: str, uid: int | None) -> dict[str, Any]:
+    """The skill's settings, once this sender may ask for a move on this seat."""
+    settings, admins = verbs._seat_gates("request", uid)
+    if requester not in admins:
+        raise _Refused(
+            "cases are only moved for one of the firm's Named Administrators, and the sender is not one of them; "
+            "nothing was queued"
+        )
+    if str(settings.get(REASSIGN_KEY) or "").strip() != REASSIGN_ON:
+        raise _Refused("moving cases between staff is not switched on for this seat; nothing was queued")
+    doc = seat_config.load(broker.customer_path, encoding="utf-8", on_missing="raise") or {}
+    act_call_payloads.require_exposure(doc, act_staff_move.MOVE_TOOL)
+    return settings
+
+
+def _queue(
+    verbs: LitigationVerbs, mail: dict[str, Any], settings: dict[str, Any], spec: dict[str, Any], act_id: str | None
+) -> dict[str, Any]:
+    library, file_to, folder = verbs._filing_target(settings, "reassign")
+    _firm, cents = verbs._budget(spends=False)
+    valid = validate_envelope(
+        {
+            "trigger": "request",
+            **mail,
+            "scope": {"all": True},  # one move runs at a time on the seat
+            "file_to_matter_id": file_to,
+            "file_to_matter_number": library,
+            "folder_name": folder,
+            "report": "reassign",
+            "reassign": spec,
+        }
+    )
+    job_id = verbs._db.submit(valid, answers_ask=act_id)
+    verbs._audit_submitted(job_id, valid, cents)
+    return {"ok": True, "accepted": True, "job_id": job_id, "state": "queued", "report": "reassign"}
+
+
+def _submit(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], uid: int | None) -> dict[str, Any]:
+    if set(request) - {"action"} != _MAIL_KEYS | {"asked"}:
+        raise EnvelopeError(f"staff_reassign_submit carries exactly {sorted(_MAIL_KEYS | {'asked'})}")
+    mail = _mail(request)
+    settings = _gates(verbs, broker, mail["requester"], uid)
+    asked = request["asked"]
+    before = None
+    if isinstance(asked, dict) and asked.get("list"):
+        before = next(iter(verbs._db.reassignments("of_ask", str(asked["list"]).strip().lower())), None)
+        if before is None:
+            raise _Refused("that is not the id of a list this seat sent; nothing was queued")
+    spec = read(asked, mail["request_text"], litigation_asks.stored(before) if before else None)
+    out = _queue(verbs, mail, settings, spec, None)
+    if before is not None:
+        litigation_asks.end(broker, before, "replaced", mail["requester"])
+    return {**out, "reassign": spec}
+
+
+def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], uid: int | None) -> dict[str, Any]:
+    if set(request) - {"action"} != _MAIL_KEYS | {"list"}:
+        raise EnvelopeError(f"staff_reassign_go carries exactly {sorted(_MAIL_KEYS | {'list'})}")
+    mail = _mail(request)
+    settings = _gates(verbs, broker, mail["requester"], uid)
+    for row in litigation_asks.waiting(broker):
+        payload = litigation_asks.open_payload(broker, row)
+        if payload is not None and payload["list"] == request["list"]:
+            out = _queue(verbs, mail, settings, payload["reassign"], row["ask_id"])
+            litigation_asks.end(broker, row, "approved")
+            return out
+    for row in verbs._db.reassignments("answers"):  # the same yes, asked again after its first answer was lost
+        if act_staff_move.digest(litigation_asks.stored(row)) == request["list"]:
+            return {"ok": True, "accepted": True, "job_id": row["id"], "state": row["state"], "report": "reassign"}
+    raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
+
+
+def _mail(request: dict[str, Any]) -> dict[str, Any]:
+    mail = {k: request[k] for k in sorted(_MAIL_KEYS)}
+    if not all(isinstance(v, str) and v.strip() for v in mail.values()):
+        raise EnvelopeError("a move is asked for in an email: its sender, its id and its own words")
+    return {**mail, "requester": mail["requester"].strip().lower()}
+
+
+def dispatch(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, uid: int | None) -> dict[str, Any]:
+    verbs = broker.litigation
+    if verbs is None or verbs.ledger is None or broker.establishment is None:
+        raise ValueError("moving cases between staff is not configured on this broker")
+    handler = _submit if action == "staff_reassign_submit" else _go
+    with broker._establish_lock:
+        broker.establishment.sweep()
+        litigation_asks.settle(broker)
+        try:
+            return handler(broker, verbs, request, uid)
+        except SubmitRefused as exc:
+            return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+        except (EnvelopeError, _Refused, Unasked, NotTheirWords, EstablishmentValidationError) as exc:
+            return _refusal(str(exc))
+
+
+__all__ = ["VERBS", "dispatch"]

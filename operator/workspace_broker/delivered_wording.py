@@ -88,7 +88,9 @@ SENTENCES: dict[str, dict[str, str]] = {
         "reassign_events_outside": (
             "Upcoming calendar events left as they were because they are not on the cases in this request: {n}."
         ),
-        "reassign_skipped": "Cases left alone because someone else was already assigned before the move: {n}.",
+        "reassign_skipped": "Cases on the list left alone because they had changed since it was made: {n}.",
+        "reassign_since": "Cases that joined theirs after the list was made, and did not move: {n}.",
+        "reassign_repeating": "Repeating calendar events left as they were, because I cannot move those: {n}.",
         "outside": OUTSIDE,
     },
 }
@@ -278,6 +280,7 @@ def _scope_words(asked: dict[str, Any]) -> str | None:
 def _reassign(row: dict[str, Any]) -> str:
     counts = obj(row, "counts_json")
     asked = obj(row, "reassign_json")
+    listed = asked.get("approved") is not None  # a yes to a list: the list was the scope, and the person has seen it
     froms = [n for n in asked.get("from_names") or [] if isinstance(n, str) and n.strip()]
     moved = positive(counts.get("cases_moved"))
     lead = (
@@ -287,12 +290,14 @@ def _reassign(row: dict[str, Any]) -> str:
     )
     return paragraph(
         lead,
-        _lit("reassign_scope", scope=_scope_words(asked)),
+        None if listed else _lit("reassign_scope", scope=_scope_words(asked)),
         _lit("reassign_tasks", n=positive(counts.get("tasks_moved"))) if moved else None,
         _lit("reassign_events", n=positive(counts.get("events_moved"))),
         _lit("reassign_outside", n=positive(counts.get("cases_outside_scope"))),
         _lit("reassign_events_outside", n=positive(counts.get("events_outside_scope"))),
         _lit("reassign_skipped", n=positive(counts.get("cases_skipped"))),
+        _lit("reassign_since", n=positive(counts.get("cases_since"))),
+        _lit("reassign_repeating", n=positive(counts.get("events_repeating"))),
     )
 
 

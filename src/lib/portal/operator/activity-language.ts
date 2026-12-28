@@ -130,6 +130,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'ESTABLISHMENT_RESULT',
       'ACT_PROPOSED',
       'ACT_COMMITTED',
+      'ACT_DECLINED',
       'OPS_REQUEST_RECORDED',
       'OPS_REQUEST_RESOLVED',
       'OPS_REQUEST_LAPSED',
@@ -441,6 +442,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   // sentence a client should be able to find later.
   ACT_PROPOSED: () => 'Asked you to confirm something before doing it',
   ACT_COMMITTED: () => 'Did what you confirmed',
+  ACT_DECLINED: () => 'Closed a question without doing it',
   // ss#2614 routine 11. Five lines for a chronology package's life on the
   // seat, in the reader's words: what was asked, that it is under way, that it
   // stopped and why, that it landed on the matter, or that it did not.

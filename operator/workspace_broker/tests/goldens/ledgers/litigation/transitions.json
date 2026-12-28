@@ -31,6 +31,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -50,6 +54,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -95,6 +100,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -114,6 +123,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -131,6 +141,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -150,6 +164,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -204,6 +219,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -223,6 +242,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -244,6 +264,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -263,6 +287,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -280,6 +305,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -299,6 +328,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -353,6 +383,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -372,6 +406,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -393,6 +428,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -412,6 +451,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -429,6 +469,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -448,6 +492,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -502,6 +547,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -521,6 +570,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -542,6 +592,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -561,6 +615,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -578,6 +633,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -597,6 +656,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -651,6 +711,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -670,6 +734,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -691,6 +756,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -710,6 +779,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -727,6 +797,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -746,6 +820,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -796,6 +871,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -815,6 +894,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -836,6 +916,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -855,6 +939,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -872,6 +957,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -891,6 +980,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -939,6 +1029,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -958,6 +1052,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -997,6 +1092,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1016,6 +1115,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -1033,6 +1133,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -1052,6 +1156,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -1100,6 +1205,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -1119,6 +1228,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -1140,6 +1250,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1159,6 +1273,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -1176,6 +1291,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -1195,6 +1314,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -1243,6 +1363,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -1262,6 +1386,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -1283,6 +1408,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1302,6 +1431,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -1319,6 +1449,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -1338,6 +1472,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -1403,6 +1538,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 2,
             "cents": 100,
             "close_reason": null,
@@ -1422,6 +1561,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -1461,6 +1601,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 2,
           "cents": 100,
           "close_reason": null,
@@ -1480,6 +1624,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -1497,6 +1642,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 2,
               "cents": 100,
               "close_reason": null,
@@ -1516,6 +1665,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -1566,6 +1716,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -1585,6 +1739,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -1606,6 +1761,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1625,6 +1784,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -1642,6 +1802,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -1661,6 +1825,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -1726,6 +1891,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -1745,6 +1914,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -1784,6 +1954,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1803,6 +1977,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -1820,6 +1995,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -1839,6 +2018,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -1887,6 +2067,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -1906,6 +2090,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -1945,6 +2130,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -1964,6 +2153,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -1981,6 +2171,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -2000,6 +2194,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -2048,6 +2243,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -2067,6 +2266,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -2088,6 +2288,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -2107,6 +2311,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -2124,6 +2329,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -2143,6 +2352,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -2191,6 +2401,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -2210,6 +2424,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -2231,6 +2446,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -2250,6 +2469,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -2267,6 +2487,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -2286,6 +2510,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -2336,6 +2561,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 0,
             "close_reason": null,
@@ -2355,6 +2584,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -2376,6 +2606,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 0,
           "close_reason": null,
@@ -2395,6 +2629,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -2412,6 +2647,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -2431,6 +2670,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -2490,6 +2730,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -2509,6 +2753,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -2548,6 +2793,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -2567,6 +2816,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -2584,6 +2834,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -2603,6 +2857,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -2668,6 +2923,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -2687,6 +2946,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -2726,6 +2986,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -2745,6 +3009,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -2762,6 +3027,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -2781,6 +3050,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -2829,6 +3099,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 0,
             "close_reason": null,
@@ -2848,6 +3122,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -2887,6 +3162,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 0,
           "close_reason": null,
@@ -2906,6 +3185,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -2923,6 +3203,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -2942,6 +3226,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -3001,6 +3286,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 0,
             "close_reason": null,
@@ -3020,6 +3309,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -3059,6 +3349,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 0,
           "close_reason": null,
@@ -3078,6 +3372,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -3095,6 +3390,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -3114,6 +3413,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -3181,6 +3481,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 500,
             "close_reason": null,
@@ -3200,6 +3504,7 @@
             "matters_total": 9,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -3245,6 +3550,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 500,
           "close_reason": null,
@@ -3264,6 +3573,7 @@
           "matters_total": 9,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -3281,6 +3591,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 500,
               "close_reason": null,
@@ -3300,6 +3614,7 @@
               "matters_total": 9,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -3365,6 +3680,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -3384,6 +3703,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "unexpected: a matrix failure",
             "reassign_json": null,
             "reply_key": null,
@@ -3423,6 +3743,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -3442,6 +3766,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "unexpected: a matrix failure",
           "reassign_json": null,
           "reply_key": null,
@@ -3459,6 +3784,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -3478,6 +3807,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "unexpected: a matrix failure",
               "reassign_json": null,
               "reply_key": null,
@@ -3543,6 +3873,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 100,
             "close_reason": null,
@@ -3562,6 +3896,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": "limit_held: a matrix hold",
             "reassign_json": null,
             "reply_key": null,
@@ -3601,6 +3936,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 100,
           "close_reason": null,
@@ -3620,6 +3959,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": "limit_held: a matrix hold",
           "reassign_json": null,
           "reply_key": null,
@@ -3637,6 +3977,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 100,
               "close_reason": null,
@@ -3656,6 +4000,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": "limit_held: a matrix hold",
               "reassign_json": null,
               "reply_key": null,
@@ -3704,6 +4049,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 0,
             "close_reason": null,
@@ -3723,6 +4072,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -3744,6 +4094,10 @@
           "ok": false
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 0,
           "close_reason": null,
@@ -3763,6 +4117,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -3780,6 +4135,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -3799,6 +4158,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,
@@ -3841,6 +4201,10 @@
         },
         "recent": [
           {
+            "answers_ask": null,
+            "ask_id": null,
+            "ask_until": null,
+            "asked_json": "{}",
             "attempt": 1,
             "cents": 0,
             "close_reason": null,
@@ -3860,6 +4224,7 @@
             "matters_total": null,
             "measures_json": null,
             "over_allowance_ref": null,
+            "plan_json": null,
             "reason": null,
             "reassign_json": null,
             "reply_key": null,
@@ -3899,6 +4264,10 @@
           "ok": true
         },
         "row": {
+          "answers_ask": null,
+          "ask_id": null,
+          "ask_until": null,
+          "asked_json": "{}",
           "attempt": 1,
           "cents": 0,
           "close_reason": null,
@@ -3918,6 +4287,7 @@
           "matters_total": null,
           "measures_json": null,
           "over_allowance_ref": null,
+          "plan_json": null,
           "reason": null,
           "reassign_json": null,
           "reply_key": null,
@@ -3935,6 +4305,10 @@
         "tables": {
           "litigation_jobs": [
             {
+              "answers_ask": null,
+              "ask_id": null,
+              "ask_until": null,
+              "asked_json": "{}",
               "attempt": 1,
               "cents": 0,
               "close_reason": null,
@@ -3954,6 +4328,7 @@
               "matters_total": null,
               "measures_json": null,
               "over_allowance_ref": null,
+              "plan_json": null,
               "reason": null,
               "reassign_json": null,
               "reply_key": null,

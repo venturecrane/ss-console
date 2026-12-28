@@ -119,6 +119,11 @@ class JobsBrokerClient:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
         return self._request({"action": "litigation_job_submit", "envelope": envelope})
 
+    def staff_reassign(self, action: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Moving a colleague's cases (ss-console litigation_moves.py): ``staff_reassign_submit``
+        with what was ``asked``, or ``staff_reassign_go`` with the approved ``list``."""
+        return self._request({"action": action, **values})
+
     def litigation_status(self, job_id: str) -> dict[str, Any]:
         """One job's state, stage and counts (never matter facts)."""
         return self._request({"action": "litigation_job_status", "job_id": job_id})

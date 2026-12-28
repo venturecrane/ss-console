@@ -179,10 +179,11 @@ def test_commit_records_the_vendor_order_id_and_commits_once(tmp_path):
         _commit(broker, pid)
 
 
-def test_the_call_payload_table_is_both_acts():
+def test_the_call_payload_table_is_these_three_acts():
     assert act_call_payloads.CALL_PAYLOAD_ACTS == {
         "mcp_smokeball_delete_events": "destructive",
         TOOL: "commitment",
+        "staff_reassign_move": "commitment",
     }
 
 
@@ -235,3 +236,13 @@ def test_a_custodian_id_that_is_not_a_directory_token_is_refused(cid) -> None:
     order["order_ref"] = act_records_order.order_ref(order)
     with pytest.raises(EstablishmentValidationError):
         act_records_order.require_order({"order": order})
+
+
+def test_a_no_closes_the_act_once_and_it_can_no_longer_be_committed(tmp_path):
+    broker = _broker(tmp_path, SEAT)
+    pid = _propose(broker)["proposal_id"]
+    no = {"action": "act_decline", "proposal_id": pid, "declined_by": ADMIN, "source_ref": "msg-2"}
+    assert _call(broker, **no)["declined"] is True
+    assert _call(broker, **no)["declined"] is False
+    with pytest.raises(EstablishmentValidationError):
+        _commit(broker, pid)

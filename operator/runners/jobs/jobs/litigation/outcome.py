@@ -49,6 +49,11 @@ REASON_CODES = (
     # 2026-10-15, the staff reassignment: a name the staff list cannot settle
     # (unknown, more than one person, or the person to move to is inactive).
     "staff_unresolved",
+    # 2026-12-28: a case the person named to leave or to keep to that is not
+    # exactly one of the outgoing person's cases; and the list of what would
+    # move, which waits for an administrator's yes. Nothing was written.
+    "case_unresolved",
+    "awaiting_go",
     # 2026-10-24, a people scope (``people.py``): "my cases" from an address no
     # staff record carries (the firm's answer); a roster name the staff list
     # cannot place (ours); a matter list that carries no originating staff on
@@ -96,8 +101,10 @@ class Verdict:
     #: A staff reassignment's wake detail (``reassign/run.py``): staff names,
     #: matter numbers and counts, never a client's name. Rides as ``reassign``.
     detail: dict[str, Any] = field(default_factory=dict)
-    #: A staff reassignment's writes (``reassign/write.py``): method, path, status.
+    #: A staff reassignment's writes (``reassign/write.py``): method, path, status, and the staff ids each replaced.
     writes: list[dict[str, Any]] = field(default_factory=list)
+    #: A staff reassignment's list of what would move (``reassign/run.py`` ``_list``), on a hold only.
+    plan: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> str:
         """The interface's verdict. ``reason`` rides only when the run did not
@@ -118,6 +125,8 @@ class Verdict:
             d["reassign"] = dict(self.detail)
         if self.writes:
             d["writes"] = list(self.writes)
+        if self.plan:
+            d["plan"] = dict(self.plan)
         if self.reason and self.verdict != "delivered":
             d["reason"] = self.reason[:500]
         if self.proof is not None and self.verdict == "delivered":

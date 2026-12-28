@@ -15,7 +15,7 @@ re-verifies uid and hashes on the other side.
 
 One pinned ``action_type`` per WRITING verb, so none can forge another row:
 SUBMITTED on submit, RESULT on status, ACT_PROPOSED on act_propose,
-ACT_COMMITTED on act_commit (ss-console#2536), RULE_LAPSED on the report of an
+ACT_COMMITTED on act_commit (ss-console#2536), ACT_DECLINED on act_decline, RULE_LAPSED on the report of an
 act nobody answered, OPS_REQUEST_RECORDED / OPS_REQUEST_RESOLVED / OPS_REQUEST_LAPSED on the
 three operations verbs (ss-console#2546, ADR 0085 as amended 2026-08-22: a
 routine, a schedule, a channel, a memory setting, an autonomy level or an
@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import own_rule_verbs
+from . import litigation_asks, own_rule_verbs
 from .broker_context import BrokerContext
 
 #: verb -> EstablishmentStore method name. ``establish_status`` is the
@@ -57,6 +57,7 @@ _METHODS: dict[str, str] = {
     "establish_status": "status",
     "act_propose": "act_propose",
     "act_commit": "act_commit",
+    "act_decline": "act_decline",
     "establish_lapse_notified": "lapse_notified",
     "establish_notify_claim": "notify_claim",
     "establish_notify_release": "notify_release",
@@ -81,7 +82,11 @@ def establish(
     method = getattr(broker.establishment, _METHODS[action])
     with broker._establish_lock:
         broker.establishment.sweep()
-        return method(request)
+        litigation_asks.settle(broker)
+        out = method(request)
+        if action in ("act_decline", "act_commit"):
+            litigation_asks.settle(broker)
+        return out
 
 
 def install(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:

@@ -3,8 +3,10 @@
     staff -> select -> matters -> settle -> tasks -> events -> report
 
 No model is called: ``cents`` is 0 by construction. ``staff`` and ``select``
-only read; a proof run stops before ``matters``, the first write, and reports
-what it would move. Every write is journaled (``write.py``) and read back.
+only read. NOTHING IS WRITTEN WITHOUT AN APPROVED LIST: a job whose spec carries
+none stops before ``matters``, the first write, held ``awaiting_go`` with the
+list of what would move (``Verdict.plan``), and an administrator's yes queues a
+second job that carries that list. A proof run stops there too. Every write is journaled (``write.py``) and read back.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ class ReassignRun:
         if self.job.report != "reassign" or not self.job.reassign:
             raise job_mod.LitigationJobError("not a staff reassignment job")
         self.spec: dict[str, Any] = self.job.reassign
+        self.approved: dict[str, Any] | None = self.spec["approved"]
         self.firm = firm_mod.load(inputs_dir)
         self.data = self.job.data
         self.data.mkdir(parents=True, exist_ok=True)
@@ -105,7 +108,7 @@ class ReassignRun:
     def _staff(self) -> None:
         rows = [r for r in paged(self.get, "/staff") if isinstance(r, dict)]
         try:
-            r = spec_mod.resolve_all(self.spec, rows)
+            r = (spec_mod.of_approved if self.approved else spec_mod.resolve_all)(self.spec, rows)
         except spec_mod.Unresolved as u:
             dump(self.data / "unresolved.json", {"role": u.role, "kind": u.kind, "name": u.name, "matches": u.matches})
             raise LitigationHold(str(u)) from u
@@ -124,15 +127,24 @@ class ReassignRun:
         )
 
     def _select(self) -> None:
-        # The litigation test reads no date; ``today`` only sizes the report's windows.
-        rules = Rules({}, self.firm.court_rx, int(self.firm.get("min_court_hits")), dt.date.today())
-        dump(
-            self.data / "plan.json",
-            select_mod.run(self.seat, self.data, self._load("resolve.json"), self.spec, rules, self.log),
-        )
+        resolved = self._load("resolve.json")
+        if self.approved:
+            plan = select_mod.run_approved(self.seat, self.data, resolved, self.spec, self.log)
+        else:
+            # The litigation test reads no date; ``today`` only sizes the report's windows.
+            rules = Rules({}, self.firm.court_rx, int(self.firm.get("min_court_hits")), dt.date.today())
+            plan = select_mod.run(self.seat, self.data, resolved, self.spec, rules, self.log)
+        dump(self.data / "plan.json", plan)
+        if plan.get("unresolved"):
+            raise LitigationHold(f"case_unresolved: {len(plan['unresolved'])} of the named cases")
         try:
             self._plan_events()
-        except Exception as exc:  # noqa: BLE001 - the calendar never stops the cases: planned again at ``events``
+        except Exception as exc:
+            if not self.approved:  # the list must name every event it would move
+                raise LitigationFailed(
+                    f"read_incomplete: the calendar listing could not be read ({type(exc).__name__}); resumable"
+                ) from exc
+            # The calendar never stops approved cases: planned again at ``events``.
             (self.data / "events_plan.json").unlink(missing_ok=True)
             self.log(f"[select] the calendar listing raised {type(exc).__name__}; planned again at the events stage")
 
@@ -143,8 +155,50 @@ class ReassignRun:
         day = events_mod.today(str(self.firm.get("timezone")))
         rows = events_mod.listing(self.get, day)
         cases = {m["id"] for m in plan["move"]}
-        dump(self.data / "events_plan.json",
-             events_mod.plan(rows, day, set(res["from_ids"]), cases, bool(self.spec.get("all_events"))))  # fmt: skip
+        from_ids, every = set(res["from_ids"]), self.spec["all_events"]
+        if self.approved:
+            on_list = set(self.approved["events"])
+            ev = events_mod.plan_approved(rows, day, from_ids, cases, every, on_list)
+        else:
+            ev = events_mod.plan(rows, day, from_ids, cases, every, {m["id"] for m in plan["left"]})
+        dump(self.data / "events_plan.json", ev)
+
+    def _wait_for_yes(self) -> None:
+        """The stop before the first write of a job no list was approved for. Nothing to move needs no yes."""
+        plan, ev = self._load("plan.json"), self._load("events_plan.json")
+        if any(not m["number"] for m in plan["move"]):
+            raise LitigationHold("gate_refused: a case that would move has no number, so the list cannot name it")
+        if plan["move"] or ev["move"]:
+            raise LitigationHold(f"awaiting_go: the list of {len(plan['move'])} case(s) waits for a yes")
+
+    def _list(self) -> dict[str, Any]:
+        """What the administrator is shown and what a yes approves (the broker's ``plan`` field): staff names, case
+        numbers, ids and counts. {} until the cases are selected, and on an approved run."""
+        if self.approved or not (self.data / "plan.json").is_file():
+            return {}
+        res, plan = self._load("resolve.json"), self._load("plan.json")
+        has_events = (self.data / "events_plan.json").is_file()
+        ev = self._load("events_plan.json") if has_events else {"move": [], "repeating": 0, "outside": {}}
+        cases = {m["id"] for m in plan["move"]}
+        return {
+            "from": [p["name"] for p in res["from"]],
+            "from_ids": res["from_ids"],
+            "to": res["to_name"],
+            "to_id": res["to_id"],
+            "attorneys": res["attorneys"],
+            "cases": [{"id": m["id"], "number": m["number"]} for m in plan["move"]],
+            "left": plan["left"],
+            "seen": plan["seen"],
+            "outside": sum(plan["outside"].values()),
+            "tasks": sum(len(m["baseline"]) for m in plan["move"]),
+            "events": {
+                **events_mod.where(ev["move"], cases),
+                "repeating": ev["repeating"],
+                "staying": sum(ev["outside"].values()),
+                "ids": [e for e, _mid in ev["move"]],
+            },
+            "unresolved": plan.get("unresolved") or [],
+        }
 
     def _matter(self, mid: str) -> dict[str, Any]:
         row = self.get(f"/matters/{mid}")
@@ -171,7 +225,8 @@ class ReassignRun:
 
         def write(mid: str) -> None:
             main, extra = assisting.state(self._matter(mid))
-            writer.send("PATCH", f"/matters/{mid}", assisting.body(main, extra, from_ids, to))
+            before = {"main": main, "additional": extra}
+            writer.send("PATCH", f"/matters/{mid}", assisting.body(main, extra, from_ids, to), before=before)
 
         not_moved, reads = self._converge(keys, write, lambda mid: assisting.moved(self._matter(mid), from_ids, to))
         number = {m["id"]: m["number"] for m in plan["move"]}
@@ -194,7 +249,8 @@ class ReassignRun:
             if not set(ids) & from_ids or not owner_of.get(tid):
                 return
             body = full_replace_body(t, assignee_ids=swapped(ids, from_ids, to), staff_id=owner_of[tid])
-            writer.send("PUT", f"/tasks/{tid}", body)
+            before = {"assignees": ids, "owner": str(t.get("staffId") or "").lower()}
+            writer.send("PUT", f"/tasks/{tid}", body, before=before)
 
         return write
 
@@ -247,8 +303,7 @@ class ReassignRun:
         day = events_mod.today(str(self.firm.get("timezone")))  # today, not the plan's day: a resume may be later
         mover = events_mod.Mover(self.get, self._writer().send, set(res["from_ids"]), res["to_id"], self.data, day)
         cases = set(self._load("matters.json")["moved"])
-        move, fell = events_mod.in_moved_cases(ev, cases, "move")
-        repeating, fell_r = events_mod.in_moved_cases(ev, cases, "repeating")
+        move, fell = events_mod.in_moved_cases(ev, cases)
         done = events_mod.done_ids(self.data)
         todo = [e for e in move if e not in done]
         not_moved, reads = [], 0
@@ -257,11 +312,11 @@ class ReassignRun:
                                 pause=self.poll_seconds, sleep=self.sleep, check_first=False)  # fmt: skip
             not_moved, reads = not_moved + still, reads + n
         refused = [e for e in not_moved if e in mover.refused]
-        left = {events_mod.REPEATING: len(repeating) + len(refused),
+        left = {events_mod.REPEATING: len(refused),
                 events_mod.READ_BACK: len(not_moved) - len(refused)}  # fmt: skip
         why = events_mod.done_ids(self.data)
         dump(self.data / "events.json", {
-            "to_move": len(move) + len(repeating), "outside_since": fell + fell_r,
+            "to_move": len(move), "outside_since": fell,
             "moved": sum(1 for e in move if why.get(e) == events_mod.MOVED),
             "skipped": sum(1 for e in move if why.get(e) == events_mod.LEFT),
             "not_moved": {k: v for k, v in left.items() if v}, "reads": reads,
@@ -273,6 +328,8 @@ class ReassignRun:
         for name, fn in zip(STAGES, fns):
             if name == "matters" and proof_mode.active():  # a proof run stops before the first write
                 return Verdict(proof_mode.OUTCOME, stage="matters", counts=self._counts(), detail=self._detail())
+            if name == "matters" and not self.approved:
+                self._wait_for_yes()
             if self._state().get(name, {}).get("status") != "done":
                 self.log(f"[{name}] start")
                 fn()
@@ -285,17 +342,21 @@ class ReassignRun:
             plan = self._load("plan.json")
             c.update(matters_read=int(plan["matters_read"]), cases_to_move=len(plan["move"]),
                      tasks_naming_from=sum(len(m["baseline"]) for m in plan["move"]),
+                     cases_left=len(plan["left"]), cases_since=int(plan.get("joined_since") or 0),
+                     cases_skipped=int(plan.get("gone_since") or 0),
                      cases_outside_scope=sum(int(v) for v in plan["outside"].values()))  # fmt: skip
         if (self.data / "matters.json").is_file():
             m = self._load("matters.json")
-            c.update(cases_moved=len(m["moved"]), cases_not_moved=len(m["not_moved"]), cases_skipped=len(m["skipped"]))
+            c.update(cases_moved=len(m["moved"]), cases_not_moved=len(m["not_moved"]), 
+                     cases_skipped=c.get("cases_skipped", 0) + len(m["skipped"]))  # fmt: skip
         if (self.data / "tasks.json").is_file():
             t = self._load("tasks.json")
             c.update(tasks_auto_moved=int(t["auto"]), tasks_swept=int(t["swept"]), tasks_moved=int(t["auto"]) + int(t["swept"]),
                      tasks_not_moved=sum(int(v) for v in t["not_moved"].values()))  # fmt: skip
         if (self.data / "events_plan.json").is_file():
             ev = self._load("events_plan.json")
-            c.update(events_naming_from=int(ev["naming_from"]), events_to_move=len(ev["move"]) + len(ev["repeating"]),
+            c.update(events_naming_from=int(ev["naming_from"]), events_to_move=len(ev["move"]),
+                     events_repeating=int(ev["repeating"]),
                      events_outside_scope=sum(int(v) for v in ev["outside"].values()))  # fmt: skip
         if (self.data / "events.json").is_file():  # the stage's own scope: only events on cases that moved
             e = self._load("events.json")
@@ -387,5 +448,7 @@ class ReassignRun:
             v.reason = f"unexpected: {v.reason}"
         v.cents = 0
         v.writes = self.journal.results()
+        if v.verdict == "held":
+            v.plan = self._list()
         v.matters_total, v.matters_reread = v.counts.get("matters_read", 0), v.counts.get("cases_moved", 0)
         return v

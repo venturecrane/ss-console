@@ -9,7 +9,10 @@ row names the job" is not enough: every write is appended here (intent before
 the request, result after, flushed to disk), and the verdict carries the list
 (method, path, status) so the broker writes it onto the job's audit row
 (``litigation_job_record`` ``writes``). Nothing in it names a client: a method,
-``/matters/<id>`` or ``/tasks/<id>``, a status, and a digest of the body.
+``/matters/<id>`` or ``/tasks/<id>``, a status, a digest of the body, and
+``before``: the staff ids that were there (a matter's main and additional
+assisting staff, a task's assignees and owner, an event's attendees), so a
+move can be put back from the audit row when the job's folder is gone.
 
 CONVERGENCE. Smokeball applies a write some seconds after it answers, and one
 task PUT on 2026-10-15 showed no change on two reads and then took. So one read
@@ -65,7 +68,13 @@ class Journal:
     def results(self) -> list[dict[str, Any]]:
         """The verdict's write list: one entry per sent write, in order."""
         return [
-            {"method": r["method"], "path": r["path"], "status": r.get("status"), "ok": r.get("ok") is True}
+            {
+                "method": r["method"],
+                "path": r["path"],
+                "status": r.get("status"),
+                "ok": r.get("ok") is True,
+                "before": r.get("before") or {},
+            }
             for r in self.rows()
             if r.get("phase") == "result"
         ]
@@ -75,11 +84,13 @@ class Writer:
     def __init__(self, client: Any, journal: Journal, pause: float = WRITE_PAUSE_SECONDS) -> None:
         self.client, self.journal, self.pause = client, journal, pause
 
-    def send(self, method: str, path: str, body: dict[str, Any]) -> bool:
-        """One write, journaled both sides. True when the vendor accepted it
+    def send(self, method: str, path: str, body: dict[str, Any], *, before: dict[str, Any]) -> bool:
+        """One write, journaled both sides with the staff ids it replaces. True when the vendor accepted it
         (a 2xx); whether it TOOK is the read-back's question, not this one's."""
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
-        self.journal.append({"phase": "intent", "method": method, "path": path, "body_sha256": digest})
+        self.journal.append(
+            {"phase": "intent", "method": method, "path": path, "body_sha256": digest, "before": before}
+        )
         status: int | None = None
         try:
             self.client.request(method, path, json=body)
@@ -88,7 +99,9 @@ class Writer:
             raise
         except Exception as exc:  # noqa: BLE001 - a refused write is journaled and retried, never raised mid-sweep
             status, ok = getattr(exc, "status", None), False
-        self.journal.append({"phase": "result", "method": method, "path": path, "status": status, "ok": ok})
+        self.journal.append(
+            {"phase": "result", "method": method, "path": path, "status": status, "ok": ok, "before": before}
+        )
         if self.pause:
             time.sleep(self.pause)
         return ok

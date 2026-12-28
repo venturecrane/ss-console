@@ -91,6 +91,10 @@ def _lit(tmp_path: Path, state: str, reason: str | None = None, *, report: str |
                     "attorney_names": [],
                     "litigation_only": True,
                     "statuses": ["Open", "Pending"],
+                    "all_events": False,
+                    "leave": [],
+                    "keep_to": [],
+                    "approved": None,
                 },
             }
         )

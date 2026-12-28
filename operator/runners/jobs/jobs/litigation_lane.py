@@ -292,6 +292,8 @@ class LitigationLane(DraftingLane):
             fields["counts"] = {str(k): int(n) for k, n in v["counts"].items() if isinstance(n, int)}
         if isinstance(v.get("writes"), list):  # a reassignment's writes, onto the job's audit row
             fields["writes"] = [w for w in v["writes"] if isinstance(w, dict)]
+        if state == "held" and isinstance(v.get("plan"), dict):  # a reassignment's list, which a yes approves
+            fields["plan"] = v["plan"]
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
         fields.update(page_store_mod.job_fields(self.job_dir(job_id)))  # the job's page-store counts, for its audit row
@@ -307,19 +309,24 @@ class LitigationLane(DraftingLane):
             job_notes.tell(
                 self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": fields.get("reason")}
             )
-        self._write_state(
-            job_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
-        )
+        asked = {"state": state, "reason": fields.get("reason"), "report": self._envelope(job_id).get("report")}
+        if not job_notes.asks(self.LANE, asked):  # a reassignment's question is the broker's to send: no turn is woken
+            self._write_state(
+                job_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
+            )
         return state
+
+    def _envelope(self, job_id: str) -> dict[str, Any]:
+        try:
+            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return env if isinstance(env, dict) else {}
 
     def _compose_wake(self, job_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
         """Code- and broker-authored text only: counts, ids, sizes. Never a
         file name, a matter fact, or the runner's free-text reason."""
-        env: dict[str, Any] = {}
-        try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
+        env = self._envelope(job_id)
         trig = str(env.get("trigger") or "")
         files = (
             "; ".join(f"{f.get('role') or 'file'} ({int(f.get('size') or 0)} bytes)" for f in fields.get("files") or [])

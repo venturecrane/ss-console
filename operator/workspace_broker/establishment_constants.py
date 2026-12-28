@@ -33,6 +33,8 @@ RULE_LAPSED_ACTION_TYPE = "RULE_LAPSED"
 # ``act_propose`` appends only ACT_PROPOSED, ``act_commit`` only ACT_COMMITTED.
 ACT_PROPOSED_ACTION_TYPE = "ACT_PROPOSED"
 ACT_COMMITTED_ACTION_TYPE = "ACT_COMMITTED"
+#: Somebody said no to a proposed act (2026-12-28).
+ACT_DECLINED_ACTION_TYPE = "ACT_DECLINED"
 # ss-console#2546 (the operations half). Three types, one per writing verb, and
 # they are DELIBERATELY not the RULE_* ones: a rule is a sentence the firm may
 # apply itself, an operations request is a change only SMD makes, and a ledger

@@ -1,0 +1,312 @@
+"""The list of what would move, and the yes it waits for (2026-12-28).
+
+A staff reassignment's first run writes nothing. It ends held ``awaiting_go`` with its list on the job's row
+(``plan_json``). When its email goes out (``job_note_send``), the broker opens one pending act that carries that list by
+id (``act_staff_move``) and writes the email from the same list: every case number that moves, each case left alone with
+the person's own words, the tasks, and the events, those on another case or on none named as such. A yes queues a second
+job from the act (``litigation_moves``). A no, no answer in time, or a newer list for the same outgoing person ends the
+act and closes the job, and nothing moves.
+
+THE LIST IS NEVER CUT SHORT. One too long to show whole in an email is not asked about: the email says so, and no act is
+opened. The two other questions a first run can end on (a colleague, or a case, that is not exactly one) are worded here
+or in ``fixed_wording`` and close when they are sent: the answer is a new request.
+"""
+
+from __future__ import annotations
+
+import html as html_lib
+import json
+import sqlite3
+import time
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from . import hold_class, seat_config
+from .act_staff_move import many, move_readback, names, payload_of, shown
+from .broker_context import BrokerContext
+from .delivered_wording import obj
+from .establishment_validation import readback_for
+
+#: The holds a reassignment's requester is told about, in the broker's words. Every other stop is SMD's alone.
+TOLD = frozenset({hold_class.AWAITING_GO, hold_class.CASE_UNRESOLVED, hold_class.STAFF_UNRESOLVED})
+#: The longest list sent. A mail reader clips a message of about 100 KB, and a clipped list is not the whole list.
+MAX_LIST_BYTES = 80_000
+AUDIT_TYPE = "LITIGATION_JOB_FAILED"
+#: Why a list stopped waiting: the word on the audit row, and the sentence on the job's.
+ENDED = {
+    "approved": "an administrator said yes; the move is its own job",
+    "declined": "an administrator said no; nothing was moved",
+    "no_answer": "nobody answered in time; nothing was moved",
+    "replaced": "a newer list for the same person replaced it; nothing was moved from this one",
+    "told": "the requester was told what could not be settled; nothing was moved",
+}
+
+
+def hold_of(row: dict[str, Any]) -> str:
+    return hold_class.classify("litigation", row.get("reason"))[0]
+
+
+def asks(kind: str, row: dict[str, Any] | None) -> bool:
+    """A held reassignment whose requester is written to."""
+    if kind != "litigation_job" or not row:
+        return False
+    return row.get("state") == "held" and row.get("report") == "reassign" and hold_of(row) in TOLD
+
+
+# ---- the words ----------------------------------------------------------------
+def _scope(spec: dict[str, Any], plan: dict[str, Any]) -> str:
+    statuses = [s.lower() for s in spec["statuses"]]
+    kind = "litigation cases" if spec["litigation_only"] else "cases"
+    text = f"This covers {names(plan['from'])}'s {' and '.join(statuses)} {kind}"
+    if plan["attorneys"]:
+        text += f" where the responsible attorney is {names(plan['attorneys'])}"
+    if spec["keep_to"]:
+        text += ", and only the ones you named: " + "; ".join(f'"{shown_words(c)}"' for c in spec["keep_to"])
+    rest = many(plan["outside"], "other case")
+    return (
+        text
+        + "."
+        + (f" {rest} of theirs {_verb(plan['outside'])} outside that and will not move." if plan["outside"] else "")
+    )
+
+
+def _verb(n: int) -> str:
+    return "is" if n == 1 else "are"
+
+
+def shown_words(case: dict[str, str]) -> str:
+    return shown_line(case["words"])
+
+
+def shown_line(text: str) -> str:
+    """The person's own words, whole. Only what would read as an act's tag or end the quote is changed."""
+    return text.replace("[", "(").replace("]", ")").replace('"', "'")
+
+
+def _left(spec: dict[str, Any], plan: dict[str, Any]) -> str:
+    if not plan["left"]:
+        return ""
+    rows = [
+        f'{shown(c["number"]) or "a case with no number"}, because you wrote "{shown_words(spec["leave"][c["index"]])}"'
+        for c in plan["left"]
+    ]
+    return "\n".join(["Cases left alone:", *rows])
+
+
+def _events(plan: dict[str, Any]) -> str:
+    ev, who = plan["events"], names(plan["from"])
+    moving = [
+        f"{ev['on_cases']} on these cases" if ev["on_cases"] else "",
+        f"{ev['another_case']} on a case that is not in this list" if ev["another_case"] else "",
+        f"{ev['no_case']} on no case" if ev["no_case"] else "",
+    ]
+    out = [f"Upcoming calendar events that would move: {', '.join(m for m in moving if m) or 'none'}."]
+    if ev["repeating"]:
+        out.append(f"Repeating calendar events that stay with {who}, because I cannot move those: {ev['repeating']}.")
+    if ev["staying"]:
+        out.append(f"Upcoming calendar events that stay with {who}: {ev['staying']}.")
+    return "\n".join(out)
+
+
+def _until(until: float, zone: str) -> str:
+    at = datetime.fromtimestamp(until, tz=ZoneInfo(zone))
+    return f"{at.strftime('%I:%M %p').lstrip('0')} on {at.strftime('%A, %B')} {at.day}"
+
+
+def _body(spec: dict[str, Any], plan: dict[str, Any]) -> list[str]:
+    numbers = ", ".join(shown(c["number"]) for c in plan["cases"])
+    return [
+        f"Here is what would move from {names(plan['from'])} to {shown(plan['to'])}. Nothing has been changed yet.",
+        f"Cases that would move ({len(plan['cases'])}): {numbers or 'none'}.",
+        _left(spec, plan),
+        _scope(spec, plan),
+        f"Open tasks that would move with them: {plan['tasks']}.\n{_events(plan)}",
+    ]
+
+
+def _parts(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    return obj(row, "reassign_json"), obj(row, "plan_json")
+
+
+def too_long(row: dict[str, Any]) -> bool:
+    return len("\n\n".join(_body(*_parts(row))).encode("utf-8")) > MAX_LIST_BYTES
+
+
+def _waiting_words(row: dict[str, Any], zone: str) -> str:
+    spec, plan = _parts(row)
+    if too_long(row):
+        return (
+            f"Nothing was changed. The list of {many(len(plan['cases']), 'case')} that would move from "
+            f"{names(plan['from'])} to {shown(plan['to'])} is too long to show you whole in one email, and I will not "
+            "ask you to approve a list you cannot see. Which part should move first? One responsible attorney's "
+            "cases, or only the open ones, would fit."
+        )
+    if not row.get("ask_id") or not row.get("ask_until"):
+        return ""  # no open question to ask yet: nothing may be sent
+    until = (
+        "If anything here should be different, tell me and I will send you a new list. This question stays open until "
+        f"{_until(row['ask_until'], zone)}. With no answer by then, nothing moves."
+    )
+    act = readback_for(row["ask_id"], move_readback(payload_of(spec, plan)), "tool_call")
+    return "\n\n".join(p for p in [*_body(spec, plan), until, act] if p)
+
+
+def _case_words(row: dict[str, Any]) -> str:
+    spec, plan = _parts(row)
+    who, out = names(plan["from"]), ["Nothing was changed."]
+    for u in plan["unresolved"]:
+        words = shown_words(spec[u["how"]][u["index"]])
+        found = ", ".join(shown(n) or "one with no number" for n in u["numbers"])
+        what = (
+            f"that fits more than one of {who}'s cases: {found}"
+            if found
+            else f"I could not find it among {who}'s cases"
+        )
+        out.append(f'You wrote "{words}", and {what}.')
+    out.append("Which case did you mean? Send the request again with its number; that is all that is needed.")
+    return " ".join(out)
+
+
+def words(row: dict[str, Any], zone: str) -> str:
+    """The email for a list, or for a case that is not exactly one. "" when there is nothing true to send yet."""
+    return _waiting_words(row, zone) if hold_of(row) == hold_class.AWAITING_GO else _case_words(row)
+
+
+def as_html(text: str) -> str:
+    """The same words with their lines kept: the mail service runs a plain reply's lines together."""
+    parts = (html_lib.escape(p, quote=False).replace("\n", "<br>") for p in text.split("\n\n"))
+    return "".join(f"<p>{p}</p>" for p in parts)
+
+
+def zone_of(broker: BrokerContext) -> str:
+    """The seat's own clock (``business_hours.timezone``), as the seat's schedules run on; unauthored is UTC."""
+    doc = seat_config.load(broker.customer_path, encoding="utf-8", on_missing="raise") or {}
+    hours = doc.get("business_hours") if isinstance(doc, dict) else None
+    return str((hours or {}).get("timezone") or "UTC")
+
+
+# ---- the question's life. Every caller holds the broker's establishment lock ----
+def _act(broker: BrokerContext, ask_id: Any) -> dict[str, Any] | None:
+    store = broker.establishment
+    return store.pending.get(ask_id) if ask_id and store is not None and store.pending is not None else None
+
+
+def is_open(act: dict[str, Any] | None) -> bool:
+    if act is None or act.get("consumed_at") or act.get("declined_at") or act.get("lapsed_at"):
+        return False
+    return float(act["expires_at"]) >= time.time()
+
+
+def end(broker: BrokerContext, row: dict[str, Any], why: str, by: str = "") -> None:
+    """Stop asking: the act is over if it was still open, and the held job is closed. Nothing is moved."""
+    verbs, store = broker.litigation, broker.establishment
+    if verbs is None:
+        return
+    if why != "approved" and store is not None and is_open(_act(broker, row.get("ask_id"))):
+        store.act_decline(
+            {"proposal_id": row["ask_id"], "declined_by": by or row["requester"], "source_ref": f"list {why}"}
+        )
+    if (verbs._db.read(row["id"]) or {}).get("state") != "held":
+        return
+    ref = verbs._audit(
+        AUDIT_TYPE,
+        {"job_id": row["id"], "state": "failed", "prev_state": "held", "trigger": row["trigger"], "reason": "closed",
+         "closed_by": "answer", "why": why},
+    )  # fmt: skip
+    verbs._db.close(row["id"], ENDED[why], str(ref))
+
+
+def waiting(broker: BrokerContext) -> list[dict[str, Any]]:
+    verbs = broker.litigation
+    return verbs._db.reassignments("waiting") if verbs is not None and verbs.ledger is not None else []
+
+
+def settle(broker: BrokerContext) -> None:
+    """Close every list whose question is over: a no, no answer in time, or a yes whose close was lost."""
+    for row in waiting(broker):
+        act = _act(broker, row["ask_id"])
+        if is_open(act):
+            continue
+        said_no = bool(act and act.get("declined_at"))
+        end(broker, row, "approved" if act and act.get("consumed_at") else "declined" if said_no else "no_answer")
+
+
+def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dict[str, Any]:
+    """The row, with its question open, so the email can be written (``request_email``: the mailbox's id of the
+    email it answers). Any other open list for the same outgoing person
+    ends first: there is never more than one to say yes to."""
+    if hold_of(row) != hold_class.AWAITING_GO or too_long(row) or is_open(_act(broker, row.get("ask_id"))):
+        return row
+    store, verbs = broker.establishment, broker.litigation
+    if store is None or verbs is None:
+        raise ValueError("this broker cannot ask for a yes; nothing was sent")
+    spec, plan = _parts(row)
+    for other in waiting(broker):
+        if other["id"] != row["id"] and set(obj(other, "plan_json").get("from_ids") or []) & set(plan["from_ids"]):
+            end(broker, other, "replaced", row["requester"])
+    act = store.propose_move(
+        {
+            "payload": payload_of(spec, plan),
+            "instructed_by": row["requester"],
+            "source_ref": f"litigation job {row['id']}",
+            "origin": {"kind": "graph_message", "graph_message_id": request_email},
+        }
+    )
+    verbs._db.asked(row["id"], act["proposal_id"], act["expires_at"])
+    return verbs._db.read(row["id"]) or row
+
+
+def sent(broker: BrokerContext, row: dict[str, Any], went: bool) -> None:
+    """After the send. A list nobody was shown leaves no question open; a question whose answer is a new request is
+    closed once it is asked."""
+    verbs = broker.litigation
+    if went and not row.get("ask_id"):
+        end(broker, row, "told")
+    elif not went and row.get("ask_id") and verbs is not None:
+        if broker.establishment is not None and is_open(_act(broker, row["ask_id"])):
+            broker.establishment.act_decline(
+                {"proposal_id": row["ask_id"], "declined_by": row["requester"], "source_ref": "list not sent"}
+            )
+        verbs._db.asked(row["id"], None, None)
+
+
+def answered(db_path: str, act_id: str) -> bool:
+    """A job was queued on this act's yes."""
+    conn = sqlite3.connect(db_path)
+    try:
+        return conn.execute("SELECT 1 FROM litigation_jobs WHERE answers_ask=?", (act_id,)).fetchone() is not None
+    except sqlite3.OperationalError:  # no lane on this seat, so no table and no job
+        return False
+    finally:
+        conn.close()
+
+
+def open_payload(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any] | None:
+    """What the act beneath this list holds, while a yes may still be said to it."""
+    act = _act(broker, row["ask_id"])
+    return act["payload"] if act is not None and is_open(act) else None
+
+
+def stored(row: dict[str, Any]) -> dict[str, Any]:
+    return json.loads(row["reassign_json"])
+
+
+__all__ = [
+    "MAX_LIST_BYTES",
+    "TOLD",
+    "answered",
+    "as_html",
+    "asks",
+    "end",
+    "is_open",
+    "open_payload",
+    "ready",
+    "sent",
+    "settle",
+    "stored",
+    "too_long",
+    "waiting",
+    "words",
+    "zone_of",
+]

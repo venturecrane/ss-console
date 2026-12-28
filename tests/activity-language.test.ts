@@ -58,6 +58,7 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         // both must render, because an unmapped type shows the client nothing
         // and reads exactly like a suppression.
         'ACT_COMMITTED',
+        'ACT_DECLINED',
         'ACT_PROPOSED',
         'AGENT_RESUMED',
         // Case-manager casework. A person's answer to a numbered line about the
@@ -229,6 +230,7 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     // feed must be able to tell the asking from the doing.
     ['ACT_PROPOSED', 'Asked you to confirm something before doing it'],
     ['ACT_COMMITTED', 'Did what you confirmed'],
+    ['ACT_DECLINED', 'Closed a question without doing it'],
     // ss#2546, and the same reason the two ESTABLISHMENT lines are asserted as
     // rendering: these three exist BECAUSE the outcome used to be invisible, so
     // a mapping that rendered an empty string would reproduce the defect the

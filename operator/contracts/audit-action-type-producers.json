@@ -632,6 +632,11 @@
       "producerFile": "operator/workspace_broker/establishment_constants.py",
       "reason": "ss#2536. Appended after the confirmed tool call succeeded, naming who confirmed it and the message id their confirmation arrived in, so an admin approval is joinable to the inbound row that carried it (the ss#2497 joins) rather than merely asserted. A tool call that failed writes no row: the proposal stays open for its TTL, so a transport failure does not spend a person's yes."
     },
+    "ACT_DECLINED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. Appended when an open act is closed without being performed: a Named Administrator said no, or the broker replaced its question with a newer one. Carries the proposal id, who closed it and where from."
+    },
     "RULE_DECLINED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",

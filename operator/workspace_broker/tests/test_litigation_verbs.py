@@ -86,6 +86,7 @@ def _env(**over):
         "message_ref": REF,
         "request_text": "Send me a fresh litigation status list.",
         "scope": {"all": True},
+        "asked": {"report": "status", "report_words": "litigation status list"},
     }
     env.update(over)
     return env
@@ -443,8 +444,15 @@ def test_root_may_author_a_scheduled_runs_text_and_the_requester_stays_the_recip
     text narrows what is read; the person told is still the authored recipient."""
     broker, _, _, queue, _ = seat
     text = "Litigation status list: complaint filed, served, answers, and every court date."
-    out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope={"trigger": "scheduled", "request_text": text})
-    assert out["accepted"] is True and out["report"] == "status"
+    asked = {
+        "report": "status",
+        "report_words": "Litigation status list",
+        "columns": "court",
+        "columns_words": "complaint filed, served, answers",
+    }
+    env = {"trigger": "scheduled", "request_text": text, "asked": asked}
+    out = call(broker, "litigation_job_submit", pid=1, uid=0, envelope=env)
+    assert out["accepted"] is True and (out["report"], out["columns"]) == ("status", "court")
     job = json.loads(queued(queue)[0].read_text())
     assert job["request_text"] == text and job["requester"] == ADMIN and job["trigger"] == "scheduled"
 
@@ -453,9 +461,15 @@ def test_only_root_authors_a_scheduled_runs_text(seat) -> None:
     broker, _, yaml_path, _, _ = seat
     yaml_path.write_text(_yaml(cron=LIVE_CRON))
     out = call(broker, "litigation_job_submit", pid=CRON_PID, uid=AGENT_UID,
-               envelope={"trigger": "scheduled", "request_text": "complaint filed only"})  # fmt: skip
+               envelope={"trigger": "scheduled", "request_text": "complaint filed only", "asked": {}})  # fmt: skip
     assert out["accepted"] is False
-    blank = call(broker, "litigation_job_submit", pid=1, uid=0, envelope={"trigger": "scheduled", "request_text": " "})
+    blank = call(
+        broker,
+        "litigation_job_submit",
+        pid=1,
+        uid=0,
+        envelope={"trigger": "scheduled", "request_text": " ", "asked": {}},
+    )
     assert blank["accepted"] is False
 
 
@@ -718,7 +732,8 @@ def test_an_older_ledger_gains_the_close_columns(tmp_path) -> None:
     db = str(tmp_path / "old.db")
     old = CREATE_SQL.replace(
         "reply_key TEXT, close_reason TEXT, close_ref TEXT, report TEXT, counts_json TEXT, reassign_json TEXT, "
-        "over_allowance_ref TEXT, folder_name TEXT, handed INTEGER)",
+        "over_allowance_ref TEXT, folder_name TEXT, handed INTEGER, plan_json TEXT, ask_id TEXT, ask_until REAL, "
+        "answers_ask TEXT, asked_json TEXT)",
         "reply_key TEXT)",
     )
     conn = sqlite3.connect(db)

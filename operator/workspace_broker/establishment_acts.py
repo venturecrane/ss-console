@@ -15,6 +15,7 @@ from . import act_call_payloads
 from .establishment_constants import (
     ACT_COMMITTED_ACTION_TYPE,
     ACT_CONFIG_KEYS,
+    ACT_DECLINED_ACTION_TYPE,
     ACT_NAME_KEYS,
     ACT_PROPOSED_ACTION_TYPE,
     ACT_TOOLS,
@@ -26,6 +27,7 @@ from .establishment_validation import (
     _bounded_str,
     _hash_text,
     _require_display_name,
+    _require_proposal_id,
     _require_text,
     act_readback_text,
     normalize_rule_text,
@@ -226,7 +228,9 @@ class ActProposals(ProposalLifecycle):
         pending = self._require_pending()
         tool = self._require_act_tool(request.get("tool"))
         if tool in act_call_payloads.CALL_PAYLOAD_ACTS:
-            return self._propose_call_payload_act(request, tool)
+            if act_call_payloads.ACTS[tool].by_broker:
+                raise EstablishmentValidationError(f"{tool} is proposed by the broker, from a list it made")
+            return self.propose_call_payload_act(request, tool)
         payload = self._require_act_payload(request.get("payload"), tool)
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
@@ -315,9 +319,9 @@ class ActProposals(ProposalLifecycle):
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
 
-    def _propose_call_payload_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
-        """Propose an act whose payload rides on the withheld call (the calendar
-        deletion and the vendor's records order, :mod:`.act_call_payloads`).
+    def propose_call_payload_act(self, request: dict[str, Any], tool: str) -> dict[str, Any]:
+        """Propose an act whose payload rides on the call (:mod:`.act_call_payloads`):
+        one the seat withheld, or the broker's own (``litigation_asks``).
         Same row, same tag, same ledger types as an authored act; the difference
         is only where the values come from, and the connector re-verifies them
         against the vendor before it acts on any."""
@@ -369,6 +373,29 @@ class ActProposals(ProposalLifecycle):
             "readback": readback_for(row["proposal_id"], text, "tool_call"),
         }
 
+    def act_decline(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Close an open act somebody said no to, so nobody is asked about it again. Who may answer is the seat's
+        check, as it is for a yes. ``declined`` is false when it had already ended."""
+        pending = self._require_pending()
+        proposal_id = _require_proposal_id(request.get("proposal_id"))
+        declined_by = require_address(request.get("declined_by"), "declined_by")
+        source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
+        declined = pending.decline_act(proposal_id, declined_by)
+        if declined:
+            self.ledger.append(
+                {
+                    "action_type": ACT_DECLINED_ACTION_TYPE,
+                    "actor": "operator",
+                    "actor_role": "agent",
+                    "metadata": json.dumps(
+                        {"proposal_id": proposal_id, "declined_by": declined_by, "source_ref": source_ref},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                }
+            )
+        return {"ok": True, "proposal_id": proposal_id, "declined": declined}
+
     def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
         """Record that a proposed act was performed. Consumes the row exactly once.
 
@@ -409,6 +436,8 @@ class ActProposals(ProposalLifecycle):
         if outcome_raw is not None and not isinstance(outcome_raw, dict):
             raise EstablishmentValidationError("outcome must be an object when present")
         outcome = outcome_raw or {}
+        if call_payload and call_payload.performed and not call_payload.performed(pending._db_path, row["proposal_id"]):
+            raise EstablishmentValidationError(f"act {row['proposal_id']} was not performed; it is still open")
 
         run_id = secrets.token_hex(16)
         if not pending.consume(row["proposal_id"], run_id):

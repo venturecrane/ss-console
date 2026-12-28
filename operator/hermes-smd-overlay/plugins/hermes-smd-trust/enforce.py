@@ -1354,6 +1354,10 @@ _ACT_NO_PAYLOAD_REFUSAL: dict[str, str] = {
         "mcp_smokeball_prepare_records_order returned with status ready. Call "
         "that first, then call this with its order unchanged. Nothing was ordered."
     ),
+    "staff_reassign_move": (
+        "Refused: no administrator has said yes to a list on this turn, so nothing was moved. "
+        "Call staff_reassign with what the email asks for; it makes the list and asks."
+    ),
 }
 
 

@@ -17,6 +17,10 @@ send one; the seat's ``job_reply`` treats those codes as SMD's already, not as
 an undelivered reply. Kept out of ``reply_binding.py``, which sits at its
 module size ceiling.
 
+THE EXCEPTION (2026-12-28). A staff reassignment moves nothing until an
+administrator says yes to its list, so the held job that carries the list, or
+that could not settle a name, does write to its requester (``litigation_asks``).
+
 ONE LIST. ``SILENT_KINDS`` is the lanes marked ``silent_stops`` in
 operator/contracts/job-lanes.yaml, generated into this tree's ``job_lanes`` and
 the runner's: the runner arms no reply watch on a held job the broker refuses
@@ -94,8 +98,11 @@ _CLASSIFIERS = {"drafting_job": _drafting, "litigation_job": _litigation}
 
 def stop_class(kind: str, row: dict[str, Any] | None) -> str | None:
     """The class SMD's page names for a silent kind's stopped job, or None
-    (the job has not stopped, or its kind is not silent)."""
-    if kind not in SILENT_KINDS or not row:
+    (the job has not stopped, its kind is not silent, or it is a staff
+    reassignment's question to the person who asked, ``litigation_asks``)."""
+    from . import litigation_asks
+
+    if kind not in SILENT_KINDS or not row or litigation_asks.asks(kind, row):
         return None
     return _CLASSIFIERS[kind](row)
 

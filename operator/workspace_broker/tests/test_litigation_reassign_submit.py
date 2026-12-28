@@ -1,11 +1,9 @@
-"""The staff reassignment on the litigation lane's broker edge (2026-10-15).
+"""Asking to move a colleague's cases, on the broker's edge (2026-12-28).
 
-The kind is told from the status list and the deadlines report by the
-request's OWN words, in code (``litigation_reassign``); who the cases move
-from and to are read from those words, never from the turn's scope, and a
-request whose shape cannot be read is refused rather than guessed. The kind is
-switched on per seat by an authored setting. A reassignment's write list rides
-the job's audit row. Each test fails if the line it defends is removed."""
+The agent passes what the email asks for as values with the person's words; code checks the words are theirs, who the
+sender is, that the seat has the work switched on and holds such an act for a yes, and refuses what it cannot apply.
+What is queued is a first run, which carries no approved cases. The whole path, list and yes, is in
+``runners/jobs/tests/test_litigation_reassign_yes.py``. Every value is invented."""
 
 from __future__ import annotations
 
@@ -17,182 +15,184 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker.litigation_reassign import ReassignUnreadable, is_reassignment, parse
+from workspace_broker import job_intake
+from workspace_broker.establishment_store import EstablishmentStore
+from workspace_broker.litigation_reassign import read, validate
 from workspace_broker.tests.test_litigation_verbs import (  # noqa: F401 - the fixture is used by name
+    ADMIN,
+    REF,
+    _yaml,
     audit_rows,
     call,
     queued,
     seat,
     submit,
-    _yaml,
 )
 
-ASK = (
-    "I need the Operator to update all cases that were assigned to Pat Example or Wendy to Dana Newhire, "
-    "Lee's new paralegal. All of the tasks need to be updated as well to reflect the same. (Litigation cases only)"
-)
+ASK = "Please move all of Pat Doe's cases to Dana Roe. Do not touch the Lopez matter."
+ASKED = {
+    "from": [{"name": "Pat Doe", "words": "all of Pat Doe's cases"}],
+    "to": [{"name": "Dana Roe", "words": "to Dana Roe"}],
+    "leave": [{"case": "Lopez", "words": "Do not touch the Lopez matter"}],
+    "when": "now",
+}
 M1 = "bbbbbbbb-0000-4000-8000-000000000001"
 T1 = "cccccccc-0000-4000-8000-000000000001"
 E1 = "dddddddd-0000-4000-8000-000000000001"
+STAFF = "aaaaaaaa-0000-4000-8000-000000000001"
 
 
-def test_the_firms_own_sentence_parses_from_to_attorney_and_scope() -> None:
-    assert is_reassignment(ASK)
-    assert parse(ASK) == {
-        "from_names": ["Pat Example", "Wendy"],
-        "to_name": "Dana Newhire",
-        "attorney_names": ["Lee"],
-        "litigation_only": True,
-        "statuses": ["Open", "Pending"],
-    }
-
-
-@pytest.mark.parametrize(
-    ("text", "frm", "to", "attorneys", "lit", "statuses"),
-    [
-        ("Please move Pat's cases to Dana.", ["Pat"], "Dana", [], False, ["Open", "Pending"]),
-        # DL1/DL2 (2026-10-17): a two-word possessive owner, and a name that
-        # ends its sentence does not swallow the next one.
-        ("Please move Pat Doe's cases to Dana Roe.", ["Pat Doe"], "Dana Roe", [], False, ["Open", "Pending"]),
-        ("Please move the cases from Pat Doe to Dana Roe. Let me know when done.",
-         ["Pat Doe"], "Dana Roe", [], False, ["Open", "Pending"]),
-        ("Please move the cases from Pat Doe to Mary J. Smith. Thanks!",
-         ["Pat Doe"], "Mary J. Smith", [], False, ["Open", "Pending"]),
-        ("Reassign the files from Pat Example, Sam and Lee Roe to Dana Roe for Chris's cases, including closed ones",
-         ["Pat Example", "Sam", "Lee Roe"], "Dana Roe", ["Chris"], False, ["Open", "Pending", "Closed"]),
-        ("Can you switch all litigation matters assigned to Pat over to Dana? Open cases only.",
-         ["Pat"], "Dana", [], True, ["Open"]),
-    ],
-)  # fmt: skip
-def test_other_ways_of_asking_parse(text, frm, to, attorneys, lit, statuses) -> None:
-    assert is_reassignment(text)
-    got = parse(text)
-    assert (got["from_names"], got["to_name"], got["attorney_names"]) == (frm, to, attorneys)
-    assert (got["litigation_only"], got["statuses"]) == (lit, statuses)
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Send me a fresh litigation status list.",
-        "Can you send me an updated litigation status list?",
-        "Please send the deadlines report for Pat's litigation cases.",
-        "Who is the paralegal assigned to 100123?",
-    ],
-)
-def test_lists_reports_and_questions_are_not_reassignments(text) -> None:
-    assert not is_reassignment(text)
-
-
-@pytest.mark.parametrize(
-    ("text", "why"),
-    [
-        ("Move all of Pat's files to Dana and Lee.", "more than one person for the cases to go to"),
-        ("Please move Pat's cases to the new paralegal.", "could not tell from the email"),
-        ("Reassign Pat's cases to Pat.", "to the same person"),
-    ],
-)
-def test_a_shape_it_cannot_read_is_refused_never_guessed(text, why) -> None:
-    assert is_reassignment(text)
-    with pytest.raises(ReassignUnreadable, match=why):
-        parse(text)
-
-
-@pytest.mark.parametrize(
-    ("text", "every"),
-    [
-        (ASK, False),  # tasks only: the moved cases' own events, the default
-        ("Please move Pat's cases to Dana, and all of her calendar events too.", True),
-        ("Move all cases from Pat Example to Dana Roe. Please also move all upcoming calendar events.", True),
-        ("Please move Pat's cases to Dana and her whole calendar.", True),
-        ("Reassign Pat's files to Dana, including everything on her calendar.", True),
-        ("Please move Pat's cases to Dana, with all calendar events on those cases.", False),
-        ("Please move Pat's cases to Dana, calendar events included.", False),
-        ("Please move Pat's cases to Dana and every calendar event she is on.", True),
-        ("Please move Pat's cases to Dana, and her calendar events as well.", True),
-        ("Please move Pat's cases to Dana, all upcoming events on Lee's cases.", False),
-        ("Please move Pat's cases to Dana with all calendar events on her open cases.", False),
-        ("Please move Pat's cases to Dana, all of her events and tasks on these matters.", False),
-    ],
-)
-def test_every_calendar_event_is_read_from_the_emails_own_words(text, every) -> None:
-    assert parse(text).get("all_events", False) is every
-
-
-def test_a_reassignment_queued_before_the_calendar_step_still_validates() -> None:
-    from workspace_broker.litigation_reassign import validate
-
-    old = parse(ASK)
-    assert "all_events" not in old  # emitted only when true: an older runner refuses an unknown key
-    assert validate(old)["all_events"] is False
-    with pytest.raises(ValueError, match="all_events"):
-        validate({**old, "all_events": "yes"})
-
-
-def _on(y: str, value: str = "enabled") -> str:
-    return y.replace(
+def _on(switch: str = "enabled", exposure: str = "confirm") -> str:
+    text = _yaml().replace(
         "          folder_name: 'Litigation Status'\n",
-        f"          folder_name: 'Litigation Status'\n          staff_reassignment: '{value}'\n",
+        f"          folder_name: 'Litigation Status'\n          staff_reassignment: '{switch}'\n",
+    )
+    return text.replace(
+        "  - slug: operator\n",
+        f"  - slug: operator\n    entitlements: {{exposure: {{commitment: {exposure}}}}}\n",
     )
 
 
-def test_a_reassignment_ask_queues_the_reassignment_from_the_emails_words(seat) -> None:
+@pytest.fixture
+def moving(seat, tmp_path):
     broker, db, yaml_path, queue, _firm = seat
-    yaml_path.write_text(_on(_yaml()))
-    out = submit(broker, request_text=ASK, scope={"paralegals": ["Not On Any Roster"]})  # the turn's scope is ignored
+    yaml_path.write_text(_on())
+    for child in ("staging", "runs", "results"):
+        (tmp_path / "spool" / child).mkdir(parents=True)
+    broker.customer_slug, broker.customer_path, broker.audit_db_path = "firm", yaml_path, db
+    broker.establishment = EstablishmentStore(tmp_path / "spool", broker.ledger, pending_db_path=db)
+    broker.establishment.customer_path = yaml_path
+    return broker, db, yaml_path, queue
+
+
+def ask(broker, asked=None, text=ASK, sender=ADMIN, ref=REF) -> dict:
+    return call(broker, "staff_reassign_submit", requester=sender, message_ref=ref, request_text=text,
+                asked=ASKED if asked is None else asked)  # fmt: skip
+
+
+def test_the_values_are_queued_as_a_first_run_with_nothing_approved(moving) -> None:
+    broker, db, _y, queue = moving
+    out = ask(broker)
     assert out["accepted"] is True, out
-    assert out["report"] == "reassign" and out["reassign"]["to_name"] == "Dana Newhire"
     env = json.loads(queued(queue)[0].read_text())
     assert env["report"] == "reassign" and env["scope"] == {"all": True}
-    assert env["reassign"]["from_names"] == ["Pat Example", "Wendy"]
-    rows = audit_rows(db)
-    assert rows[-1][0] == "LITIGATION_JOB_SUBMITTED" and rows[-1][1]["report"] == "reassign"
+    assert env["reassign"] == {
+        "from_names": ["Pat Doe"],
+        "to_name": "Dana Roe",
+        "attorney_names": [],
+        "litigation_only": False,
+        "statuses": ["Open", "Pending"],
+        "all_events": False,
+        "leave": [{"case": "Lopez", "words": "Do not touch the Lopez matter"}],
+        "keep_to": [],
+        "approved": None,
+    }
+    kind, meta = audit_rows(db)[-1]
+    assert kind == "LITIGATION_JOB_SUBMITTED" and meta["reassign"] == env["reassign"]
 
 
-def test_the_kind_is_refused_unless_the_seat_switched_it_on(seat) -> None:
-    broker, _db, yaml_path, queue, _firm = seat
-    for y in (_yaml(), _on(_yaml(), "yes")):
-        yaml_path.write_text(y)
-        out = submit(broker, request_text=ASK)
-        assert out["accepted"] is False and "not switched on for this seat" in out["reason"]
+@pytest.mark.parametrize(
+    ("change", "text", "why"),
+    [
+        ({"leave": [{"case": "Lopez", "words": "leave Lopez with Pat"}]}, ASK, "are not in what the person wrote"),
+        ({"from": [{"name": "Pat Doe"}]}, ASK, "needs the person's own words"),
+        ({"litigation_only": True}, ASK, "needs the person's own words"),
+        ({"when": None}, ASK, 'when must be "now" or "later"'),
+        ({"when": "later", "when_words": "after the 15th"}, ASK + " Do it after the 15th.", '"after the 15th" asks'),
+        ({"other_limit_words": "only the ones in Mesa"}, ASK + " And only the ones in Mesa.", "only the ones in Mesa"),
+        ({"to": []}, ASK, "the email must say who"),
+        ({"from": []}, ASK, "whose cases move"),
+        ({"to": [{"name": "Pat Doe", "words": "Pat Doe"}]}, ASK, "the same person they come from"),
+        ({"approved": {"cases": [M1]}}, ASK, "carries only"),
+        ({"list": "0badc0de"}, ASK, "not the id of a list"),
+    ],
+)
+def test_what_code_cannot_check_or_apply_queues_nothing_and_says_why(moving, change, text, why) -> None:
+    broker, _db, _y, queue = moving
+    out = ask(broker, {**ASKED, **change}, text)
+    assert out["accepted"] is False and why in out["reason"], out
     assert queued(queue) == []
 
 
-def test_an_unreadable_reassignment_is_refused_in_a_sentence(seat) -> None:
-    broker, _db, yaml_path, queue, _firm = seat
-    yaml_path.write_text(_on(_yaml()))
-    out = submit(broker, request_text="Please move Pat's cases to the new paralegal.")
-    assert out["accepted"] is False and "could not tell from the email" in out["reason"]
+@pytest.mark.parametrize(
+    ("switch", "exposure", "sender", "why"),
+    [
+        ("enabled", "confirm", "someone@firm.example", "Named Administrators"),
+        ("yes", "confirm", ADMIN, "not switched on for this seat"),
+        ("enabled", "blocked", ADMIN, ""),
+    ],
+)
+def test_who_asks_and_what_the_seat_allows_are_checked_first(moving, switch, exposure, sender, why) -> None:
+    broker, _db, yaml_path, queue = moving
+    yaml_path.write_text(_on(switch, exposure))
+    out = ask(broker, sender=sender)
+    assert out["accepted"] is False and why in out["reason"], out
     assert queued(queue) == []
 
 
-def test_one_reassignment_at_a_time_and_a_status_list_is_not_blocked(seat) -> None:
-    broker, _db, yaml_path, _queue, _firm = seat
-    yaml_path.write_text(_on(_yaml()))
-    assert submit(broker, request_text=ASK)["accepted"] is True
-    again = submit(broker, message_ref="<two@mail.firm.example>", request_text="Move Sam's cases to Dana.")
-    assert (
-        again["accepted"] is False and "a staff reassignment for the same scope is already underway" in again["reason"]
-    )
+def test_one_move_runs_at_a_time_and_a_status_list_is_not_blocked(moving) -> None:
+    broker, _db, _y, _queue = moving
+    assert ask(broker)["accepted"] is True
+    again = ask(broker, ref="<two@mail.firm.example>")
+    assert again["accepted"] is False and "a staff reassignment" in again["reason"]
     assert submit(broker, message_ref="<three@mail.firm.example>")["accepted"] is True
 
 
-def test_the_write_list_rides_the_audit_row_and_is_checked(seat) -> None:
-    broker, db, yaml_path, _queue, _firm = seat
-    yaml_path.write_text(_on(_yaml()))
-    job = submit(broker, request_text=ASK)["job_id"]
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
+def test_a_move_is_never_asked_for_through_the_lists_tool(moving) -> None:
+    broker, _db, _y, _queue = moving
+    out = submit(broker, request_text=ASK, asked={"report": "reassign", "report_words": "cases to Dana Roe"})
+    assert out["accepted"] is False and "report must be one of" in out["reason"]
+
+
+def test_a_move_is_never_handed_to_the_workspace(moving, monkeypatch) -> None:
+    from workspace_broker import handover
+
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    broker, _db, _y, queue = moving
+    out = ask(broker)
+    assert out["accepted"] is True and "handed_to_workspace" not in out and len(queued(queue)) == 1
+    assert job_intake
+
+
+def test_a_job_from_before_the_yes_is_not_read_as_one_with_it() -> None:
+    whole = read(ASKED, ASK)
+    with pytest.raises(ValueError, match="carries exactly"):
+        validate({k: v for k, v in whole.items() if k != "approved"})
+
+
+def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -> None:
+    broker, db, _y, _queue = moving
+    job = ask(broker)["job_id"]
+
+    def record(state: str, **fields):
+        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
+
+    record("running")
     with pytest.raises(ValueError, match="each write is"):
-        call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered",
-             fields={"writes": [{"method": "DELETE", "path": f"/matters/{M1}"}]})  # fmt: skip
-    writes = [{"method": "PATCH", "path": f"/matters/{M1}", "status": 200, "ok": True},
-              {"method": "PUT", "path": f"/tasks/{T1}", "status": None, "ok": False},
-              {"method": "PUT", "path": f"/events/{E1}", "status": 200, "ok": True}]  # fmt: skip
+        record("delivered", writes=[{"method": "DELETE", "path": f"/matters/{M1}"}])
+    writes = [
+        {
+            "method": "PATCH",
+            "path": f"/matters/{M1}",
+            "status": 200,
+            "ok": True,
+            "before": {"main": STAFF, "additional": []},
+        },
+        {"method": "PUT", "path": f"/tasks/{T1}", "status": None, "ok": False, "before": {"assignees": [STAFF]}},
+        {"method": "PUT", "path": f"/events/{E1}", "status": 200, "ok": True, "before": {"attendees": [STAFF]}},
+    ]
     counts = {"cases_moved": 1, "tasks_not_moved": 1, "events_moved": 1, "events_outside_scope": 2}
-    call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered",
-         fields={"counts": counts, "writes": writes})  # fmt: skip
+    record("delivered", counts=counts, writes=writes)
     kind, meta = audit_rows(db)[-1]
-    assert kind == "LITIGATION_JOB_DELIVERED" and meta["writes"] == writes
-    assert meta["counts"] == counts
+    assert kind == "LITIGATION_JOB_DELIVERED" and meta["writes"] == writes and meta["counts"] == counts
     got = call(broker, "litigation_job_status", job_id=job)["job"]
     assert got["report"] == "reassign" and "writes" not in got
+
+
+def test_a_yes_moves_nothing_when_no_list_waits(moving) -> None:
+    broker, _db, _y, queue = moving
+    out = call(broker, "staff_reassign_go", requester=ADMIN, message_ref=REF, request_text="Yes", list="a" * 32)
+    assert out["accepted"] is False and "nothing was moved" in out["reason"]
+    assert queued(queue) == []
+    with pytest.raises(PermissionError):  # another process on the seat, whatever it says
+        call(broker, "staff_reassign_go", pid=1, requester=ADMIN, message_ref=REF, request_text="Yes", list="a" * 32)

@@ -773,6 +773,21 @@ class PendingRuleStore:
         finally:
             conn.close()
 
+    def decline_act(self, proposal_id: str, declined_by: str) -> bool:
+        """End one open act on a no. True iff THIS call ended it. Whoever said no knows it, so no letter is owed."""
+        now = time.time()
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "UPDATE pending_rules SET declined_at=?, declined_by=?, lapse_notified_at=? WHERE proposal_id=? "
+                "AND kind='tool_call' AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL",
+                (now, declined_by, now, proposal_id),
+            )
+            conn.commit()
+            return bool(cursor.rowcount)
+        finally:
+            conn.close()
+
     @staticmethod
     def _hydrate(row: sqlite3.Row) -> dict[str, Any]:
         try:

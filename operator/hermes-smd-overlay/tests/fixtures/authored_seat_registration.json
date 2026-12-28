@@ -343,6 +343,14 @@
     "plugin": "hermes-smd-trust",
     "toolset": "email"
    },
+   "staff_reassign": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
+   },
+   "staff_reassign_move": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
+   },
    "start_background_job": {
     "plugin": "hermes-smd-jobs",
     "toolset": "jobs"
@@ -768,6 +776,14 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
+   },
+   "staff_reassign": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
+   },
+   "staff_reassign_move": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
    },
    "start_background_job": {
     "plugin": "hermes-smd-jobs",

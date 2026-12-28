@@ -43,6 +43,8 @@ ANOTHER_PERSON = "another_person"  # a record in the file names someone other th
 WHICH_CHRONOLOGY = "which_chronology"  # two chronologies could each be the current one (ask)
 REROUTED_TO_UPDATE = "rerouted_to_update"  # a RUN on a delivered matter; the agent resubmits it as the UPDATE
 STAFF_UNRESOLVED = "staff_unresolved"  # a staff reassignment names someone the staff list cannot settle (ask)
+CASE_UNRESOLVED = "case_unresolved"  # a case named to leave or keep to is not exactly one of the person's (ask)
+AWAITING_GO = "awaiting_go"  # the list of what would move waits for an administrator's yes (ask)
 REQUESTER_UNRESOLVED = "requester_unresolved"  # "my cases" from an address no staff record carries (ask)
 
 CLASSES = frozenset(
@@ -55,12 +57,16 @@ CLASSES = frozenset(
         WHICH_CHRONOLOGY,
         REROUTED_TO_UPDATE,
         STAFF_UNRESOLVED,
+        CASE_UNRESOLVED,
+        AWAITING_GO,
         REQUESTER_UNRESOLVED,
     }
 )
 
 #: Classes whose answer is the firm's. Every other class is ours or an answer.
-FIRM_QUESTION = frozenset({ANOTHER_PERSON, WHICH_CHRONOLOGY, STAFF_UNRESOLVED, REQUESTER_UNRESOLVED})
+FIRM_QUESTION = frozenset(
+    {ANOTHER_PERSON, WHICH_CHRONOLOGY, STAFF_UNRESOLVED, CASE_UNRESOLVED, AWAITING_GO, REQUESTER_UNRESOLVED}
+)
 
 #: Reasons already paged under their own code by ``watch.settle``.
 PROOF_PREFIXES = ("review_held", "readback_mismatch", "readback_unproven", "dry_run_reported")
@@ -88,6 +94,9 @@ _UPDATE_HELD = (
 _LITIGATION = {
     "scope_empty": (NOTHING_IN_SCOPE, None),
     "staff_unresolved": (STAFF_UNRESOLVED, None),
+    # 2026-12-28: nothing of ours is broken, so nothing pages (``litigation_asks``).
+    "case_unresolved": (CASE_UNRESOLVED, None),
+    "awaiting_go": (AWAITING_GO, None),
     # 2026-10-24: "my cases" from an address that matches no staff record in
     # Smokeball. Whose files to list is the firm's answer; nothing pages.
     "requester_unresolved": (REQUESTER_UNRESOLVED, None),
@@ -160,6 +169,8 @@ def wake_line(lane: str, reason: str | None) -> str:
 __all__ = [
     "ALREADY_CURRENT",
     "ANOTHER_PERSON",
+    "AWAITING_GO",
+    "CASE_UNRESOLVED",
     "CLASSES",
     "FIRM_QUESTION",
     "NOTHING_IN_SCOPE",

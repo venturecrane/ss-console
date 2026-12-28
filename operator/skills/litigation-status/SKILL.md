@@ -7,13 +7,13 @@ description: >-
   each matter's court papers and discovery, cites the document behind every value, flags
   what is missing, and files one status workbook in the firm's own library matter. The
   same request may instead ask for the deadlines report and/or the statute report (no
-  model call; the broker tells the two apart from the email's own words), filed as up to
-  two workbooks in the library's Deadlines folder. Or it may ask to move cases from one
-  or more staff members to one other, tasks and upcoming calendar events included (a
-  staff reassignment, no model call; the broker reads who from and who to from the
-  email's own words, and the work writes the matters' paralegal, their open tasks and
-  the upcoming calendar events in Smokeball and reads every change back). REQUEST mode
-  passes any attorney or paralegal the email names, submits the request and
+  model call), filed as up to two workbooks in the library's Deadlines folder. Or an
+  administrator may ask to move cases from one or more staff members to one other, tasks
+  and upcoming calendar events included (staff_reassign, no model call): the turn passes
+  what the email asks for with the person's exact words, a list of exactly what would
+  move goes back to the thread, and nothing moves until an administrator says yes to it.
+  REQUEST mode passes which report was asked for with the person's exact words,
+  and any attorney or paralegal the email names, submits the request and
   acknowledges, and NEVER reads a matter in the turn. DELIVER mode runs on the
   completion wake and sends one message, counts only, through the verified reply
   binding: a reply in the requester's thread, or for the weekday scheduled run one new
@@ -135,14 +135,14 @@ and files up to two workbooks in the firm's Operator Library, folder "Deadlines"
 deadlines workbook (the next and last 14 days, then each kind of date, open tasks, every
 case) and a statute report (cases with a statute date and no filing recorded).
 
-You submit it exactly as above, with `litigation_job_submit` and the names the email
-gives. **You do not choose the report.** The broker reads the email's own words: a
-request naming deadlines, upcoming dates or a statute report is the deadlines report
-(only the statute report when it names only that, only the deadlines workbook when it
-names only deadlines); a request for the status list or the case review list that names
-no deadline or statute report stays the status list. Word your one reply by that same
-rule: the report made is the one the email's words name. (When the tool's answer carries
-`report` and `workbooks`, those are the broker's own decision; follow them.)
+You submit it exactly as above, with `litigation_job_submit`, `report: deadlines` and the
+names the email gives. **You read which report they want**, from the whole email, and
+pass their exact words for it in `report_words`. `workbooks` says which of the two:
+`deadlines` for due dates, hearings and other dates, `statute` for the statutes of
+limitations, both when they ask for both. A report the email mentions only to say it is
+not wanted is not the request: "Status list please, and skip the deadlines report this
+week" is the status list. "When is everything due this month across our cases?" is the
+deadlines report, though it never uses the word.
 
 ## The discovery breakdown (the same request, the same tool)
 
@@ -153,8 +153,9 @@ subpoenas, examinations, expert discovery, ESI, inspection, initial disclosures,
 supplemental responses), each date citing its paper. It is paid reading, billed as it
 reads, so the seat takes it only when its settings switch it on; until then the broker
 refuses it and you say it is not set up yet. Submit it exactly as above, with
-`litigation_job_submit`; the broker tells it apart by the email's own words ("12-section
-discovery", "discovery breakdown"). Its wake says `Kind: litigation. Report: discovery
+`litigation_job_submit` and `report: discovery_breakdown`, only when the email asks for
+that breakdown itself; "we don't need the discovery breakdown, just the status list" is
+the status list. Its wake says `Kind: litigation. Report: discovery
 breakdown.`; word the delivered reply as for the status list, naming the one file
 exactly as the job row names it. When the wake's `Declined by the reading service
 (marked for a hand check): N.` line has N above zero, add one sentence with that count
@@ -181,12 +182,32 @@ Open and Pending matters unless the email says otherwise ("including closed", "o
 cases only"); litigation cases only when the email says litigation; only one attorney's
 cases when the email names the attorney ("Lee's cases", "Lee's new paralegal").
 
-You submit it exactly as above, with `litigation_job_submit`. **You do not choose who
-the cases move from or to, and you do not pass their names**: the broker reads them from
-the email's own words, in code, and each name is matched to exactly one person on the
-firm's staff list in Smokeball, or nothing is changed. Pass no `attorneys` or
-`paralegals` for this ask (anything you pass is ignored for it). It runs only when the
-firm has switched it on for this seat; one runs at a time.
+It has a tool of its own, `staff_reassign`, and it takes two emails: the ask, and a yes.
+
+1. **The ask.** Read the whole email and call `staff_reassign` with everything it asks
+   for, each value with the person's exact words copied from the email: who the cases move
+   `from` and `to`, `attorneys` when only one attorney's cases move, `litigation_only`,
+   `statuses`, `all_events`, `when`. People write as they please, so read what they mean:
+   "dana is taking over pat's litigation files, leave 200456 with pat" is from Pat, to
+   Dana, litigation only, leaving 200456. **Every case they want left alone goes in
+   `leave`**, however they put it, and the only cases to move go in `keep_to`; `case` is
+   just the case's number or its client's name. A limit no field has ("not the ones in
+   trial") goes in `other_limit_words`. Never drop a limit, and never ask the person to
+   write it another way. Names are matched to exactly one person on the firm's staff list
+   and cases to exactly one of the outgoing person's cases, in code, or nothing moves and
+   the person is asked which one they meant.
+2. **The list.** Nothing has moved. Code makes the list of every case that would move,
+   the ones left alone with the person's own words, and the counts of tasks and events,
+   and sends it to the thread with one question. You never write the list or repeat it.
+3. **The answer.** A plain yes from an administrator is confirmed before your turn; then
+   call `staff_reassign_move` with the eight characters of the tag, and say it is
+   underway. **An answer that changes the list moves nothing**: "yes, but leave 2291 with
+   her" is a new ask, so call `staff_reassign` with `list` and only what changes, and a
+   new list goes out in place of the old one. A no, or no answer by the hour the list
+   gives, moves nothing.
+
+Never call `litigation_job_submit` for this. It runs only when the firm has switched it on
+for this seat.
 
 ## REQUEST mode (the turn the asking email opened)
 
@@ -194,16 +215,19 @@ firm has switched it on for this seat; one runs at a time.
    the attorneys named, the paralegals named, or both. When the email names someone and
    you cannot tell whether it asks for a list at all, reply asking in one sentence and
    submit nothing.
-   **A request can arrive in two emails.** The job reads only the words of the email
-   whose turn submits it. An email that names what the list should show (complaint
-   filed, service, served, answered) and no discovery gets a court-papers list; an email
-   that names no columns gets every column. So when the email naming the columns also
+   **What the list shows.** When the email names the things it wants on the list, and they
+   are the complaint, service or answers and nothing about discovery, pass `columns: court`
+   with those exact words in `columns_words`; otherwise leave it out, and the list has
+   every column. "Thanks for your service" names nothing.
+   **A request can arrive in two emails.** The quotes you pass must be in the email whose
+   turn submits it. So when the email naming the columns also
    says whose files (or names no one and means the firm), submit from that email's turn.
    When its own words leave whose files genuinely unclear, ask in one sentence whose
    files and submit nothing; then submit from the answering email
    ("every litigated file I'm tagged on" is `mine: true`). That list carries every
    column, the ones first asked for among them. Never submit the same ask twice.
-2. **Submit** with `litigation_job_submit`, passing `mine: true` when the email asks for
+2. **Submit** with `litigation_job_submit`, passing `report` and the exact words that ask
+   for it in `report_words`, `mine: true` when the email asks for
    the sender's own files, `attorneys` (a list of names) only when the email names
    attorneys and `paralegals` (a list of names) only when it names paralegals; both
    together when it names both. A question about how to get such a list
@@ -223,15 +247,15 @@ firm has switched it on for this seat; one runs at a time.
      reports the email asked for ("The statute report is being
      prepared; I'll reply in this thread when it's filed."). The same rules: no
      timing, nothing else promised.
-   - accepted, a staff reassignment (the tool's answer carries `report: reassign`):
-     "Received. I'm moving the cases from <the names as the email gives them> to <the
-     name as the email gives it>, tasks and upcoming calendar events included; I'll
-     reply in this thread when it's done." No timing, no count, nothing else promised.
+   - accepted, a request to move cases (`staff_reassign`): "Received. I'm making the list
+     of what would move from <the names as the email gives them> to <the name as the email
+     gives it>. It comes to this thread with one question, and nothing moves until you say
+     yes." No timing, no count, no case named.
    - refused: relay the broker's sentence in plain words (the list is not enabled on
      this seat, a list for the same cases is already underway, an attorney or paralegal
      name it could not place, the requester is not a Named Administrator, moving cases
-     is not switched on for this seat, or it could not tell whose cases move and to
-     whom). Nothing was queued; say so.
+     is not switched on for this seat, or the email asks for the move later or with a
+     limit that cannot be applied, which its sentence quotes). Nothing was queued; say so.
    - an ask to put the list on a schedule: say the weekday list is switched on by the
      firm through SMD, and submit the one list asked for now.
 4. **Stop.** Do not read any matter, list cases, quote a date or summarize a court paper
@@ -262,6 +286,10 @@ the scope:` (counts by a fixed reason: `another case`, `no case`, `repeating`, `
 change on read-back`; `none` when there are none), `Nothing to move for:` and
 `Unresolved:`. Everything below holds for it, with the message worded as in
 **delivered, a staff reassignment**.
+
+A staff reassignment has two of these jobs: the first only makes the list, and code
+sends the list and its one question, so no wake asks you to; the second runs after the
+yes, and its wake is the one described here.
 
 **First, the outcome decides who hears.** **A failed, held or waiting litigation job:
 the firm is told nothing, by you or by code** . SMD is already paged for it. Send the
@@ -328,7 +356,7 @@ or waiting (`not_ended`) job in any case.
      SMD to finish, so `Cases not moved:` and `Tasks not moved:` and `Events not moved:`
      read `none` here. Then, each only when it applies: the upcoming calendar events
      left as they were because they are not on the cases in this request
-     (`events_outside_scope`), so the firm can ask for every calendar event; the cases
+     (`events_outside_scope`); the cases
      left as they were because they are outside this request (`cases_outside_scope`,
      with the count per attorney from `Left outside the scope:`), so the firm can ask
      for those too; a person on `Nothing to move for:` had no cases that fit; and
@@ -352,8 +380,8 @@ or waiting (`not_ended`) job in any case.
 - **Never puts a matter fact in an email**, in either mode: counts and the file's name
   only.
 - **Never writes to a client matter in a turn.** The workbooks file in the firm's own
-  library matter. The one task that changes client matters is a staff reassignment, on a
-  Named Administrator's own email: it changes only each matter's assisting staff (the
+  library matter. The one task that changes client matters is a staff reassignment, after a
+  Named Administrator's yes to the list of what will move: it changes only each matter's assisting staff (the
   main paralegal and any additional ones) and the assignees of that matter's open tasks,
   reads every change back, and this skill writes nothing itself.
 - **Never computes, confirms or calendars a deadline** from the list. A court date in

@@ -3,6 +3,10 @@
     "type": "str",
     "value": "ACT_COMMITTED"
   },
+  "ACT_DECLINED_ACTION_TYPE": {
+    "type": "str",
+    "value": "ACT_DECLINED"
+  },
   "ACT_CONFIG_KEYS": {
     "type": "tuple",
     "value": ["self_initiation", "document_library", "operator_matter"]
@@ -49,6 +53,7 @@
       "_submit_person",
       "_validate_assertions",
       "act_commit",
+      "act_decline",
       "act_propose",
       "commit_rule",
       "lapse_notified",
@@ -60,6 +65,7 @@
       "ops_resolve",
       "pending_rules",
       "propose",
+      "propose_move",
       "stage_document",
       "status",
       "submit",
@@ -165,6 +171,7 @@
       "close_ops_by_smd",
       "consume",
       "create",
+      "decline_act",
       "ensure_schema",
       "find_committed_duplicate",
       "find_open_duplicate",

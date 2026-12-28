@@ -99,6 +99,7 @@
     "HONCHO_CONCLUSION_DISMISSED": "Captain action in the admin console (ADR 0016).",
     "ACT_PROPOSED": "ss#2536. Written by operator/workspace_broker/establishment.py under the broker uid, same reason RULE_PROPOSED carried before the 991044a8 bump: console-owned source running on the seat, not overlay runtime, so the overlay's hermes-smd-audit vocabulary does not gate the write. The overlay declares neither type at any ref yet; both move into overlayTypes at the bump that ships the ss#2536 confirm path.",
     "ACT_COMMITTED": "ss#2536. Broker-written, same reason as ACT_PROPOSED.",
+    "ACT_DECLINED": "2026-12-28. Broker-written, same reason as ACT_PROPOSED: somebody said no to an open act, or a newer question replaced it, so it is closed and nobody is asked again.",
     "MEDCHRON_JOB_SUBMITTED": "ss#2614 routine 11. Written by operator/workspace_broker/medchron_verbs.py under the broker uid when the Operator (or root on the box) submits a chronology-package job: job id, matter number, unit count, the allowance remainder. Console-owned source running on the seat, so the overlay vocabulary does not gate the write.",
     "MEDCHRON_JOB_RUNNING": "ss#2614. Broker-written on the runner daemon's medchron_job_record(running); also the release after a seat-pause hold.",
     "MEDCHRON_ALLOWANCE_CREDITED": "2026-10-29. Broker-written on the root-only medchron_allowance_credit verb: SMD waived pages from the firm's cycle page allowance. Credit id, pages, who, the job id; never the free-text reason.",

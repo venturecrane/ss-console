@@ -71,6 +71,8 @@ const TESTS_DIR = join(REPO_ROOT, 'operator', 'workspace_broker', 'tests')
  */
 const EXPECTED_VERBS = [
   'act_commit',
+  // 2026-12-28: the person answered no to an act, or its question ended.
+  'act_decline',
   'act_propose',
   'agentmail_reply',
   'agentmail_send',
@@ -284,6 +286,10 @@ const EXPECTED_VERBS = [
   // Every write to a firm's Smokeball, recorded before it is sent (the
   // connector's write_record.py refuses a write whose row did not land).
   'smokeball_write_append',
+  // 2026-12-28 (litigation_moves.py): an administrator asks to move a colleague's cases, which
+  // queues the job that only lists them, and the yes to that list, which queues the move.
+  'staff_reassign_go',
+  'staff_reassign_submit',
   'suppressed_wake_append',
   // What this mailbox already sent in the turn's own thread, and the drafting
   // files delivered for it (thread_recent.py): the turn's context.

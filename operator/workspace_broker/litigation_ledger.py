@@ -64,7 +64,8 @@ from typing import Any
 from . import job_intake, job_measures, litigation_handed
 from .audit_ledger import _iso_utc, _ulid
 from .litigation_scope import SCOPE_ID_KEYS, normalize as normalize_scope, scope_key
-from .litigation_report import ACTS, EnvelopeError, counts as _counts, report_keys as _report_keys, writes as _writes
+from .litigation_report import ACTS, REPORT_KEYS, EnvelopeError, asked_for, counts as _counts, plan as _plan
+from .litigation_report import report_keys as _report_keys, writes as _writes
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord
 from .lane_take import guard_release, release_table
 
@@ -92,7 +93,7 @@ MAX_REQUEST_TEXT = 20_000
 #: The integer counts the runner reports. Counts only: never a matter fact.
 COUNT_FIELDS = ("matters_total", "matters_reread", "flags_new")
 #: Everything a record may carry besides the state.
-REPORT_FIELDS = ("cents", "reason", "stage", "folder_id", "files", "counts", "writes", *COUNT_FIELDS)
+REPORT_FIELDS = ("cents", "reason", "stage", "folder_id", "files", "counts", "writes", "plan", *COUNT_FIELDS)
 
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
@@ -134,7 +135,12 @@ CREATE_SQL = (
     "reassign_json TEXT, "
     "over_allowance_ref TEXT, "
     "folder_name TEXT, "
-    "handed INTEGER"
+    "handed INTEGER, "
+    "plan_json TEXT, "
+    "ask_id TEXT, "
+    "ask_until REAL, "
+    "answers_ask TEXT, "
+    "asked_json TEXT"
     ")"
 )
 #: Columns added after the table first shipped: (name, type), added on upgrade.
@@ -147,6 +153,10 @@ CREATE_SQL = (
 #: file into, so the delivered reply names the folder the job used, never one
 #: re-read from settings that may have changed since (fixed_wording). ``handed`` (2026-12-25): 1 on the row of a
 #: list the firm's workspace makes, whose request is its hand-over row's (litigation_handed.py).
+#: 2026-12-28, a staff reassignment's yes (litigation_asks.py): ``plan_json`` is the first run's list, ``ask_id`` the
+#: act that asks an administrator about it and ``ask_until`` when that act ends; ``answers_ask`` is on the job a yes
+#: queued, and names the act it answered. ``asked_json``: the report's own values (its workbooks, or the columns a
+#: status list is limited to), ``{}`` when it has none; NULL is a row from before they were kept.
 ADDED_COLUMNS = (
     ("close_reason", "TEXT"),
     ("close_ref", "TEXT"),
@@ -156,6 +166,11 @@ ADDED_COLUMNS = (
     ("over_allowance_ref", "TEXT"),
     ("folder_name", "TEXT"),
     ("handed", "INTEGER"),
+    ("plan_json", "TEXT"),
+    ("ask_id", "TEXT"),
+    ("ask_until", "REAL"),
+    ("answers_ask", "TEXT"),
+    ("asked_json", "TEXT"),
 )
 # The ALTER TABLE below formats these into DDL (which takes no bound
 # parameters); this keeps them plain identifiers and types, so it stays safe.
@@ -184,6 +199,14 @@ CREATE_SPEND_SQL = (
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_spend_at ON litigation_spend(at)"
 UNFINISHED = ("queued", "running")
+#: The reads a reassignment's yes needs (litigation_asks.py).
+ASK_READS = {
+    "waiting": "SELECT * FROM litigation_jobs WHERE report='reassign' AND state='held' AND ask_id IS NOT NULL "
+    "ORDER BY created_at DESC",
+    "of_ask": "SELECT * FROM litigation_jobs WHERE report='reassign' AND ask_id=?",
+    "answers": "SELECT * FROM litigation_jobs WHERE report='reassign' AND answers_ask IS NOT NULL "
+    "ORDER BY created_at DESC LIMIT 50",
+}
 PROJECTION = tuple(
     "created_at updated_at state trigger requester stage cents matters_total matters_reread flags_new reason "
     "folder_id reply_sent_at".split()
@@ -215,8 +238,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         "file_to_matter_number",
         "folder_name",
     }
-    report_keys = {"report", "workbooks", "reassign"}
-    if not isinstance(req, dict) or set(req) - report_keys != keys:
+    if not isinstance(req, dict) or set(req) - REPORT_KEYS != keys:
         raise EnvelopeError(f"a litigation envelope carries exactly {sorted(keys)}, plus a report's own keys")
     extra = _report_keys(req)
     trigger = req["trigger"]
@@ -301,6 +323,8 @@ def _checked(state: str, fields: dict[str, Any]) -> tuple[list[dict[str, Any]] |
         value = fields.get(key)
         if key in fields and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
             raise ValueError(f"{key} must be a non-negative int")
+    if "plan" in fields and (state != "held" or not _plan(fields["plan"])):
+        raise ValueError("plan is a held staff reassignment's list")
     if "writes" in fields:  # a reassignment's writes: checked here, carried by the audit row only
         _writes(fields["writes"])
     files = _files(fields["files"]) if "files" in fields else None
@@ -382,11 +406,13 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         finally:
             conn.close()
 
-    def submit(self, envelope: dict[str, Any], *, over_allowance_ref: str | None = None) -> str:
+    def submit(
+        self, envelope: dict[str, Any], *, over_allowance_ref: str | None = None, answers_ask: str | None = None
+    ) -> str:
         """Row, then queue file, so a job file on disk always has its row. The
         duplicate-ref and same-scope checks run inside one write transaction.
         ``over_allowance_ref`` (root only, checked by the verb) rides the row,
-        never the queue file."""
+        never the queue file, as does ``answers_ask``, the act a reassignment's yes answered."""
         env = validate_envelope(envelope)
         if over_allowance_ref is not None and not CLOSE_REF.match(str(over_allowance_ref)):
             raise EnvelopeError("over_allowance_ref must be a crane_verify id (vfy_<ULID>) or an audit row id (ULID)")
@@ -419,7 +445,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     str(env.get("report")), "a status list"
                 )
                 raise SubmitRefused(f"{what} for the same scope is already underway as job {twin['id']}", twin["id"])
-            self._insert(conn, job_id, now, env, over_allowance_ref=over_allowance_ref)
+            self._insert(conn, job_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask)
             conn.commit()
         finally:
             conn.close()
@@ -435,12 +461,13 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         *,
         over_allowance_ref: str | None = None,
         handed: bool = False,
+        answers_ask: str | None = None,
     ) -> None:
         """The job's row from its validated envelope: ``queued``, or ``running`` when the workspace makes it."""
         conn.execute(
             "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
             "scope_key, scope_json, file_to_matter_id, envelope_digest, report, reassign_json, "
-            "over_allowance_ref, folder_name, handed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "over_allowance_ref, folder_name, handed, answers_ask, asked_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 job_id,
                 created,
@@ -458,6 +485,8 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 over_allowance_ref,
                 env["folder_name"],
                 1 if handed else None,
+                answers_ask,
+                json.dumps(asked_for(env), sort_keys=True),
             ),
         )
 
@@ -537,7 +566,8 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             "stage=CASE WHEN ? THEN ? ELSE stage END, "
             "folder_id=CASE WHEN ? THEN ? ELSE folder_id END, "
             "delivery_json=CASE WHEN ? THEN ? ELSE delivery_json END, "
-            "counts_json=CASE WHEN ? THEN ? ELSE counts_json END "
+            "counts_json=CASE WHEN ? THEN ? ELSE counts_json END, "
+            "plan_json=COALESCE(?, plan_json) "
             "WHERE id=?",
             (
                 state,
@@ -561,9 +591,31 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 json.dumps({"files": files}, sort_keys=True) if files is not None else None,
                 counts is not None,
                 json.dumps(counts, sort_keys=True) if counts is not None else None,
+                json.dumps(_plan(fields["plan"]), sort_keys=True) if "plan" in fields else None,
                 job_id,
             ),
         )
+
+    def asked(self, job_id: str, act_id: str | None, until: float | None) -> None:
+        """The act that asks an administrator about a held list, on its row."""
+        conn = self._connect()
+        try:
+            conn.execute(
+                "UPDATE litigation_jobs SET ask_id=?, ask_until=?, updated_at=? WHERE id=? AND state='held'",
+                (act_id, until, _iso_utc(), job_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def reassignments(self, where: str, *params: Any) -> list[dict[str, Any]]:
+        """The staff reassignments one of ``ASK_READS`` selects, newest first."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(ASK_READS[where], params).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
 
     def close(self, job_id: str, reason: str, source_ref: str) -> dict[str, Any]:
         """SMD's close: ``held -> failed`` exactly once, in one write

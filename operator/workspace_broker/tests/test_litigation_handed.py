@@ -25,13 +25,23 @@ ASKS = {
     "status": "Send me a fresh litigation status list.",
     "deadlines": "Please send me the deadlines report and statute report for Avery's cases in litigation.",
     "discovery12": "Please go ahead with the 12-section discovery breakdown on all litigated files.",
-    "reassign": "Please move Pat's cases to Dana.",
 }
+ASKED = {
+    "status": {"report": "status", "report_words": "litigation status list"},
+    "deadlines": {"report": "deadlines", "report_words": "the deadlines report and statute report",
+                  "workbooks": ["deadlines", "statute"]},
+    "discovery12": {"report": "discovery_breakdown", "report_words": "12-section discovery breakdown"},
+}  # fmt: skip
 SETTINGS = (
     "          folder_name: 'Litigation Status'\n          deadlines_folder_name: 'Deadlines'\n"
-    "          discovery_breakdown: 'on'\n          staff_reassignment: 'enabled'\n"
+    "          discovery_breakdown: 'on'\n"
 )
 FILED = [{"file_id": "F-1", "name": "list.xlsx", "bytes": 10, "sha256": "e" * 64}]
+
+
+def _of(report: str) -> dict:
+    """An email that asks for this report, and what the agent passes for it."""
+    return {"request_text": ASKS[report], "asked": ASKED[report]}
 
 
 def _yaml(extra: str = "", **over: str) -> str:
@@ -98,14 +108,10 @@ def _reply(db: str, owed: str) -> str:
     return next(r["text"] for r in _rows(db, "handover_deliveries") if r["owed_id"] == owed)
 
 
-@pytest.mark.parametrize("report", REPORTS)
-def test_a_document_report_is_handed_with_its_checked_envelope_and_one_that_acts_is_queued(handing, report) -> None:
+@pytest.mark.parametrize("report", [r for r in REPORTS if r not in ACTS])
+def test_a_document_report_is_handed_with_its_checked_envelope(handing, report) -> None:
     broker, db, _y, queue, _f, _on = handing
-    out = _ask(broker, request_text=ASKS[report], scope={"attorneys": ["Avery"]})
-    if report in ACTS:
-        assert out["accepted"] is True and out["report"] == report, out
-        assert _rows(db) == [] and len(lv.queued(queue)) == 1
-        return
+    out = _ask(broker, **_of(report), scope={"attorneys": ["Avery"]})
     assert out["handed_to_workspace"] is True and out["accepted"] is False, out
     assert lv.queued(queue) == [] and _rows(db, "litigation_jobs") == []  # its ledger row opens at its first build
     (row,) = _rows(db)
@@ -172,7 +178,7 @@ def test_what_the_seat_refuses_today_opens_no_row(handing, why, said) -> None:
         firm.write_text(lv.FIRM.format(budget=1))
     else:
         yaml_path.write_text(_yaml().replace("discovery_breakdown: 'on'", "discovery_breakdown: 'off'"))
-        over = {"request_text": ASKS["discovery12"]}
+        over = _of("discovery12")
     before = (_rows(db), _rows(db, "litigation_jobs"))
     out = _ask(broker, **over)
     assert out["accepted"] is False and said in out["reason"] and "handed_to_workspace" not in out, out
@@ -232,7 +238,7 @@ def test_a_list_holds_its_place_in_the_allowance_from_its_first_build_to_its_end
     broker, db, yaml_path, *_ = handing
     yaml_path.write_text(_yaml("          litigation_list_allowance_per_cycle: 1\n"))
     first, second = _handed(broker, db, 1), _handed(broker, db, 2)
-    dated = _handed(broker, db, 3, request_text=ASKS["deadlines"])
+    dated = _handed(broker, db, 3, **_of("deadlines"))
     one, two = _list(db, first), _list(db, second)
     assert _used(broker) == 0  # asked, not begun
     _record(broker, two, stage="running_0")  # the later ask is built first
@@ -278,7 +284,7 @@ def test_a_build_that_stopped_leaves_the_last_place_to_another_list(handing) -> 
 )  # fmt: skip
 def test_the_reply_carries_the_runs_counts_once(handing, report, counted, line) -> None:
     broker, db, *_ = handing
-    owed = _handed(broker, db, request_text=ASKS[report])
+    owed = _handed(broker, db, **_of(report))
     _record(broker, _list(db, owed), stage="built", cents=5, **counted)
     said = "The list you asked for is saved."
     assert handover_return.deliver(db, None, owed, "new_document", FILED, [], message=said)["delivered"] is True
@@ -354,7 +360,7 @@ def _held(db: str) -> list[dict]:
 def test_an_email_that_asks_for_two_lists_keeps_both_each_with_its_own_cost_and_line(handing) -> None:
     broker, db, _y, queue, _f, _on = handing
     owed = _handed(broker, db)
-    assert _handed(broker, db, request_text=ASKS["deadlines"]) == owed
+    assert _handed(broker, db, **_of("deadlines")) == owed
     _handed(broker, db)  # and the first ask once more
     assert _reports(db, owed) == ["status", "deadlines"] and len(_rows(db)) == 1 and lv.queued(queue) == []
     row = handover_return.read_row(db, owed)
@@ -382,7 +388,7 @@ def test_a_lists_row_is_on_the_operators_matter_whatever_the_turn_named(handing)
 def test_both_lists_end_and_come_back_with_their_request(handing) -> None:
     broker, db, *_ = handing
     owed = _handed(broker, db)
-    _handed(broker, db, request_text=ASKS["discovery12"])
+    _handed(broker, db, **_of("discovery12"))
     for b in _lists(db, owed):
         _record(broker, b["id"], stage="built")
     code = sorted(handover.COULD_NOT)[0]
@@ -450,7 +456,7 @@ def test_what_a_row_of_lists_cannot_hold_is_smds_once(handing, begun) -> None:
     for _ in range(2):
         _smds(_memo(broker))
         if begun is not None:
-            _smds(_ask(broker, request_text=ASKS["deadlines"]))
+            _smds(_ask(broker, **_of("deadlines")))
         _handed(broker, db)  # an ask the row holds is never made, or told, a second time
     assert _told(db) == ["drafting work"] + ["litigation work"] * (begun is not None)
     assert _lists(db, owed) == before and lv.queued(queue) == []
@@ -462,7 +468,7 @@ def test_three_asks_in_any_order_are_each_made_or_told(handing, order) -> None:
     submit = {
         "memo": lambda: _memo(broker),
         "list": lambda: _ask(broker),
-        "dates": lambda: _ask(broker, request_text=ASKS["deadlines"]),
+        "dates": lambda: _ask(broker, **_of("deadlines")),
     }
     out = {name: submit[name]() for name in order.split()}
     first = order.split()[0]
@@ -483,7 +489,7 @@ def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
     on(True)
     assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own job answers it, as today
     assert _memo(broker)["handed_to_workspace"] is True
-    _smds(_ask(broker, request_text=ASKS["deadlines"]))
+    _smds(_ask(broker, **_of("deadlines")))
     assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1
 
 

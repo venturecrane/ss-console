@@ -9,7 +9,9 @@ A turn no email opened submits nothing. The scheduled run is not submitted
 here at all: the seat's pre_run peer submits it to the broker directly, with
 the requester the firm authored.
 
-The model chooses only the scope: ``mine`` (the asker's own files; who that is
+The model reads which report the email asks for, and whether it asks for the
+court-paper columns alone, and passes each with the person's exact words; the
+broker checks the words are in the email. It also chooses the scope: ``mine`` (the asker's own files; who that is
 comes from the email, never the model), the attorneys or paralegals whose
 files the list covers, by name (the broker resolves each against the firm's
 authored lists and refuses a name it cannot; one side named covers every
@@ -37,6 +39,8 @@ MAX_PARALEGALS = 20
 MAX_NAME_CHARS = 100
 #: The scope keys a turn may name, each with its cap.
 _NAMED = (("attorneys", MAX_ATTORNEYS), ("paralegals", MAX_PARALEGALS))
+#: What the email asks for, as the model read it, with the person's words (the broker's ``litigation_asked``).
+_ASKED = ("report", "report_words", "workbooks", "columns", "columns_words")
 #: What the status read projects: states and counts. Never spend, never a
 #: matter fact: the completion reply carries counts only.
 _STATUS_KEYS = (
@@ -118,6 +122,7 @@ def litigation_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
         "message_ref": origin.internet_message_id,
         "request_text": origin.reply_text,
         "scope": scope,
+        "asked": {k: args[k] for k in _ASKED if args.get(k)},
     }
     try:
         resp = JobsBrokerClient().litigation_submit(envelope)
@@ -186,9 +191,12 @@ def litigation_job_status(args: dict[str, Any], **_: Any) -> str:
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "litigation_job_submit": (
-        "Queue the firm's litigation status list for the Named Administrator whose email opened "
-        "this turn. Never compile the list in the turn: this queues a job that re-reads the "
-        "litigated matters on the Machine's runner and files the workbook. Pass mine for the "
+        "Queue one of the firm's litigation reports for the Named Administrator whose email opened "
+        "this turn: the status list, the deadlines report or the discovery breakdown. Read the whole "
+        "email and pass the report they want, never one they mention or say they do not want, with "
+        "their exact words for it. Never compile the list in the turn: this queues a job that re-reads the "
+        "litigated matters on the Machine's runner and files the workbook. Moving a colleague's cases "
+        "is staff_reassign, never this. Pass mine for the "
         'asker\'s own files ("my cases"). Name the attorneys or the paralegals whose files it '
         "covers (one side named: every matter they hold any staff role on; both named: only the "
         "matters where both hold, e.g. a paralegal's files on two attorneys' cases), or leave "
@@ -197,6 +205,40 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "It answers with a job id, or a reason to relay as it comes back.",
         _schema(
             {
+                "report": {
+                    "type": "string",
+                    "enum": ["status", "deadlines", "discovery_breakdown"],
+                    "description": (
+                        "status: the list of cases in litigation and where each stands. deadlines: what is "
+                        "due or set and when, across cases, or the statutes of limitations. "
+                        "discovery_breakdown: the 12-section reading of every case's discovery papers, only "
+                        "when they ask for that breakdown itself."
+                    ),
+                },
+                "report_words": {
+                    "type": "string",
+                    "description": "The person's exact words asking for that report, copied from their email.",
+                },
+                "workbooks": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["deadlines", "statute"]},
+                    "description": (
+                        "For deadlines, always: deadlines for due dates, hearings and other dates; statute for "
+                        "the statutes of limitations; both when they ask for both."
+                    ),
+                },
+                "columns": {
+                    "type": "string",
+                    "enum": ["all", "court"],
+                    "description": (
+                        "For status. court only when they name the complaint, service or answers as the "
+                        "things they want on the list and nothing about discovery; otherwise all."
+                    ),
+                },
+                "columns_words": {
+                    "type": "string",
+                    "description": "With court: the person's exact words naming those things.",
+                },
                 "attorneys": {
                     "type": "array",
                     "items": STRING,
@@ -229,7 +271,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                         'not set). Never "my cases": that is mine.'
                     ),
                 },
-            }
+            },
+            ["report", "report_words"],
         ),
         litigation_job_submit,
     ),

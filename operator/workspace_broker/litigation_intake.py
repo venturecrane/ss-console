@@ -63,45 +63,12 @@ def list_allowance_of(settings: dict[str, Any] | None) -> int | None:
     return value
 
 
-#: THE DEADLINES REPORT, told from the status list by the request's OWN words
-#: (2026-10-15). Code decides, never the model, and the overlay's tool needs
-#: no new field: the broker already holds the email's words verbatim. A
-#: request naming deadlines, a calendar of dates, or a statute report asks
-#: for the deadlines report, unless it names the status list (or a case
-#: review list) and no deadline or statute REPORT, which stays the list.
-_STATUS_WORDS = re.compile(r"(?i)\bstatus (list|report)\b|\bcase review\b|\blitigation (case )?list\b")
-_DEADLINE_WORDS = re.compile(r"(?i)\bdeadlines?\b|\bcalendar(ed)? dates\b|\bupcoming (court )?dates\b")
-_STATUTE_WORDS = re.compile(r"(?i)\bstatutes?\b|\bSOLs?\b")
-_NAMED_REPORT = re.compile(
-    r"(?i)\b(deadlines?|statutes?( of limitations?)?|SOLs?)( and \w+)? (report|list|spreadsheet|workbook|sheet)s?\b"
-)
-
-
 #: THE 12-SECTION DISCOVERY BREAKDOWN (2026-10-29): a paid read of every case's
-#: discovery papers, asked for only by these words, and queued only when the
-#: seat's skill settings switch it on (``discovery_breakdown: "on"``). Unauthored
-#: is off: the firm agrees the price before any is queued.
-_DISCOVERY12_WORDS = re.compile(r"(?i)\b(12|twelve)[- ]section discovery\b|\bdiscovery breakdown\b")
+#: discovery papers, queued only when the seat's skill settings switch it on
+#: (``discovery_breakdown: "on"``). Unauthored is off: the firm agrees the price
+#: before any is queued.
 DISCOVERY12_KEY = "discovery_breakdown"
 DISCOVERY12_ON = "on"
-
-
-def wants_discovery12(text: str) -> bool:
-    return bool(_DISCOVERY12_WORDS.search(str(text or "")))
-
-
-def requested_report(text: str) -> tuple[str, tuple[str, ...]]:
-    """``("status", ())`` or ``("deadlines", workbooks)`` from the request's own
-    words. Workbooks: ``deadlines`` when the words name deadlines or dates,
-    ``statute`` when they name a statute report; a request naming only the
-    one gets only it."""
-    text = str(text or "")
-    deadlines, statute = bool(_DEADLINE_WORDS.search(text)), bool(_STATUTE_WORDS.search(text))
-    if not (deadlines or statute):
-        return "status", ()
-    if _STATUS_WORDS.search(text) and not _NAMED_REPORT.search(text):
-        return "status", ()
-    return "deadlines", tuple(w for w, on in (("deadlines", deadlines), ("statute", statute)) if on)
 
 
 def _load(path: str | Path) -> dict[str, Any]:
@@ -269,7 +236,6 @@ __all__ = [
     "named_attorneys",
     "named_paralegals",
     "paralegal_roster",
-    "requested_report",
     "resolve_attorneys",
     "resolve_paralegals",
     "scheduled_recipients",

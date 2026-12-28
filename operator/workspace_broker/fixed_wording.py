@@ -35,7 +35,9 @@ THE HELD REGISTRY. ``WORDING[lane][hold class]`` is one entry per class:
   ``status``, ``deadlines``, ``reassign``). A tuple lists every wording the
   class may take.
 
-Adding a class is one entry here plus its sentence in the skill's held step.
+Adding a class is one entry here plus its sentence in the skill's held step. A
+staff reassignment's list and its unsettled case are written from the job's own
+list instead (``litigation_asks.words``), and the broker sends them itself.
 A class with no entry for a report falls back to that report's
 ``smd_finishing``, as the skills say. Demand and drafting holds are worded by
 ``delivered_matter`` from the hold's reason (``hold_class`` names no class for
@@ -64,7 +66,7 @@ import json
 import re
 from typing import Any
 
-from . import delivered_matter, delivered_wording, hold_class
+from . import delivered_matter, delivered_wording, hold_class, litigation_asks
 from .reply_binding import BindingRefused
 
 SLOT_NUMBER = "<number>"
@@ -198,12 +200,15 @@ def _staff_fills(row: dict[str, Any]) -> list[tuple[str | None, str]]:
     return [(" ".join(n.split()), why) for n in dict.fromkeys(names) for why in whys]
 
 
-def allowed(kind: str, row: dict[str, Any]) -> list[str]:
+def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
     """The texts a HELD job's reply may be on a lane with hold classes, every
     verifiable slot filled. ``<file name>`` (and ``<name>`` on a row that
     predates its recorded request names) stays a slot."""
     lane = KIND_LANE[kind]
     cls = hold_class.classify(lane, row.get("reason"))[0]
+    if litigation_asks.asks(kind, row) and cls != hold_class.STAFF_UNRESOLVED:
+        text = litigation_asks.words(row, str((reads or {}).get("zone") or "UTC"))
+        return [text] if text else []
     number = str(row.get("matter_number") or "").strip() or SLOT_NUMBER
     out: list[str] = []
     for w in _wordings(lane, cls, _report(lane, row)):
@@ -245,7 +250,7 @@ def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) 
     if lane is None:
         return []
     if row.get("state") == "held" and lane in HELD_CLASS_LANES:
-        return allowed(kind, row)
+        return allowed(kind, row, reads)
     text = _rendered(lane, row, reads or {})
     return [text] if text.strip() else []
 
