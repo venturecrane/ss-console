@@ -519,7 +519,7 @@
     },
     "DRAFTING_TASK_PROGRESS": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/drafting_verbs.py",
+      "producerFile": "operator/workspace_broker/drafting_progress.py",
       "reason": "A running drafting job moved: the runner daemon's progress note changed its stage or its files-pulled count (drafting_progress.py). The job id, the stage and n/N only."
     },
     "DRAFTING_TASK_KIND_HELD": {
