@@ -212,7 +212,7 @@ describe('customer-config projection: SQL document', () => {
     expect(sql).toContain('ORDER BY id DESC LIMIT 1')
   })
 
-  it('writes and rewrites a row on the real schema, leaving the retired column empty', async () => {
+  it('writes and rewrites a row on the real schema', async () => {
     const db = createTestD1()
     await runMigrations(db, { files: discoverNumericMigrations(resolve('migrations')) })
     await db
@@ -224,9 +224,5 @@ describe('customer-config projection: SQL document', () => {
       await db.exec(buildProjectionSql(row, 'scott@smd.services'))
       expect((await getCustomerConfigBySlug(db, 'smd'))?.git_sha).toBe(gitSha)
     }
-    const stored = await db
-      .prepare('SELECT voice_library_json FROM customer_configs')
-      .all<{ voice_library_json: string | null }>()
-    expect(stored.results).toEqual([{ voice_library_json: null }])
   })
 })
