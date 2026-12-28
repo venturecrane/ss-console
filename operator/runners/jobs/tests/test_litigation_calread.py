@@ -191,22 +191,24 @@ def test_the_deponent_is_kept_as_its_place_in_the_entry(tmp_path: Path):
     assert "Li" not in (tmp_path / "state" / calread.NAME).read_text()
 
 
-@pytest.mark.parametrize("words,to,day,on", [
-    ("Trial continued to 4/5", "4/5", "2027-04-05", True), ("Trial continued to 4/5", "4/5", "2027-03-01", False),
-    ("MSC advanced to March 3", "March 3", "2027-03-03", True), ("Trial cont'd to 4/5/27", "4/5/27", "2027-04-05", True),
-    ("Trial cont'd to 4/5/27", "4/5/27", "2028-04-05", False), ("now 5/1 at 9:00", "5/1", "2027-05-01", True),
-    ("reset to Sept. 2nd", "Sept. 2nd", "2027-09-02", True), ("reset to 3-9-27", "3-9-27", "2027-03-09", True),
-    ("to 4/5.", "4/5.", "2027-04-05", True), ("CMC cont\u2019d to Mon 6/2", "Monday 6/2", "2027-06-02", True),
-    ("now 5/1 at 9am", "5/1 at 9am", "2027-05-01", True), ("to the 5th of April", "5th of April", "2027-04-05", True),
-    ("to April 5 2027", "April 5 2027", "2027-04-05", True), ("to 5 April", "5 April", "2027-04-05", True),
-    ("to 2027-04-05", "2027-04-05", "2027-04-05", True), ("to 4/5-4/9", "4/5-4/9", "2027-04-05", True),
-    ("to 1/5", "1/5", "2026-12-30", False), ("to 2/29", "2/29", "2028-02-29", True),
-    ("moved to spring", "spring", "2027-03-01", False), ("vacated", "", "2027-03-01", False),
+@pytest.mark.parametrize("words,to,day,counts_on", [
+    ("Trial continued to 4/5", "4/5", "2027-04-05", "2027-04-05"),
+    ("Trial continued to 4/5", "4/5", "2027-03-01", "2027-04-05"),
+    ("MSC advanced to March 3", "March 3", "2027-03-17", "2027-03-03"),
+    ("Trial cont'd to 4/5/27", "4/5/27", "2028-04-05", "2027-04-05"), ("now 5/1 at 9:00", "5/1", "2027-04-24", "2027-05-01"),
+    ("reset to Sept. 2nd", "Sept. 2nd", "2027-08-02", "2027-09-02"), ("reset to 3-9-27", "3-9-27", "2027-02-09", "2027-03-09"),
+    ("to 4/5.", "4/5.", "2027-03-05", "2027-04-05"), ("CMC cont\u2019d to Mon 6/2", "Monday 6/2", "2027-05-02", "2027-06-02"),
+    ("now 5/1 at 9am", "5/1 at 9am", "2027-04-01", "2027-05-01"), ("to the 5th of April", "5th of April", "2027-03-05", "2027-04-05"),
+    ("to April 5 2027", "April 5 2027", "2027-03-05", "2027-04-05"), ("to 5 April", "5 April", "2027-03-05", "2027-04-05"),
+    ("to 2027-04-05", "2027-04-05", "2027-03-05", "2027-04-05"), ("to 4/5-4/9", "4/5-4/9", "2027-03-05", "2027-04-05"),
+    ("to 2/29", "2/29", "2028-02-01", "2028-02-29"),
+    ("moved to spring", "spring", "2027-03-01", None), ("vacated", "", "2027-03-01", None),
 ])  # fmt: skip
-def test_an_entry_moved_to_its_own_day_is_on(tmp_path: Path, words: str, to: str, day: str, on: bool):
+def test_an_entry_that_moved_counts_on_the_day_it_states(tmp_path: Path, words: str, to: str, day: str, counts_on: Any):
     run = _run(tmp_path, {M1: [ev(words, day)]}, lambda _a: [{"n": 1, **read_as("trial", off=True, to=to)}])
     got = _calendar(run)
-    assert (courtdates.kind(got[M1][0]) == "trial") is on
+    [e] = got[M1]
+    assert (courtdates.kind(e) and courtdates.day_of(e)) == counts_on
     assert calread.undated(got) == (to == "spring")
     assert not to or to not in (tmp_path / "state" / calread.NAME).read_text()
 

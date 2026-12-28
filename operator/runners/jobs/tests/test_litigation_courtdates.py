@@ -100,6 +100,24 @@ def test_a_motion_that_moved_and_gives_no_day_still_prints_beside_a_later_hearin
     assert (got["next"]["date"], dict(got["rows"])["Hearing"]["date"], got["flag"]) == ("2027-03-01", "2027-03-01", "")
 
 
+def test_an_entry_that_moved_prints_on_the_day_it_states_in_its_own_words_without_its_old_time():
+    trial = ev("2027-03-01T09:00:00", "Trial continued to 4/5", read_as("trial", day="2027-04-05"))
+    papers = {"date": "2027-04-05", "event": "Trial", "source": {"name": "x.pdf"}}
+    got = cd.merge({"next_court_date": papers}, [trial], TODAY)
+    row = dict(got["rows"])["Trial"]
+    assert (row["date"], row["time"], row["what"], got["flag"]) == ("2027-04-05", "", "Trial continued to 4/5", "")
+    # An entry on that day is the one printed, timed or not; one that moved into the past is gone.
+    for all_day in (True, False):
+        there = ev("2027-04-05T08:30:00", "Jury Trial", read_as("trial"), all_day=all_day)
+        for cal in ([trial, there], [there, trial]):
+            assert cd.upcoming(cal, TODAY)["trial"]["what"] == "Jury Trial"
+    gone = ev("2027-03-01T09:00:00", "Trial moved up to 2/2", read_as("trial", day="2026-02-02"))
+    assert cd.upcoming([gone], TODAY) == {}
+    # A timed trial still outranks it, as it does any entry with no time.
+    timed = ev("2027-06-01T09:00:00", "Jury Trial", read_as("trial"))
+    assert cd.upcoming([trial, timed], TODAY)["trial"]["date"] == "2027-06-01"
+
+
 def test_a_calendar_read_in_part_keeps_its_dates_and_says_so():
     unread = {k: v for k, v in ev("2026-12-01T09:00:00", "x", None).items() if k != "reading"}
     papers = {"date": "2026-12-01", "event": "Hearing", "source": {"name": "x.pdf"}}

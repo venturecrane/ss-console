@@ -390,6 +390,13 @@ def test_two_sessions_under_one_name_print_the_earlier_one_moved_or_not():
     assert row["date_set"]["date"] == "2026-11-01"
 
 
+def test_a_deposition_that_moved_is_on_the_day_its_entry_states():
+    moved = ev("Gamma Example", "2026-11-01")
+    moved["reading"] = {**moved["reading"], "day": "2026-12-01"}
+    [row] = depos.depositions(matter(), [moved], None, [], TODAY)["rows"]
+    assert (row["date_set"]["date"], row["date_taken"]["date"]) == ("2026-12-01", None)
+
+
 def test_two_letter_words_name_no_one_who_has_a_longer_name():
     m = matter(case_name="Maria De Example v. Acme Co", defendants=[])
     [row] = depos.depositions(m, [ev("Dr. Ana de Souza", "2026-11-01")], None, [], TODAY)["rows"]

@@ -8,7 +8,7 @@
   { "words": "Depo of J. Li", "want": "deposition", "who": "J. Li" },
   { "words": "Trial - Dept 12 (was 3/4)", "want": "trial" },
   { "words": "Dr. Smith depo, Zoom link sent", "want": "deposition", "who": "Dr. Smith" },
-  { "words": "CMC cont'd to 6/2", "want": null },
+  { "words": "CMC cont'd to 6/2", "want": "cmc", "moved_to": "2027-06-02" },
   { "words": "Trial prep meeting", "want": null },
   { "words": "Reminder: MSC tomorrow", "want": null },
   { "words": "Voir dire, Dept 9", "want": "hearing" },
@@ -22,12 +22,17 @@
   { "words": "VACATED - CMC", "want": null },
   { "words": "OFF CALENDAR: Demurrer hearing", "want": null },
   { "words": "MSC (taken off by court 3/2)", "want": null },
-  { "words": "Trial continued to 4/5", "want": null },
+  { "words": "Trial continued to 4/5", "want": "trial", "moved_to": "2027-04-05" },
   { "words": "Depo of Gamma Example - off calendar", "want": null },
-  { "words": "Hearing on MTC - ADVANCED TO 11/3", "want": null },
+  { "words": "Hearing on MTC - ADVANCED TO 11/3", "want": "hearing", "moved_to": "2027-11-03" },
   { "words": "Mediation cancelled, parties settled", "want": null },
   { "words": "HIDDEN Motion to Compel", "want": null },
-  { "words": "Depo of Gamma Example rescheduled to 12/1", "want": null },
+  {
+    "words": "Depo of Gamma Example rescheduled to 12/1",
+    "want": "deposition",
+    "moved_to": "2027-12-01",
+    "who": "Gamma Example"
+  },
   { "words": "Continued Jury Trial", "want": "trial" },
   { "words": "CMC (continued from 9/14)", "want": "cmc" },
   {
@@ -187,7 +192,7 @@
   { "words": "Hearing on demurrer - oppo due 9 court days before", "want": "hearing" },
   { "words": "CMC - file CMS 15 days before", "want": "cmc" },
   { "words": "Pay jury fees before CMC", "want": null },
-  { "words": "Trial moved up to 2/2", "want": null },
+  { "words": "Trial moved up to 2/2", "want": "trial", "moved_to": "2027-02-02" },
   {
     "words": "Depo of T. Wu - bring exhibits, interpreter confirmed",
     "want": "deposition",
@@ -200,7 +205,7 @@
   { "words": "Serve subpoena for depo of Ann Sample", "want": null },
   { "words": "Trial, Dept 2, day to day", "want": "trial" },
   { "words": "Jury trial, 6-8 days est.", "want": "trial" },
-  { "words": "Trial bumped to 9/9", "want": null },
+  { "words": "Trial bumped to 9/9", "want": "trial", "moved_to": "2027-09-09" },
   { "words": "Demurrer moved from 3/3", "want": "hearing" },
   { "words": "MSC continued", "want": "msc", "moved": true },
   { "words": "Trial continued", "want": "trial", "moved": true },
@@ -210,8 +215,8 @@
   { "words": "Depo of J. Li continued", "want": "deposition", "who": "J. Li", "moved": true },
   { "words": "Jury trial continues, day 4", "want": "trial" },
   { "words": "Deposition - Zoom", "want": "deposition", "who": "" },
-  { "words": "Depo of Pat O\u2019Brien", "want": "deposition", "who": "Pat O\u2019Brien" },
-  { "words": "Mediation reset to 7/1", "want": null },
+  { "words": "Depo of Pat O’Brien", "want": "deposition", "who": "Pat O’Brien" },
+  { "words": "Mediation reset to 7/1", "want": "mediation", "moved_to": "2027-07-01" },
   { "words": "FSC (exhibit list due 5 days prior)", "want": "pretrial" },
   {
     "words": "**MSC- Settlement conference (Parties to appear in person)",
@@ -230,7 +235,12 @@
   },
   { "words": "Finalize jury instructions", "want": null },
   { "words": "Depo of M. Ho (reporter booked)", "want": "deposition", "who": "M. Ho" },
-  { "words": "Depo of M. Ho pushed to 8/8", "want": null },
+  {
+    "words": "Depo of M. Ho pushed to 8/8",
+    "want": "deposition",
+    "moved_to": "2027-08-08",
+    "who": "M. Ho"
+  },
   { "words": "Confirm depo of M. Ho with reporter", "want": null },
   { "words": "OSC re dismissal - decl due 5 days before", "want": "hearing" },
   { "words": "CMC D. 12 Zoom", "want": "cmc" },
@@ -289,19 +299,45 @@
   { "words": "Minor's comp hearing", "want": "hearing" },
   { "words": "Trial continued to 4/5", "day": "2027-04-05", "want": "trial" },
   { "words": "MSC advanced to March 3", "day": "2027-03-03", "want": "msc" },
-  { "words": "MSC advanced to March 3", "day": "2027-03-17", "want": null },
+  {
+    "words": "MSC advanced to March 3",
+    "day": "2027-03-17",
+    "want": "msc",
+    "moved_to": "2027-03-03"
+  },
   { "words": "Trial cont'd to 4/5/27", "day": "2027-04-05", "want": "trial" },
-  { "words": "Trial cont'd to 4/5/27", "day": "2027-02-01", "want": null },
-  { "words": "Trial cont'd to 4/5/27", "day": "2028-04-05", "want": null },
+  {
+    "words": "Trial cont'd to 4/5/27",
+    "day": "2027-02-01",
+    "want": "trial",
+    "moved_to": "2027-04-05"
+  },
+  {
+    "words": "Trial cont'd to 4/5/27",
+    "day": "2028-04-05",
+    "want": "trial",
+    "moved_to": "2027-04-05"
+  },
   { "words": "CMC now 5/1 at 9:00", "day": "2027-05-01", "want": "cmc" },
-  { "words": "CMC now 5/1 at 9:00", "day": "2027-04-24", "want": null },
+  { "words": "CMC now 5/1 at 9:00", "day": "2027-04-24", "want": "cmc", "moved_to": "2027-05-01" },
   {
     "words": "Depo of K. Oh moved to Tues. June 8th, 10 am",
     "day": "2027-06-08",
     "want": "deposition",
     "who": "K. Oh"
   },
-  { "words": "Depo of K. Oh moved to Tues. June 8th, 10 am", "day": "2027-06-01", "want": null },
+  {
+    "words": "Depo of K. Oh moved to Tues. June 8th, 10 am",
+    "day": "2027-06-01",
+    "want": "deposition",
+    "moved_to": "2027-06-08",
+    "who": "K. Oh"
+  },
   { "words": "Demurrer (was 2/2) reset to 3-9-27", "day": "2027-03-09", "want": "hearing" },
-  { "words": "Demurrer (was 2/2) reset to 3-9-27", "day": "2027-02-02", "want": null }
+  {
+    "words": "Demurrer (was 2/2) reset to 3-9-27",
+    "day": "2027-02-02",
+    "want": "hearing",
+    "moved_to": "2027-03-09"
+  }
 ]

@@ -183,8 +183,8 @@ def _entries(
             off = _OFF_SCREEN.search(str(r.get("description") or ""))
             out.append(("screen", str(r.get("deponent") or r.get("party") or ""), {**r, "date": None} if off else r))
     for e in events:
-        r, day = courtdates.event(e), str(e.get("startTime") or "")[:10]
-        if r.get("is") != "deposition" or not dd.to_iso(day):
+        r = courtdates.event(e)
+        if r.get("is") != "deposition" or not (day := courtdates.day_of(e)):
             continue
         subject = " ".join(str(e.get("subject") or "").split())
         who = r["who"] or _deponent_text(subject).strip() or subject  # no name was read: its own words

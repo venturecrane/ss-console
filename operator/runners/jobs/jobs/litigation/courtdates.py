@@ -59,8 +59,8 @@ def _ltb(e: dict[str, Any]) -> bool:
 
 
 def event(e: dict[str, Any]) -> dict[str, Any]:
-    """What happens on the entry's day, as it was read (``calread.py``): ``{}``
-    for a deleted entry, a task or paper about an event, or one taken off or moved."""
+    """The event the entry is, as it was read (``calread.py``): ``{}`` for a
+    deleted entry, a task or paper about an event, or one taken off."""
     r = e.get("reading")
     return r if r and r["itself"] and not r["off"] and not e.get("isDeleted") else {}
 
@@ -71,17 +71,25 @@ def kind(e: dict[str, Any]) -> str | None:
     return k if k in LABEL else None
 
 
-def _day(e: dict[str, Any]) -> dt.date | None:
+def _moved_to(e: dict[str, Any]) -> str:
+    """The other day a read entry says its event goes to, or ""."""
+    return e["reading"].get("day") or ""
+
+
+def day_of(e: dict[str, Any]) -> str | None:
+    """The day a read entry's event is on, in ISO form: the one it says it
+    moved to, else its own."""
     try:
-        return dt.date.fromisoformat(str(e.get("startTime") or "")[:10])
+        return dt.date.fromisoformat(_moved_to(e) or str(e.get("startTime") or "")[:10]).isoformat()
     except ValueError:
         return None
 
 
 def _time(e: dict[str, Any]) -> str:
-    """The entry's time as written (startTime is local to its own zone)."""
+    """The entry's time as written (startTime is local to its own zone); ""
+    when its event moved to another day, whose time it does not give."""
     s = str(e.get("startTime") or "")
-    if e.get("allDay") or len(s) < 16 or s[11:16] == "00:00":
+    if _moved_to(e) or e.get("allDay") or len(s) < 16 or s[11:16] == "00:00":
         return ""
     h, mi = int(s[11:13]), s[14:16]
     return f"{(h - 1) % 12 + 1}:{mi} {'AM' if h < 12 else 'PM'}"
@@ -106,9 +114,9 @@ def _by_kind(events: list[dict[str, Any]]) -> dict[str, list[tuple[str, dict[str
     a later one may be another motion's."""
     out: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     for e in events:
-        k, day = kind(e), _day(e)
-        if k is not None and day is not None:
-            out.setdefault(k, []).append((day.isoformat(), e))
+        k = kind(e)
+        if k is not None and (day := day_of(e)):
+            out.setdefault(k, []).append((day, e))
     last = {k: max(day for day, _e in rows) for k, rows in out.items()}
     return {
         k: [(day, e) for day, e in rows if k == "hearing" or not e["reading"]["moved"] or day == last[k]]
@@ -118,10 +126,15 @@ def _by_kind(events: list[dict[str, Any]]) -> dict[str, list[tuple[str, dict[str
 
 def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str, Any]]:
     """Per kind, the earliest entry on or after ``today``, a timed entry
-    outranking every all-day one of a ``TIMED_FIRST`` kind:
+    outranking every all-day one of a ``TIMED_FIRST`` kind, and one that sits
+    on its day outranking one that only says it moved there:
     ``{kind: {date, time, what, source}}``."""
     cands: dict[str, list[dict[str, Any]]] = {}
-    for k, day, e in [(k, day, e) for k, rows in _by_kind(events).items() for day, e in rows]:
+    for k, day, e in [
+        (k, day, e)
+        for k, rows in _by_kind(events).items()
+        for day, e in sorted(rows, key=lambda r: bool(_moved_to(r[1])))
+    ]:
         if day < today.isoformat():
             continue
         cands.setdefault(k, []).append(

@@ -27,11 +27,18 @@ STAFF_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 
 def read_as(
-    is_: str | None, *, itself: bool = True, off: bool = False, moved: bool = False, to: str = "", who: str = ""
+    is_: str | None,
+    *,
+    itself: bool = True,
+    off: bool = False,
+    moved: bool = False,
+    to: str = "",
+    day: str = "",
+    who: str = "",
 ) -> dict[str, Any]:
     """A calendar entry's reading, as ``calread.attach`` puts it on the entry;
     None: about nothing the list prints."""
-    return {"is": is_ or "none", "itself": itself, "off": off, "moved": moved, "to": to, "who": who}
+    return {"is": is_ or "none", "itself": itself, "off": off, "moved": moved, "to": to, "day": day, "who": who}
 
 
 def firm_data(**over: Any) -> dict[str, Any]:

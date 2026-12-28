@@ -78,14 +78,18 @@ def cases() -> list[tuple[dict[str, Any], dict[str, Any]]]:
     ]  # fmt: skip
 
 
-def outcome(e: dict[str, Any]) -> tuple[str | None, str, bool]:
+def outcome(e: dict[str, Any]) -> tuple[str | None, str, bool, str]:
     """What the list does with a read entry: the date it is, who is deposed,
-    and whether a later entry takes its place."""
+    whether a later entry takes its place, and the other day it says it goes to."""
     r = courtdates.event(e)
     if r.get("is") == calread.DEPOSITION:
-        return calread.DEPOSITION, r["who"], r["moved"]
+        return calread.DEPOSITION, r["who"], r["moved"], r["day"]
     k = courtdates.kind(e)
-    return k, "", bool(k and r["moved"])
+    return k, "", bool(k and r["moved"]), r["day"] if k else ""
+
+
+def wanted(c: dict[str, Any]) -> tuple[str | None, str, bool, str]:
+    return c["want"], c.get("who", ""), c.get("moved", False), c.get("moved_to", "")
 
 
 def exam(model: str, at_once: int) -> int:
@@ -101,11 +105,9 @@ def exam(model: str, at_once: int) -> int:
     for c, e in all_cases:
         [read] = calread.attach({"x": [e]}, have, model)["x"]
         got = outcome(read) if "reading" in read else "NO READING"
-        if got != (c["want"], c.get("who", ""), c.get("moved", False)):
+        if got != wanted(c):
             misses += 1
-            print(
-                f"MISS {c['words']!r} on {c.get('day', DAY)}: want {c['want']} {c.get('who', '')!r} moved={c.get('moved', False)}, got {got}"
-            )
+            print(f"MISS {c['words']!r} on {c.get('day', DAY)}: want {wanted(c)}, got {got}")
     print(f"{model}: {len(all_cases) - misses}/{len(all_cases)} right")
     return 1 if misses else 0
 

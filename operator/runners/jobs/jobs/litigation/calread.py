@@ -17,8 +17,8 @@ the court papers (``courtdates.py``) and who a deponent is (``depos.py``).
   words are paid for again only when one of those changes. The file holds no
   words: a deponent's name, and the day an entry says it moved to, are kept as
   their places in the entry.
-* An entry that says it moved to another day is still on when that day is its
-  own ("Trial continued to 4/5", on 4/5); code compares the two.
+* An entry that says which day it moved to counts on that day ("Trial continued
+  to 4/5", wherever it sits); one taken off with no new day is off.
 * An entry with no reading is handed on without one, and the list says part of
   that case's calendar could not be read (``courtdates.unread_note``). A spend
   limit met here never stops a list, and failed calls do only when no entry on
@@ -212,12 +212,13 @@ def attach(
 
 
 def _said(e: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
-    """The kept reading with its words put back, and ``off`` settled: an entry
-    moved to its own day is on. ``to`` stays only where it is not a date."""
+    """The kept reading with its words put back: ``day`` is the other day the
+    entry says it goes to, "" for none, and ``off`` is then only taken off.
+    ``to`` stays only where it is not a date."""
     who, to = (words(e)[slice(*r[part])] if r.get(part) else "" for part in ("who", "to"))
     own = str(e.get("startTime") or "")[:10]
-    day = _date(to, own[:4])
-    return {**r, "who": who, "off": r["off"] and not (day and day == own), "to": "" if day else to}
+    day = _date(to, own[:4]) or ""
+    return {**r, "who": who, "off": r["off"] and not day, "to": "" if day else to, "day": "" if day == own else day}
 
 
 _MONTH = r"(?P<m{0}>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"

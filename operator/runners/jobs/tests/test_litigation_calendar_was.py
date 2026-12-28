@@ -1,7 +1,7 @@
 """What the list printed when word patterns decided, beside what it prints now.
 
 ``litigation_calendar_was.jsonl`` holds the saved exam entries grouped as cases
-(in the exam's order six at a time, and by kind four at a time) and the inputs
+(in the exam's order six at a time, and four at a time by what each was first read as) and the inputs
 of the 2026-12-28 reviews. ``was`` is what the pattern code printed for each
 (origin/main at c5796dbd2, run once: that code is gone). ``now`` stands only
 where the dates differ, for a person to read. All invented.
@@ -29,7 +29,7 @@ def printed(c: dict[str, Any]) -> list[list[str]]:
     """``[what, date, the entry's words or the deponent]`` for every date of the case."""
     events = [
         {"subject": e["words"], "startTime": f"{e['day']}T09:00:00", "allDay": e["all_day"], "ltb": e["lawtoolbox"],
-         "isDeleted": False, "reading": read_as(e["is"], who=e["who"], moved=e["moved"])}
+         "isDeleted": False, "reading": read_as(e["is"], who=e["who"], moved=e["moved"], day=e["moved_to"])}
         for e in c["entries"]
     ]  # fmt: skip
     papers = {"date": c["papers"], "event": "Notice", "source": {"name": "x.pdf"}} if c["papers"] else None
@@ -62,7 +62,10 @@ def test_every_date_that_differs_from_the_pattern_code_is_a_known_one():
 
 def test_the_cases_hold_every_exam_entry_as_the_exam_reads_it():
     exam = json.loads((HERE / "litigation_calendar_answer_key.json").read_text("utf-8"))
-    want = {(k["words"], k.get("day"), k["want"], k.get("who", ""), k.get("moved", False)) for k in exam}
+    want = {
+        (k["words"], k.get("day"), k["want"], k.get("who", ""), k.get("moved", False), k.get("moved_to", ""))
+        for k in exam
+    }
     for how in ("in order", "by kind"):
         mine = [e for c in _cases() if c["case"].startswith(how) for e in c["entries"]]
-        assert {(e["words"], e["own_day"], e["is"], e["who"], e["moved"]) for e in mine} == want
+        assert {(e["words"], e["own_day"], e["is"], e["who"], e["moved"], e["moved_to"]) for e in mine} == want
