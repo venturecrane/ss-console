@@ -36,16 +36,16 @@ release, behind the busy gate, never as a live edit.
 ONE FILE, THREE COPIES. The connector, the overlay and the broker run in separate
 virtualenvs, and none of them imports another. (The jobs runner reads the
 connector's copy: its venv carries that package, and the bundle ships the two
-together.) So this module imports nothing
-but the standard library and PyYAML (which all three already carry) and it lives
-byte for byte in three places:
+together.) So this module imports only the
+standard library and ``seat_config``, the shared reader each of the three carries
+beside it, and it lives byte for byte in three places:
 
     operator/hermes-smd-overlay/shared/logic_in_code.py  (canonical)
     operator/connectors/smokeball/smokeball_connector/logic_in_code.py
     operator/workspace_broker/logic_in_code.py
 
-``operator/tests/test_logic_in_code_sync.py`` fails on any difference. Edit the
-canonical and copy it over the other two. The jobs runner installs the connector,
+``operator/bin/gen-skill-shared.py --check`` fails on any difference. Edit the
+canonical and run that generator. The jobs runner installs the connector,
 so it reads the connector's copy (``jobs/firm_wording.py``) and needs no fourth.
 """
 
@@ -53,6 +53,8 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+
+from . import seat_config
 
 BLOCK = "logic_in_code"
 OBSERVE = "observe"
@@ -185,9 +187,7 @@ def load_switch(key: str, path: str | None = None) -> Switch:
     except (OSError, ValueError) as exc:
         return Switch(key, ENFORCE, error=f"customer.yaml not readable: {exc.__class__.__name__}")
     try:
-        import yaml
-
-        data = yaml.safe_load(raw)
+        data = seat_config.parse(raw)
     except Exception as exc:  # noqa: BLE001 - an unparseable config enforces, never raises into a write
         return Switch(key, ENFORCE, error=f"customer.yaml not parseable: {exc.__class__.__name__}")
     return parse_switch(data, key)
