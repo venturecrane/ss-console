@@ -73,8 +73,6 @@ SCOPE = "library_accept"
 #: The outcomes of a list a reply can answer.
 LIST_OUTCOMES = ("candidates", "none_found", "library")
 _ITEM_LINE = re.compile(r"(?i)^\s*\d+\.\s+(matter|saved)\b")
-#: A bare number: not part of a date, a decimal, an id or a longer number.
-_NUMBER = re.compile(r"(?<![\w.,/:-])(\d{1,3})(?![\w/:-]|[.,]\d)")
 
 
 def _refused(key: str, **values: Any) -> dict[str, Any]:
@@ -83,27 +81,10 @@ def _refused(key: str, **values: Any) -> dict[str, Any]:
 
 def choice_of(text: str, candidates: list[dict[str, Any]]) -> tuple[int | None, str]:
     """(the one listed candidate's index, "") or (None, the refusal's key)."""
-    picked: set[int] = set()
-    for line in (text or "").splitlines():
-        if _ITEM_LINE.match(line):
-            continue
-        for i, c in enumerate(candidates):
-            fid = str(c.get("file_id") or "")
-            if fid and fid in line:
-                picked.add(i)
-                line = line.replace(fid, " ")
-        line = words.with_dates(line)
-        if words.REFUSES.search(line):
-            continue
-        for m in _NUMBER.finditer(line):
-            n = int(m.group(1))
-            if not 1 <= n <= len(candidates):
-                return None, "refused_not_listed"
-            picked.add(n - 1)
-        named = words.described(line, candidates)
-        if named is None:
-            return None, "refused_two"
-        picked |= named
+    lines = [line for line in (text or "").splitlines() if not _ITEM_LINE.match(line)]
+    picked = set().union(*(words.chosen(line, candidates) for line in lines))
+    if words.UNLISTED in picked:
+        return None, "refused_not_listed"
     if len(picked) > 1:
         return None, "refused_two"
     if not picked:
@@ -285,13 +266,10 @@ def _act(kind: str, line: str, row: dict[str, Any], whole: bool = False) -> Act 
         on_it = [i for i, c in enumerate(candidates) if str(c.get("matter_number") or "").lower() == number.lower()]
         if len(on_it) > 1:
             return "refused_two"
-        if on_it:
-            return Act(kind, "pick", index=on_it[0], row=row)
-        return Act(kind, "matter", value=number, row=row)
+        if not on_it:
+            return Act(kind, "matter", value=number, row=row)
     if _KEEP.search(line):
         return Act(kind, "keep", row=row)
-    if whole and _RECOMMENDED.search(line) and candidates:
-        return Act(kind, "pick", index=0, row=row)
     index, why = choice_of(line, candidates)
     return Act(kind, "pick", index=index, row=row) if index is not None else why
 

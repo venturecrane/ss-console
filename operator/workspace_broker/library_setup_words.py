@@ -1,8 +1,12 @@
 """How a person names a document on a "set up our ..." list, other than by its number (``library_setup_choose``).
 
 The question names no words to answer with, so the reader takes the ones people use: the date the list printed, the
-matter's number, "the second one", "number two", "the newest one", "the one you recommend". Code picks only what is on
-the list; anything it cannot place is asked again, never guessed.
+matter's number, "the second one", "number two", "the newest one", "the one you recommend".
+
+A NAME IS A CHOICE ONLY WHEN NOTHING ELSE IS SAID WITH IT. Past the name, the words beside it must be choosing words
+(:data:`_CHOOSING`). "The second one is wrong", "is the second one signed?" and "give me 2 days" name a document or a
+number and choose nothing, whatever their words, so there is no list here of words that spoil a choice. The person is
+asked again, which costs a reply; a wrong pick makes the firm's file from the wrong document.
 """
 
 from __future__ import annotations
@@ -22,22 +26,36 @@ _DATES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 #: A date as it is carried through the line, year 0000 when they gave none.
 _CARRIED = re.compile(r"@(\d{4})-(\d{2}-\d{2})@")
-_DEADLINE = re.compile(r"(?i)\b(?:by|before|until|after|due(?:\s+on)?)\s+@[\d-]+@")
 _COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 _ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 _THING = r"(?:one|document|file|item|option|choice)\b"
 _ORD = rf"({'|'.join(_ORDINALS)}|\d{{1,2}}(?:st|nd|rd|th))"
 _END = r"\s*(?:please\b|and\b|for\b|on\s+the\s+list\b|[.,;!)]|$)"
-_NTH = re.compile(rf"(?i)\bthe\s+{_ORD}(?=\s+{_THING}|{_END})|\b{_ORD}(?=\s+{_THING})|^\W*{_ORD}\W*$")
-_COUNT = re.compile(rf"(?i)\b(?:number|no\.|item|option)\s+({'|'.join(_COUNTS)})\b|^\W*({'|'.join(_COUNTS)})\W*$")
+_NTH = re.compile(rf"(?i)\bthe\s+{_ORD}(?=\s+{_THING}|{_END})|\b{_ORD}(?=\s+{_THING})|^[^\w\x00]*{_ORD}[^\w\x00]*$")
+_COUNT = re.compile(
+    rf"(?i)\b(?:number|no\.|item|option)\s+({'|'.join(_COUNTS)})\b|^[^\w\x00]*({'|'.join(_COUNTS)})[^\w\x00]*$"
+)
+#: A bare number: not part of a date, a decimal, an id or a longer number.
+_NUMBER = re.compile(r"(?i)(?:\bno\.?\s*|#\s*)?(?<![\w.,/:@-])(\d{1,3})(?![\w/:@-]|[.,]\d)")
 _BY_AGE = re.compile(rf"(?i)\b(most\s+recent|newest|latest|oldest)(?=\s+{_THING}|{_END})")
-_RECOMMENDED = re.compile(r"(?i)\brecommend\w*\b")
-#: A line that turns something down chooses nothing: "not the second one".
-REFUSES = re.compile(r"(?i)\b(?:not|never|don['\u2019]?t|except|other\s+than|rather\s+than|instead\s+of)\b")
+_RECOMMENDED = re.compile(r"(?i)\brecommend(?:ed|ation|ations)?\b")
+_TOKEN = re.compile(r"[\w.-]*\d[\w.-]*")
+#: What people say around the name of the document they choose.
+_CHOOSING = frozenset(
+    "a ahead all and any as be base best choice choose dated do document documents each every fine file files firm firm's for "
+    "from go going good great happy i i'd i'll in is it item just kind kinds let's lets like looks make matter my number of "
+    "ok okay on one ones option our perfect pick please prefer right saved so sure take template thank thanks that the them "
+    "then these think this to us use using want we we'd we'll what with works would yeah yep yes you your you've".split()
+)
+_YES = frozenset({"yes", "yep", "yeah", "ok", "okay", "sure"})
+_CHOSEN = "\x00"
+_CLAUSE_END = re.compile(r"[,;:!]|\.(?=\s|$)|\s[-\u2013\u2014]+\s")
 #: Whether a piece of a line says which document, or to leave the kind alone.
 CHOOSES = re.compile(
     rf"(?i)\d|{_NTH.pattern[4:]}|{_COUNT.pattern[4:]}|{_BY_AGE.pattern[4:]}|\brecommend|\bkeep\b|\bleave\b"
 )
+#: The number they gave is on no list.
+UNLISTED = -1
 
 
 def _carried(match: re.Match[str], order: str) -> str:
@@ -58,43 +76,58 @@ def with_dates(line: str) -> str:
     return "".join(pieces)
 
 
-def _nth(line: str) -> set[int]:
-    out = set()
-    for m in _NTH.finditer(line):
+def chosen(line: str, candidates: list[dict[str, Any]]) -> set[int]:
+    """The listed documents ``line`` chooses, by index; empty when it chooses none, two or more when it does not say
+    which one, and :data:`UNLISTED` for a number past the end of the list."""
+    picked: set[int] = set()
+    saved = [str(c.get("saved_on") or "")[:10] for c in candidates]
+
+    def take(match: re.Match[str], fits: set[int]) -> str:
+        picked.update(fits)
+        return f" {_CHOSEN} " if fits else match.group(0)
+
+    def dated(m: re.Match[str]) -> str:
+        want = m.group(2) if m.group(1) == "0000" else f"{m.group(1)}-{m.group(2)}"
+        return take(m, {i for i, day in enumerate(saved) if day.endswith(want)})
+
+    def token(m: re.Match[str]) -> str:
+        word = m.group(0).strip(".").lower()
+        if re.fullmatch(r"\d{1,3}", word):  # that short is a number on the list
+            return m.group(0)
+        return take(m, {i for i, c in enumerate(candidates) if str(c.get("matter_number") or "").lower() == word})
+
+    def numbered(m: re.Match[str]) -> str:
+        n = int(m.group(1))
+        return take(m, {n - 1 if 1 <= n <= len(candidates) else UNLISTED})
+
+    def ordinal(m: re.Match[str]) -> str:
         word = next(g for g in m.groups() if g).lower()
-        out.add(_ORDINALS.index(word) if word in _ORDINALS else int(word[:-2]) - 1)
-    for m in _COUNT.finditer(line):
-        out.add(_COUNTS.index(next(g for g in m.groups() if g).lower()))
-    return out
+        n = _ORDINALS.index(word) if word in _ORDINALS else int(word[:-2]) - 1
+        return take(m, {n if 0 <= n < len(candidates) else UNLISTED})
+
+    def counted(m: re.Match[str]) -> str:
+        n = _COUNTS.index(next(g for g in m.groups() if g).lower())
+        return take(m, {n if n < len(candidates) else UNLISTED})
+
+    def aged(m: re.Match[str]) -> str:
+        end = (min if m.group(1).lower() == "oldest" else max)(saved) if saved and all(saved) else None
+        return take(m, {i for i, day in enumerate(saved) if day == end})
+
+    for i, c in enumerate(candidates):
+        fid = str(c.get("file_id") or "")
+        if fid:
+            line = re.sub(rf"(?<![\w-]){re.escape(fid)}(?![\w-])", lambda m, i=i: take(m, {i}), line)
+    line = _CARRIED.sub(dated, with_dates(line).replace("\u2019", "'"))
+    for pattern, read in ((_NTH, ordinal), (_COUNT, counted), (_BY_AGE, aged), (_TOKEN, token), (_NUMBER, numbered)):
+        line = pattern.sub(read, line)
+    if candidates and not picked:
+        line = _RECOMMENDED.sub(lambda m: take(m, {0}), line)
+    beside = [c for c in _CLAUSE_END.split(_RECOMMENDED.sub(" ", line)) if _CHOSEN in c]
+    said = {w.strip(".'\"()").lower() for c in beside for w in re.findall(r"[^\s\x00]+", c)} - {"", "#"}
+    if len(candidates) == 1 and not picked and "?" not in line:
+        spoken = {w.strip(".,;:!").lower() for w in line.split()}
+        return {0} if spoken & _YES and not spoken - _CHOOSING else set()  # a yes to a list of one is that one
+    return set() if "?" in line or said - _CHOOSING else picked
 
 
-def _by_age(line: str, candidates: list[dict[str, Any]]) -> list[set[int]]:
-    saved = [str(c.get("saved_on") or "") for c in candidates]
-    ends = (
-        {(min if m.group(1).lower() == "oldest" else max)(saved) for m in _BY_AGE.finditer(line)} if all(saved) else ()
-    )
-    return [{i for i, day in enumerate(saved) if day == end} for end in ends]
-
-
-def described(line: str, candidates: list[dict[str, Any]]) -> set[int] | None:
-    """The listed documents ``line`` names without a list number, or ``None`` when one name fits two of them. A date
-    or number that is on no listed document names nothing, and neither does a deadline."""
-    line = _DEADLINE.sub(" ", with_dates(line))
-    found = _by_age(line, candidates)
-    for year, day in _CARRIED.findall(line):
-        want = day if year == "0000" else f"{year}-{day}"
-        found.append({i for i, c in enumerate(candidates) if str(c.get("saved_on") or "")[:10].endswith(want)})
-    for word in {w.strip(".").lower() for w in re.findall(r"[\w.-]*\d[\w.-]*", line)}:
-        if not re.fullmatch(r"\d{1,3}", word):  # that short is a number on the list
-            found.append({i for i, c in enumerate(candidates) if str(c.get("matter_number") or "").lower() == word})
-    if any(len(f) > 1 for f in found):
-        return None
-    picked = {i for f in found for i in f} | {i for i in _nth(line) if i < len(candidates)}
-    if not picked and candidates and _RECOMMENDED.search(line) and not _NUMBERED.search(line):
-        return {0}
-    return picked
-
-
-_NUMBERED = re.compile(r"(?<![\w@-])\d{1,3}(?![\w@-])")
-
-__all__ = ["CHOOSES", "REFUSES", "described", "with_dates"]
+__all__ = ["CHOOSES", "UNLISTED", "chosen", "with_dates"]
