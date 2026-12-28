@@ -6,7 +6,8 @@ by an older image, which waited for the person or an administrator, or by a cras
 
 THE EMAIL the task is keyed on is the one the rule came from: its Record entry's when that is an email's id (the agent
 wrote it, and it could be any words), else the row's own ``origin_json``, else the rule's id. The task names the rule's
-id and never its words; SMD reads those from the row, which is kept while the task is open (:func:`still_owed`).
+id and never its words; SMD reads those from the row, which is kept while the task is open (:func:`still_owed`). It closes
+when that same rule is installed, whoever recorded it (``rule_owed_close``).
 
 THE TASK FIRST, THEN THE ROW. A crash between the two leaves the row open and the task written; the next sweep finds
 the task by the rule's id. A task that could not be written keeps the row open, so the rule is never lost.
@@ -54,8 +55,9 @@ def _task(db_path: str, append: Callable[[dict[str, Any]], Any] | None, row: dic
         append,
         smd_owed.KIND_RULE,
         _email(db_path, row),
-        f"{rule_owed_close.STATED_PREFIX} it was left waiting for a yes as rule {proposal_id}, whose row in "
-        f"pending_rules holds its words; record it by hand, send them nothing; from {row['instructed_by']}",
+        f"{rule_owed_close.STATED_PREFIX} left waiting for a yes as rule {proposal_id}; record the words of its "
+        "pending_rules row unchanged and this closes itself, else close it in work-health-closed.yaml; "
+        f"send them nothing; from {row['instructed_by']}",
         envelope=envelope,
         refuse_if=lambda conn: _handed(conn, key),
     )

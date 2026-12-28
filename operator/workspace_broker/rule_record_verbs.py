@@ -67,6 +67,7 @@ WHAT IT CLOSES. A rule observed installed (its run's result, or the store
 carrying it, ``rule_owed_close``) closes the one ``rule_stated`` item of its
 email and any ``rule_install_failed`` item naming it; the rule stated again
 in a later email closes one stated item of that email too (``close_restated``).
+Either way it closes the task of this same rule left waiting (``waiting_rules``).
 Install evidence read off the store leaves an ``ESTABLISHMENT_RESULT`` row.
 """
 

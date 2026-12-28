@@ -132,17 +132,45 @@ def test_two_rules_of_one_email_are_two_tasks(tmp_path):
     assert len(_tasks(broker)) == 2 and _ended(broker, first) and _ended(broker, second)
 
 
-@pytest.mark.parametrize(("own", "closes"), [(EMAIL, True), ("AAMkAnotherEmail2=", False)])
-def test_the_task_closes_when_the_rule_is_recorded_from_that_email(tmp_path, own: str, closes: bool):
-    """The task holds the mailbox's own id and a recorded rule goes by the email's Message-ID; its Record entry
-    names both."""
+def _installed_as(broker, text: str, *, by: str = COLLEAGUE, subject=SUBJECT) -> str:
+    """The rule recorded by somebody and seen installed."""
+    rule = _rule(broker, text, by=by, subject=subject)
+    _set(broker, rule, consumed_at=time.time(), consumed_run_id=f"run-{rule}")
+    return rule
+
+
+NARROWED = {"output_class": "work_product", "property": "voice", "doc_kinds": ["memo", "demand"]}
+
+
+@pytest.mark.parametrize(
+    ("over", "closes"),
+    [
+        ({}, True),
+        ({"subject": {**NARROWED, "doc_kinds": ["demand", "memo"]}}, True),
+        ({"by": "pat@firm.example"}, False),
+        ({"subject": {**NARROWED, "doc_kinds": ["memo"]}}, False),
+        ({"text": "Hold my memos to one page."}, False),
+    ],
+)
+@pytest.mark.parametrize("ref", [EMAIL, "<a-later-email@firm.example>", ""])
+def test_a_task_closes_for_its_own_rule_and_no_other_whatever_the_email(tmp_path, over: dict, closes: bool, ref: str):
+    """Another person's, another reach or other words are another rule: SMD still owes this one."""
     broker = _broker(tmp_path)
-    _waiting(broker)
+    left = _rule(broker, "Keep my memos to one page.", by=COLLEAGUE, subject=NARROWED)
+    _set(broker, left, origin_json=ORIGIN)
     broker.establishment.sweep()
-    imid = "<stated-in@firm.example>"
-    ids = {"proposal_id": "0badc0de", "source_message_id": own, "source_internet_message_id": imid}
-    broker.ledger.append(
-        {"action_type": "RULE_RECORDED_BY_SMD", "actor": "smd", "actor_role": "captain", "metadata": json.dumps(ids)}
-    )
-    closed = rule_owed_close.close_for_installed(broker.db_path, "0badc0de", imid)
-    assert bool(closed) is closes and bool(_tasks(broker)[0]["closed_at"]) is closes
+    rule = _installed_as(broker, **{"text": "Keep my memos to one page.", "subject": NARROWED, **over})
+    for close in (rule_owed_close.close_restated, rule_owed_close.close_for_installed):
+        close(broker.db_path, rule, ref)
+    assert bool(_tasks(broker)[0]["closed_at"]) is closes
+
+
+def test_a_kept_row_goes_once_its_own_rule_closes_the_task_and_not_with_anothers(tmp_path):
+    broker = _broker(tmp_path)
+    store = broker.establishment.pending
+    first, second = _waiting(broker), _waiting(broker, "Name the deadline in the first paragraph.")
+    broker.establishment.sweep()
+    rule = _installed_as(broker, "Name the deadline in the first paragraph.")
+    assert len(rule_owed_close.close_for_installed(broker.db_path, rule, EMAIL)) == 1
+    store.sweep(now=time.time() + 8 * 86_400, ledger=broker.ledger)
+    assert store.get(first)["text"] == "Keep my memos to one page." and store.get(second) is None
