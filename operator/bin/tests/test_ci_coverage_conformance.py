@@ -11,7 +11,8 @@ This test pins the contract so the gap cannot silently reopen:
 
   1. Every ``test_*.py`` under ``operator/`` (excluding ``connectors/``,
      which the workflow's dedicated per-connector-venv conformance step
-     covers) must fall under a directory the workflow's pytest step invokes.
+     covers) must fall under exactly one directory of one `substrate-tests`
+     part.
   2. Every test file's path must be matched by at least one entry in
      ``.github/operator-substrate-paths.txt`` — otherwise a change to that
      area does not make the job run its suites. (Until 2026-09-09 this list
@@ -26,7 +27,7 @@ This test pins the contract so the gap cannot silently reopen:
      the final "nothing changed" report; an ungated heavy step would run on
      every PR, a gated report step would leave the job silent.
   4. ``operator/pytest.ini``'s ``testpaths`` must equal the workflow's pytest
-     arguments, so a bare local ``pytest`` runs exactly what CI runs. Drift
+     directories, so a bare local ``pytest`` runs exactly what CI runs. Drift
      here (found 2026-08-09: testpaths listed 3 of the 10 CI directories)
      means the local suite is quietly a subset and the gap surfaces on a red
      PR instead of on the developer's machine.
@@ -39,11 +40,14 @@ from __future__ import annotations
 
 import configparser
 import importlib.util
+import itertools
 import json
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 OPERATOR_DIR = Path(__file__).resolve().parents[2]
@@ -104,15 +108,20 @@ def _trigger_paths(wf: dict) -> list[str]:
     return _detect.load_patterns(PATHS_FILE)
 
 
+def _pytest_parts(wf: dict) -> list[list[str]]:
+    """The directories each part of the `substrate-tests` matrix runs, read from the
+    matrix the pytest step takes its arguments from."""
+    job = wf["jobs"]["substrate-tests"]
+    (step,) = [s for s in job["steps"] if "-m pytest" in s.get("run", "")]
+    assert step.get("working-directory") == "operator"
+    assert step["env"]["SUITES"] == "${{ matrix.suites }}"
+    assert 'read -ra suites <<< "$SUITES"' in step["run"] and '-m pytest "${suites[@]}" ' in step["run"]
+    return [str(part["suites"]).split() for part in job["strategy"]["matrix"]["include"]]
+
+
 def _pytest_dirs(wf: dict) -> list[str]:
-    """Extract the directory/file arguments of the workflow's pytest step."""
-    for job in wf["jobs"].values():
-        for step in job["steps"]:
-            run = step.get("run", "")
-            if "-m pytest" in run and step.get("working-directory") == "operator":
-                args = run.split("-m pytest", 1)[1].split()
-                return [a for a in args if not a.startswith("-")]
-    raise AssertionError("no pytest step with working-directory: operator found in the workflow")
+    """Every directory the workflow's pytest parts run."""
+    return [d for part in _pytest_parts(wf) for d in part]
 
 
 def _matches(pattern: str, path: str) -> bool:
@@ -130,21 +139,28 @@ def _operator_test_files() -> list[Path]:
     return sorted(out)
 
 
-def test_every_test_file_is_invoked_by_the_pytest_step() -> None:
+def test_every_test_file_is_run_by_exactly_one_pytest_part() -> None:
+    """Falsifier: a suite left out of every part would run nowhere and merge green;
+    one named twice, or a directory inside another part's, would run twice."""
     wf = _load_workflow()
     invoked = _pytest_dirs(wf)
-    uncovered = []
+    assert all(_pytest_parts(wf)), "a part with no directories would run nothing"
+    uncovered, doubled = [], []
     for rel in _operator_test_files():
         top = rel.parts[0]
         if top in PYTEST_EXEMPT_TOPDIRS:
             continue
         posix = rel.as_posix()
-        if not any(posix == d or posix.startswith(d.rstrip("/") + "/") for d in invoked):
+        runs = sum(posix == d or posix.startswith(d.rstrip("/") + "/") for d in invoked)
+        if runs == 0:
             uncovered.append(posix)
+        elif runs > 1:
+            doubled.append(posix)
     assert not uncovered, (
-        "test files not reachable by the CI pytest step (add their dir to the "
-        f"pytest invocation in {WORKFLOW_PATH.name}): {uncovered}"
+        "test files not run by any part (add their dir to the lightest part of "
+        f"`substrate-tests` in {WORKFLOW_PATH.name}): {uncovered}"
     )
+    assert not doubled, f"test files run by two directories of `substrate-tests`: {doubled}"
 
 
 def test_pytest_ini_testpaths_match_the_ci_invocation() -> None:
@@ -207,7 +223,7 @@ def test_workflow_has_no_trigger_path_filter() -> None:
 
 def test_every_suite_step_is_gated_on_the_detect_step() -> None:
     jobs = _load_workflow()["jobs"]
-    for job_name in ("substrate", "runner-half"):
+    for job_name in ("substrate-checks", "substrate-tests", "runner-half"):
         assert job_name in jobs, f"operator-substrate.yml has no `{job_name}` job"
         _assert_gated_on_the_detect_step(jobs[job_name]["steps"])
 
@@ -355,13 +371,12 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
         assert needle in runs, f"the runner-half job's run text is missing {needle!r}"
     # The runner conftest subclasses xdist's LoadFileScheduling (a private
     # _split_scope), so both suites install one pinned version.
-    substrate_text = "\n".join(s.get("run") or "" for s in wf["jobs"]["substrate"]["steps"])
+    substrate_text = "\n".join(s.get("run") or "" for s in wf["jobs"]["substrate-tests"]["steps"])
     pins = {m for t in (runs, substrate_text) for m in re.findall(r"pytest-xdist==(\S+)", t)}
     assert len(pins) == 1, f"pytest-xdist must be pinned, to one version, in both suites: {pins}"
     assert "pytest-xdist==" in runs and "pytest-xdist==" in substrate_text
-    substrate_runs = "\n".join(s.get("run") or "" for s in wf["jobs"]["substrate"]["steps"])
-    assert "runners/jobs/tests" not in substrate_runs, (
-        "the jobs runner suite moved to the `runner-half` jobs; `substrate` must not run it too"
+    assert not [d for d in _pytest_dirs(wf) if d.startswith("runners")], (
+        "the jobs runner suite moved to the `runner-half` jobs; `substrate-tests` must not run it too"
     )
 
 
@@ -426,34 +441,49 @@ def test_the_matrix_files_spread_by_the_runner_conftest_exist() -> None:
     assert len(set(halves)) == min(len(files), 2), "the matrix files must sit in different halves"
 
 
-def _summary_step() -> dict:
-    job = _load_workflow()["jobs"]["runner"]
-    assert job.get("needs") == ["runner-half"], "the `runner` check must wait on both halves"
-    assert job.get("if") == "always()", "the `runner` check must run when a half failed, was skipped or was cancelled"
-    assert "name" not in job, "the job's check name must stay `runner`, the required check"
+#: Each required check that only reads the jobs it waits on, and the variable each
+#: job's result reaches its script by.
+SUMMARIES = {
+    "runner": {"runner-half": "HALVES"},
+    "substrate": {"substrate-checks": "CHECKS", "substrate-tests": "TESTS"},
+}
+
+
+def _summary_step(check: str) -> dict:
+    jobs = _load_workflow()["jobs"]
+    job, waits_on = jobs[check], SUMMARIES[check]
+    assert job.get("needs") == list(waits_on), f"the `{check}` check must wait on every one of its jobs"
+    assert sorted(waits_on) == sorted(j for j in jobs if j.startswith(f"{check}-")), f"a `{check}-` job nobody reads"
+    assert job.get("if") == "always()", f"`{check}` must run when a job it reads failed, was skipped or was cancelled"
+    assert "name" not in job, f"the job's check name must stay `{check}`, the required check"
     assert "strategy" not in job
     (step,) = job["steps"]
-    assert (step.get("env") or {}).get("HALVES") == "${{ needs.runner-half.result }}"
+    assert step.get("env") == {var: f"${{{{ needs.{needed}.result }}}}" for needed, var in waits_on.items()}
     assert "if" not in step
     return step
 
 
-def test_the_required_runner_check_is_green_only_when_both_halves_succeeded(tmp_path: Path) -> None:
-    """The summary's own script, run with each result GitHub can hand it for a
-    matrix need: only `success` passes. Falsifier: a skipped or cancelled half
-    that read as green would let a PR whose runner suite never ran merge."""
-    import subprocess
-
-    run = _summary_step()["run"]
+@pytest.mark.parametrize("check", sorted(SUMMARIES))
+def test_a_required_summary_is_green_only_when_every_job_it_reads_succeeded(check: str, tmp_path: Path) -> None:
+    """The summary's own script, run with every result GitHub can hand it for each
+    job it reads: only all `success` passes. Falsifier: a skipped or cancelled job
+    that read as green would let a PR whose suite never ran merge."""
     script = tmp_path / "summary.sh"
-    script.write_text(run, encoding="utf-8")
-    results = {}
-    for result in ("success", "failure", "cancelled", "skipped", ""):
-        env = {"PATH": "/usr/bin:/bin", "HALVES": result}
+    script.write_text(_summary_step(check)["run"], encoding="utf-8")
+    variables = list(SUMMARIES[check].values())
+    for results in itertools.product(("success", "failure", "cancelled", "skipped", ""), repeat=len(variables)):
+        env = {"PATH": "/usr/bin:/bin", **dict(zip(variables, results, strict=True))}
         got = subprocess.run(["bash", "-e", str(script)], env=env, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed bash over the workflow's own step
-        results[result] = got.returncode
-    assert results["success"] == 0, results
-    assert all(code != 0 for r, code in results.items() if r != "success"), results
+        assert (got.returncode == 0) == (set(results) == {"success"}), (results, got.stdout)
+
+
+def test_a_failing_part_does_not_cancel_the_others() -> None:
+    jobs = _load_workflow()["jobs"]
+    parts = jobs["substrate-tests"]["strategy"]
+    assert parts.get("fail-fast") is False
+    numbers = [part["part"] for part in parts["matrix"]["include"]]
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert jobs["substrate-tests"]["name"].endswith(f"of {len(numbers)}"), "the name says how many parts there are"
 
 
 def test_every_detect_step_reads_the_queue_base_on_merge_group() -> None:
@@ -465,7 +495,7 @@ def test_every_detect_step_reads_the_queue_base_on_merge_group() -> None:
     `github.event.before`, which a push carries: `push: main` must keep
     failing closed, the gate before the image build."""
     jobs = _load_workflow()["jobs"]
-    for job_name in ("substrate", "runner-half", "overlay", "overlay-e2e"):
+    for job_name in ("substrate-checks", "substrate-tests", "runner-half", "overlay", "overlay-e2e"):
         assert job_name in jobs, f"operator-substrate.yml has no `{job_name}` job"
         detect = [s for s in jobs[job_name]["steps"] if s.get("id") == "changes"]
         assert len(detect) == 1, f"{job_name}: expected exactly one `changes` step"
@@ -491,7 +521,7 @@ def test_the_golden_readers_take_the_goldens_jobs_base() -> None:
     so the PR ahead's entry excuses this PR's unreviewed change. A push to main
     has neither sha, falls back to HEAD and honours no entry."""
     jobs = _load_workflow()["jobs"]
-    for job_name in ("substrate", "runner-half"):
+    for job_name in ("substrate-tests", "runner-half"):
         steps = [
             s
             for s in jobs[job_name]["steps"]
@@ -996,8 +1026,6 @@ def test_base_of_s_and_the_image_trigger_read_the_same_list() -> None:
     image_patterns, and git's pathspec match equals the detect script's matcher on
     every tracked file, so "an image path" means one thing. FALSIFIER: give
     ordering.py its own list, or drop the exclude pathspecs, and this fails."""
-    import subprocess
-
     from bin.lib.fleet import ordering
 
     include, exclude = _image_path_patterns()
