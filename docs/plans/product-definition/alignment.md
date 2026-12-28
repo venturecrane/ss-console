@@ -94,4 +94,4 @@ Approved by the Captain on 2026-12-27; each later step goes back to him first. H
 4. **The console database:** new names beside the old ones, filled from them and compared, then read from, then the old ones removed. Backed up first.
 5. **The Record:** new entries take new action names; past entries are never touched. Design and order: [record-names.md](record-names.md).
 6. **The seat's stores and the ops workspace's records:** stores nothing uses are removed. The task tables and folders change name once, with the code that uses them, in step 7. Design: [seat-stores.md](seat-stores.md).
-7. **Code names and folders:** last, because the steps above remove most of the reasons to keep them. Dead code is deleted, not renamed.
+7. **Code names and folders:** last, because the steps above remove most of the reasons to keep them. Dead code is deleted, not renamed. The parts, their order and what each one restarts: [code-names.md](code-names.md).

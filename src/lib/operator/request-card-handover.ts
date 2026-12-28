@@ -12,13 +12,7 @@
  * email module each gain one call, not a copy.
  */
 
-import {
-  JOB_LANES as CAPABILITY_JOB_LANES,
-  type JobLane,
-} from './customer-yaml/sections-capabilities'
-
-// The same list request-card.ts names, read from the one table (no import cycle).
-const JOB_LANES = Object.keys(CAPABILITY_JOB_LANES) as readonly JobLane[]
+import { WORK_KINDS, type WorkKind } from './customer-yaml/sections-capabilities'
 
 export const HANDED_KINDS = ['handed', 'handed_done', 'handed_waiting'] as const
 export type HandedKind = (typeof HANDED_KINDS)[number]
@@ -48,7 +42,7 @@ export type HandoverEnding = (typeof HANDOVER_ENDINGS)[number]
 
 export interface CardHandover {
   reason: HandoverReason
-  lane: JobLane | null
+  workKind: WorkKind | null
   /** The email was added to another request's open hand-over (one reply answers both). */
   added: boolean
   /** The workspace had picked the row up when the card was decided. */
@@ -80,18 +74,18 @@ export function parseHandover(v: unknown, kind: string): CardHandover | null | u
   if (!isHandedKind(kind) || typeof v !== 'object' || Array.isArray(v)) return undefined
   const h = v as Record<string, unknown>
   const reason = oneOf(h.reason, HANDOVER_REASONS)
-  const lane = oneOf(h.lane, JOB_LANES)
+  const workKind = oneOf(h.lane, WORK_KINDS)
   const ending = oneOf(h.ending, HANDOVER_ENDINGS)
   const replySent = flag(h.reply_sent)
   const added = flag(h.added)
   const claimed = flag(h.claimed)
-  if (!reason || lane === undefined || ending === undefined || replySent === undefined) {
+  if (!reason || workKind === undefined || ending === undefined || replySent === undefined) {
     return undefined
   }
   if (typeof added !== 'boolean' || typeof claimed !== 'boolean') return undefined
   // Only a handed_done card names an ending, and it always does.
   if ((kind === 'handed_done') !== (ending !== null)) return undefined
-  return { reason, lane, added, claimed, ending, replySent }
+  return { reason, workKind, added, claimed, ending, replySent }
 }
 
 // ---------------------------------------------------------------------------
@@ -100,12 +94,12 @@ export function parseHandover(v: unknown, kind: string): CardHandover | null | u
 
 /** Why it was handed over, as a clause. */
 const REASON_TEXT: Record<HandoverReason, string> = {
-  request: 'it asked for a job, which the workspace does',
+  request: 'it asked for a task, which the workspace does',
   no_reply: 'nothing on the seat had answered it in 30 minutes',
   could_not_reply: 'the Operator could not give them what they asked',
   unfamiliar_request: "it asked something the Operator's guide does not cover",
   change_to_filed: 'it asked for a change to a document already filed',
-  job_stopped: "the seat's job for it stopped",
+  job_stopped: "the seat's task for it stopped",
   other: 'the seat handed it over',
 }
 
@@ -184,8 +178,8 @@ export function handedToDo(card: HandedCard): string {
 export function handedDetailLines(card: HandedCard, at: string): string[] {
   const h = card.handover
   if (!h) return []
-  const lane = h.lane ? `, lane ${h.lane}` : ''
-  const lines = [`Hand-over: reason ${h.reason}${lane}${h.added ? ', added to an open row' : ''}.`]
+  const kind = h.workKind ? `, kind ${h.workKind}` : ''
+  const lines = [`Hand-over: reason ${h.reason}${kind}${h.added ? ', added to an open row' : ''}.`]
   if (card.kind === 'handed') lines.push(`Handed: ${at} (${card.minutes} min after the request).`)
   if (card.kind === 'handed_waiting') {
     lines.push(
