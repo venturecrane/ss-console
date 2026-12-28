@@ -14,7 +14,6 @@
   "/opt/jobs": 5,
   "/opt/workspace-broker/.venv/bin/python": 5,
   "/run/smd-lanes": 5,
-  "/run/smd-medchron": 5,
   "/var/lib/smd-config": 5,
   "/var/lib/smd-config/customer.yaml": 9,
   "ADMIN_BASE_URL": 8,

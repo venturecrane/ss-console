@@ -927,10 +927,9 @@ be used.
 
 What the R2 image does at boot, and what holds it afterwards
 (`operator/templates/entrypoint-lanes.sh`, the `jobs-volume` block): it renames
-the tree once, binds it at `/run/smd-jobs` and, for one release, at
-`/run/smd-medchron`, and writes the regular-file count before and after the
-move to `/opt/data/jobs/volume-epoch.state`. When both names exist it never
-merges them. An old tree that holds directories only (what an R1 boot leaves
+the tree once, binds it at `/run/smd-jobs`, and writes the regular-file count
+before and after the move to `/opt/data/jobs/volume-epoch.state`. When both
+names exist it never merges them. An old tree that holds directories only (what an R1 boot leaves
 when its task workers never started) is removed with `rmdir` and the boot goes on; an
 old tree that holds any file means no task worker boots, one `JOBS VOLUME REFUSED`
 line is logged, and the self-test fails until a root hand leaves exactly one
