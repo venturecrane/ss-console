@@ -274,19 +274,17 @@ def routine_label(skill: str, customer_yaml_path: str | None = None) -> str | No
 
     Read from the trusted-volume customer.yaml (``SMD_CUSTOMER_YAML_PATH``, the
     root-owned copy the ADR-0044 applier live-updates), the same file and the
-    same fail-soft reading the escalator's ``load_escalation_config`` uses. Any
-    failure (no path, no PyYAML, unreadable file, no entry) is None, and None
-    means the caller's fallback, never a crash."""
+    same fail-soft reading the escalator's ``load_escalation_config`` uses. No
+    path, an unreadable file or no entry is None, and None means the caller's
+    fallback. A missing shared reader is a broken seat, not that: it raises."""
     path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
     if not path:
         return None
+    import yaml
+    from shared import seat_config
+
     try:
-        import yaml  # available in the Hermes venv (the overlay's config reader uses it)
-    except ImportError:
-        return None
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
+        data = seat_config.load(path, encoding="utf-8", on_missing="raise")
     except (OSError, yaml.YAMLError):
         return None
     names = data.get("routine_names") if isinstance(data, dict) else None
@@ -671,8 +669,8 @@ def fetch_memo_facts(skill_name: str) -> tuple[int | None, dict | None]:
     if not Path(connector_python).exists():
         sys.stderr.write(f"[pre_run] connector python missing: {connector_python}\n")
         return None, None
-    label = routine_label(skill_name) or ""
     try:
+        label = routine_label(skill_name) or ""
         result = subprocess.run(  # noqa: S603 - connector-venv interpreter, a module-constant snippet, two scheduler-derived argv values and a trusted-config label; no shell
             # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args — argv[0] is the module-constant connector-venv interpreter, overridable only via SMD_CONNECTOR_VENV_PYTHON from the Machine's own boot env (same trust domain as this file; the test seam). argv[1] is a module constant, argv[2] this file's own resolved path, argv[3] the cwd basename the scheduler staged, argv[4] the routine's label from the root-owned trusted-volume customer.yaml (or empty). No request/agent-controlled data reaches argv, and there is no shell.
             [connector_python, "-c", _FACTS_SNIPPET, str(Path(__file__).resolve()), skill_name, label],
