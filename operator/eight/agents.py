@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from eight.finish import Route
 
 PAGES = Path(__file__).resolve().parent / "pages"
-OPS_JOB, CLAUDE = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude"
+OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/eight/settings.json"
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
 
 
@@ -35,12 +35,12 @@ class Stopped(Exception):
     """A step stopped without finishing: the Supervisor may start it again, once."""
 
 
-def launch(place: Place, settings: Path, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
+def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
            seconds: float | None = None) -> None:  # fmt: skip
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
     env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", SEAT_TOKEN)}
     env.update({"OPS_LEAD": "1", SEAT_APP: place.seat_app})  # eight.tool reads the second
-    cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
+    cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(place.repo / SETTINGS),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
     with out.open("w", encoding="utf-8") as said:
         run = subprocess.Popen(  # noqa: S603 - no shell: the fixed shim path, our own words as one argument
@@ -88,7 +88,7 @@ def run(rec: Record, route: Route, step: str, message: str) -> str:
         raise CostLimit
     (out, limit), sid = money, str(uuid.uuid4())
     rec.save(run={"step": step, "sid": sid, "out": str(out)})
-    launch(rec.place, route.agent_settings(rec.place.repo), message, limit, sid, out, rec.lock)
+    launch(rec.place, message, limit, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})
     return words(got)

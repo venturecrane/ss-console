@@ -46,7 +46,7 @@ def _home(
     return home
 
 
-def _check(home: Path, *quotes: str, form: str = "revision", kind: str = KIND) -> tuple[list, list]:
+def _check(home: Path, *quotes: str | list[str], form: str = "revision", kind: str = KIND) -> tuple[list, list]:
     notes = rp.checked(home, {"form": form, "preferences": [{"quote": q, "kind": kind} for q in quotes]})
     return json.loads((home / rp.KEPT).read_text()), notes
 
@@ -72,12 +72,70 @@ def test_a_message_after_the_claim_counts_and_two_that_disagree_are_both_kept(tm
         "Hi,\n\nFix the date please.",  # not there at all
         f"Fix the date please.\n\nOn Monday, Morgan Vale wrote:\n{SAYS}",  # only in the quoted history
         f"Fix the date please.\n\n> {SAYS}",  # only on a quoted line
-        f"Please make every response put the verification on its own page in every response we serve.",  # part of one
+        "Put the verifications on its own page in every response we serve.",  # another word
     ],
 )
-def test_a_sentence_they_did_not_write_whole_is_dropped(tmp_path: Path, request_text: str) -> None:
+def test_words_they_did_not_write_are_dropped(tmp_path: Path, request_text: str) -> None:
     kept, notes = _check(_home(tmp_path, request_text), SAYS)
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_THEIR_WORDS]
+
+
+LISTED = "Hi,\n\nIn responses, never:\n- use Latin\n- bold the headings\n\nThanks"
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        ["In responses, never:", "bold the headings"],
+        ["In responses, never:", "use  Latin", "bold the headings"],
+        "In responses, never: use Latin",
+    ],
+)
+def test_the_pieces_of_a_rule_are_kept_in_their_order(tmp_path: Path, quote: str | list[str]) -> None:
+    """FALSIFIER: only one text was taken, so a list's item could not be given with the "never" it stands under."""
+    kept, notes = _check(_home(tmp_path, LISTED), quote)
+    want = [" ".join(q.split()) for q in quote] if isinstance(quote, list) else quote
+    assert [k["quote"] for k in kept] == [want] and notes == []
+    calls: list = []
+    rp.after_delivery(lambda verb, body: calls.append(body) or {"ok": True, "accepted": True}, tmp_path / "row", "o-1")
+    assert [body["quote"] for body in calls] == [want]
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        ["bold the headings", "In responses, never:"],
+        ["In responses, never:", "use italics"],
+        ["In responses, never:", "old the headings"],
+        ["bold the headings", "bold the headings"],
+        ["In responses, never:", " "],
+        [],
+    ],
+)
+def test_pieces_out_of_order_or_not_theirs_are_dropped(tmp_path: Path, quote: list[str]) -> None:
+    kept, notes = _check(_home(tmp_path, LISTED), quote)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_THEIR_WORDS]
+
+
+def test_pieces_of_two_messages_are_not_one_rule(tmp_path: Path) -> None:
+    home = _home(tmp_path, "In responses, never:")
+    (home / "thread").mkdir()
+    later = {"messages": [{"sender": ME, "text": "bold the headings"}]}
+    (home / "thread" / "after-claim.json").write_text(json.dumps(later))
+    assert _check(home, ["In responses, never:", "bold the headings"])[0] == []
+
+
+def test_the_runbooks_example_is_kept_as_it_stands(tmp_path: Path) -> None:
+    """What finisher.md shows whoever finishes by hand is what the check takes."""
+    page = (Path(__file__).resolve().parents[3] / "docs/runbooks/operator/finisher.md").read_text(encoding="utf-8")
+    section = page.split("#### Which words a rule needs\n")[1].split("\n#")[0]
+    email, result = (
+        block.split("\n```")[0] for block in (section.split("```text\n")[1], section.split("```json\n")[1])
+    )
+    home, asked = _home(tmp_path, email), json.loads(result)
+    assert rp.checked(home, asked) == []
+    kept = json.loads((home / rp.KEPT).read_text())
+    assert [k["quote"] for k in kept] == [p["quote"] for p in asked["preferences"]]
 
 
 def test_a_later_message_counts_only_for_its_own_words(tmp_path: Path) -> None:
@@ -87,12 +145,21 @@ def test_a_later_message_counts_only_for_its_own_words(tmp_path: Path) -> None:
     later = {"messages": [{"sender": ME, "text": f"See below.\n\nOn Monday, Morgan Vale wrote:\n{SAYS}"}]}
     (home / "thread" / "after-claim.json").write_text(json.dumps(later))
     kept, notes = _check(home, SAYS)
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_THEIR_WORDS]
 
 
-def test_a_forwarded_request_is_dropped(tmp_path: Path) -> None:
-    kept, notes = _check(_home(tmp_path, SAYS, subject="Fwd: Responses"), SAYS)
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+@pytest.mark.parametrize("rule", ["No em dashes.", "Use Times New Roman.", "1. Please put the date on the right."])
+def test_a_short_or_numbered_rule_is_kept(tmp_path: Path, rule: str) -> None:
+    """FALSIFIER: under 20 characters, a rule was dropped however plainly it was said."""
+    kept, notes = _check(_home(tmp_path, f"Please draft it.\n\n{rule}\n\nThanks"), rule)
+    assert [k["quote"] for k in kept] == [rule] and notes == []
+
+
+FORWARDED = [
+    "---------- Forwarded message ---------\nFrom: Morgan Vale <morgan@firm.example>\n\n",
+    "Begin forwarded message:\n\n**From:** Morgan Vale\n\n",
+    "From: Morgan Vale\nSent: Monday\nTo: Avery Quill\n\n",
+]
 
 
 FORMS = ("new_document", "revision", "answer")
@@ -249,6 +316,13 @@ def test_a_record_cut_off_is_listed_unreadable_never_clean(tmp_path: Path, name:
     assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.UNREADABLE]]
 
 
+def test_one_the_document_deliverables_system_did_not_get_kept_is_listed(tmp_path: Path) -> None:
+    """It leaves the same record with a code of its own (eight/finish.py), which the hourly listing prints."""
+    home = _home(tmp_path, SAYS)
+    (home / rp.DROPPED).write_text(json.dumps([{"answer": 2, "code": rp.NOT_KEPT}]))
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"]]
+
+
 def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = _home(tmp_path, SAYS)
     _check(home, SAYS, kind="medical_chronology")
@@ -259,16 +333,26 @@ def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, m
 
 
 @pytest.mark.parametrize("form", FORMS)
-def test_a_forwarded_message_is_dropped_whatever_the_form(tmp_path: Path, form: str) -> None:
-    kept, notes = _check(_home(tmp_path, SAYS, subject="Fwd: Responses"), SAYS, form=form)
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+@pytest.mark.parametrize("top", FORWARDED)
+def test_above_a_forwarded_message_counts_and_inside_it_never_does(tmp_path: Path, top: str, form: str) -> None:
+    """FALSIFIER: a "Fwd:" subject dropped what the signer wrote above the forwarded message too."""
+    home = _home(tmp_path, f"{SAYS}\n\n{top}{SAYS_TOO}", subject="Fwd: Responses")
+    kept, notes = _check(home, SAYS, SAYS_TOO, form=form)
+    assert [k["quote"] for k in kept] == [SAYS] and [n["what"] for n in notes] == [rp.NOT_THEIR_WORDS]
 
 
-def test_too_short_and_too_long_are_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> None:
+@pytest.mark.parametrize("top", FORWARDED)
+@pytest.mark.parametrize("subject", ["Fwd: Responses", "FW: Responses"])
+def test_a_forward_with_no_words_of_their_own_keeps_nothing(tmp_path: Path, top: str, subject: str) -> None:
+    kept, notes = _check(_home(tmp_path, f"{top}{SAYS}", subject=subject), SAYS)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_THEIR_WORDS]
+
+
+def test_too_long_is_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> None:
     long = "Use the long form for every caption. " * 9
     more = "Write rule number one the way the firm writes it."
-    home = _home(tmp_path, "\n\n".join(["Shorter, please.", long, more]))
-    assert [n["what"] for n in _check(home, "Shorter, please.", long.strip())[1]] == [rp.SIZE, rp.SIZE]
+    home = _home(tmp_path, "\n\n".join([long, more]))
+    assert [n["what"] for n in _check(home, long.strip(), "")[1]] == [rp.SIZE, rp.NOT_THEIR_WORDS]
     assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
                                                    "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
     assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
@@ -432,7 +516,7 @@ def test_a_seat_that_answers_nothing_usable_never_raises(tmp_path: Path) -> None
     [
         {"quote": SAYS, "kind": [KIND]},
         {"quote": SAYS, "kind": {"k": KIND}},
-        {"quote": [SAYS], "kind": KIND},
+        {"quote": [SAYS, 7], "kind": KIND},
         {"quote": SAYS, "kind": KIND, "about": "tone"},
         SAYS,
         7,

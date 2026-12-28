@@ -9,6 +9,7 @@ import json
 
 import pytest
 
+from shared import inbound_bodies, reply_reader
 from shared.action_classes import ActionClass, classify_tool
 from tests.test_drafting_tools import ADMIN, IMID, _clear, _email
 
@@ -142,66 +143,132 @@ def test_the_fake_clients_methods_are_the_real_clients():
         assert list(real.parameters) == ["self", "envelope"], (name, real)
 
 
-class _ChooseClient(_Client):
+MEMO = {
+    "id": "memo",
+    "kind": "library_kind",
+    "text": "Memos: which should we use?",
+    "allowed": ["1"],
+}
+OLD, NEW = "list-1", "list-2"
+
+
+class _ChooseClient:
+    """The broker's two answers: the open lists, then what was recorded."""
+
+    def __init__(self, first: dict, then: dict) -> None:
+        self.answers = [first, then]
+        self.envelopes: list[dict] = []
+
     def library_setup_choose(self, envelope):
         self.envelopes.append(envelope)
-        return self.answer
+        return self.answers[len(self.envelopes) - 1]
 
 
 @pytest.fixture
 def choose(monkeypatch):
+    """``run(first, then, answers)``: the tool's answer and the client. The reader is a stub: ``answers`` is
+    ``{kind: answer}``, resting on the email's first line (None: unread), and what it was asked is kept."""
     from tests.conftest import load_plugin
 
     mod = load_plugin("hermes-smd-lanes").library_setup
-    holder: dict = {}
 
-    def make(answer: dict) -> _ChooseClient:
-        holder["client"] = _ChooseClient(answer)
-        return holder["client"]
+    def run(first: dict, then: dict | None = None, answers: dict | None = None):
+        client = _ChooseClient(first, then or {})
+        client.read = []
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: holder["client"])
+        def read(items, body, *, message_id=""):
+            client.read.append((items, body, message_id))
+            own = tuple(body.splitlines())
+            if answers is None:
+                return reply_reader.Reading(own=own, unread=True)
+            return reply_reader.Reading({k: (a, (1,)) for k, a in answers.items()}, own)
+
+        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+        monkeypatch.setattr(mod.reply_reader, "read", read)
+        return json.loads(mod.library_setup_choose({"kind": "memo", "choice": 1})), client
+
     _clear()
-    yield mod, make
+    yield run
     _clear()
 
 
-def test_the_choice_carries_only_the_verified_email_and_never_a_model_number(choose):
-    mod, make = choose
-    answer = {
-        "ok": True,
-        "accepted": True,
-        "job_id": JOB,
-        "live": True,
-        "say": "the broker's sentence",
+def _open(**lists: str) -> dict:
+    asked = [{**MEMO, "id": kind, "list": ref} for kind, ref in lists.items()]
+    return {"ok": True, "accepted": False, "asked": asked}
+
+
+def test_the_email_is_read_against_the_open_lists_and_never_the_agents_word(choose):
+    _email("2 please\nDana")
+    then = {"ok": True, "accepted": True, "job_id": JOB, "live": True, "say": "the broker's words"}
+    out, client = choose(_open(memo=NEW), then, {"memo": "2"})
+    assert out == {"accepted": True, "job_id": JOB, "live": True, "say": "the broker's words"}
+    who = {"requested_by": ADMIN, "request_ref": IMID}
+    answers = {"memo": {"answer": "2", "said": ["2 please"], "list": NEW}}
+    assert client.envelopes == [who, {**who, "reply_text": "2 please\nDana", "answers": answers}]
+    assert client.read == [([MEMO], "2 please\nDana", "AAMkGRAPH=")]
+
+
+def test_the_whole_email_is_read_when_it_is_at_hand(choose):
+    _email("See below")
+    inbound_bodies.note("AAMkGRAPH=", "See below\n> Memos\nuse 1")
+    try:
+        _, client = choose(_open(memo=NEW), {}, {"memo": "1"})
+    finally:
+        inbound_bodies._reset_for_tests()
+    assert client.read[0][1] == "See below\n> Memos\nuse 1"
+
+
+def test_every_open_list_is_read_in_one_call_and_each_answer_names_its_own_list(choose):
+    _email("a line")
+    readings = {"memo": "1", "brief": "unclear"}
+    _, client = choose(_open(brief=OLD, memo=NEW), {}, readings)
+    assert [[i["id"] for i in items] for items, _, _ in client.read] == [["brief", "memo"]]
+    sent = client.envelopes[1]["answers"]
+    assert {k: (a["answer"], a["list"]) for k, a in sent.items()} == {
+        "brief": ("unclear", OLD),
+        "memo": ("1", NEW),
     }
-    client = make(answer)
-    _email("2 please")
-    out = json.loads(mod.library_setup_choose({"choice": 1, "job_id": "x"}))
-    assert out == {"accepted": True, "job_id": JOB, "live": True, "say": "the broker's sentence"}
-    assert client.envelopes == [
-        {"requested_by": ADMIN, "request_ref": IMID, "reply_text": "2 please"}
-    ]
-    assert set(mod.TOOLS["library_setup_choose"][1]["properties"]) == {"kind"}
 
 
-def test_a_dark_choice_is_answered_as_today(choose):
-    mod, make = choose
-    make({"ok": True, "accepted": False, "live": False})
-    _email("2")
-    assert json.loads(mod.library_setup_choose({})) == {"accepted": False, "live": False}
+def test_an_email_that_could_not_be_read_is_sent_on_as_unread_for_every_list(choose):
+    _email("a line")
+    _, client = choose(_open(brief=OLD, memo=NEW), {}, None)
+    assert {a["answer"] for a in client.envelopes[1]["answers"].values()} == {"unread"}
 
 
-def test_a_refused_choice_relays_the_broker_sentence(choose):
-    mod, make = choose
-    make(
-        {
-            "ok": True,
-            "accepted": False,
-            "reason": "the broker's refusal",
-            "reason_key": "refused_two",
-        }
-    )
+@pytest.mark.parametrize(
+    "resp,told",
+    [
+        ({"accepted": False, "live": False}, {"accepted": False, "live": False}),
+        ({"accepted": False}, {"accepted": False, "live": True}),
+        (
+            {"accepted": False, "reason": "the broker's refusal", "reason_key": "refused_chosen"},
+            {"accepted": False, "live": True, "reason": "the broker's refusal"},
+        ),
+    ],
+)
+def test_with_no_open_list_nothing_is_read_and_the_brokers_answer_is_relayed(choose, resp, told):
     _email("1 and 2")
-    expected = {"accepted": False, "live": True, "reason": "the broker's refusal"}
-    assert json.loads(mod.library_setup_choose({})) == expected
+    out, client = choose({"ok": True, **resp})
+    assert out == told and client.read == [] and len(client.envelopes) == 1
     assert classify_tool("library_setup_choose").action_class is ActionClass.INTERNAL_WRITE
+
+
+def test_a_document_they_named_goes_back_to_the_turn_with_their_words(choose):
+    _email("the one on 2023-0777")
+    point = [{"kind": "memo", "attorney": None, "said": ["the one on 2023-0777"]}]
+    then = {"accepted": False, "live": True, "job_ids": [], "point": point}
+    out, _ = choose(_open(memo=NEW), then, {"memo": "point"})
+    assert out == {"accepted": False, "live": True, "point": point}
+
+
+def test_a_turn_no_email_opened_chooses_nothing(choose):
+    out, client = choose(_open(memo=NEW))
+    assert out["accepted"] is False and client.envelopes == []
+
+
+def test_the_agent_is_never_told_to_ask_the_firm_a_question():
+    from tests.conftest import load_plugin
+
+    told, *_ = load_plugin("hermes-smd-lanes").library_setup.TOOLS["library_setup_choose"]
+    assert "ask which" not in told and "could not tell which document they mean" in told

@@ -76,11 +76,13 @@ def _usd(given: Any) -> float:
 def spent(home: Path) -> float:
     """Everything the request's paid runs cost, one not settled at all it was given."""
     runs = home / RUNS
-    total = 0.0
-    for stem in sorted({p.stem for p in runs.iterdir() if p.suffix in (".json", ".given")}) if runs.is_dir() else []:
-        usd = _settled(runs / f"{stem}.json")
-        total += _given(runs / f"{stem}.given") if usd is None else usd
-    return total
+    stems = {p.stem for p in runs.iterdir() if p.suffix in (".json", ".given")} if runs.is_dir() else set[str]()
+    return sum(_took(runs / stem) for stem in sorted(stems))
+
+
+def _took(run: Path) -> float:
+    usd = _settled(run.with_suffix(".json"))
+    return _given(run.with_suffix(".given")) if usd is None else usd
 
 
 def _settled(path: Path) -> float | None:
@@ -114,7 +116,7 @@ def left(home: Path) -> float:
 
 
 class Reserved(NamedTuple):
-    result: Path  # where :func:`settle` writes
+    result: Path  # where :func:`settle_agent` writes
     usd: float
 
 
@@ -132,11 +134,8 @@ def beside(home: Path, kinds: Iterable[str]) -> float:
         given = float((lead / "runs" / f"{newest}.given").read_text(encoding="utf-8"))
         since = datetime.fromisoformat((lead / "runs" / f"{newest}.since").read_text(encoding="utf-8").strip())
         listed = (lead / "homes").read_text(encoding="utf-8").split() if (lead / "homes").exists() else []
-        taken = 0.0
-        for run in {p for h in listed or [home] for k in kinds for p in (Path(h) / RUNS).glob(f"{k}-*.given")}:
-            if run.stat().st_mtime >= since.timestamp():
-                usd = _settled(run.with_suffix(".json"))
-                taken += _given(run) if usd is None else usd
+        runs = {p for h in listed or [home] for k in kinds for p in (Path(h) / RUNS).glob(f"{k}-*.given")}
+        taken = sum(_took(run.with_suffix("")) for run in runs if run.stat().st_mtime >= since.timestamp())
     except (OSError, ValueError):
         return 0.0
     most = given / 2 - taken
@@ -160,14 +159,10 @@ def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float
     return Reserved(runs / f"{kind}-{n}.json", given)
 
 
-def settle(result: Path, usd: float) -> None:
-    whole(result, json.dumps({"total_cost_usd": round(usd, 6)}) + "\n")
-
-
 def settle_agent(result: Path, session: str, projects: Path | None = None) -> None:
     """A killed agent's run settled from its transcript; with none it stays counted at all it was given."""
     if (usd := transcript_usd(session, projects)) is not None and 0 <= usd < math.inf:
-        settle(result, usd)
+        whole(result, json.dumps({"total_cost_usd": round(usd, 6)}) + "\n")
 
 
 def transcript_usd(session: str, projects: Path | None = None) -> float | None:

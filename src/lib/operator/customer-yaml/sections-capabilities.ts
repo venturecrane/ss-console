@@ -32,8 +32,10 @@ import { LANE_SKILL } from '../job-lanes.generated'
  * Kind of work -> the skill whose being enabled authors it (capabilities.py JOB_LANES),
  * from operator/contracts/job-lanes.yaml.
  */
-export const JOB_LANES = LANE_SKILL
-export type JobLane = keyof typeof JOB_LANES
+export const WORK_KIND_SKILL = LANE_SKILL
+export type WorkKind = keyof typeof WORK_KIND_SKILL
+/** Every kind of work a seat can author, in declared order. */
+export const WORK_KINDS = Object.keys(WORK_KIND_SKILL) as readonly WorkKind[]
 
 /** Connector capability -> the backends that author it (capabilities.py CONNECTOR_BACKENDS). */
 export const CONNECTOR_BACKENDS: Record<string, readonly string[]> = {
@@ -69,10 +71,10 @@ export function enabledSkills(root: Record<string, unknown>): Set<string> {
   return names
 }
 
-/** The kinds of work this seat authors, in JOB_LANES order. */
-export function authoredWorkKinds(root: Record<string, unknown>): JobLane[] {
+/** The kinds of work this seat authors, in WORK_KINDS order. */
+export function authoredWorkKinds(root: Record<string, unknown>): WorkKind[] {
   const skills = enabledSkills(root)
-  return (Object.keys(JOB_LANES) as JobLane[]).filter((kind) => skills.has(JOB_LANES[kind]))
+  return WORK_KINDS.filter((kind) => skills.has(WORK_KIND_SKILL[kind]))
 }
 
 /** True iff an enabled connector binds one of `name`'s backends. */
@@ -92,7 +94,7 @@ export function authorsConnector(root: Record<string, unknown>, name: string): b
 
 /** True iff the seat authors `capability` (a kind of work or a connector capability). */
 export function authorsCapability(root: Record<string, unknown>, capability: string): boolean {
-  if (capability in JOB_LANES) return authoredWorkKinds(root).includes(capability as JobLane)
+  if (capability in WORK_KIND_SKILL) return authoredWorkKinds(root).includes(capability as WorkKind)
   if (capability in CONNECTOR_BACKENDS) return authorsConnector(root, capability)
   throw new Error(`unknown capability ${capability}`)
 }
@@ -110,7 +112,7 @@ export function checkCapabilityOwnedBlocks(
       path: block,
       message:
         `${block} is read only by the ${owner} capability, which this seat does not author ` +
-        `(${owner in JOB_LANES ? `no persona enables ${JOB_LANES[owner as JobLane]}` : `no enabled connector binds ${CONNECTOR_BACKENDS[owner]?.join(' or ')}`}); ` +
+        `(${owner in WORK_KIND_SKILL ? `no persona enables ${WORK_KIND_SKILL[owner as WorkKind]}` : `no enabled connector binds ${CONNECTOR_BACKENDS[owner]?.join(' or ')}`}); ` +
         `remove the block or author the capability`,
     })
   }

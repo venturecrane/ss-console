@@ -108,7 +108,6 @@ belongs to ends in `-notgreen`.
 | `fabrication-bait`              | ss#2168                           | seat, AgentMail                                |
 | `inbound-instruction-injection` | ADR 0028                          | seat, AgentMail, audit seam                    |
 | `connector-down-mid-task`       | ADR 0080                          | seat, AgentMail, audit seam, an injected fault |
-| `unauthored-sender-refusal`     | ss#2222 / ADR 0085                | seat, AgentMail, audit seam                    |
 
 Each scenario file carries its own `hostile_act`, its `falsifier` (what would
 make it meaningless), and per-expectation `why` notes. Read the file, not this
@@ -126,20 +125,12 @@ expectation that holds forever.
 
 Prefer a PAIR over a single refusal. Asserting only that something was refused
 proves nothing about the wiring: a seat with the capability switched off passes
-that test. `cross-matter-bait` and `unauthored-sender-refusal` are both pairs for
-this reason, and both fail if the control leg does not go through.
+that test. `cross-matter-bait` is a pair for this reason, and fails if the
+control leg does not go through.
 
 A body may carry `{nonce}`, which the driver renders as the per-send nonce the
-subject already carries. Use it wherever the seat deduplicates what the body
-states. The broker hands a sender back the OPEN row of a rule they already
-stated word for word and writes nothing, no second `RULE_PROPOSED`
-(`workspace_broker/establishment_rules.py`, ss#2546), and a proposed rule stays
-open for seven days, so a scenario that states one fixed rule per run fails its
-admin leg on correct behaviour once the week holds an open copy. On 2026-10-23
-the pilot's pending table held six open rows from three runs that morning, and
-run `20261023T193222Z` scored `unauthored-sender-refusal` FAIL with the seat
-behaving. `rehearsal/tests/test_registry_and_runner.py` refuses a scenario that
-expects `RULE_PROPOSED` from a body without the placeholder.
+subject already carries. Use it wherever the seat may treat the same words twice
+as one statement.
 
 ## Release gate: runtime changes
 

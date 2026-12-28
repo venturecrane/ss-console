@@ -355,7 +355,7 @@
     "CONFIRM_SEND_INTENT": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/send_intent.py",
-      "reason": "Record-before-send (2026-10-20). The workspace broker appends this row before every vendor call (dispatch_transmit in transmit_verbs.py, and the send-as transmit in send_as_acts.py) and refuses to send when it cannot land. It carries the recipients attempted, the input digest, the verb and the session/matter joins, never the body; the confirm row names it as intent_row."
+      "reason": "Record-before-send (2026-10-20). The workspace broker appends this row before every vendor call (dispatch_transmit in transmit_verbs.py, the send-as transmit in send_as_acts.py, and an approved act in establishment_acts.py act_claim) and refuses to send when it cannot land. It carries the recipients attempted, the input digest, the verb and the session/matter joins, never the body; the confirm row names it as intent_row."
     },
     "SPEC_GATE_TRIGGERED": {
       "side": "overlay",
@@ -390,7 +390,7 @@
     "RULE_REQUEST_NOTIFIED": {
       "side": "overlay",
       "overlayProducer": "plugins/hermes-smd-establishment/__init__.py",
-      "reason": "ss#2546. The establishment plugin emits this when a non-admin's firm-level rule has actually been EMAILED to the administrators the firm names on scope.rule_requests_to, carrying who was notified and never the rule's text. Its own row rather than a field on the send's CONFIRM_SEND_DISPATCHED row, because the two answer different questions: the send row says a message left, this says a specific request reached the people authorized to answer it, which is what anyone auditing this loop is looking for. WAS side: deferred for exactly one release (ss#2546 PR 1 declared the type before its producer existed, so the client feed would render the first row ever written rather than the ss#2316 silence); it becomes overlay-produced at the OVERLAY_REF bump to 119f6bf2 (overlay#311), which returns the deferred count to zero."
+      "reason": "Nothing writes it since 2026-12-28 (no rule waits for an administrator); past entries stay readable. ss#2546. The establishment plugin emits this when a non-admin's firm-level rule has actually been EMAILED to the administrators the firm names on scope.rule_requests_to, carrying who was notified and never the rule's text. Its own row rather than a field on the send's CONFIRM_SEND_DISPATCHED row, because the two answer different questions: the send row says a message left, this says a specific request reached the people authorized to answer it, which is what anyone auditing this loop is looking for. WAS side: deferred for exactly one release (ss#2546 PR 1 declared the type before its producer existed, so the client feed would render the first row ever written rather than the ss#2316 silence); it becomes overlay-produced at the OVERLAY_REF bump to 119f6bf2 (overlay#311), which returns the deferred count to zero."
     },
     "MEDCHRON_TASK_SUBMITTED": {
       "side": "ss-console",
@@ -630,17 +630,32 @@
     "ACT_COMMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",
-      "reason": "ss#2536. Appended after the confirmed tool call succeeded, naming who confirmed it and the message id their confirmation arrived in, so an admin approval is joinable to the inbound row that carried it (the ss#2497 joins) rather than merely asserted. A tool call that failed writes no row: the proposal stays open for its TTL, so a transport failure does not spend a person's yes."
+      "reason": "ss#2536. Appended after the confirmed tool call succeeded, naming who confirmed it and the message id their confirmation arrived in, so an admin approval is joinable to the inbound row that carried it (the ss#2497 joins) rather than merely asserted. The act was taken before its tool ran (act_claim), and the row names the record written then (intent_row); a run known not to have happened writes ACT_NOT_DONE, and one whose outcome is unknown writes neither."
+    },
+    "ACT_DECLINED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. The workspace broker appends one row when a Named Administrator, or the person who asked for it, says no to a held act (act_decline): the proposal id, the tool, who asked, who said no and the message their no arrived in, never the act's details. The act is then ended and nobody is asked about it again."
+    },
+    "ACT_NOT_DONE": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. The workspace broker appends one row when an approved act was taken for running (act_claim) and is known not to have happened: the proposal id, the run id, the tool, who said yes and in which message, and the record-before-send row it settles (intent_row), never the act's details. The act is open again for another yes."
+    },
+    "ACT_DECLINED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/establishment_constants.py",
+      "reason": "2026-12-28. Appended when an open act is closed without being performed: a Named Administrator said no, or the broker replaced its question with a newer one. Carries the proposal id, who closed it and where from."
     },
     "RULE_DECLINED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",
-      "reason": "ss#2546. The broker appends one row when an administrator refuses a rule somebody else asked for. Before this verb a \"no\" did nothing at all: the rule sat open until it expired and the only record of the decision was whatever the model happened to say in a reply. The row carries the proposal id, who stated the rule, who declined it, and the text digest - never the sentence - so it joins to RULE_PROPOSED on the digest and the ledger shows WHICH rule was refused without holding a second copy of the firm's words. Written under a conditional UPDATE, so a second decline changes nothing and writes nothing."
+      "reason": "Nothing writes it since 2026-12-28 (no rule waits for an administrator); past entries stay readable. ss#2546. The broker appends one row when an administrator refuses a rule somebody else asked for. Before this verb a \"no\" did nothing at all: the rule sat open until it expired and the only record of the decision was whatever the model happened to say in a reply. The row carries the proposal id, who stated the rule, who declined it, and the text digest - never the sentence - so it joins to RULE_PROPOSED on the digest and the ledger shows WHICH rule was refused without holding a second copy of the firm's words. Written under a conditional UPDATE, so a second decline changes nothing and writes nothing."
     },
     "RULE_LAPSED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",
-      "reason": "ss#2546. The broker appends this when the person who asked for a rule has been TOLD it lapsed unanswered, not when the sweep marks it. That ordering is the point: the mark is bookkeeping, the row is the moment the firm learned something. A lapse has no other row anywhere - nothing was committed and nobody decided - so this is the only record that a request died, which is why the sweep now marks an expired row instead of deleting it. Reporting a DECLINE writes nothing here: RULE_DECLINED already recorded that decision. 2026-11-19: a person's own rule (no administrator involved) that they never confirmed lapses with no letter owed, so the broker's sweep writes this row at the lapse itself, with notified false and reason own_rule_unconfirmed: still the record that the rule died, and nobody is told."
+      "reason": "Since 2026-12-28 written for a rule only by the sweep that ends one an older image left open, once SMD has its task (waiting_rules.py); establish_lapse_notified still writes it for a held act. ss#2546. The broker appends this when the person who asked for a rule has been TOLD it lapsed unanswered, not when the sweep marks it. That ordering is the point: the mark is bookkeeping, the row is the moment the firm learned something. A lapse has no other row anywhere - nothing was committed and nobody decided - so this is the only record that a request died, which is why the sweep now marks an expired row instead of deleting it. Reporting a DECLINE writes nothing here: RULE_DECLINED already recorded that decision. 2026-11-19: a person's own rule (no administrator involved) that they never confirmed lapses with no letter owed, so the broker's sweep writes this row at the lapse itself, with notified false and reason own_rule_unconfirmed: still the record that the rule died, and nobody is told."
     },
     "OPS_REQUEST_RECORDED": {
       "side": "ss-console",
@@ -680,7 +695,7 @@
     "RULE_CLOSED_BY_SMD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",
-      "reason": "2026-11-20, the rules-by-hand stopgap. Appended when SMD, as root, ends a stated rule through rule_close_by_smd so the seat sends no lapse, decline or outcome letter about it: SMD records the firm's rules by hand on that seat. Ids only: proposal id, closed_by, instructed_by, text digest, state_before and has_reason; never the reason or the rule text."
+      "reason": "Nothing writes it since 2026-12-28 (no rule is left open to close); past entries stay readable. 2026-11-20, the rules-by-hand stopgap. Appended when SMD, as root, ends a stated rule through rule_close_by_smd so the seat sends no lapse, decline or outcome letter about it: SMD records the firm's rules by hand on that seat. Ids only: proposal id, closed_by, instructed_by, text digest, state_before and has_reason; never the reason or the rule text."
     },
     "SEND_AS_PROPOSED": {
       "side": "ss-console",
@@ -750,7 +765,7 @@
     "LIBRARY_SETUP_CHOSEN": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/library_setup_choose.py",
-      "reason": "Broker-written on library_setup_choose when the administrator's reply named exactly one listed document and every check passed. The job ids and the number; never the words."
+      "reason": "Broker-written on library_setup_choose when the administrator's reply chose a listed document for a kind and every check passed. The job ids and the number; never the words."
     },
     "LIBRARY_SETUP_ACCEPTED": {
       "side": "ss-console",

@@ -378,7 +378,7 @@ def _search_terms(name: str) -> list[str]:
 
 
 def one_question(questions: list[dict[str, Any]]) -> str | None:
-    """Everything still unsettled as ONE short question, never a checklist."""
+    """Everything still unsettled as ONE short statement: firm staff are asked nothing, and never handed a checklist."""
     if not questions:
         return None
     unknown = [q["facility"] for q in questions if not q.get("candidates")]
@@ -388,21 +388,21 @@ def one_question(questions: list[dict[str, Any]]) -> str | None:
         names = ", ".join(unknown[:-1]) + (" and " if len(unknown) > 1 else "") + unknown[-1]
         verb = "is" if len(unknown) == 1 else "are"
         parts.append(
-            f"{names} {verb} not in the vendor's directory at any address the file gives (send the address and "
-            "it is ordered there)"
+            f"{names} {verb} not in the vendor's directory at any address the file gives (I can order there with "
+            "the address)"
         )
     for q in several[:4]:
         opts = " or ".join(f"{c['name']}, {c['address']}" for c in q["candidates"][:3])
-        parts.append(f"for {q['facility']}, {opts}?")
+        parts.append(f"for {q['facility']}, the directory lists {opts}, and the file does not say which")
     if len(several) > 4:
         parts.append(f"and {len(several) - 4} more with several locations")
-    return "One thing before these are ordered: " + "; ".join(parts)
+    return "Not ordered, because the file does not settle where: " + "; ".join(parts) + "."
 
 
 # ---- 5. the orders ---------------------------------------------------------------------------------
 NEXT_STEP = (
     "Pass the ready order to place_records_order unchanged (its one [act] line goes in the "
-    "reply) and ask `question` as written, once. Say each `merged` line. Name `after_this_order` as what is "
+    "reply) and say `question` as written, once. Say each `merged` line. Name `after_this_order` as what is "
     "ordered next, once this one is placed. On missing_client_facts, say what the client contact lacks and "
     "list would_order so she sees what will be ordered once it is fixed. Nothing has been ordered."
 )

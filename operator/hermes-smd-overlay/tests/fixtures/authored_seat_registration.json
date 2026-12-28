@@ -215,10 +215,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -346,6 +342,14 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
+   },
+   "staff_reassign": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
+   },
+   "staff_reassign_move": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
    },
    "start_background_job": {
     "plugin": "hermes-smd-jobs",
@@ -645,10 +649,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -776,6 +776,14 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
+   },
+   "staff_reassign": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
+   },
+   "staff_reassign_move": {
+    "plugin": "hermes-smd-lanes",
+    "toolset": "lanes"
    },
    "start_background_job": {
     "plugin": "hermes-smd-jobs",
@@ -1054,10 +1062,6 @@
    "escalation_state": {
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
-   },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
    },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
@@ -1445,10 +1449,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -1462,6 +1462,10 @@
     "toolset": "establishment"
    },
    "establish_submit": {
+    "plugin": "hermes-smd-establishment",
+    "toolset": "establishment"
+   },
+   "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
@@ -1859,10 +1863,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -1876,6 +1876,10 @@
     "toolset": "establishment"
    },
    "establish_submit": {
+    "plugin": "hermes-smd-establishment",
+    "toolset": "establishment"
+   },
+   "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
@@ -2233,10 +2237,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -2250,6 +2250,10 @@
     "toolset": "establishment"
    },
    "establish_submit": {
+    "plugin": "hermes-smd-establishment",
+    "toolset": "establishment"
+   },
+   "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
@@ -2599,10 +2603,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -2616,6 +2616,10 @@
     "toolset": "establishment"
    },
    "establish_submit": {
+    "plugin": "hermes-smd-establishment",
+    "toolset": "establishment"
+   },
+   "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
@@ -2981,10 +2985,6 @@
     "plugin": "hermes-smd-escalation",
     "toolset": "escalation"
    },
-   "establish_pending": {
-    "plugin": "hermes-smd-establishment",
-    "toolset": "establishment"
-   },
    "establish_propose": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -2998,6 +2998,10 @@
     "toolset": "establishment"
    },
    "establish_submit": {
+    "plugin": "hermes-smd-establishment",
+    "toolset": "establishment"
+   },
+   "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },

@@ -576,7 +576,7 @@ def test_the_command_builds_from_the_envelopes_the_seat_settled_and_from_nothing
 
 def asked_for(stand: Stand) -> None:
     path = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}  # what the workspace has installed
-    stand.patch.setattr(ready_made, "_env", lambda _settings: path)
+    stand.patch.setattr(ready_made, "_there", lambda _settings, **more: {"env": path | more, "cwd": OPERATOR})
     stand.settings["ready_made"] = [entry("litigation")]
     stand.seat.rows[ROW]["envelope"] = {"lane": "litigation", "submitted": block(ROW)}
 

@@ -159,9 +159,10 @@ ANSWER_SHAPE: tuple[dict[str, str], ...] = (
     },
     {
         "part": "keep_going",
-        "say": "Every reply lands in the same thread: they reply with changes and "
-        "ask for a corrected version, answer your questions in a line, and ask "
-        "you questions about a file.",
+        "say": "Every reply lands in the same thread: you change a draft after "
+        "you send it, you pick up from there once they answer something you could "
+        "not tell, and you answer questions about a file. Never tell them how to "
+        "word a reply.",
     },
     {
         "part": "when_to_train",

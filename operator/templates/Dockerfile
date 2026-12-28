@@ -540,6 +540,9 @@ COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
 # attorney through it (workspace_broker/preference_record.py), under the same import name as everywhere else.
 # The package folders above it are empty; the import check below fails the build if it is not there.
 COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/workspace-broker/operator_connector_sdk/library/roster.py
+# And the one reader of the seat's pause (operator_connector_sdk.seat_stop, stdlib only): a letter approved while the
+# Operator is paused is not sent (workspace_broker/send_as_acts.py).
+COPY operator/connectors/_sdk/operator_connector_sdk/seat_stop.py /opt/workspace-broker/operator_connector_sdk/seat_stop.py
 # The same for the one list of document kinds the root's wording store holds (shared.wording_rules_store, stdlib
 # only): the broker refuses a kind the root would reject before it writes or shows anything for it.
 COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-broker/shared/wording_rules_store.py
@@ -548,6 +551,9 @@ COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-br
 COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
 # With the one rule for who that reply leaves waiting (shared.smd_addresses, stdlib only), the rule the seat reads too.
 COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/shared/smd_addresses.py
+# And the one rule for whether an AgentMail From is really its sender (shared.sender_auth, stdlib only), the router's own:
+# a rule stated by email is recorded only when it passes (workspace_broker/rule_email.py).
+COPY operator/hermes-smd-overlay/shared/sender_auth.py /opt/workspace-broker/shared/sender_auth.py
 RUN touch /opt/workspace-broker/operator_connector_sdk/__init__.py /opt/workspace-broker/operator_connector_sdk/library/__init__.py \
  /opt/workspace-broker/shared/__init__.py
 # The records contract goes into the broker's venv too (a path install, --no-deps: stdlib only, by rule), so the
@@ -569,7 +575,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, operator_connector_sdk.library.roster" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker

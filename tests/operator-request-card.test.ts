@@ -32,7 +32,7 @@ import {
 import {
   cleanText,
   COULD_NOT_CODES,
-  jobsQueued,
+  tasksQueued,
   parseRequestCard,
   type RequestCard,
 } from '../src/lib/operator/request-card'
@@ -157,7 +157,13 @@ describe('parseRequestCard: the wire contract', () => {
     if (r.ok) {
       expect(r.card.kind).toBe('held_reply')
       expect(r.card.requestOpening).toBe(WROTE)
-      expect(r.card.job).toEqual({ ...held, kind: null })
+      expect(r.card.task).toEqual({
+        workKind: 'medchron',
+        state: 'held',
+        reason: 'identity',
+        id: HELD,
+        taskKind: null,
+      })
     }
     const bad = [
       heldReplyBody({ job: null }),
@@ -176,23 +182,25 @@ describe('parseRequestCard: the wire contract', () => {
         job: { lane: 'medchron', state: 'held', reason: null },
       })
     )
-    expect(done.ok && done.card.job?.id).toBeNull()
+    expect(done.ok && done.card.task?.id).toBeNull()
   })
 
-  it('a job card may name its request kind; absent or null reads as null (2026-12-01)', () => {
-    // FALSIFIER: drop `kind` from parseJob and the first card's job.kind is
-    // undefined, so recordCard writes NULL and the lane table cannot count kinds.
+  it('a job_done card may name its request kind; absent or null reads as null (2026-12-01)', () => {
+    // FALSIFIER: drop `kind` from parseTask and the first card's taskKind is
+    // undefined, so recordCard writes NULL and `.claude/bin/lanes` cannot count kinds.
     const base = { card_key: `${HASH}:job_done:delivered-1`, kind: 'job_done' }
     const job = { lane: 'drafting', state: 'delivered', reason: null }
     const named = parsed({ ...base, job: { ...job, kind: 'document-drafter.discovery_response' } })
-    expect(named.job?.kind).toBe('document-drafter.discovery_response')
-    expect(parsed({ ...base, job }).job?.kind).toBeNull()
-    expect(parsed({ ...base, job: { ...job, kind: null } }).job?.kind).toBeNull()
+    expect(named.task?.taskKind).toBe('document-drafter.discovery_response')
+    expect(parsed({ ...base, job }).task?.taskKind).toBeNull()
+    expect(parsed({ ...base, job: { ...job, kind: null } }).task?.taskKind).toBeNull()
     // An unknown extra field in job is ignored, as before.
-    expect(parsed({ ...base, job: { ...job, attempt_note: 'anything' } }).job).toEqual({
-      ...job,
+    expect(parsed({ ...base, job: { ...job, attempt_note: 'anything' } }).task).toEqual({
+      workKind: 'drafting',
+      state: 'delivered',
+      reason: null,
       id: null,
-      kind: null,
+      taskKind: null,
     })
     for (const bad of ['Document Drafter', 'a'.repeat(65), `x.${'y'.repeat(41)}`, '', 7, {}]) {
       const r = parseRequestCard(body({ ...base, job: { ...job, kind: bad } }))
@@ -292,27 +300,29 @@ describe('a reply that declined (0146, 2026-11-01)', () => {
   })
 })
 
-describe('jobsQueued', () => {
+describe('tasksQueued', () => {
   it('names each known lane a turn submitted, once, sorted; ignores the rest', () => {
-    expect(jobsQueued([])).toBe('')
-    expect(jobsQueued(['medchron_job_status', 'read_file'])).toBe('')
-    expect(jobsQueued(['medchron_job_submit'])).toBe('medchron')
-    expect(jobsQueued(['drafting_job_submit', 'demand_job_submit', 'drafting_job_submit'])).toBe(
+    expect(tasksQueued([])).toBe('')
+    expect(tasksQueued(['medchron_job_status', 'read_file'])).toBe('')
+    expect(tasksQueued(['medchron_job_submit'])).toBe('medchron')
+    expect(tasksQueued(['drafting_job_submit', 'demand_job_submit', 'drafting_job_submit'])).toBe(
       'demand,drafting'
     )
-    expect(jobsQueued(['unknown_job_submit', 'litigation_job_submit'])).toBe('litigation')
+    expect(tasksQueued(['unknown_job_submit', 'litigation_job_submit'])).toBe('litigation')
+    expect(tasksQueued(['staff_reassign'])).toBe('litigation')
+    expect(tasksQueued(['staff_reassign_move'])).toBe('litigation')
     // A retired lane's submit names nothing (the case file lane, 2026-12-09).
-    expect(jobsQueued(['casefile_job_submit'])).toBe('')
+    expect(tasksQueued(['casefile_job_submit'])).toBe('')
   })
 })
 
 describe('parseRequestCard: the lane_unproven card (0125)', () => {
   it('accepts a held-job card and an in-turn first-use card', () => {
     const held = parseRequestCard(laneBody())
-    expect(held.ok && held.card.lane).toEqual({
-      key: 'document-drafter.discovery_set',
-      jobLane: 'drafting',
-      heldJob: HELD,
+    expect(held.ok && held.card.unproven).toEqual({
+      taskKind: 'document-drafter.discovery_set',
+      workKind: 'drafting',
+      heldTask: HELD,
       why: 'never_proven',
     })
     const inTurn = parseRequestCard(
@@ -321,7 +331,7 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
         lane: { key: 'file-work-requests', job_lane: null, held_job: null, why: 'never_proven' },
       })
     )
-    expect(inTurn.ok && inTurn.card.lane?.heldJob).toBeNull()
+    expect(inTurn.ok && inTurn.card.unproven?.heldTask).toBeNull()
   })
 
   it.each([
@@ -418,7 +428,7 @@ describe('the email', () => {
     )
     const text = cardText(SLUG, card)
     for (const s of [
-      `Job: medchron ${HELD} is HELD (identity).`,
+      `Task: medchron ${HELD} is HELD (identity).`,
       'WHAT THEY WROTE',
       WROTE,
       'record the',
@@ -479,7 +489,7 @@ describe('the email', () => {
       '  - Microsoft 365: mail read message x2 [mcp_msgraph_mail_read_message]'
     )
     expect(text).toContain('  - operations request [operations_request]')
-    expect(text).toContain('Started a job: litigation')
+    expect(text).toContain('Started a task: litigation')
     expect(text).not.toContain('Tools run (')
     // Arizona time, never UTC.
     expect(text).toContain('Received Tue, Oct 6, 8:00 AM MST')
@@ -759,7 +769,7 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a reply card records the jobs its turn queued; none is empty, never NULL (0134)', async () => {
-    // FALSIFIER: drop jobsQueued from recordCard's INSERT and the first row's
+    // FALSIFIER: drop tasksQueued from recordCard's INSERT and the first row's
     // tasks_queued is NULL, so a queued chronology reads as no job (2026-10-22).
     const queuing = 'd'.repeat(64)
     await post(
@@ -857,7 +867,7 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a drafting job card is recorded and sent for every terminal state (0123)', async () => {
-    // FALSIFIER: drop 'drafting' from JOB_LANES and the parse refuses it (400).
+    // FALSIFIER: drop 'drafting' from WORK_KINDS and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${state
         .padEnd(64, '0')
@@ -874,7 +884,7 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a litigation job card is recorded and sent for every terminal state (0124)', async () => {
-    // FALSIFIER: drop 'litigation' from JOB_LANES and the parse refuses it (400).
+    // FALSIFIER: drop 'litigation' from WORK_KINDS and the parse refuses it (400).
     for (const state of ['delivered', 'failed', 'held'] as const) {
       const key = `${`l${state}`
         .padEnd(64, '0')
@@ -935,24 +945,24 @@ describe('POST /api/internal/operator-request-card', () => {
     })
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
-    expect(sent.subject).toContain('NEW KIND OF ASK, job waiting: negotiation-watch')
+    expect(sent.subject).toContain('NEW KIND OF ASK, task waiting: negotiation-watch')
     // A lane with no proof and no revocation keeps today's card word for word.
     expect(sent.text).toContain(
       [
-        'Lane: negotiation-watch is not proven on this seat: it has never been proven on this seat.',
-        `The negotiation job ${HELD} is QUEUED and will not run until the lane is proven.`,
+        'Kind: negotiation-watch is not proven on this seat: it has never been proven on this seat.',
+        `The negotiation task ${HELD} is QUEUED and will not run until the kind is proven.`,
         'The requester has the acknowledgement the Operator already sent; nothing more goes out.',
         `Prove it: operator/bin/lane-proof.sh ${SLUG} dry-run ${HELD} --wait 3600`,
         'Runbook: docs/runbooks/operator/lane-proof.md',
       ].join('\n')
     )
     expect(sent.text).toContain(
-      'WHAT HAPPENED: They asked for a kind of job this seat has never done. The job is waiting.'
+      'WHAT HAPPENED: They asked for a kind of task this seat has never done. The task is waiting.'
     )
     expect(sent.text).not.toMatch(/\u2014/)
   })
 
-  it('a job waiting on a lane SMD revoked is the work runner card, never a proof run (2026-12-07)', async () => {
+  it('a task waiting on a kind SMD revoked is the workspace card, never a proof run (2026-12-07)', async () => {
     // The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime
     // because the work runner in the firm's workspace takes that kind, and team@
     // was told the kind was new and to run the dry run down the closed route.
@@ -978,14 +988,14 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      `[SMD Ops] ${SLUG}: Job waiting for the work runner: medical-chronology-maintainer`
+      `[SMD Ops] ${SLUG}: Task waiting for the firm's workspace: medical-chronology-maintainer`
     )
     expect(sent.text).toContain(
       [
-        `Job: ${HELD} (medical-chronology-maintainer), matter 24-118.`,
+        `Task: ${HELD} (medical-chronology-maintainer), matter 24-118.`,
         `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
-        "The firm's workspace takes it: the work runner picks it up from the seat and replies in the thread.",
-        'If it is still waiting after 30 minutes, check the work runner: docs/handbook/ops-machine.md, ' +
+        "The firm's workspace takes it: the Document Deliverables System there picks it up from the seat and replies in the thread.",
+        'If it is still waiting after 30 minutes, check the workspace: docs/handbook/ops-machine.md, ' +
           '"Document requests the workspace finishes by itself".',
       ].join('\n')
     )
@@ -998,9 +1008,9 @@ describe('POST /api/internal/operator-request-card', () => {
     expect(sent.text).not.toMatch(/\u2014/)
   })
 
-  it('a lane closed with no one named to take it is a closed-kind card, never the work runner (2026-12-07)', async () => {
+  it('a kind closed with no one named to take it is a closed-kind card, never the workspace (2026-12-07)', async () => {
     // A lane revoked for a defect: no `taken_by`. FALSIFIER: treat every revoked lane
-    // as the work runner's and this card says the firm's workspace takes the job.
+    // as the workspace's and this card says the firm's workspace takes the job.
     const why = 'Closed 2026-12-07: the list filed to the wrong folder; fix first.'
     const res = await post(
       laneBody({
@@ -1019,18 +1029,18 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      `[SMD Ops] ${SLUG}: Job waiting: this kind is closed on this seat: litigation-status`
+      `[SMD Ops] ${SLUG}: Task waiting: this kind is closed on this seat: litigation-status`
     )
     expect(sent.text).toContain('WHAT YOU NEED TO DO: Give this email to an agent.')
     expect(sent.text).toContain(
       [
-        `Job: ${HELD} (litigation-status), matter UNIQUEMATTERMARK 2026-001.`,
+        `Task: ${HELD} (litigation-status), matter UNIQUEMATTERMARK 2026-001.`,
         `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
         'Nothing on the seat takes this kind while it is closed. Re-opening it is a decision for SMD.',
       ].join('\n')
     )
     for (const never of [
-      'work runner',
+      'Document Deliverables System',
       "firm's workspace",
       'dry-run',
       'NEW KIND OF ASK',
@@ -1040,7 +1050,7 @@ describe('POST /api/internal/operator-request-card', () => {
     }
   })
 
-  it('a taken_by other than workrunner is not the work runner card', async () => {
+  it('a taken_by other than workrunner is not the workspace card', async () => {
     const res = await post(
       laneBody({
         card_key: `${HASH}:lane_unproven:litigation-status`,
@@ -1057,7 +1067,7 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain(
-      'Job waiting: this kind is closed on this seat: litigation-status'
+      'Task waiting: this kind is closed on this seat: litigation-status'
     )
     expect(sent.text).toContain("The seat's older route for this kind was closed.")
   })
@@ -1068,7 +1078,7 @@ describe('POST /api/internal/operator-request-card', () => {
     ['demand', 'demand-letter-drafter', 'unreadable'],
     ['demand', 'demand-letter-drafter', 'revoked'],
   ])(
-    'a queued %s job nothing takes (%s, %s) is a hand-finish card (2026-12-27)',
+    'a queued %s task nothing takes (%s, %s) is a hand-finish card (2026-12-27)',
     async (jobLane, key, why) => {
       // FALSIFIER: drop handFinishWords and these read "Prove it: ... dry-run" or
       // "the work runner picks it up", neither of which can happen for the kind.
@@ -1089,9 +1099,9 @@ describe('POST /api/internal/operator-request-card', () => {
       expect(res.status).toBe(200)
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
       const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
-      expect(sent.subject).toContain(`[SMD Ops] ${SLUG}: Job needs a hand finish: ${key}`)
+      expect(sent.subject).toContain(`[SMD Ops] ${SLUG}: Task needs a hand finish: ${key}`)
       expect(sent.text).toContain(
-        'WHAT YOU NEED TO DO: Give this email to an agent to finish the job by hand. It will not start by itself.'
+        'WHAT YOU NEED TO DO: Give this email to an agent to finish the task by hand. It will not start by itself.'
       )
       expect(sent.text).toContain('repairing the switch file does not release it')
       expect(sent.text).toContain('was not handed to the workspace')
@@ -1099,7 +1109,13 @@ describe('POST /api/internal/operator-request-card', () => {
         why === 'unreadable'
       )
       expect(sent.text).toContain(`withdraw ${jobLane} ${HELD} --by`)
-      for (const never of ['work runner', 'dry-run', 'Prove it', 'NEW KIND OF ASK']) {
+      for (const never of [
+        'work runner',
+        'Document Deliverables System',
+        'dry-run',
+        'Prove it',
+        'NEW KIND OF ASK',
+      ]) {
         expect(sent.subject + sent.text).not.toContain(never)
       }
       expect(sent.text).not.toMatch(/\u2014/)
@@ -1118,7 +1134,7 @@ describe('POST /api/internal/operator-request-card', () => {
       )
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
       const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
-      expect(sent.subject).toContain(`NEW KIND OF ASK, job waiting: ${key}`)
+      expect(sent.subject).toContain(`NEW KIND OF ASK, task waiting: ${key}`)
       expect(sent.text).toContain('Prove it: operator/bin/lane-proof.sh')
       expect(sent.text).not.toContain('hand finish')
     }

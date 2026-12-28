@@ -176,6 +176,7 @@ class RehearsalRun(LitigationRun):
             raise RehearsalError("rehearsal: refused; the state dir is the lane's own (pass --state-dir)")
         self.report_path = Path(report_path)
         self.read_limit = read_limit
+        self.kept_readings_only = offline or read_limit == 0
         self.read_matters = list(read_matters or [])
         self.seeded = seed_state(self.state, self.firm.root)
         self.cache.read_only = True

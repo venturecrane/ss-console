@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from eight import agents, coordinator, save
-from eight.finish import Route
 from eight.plumbing import cost, files, take, thread
 from eight.record import Place, Record
 from eight.tests.plumbing.fake_seat import ROW, FakeSeat
@@ -116,8 +115,7 @@ class Stand:
     def rec(self) -> Record:
         return Record(self.place, ROW)
 
-    def launch(self, _place: Place, settings: Path, message: str, _usd: float, _sid: str, out: Path, *_a: Any) -> None:
-        assert settings == Route.agent_settings(self.repo)
+    def launch(self, _place: Place, message: str, _usd: float, _sid: str, out: Path, *_a: Any) -> None:
         step = self.rec.state["step"]
         self.ran.append((step, message))
         page = next(p for p in ("lead", "worker", "checker") if f"pages/{p}.md" in message)

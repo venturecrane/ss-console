@@ -1,7 +1,6 @@
 """'Set up the document library' at the broker (2026-11-09): one request for every
-kind, one reply with one list per kind, the administrator's answer read per kind
-in code ("discovery responses: use 2", "memos: keep the current one", a matter
-or a name pointed at), and the made file's contract carried to the root writer.
+kind, one reply with one list per kind, what the administrator's answer for each kind
+does (a number, keep, another document pointed at, a doubt), and the made file's contract carried to the root writer.
 Made-up firm, made-up documents."""
 
 from __future__ import annotations
@@ -9,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import fixed_wording, library_setup_wording as W, reply_binding
 from workspace_broker.library_setup_ledger import KINDS, EnvelopeError, validate_envelope
-from workspace_broker.tests.test_library_setup_choose import _store, _thread
+from workspace_broker.tests.test_library_setup_choose import _store, _thread, answer, ask
 from workspace_broker.tests.test_library_setup_verbs import ADMIN, ON, _yaml, call, envelope, seat, submit  # noqa: F401 - seat is the fixture, used by name
 
 SHA = {"r": "a" * 64, "r2": "b" * 64, "m": "c" * 64, "d": "d" * 64}
@@ -89,9 +89,8 @@ def _library(broker, report: dict | None = None) -> str:
     return out["job_id"]
 
 
-def _reply(broker, text: str, ref: str = "<reply1@mail.firm.example>") -> dict:
-    env = {"requested_by": ADMIN, "request_ref": ref, "reply_text": text}
-    return call(broker, "library_setup_choose", envelope=env)
+def _reply(broker, ref: str = "<reply1@mail.firm.example>", **answers) -> dict:
+    return answer(broker, ask(broker, ref=ref), ref=ref, **answers)
 
 
 def _queued(queue: Path) -> list[dict]:
@@ -187,105 +186,140 @@ def test_a_matter_the_firm_does_not_have_is_told(live):
     assert _rendered(broker, out["job_id"]).startswith(W.say("matter_not_found", matter="1999-0001"))
 
 
-# ---- the answer, read per kind in code ----------------------------------------------------
+# ---- the answer, kind by kind ---------------------------------------------------------------
 
 
-def test_one_line_per_kind_queues_one_accept_job_per_kind_with_the_contract_the_list_named(live):
+def _accepts(queue: Path) -> dict[str, dict]:
+    return {r["document_class"]: r for r in _queued(queue) if r.get("mode") == "accept"}
+
+
+def test_each_kind_with_a_document_listed_is_one_open_item(live):
+    broker, *_ = live
+    parent = _library(broker)
+    asked = ask(broker)
+    assert [a["id"] for a in asked["asked"]] == ["discovery_response", "memo", "depo_outline"]
+    assert {a["list"] for a in asked["asked"]} == {parent}
+    assert asked["asked"][0]["text"] == (
+        "Discovery responses: which should we use? 1. Matter 2024-0113, saved May 8, 2026. "
+        "2. Matter 2025-0021, saved February 1, 2026. We recommend 1. In use now: our standard format."
+    )
+
+
+def test_a_number_queues_one_accept_job_for_its_kind_with_the_contract_the_list_named(live):
     broker, _db, _y, queue = live
     parent = _library(broker)
-    out = _reply(broker, "Discovery responses: use 2\nMemos: keep the current one\nDepo outlines: 1\n\nThanks,\nDana")
+    out = _reply(broker, discovery_response="2", memo="keep", depo_outline="1")
+    jobs = _accepts(queue)
     assert out["accepted"] is True and len(out["job_ids"]) == 2
-    jobs = {r["document_class"]: r for r in _queued(queue) if r.get("mode") == "accept"}
     assert set(jobs) == {"discovery_response", "depo_outline"}
-    assert jobs["discovery_response"]["choice"]["file_id"] == "r2"
-    assert jobs["discovery_response"]["choice"]["contract"] == "styles"
-    assert (
-        jobs["discovery_response"]["parent_id"] == parent
-        and jobs["discovery_response"]["setup_kind"] == "discovery_response"
-    )
-    assert out["say"] == W.chosen_library(
-        [("discovery_response", "pick", 2), ("memo", "keep", None), ("depo_outline", "pick", 1)]
-    )
+    picked = jobs["discovery_response"]
+    assert (picked["choice"]["file_id"], picked["choice"]["contract"]) == ("r2", "styles")
+    assert (picked["parent_id"], picked["setup_kind"]) == (parent, "discovery_response")
+    assert out["say"] == W.chosen_library([("discovery_response", 2), ("memo", None), ("depo_outline", 1)])
 
 
-def test_a_listed_documents_matter_number_chooses_it(live):
+def test_a_doubt_about_two_kinds_is_said_once_and_never_stops_a_clear_choice(live):
     broker, _db, _y, queue = live
     _library(broker)
-    out = _reply(broker, "Discovery responses: use the one on matter 2025-0021")
-    (job,) = [r for r in _queued(queue) if r.get("mode") == "accept"]
-    assert out["accepted"] and job["choice"]["file_id"] == "r2"
+    out = _reply(broker, discovery_response="unclear", memo="1", depo_outline="unclear")
+    doubt = W.say("refused_unclear", many="discovery responses and deposition outlines")
+    assert out["accepted"] is True and set(_accepts(queue)) == {"memo"}
+    assert out["say"] == f"{W.chosen_library([('memo', 1)])} {doubt}" and "reason" not in out
 
 
-def test_a_matter_not_on_the_list_is_looked_at_and_listed_in_the_same_thread(live):
-    broker, _db, _y, queue = live
-    _library(broker)
-    out = _reply(broker, "Memos: use the one on matter 2023-0777")
-    lists = [r for r in _queued(queue) if r.get("mode") != "accept" and r.get("point_matter")]
-    assert out["accepted"] and [(r["setup_kind"], r["point_matter"]) for r in lists] == [("memo", "2023-0777")]
-    assert out["say"] == W.chosen_library([("memo", "matter", "2023-0777")])
-
-
-def test_a_quoted_name_is_looked_for(live):
-    broker, _db, _y, queue = live
-    _library(broker)
-    out = _reply(broker, 'Deposition outlines: use "Outline for Depo of Example"')
-    (pointed,) = [r for r in _queued(queue) if r.get("point_name")]
-    assert out["accepted"] and pointed["point_name"] == "Outline for Depo of Example"
-
-
-def test_then_the_pointed_list_is_chosen_from_in_the_same_thread(live):
-    broker, _db, _y, queue = live
-    _library(broker)
-    _reply(broker, "Memos: use the one on matter 2023-0777")
-    (pointed,) = [r for r in _queued(queue) if r.get("point_matter")]
-    _deliver(broker, pointed["job_id"], {"setup_outcome": "candidates", "candidates": [_cand("m2", "2023-0777", "2025-01-01", "styles")]})  # fmt: skip
-    out = _reply(broker, "use 1", ref="<reply2@mail.firm.example>")
-    assert out["accepted"] is True and out["say"] == W.chosen("memo", 1)
-    (job,) = [r for r in _queued(queue) if r.get("mode") == "accept"]
-    assert job["parent_id"] == pointed["job_id"] and job["choice"]["contract"] == "styles"
-
-
-def test_every_kind_at_once_with_the_recommended_ones(live):
-    broker, _db, _y, queue = live
-    _library(broker)
-    out = _reply(broker, "Use the recommended one for all of them.")
-    jobs = sorted(r["document_class"] for r in _queued(queue) if r.get("mode") == "accept")
-    assert out["accepted"] and jobs == ["depo_outline", "discovery_response", "memo"]
-
-
-@pytest.mark.parametrize(
-    "text,key",
-    [
-        ("use 2", "refused_which_kind"),
-        ("Memos: use 3", "refused_not_listed"),
-        ("Memos: use 1\nMemos: keep the current one", "refused_two"),
-        ("Discovery responses: 1 and 2", "refused_two"),
-        ("Looks good, thanks.", "refused_no_choice"),
-    ],
-)
-def test_an_answer_code_cannot_read_exactly_makes_nothing(live, text, key):
-    broker, _db, _y, queue = live
-    _library(broker)
-    before = _queued(queue)
-    out = _reply(broker, text)
-    assert out["accepted"] is False and out["reason_key"] == key
-    assert _queued(queue) == before
-
-
-def test_a_kind_already_chosen_from_this_list_is_refused_and_other_kinds_still_may_be(live):
+def test_a_kind_they_did_not_mention_stays_open_and_unsaid(live):
     broker, *_ = live
     _library(broker)
-    assert _reply(broker, "Memos: 1")["accepted"] is True
-    again = _reply(broker, "Memos: 1", ref="<reply2@mail.firm.example>")
-    assert again["reason_key"] == "refused_chosen_kind"
-    assert _reply(broker, "Discovery responses: 1", ref="<reply3@mail.firm.example>")["accepted"] is True
+    out = _reply(broker, discovery_response="not_an_answer", memo="1", depo_outline="not_an_answer")
+    assert out["say"] == W.chosen_library([("memo", 1)])
+    chosen = [a["id"] for a in ask(broker)["asked"] if "Already chosen" in a["text"]]
+    assert chosen == ["memo"]
+
+
+def test_one_answer_that_could_not_be_read_changes_nothing_for_any_kind(live):
+    broker, _db, _y, queue = live
+    _library(broker)
+    assert _reply(broker, memo="1", depo_outline="unread")["reason_key"] == "refused_unread"
+    assert _accepts(queue) == {}
+
+
+def test_a_document_they_name_is_handed_back_with_their_words_and_the_request_finds_it(live):
+    broker, _db, _y, queue = live
+    _library(broker)
+    out = _reply(broker, memo="point", depo_outline="1")
+    assert out["point"] == [{"kind": "memo", "attorney": None, "said": ["their line"]}]
+    assert out["say"] == W.chosen_library([("depo_outline", 1)])
+    # The turn then names the document through the request verb, and its list is the newest for that kind.
+    ref = "<reply2@mail.firm.example>"
+    pointed = submit(broker, kind="memo", matter="2023-0777", request_ref=ref, request_text="the one on 2023-0777")
+    found = {"setup_outcome": "candidates", "candidates": [_cand("m2", "2023-0777", "2025-01-01", "styles")]}
+    _deliver(broker, pointed["job_id"], found)
+    asked = ask(broker, ref="<reply3@mail.firm.example>")
+    assert {a["id"]: a["list"] == pointed["job_id"] for a in asked["asked"]} == {
+        "discovery_response": False,
+        "memo": True,
+        "depo_outline": False,
+    }
+    out = answer(broker, asked, ref="<reply3@mail.firm.example>", memo="1")
+    assert out["say"] == W.chosen("memo", 1)
+    assert _accepts(queue)["memo"]["parent_id"] == pointed["job_id"]
+
+
+def test_a_pointed_list_that_found_nothing_leaves_the_library_list_open(live):
+    broker, *_ = live
+    parent = _library(broker)
+    out = submit(broker, kind="memo", matter="1999-0001", request_text="matter 1999-0001",
+                 request_ref="<reply2@mail.firm.example>")  # fmt: skip
+    _deliver(broker, out["job_id"], {"setup_outcome": "none_found", "candidates": []})
+    assert {a["id"]: a["list"] for a in ask(broker)["asked"]}["memo"] == parent
+
+
+def test_a_kind_already_chosen_is_told_what_stands_and_other_kinds_are_still_set(live):
+    broker, *_ = live
+    _library(broker)
+    assert _reply(broker, memo="1")["accepted"] is True
+    again = _reply(broker, memo="1", discovery_response="1")
+    stands = W.say("already_chosen", n=1, many="memos")
+    assert again["say"] == f"{W.chosen_library([('discovery_response', 1)])} {stands}"
+
+
+def _memo_and_brief_lists(broker) -> None:
+    for kind, ref in (("memo", "lib1"), ("mediation_brief", "reply2")):
+        out = submit(broker, kind=kind, request_ref=f"<{ref}@mail.firm.example>")
+        listed = [_cand("m", "2024-0113", "2026-03-03", "marked"), _cand("d", "2025-0021", "2025-12-12", "styles")]
+        _deliver(broker, out["job_id"], {"setup_outcome": "candidates", "candidates": listed})
+
+
+def test_an_answer_for_a_list_replaced_elsewhere_is_told_so_beside_the_one_that_is_set(live):
+    """ "memos 2, briefs 1", when memos were asked for again in another conversation."""
+    broker, _db, _y, queue = live
+    _memo_and_brief_lists(broker)
+    submit(broker, kind="memo", request_ref="<elsewhere@mail.firm.example>")
+    assert {a["id"]: a["text"].endswith(" Closed.") for a in ask(broker)["asked"]} == {
+        "mediation_brief": False,
+        "memo": True,
+    }
+    out = _reply(broker, memo="2", mediation_brief="1")
+    assert out["say"] == f"{W.chosen('mediation_brief', 1)} {W.say('refused_superseded', many='memos')}"
+    assert set(_accepts(queue)) == {"mediation_brief"}
+
+
+def test_an_answer_for_a_list_another_administrator_asked_for_is_told_so(live):
+    broker, db, _y, queue = live
+    _memo_and_brief_lists(broker)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE library_setup_jobs SET requester='other@firm.example' WHERE document_class='memo'")
+    out = _reply(broker, memo="2", mediation_brief="1")
+    assert out["say"] == f"{W.chosen('mediation_brief', 1)} {W.say('refused_not_requester', many='memos')}"
+    assert set(_accepts(queue)) == {"mediation_brief"}
+    assert _reply(broker, memo="not_an_answer", mediation_brief="not_an_answer").keys().isdisjoint({"say", "reason"})
 
 
 def test_a_newer_library_request_replaces_the_list(live):
     broker, *_ = live
     _library(broker)
     submit(broker, kind="library", request_ref="<lib9@mail.firm.example>")
-    assert _reply(broker, "Memos: 1")["reason_key"] == "refused_superseded"
+    assert ask(broker)["reason_key"] == "refused_superseded"
 
 
 # ---- the contract reaches the root writer ------------------------------------------------
@@ -295,7 +329,7 @@ def test_a_styles_file_is_spooled_with_contract_styles_and_anything_else_is_refu
     broker, *_ = live
     broker.establishment = _store(tmp_path, broker)
     _library(broker)
-    jid = _reply(broker, "Discovery responses: 1")["job_id"]
+    jid = _reply(broker, discovery_response="1")["job_id"]
     call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     data = b"made styles base"
     filed = {"file_id": "lib-2", "version": "v1", "sha256": hashlib.sha256(data).hexdigest()}

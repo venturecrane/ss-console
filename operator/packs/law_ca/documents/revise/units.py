@@ -22,7 +22,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from packs.law_ca.wordxml import Span, WordError, first, read_xml, runs_text, spans
+from records_contract.wordxml import Span, WordError, first, read_xml, runs_text, spans
 
 _LABEL = (
     r"(SPECIAL INTERROGATORY|FORM INTERROGATORY|REQUEST FOR PRODUCTION(?: OF DOCUMENTS)?|REQUEST FOR ADMISSION"

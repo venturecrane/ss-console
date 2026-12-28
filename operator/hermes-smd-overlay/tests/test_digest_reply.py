@@ -1,19 +1,18 @@
 """A person says a deadline-digest line is done, and the task closes in Smokeball.
 
-The contract sentences (ss-console plan "completion by reply", 2026-10-01):
+What each answer does, with the reading itself given by a stub (the meaning of the
+words is measured by ``tests/reply_reader/cases.json``):
 
-* "done with 1" on a line the digest raised as closable writes ``approved``
-  under the replier's authored name, queues exactly that task's write, and the
-  confirmation names what closed;
-* "got it on 1" and a bare "1" still only quiet the item;
-* a completion on a date, a group, or an unraised task quiets it and says why
-  in words; a replier with no authored name closes nothing;
-* "not done with 1", "I'll close 1 after the FSC" close nothing and are asked
-  about; clear numbers in the same reply are still acted on;
-* a bare "done" on a one-line digest closes it; on a longer one it asks;
+* done, on a line the digest raised as closable, writes ``approved`` under the
+  replier's authored name, queues exactly that task's write, and the confirmation
+  names what closed;
+* in hand only quiets the item;
+* done on a date, a group, or an unraised task quiets it and says why in words; a
+  replier with no authored name closes nothing;
+* hold, unclear and not an answer write nothing, and so does a reply nobody could read;
 * the first call writes every ack and approval; the second call only renders;
 * ``reply_verdicts`` sends a digest thread here even though it now also holds
-  casework raises, so a bare number can never close.
+  casework raises, so "got it" can never close.
 """
 
 from __future__ import annotations
@@ -104,7 +103,7 @@ def _complete_raise(n: int = 1, key: str = CW_KEY, task: str = TASK, **payload) 
 
 
 @pytest.fixture
-def env(monkeypatch, tmp_path):
+def env(monkeypatch, tmp_path, reader):
     plugin = load_plugin("hermes-smd-escalation")
     requests: list[dict] = []
 
@@ -143,6 +142,7 @@ def env(monkeypatch, tmp_path):
         pass
 
     e = Env()
+    e.reader = reader
     e.plugin = plugin
     e.requests = requests
     e.outcomes = outcomes
@@ -162,13 +162,14 @@ def env(monkeypatch, tmp_path):
     casework_rules._REPLIES.pop(SESSION)
 
 
-def _reply(text: str, *, address: str = ADDRESS, thread: str = THREAD) -> None:
+def _reply(env, says: dict[int, str] | None, text: str = "their words") -> None:
+    env.reader.says = says
     inbound.SESSION_INBOUND_ORIGIN.record(
         SESSION,
         inbound.InboundOrigin(
-            sender_address=address,
+            sender_address=ADDRESS,
             message_id=f"msg-{SESSION}",
-            conversation_id=thread,
+            conversation_id=THREAD,
             reply_text=text,
         ),
     )
@@ -190,6 +191,10 @@ def _rows(env, action: str, event: str | None = None) -> list[dict]:
     ]
 
 
+def _acked(env) -> list[str]:
+    return [e["item_key"] for e in _rows(env, "escalation_event_append", "acked")]
+
+
 def _land(env) -> None:
     """The queued write runs: the gate replays it and the post-tool hook records it."""
     CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
@@ -202,7 +207,7 @@ def _land(env) -> None:
 
 
 def test_done_with_1_approves_the_raised_line_and_queues_exactly_its_write(env):
-    _reply("Done with 1, got it on 2.")
+    _reply(env, {1: "done", 2: "in_hand"})
     out = _ack_call(env)
     assert out["status"] == "writes_queued" and out["writes"] == 1
     [approved] = _rows(env, "casework_event_append", "approved")
@@ -230,15 +235,13 @@ def test_done_with_1_approves_the_raised_line_and_queues_exactly_its_write(env):
     assert final["confirmation_text"] == (
         "Got it. Closed 1 (2026-PI-105 Okafor: Update exhibit list with Grand Valley incident "
         "photos, due Sep 18, 2026). 2 (2026-PI-105 Okafor: Final Status Conference, Fri Oct 2, "
-        "2026) is quiet for 7 days. Still open: 3 (2026-PI-101 Chen: 2 more open items) and 4 "
-        "(2026-PI-105 Okafor: Send preservation letter, due Sep 20, 2026)."
+        "2026) is quiet for 7 days."
     )
-    assert final["acked"] == [2]
 
 
 def test_the_confirmation_says_whom_the_close_was_recorded_under_when_it_is_not_the_replier(env):
     env.write_cw([_complete_raise(reason="deadline_digest; owner Amy Ng")])
-    _reply("1 is done")
+    _reply(env, {1: "done"})
     assert _ack_call(env)["status"] == "writes_queued"
     _land(env)
     text = _ack_call(env)["confirmation_text"]
@@ -248,17 +251,17 @@ def test_the_confirmation_says_whom_the_close_was_recorded_under_when_it_is_not_
 
 def test_reply_verdicts_sends_a_digest_thread_here_even_with_casework_raises_on_it(env):
     """The routing hole: once digest raises are casework rows, the casework
-    path would read a bare "1" as an approval and close the task."""
-    _reply("1")
+    path would read "got it" as an approval and close the task."""
+    _reply(env, {1: "in_hand"})
     out = _verdicts_call(env)
-    assert out["status"] == "acked"
+    assert out["status"] == "done"
     assert _rows(env, "casework_event_append") == []
     [acked] = _rows(env, "escalation_event_append", "acked")
     assert acked["item_key"] == "aaaaaa"
 
 
 def test_reply_verdicts_runs_the_close_and_its_second_call_renders(env):
-    _reply("close 1")
+    _reply(env, {1: "done"})
     assert _verdicts_call(env)["status"] == "writes_queued"
     _land(env)
     final = _verdicts_call(env)
@@ -266,16 +269,107 @@ def test_reply_verdicts_runs_the_close_and_its_second_call_renders(env):
     assert final["confirmation_text"].startswith("Got it. Closed 1 (")
 
 
-def test_a_failed_write_is_named_and_the_task_is_unchanged(env):
-    _reply("done with 1")
+def test_a_failed_write_nobody_can_place_is_not_called_unchanged(env):
+    """FALSIFIER: call it unchanged and a close that did land is reported as still open."""
+    _reply(env, {1: "done"})
     assert _ack_call(env)["status"] == "writes_queued"
     CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
     CASEWORK_ACTS.on_post_tool(
         casework_acts.UPDATE_TASK_TOOL, SESSION, {"error": "Smokeball said no"}
     )
     text = _ack_call(env)["confirmation_text"]
-    assert text.startswith("Got it. I couldn't update 1 (")
-    assert "in Smokeball just now, so it is unchanged." in text
+    assert text.startswith("Got it. Smokeball did not confirm the change to 1 (")
+    assert text.endswith("), so it may still be open.")
+    assert "unchanged" not in text
+
+
+REFUSED = {"result": json.dumps({"error": "Smokeball PUT /tasks/t -> HTTP 400: bad"})}
+TIMED_OUT = {"result": json.dumps({"error": "ReadTimeout: timed out"})}
+
+
+@pytest.fixture
+def ledgered(env, monkeypatch, tmp_path):
+    """The reply tool and the replay register writing the real ledger, under its own rules."""
+    from plugin_hermes_smd_escalation import casework_rules
+
+    path = str(tmp_path / "casework-ledger.jsonl")
+
+    def write(event):
+        yes = {"send_witness": lambda _e: True, "audit_witness": lambda _e: True}
+        try:
+            casework_ledger.validate_append(casework_ledger.read_ledger(path), event, **yes)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        casework_ledger.append_line(path, casework_ledger.stamp_event(event))
+        return {"ok": True}
+
+    def broker(payload):
+        return write(payload["event"]) if payload["action"].startswith("casework") else {"ok": True}
+
+    monkeypatch.setattr(env.plugin, "_broker_request", broker)
+    CASEWORK_ACTS.set_writer(write)
+
+    def turn(message: str, outcome: dict | None = None) -> dict:
+        """``message`` says line 1 is done; its write, if one is queued, ends in ``outcome``."""
+        CASEWORK_ACTS.clear(SESSION)
+        env.reader.says = {1: "done"}
+        monkeypatch.setattr(inbound, "SESSION_INBOUND_ORIGIN", inbound.SessionInboundOrigin())
+        casework_rules._REPLIES.pop(SESSION)
+        inbound.SESSION_INBOUND_ORIGIN.record(
+            SESSION,
+            inbound.InboundOrigin(
+                sender_address=ADDRESS,
+                message_id=message,
+                conversation_id=THREAD,
+                reply_text="their words",
+            ),
+        )
+        out = _ack_call(env)
+        if out["status"] != "writes_queued" or outcome is None:
+            return out
+        CASEWORK_ACTS.replay(SESSION, casework_acts.UPDATE_TASK_TOOL, {})
+        CASEWORK_ACTS.on_post_tool(casework_acts.UPDATE_TASK_TOOL, SESSION, outcome)
+        return _ack_call(env)
+
+    turn.events = lambda: [r["event"] for r in casework_ledger.read_ledger(path)]
+    return turn
+
+
+def test_done_again_after_a_refused_write_writes_again(ledgered):
+    """FALSIFIER: take the first yes as the last word and the open task is never closed."""
+    first = ledgered("m-1", REFUSED)["confirmation_text"]
+    assert first.startswith("Got it. I couldn't update 1 (")
+    assert first.endswith("in Smokeball just now, so it is unchanged.")
+    text = ledgered("m-2", {"tool_call_id": "t-1"})["confirmation_text"]
+    assert text.startswith("Got it. Closed 1 (")
+    assert ledgered.events() == ["proposed", "approved", "write_failed", "approved", "completed"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "says"),
+    [
+        (TIMED_OUT, "Smokeball did not confirm the change to 1 ("),
+        ({"tool_call_id": "t-1"}, "I already had your answer on 1 ("),
+    ],
+    ids=["unknown", "made"],
+)
+def test_done_again_never_repeats_a_write_that_landed_or_may_have(ledgered, outcome, says):
+    """FALSIFIER: answer both "I already had your answer" and a task that may be open is let go."""
+    ledgered("m-1", outcome)
+    before = ledgered.events()
+    text = ledgered("m-2", outcome)["confirmation_text"]
+    assert text.startswith(f"Got it. {says}")
+    assert text.endswith("so it may still be open.") == (outcome is TIMED_OUT)
+    assert ledgered.events() == before
+
+
+@pytest.mark.parametrize("outcome", [REFUSED, {"tool_call_id": "t-1"}, None])
+def test_the_same_message_twice_writes_once(ledgered, outcome):
+    """None: the first copy's write is still open when the second one is read."""
+    ledgered("m-1", outcome)
+    before = ledgered.events()
+    assert ledgered("m-1", {"tool_call_id": "t-2"})["status"] == "done"
+    assert ledgered.events() == before
 
 
 def _approved(raise_row: dict) -> dict:
@@ -303,7 +397,7 @@ def test_an_already_closed_line_is_not_closed_twice(env):
         "tool_call_id": "toolu_earlier",
     }
     env.write_cw([raise_row, approved, completed])
-    _reply("done with 1")
+    _reply(env, {1: "done"})
     out = _ack_call(env)
     assert out["status"] == "done"
     assert _rows(env, "casework_event_append") == []
@@ -317,7 +411,7 @@ def test_an_approval_whose_write_never_ran_is_written_on_the_next_done(env):
     write, not answer "I already had your answer" over an open task."""
     raise_row = _complete_raise()
     env.write_cw([raise_row, _approved(raise_row)])
-    _reply("done with 1")
+    _reply(env, {1: "done"})
     out = _ack_call(env)
     assert out["status"] == "writes_queued" and out["writes"] == 1
     # No second approval: the open one authorizes this write.
@@ -332,26 +426,20 @@ def test_an_approval_whose_write_never_ran_is_written_on_the_next_done(env):
 
 
 def test_a_completion_on_a_date_quiets_it_and_says_it_clears_when_it_passes(env):
-    _reply("done with 2")
+    _reply(env, {2: "done"})
     out = _ack_call(env)
-    assert out["status"] == "done" and out["acked"] == [2]
+    assert out["status"] == "done" and _acked(env) == ["bbbbbb"]
     assert _rows(env, "casework_event_append") == []
     assert out["confirmation_text"] == (
         "Got it. 2 (2026-PI-105 Okafor: Final Status Conference, Fri Oct 2, 2026) is a date; it "
-        "clears when it passes. Quiet for 7 days. Still open: 1 (2026-PI-105 Okafor: Update "
-        "exhibit list with Grand Valley incident photos, due Sep 18, 2026), 3 (2026-PI-101 Chen: "
-        "2 more open items) and 4 (2026-PI-105 Okafor: Send preservation letter, due Sep 20, 2026)."
+        "clears when it passes. Quiet for 7 days."
     )
 
 
 def test_a_completion_on_a_group_quiets_the_group_and_says_a_group_cannot_close(env):
-    _reply("3 is done")
+    _reply(env, {3: "done"})
     out = _ack_call(env)
-    assert out["acked"] == [3]
-    assert {e["item_key"] for e in _rows(env, "escalation_event_append", "acked")} == {
-        "cccccc",
-        "dddddd",
-    }
+    assert _acked(env) == ["cccccc", "dddddd"]
     assert out["confirmation_text"].startswith(
         "Got it. 3 (2026-PI-101 Chen: 2 more open items) covers several items; I can't close a "
         "group from a reply. Quiet for 7 days; close the finished ones in Smokeball."
@@ -359,9 +447,9 @@ def test_a_completion_on_a_group_quiets_the_group_and_says_a_group_cannot_close(
 
 
 def test_a_completion_on_a_task_the_send_did_not_raise_quiets_it_and_says_why(env):
-    _reply("finished 4")
+    _reply(env, {4: "done"})
     out = _ack_call(env)
-    assert out["acked"] == [4]
+    assert _acked(env) == ["eeeeee"]
     assert _rows(env, "casework_event_append") == []
     assert out["confirmation_text"].startswith(
         "Got it. I can't close 4 (2026-PI-105 Okafor: Send preservation letter, due Sep 20, "
@@ -372,9 +460,9 @@ def test_a_completion_on_a_task_the_send_did_not_raise_quiets_it_and_says_why(en
 
 def test_a_replier_with_no_authored_name_closes_nothing(env):
     env.config["users"] = []
-    _reply("done with 1")
+    _reply(env, {1: "done"})
     out = _ack_call(env)
-    assert out["status"] == "done" and out["acked"] == [1]
+    assert out["status"] == "done" and _acked(env) == ["aaaaaa"]
     assert _rows(env, "casework_event_append") == []
     assert out["confirmation_text"].startswith(
         "Got it. I have no authored name for you on this seat, so I can't close 1 (2026-PI-105 "
@@ -384,79 +472,55 @@ def test_a_replier_with_no_authored_name_closes_nothing(env):
 
 
 # ---------------------------------------------------------------------------
-# Asking, and acting on what is clear
+# The answers that write nothing
 # ---------------------------------------------------------------------------
+
+LINE1 = f"1 ({LABELS[1]})"
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["not done with 1", "1 not done yet", "will get 1 done today", "I'll close 1 after the FSC"],
+    ("says", "status", "text"),
+    [
+        ({1: "hold"}, "done", f"Got it. Leaving {LINE1} as it is."),
+        (
+            {1: "unclear"},
+            "done",
+            f"I couldn't tell whether {LINE1} is done, so it is unchanged.",
+        ),
+        ({}, "not_an_answer", ""),
+        (
+            None,
+            "unread",
+            "I couldn't read your answer, so nothing has changed and the list is still open.",
+        ),
+    ],
 )
-def test_a_guarded_completion_closes_nothing_and_asks(env, text):
-    _reply(text)
+def test_an_answer_that_is_not_done_or_in_hand_writes_nothing(env, says, status, text):
+    _reply(env, says)
     out = _ack_call(env)
-    assert out["status"] == "done"
-    assert env.requests == []
-    assert out["confirmation_text"].endswith(
-        "Is 1 (2026-PI-105 Okafor: Update exhibit list with Grand Valley incident photos, due "
-        "Sep 18, 2026) done, or still open?"
-    )
+    assert (out["status"], out["confirmation_text"]) == (status, text)
+    assert env.requests == [] and CASEWORK_ACTS.pending(SESSION) == 0
 
 
-def test_clear_numbers_are_acted_on_and_the_unclear_one_is_asked_about(env):
-    _reply("2 done, 1 not done yet")
-    out = _ack_call(env)
-    assert out["status"] == "done" and out["acked"] == [2]
-    assert _rows(env, "casework_event_append") == []
-    text = out["confirmation_text"]
-    assert "is a date; it clears when it passes." in text
-    assert text.endswith("done, or still open?")
-
-
-def test_a_bare_done_on_a_long_digest_asks_which(env):
-    _reply("Done, thanks!")
-    out = _ack_call(env)
-    assert out["status"] == "ask" and env.requests == []
-    assert (
-        out["confirmation_text"] == "Which ones are done? Reply with the numbers, or say all done."
-    )
-
-
-def test_a_bare_done_on_a_one_line_digest_closes_it(env):
-    env.write_esc([_fired("aaaaaa", 1)])
-    _reply("Done.")
-    out = _ack_call(env)
-    assert out["status"] == "writes_queued" and out["writes"] == 1
-    _land(env)
-    assert _ack_call(env)["confirmation_text"] == (
-        "Got it. Closed 1 (2026-PI-105 Okafor: Update exhibit list with Grand Valley incident "
-        "photos, due Sep 18, 2026)."
-    )
-
-
-def test_all_done_closes_the_raised_line_and_quiets_the_rest(env):
-    _reply("all done")
-    out = _ack_call(env)
-    assert out["status"] == "writes_queued" and out["writes"] == 1
-    assert {e["item_key"] for e in _rows(env, "escalation_event_append", "acked")} == {
-        "bbbbbb",
-        "cccccc",
-        "dddddd",
-        "eeeeee",
-    }
-
-
-def test_an_unknown_number_writes_nothing_at_all(env):
-    _reply("done with 1 and 9")
-    out = _ack_call(env)
-    assert out["status"] == "unknown_numbers" and env.requests == []
-
-
-def test_a_hold_on_a_digest_line_writes_nothing(env):
-    _reply("done with 1, leave 2")
-    assert _ack_call(env)["status"] == "writes_queued"
-    assert _rows(env, "escalation_event_append") == []
+def test_each_line_is_handled_on_its_own(env):
+    """FALSIFIER: hold the whole reply for one unclear line and nothing here is written."""
+    _reply(env, {1: "done", 2: "hold", 3: "unclear"})
+    assert _ack_call(env)["writes"] == 1
+    assert _acked(env) == []
     assert [r["event"] for r in _rows(env, "casework_event_append")] == ["approved"]
+    _land(env)
+    text = _ack_call(env)["confirmation_text"]
+    assert text == (
+        f"Got it. Closed {LINE1}. Leaving 2 ({LABELS[2]}) as it is. I couldn't tell whether 3 "
+        f"({LABELS[3]}) is done, so it is unchanged."
+    )
+
+
+def test_every_line_done_closes_the_raised_one_and_quiets_the_rest(env):
+    _reply(env, dict.fromkeys(LABELS, "done"))
+    out = _ack_call(env)
+    assert out["status"] == "writes_queued" and out["writes"] == 1
+    assert _acked(env) == ["bbbbbb", "cccccc", "dddddd", "eeeeee"]
 
 
 def test_the_confirmation_seeds_provenance_for_the_labels_it_names(env, monkeypatch):
@@ -464,54 +528,42 @@ def test_the_confirmation_seeds_provenance_for_the_labels_it_names(env, monkeypa
 
     seeded: list[str] = []
     monkeypatch.setattr(provenance, "record_read", lambda _s, text: seeded.append(text))
-    _reply("done with 2")
+    _reply(env, {2: "done"})
     _ack_call(env)
     assert seeded and LABELS[2] in seeded[0]
 
 
+def test_no_answer_to_a_list_asks_the_firm_anything(env):
+    """FALSIFIER: word one as a question and the turn may not send it: the page that routes the email puts the
+    look-into sentence in its place, and SMD is paged for a reply the person could have answered."""
+    from shared.firm_question import question_in
+
+    for says in ({1: "in_hand"}, {1: "hold"}, {1: "unclear"}, {1: "unclear", 2: "unclear"}, None):
+        _reply(env, says)
+        said = _ack_call(env)["confirmation_text"]
+        assert said and "?" not in said and question_in(said) == "", (says, said)
+
+
 # ---------------------------------------------------------------------------
-# The parser's completion verdicts (pure)
+# What the reader is asked
 # ---------------------------------------------------------------------------
 
 
-def _verdicts(text):
-    v = load_plugin("hermes-smd-escalation").reply_items.parse_reply_verdicts(text)
-    return (
-        sorted(v["complete"]),
-        sorted(v["uncertain"]),
-        v["all_complete"],
-        v["bare_complete"],
-        sorted(v["approve"]),
-    )
+def test_the_reader_is_asked_about_each_line_as_it_was_sent(env):
+    _reply(env, {1: "in_hand"}, "got it on 1")
+    _ack_call(env)
+    [asked] = env.reader.asked
+    assert [a["text"] for a in asked] == [f"{n}. {label}" for n, label in LABELS.items()]
+    assert asked[0]["allowed"] == ["done", "hold", "in_hand", "unclear", "not_an_answer"]
+    assert env.reader.bodies == ["got it on 1"]  # no kept body: their own words
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("done with 1", ([1], [], False, False, [1])),
-        ("1 is done", ([1], [], False, False, [1])),
-        ("closed out 1 and 3", ([1, 3], [], False, False, [1, 3])),
-        ("I handled 2 last week", ([2], [], False, False, [2])),
-        ("2 is taken care of", ([2], [], False, False, [2])),
-        ("got it on 1", ([], [], False, False, [1])),
-        ("1", ([], [], False, False, [1])),
-        ("done, thanks", ([], [], False, True, [])),
-        ("done with those", ([], [], False, True, [])),
-        ("all done", ([], [], True, False, [])),
-        ("done with all of them", ([], [], True, False, [])),
-        # ``approve`` keeps its old positional reading (the task review's path
-        # is unchanged); on a digest ``uncertain`` wins, so 1 is asked about.
-        ("not done with 1", ([], [1], False, False, [1])),
-        ("1 done, 2 not done", ([1], [2], False, False, [1, 2])),
-        # One clause, one hold word: both numbers are asked about rather than
-        # one of them closed on a guess.
-        ("1 done 2 not yet", ([], [1, 2], False, False, [1, 2])),
-        ("will get 1 done today", ([], [1], False, False, [1])),
-        ("I'll close 1 after the FSC", ([], [1], False, False, [1])),
-        ("yes on 1, done with 2", ([2], [], False, False, [1, 2])),
-        ("got it on 1. 1 is done", ([1], [], False, False, [1])),
-        ("done with 1\n\nThanks,\nScott\n(602) 555-1234", ([1], [], False, False, [1])),
-    ],
-)
-def test_parse_completion_verdicts(text, expected):
-    assert _verdicts(text) == expected
+def test_the_whole_message_is_read_when_it_is_still_held(env, monkeypatch):
+    """FALSIFIER: read only their own words and an answer typed among our quoted lines loses its line."""
+    from shared import inbound_bodies
+
+    monkeypatch.setattr(inbound_bodies, "_BODIES", type(inbound_bodies._BODIES)())
+    inbound_bodies.note(f"msg-{SESSION}", "got it\n\n> 1. the line")
+    _reply(env, {1: "in_hand"}, "got it")
+    _ack_call(env)
+    assert env.reader.bodies == ["got it\n\n> 1. the line"]

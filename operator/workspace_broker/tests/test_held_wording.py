@@ -91,6 +91,10 @@ def _lit(tmp_path: Path, state: str, reason: str | None = None, *, report: str |
                     "attorney_names": [],
                     "litigation_only": True,
                     "statuses": ["Open", "Pending"],
+                    "all_events": False,
+                    "leave": [],
+                    "keep_to": [],
+                    "approved": None,
                 },
             }
         )
@@ -235,17 +239,14 @@ LIT_CASES = [
     ),
     (
         "reassign",
-        "staff_unresolved: to inactive",
-        "Nothing was changed: Dana Roe is not an active staff member in Smokeball, so cases cannot move to "
-        "them, so I did not guess. Which person did you mean? Send the request again with their full name as "
-        "Smokeball shows it; that is all that is needed.",
+        "staff_unresolved: to inactive 0",
+        "Nothing was changed: Dana Roe is not an active staff member in Smokeball, so cases cannot move to them.",
     ),
     (
         "reassign",
-        "staff_unresolved: from ambiguous",
+        "staff_unresolved: from ambiguous 1",
         "Nothing was changed: Sam matches more than one person on the firm's staff list in Smokeball, so I "
-        "did not guess. Which person did you mean? Send the request again with their full name as Smokeball "
-        "shows it; that is all that is needed.",
+        "did not guess.",
     ),
 ]
 
@@ -263,13 +264,9 @@ def test_each_litigation_class_accepts_its_wording_and_refuses_the_rest(
 
 
 def test_staff_unresolved_refuses_a_name_the_request_did_not_give(tmp_path: Path) -> None:
-    job = _lit(tmp_path, "held", "staff_unresolved: to unknown", report="reassign")
+    job = _lit(tmp_path, "held", "staff_unresolved: to unknown 0", report="reassign")
     box = _box()
-    wrong = (
-        "Nothing was changed: Lee Example is not on the firm's staff list in Smokeball, so I did not guess. "
-        "Which person did you mean? Send the request again with their full name as Smokeball shows it; that "
-        "is all that is needed."
-    )
+    wrong = "Nothing was changed: Lee Example is not on the firm's staff list in Smokeball."
     with pytest.raises(BindingRefused) as refused:
         _send_body(tmp_path, box, "litigation_job", job, wrong)
     assert "Nothing was changed: Dana Roe is not on the firm's staff list in Smokeball" in str(refused.value)
@@ -277,7 +274,7 @@ def test_staff_unresolved_refuses_a_name_the_request_did_not_give(tmp_path: Path
 
 
 def test_staff_unresolved_refuses_the_wrong_kind(tmp_path: Path) -> None:
-    job = _lit(tmp_path, "held", "staff_unresolved: to unknown", report="reassign")
+    job = _lit(tmp_path, "held", "staff_unresolved: to unknown 0", report="reassign")
     box = _box()
     with pytest.raises(BindingRefused):
         _send_body(
@@ -286,8 +283,7 @@ def test_staff_unresolved_refuses_the_wrong_kind(tmp_path: Path) -> None:
             "litigation_job",
             job,
             "Nothing was changed: Dana Roe matches more than one person on the firm's staff list in Smokeball, "
-            "so I did not guess. Which person did you mean? Send the request again with their full name as "
-            "Smokeball shows it; that is all that is needed.",
+            "so I did not guess.",
         )
     assert box.replies() == []
 

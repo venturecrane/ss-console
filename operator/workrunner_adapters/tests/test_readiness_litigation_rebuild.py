@@ -48,7 +48,8 @@ def _repo(tmp_path: Path, number: str | None = LIBRARY) -> Path:
 def _row(**over: Any) -> dict[str, Any]:
     return {"trigger": "scheduled", "requester": "admin@firm.example", "request_ref": "scheduled:2026-12-01",
             "scope_json": '{"all": true}', "file_to_matter_id": FILE_TO, "folder_name": "Status Lists",
-            "report": None, "reassign_json": None, "state": "delivered", **over}  # fmt: skip
+            "report": None, "reassign_json": None, "asked_json": "{}", "state": "delivered",
+            **over}  # fmt: skip
 
 
 def _rebuild(seat: Seat) -> tuple[readiness_rebuild.RebuiltEnvelope, dict[str, Any]]:
@@ -65,25 +66,44 @@ def test_a_scheduled_status_list_is_rebuilt_with_its_fixed_words_and_the_firms_l
     assert job["scope"] == {"all": True} and "litigation" in readiness_sweep.rebuilt_lanes()
 
 
-def test_a_requested_deadlines_report_takes_its_words_and_its_workbooks_from_them(tmp_path: Path) -> None:
-    row = _row(trigger="request", request_ref="<req-invented@firm.example>", report="deadlines")
+def test_a_requested_deadlines_report_takes_its_words_and_what_was_asked_from_the_row(tmp_path: Path) -> None:
+    row = _row(trigger="request", request_ref="<req-invented@firm.example>", report="deadlines",
+               asked_json='{"workbooks": ["statute"]}')  # fmt: skip
     door, got = _rebuild(Seat(_repo(tmp_path), row, words="Please send the deadlines report for discovery."))
     assert door.rebuilt == "from_record", door.rebuilt
-    assert got["job"]["report"] == "deadlines" and isinstance(got["job"]["workbooks"], list)
+    assert got["job"]["report"] == "deadlines" and got["job"]["workbooks"] == ["statute"]
+
+
+def test_a_requested_court_paper_list_keeps_its_columns(tmp_path: Path) -> None:
+    row = _row(trigger="request", request_ref="<req-invented@firm.example>", asked_json='{"columns": "court"}')
+    door, got = _rebuild(Seat(_repo(tmp_path), row, words="Send me the list."))
+    assert door.rebuilt == "from_record" and got["job"]["columns"] == "court", door.rebuilt
 
 
 @pytest.mark.parametrize(
     ("row", "number", "code"),
     [
         (_row(report="discovery12"), LIBRARY, "envelope_scheduled_text_unrecorded"),
+        (_row(asked_json='{"columns": "court"}'), LIBRARY, "envelope_scheduled_text_unrecorded"),
+        (
+            _row(trigger="request", request_ref="<r@firm.example>", asked_json=None),
+            LIBRARY,
+            "envelope_report_unrecorded",
+        ),
         (_row(), None, "envelope_library_unauthored"),
         (_row(scope_json="not json"), LIBRARY, "envelope_invalid"),
     ],
-    ids=["scheduled-words-smd-wrote", "no-library", "bad-scope"],
+    ids=[
+        "scheduled-words-smd-wrote",
+        "scheduled-columns-smd-wrote",
+        "a-request-before-the-row-kept-it",
+        "no-library",
+        "bad-scope",
+    ],
 )
 def test_what_the_row_cannot_say_is_named_never_guessed(tmp_path: Path, row: dict, number: str | None,
                                                         code: str) -> None:  # fmt: skip
-    door, got = _rebuild(Seat(_repo(tmp_path, number), row))
+    door, got = _rebuild(Seat(_repo(tmp_path, number), row, words="Send me the list."))
     assert door.rebuilt == code and got == {"ok": False, "error": code}
 
 

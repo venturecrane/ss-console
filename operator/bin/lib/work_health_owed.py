@@ -59,8 +59,7 @@ CODE = "smd_owed"
 KIND = "job_hand_step"
 #: The item kind of SMD's own "record this rule" task: ours, nobody waiting.
 KIND_RULE_TASK = "rule_to_record"
-#: What a rule task's detail says since 2026-12-02 (``shared.rules_by_hand``,
-#: ``workspace_broker.readback_rounds``). A rule row without it was opened
+#: What a rule task's detail says since 2026-12-02 (``shared.rules_by_hand``). A rule row without it was opened
 #: before then, when the person was promised a confirmation in the thread:
 #: it keeps that wording (:data:`_PROMISED`) and stays a person waiting.
 NO_SEND = "send them nothing"

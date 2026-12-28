@@ -7,6 +7,7 @@ it comes back as ``no_payload`` (``malformed`` names the keys), which the contra
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from eight.plumbing import OPS, Seat
@@ -38,10 +39,6 @@ def handover_row(seat: Seat, *, owed_id: str) -> Answer:
     return got
 
 
-def handover_mail(seat: Seat, *, owed_id: str) -> Answer:
-    return _ask(seat, "handover_mail", owed_id=owed_id)
-
-
 def answer_thread(seat: Seat, *, request_ref: str, since: str) -> Answer:
     return _ask(seat, "answer_thread", request_ref=request_ref, since=since)
 
@@ -70,16 +67,10 @@ def handover_deliver(seat: Seat, *, record: Answer) -> Answer:
     return _ask(seat, "handover_deliver", record=record)
 
 
-def handover_prefer(seat: Seat, *, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording") -> Answer:
+def handover_prefer(
+    seat: Seat, *, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
+) -> Answer:
     return _ask(seat, "handover_prefer", owed_id=owed_id, quote=quote, kind=kind, signer=signer, about=about)
-
-
-def cases(seat: Seat, *, words: str) -> Answer:
-    return _ask(seat, "cases", words=words)
-
-
-def matter_listing(seat: Seat, *, matter_id: str) -> Answer:
-    return _ask(seat, "matter_listing", matter_id=matter_id)
 
 
 def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:
@@ -87,24 +78,15 @@ def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, 
     return _ask(seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **more)
 
 
-def matter_folders(seat: Seat, *, matter_id: str) -> Answer:
-    return _ask(seat, "matter_folders", matter_id=matter_id)
-
-
-def read_sha(seat: Seat, *, matter_id: str, file_id: str) -> Answer:
-    return _ask(seat, "read_sha", matter_id=matter_id, file_id=file_id)
-
-
 def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -> Answer:
     return _ask(seat, "make_folder", matter_id=matter_id, name=name, parent_id=parent_id)
 
 
-def send_file(seat: Seat, **args: str) -> Answer:
-    return _ask(seat, "send_file", **args)
-
-
-def send_version(seat: Seat, **args: str) -> Answer:
-    return _ask(seat, "send_version", **args)
+send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_version")
+matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
+cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
+firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
+person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
 
 
 def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:
@@ -113,19 +95,3 @@ def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:
 
 def library(seat: Seat, *, kind: str, dest: str) -> Answer:
     return _ask(seat, "library", kind=kind, dest=dest)
-
-
-def firm_files(seat: Seat, *, names: list[str]) -> Answer:
-    return _ask(seat, "firm_files", names=names)
-
-
-def responsible_attorney(seat: Seat, *, matter_id: str) -> Answer:
-    return _ask(seat, "responsible_attorney", matter_id=matter_id)
-
-
-def working_notes(seat: Seat, *, names: list[str]) -> Answer:
-    return _ask(seat, "working_notes", names=names)
-
-
-def person_ways(seat: Seat, *, address: str) -> Answer:
-    return _ask(seat, "person_ways", address=address)

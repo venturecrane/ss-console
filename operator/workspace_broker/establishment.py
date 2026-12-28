@@ -40,26 +40,19 @@ WHAT THE AUDIT ROWS NEVER CARRY. Corpus text and spec bodies stay in the spool
 Retained ledger rows carry document names, hashes, rule ids, and counts — never
 the client's prose. That is ADR 0083's retention posture applied to this path.
 
-PROPOSE / READ BACK / CONFIRM (ss-console#2529, ADR 0085 §4 as amended
-2026-08-21). A firm also establishes by talking: an admin writes one sentence
-about how a kind of output should read, and any person writes one about their
-own work. That sentence has no corpus, so it cannot cross the staged-document
-path above, and the compilers that gate that path all refuse an empty corpus.
-What replaces them is a readback the person answers:
+ONE RULE, ONE SENTENCE. Anyone on the client's staff also sets a rule by writing
+it. That sentence has no corpus, so it does not cross the staged-document path
+above: ``rule_record_stated`` checks it against its author's own email in the
+mailbox and records it in the same step (``rule_record_verbs``, the one install
+path), through ``EstablishmentStore.propose`` and ``commit_rule``, which no verb
+of the wire reaches. What it cannot record goes to SMD to record by hand; no
+rule waits for anyone's yes.
 
-    establish_propose   the sentence is stored PENDING, and the broker returns
-                        the canonical block the seat must send verbatim
-    establish_pending   what this sender may still confirm
-    establish_submit    scope firm_adjust (or person) with the proposal id
+AN ACT IS HELD FOR A YES (``act_propose`` / ``act_claim`` / ``act_commit``). The committed act
+comes out of the pending row, never off the wire: the person said yes to one
+specific act. Consumption is a conditional UPDATE, so it commits exactly once.
 
-THE ROW IS THE AUTHORITY ON WHAT WAS AGREED. At submit, the committed text and
-subject come out of the pending row, never off the wire. A request carrying a
-different text is refused rather than quietly overwritten, because the person
-said yes to a specific sentence and the only way that yes means anything is if
-the committed bytes are the bytes they were shown. Consumption is a conditional
-UPDATE, so a proposal commits exactly once.
-
-AN OPERATIONS REQUEST IS THE THIRD THING THIS TABLE HOLDS (ss-console#2546,
+AN OPERATIONS REQUEST IS ANOTHER THING THIS TABLE HOLDS (ss-console#2546,
 ADR 0085 as amended 2026-08-23). A routine, a schedule, a channel, a memory
 setting, an autonomy level, an on/off — those are SMD's to change, not the
 firm's, so the firm cannot confirm one and there is nothing here to commit.
@@ -67,12 +60,9 @@ What the row is for is the OTHER half of the loop: somebody asked, SMD was
 emailed, and the person who asked has to hear the answer. So an ``ops_request``
 row is recorded (``ops_propose``), tagged ``[ops XXXX]`` for SMD to quote back,
 and ended by ``ops_resolve`` with one of three words — done, declined,
-withdrawn. It is NEVER confirmable: ``establish_submit`` and
-``establish_decline`` refuse the kind by name, ``consume`` refuses it in SQL,
-and ``open_for`` (the list of what a sender may still confirm) does not return
-it at all. Three independent refusals rather than one, because "the firm
-accidentally installed a routine change by saying yes" is the failure worth
-three.
+withdrawn. It is NEVER confirmable: ``claim_proposal`` refuses the kind by name,
+``consume`` refuses it in SQL, and ``open_for`` (the list of what a sender may
+still confirm) does not return it at all.
 
 WHAT THIS MODULE STILL CANNOT SEE. Whether the sender is an Operator admin.
 ``instructed_by`` remains provenance, never authorization, on every verb here
@@ -98,11 +88,11 @@ from __future__ import annotations
 # Split again 2026-09-11 (code review 2026-09-10, Architecture 3), one module
 # per proposal lifecycle, each a collaborator acting on the store's state:
 #
-#   establishment_lifecycle.py   ProposalLifecycle base, claim_proposal, refuse_restated
-#   establishment_rules.py       RuleProposals: propose / decline / lapse_notified / pending_rules
+#   establishment_lifecycle.py   ProposalLifecycle base, claim_proposal
+#   establishment_rules.py       RuleProposals: propose / lapse_notified / pending_rules
 #   establishment_notify.py      OutcomeNotifications: notify_claim / notify_release
 #   establishment_ops.py         OpsRequests: ops_propose / ops_resolve / ops_ask_sent
-#   establishment_acts.py        ActProposals: act_propose / act_commit
+#   establishment_acts.py        ActProposals: act_propose / act_claim / act_commit
 #
 # Those five are internals of the store and are not re-exported here.
 #
@@ -165,7 +155,9 @@ from .establishment_validation import (  # noqa: F401 - re-exported so the surfa
 __all__ = [
     "ACT_COMMITTED_ACTION_TYPE",
     "ACT_CONFIG_KEYS",
+    "ACT_DECLINED_ACTION_TYPE",
     "ACT_NAME_KEYS",
+    "ACT_NOT_DONE_ACTION_TYPE",
     "ACT_PROPOSED_ACTION_TYPE",
     "ACT_TOOLS",
     "CREATE_PENDING_RULES_INDEX_SQL",
@@ -190,7 +182,6 @@ __all__ = [
     "PENDING_RULES_COLUMN_ALTERS",
     "PROPOSAL_ID_HEX_BYTES",
     "PROPOSAL_KINDS",
-    "PROPOSAL_SCOPES",
     "PROPOSAL_TTL_SECONDS",
     "PendingRuleStore",
     "RESULT_TTL_SECONDS",

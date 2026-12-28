@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import layout_reach, layout_rules, rule_reach, wording_rules
+from shared import layout_reach, layout_rules, wording_rules
 from spec_applier.applier import SCHEMA_VERSION, SpecApplyOutcome, apply
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "layout_reach"
@@ -84,31 +84,7 @@ def test_on_an_old_rule_with_no_recorded_kinds_keeps_what_it_compiled_to():
     assert on["rules"][0]["doc_classes"] == []
 
 
-# ---- on: a rule naming no kind is sent back to ask, at proposal and at install ------------
-def _format_subject(**over):
-    return {"output_class": "work_product", "property": "format", **over}
-
-
-def test_on_a_layout_rule_naming_no_kind_is_sent_back_with_the_ask():
-    verdict = rule_reach.check(
-        _format_subject(doc_kinds=["memo"]), "Double space the headings.", None
-    )
-    assert "names no kind of document" in verdict.refusal
-    bare = rule_reach.check(_format_subject(), "Double space the headings.", None)
-    assert "ask them which documents" in bare.refusal
-
-
-def test_on_the_readback_states_the_kinds_exactly():
-    own = "In briefs and memos, two blank lines before the court name."
-    verdict = rule_reach.check(_format_subject(doc_kinds=["mediation_brief", "memo"]), own, None)
-    assert verdict.refusal == ""
-    readback = rule_reach.readback_with_reach(
-        f"[rule b0000001] {own}", _format_subject(doc_kinds=list(verdict.kinds)), True
-    )
-    assert readback.endswith(
-        "(This rule covers mediation briefs and memos, for any attorney, for any reader, "
-        "and nothing else.)"
-    )
+# ---- on: a rule naming no kind is sent back to ask, at install ------------
 
 
 def test_on_a_confirmed_rule_with_no_kinds_cannot_install(tmp_path, monkeypatch):
@@ -181,27 +157,3 @@ def test_switching_on_recompiles_an_unchanged_vault(tmp_path, monkeypatch):
     _seat(tmp_path, monkeypatch, on=True)
     _install(tmp_path, [_adj(TEXT, doc_kinds=["memo"])])
     assert json.loads(path.read_text())["rules"][0]["doc_classes"] == ["memo"]
-
-
-# ---- the report a person reads before a seat is switched on -------------------------------
-def test_the_report_lists_installed_rules_whose_words_name_no_kind():
-    texts = {a["id"]: a["text"] for a in CASES}
-    report = layout_reach.unscoped_report(MAIN, texts)
-    listed = {row["rule_id"]: row for row in report}
-    # compiled, and their own words name no laid-out kind
-    assert set(listed) == {"a0000004", "a0000005", "a0000007", "a0000009"}
-    assert listed["a0000005"]["applies_to"] == list(layout_rules.DOC_CLASSES)
-    assert all(row["text_known"] for row in report)
-
-
-def test_the_report_lists_a_rule_whose_text_is_unknown():
-    report = layout_reach.unscoped_report(MAIN, {})
-    assert {row["rule_id"] for row in report} >= {"a0000002", "a0000003"}
-    (row,) = [r for r in report if r["rule_id"] == "a0000002"]
-    assert row == {"rule_id": "a0000002", "text_known": False, "applies_to": ["mediation_brief"]}
-
-
-def test_the_report_writes_nothing(tmp_path):
-    doc = json.loads(json.dumps(MAIN))
-    layout_reach.unscoped_report(doc, {})
-    assert doc == MAIN

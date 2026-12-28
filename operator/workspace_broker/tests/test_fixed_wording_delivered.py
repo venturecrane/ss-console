@@ -132,7 +132,7 @@ def test_the_deadlines_report_carries_each_count_under_its_exact_label_and_both_
     assert "9" not in text
 
 
-def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
+def test_a_staff_reassignment_names_the_requests_people() -> None:
     row = {
         "state": "delivered",
         "report": "reassign",
@@ -145,15 +145,13 @@ def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
                 "statuses": ["Open", "Pending"],
             }
         ),
-        "counts_json": json.dumps({"cases_moved": 41, "tasks_moved": 109, "cases_outside_scope": 12}),
+        "counts_json": json.dumps({"cases_moved": 41, "tasks_moved": 109}),
     }
     assert fixed_wording.render("litigation_job", row) == [
-        "Cases moved from Pat Doe and Sam to Dana Roe: 41. Scope: Open and Pending litigation cases, responsible "
-        "attorney Lee Example. Open tasks moved with them: 109. Cases left as they were because they are outside "
-        "this request: 12."
+        "Cases moved from Pat Doe and Sam to Dana Roe: 41. Open tasks moved with them: 109."
     ]
     nothing = {**row, "counts_json": json.dumps({"cases_moved": 0, "cases_skipped": 2})}
-    assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Scope:")
+    assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Cases on the list left")
 
 
 def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> None:
@@ -243,7 +241,7 @@ def test_a_demand_names_where_it_is_and_asks_the_one_question_only_with_a_list()
     row = {"state": "delivered", "matter_number": "900201", "matter_id": MATTER, "file_to_matter_id": MATTER}
     (text,) = fixed_wording.render("demand_job", {**row, "delivery_json": files})
     assert "filed in its dated folder in the client matter" in text and '"Demand.Doe.docx"' in text
-    assert text.endswith("Reply yes and I'll prepare the orders for your OK.")
+    assert text.endswith("I'll prepare the orders for your OK first.")
     library = {**row, "file_to_matter_id": "library-id", "delivery_json": _files(("demand", "Demand.Doe.docx"))}
     (text,) = fixed_wording.render("demand_job", library)
     assert "the firm's library matter, not the client matter" in text and "order" not in text

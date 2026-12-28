@@ -53,7 +53,6 @@ scope:
     - '@firm.example'
     - {SCOTT}
   admins: [{CARL}, {ALICE}, {SCOTT}]
-  rule_requests_to: [{ALICE}, {SCOTT}]
   outbound_roster:
     - {{address: team@smd.services, class: firm_staff}}
     - {{address: {CLIENT}, class: client}}
@@ -286,13 +285,12 @@ def test_a_firm_send_that_answers_no_request_is_refused(tmp_path: Path) -> None:
 def test_each_lane_reaches_exactly_its_authored_key(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    assert _send(broker, [ALICE, SCOTT], lane="rule_dispatch")["ok"] is True
     assert _send(broker, [PAULA, SCOTT], lane="escalation")["ok"] is True
     assert _send(broker, [ALICE], lane="skill:statute-watch")["ok"] is True
-    assert len(box.posts) == 3
+    assert len(box.posts) == 2
     box.posts.clear()
     # A lane widens nothing beyond its own key.
-    _refused(broker, box, lambda: _send(broker, [BRUNO], lane="rule_dispatch"))
+    _refused(broker, box, lambda: _send(broker, [BRUNO], lane="skill:statute-watch"))
     _refused(broker, box, lambda: _send(broker, [ALICE], lane="escalation"))
     # A disabled skill authors nobody, and an unknown skill is no lane.
     _refused(broker, box, lambda: _send(broker, [BRUNO], lane="skill:retired-watch"))
@@ -307,10 +305,10 @@ def test_the_broker_own_send_as_lane_cannot_be_named_by_a_caller(tmp_path: Path)
 
 
 def test_a_lane_and_an_anchor_together_cover_their_union(tmp_path: Path) -> None:
-    """rule_dispatch: the admins by lane, the requester (cc) by the anchor."""
+    """The escalation's people by lane, the requester (cc) by the anchor."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    assert _send(broker, [ALICE, SCOTT], cc=[DANA], anchor=_anchor("REQ2"), lane="rule_dispatch")["ok"] is True
+    assert _send(broker, [PAULA, SCOTT], cc=[DANA], anchor=_anchor("REQ2"), lane="escalation")["ok"] is True
 
 
 # -- SMD-originated, devices ------------------------------------------------------------
@@ -493,7 +491,6 @@ def test_a_rule_anchor_is_the_origin_recorded_at_creation(tmp_path: Path) -> Non
         subject={"person": DANA},
         text="Short.",
         instructed_by=DANA,
-        for_admin=False,
         origin=_anchor("REQ2"),
     )
     assert row["origin"] == _anchor("REQ2")
@@ -502,9 +499,7 @@ def test_a_rule_anchor_is_the_origin_recorded_at_creation(tmp_path: Path) -> Non
     box.posts.clear()
     # A row recorded without its email (every row proposed before the fence):
     # its letter reaches the requester the broker recorded, and nobody else.
-    legacy = pending.create(
-        scope="person", subject={"person": DANA}, text="Older.", instructed_by=DANA, for_admin=False
-    )
+    legacy = pending.create(scope="person", subject={"person": DANA}, text="Older.", instructed_by=DANA)
     legacy_anchor = {"kind": "rule", "proposal_id": legacy["proposal_id"]}
     reads = len(box.message_reads())
     assert _send(broker, [DANA], anchor=legacy_anchor)["ok"] is True
@@ -527,7 +522,6 @@ def test_a_rule_origin_sent_by_someone_else_is_no_anchor(tmp_path: Path) -> None
         subject={"person": DANA},
         text="Short.",
         instructed_by=DANA,
-        for_admin=False,
         origin=_anchor("REQ"),
     )
     _refused(
@@ -547,7 +541,6 @@ def test_a_malformed_rule_origin_is_refused_at_creation(tmp_path: Path) -> None:
             subject={"person": DANA},
             text="x",
             instructed_by=DANA,
-            for_admin=False,
             origin={"kind": "rule", "proposal_id": "abcd"},
         )
 
@@ -773,7 +766,6 @@ scope:
     - '@team.brokery.example'
     - {SCOTT}
   admins: [boss@brokery.example]
-  rule_requests_to: [router@brokery.example]
 personas:
   - slug: brokery-agent
     skills:
@@ -809,9 +801,8 @@ def test_the_roster_lane_reaches_the_exact_rostered_addresses(tmp_path: Path) ->
 @pytest.mark.parametrize(
     "recipient",
     [
-        # firm, but authored as admin / routing, not on the roster
+        # firm, but authored as admin, not on the roster
         "boss@brokery.example",
-        "router@brokery.example",
         # a domain entry admits nobody by name
         "anyone@team.brokery.example",
     ],

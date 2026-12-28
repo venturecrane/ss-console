@@ -3,7 +3,7 @@
 Synthetic firm: Example & Partners LLP, Fresno. URLs are placeholders.
 
 ```
-Here are 15 proposed topics for November. Reply with the numbers of the ten you want, and add or drop anything in your own words.
+Here are 15 proposed topics for November. Which ten would you like? Add or drop anything you want.
 
 1. What California's e-bike rules mean for riders
 Why: the Vehicle Code's e-bike sections change on January 1 and readers are asking about helmet and age rules.

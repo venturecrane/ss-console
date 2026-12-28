@@ -56,7 +56,7 @@ class LedgerSeat(WorkspaceSeat):
             return {"ok": True, "job_id": LIST, "trigger": "request", "requester": "a@firm.example",
                     "request_ref": "<list-1@mail.example>", "scope_json": '{"all": true}', "folder_name": "Status Lists",
                     "file_to_matter_id": "11111111-2222-3333-4444-555555555555", "report": None,
-                    "reassign_json": None, "state": "failed"}  # fmt: skip
+                    "reassign_json": None, "asked_json": "{}", "state": "failed"}  # fmt: skip
         if op == "request_text":
             return {"ok": True, "text": WORDS}
         if op == "drafting_record" and args.get("job") == BRIEF:

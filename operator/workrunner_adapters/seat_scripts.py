@@ -5,7 +5,22 @@ small; they are data to seat_calls, never imported on the seat.
 
 from __future__ import annotations
 
-from eight.plumbing.scripts import FOLDER_HEAD, PROGRAMS
+from eight.plumbing.scripts import PROGRAMS
+
+#: A new file's folder, made when there is none yet.
+FOLDER_HEAD = """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+c = build_client_from_env()
+def folder(mid, folder_id, folder_name):
+    if not folder_id:
+        made = c.create_folder(mid, folder_name) or {}
+        folder_id = str(made.get("id") or made.get("folderId") or "")
+    if not folder_id:
+        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
+        raise SystemExit
+    return folder_id
+"""
 
 #: The firm's bases, finished examples and served court forms of one kind. A ledger entry of any contract the program
 #: does not know is skipped, never laid out as a base or an example (2026-12-13: "anything not an example" was laid out
@@ -14,7 +29,17 @@ LIBRARY_SCRIPT = PROGRAMS["library"]
 
 #: One new file. Whether this filing is already there is the workspace's read-back by id (seat_calls ``op_file``),
 #: uncapped.
-FILE_SCRIPT = PROGRAMS["send_file"]
+FILE_SCRIPT = (
+    FOLDER_HEAD
+    + """
+mid, folder_id, folder_name, path, name = sys.argv[1:6]
+data = open(path, "rb").read()
+os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
+folder_id = folder(mid, folder_id, folder_name)
+c.add_file(mid, name, data, folder_id=folder_id)
+print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
+"""
+)
 
 #: The first half of a file sent from the workspace's disk (seat_upload.py): the folder, the presign and the
 #: upload's intent row. The URL leaves only on this answer, to the workspace's memory.

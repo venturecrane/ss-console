@@ -3,229 +3,25 @@ job kind that moves matters' Person Assisting from one or more people to one
 person, then the open tasks the practice system did not move itself, reading
 every write back.
 
-Every name, number and id here is invented. The fake practice system applies
-a write only after a later read (the vendor answers before it applies), moves
-a matter's open tasks itself for the tasks it is told to, and can refuse to
-ever apply a chosen write, so the read-back loop and its bound are exercised,
-not assumed."""
+Every test here that writes starts from a list and a yes to all of it
+(``reassign_testkit.make_run``); the list itself is test_litigation_reassign_list.py's."""
 
 from __future__ import annotations
 
-import copy
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 import goldens_kit as gk
-from litigation_testkit import make_inputs, make_job
+from litigation_testkit import make_job
+from reassign_testkit import (
+    CASE, CHR, DANA, ED1, ED2, FUTURE, OTHER, PAT, SPEC, STAFF, WEN, Vendor, again, assignees, attendees, eid,
+    make_first, make_run, mid, tid, verdict, world,
+)  # fmt: skip
 from jobs.litigation import job as job_mod
 from jobs.litigation.reassign import run as run_mod, spec as spec_mod, wake as wake_mod
 from jobs.litigation.reassign.write import converge
-
-PAT = "aaaaaaaa-0000-4000-8000-000000000001"  # from, enabled
-WEN = "aaaaaaaa-0000-4000-8000-000000000002"  # from, disabled
-DANA = "aaaaaaaa-0000-4000-8000-000000000003"  # to, enabled (double space in the record)
-ED1 = "aaaaaaaa-0000-4000-8000-000000000004"  # attorney, enabled
-ED2 = "aaaaaaaa-0000-4000-8000-000000000005"  # the same attorney, a second disabled record
-CHR = "aaaaaaaa-0000-4000-8000-000000000006"  # another attorney
-OTHER = "aaaaaaaa-0000-4000-8000-000000000007"
-
-STAFF = [
-    {"id": PAT, "firstName": "Pat", "lastName": "Example", "enabled": True},
-    {"id": WEN, "firstName": "Wendy", "lastName": "Sample", "enabled": False},
-    {"id": DANA, "firstName": "Dana", "lastName": " Newhire", "enabled": True},
-    {"id": ED1, "firstName": "Edward", "lastName": "Lawyer", "enabled": True},
-    {"id": ED2, "firstName": "Edward", "lastName": "Lawyer", "enabled": False},
-    {"id": CHR, "firstName": "Carl", "lastName": "Senior", "enabled": True},
-    {"id": OTHER, "firstName": "Olive", "lastName": "Other", "enabled": True},
-]
-
-
-def mid(n: int) -> str:
-    return f"bbbbbbbb-0000-4000-8000-{n:012d}"
-
-
-def tid(n: int) -> str:
-    return f"cccccccc-0000-4000-8000-{n:012d}"
-
-
-CASE = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
-
-
-def eid(n: int) -> str:
-    return f"dddddddd-0000-4000-8000-{n:012d}"
-
-
-FUTURE, PAST = "2099-01-05T09:00:00", "2001-01-05T09:00:00"
-
-
-def event(n: int, matter: str | None, people: list[str], start: str = FUTURE, **more: Any) -> dict[str, Any]:
-    return {"id": eid(n), "matter": {"id": matter} if matter else None, "subject": f"Event {n}", "startTime": start,
-            "endTime": start[:11] + "10:00:00", "timeZone": "America/Los_Angeles", "type": "Normal",
-            "additionalData": {"source": f"x{n}"}, "attendees": [{"id": i} for i in people], **more}  # fmt: skip
-
-
-def world() -> dict[str, Any]:
-    """matters: id -> row, layouts, file names; tasks: id -> task; events: id -> event."""
-    m = {
-        # Ed's litigation case, Pat assisting: moves. T1 the vendor moves; T2 it does not.
-        mid(1): ({"id": mid(1), "number": "100001", "personResponsibleStaffId": ED1, "personAssistingStaffId": PAT},
-                 {CASE: "CV-0001"}, []),
-        # Ed's (second record) litigation case by its papers, Wendy assisting: moves. T3 a straggler.
-        mid(2): ({"id": mid(2), "number": "100002", "personResponsibleStaffId": ED2, "personAssistingStaffId": WEN},
-                 {}, ["Complaint for damages.pdf"]),
-        # Carl's litigation case, Pat assisting: outside an "Ed's" scope.
-        mid(3): ({"id": mid(3), "number": "100003", "personResponsibleStaffId": CHR, "personAssistingStaffId": PAT},
-                 {CASE: "CV-0003"}, []),
-        # Ed's case NOT in litigation, Pat assisting: outside a litigation-only scope.
-        mid(4): ({"id": mid(4), "number": "100004", "personResponsibleStaffId": ED1, "personAssistingStaffId": PAT},
-                 {}, ["Intake.pdf"]),
-        # Someone else's paralegal: never a candidate.
-        mid(5): ({"id": mid(5), "number": "100005", "personResponsibleStaffId": ED1, "personAssistingStaffId": OTHER},
-                 {CASE: "CV-0005"}, []),
-    }  # fmt: skip
-    t = {
-        tid(1): {"id": tid(1), "matter": {"id": mid(1)}, "subject": "Calendar the CMC", "assignees": [{"id": PAT}]},
-        tid(2): {"id": tid(2), "matter": {"id": mid(1)}, "subject": "Draft responses", "dueDateOnly": "2026-03-01T00:00:00",
-                 "assignees": [{"id": PAT}, {"id": CHR}, {"id": PAT}], "categories": ["Discovery"],
-                 "subTasks": [{"subject": "first"}]},
-        tid(3): {"id": tid(3), "matter": {"id": mid(2)}, "subject": "Serve the summons", "assignees": [{"id": WEN}]},
-        tid(4): {"id": tid(4), "matter": {"id": mid(3)}, "subject": "Not ours", "assignees": [{"id": PAT}]},
-    }  # fmt: skip
-    e = {
-        eid(1): event(1, mid(1), [PAT]),  # on a moving case: moves
-        eid(2): event(2, mid(2), [OTHER, WEN, CHR]),  # several people, a moving case: Wendy -> Dana only
-        eid(3): event(3, mid(3), [PAT]),  # on a case outside the request
-        eid(4): event(4, None, [PAT, OTHER]),  # on no case (a staff meeting)
-        eid(5): event(5, mid(1), [PAT], start=PAST),  # past: the record, listed despite From
-        eid(6): event(6, mid(1), [OTHER]),  # names no FROM person
-        eid(7): event(7, mid(1), [PAT], isDeleted=True),  # a tombstone the listing returned anyway
-    }
-    return {"matters": m, "tasks": t, "events": e}
-
-
-class Vendor:
-    """The practice system, with its lag: a write applies on the SECOND read
-    after it; ``auto`` tasks move with their matter; ``stuck`` writes never
-    apply; ``late`` writes apply only once sent twice."""
-
-    def __init__(self, w: dict[str, Any], *, auto=(tid(1),), stuck=(), late=(), staff=None) -> None:
-        self.w = copy.deepcopy(w)
-        self.auto, self.stuck, self.late = set(auto), set(stuck), set(late)
-        self.staff = staff or STAFF
-        self.pending: dict[str, list[Any]] = {}  # key -> [reads until applied, apply fn]
-        self.sent: dict[str, int] = {}
-        self.writes: list[tuple[str, str, dict[str, Any]]] = []
-        self.reads: dict[str, int] = {}
-        self.event_listings: list[dict[str, Any]] = []
-
-    def _tick(self, key: str) -> None:
-        self.reads[key] = self.reads.get(key, 0) + 1
-        p = self.pending.get(key)
-        if p:
-            p[0] -= 1
-            if p[0] <= 0:
-                del self.pending[key]
-                p[1]()
-
-    def get(self, path: str, **params: Any) -> Any:
-        if params.get("Offset"):
-            return {"value": []}
-        if path == "/staff":
-            return {"value": self.staff}
-        if path == "/matters":
-            return {"value": [row for row, _l, _f in self.w["matters"].values()] if params["Status"] == "Open" else []}
-        if path == "/tasks":
-            return {"value": [t for t in self.w["tasks"].values() if t["matter"]["id"] == params["MatterId"]]}
-        if path == "/events":  # firm-wide; ``From`` is NOT honoured here, so the job's own date check is tested
-            self.event_listings.append(params)
-            return {"value": copy.deepcopy(list(self.w.get("events", {}).values()))}
-        parts = path.strip("/").split("/")
-        if parts[0] in ("tasks", "events"):
-            self._tick(path)
-            return copy.deepcopy(self.w[parts[0]][parts[1]])
-        row, layout, files = self.w["matters"][parts[1]]
-        if path.endswith("/layouts"):
-            return {"value": [{"values": [{"key": k, "value": v} for k, v in layout.items()]}]}
-        if path.endswith("/documents/files"):
-            return {"value": [{"id": f"f{i}", "name": n} for i, n in enumerate(files)]}
-        self._tick(path)
-        return copy.deepcopy(row)
-
-    def request(self, method: str, path: str, *, json: Any = None, params: Any = None) -> Any:
-        self.writes.append((method, path, copy.deepcopy(json)))
-        self.sent[path] = self.sent.get(path, 0) + 1
-        kind, key = path.strip("/").split("/")
-        if key in self.stuck or (key in self.late and self.sent[path] < 2):
-            return {}
-        if kind == "matters":
-            self.pending[path] = [2, lambda: self._patch_matter(key, json)]
-        elif kind == "events":
-            self.pending[path] = [2, lambda: self._put_event(key, json)]
-        else:
-            self.pending[path] = [2, lambda: self._put_task(key, json)]
-        return {}
-
-    def _patch_matter(self, key: str, body: dict[str, Any]) -> None:
-        """As the vendor does (proven 2026-10-15): the main from
-        ``personAssistingStaffId``, the additional list ONLY from
-        ``personAssistingStaffIds``; ``personAssistingStaffs`` is accepted and
-        ignored, and the list read back never holds the main."""
-        row = self.w["matters"][key][0]
-        if "personAssistingStaffIds" in body:
-            row["personAssistingStaffs"] = [
-                {"id": i, "href": f"/staff/{i}", "rel": "staff"} for i in body["personAssistingStaffIds"]
-            ]
-        if "personAssistingStaffId" in body:
-            old, row["personAssistingStaffId"] = row.get("personAssistingStaffId"), body["personAssistingStaffId"]
-            for t in self.w["tasks"].values():
-                if t["matter"]["id"] == key and t["id"] in self.auto and old != row["personAssistingStaffId"]:
-                    t["assignees"] = [{"id": row["personAssistingStaffId"] if a["id"] == old else a["id"]}
-                                      for a in t["assignees"]]  # fmt: skip
-
-    def _put_event(self, key: str, body: dict[str, Any]) -> None:
-        """A full replace: the fields the body omits are gone."""
-        cur = self.w["events"][key]
-        self.w["events"][key] = {"id": key, "matter": {"id": body["matterId"]} if body.get("matterId") else None,
-                                 **{k: v for k, v in body.items() if k not in ("matterId", "attendees")},
-                                 "attendees": [{"id": i} for i in body["attendees"]], "isDeleted": cur.get("isDeleted")}  # fmt: skip
-
-    def _put_task(self, key: str, body: dict[str, Any]) -> None:
-        self.w["tasks"][key]["assignees"] = [{"id": i} for i in body["assigneeIds"]]
-
-
-class Seat:
-    def __init__(self, vendor: Vendor) -> None:
-        self.client = vendor
-
-
-SPEC = {
-    "from_names": ["Pat Example", "Wendy"],
-    "to_name": "Dana Newhire",
-    "attorney_names": ["Ed"],
-    "litigation_only": True,
-    "statuses": ["Open", "Pending"],
-}
-
-
-def make_run(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun:
-    jd = make_job(tmp_path / "job", report="reassign", reassign={**SPEC, **spec}, scope={"all": True},
-                  request_text="update all cases assigned to Pat Example or Wendy to Dana Newhire")  # fmt: skip
-    return run_mod.ReassignRun(
-        jd, inputs_dir=str(make_inputs(tmp_path / "inputs")), seat_factory=lambda: Seat(vendor), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-
-
-def verdict(r: run_mod.ReassignRun) -> dict[str, Any]:
-    return json.loads(r.run().to_json())
-
-
-def assignees(v: Vendor, t: str) -> list[str]:
-    return [a["id"] for a in v.w["tasks"][t]["assignees"]]
-
 
 # ---- the move, end to end ---------------------------------------------------------------
 
@@ -237,7 +33,7 @@ def test_eds_litigation_cases_move_and_the_vendor_moves_some_tasks_itself(tmp_pa
     c = out["counts"]
     assert (c["cases_to_move"], c["cases_moved"], c["cases_not_moved"]) == (2, 2, 0)
     assert (c["tasks_auto_moved"], c["tasks_swept"], c["tasks_moved"], c["tasks_not_moved"]) == (1, 2, 3, 0)
-    assert c["cases_outside_scope"] == 2 and c["tasks_naming_from"] == 3
+    assert c["tasks_naming_from"] == 3
     assert v.w["matters"][mid(1)][0]["personAssistingStaffId"] == DANA
     assert v.w["matters"][mid(2)][0]["personAssistingStaffId"] == DANA
     # outside the scope: untouched, and counted by responsible attorney
@@ -245,9 +41,8 @@ def test_eds_litigation_cases_move_and_the_vendor_moves_some_tasks_itself(tmp_pa
     assert v.w["matters"][mid(4)][0]["personAssistingStaffId"] == PAT
     assert assignees(v, tid(4)) == [PAT]
     d = out["reassign"]
-    assert d["outside_by_attorney"] == {"Carl Senior": 1, "Edward Lawyer": 1}
     assert d["from"] == ["Pat Example", "Wendy Sample"] and d["to"] == "Dana Newhire"
-    assert d["attorneys"] == ["Edward Lawyer"] and d["from_with_nothing"] == []
+    assert d["from_with_nothing"] == []
     # the main and the (empty) additional list are written together, and the vendor's own task move is not re-sent
     patches = [w for w in v.writes if w[0] == "PATCH"]
     assert sorted(p[1] for p in patches) == [f"/matters/{mid(1)}", f"/matters/{mid(2)}"]
@@ -325,11 +120,7 @@ def test_a_held_move_resumes_and_delivers_once_the_change_takes(tmp_path: Path) 
     r = make_run(tmp_path, v)
     assert verdict(r)["verdict"] == "held"
     v.stuck.clear()
-    again = run_mod.ReassignRun(
-        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-    out = verdict(again)
+    out = verdict(again(tmp_path, r, v))
     assert out["verdict"] == "delivered" and out["proof"]["readback"] == "confirmed"
     assert (out["counts"]["cases_moved"], out["counts"]["cases_not_moved"]) == (2, 0)
 
@@ -348,7 +139,7 @@ def test_converge_with_the_read_back_removed_would_claim_success() -> None:
 def test_all_cases_and_no_attorney_moves_everything_pat_and_wendy_assist(tmp_path: Path) -> None:
     v = Vendor(world())
     out = verdict(make_run(tmp_path, v, litigation_only=False, attorney_names=[]))
-    assert out["counts"]["cases_moved"] == 4 and out["counts"]["cases_outside_scope"] == 0
+    assert out["counts"]["cases_moved"] == 4
     assert v.w["matters"][mid(5)][0]["personAssistingStaffId"] == OTHER
 
 
@@ -361,7 +152,7 @@ def test_a_from_person_with_nothing_in_scope_is_named(tmp_path: Path) -> None:
 
 def test_nothing_in_scope_delivers_the_counts_and_writes_nothing(tmp_path: Path) -> None:
     v = Vendor(world())
-    out = verdict(make_run(tmp_path, v, attorney_names=["Olive"]))
+    out = verdict(make_first(tmp_path, v, attorney_names=["Olive"]))
     assert out["verdict"] == "delivered" and out["counts"]["cases_to_move"] == 0
     assert out["proof"]["nothing_to_file"] is True and v.writes == []
 
@@ -375,7 +166,7 @@ def test_an_ambiguous_name_refuses_and_writes_nothing(tmp_path: Path) -> None:
         {"id": "aaaaaaaa-0000-4000-8000-000000000099", "firstName": "Wendy", "lastName": "Second", "enabled": True},
     ]
     v = Vendor(world(), staff=staff)
-    out = verdict(make_run(tmp_path, v))
+    out = verdict(make_first(tmp_path, v))
     assert out["verdict"] == "held" and out["reason"].startswith("staff_unresolved: from ambiguous")
     assert out["reassign"]["unresolved"] == {"role": "from", "kind": "ambiguous", "name": "Wendy", "matches": 2}
     assert v.writes == []
@@ -383,8 +174,8 @@ def test_an_ambiguous_name_refuses_and_writes_nothing(tmp_path: Path) -> None:
 
 def test_a_disabled_person_to_move_to_refuses(tmp_path: Path) -> None:
     v = Vendor(world())
-    out = verdict(make_run(tmp_path, v, to_name="Wendy Sample", from_names=["Pat Example"]))
-    assert out["verdict"] == "held" and out["reason"] == "staff_unresolved: to inactive"
+    out = verdict(make_first(tmp_path, v, to_name="Wendy Sample", from_names=["Pat Example"]))
+    assert out["verdict"] == "held" and out["reason"] == "staff_unresolved: to inactive 0"
     assert v.writes == []
 
 
@@ -402,7 +193,7 @@ def test_names_resolve_with_whitespace_case_and_a_first_name_prefix() -> None:
 def test_a_proof_run_stops_before_the_first_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JOBS_PROOF_RUN", "1")
     v = Vendor(world())
-    out = verdict(make_run(tmp_path, v))
+    out = verdict(make_first(tmp_path, v))
     assert out["verdict"] == "dry_run" and out["stage"] == "matters"
     assert out["counts"]["cases_to_move"] == 2 and out["counts"]["tasks_naming_from"] == 3
     assert v.writes == []
@@ -415,7 +206,7 @@ def test_every_write_is_journaled_and_rides_the_verdict(tmp_path: Path) -> None:
     rows = r.journal.rows()
     assert [x["phase"] for x in rows] == ["intent", "result"] * len(v.writes)
     assert [(w["method"], w["path"]) for w in out["writes"]] == [(m, p) for m, p, _b in v.writes]
-    assert all(set(w) == {"method", "path", "status", "ok"} for w in out["writes"])
+    assert all(set(w) == {"method", "path", "status", "ok", "before"} for w in out["writes"])
 
 
 def test_the_runner_refuses_a_malformed_reassignment(tmp_path: Path) -> None:
@@ -521,10 +312,6 @@ def test_assisting_desired_state_rules() -> None:
 # ---- calendar events (2026-12-14: the outgoing person's upcoming calendar) ----------------
 
 
-def attendees(v: Vendor, e: str) -> list[str]:
-    return [a["id"] for a in v.w["events"][e]["attendees"]]
-
-
 def event_puts(v: Vendor) -> list[tuple[str, str, dict[str, Any]]]:
     return [w for w in v.writes if w[1].startswith("/events/")]
 
@@ -535,14 +322,13 @@ def test_upcoming_events_on_the_moved_cases_follow_them_and_the_rest_are_counted
     assert out["verdict"] == "delivered", out
     c = out["counts"]
     assert (c["events_naming_from"], c["events_to_move"], c["events_moved"], c["events_not_moved"]) == (4, 2, 2, 0)
-    assert c["events_outside_scope"] == 2
     assert attendees(v, eid(1)) == [DANA]
     assert attendees(v, eid(2)) == [OTHER, DANA, CHR]  # only the FROM person replaced, the others kept in order
     assert attendees(v, eid(3)) == [PAT] and attendees(v, eid(4)) == [PAT, OTHER]  # outside: left as they were
     assert attendees(v, eid(5)) == [PAT]  # past: the record, even though the listing returned it
     assert sorted(p for _m, p, _b in event_puts(v)) == [f"/events/{eid(1)}", f"/events/{eid(2)}"]
     d = out["reassign"]
-    assert d["events_scope"] == "cases" and d["events_outside"] == {"another case": 1, "no case": 1}
+    assert d["events_scope"] == "cases"
     assert v.event_listings and v.event_listings[0]["From"].endswith("T00:00:00")
     assert v.event_listings[0]["ExcludeDeletedEvents"] is True
 
@@ -589,21 +375,17 @@ def test_an_event_that_never_takes_holds_the_job_and_resumes_with_only_what_is_l
     assert v.sent[f"/events/{eid(2)}"] == run_mod.ATTEMPTS
     v.stuck.clear()
     before = len(event_puts(v))
-    again = run_mod.ReassignRun(
-        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-    out = verdict(again)
+    out = verdict(again(tmp_path, r, v))
     assert out["verdict"] == "delivered" and out["counts"]["events_moved"] == 2
     assert [p for _m, p, _b in event_puts(v)[before:]] == [f"/events/{eid(2)}"]  # the moved one is not touched again
 
 
-def test_a_repeating_event_is_not_written_and_is_named_as_not_moved(tmp_path: Path) -> None:
+def test_a_repeating_event_is_not_written_and_is_counted_as_staying(tmp_path: Path) -> None:
     w = world()
     w["events"][eid(1)]["type"] = "Recurring"
     v = Vendor(w)
     out = verdict(make_run(tmp_path, v))
-    assert out["verdict"] == "held" and out["reassign"]["events_not_moved"] == {"repeating": 1}
+    assert out["verdict"] == "delivered" and out["counts"]["events_repeating"] == 1
     assert not any(p == f"/events/{eid(1)}" for _m, p, _b in event_puts(v)) and attendees(v, eid(1)) == [PAT]
     assert attendees(v, eid(2)) == [OTHER, DANA, CHR]  # the rest still moved
 
@@ -611,12 +393,14 @@ def test_a_repeating_event_is_not_written_and_is_named_as_not_moved(tmp_path: Pa
 def test_a_proof_run_counts_the_events_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JOBS_PROOF_RUN", "1")
     v = Vendor(world())
-    out = verdict(make_run(tmp_path, v, all_events=True))
+    out = verdict(make_first(tmp_path, v, all_events=True))
     assert out["verdict"] == "dry_run" and out["counts"]["events_to_move"] == 4 and v.writes == []
 
 
-def test_a_job_queued_before_the_calendar_step_reads_all_events_as_false(tmp_path: Path) -> None:
-    assert spec_mod.validate(SPEC)["all_events"] is False
+def test_a_job_without_the_new_key_is_refused_never_read_as_every_case(tmp_path: Path) -> None:
+    for key in ("approved", "leave", "all_events"):
+        with pytest.raises(spec_mod.SpecError):
+            spec_mod.validate({k: v for k, v in SPEC.items() if k != key})
     with pytest.raises(spec_mod.SpecError):
         spec_mod.validate({**SPEC, "all_events": "yes"})
 
@@ -663,11 +447,7 @@ def test_a_resume_after_the_events_date_has_passed_writes_nothing_more(
     sent = v.sent[f"/events/{eid(2)}"]
     v.stuck.clear()
     monkeypatch.setattr(events_mod, "today", lambda zone: dt.date(2100, 1, 1))  # every planned event is past now
-    again = run_mod.ReassignRun(
-        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-    out = verdict(again)
+    out = verdict(again(tmp_path, r, v))
     assert out["verdict"] == "delivered" and v.sent[f"/events/{eid(2)}"] == sent  # not written into the past
 
 
@@ -682,16 +462,14 @@ class _CalendarDown(Vendor):
 
 def test_a_calendar_listing_that_fails_never_stops_the_cases_and_resumes(tmp_path: Path) -> None:
     v = _CalendarDown(world())
+    v.down = False
     r = make_run(tmp_path, v)
+    v.down = True
     out = verdict(r)
     assert out["verdict"] == "failed" and out["stage"] == "events" and out["reason"].startswith("read_incomplete:")
     assert v.w["matters"][mid(1)][0]["personAssistingStaffId"] == DANA and assignees(v, tid(3)) == [DANA]
     v.down = False
-    again = run_mod.ReassignRun(
-        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-    out = verdict(again)
+    out = verdict(again(tmp_path, r, v))
     assert out["verdict"] == "delivered" and out["counts"]["events_moved"] == 2
 
 
@@ -722,9 +500,9 @@ def test_a_case_skipped_at_the_move_keeps_its_events(tmp_path: Path) -> None:
     out = verdict(make_run(tmp_path, v))
     assert out["verdict"] == "delivered", out
     c = out["counts"]
-    assert c["cases_skipped"] == 1 and (c["events_to_move"], c["events_moved"], c["events_outside_scope"]) == (1, 1, 3)
+    assert c["cases_skipped"] == 1 and (c["events_to_move"], c["events_moved"], c["events_outside_scope"]) == (1, 1, 1)
     assert attendees(v, eid(2)) == [OTHER, WEN, CHR]  # the skipped case's event is left with it
-    assert out["reassign"]["events_outside"] == {"another case": 1, "no case": 1, "case not moved": 1}
+    assert out["reassign"]["events_outside"] == {"case not moved": 1}
 
 
 def test_an_event_someone_already_changed_is_counted_as_left_not_moved(tmp_path: Path) -> None:

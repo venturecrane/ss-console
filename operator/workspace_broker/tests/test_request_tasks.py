@@ -17,7 +17,7 @@ from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests.test_handover_chronology_debit import ALL_TIME, CHRON
 from workspace_broker.tests.test_litigation_handed import (  # noqa: F401 - the fixtures are used by name
-    ASKS,
+    _of,
     _answered,
     _ask,
     _claimed,
@@ -267,7 +267,7 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     options.clear()
     ASK["list"](broker)
     if beside == "another list":
-        _ask(broker, request_text=ASKS["deadlines"])
+        _ask(broker, **_of("deadlines"))
     row = _row(db)
     one, *rest = (t["id"] for t in row["tasks"])
     _record(broker, one, stage="stopped", matters_total=12)
@@ -393,7 +393,7 @@ def test_a_row_written_before_tasks_keeps_its_work_when_one_joins(on, old) -> No
     options.clear()
     ASK[old](broker)
     if old == "list":
-        _ask(broker, request_text=ASKS["deadlines"])
+        _ask(broker, **_of("deadlines"))
     before = _row(db)
     kept = json.loads(_held(db)[0]["envelope_json"])
     assert handover.TASKS not in kept
@@ -413,7 +413,7 @@ def test_a_row_written_before_tasks_ends_as_it_always_did(on) -> None:
     broker, db, options = on
     options.clear()
     ASK["list"](broker)
-    _ask(broker, request_text=ASKS["discovery12"])
+    _ask(broker, **_of("discovery12"))
     row = _row(db)
     for t in row["tasks"]:
         _record(broker, t["id"], stage="built", matters_total=12)
@@ -430,7 +430,7 @@ def test_with_the_option_off_again_a_row_with_tasks_takes_no_more_and_loses_none
     before = _held(db)
     assert ASK["list"](broker)["handed_to_workspace"] is True
     _smds(ASK["memo"](broker))
-    _smds(_ask(broker, request_text=ASKS["deadlines"]))
+    _smds(_ask(broker, **_of("deadlines")))
     assert _held(db) == before
 
 
@@ -532,7 +532,7 @@ def test_every_report_the_workspace_makes_has_its_words() -> None:
 def test_two_lists_are_two_tasks_and_only_the_one_filed_is_counted(on) -> None:
     broker, db, _o = on
     for report in ("status", "deadlines", "status"):
-        _ask(broker, request_text=ASKS[report])
+        _ask(broker, **_of(report))
     row = _row(db)
     one, two = (t["id"] for t in row["tasks"])
     for t in (one, two):
@@ -597,7 +597,7 @@ def test_an_ending_with_no_reply_still_tells_smd_of_a_list_that_joined(on, monke
 def test_the_agents_read_the_first_ask_they_make_in_every_order(on, order) -> None:
     broker, db, _o = on
     for name in order:
-        _ask(broker, request_text=ASKS["deadlines"]) if name == "deadlines" else ASK[name](broker)
+        _ask(broker, **_of("deadlines")) if name == "deadlines" else ASK[name](broker)
         tasks = _row(db)["tasks"]
         assert handover_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
     row = _row(db)

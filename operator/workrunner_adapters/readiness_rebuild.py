@@ -70,19 +70,23 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
     ``_submit``): the trigger, the requester, the request's reference, the resolved scope, where it filed (the
     library matter's id and folder, its number from the firm's authored config, ``extra["library"]``), the report
     and a reassignment's names as the row keeps them, and the words: a scheduled list's fixed text, or the
-    request's own. A scheduled run whose report the row says came from words SMD authored (the discovery
-    breakdown) is not rebuilt: those words are kept nowhere (``envelope_scheduled_text_unrecorded``)."""
+    request's own. A scheduled run SMD authored the words of (its report or columns say so) is not rebuilt: those
+    words are kept nowhere (``envelope_scheduled_text_unrecorded``). Nor is a request from before the row kept what
+    was asked for (``asked_json``, 2026-12-28; ``envelope_report_unrecorded``)."""
     import json
 
-    from workspace_broker.litigation_ledger import EnvelopeError, queue_record, validate_envelope
-    from workspace_broker.litigation_intake import requested_report
+    from workspace_broker.litigation_envelope import queue_record, validate_envelope
+    from workspace_broker.litigation_report import EnvelopeError
     from workspace_broker.litigation_verbs import SCHEDULED_TEXT
 
     trigger, report = str(rec.get("trigger") or ""), str(rec.get("report") or "status")
+    kept = rec.get("asked_json")
     if trigger == "scheduled":
-        if report != "status":
+        if report != "status" or kept not in (None, "{}"):
             raise NotRebuilt("envelope_scheduled_text_unrecorded")
         ask = SCHEDULED_TEXT
+    elif kept is None and report in ("status", "deadlines"):
+        raise NotRebuilt("envelope_report_unrecorded")
     if not extra.get("library"):
         raise NotRebuilt("envelope_library_unauthored")
     try:
@@ -95,10 +99,10 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
         }  # fmt: skip
         if report != "status":
             req["report"] = report
-        if report == "deadlines":
-            req["workbooks"] = list(requested_report(ask)[1])
         if report == "reassign":
             req["reassign"] = json.loads(str(rec.get("reassign_json") or "null"))
+        else:
+            req.update(json.loads(str(kept or "{}")))
         return queue_record(validate_envelope(req), job)
     except (EnvelopeError, ValueError, TypeError):
         raise NotRebuilt("envelope_invalid") from None
@@ -129,6 +133,7 @@ def lanes() -> dict[str, Lane]:
                 "folder_name",
                 "report",
                 "reassign_json",
+                "asked_json",
                 "state",
             ),
             _litigation,

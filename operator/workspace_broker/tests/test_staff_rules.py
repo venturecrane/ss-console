@@ -34,6 +34,7 @@ from workspace_broker import (
     seat_note,
     smd_owed,
 )
+from workspace_broker.rule_said import wording_rules_store
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 PARALEGAL, ATTORNEY, ADMIN = "pat@firm.example", "avery@firm.example", rb.ADMIN
@@ -41,9 +42,9 @@ ROBIN, SECOND = "robin@firm.example", "blake@firm.example"
 SCANNER, OPERATOR = "scanner@firm.example", rb.MAILBOX
 RULE = "Always open with the total of the medical bills."
 UNDO = "Actually never mind, go back to how it was."
-ON = rb.YAML.replace(
+FIRM = rb.YAML.replace(
     "  admins:", f"  device_senders:\n    - address: {SCANNER}\n      replies_to: {ADMIN}\n  admins:"
-) + ("logic_in_code:\n  rules_by_hand: enforce\n")
+)
 ID2 = "<CAsecond-email@mail.firm.example>"
 
 
@@ -62,7 +63,7 @@ class Desk:
 
     def __init__(self, seat):
         self.broker, self.intake, self.vault = seat
-        self.broker.customer_path.write_text(ON)
+        self.broker.customer_path.write_text(FIRM)
         self.box = rb.FakeMailbox()
         self.broker.msgraph._opener = self.box
         self.db = self.broker.audit_db_path
@@ -86,10 +87,9 @@ class Desk:
     def _ask(self, **req) -> dict:
         return smd._agent(self.broker, **{"sender": self.sender, "message_id": rb.GRAPH_ID, **req})
 
-    def state(self, text: str = RULE, *kinds: str, whose: str = "everyone", named=None, **declared) -> dict:
-        """What the overlay sends: the agent's own reading, and beside it the kinds the email names (``named``)."""
-        named = list(kinds) if named is None else named
-        reach = {"about": "wording", "doc_kinds": list(kinds), "whose": whose, "named": named, **declared}
+    def state(self, text: str | list[str] = RULE, *kinds: str, whose: str = "everyone", **declared) -> dict:
+        """What the overlay sends: the agent's own reading."""
+        reach = {"about": "wording", "doc_kinds": list(kinds), "whose": whose, **declared}
         return self._ask(action="rule_record_stated", text=text, **reach)
 
     def undo(self, rule_id: str, quote: str = UNDO) -> dict:
@@ -169,7 +169,7 @@ DONE = f'Done. "{RULE[:-1]}" no longer applies.'
 
 def test_a_paralegals_rule_with_the_kind_named_applies_to_everyone(desk) -> None:
     desk.email(PARALEGAL, "Hi,", f"For demand letters: {RULE}")
-    out = desk.state(RULE, "demand_letter")
+    out = desk.state(["For demand letters:", RULE], "demand_letter")
     assert out["accepted"] is True and out["say"] == EVERYONE.replace("Always open", "For demand letters: Always open")
     desk.install()
     rule = desk.store()[out["proposal_id"]]
@@ -184,12 +184,25 @@ def test_with_no_kind_named_the_threads_one_demand_letter_supplies_it(desk) -> N
     assert out["accepted"] is True and out["say"] == EVERYONE, out
 
 
-def test_the_letter_in_a_demand_letters_thread_is_that_demand_letter(desk) -> None:
-    """The email's words carry "letter"; the agent read which letter, and the thread's one kind bears it out."""
+EVERY = wording_rules_store.KINDS
+
+
+@pytest.mark.parametrize(
+    ("rule", "kinds", "for_"),
+    [
+        ("From now on, spell out dates everywhere.", EVERY, "for every document"),
+        ("Pleadings charts should be landscape.", ("pleadings_chart",), "for every pleadings chart"),
+        ("For depo prep, put exhibits first.", ("depo_outline",), "for every deposition outline"),
+    ],
+)
+def test_the_kinds_the_agent_read_stand_whatever_the_emails_words(desk, rule: str, kinds, for_: str) -> None:
+    """Work in the thread changes nothing. FALSIFIER: a fixed list of words decided which kinds an email named."""
     desk.hand("<CAfirst@mail.firm.example>", "demand_letter")
-    desk.email(PARALEGAL, "Put the bills' total at the top of the letter, always.")
-    out = desk.state("Put the bills' total at the top of the letter, always.", "demand_letter", named=["letter"])
-    assert "for every demand letter, for everyone" in out["say"]
+    desk.email(PARALEGAL, "Thanks.", rule)
+    out = desk.state(rule, *kinds)
+    assert out["accepted"] is True and f"{for_}, for everyone here" in out["say"], out
+    desk.install()
+    assert set(desk.store()[out["proposal_id"]]["doc_kinds"]) == set(kinds)
 
 
 @pytest.mark.parametrize("other", ["mediation_brief", "gadget_list", ""])
@@ -198,17 +211,15 @@ def test_any_other_work_in_the_thread_means_no_single_kind(desk, other: str) -> 
     desk.hand("<CAfirst@mail.firm.example>", "demand_letter")
     desk.hand("<CAsecond@mail.firm.example>", other)
     desk.email(PARALEGAL, RULE)
-    for declared in ((), ("demand_letter",)):
-        assert desk.state(RULE, *declared, named=[])["to_smd"] is True
+    assert desk.state(RULE)["to_smd"] is True
     smd._nothing_written(desk.broker)
 
 
-def test_a_kind_the_email_does_not_name_and_the_thread_does_not_hold_goes_to_smd(desk) -> None:
+def test_a_kind_the_rules_are_not_kept_for_goes_to_smd(desk) -> None:
     desk.hand("<CAfirst@mail.firm.example>", "demand_letter")
     desk.email(PARALEGAL, RULE)
-    assert desk.state(RULE, "memo", named=[])["to_smd"] is True
-    assert desk.state(RULE, "demand_letter", "memo", named=["memo"])["to_smd"] is True
-    assert desk.state(RULE, "sonnet", named=["sonnet"])["to_smd"] is True, "not a kind the rules are kept for"
+    for declared in (("sonnet",), ("memo", "sonnet")):
+        assert desk.state(RULE, *declared)["to_smd"] is True
 
 
 def test_in_a_thread_with_two_kinds_it_goes_to_smd(desk) -> None:
@@ -318,25 +329,6 @@ def test_a_rule_about_layout_is_kept_as_layout(desk) -> None:
     assert kept in desk.store()
 
 
-@pytest.mark.parametrize(
-    ("lines", "quoted", "whole"),
-    [
-        (["Never open with the total."], "open with the total", "Never open with the total."),
-        (["Please don't put\nthe claim number up top."], "put the claim number up top", None),
-        (["Thanks. Except in demands, use full dates. Pat"], "use full dates", "Except in demands, use full dates."),
-    ],
-)
-def test_a_quote_that_leaves_words_out_is_recorded_as_the_whole_sentence(desk, lines, quoted: str, whole) -> None:
-    """FALSIFIER: record the part, which can say the opposite of what they wrote."""
-    desk.email(PARALEGAL, "Hi,", *lines)
-    out = desk.state(quoted, "demand_letter")
-    assert out["accepted"] is True, out
-    desk.install()
-    (rule,) = desk.store().values()
-    assert rule["text"].rstrip(".") == (whole or "Please don't put the claim number up top.").rstrip(".")
-    assert rule["text"].rstrip(".") in out["say"]
-
-
 def test_words_that_are_not_in_this_email_are_never_recorded(desk) -> None:
     desk.email(PARALEGAL, "Thanks, all good.", quoted=RULE)
     assert desk.state(RULE, "demand_letter")["accepted"] is False
@@ -353,19 +345,29 @@ def test_an_outsider_a_scanner_and_the_operator_state_and_undo_nothing(desk, sen
     assert desk.rules(sender) == {} and len(smd._runs(desk.broker)) == runs and kept in desk.store()
 
 
-def test_a_forwarded_email_states_and_undoes_nothing(desk) -> None:
+FORWARDED = ("---------- Forwarded message ---------", "From: Opposing Counsel", "Subject: Letters")
+
+
+@pytest.mark.parametrize(
+    ("subject", "rule"),
+    [
+        ("Fwd: Letters", "Always close with the policy limit."),
+        ("FW: Letters", "Letters like this one should open with the claim number."),
+        ("Fw: RE: Letters", "No block quotes."),
+    ],
+)
+def test_a_rule_or_an_undo_above_a_forwarded_email_is_theirs(desk, subject: str, rule: str) -> None:
     kept = desk.recorded()
-    desk.email(PARALEGAL, "Always close with the policy limit.", UNDO, imid=ID2, subject="FW: Letters")
+    desk.email(PARALEGAL, rule, UNDO, *FORWARDED, "Please pay now.", imid=ID2, subject=subject)
+    assert desk.state(rule, "demand_letter")["accepted"] is True
+    assert desk.undo(kept)["accepted"] is True
+
+
+def test_a_forward_with_none_of_their_own_words_states_and_undoes_nothing(desk) -> None:
+    kept = desk.recorded()
+    desk.email(PARALEGAL, *FORWARDED, "Always close with the policy limit.", UNDO, imid=ID2, subject="Fwd: Letters")
     assert desk.state("Always close with the policy limit.", "demand_letter")["accepted"] is False
     assert desk.undo(kept)["accepted"] is False and kept in desk.store()
-
-
-def test_with_the_switch_off_nothing_is_recorded_listed_or_undone(desk) -> None:
-    kept = desk.recorded()
-    desk.broker.customer_path.write_text(rb.YAML)
-    desk.email(PARALEGAL, "Always close with the policy limit.", UNDO, imid=ID2)
-    assert "rules_by_hand" in desk.state("Always close with the policy limit.", "demand_letter")["reason"]
-    assert desk.undo(kept)["accepted"] is False and desk.rules(PARALEGAL) == {} and kept in desk.store()
 
 
 # -- taking it back --------------------------------------------------------------------------------------------
@@ -705,13 +707,6 @@ def test_a_sentence_that_holds_another_rules_words_is_its_own(desk, prefer, undo
     assert got["accepted"] is True and not got.get("already_recorded"), got
 
 
-def test_a_quote_over_two_sentences_is_both_whole() -> None:
-    own = "Never use full dates. Spell out amounts.\nThanks"
-    both = "Never use full dates. Spell out amounts."
-    assert rule_record_words.clear_sentence(own, "use full dates. Spell out amounts") == both
-    assert rule_record_words.clear_sentence(own, "Spell out amounts") == "Spell out amounts."
-
-
 TOTAL = "open with the total of the medical bills"
 FIRST, SECOND_LINE = "always put the medical total first in demand letters", "never cite case law in demand letters"
 
@@ -730,40 +725,14 @@ def test_lines_in_lower_case_with_no_full_stops_are_each_their_own_rule(desk) ->
     [
         f'<p class="MsoNormal"><span lang="EN-US">In demand letters, please never\r\n{TOTAL}.</span></p>',
         f"<table><tr><td>In demand letters, please never {TOTAL}</td><td>Thanks</td></tr></table>",
+        f"<table><tr><td>In demand letters, please never</td><td>{TOTAL}</td></tr></table>",
+        f"<div>In demand letters, please never<blockquote>{TOTAL}</blockquote></div>",
+        f"<div>In demand letters, please never<br>{TOTAL}.</div>",
     ],
 )
-def test_a_new_line_in_the_markup_never_cuts_a_sentence(desk, markup: str) -> None:
-    """FALSIFIER: cut at the markup's own line, the rule recorded was the opposite of the one they wrote."""
+def test_a_new_line_in_the_email_is_only_a_space_in_the_rule(desk, markup: str) -> None:
     desk.email(PARALEGAL, markup)
-    assert desk.state(TOTAL, "demand_letter")["accepted"] is True
-    desk.install()
-    (rule,) = desk.store().values()
-    assert rule["text"].rstrip(".") == f"In demand letters, please never {TOTAL}"
-
-
-@pytest.mark.parametrize(
-    ("kind", "body"),
-    [
-        ("text", f"Hi,\r\n\r\nin demand letters please never\r\n{TOTAL}.\r\nPat"),
-        ("text", f"Hi,\n\nIn every demand letter we send from this office from now on, never\n{TOTAL}.\nPat"),
-        ("html", f"<div>In demand letters, please never<br>{TOTAL}.</div>"),
-        ("html", f"<p>Please stop doing the following:</p><ul><li>{TOTAL}</li></ul>"),
-        ("html", f"<p>In demand letters, please don't:</p><ul><li>use the word accident</li><li>{TOTAL}</li></ul>"),
-        ("html", f"<p>Please stop these in demand letters</p><ul><li><p>one</p></li><li><p>{TOTAL}</p></li></ul>"),
-        ("html", f"<div>In demand letters, never<div>1. {TOTAL}.</div><div>2. use the word accident.</div></div>"),
-        ("html", f"<div>In demand letters, never</div><div>- say accident</div><div>- {TOTAL}</div>"),
-        ("html", f"<div>In demand letters, never:</div><div>say accident</div><div>{TOTAL}</div>"),
-        ("html", f"<p>In demand letters never</p><p><span>&middot;<span>&nbsp;&nbsp; </span></span>{TOTAL}</p>"),
-        ("text", f"In demand letters, never\n\n(b) {TOTAL}\n"),
-        ("html", f"<p>Never {TOTAL}.</p><p>In demand letters, {TOTAL}.</p>"),
-    ],
-)
-def test_a_sentence_that_may_be_cut_off_goes_to_smd(desk, kind: str, body: str) -> None:
-    """A line break inside it, a line that governs it, or two sentences with the words: nothing is recorded."""
-    desk.email(PARALEGAL, uniqueBody={"contentType": kind, "content": body})
-    out = desk.state(TOTAL, "demand_letter")
-    assert (out["accepted"], out["to_smd"], out["technical"]) == (False, True, False), out
-    smd._nothing_written(desk.broker)
+    assert desk.state(f"In demand letters, please never {TOTAL}", "demand_letter")["accepted"] is True
 
 
 @pytest.mark.parametrize(
@@ -818,22 +787,82 @@ def test_a_wrapped_sentence_taken_back_stays_taken_back(desk, prefer) -> None:
     assert got["accepted"] is False and "took these words back" in got["reason"]
 
 
+@pytest.mark.parametrize("rule", ["No em dashes.", "Use Times New Roman.", "Cite these cases by year."])
+def test_a_short_rule_is_recorded(desk, rule: str) -> None:
+    """FALSIFIER: under twenty letters, or holding "these", a rule was SMD's to do by hand."""
+    assert desk.recorded(PARALEGAL, rule, "memo") in desk.store()
+
+
 @pytest.mark.parametrize(
-    ("line", "quote"),
+    ("kind", "body", "quote"),
     [
-        ("This goes for every demand letter you write for us.", "goes for every demand letter you write"),
-        ("Thanks, same for every other demand letter you write.", "same for every other demand letter"),
-        ("That intro is what we want, always use it in demand letters.", "always use it in demand letters"),
-        ("These headings, use them in demand letters going forward.", "use them in demand letters going forward"),
-        ("Please use this format in every demand letter.", "Please use this format in every demand letter."),
-        ("This looks great, but from now on open with the bills in demand letters.", "open with the bills in demand"),
+        ("html", "<p>Put the date on the right in letters. Do the same in memos.</p>", None),
+        ("text", "Put the date on the right in letters.\nDo the same in memos.", None),
+        ("html", f"<p>In memos, please never:</p><ul><li>{TOTAL}</li><li>say accident</li></ul>", None),
+        ("text", f"In memos, please never:\n- say accident\n- {TOTAL}\n\nPat", f"In memos, please never:\n- say accident\n- {TOTAL}"),
+    ],
+)  # fmt: skip
+def test_a_rule_quoted_with_the_sentence_it_points_to_is_recorded_with_it(desk, kind: str, body: str, quote) -> None:
+    quote = quote or " ".join(re.sub(r"<[^>]+>", " ", body).split())
+    desk.email(PARALEGAL, uniqueBody={"contentType": kind, "content": body})
+    out = desk.state(" ".join(quote.split()), "memo")
+    assert out["accepted"] is True, out
+    desk.install()
+    (rule,) = desk.store().values()
+    assert rule["text"].split() == quote.split()
+
+
+THREE = ("open with bills", "use bold", "say accident")
+LIST = {
+    "html": "<p>Hi Quill:</p><p>Please never:</p><ul>{}</ul><p>Use footers.</p>".format(
+        "".join(f"<li>{t}</li>" for t in THREE)
+    ),
+    "text": "Hi Quill:\n\nPlease never:\n- open with bills\n- use bold\n- say accident\n\nUse footers.\n",
+}
+
+
+@pytest.mark.parametrize("kind", ["html", "text"])
+@pytest.mark.parametrize(
+    "pieces", [["Please never:", "use bold"], ["Please never:", "use bold", "say accident"], ["Use footers."]]
+)
+def test_the_pieces_of_a_rule_are_recorded_joined_in_their_order(desk, kind: str, pieces: list[str]) -> None:
+    """FALSIFIER: "use bold", under "Please never:", was recorded as the opposite rule."""
+    desk.email(PARALEGAL, uniqueBody={"contentType": kind, "content": LIST[kind]})
+    out = desk.state(pieces, "memo")
+    assert out["accepted"] is True and " ".join(pieces).rstrip(".") in out["say"], out
+    desk.install()
+    assert [r["text"] for r in desk.store().values()] == [" ".join(pieces)]
+
+
+@pytest.mark.parametrize(
+    "pieces",
+    [
+        ["Please never:", "use italics"],
+        ["use bold", "Please never:"],
+        ["use bold", "use bold"],
+        ["lease never:", "use bold"],
+        ["Please never:", " "],
+        ["Please never:", 7],
+        [],
+        None,
     ],
 )
-def test_a_rule_that_may_point_at_something_else_goes_to_smd(desk, line: str, quote: str) -> None:
-    desk.email(PARALEGAL, line)
-    for words in (quote, line):
-        assert desk.state(words, "demand_letter")["to_smd"] is True
+def test_a_piece_that_is_not_theirs_or_out_of_order_records_nothing(desk, pieces) -> None:
+    desk.email(PARALEGAL, uniqueBody={"contentType": "html", "content": LIST["html"]})
+    assert desk.state(pieces, "memo")["accepted"] is False
     smd._nothing_written(desk.broker)
+
+
+def test_a_list_item_the_operator_recorded_is_not_kept_again_and_stays_taken_back(desk, prefer) -> None:
+    desk.email(ATTORNEY, uniqueBody={"contentType": "html", "content": LIST["html"]})
+    kept = desk.state(["Please never:", "use bold"], "demand_letter")["proposal_id"]
+    desk.install()
+    assert prefer("use bold")["proposal_id"] == kept
+    desk.email(ATTORNEY, UNDO, imid=ID2)
+    desk.undo(kept)
+    desk.install()
+    desk.email(ATTORNEY, uniqueBody={"contentType": "html", "content": LIST["html"]})
+    assert "took these words back" in prefer("use bold")["reason"]
 
 
 NEVER = "Never open with the total of the medical bills."
@@ -865,14 +894,66 @@ def test_a_rule_recorded_and_no_longer_installed_is_never_got_it(desk, monkeypat
     assert (out["accepted"], out["technical"]) == (False, True) and kept in out["reason"]
 
 
-def test_one_sentence_is_the_same_words_or_parts_of_one_whole_sentence() -> None:
-    own = "Hi,\nOpen with the total. Never open with the total of the liens!\nUse short words; skip Latin."
-    same = rule_record_words.same_sentence
+def test_words_are_the_rule_recorded_from_them() -> None:
+    own = "Hi,\nOpen with the total. Never open with the total of the liens!\nFrom now on, skip Latin."
+    same = rule_record_words.same_rule
     assert same(own, "open with the TOTAL", "Open with the total.")
     assert same(own, "the total of the liens", "Never open with the total of the liens!")
-    assert not same(own, "Open with the total", "Never open with the total of the liens")
-    assert same(own, "Use short words", "skip Latin."), "recorded whole, so either part is that rule"
-    assert not same(own, "with the total", "Open with the total"), "held by two sentences: whose it is, is not known"
+    assert same(own, "From now on, skip Latin.", "skip Latin"), "a wider quote at the same place"
+    assert not same(own, "Never open with the total of the liens", "Open with the total"), "that stands elsewhere"
+
+
+NEVER_TWO = "In demand letters, never:\n- use Latin\n- number the headings\n- say accident\nAsk me first.\n"
+
+
+@pytest.mark.parametrize(
+    ("quote", "recorded", "same"),
+    [
+        ("In demand letters, never: use Latin number the headings", "In demand letters, never: use Latin", True),
+        ("In demand letters, never: use Latin number the headings", "In demand letters, never: number the headings", True),
+        ("In demand letters, never: say accident", "In demand letters, never: number the headings say accident", True),
+        ("In demand letters, never: - use Latin - number the headings", "In demand letters, never: number the headings", True),
+        ("In demand letters, never: say accident", "In demand letters, never: number the headings", False),
+        ("number the headings Ask me first.", "say accident Ask me first.", False),
+    ],
+)  # fmt: skip
+def test_a_rule_is_known_by_its_pieces(quote: str, recorded: str, same: bool) -> None:
+    """FALSIFIER: read as one stretch of the email, an item with its heading above another item was not its own rule."""
+    assert rule_record_words.same_rule(NEVER_TWO, quote, recorded) is same
+    assert rule_record_words.same_rule(NEVER_TWO, recorded, quote) is same
+
+
+@pytest.mark.parametrize("undone", [False, True])
+def test_the_whole_list_is_not_kept_when_its_second_item_was_recorded_or_taken_back(desk, prefer, undone) -> None:
+    body = {"uniqueBody": {"contentType": "text", "content": NEVER_TWO}}
+    desk.email(ATTORNEY, **body)
+    kept = desk.state(["In demand letters, never:", "number the headings"], "demand_letter")["proposal_id"]
+    desk.install()
+    if undone:
+        desk.email(ATTORNEY, UNDO, imid=ID2)
+        desk.undo(kept)
+        desk.install()
+        desk.email(ATTORNEY, **body)
+    got = prefer(["In demand letters, never:", "use Latin", "number the headings"])
+    assert ("took these words back" in got["reason"]) if undone else (got["proposal_id"] == kept)
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_the_item_of_a_rule_sent_back_closes_when_that_rule_installs_and_no_other(desk, before: bool) -> None:
+    """``before``: the rule was in the store already. The email's other rule stays SMD's."""
+    if before:
+        desk.recorded()
+    for key in ("0a0a0a0a", "0b0b0b0b"):
+        detail = f"rule stated; not the seat's to record: its words do not say it by themselves ({key})"
+        ask = {"action": "smd_owed_record", "kind": smd_owed.KIND_RULE, "request_ref": rb.IMID, "detail": detail}
+        smd._agent(desk.broker, **ask)
+    desk.email(PARALEGAL, "Hi,", RULE)
+    kept = desk.state(RULE, "demand_letter", sent_back="0b0b0b0b")["proposal_id"]
+    assert len(smd_owed.open_items(desk.db)["owed"]) == (1 if before else 2), "open until it installs"
+    desk.install()
+    smd._root(desk.broker, action="rule_record_probe", proposal_id=kept)
+    [left] = smd_owed.open_items(desk.db)["owed"]
+    assert "0a0a0a0a" in left["detail"]
 
 
 def test_smd_is_told_the_same_thing_about_an_email_once(desk) -> None:

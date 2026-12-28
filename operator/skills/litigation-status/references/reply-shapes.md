@@ -3,9 +3,8 @@
 Each message the skill may send, and the ones it never sends. All are plain
 email, no em dashes, no timing, no figure, no job id, and **no matter fact**:
 no matter number, no client or party name, no court date, no flag's content.
-The counts and the workbook's file name are the whole of the facts. The one
-exception is a staff reassignment, which names the matter numbers of what did
-not move (never a name or a date with them).
+The counts and the workbook's file name are the whole of the facts. The list of
+cases a staff reassignment would move is written and sent by code, never here.
 
 ## REQUEST mode (a reply in the requester's thread)
 
@@ -14,9 +13,14 @@ not move (never a name or a date with them).
 - **Accepted, the deadlines report.** "Received. The deadlines report and the
   statute report are being prepared; I'll reply in this thread when they're
   filed." Only the reports the email named.
-- **Accepted, a staff reassignment.** "Received. I'm moving the cases from Pat
-  Doe and Sam to Dana Roe, tasks and upcoming calendar events included; I'll
-  reply in this thread when it's done." The names as the email gives them.
+- **Accepted, a request to move cases.** "Received. I'm making the list of what
+  would move from Pat Doe and Sam to Dana Roe. It comes to this thread with one
+  question, and nothing moves until you say yes." The names as the email gives
+  them.
+- **A yes to that list.** "The move is underway, for the cases on that list
+  alone; I'll reply in this thread when it's done."
+- **An answer that changes the list.** "I'm making a new list with that change.
+  Nothing has moved."
 - **Passed on, `say` is `none`.** Nothing is sent: the answer reaches the
   requester in one reply, with the finished list.
 - **Refused by the broker.** The broker's sentence in plain words, then
@@ -52,15 +56,11 @@ not move (never a name or a date with them).
   been sent to anyone outside the firm." Only the counts the wake carries,
   each left out at zero.
 - **delivered, a staff reassignment.** A reply in the requester's thread:
-  "Done. 41 cases moved from Pat Doe and Sam Roe to Dana Roe (Lee Example's
-  litigation cases, Open and Pending), with 109 of their open tasks and 212
-  upcoming calendar events. 9 upcoming calendar events not on these cases were
-  left as they were. One task
-  on 100123 still names the earlier person; SMD has been told and is finishing
-  it. 12 cases outside this request were left as they were (Chris Example 8,
-  Lee Example 4, not in litigation), in case you want those moved too. Nothing
-  has been sent to anyone outside the firm." Each part only when its line
-  applies; matter numbers only for what did not move.
+  "Done. 41 cases moved from Pat Doe and Sam Roe to Dana Roe, with 109 of their
+  open tasks and 212 upcoming calendar events. 2 cases on the list had changed
+  since it was made and were left alone. 9 upcoming calendar events not on these
+  cases were left as they were. Nothing has been sent to anyone outside the
+  firm." Each part only when its line applies.
 - **delivered, scheduled.** `reply_bind` with the job id answers mode
   `new_message` with the recipient and the subject set by the broker; one
   `create_draft` to that person with the same counts-only body. The subject
@@ -73,8 +73,7 @@ not move (never a name or a date with them).
 
 ## Never
 
-- A list of cases, a matter number, a name or a date in the body (a staff
-  reassignment's not-moved matter numbers excepted).
+- A list of cases, a matter number, a client's name or a date in the body.
 - A request to resubmit, repeat, narrow, split or change the request; SMD
   offered as a route; a gate, a code, a stage or anything from the record's
   reason; a time.

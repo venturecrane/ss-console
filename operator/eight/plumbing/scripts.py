@@ -24,20 +24,6 @@ def entries():
 def word(e):
     return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
 """
-#: A new file's folder, made when there is none yet.
-FOLDER_HEAD = """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-c = build_client_from_env()
-def folder(mid, folder_id, folder_name):
-    if not folder_id:
-        made = c.create_folder(mid, folder_name) or {}
-        folder_id = str(made.get("id") or made.get("folderId") or "")
-    if not folder_id:
-        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
-        raise SystemExit
-    return folder_id
-"""
 
 PROGRAMS = {
     "cases": """
@@ -211,13 +197,13 @@ made = build_client_from_env().create_folder(mid, name, parent or None) or {}
 fid = str(made.get("id") or made.get("folderId") or "")
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": fid} if fid else {"ok": False, "error": "no_folder"}))
 """,
-    "send_file": FOLDER_HEAD
-    + """
-mid, folder_id, folder_name, path, name = sys.argv[1:6]
+    "send_file": """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+mid, folder_id, _folder_name, path, name = sys.argv[1:6]
 data = open(path, "rb").read()
 os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
-folder_id = folder(mid, folder_id, folder_name)
-c.add_file(mid, name, data, folder_id=folder_id)
+build_client_from_env().add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
 """,
     # the older client's own (seat_scripts.VERSION_SCRIPT) does not say a refusal made before anything was sent as one

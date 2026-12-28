@@ -9,7 +9,7 @@ A unit test drives a sweep itself (``_review_once``, ``run_sweep_once``); ``load
 loaded reply plugin a sweeper start that starts nothing.
 
 The establishment plugin's rule-lapse sweeper is the same class (CI 2026-12-11 on #4512, #4546 and
-#4552): ``register`` started it, and every 30 seconds it sent ``establish_install_check`` and
+#4552): ``register`` started it, and every 30 seconds it sent
 ``establish_pending`` to whichever test's fake broker was installed at the time, so a later test's
 "nothing reached the broker" check failed on a request it never made.
 """

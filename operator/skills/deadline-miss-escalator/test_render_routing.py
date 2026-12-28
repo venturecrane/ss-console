@@ -99,9 +99,8 @@ def test_render_digest_carries_template_markup_and_values():
 def test_the_footer_is_exactly_the_authored_sentence():
     body = render.render_digest(_digest(), ack_snooze_days=7)
     assert (
-        "Reply to this email with the numbers you have, or say all; each one goes quiet for 7 days "
-        "and stays open. Say which ones are done and I'll close them in Smokeball. This is an "
-        "internal note; no client was contacted."
+        "Let me know what is done and I'll close it in Smokeball. Anything you have in hand goes "
+        "quiet for 7 days and stays open. This is an internal note; no client was contacted."
     ) in body
 
 
@@ -206,7 +205,7 @@ def test_consequence_map_is_closed():
 
 def test_footer_is_a_sibling_not_a_list_child():
     body = render.render_digest(_digest(), ack_snooze_days=7)
-    footer_line = next(line for line in body.split("\n") if line.startswith("Reply to this email"))
+    footer_line = next(line for line in body.split("\n") if line.startswith("Let me know what is done"))
     assert not footer_line.startswith(("-", " ", "1.")), "footer must not nest in a list"
 
 
@@ -708,7 +707,7 @@ def test_no_number_is_shown_past_the_append_cap(tmp_path, monkeypatch):
     assert "n" not in dispatch["appends"][-1] and "snooze_days" not in dispatch["appends"][-1]
     assert "- 2026-PI-107: 3 more open items" in body
     # A number is still shown, so the reply invitation stands.
-    assert "Reply to this email with the numbers you have" in body
+    assert "Let me know what is done" in body
 
 
 def test_blanket_items_share_one_number_per_matter(tmp_path, monkeypatch):

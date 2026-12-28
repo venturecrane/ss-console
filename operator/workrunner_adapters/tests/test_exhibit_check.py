@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from workrunner_adapters import exhibit_check as xc, lead_says, result_check, row_tools
 
 MATTER = "matter-invented-77"

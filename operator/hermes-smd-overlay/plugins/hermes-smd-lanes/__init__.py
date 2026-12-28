@@ -39,6 +39,7 @@ from . import (
     litigation,
     negotiation,
     records,
+    staff_reassign,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,24 @@ _UNIT_SCHEMA = {
 
 
 def _medchron_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+    # Who asked is only ever the verified email that opened this turn (2026-10-07): the
+    # completion reply goes to requested_by, in request_ref's thread.
+    origin = demand._origin(session_id)
+    if origin is None or not (origin.sender_address and origin.internet_message_id):
+        if demand._turn_email_id(session_id):
+            logger.warning(
+                "medchron_job_submit: this turn was opened by an email but its verified origin "
+                "did not bind or carries no internet message id (session=%r); refused, nothing "
+                "was queued",
+                session_id,
+            )
+        return demand._refuse(
+            "a chronology is submitted only from the turn of the email that asked for it, and "
+            "this turn has no such email with a verified sender; nothing was queued"
+        )
     envelope = {
+        "requested_by": origin.sender_address,
+        "request_ref": origin.internet_message_id,
         "matter": {
             "id": str(args.get("matter_id") or "").strip(),
             "number": str(args.get("matter_number") or "").strip(),
@@ -98,37 +116,11 @@ def _medchron_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
             "source": str(args.get("incident_source") or "").strip(),
         },
     }
-    for key in ("injuries", "requested_by", "request_ref"):
-        if args.get(key):
-            envelope[key] = str(args[key])
+    if args.get("injuries"):
+        envelope["injuries"] = str(args["injuries"])
     if args.get("dob_sources"):
         # The broker refuses anything but two distinct document ids, in prose.
         envelope["dob_sources"] = [str(x) for x in args["dob_sources"]]
-    # Who asked comes from the verified email that opened this turn whenever
-    # there is one, never the model's arguments (2026-10-07): the completion
-    # reply binds on request_ref and requested_by, and a model-written value
-    # there is a recipient the model chose.
-    origin = demand._origin(session_id)
-    if origin is not None and origin.sender_address and origin.internet_message_id:
-        envelope["requested_by"] = origin.sender_address
-        envelope["request_ref"] = origin.internet_message_id
-    elif demand._turn_email_id(session_id):
-        # An email opened this turn and its verified origin did not bind. The
-        # model's requested_by/request_ref are NOT a substitute: they would make
-        # the completion reply go to a recipient and thread the model chose. And
-        # without them the broker refuses an unattributed package anyway. So
-        # refuse here, exactly as the demand, drafting and litigation lanes do,
-        # and say so loudly (this break was silent until 2026-10-08).
-        logger.warning(
-            "medchron_job_submit: this turn was opened by an email but its verified origin "
-            "did not bind or carries no internet message id (session=%r); refused, nothing "
-            "was queued",
-            session_id,
-        )
-        return demand._refuse(
-            "the request email's sender and message id could not be verified on this turn, so "
-            "the completion reply could not find the requester's thread; nothing was queued"
-        )
     selection = args.get("selection")
     if isinstance(selection, dict) and selection.get("include_file_ids"):
         envelope["selection"] = {
@@ -244,8 +236,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         'chronology package on that matter", "package the new records"). Call medchron_allowance '
         "first; a spent allowance is never a reason not to submit (when it answers past_allowance, the seat "
         "proceeds and nobody approves anything), and never an operations request. The matter and its clients must already be resolved from the practice-management "
-        "system, and requested_by must carry the requesting administrator's own email address: the "
-        "broker refuses a package it cannot attribute, refuses one from someone who is not a Named "
+        "system. Who asked is taken from the email itself, never from you: the "
+        "broker refuses a package from someone who is not a Named "
         "Administrator, and refuses a second copy of a package already running. It answers with a job "
         "id, or with a prose reason to relay as it comes back.",
         _schema(
@@ -274,10 +266,6 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                     "type": "string",
                     "description": "The claimed injuries in plain words, if authored.",
                 },
-                "requested_by": {
-                    "type": "string",
-                    "description": "Who asked (an address or a name).",
-                },
                 "dob_sources": {
                     "type": "array",
                     "items": {"type": "string"},
@@ -285,10 +273,6 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                         "When a date of birth was read from the matter's documents: the ids of the "
                         "two labelled documents that state it, exactly two."
                     ),
-                },
-                "request_ref": {
-                    "type": "string",
-                    "description": "The thread or message this request came from.",
                 },
                 "selection": {
                     "type": "object",
@@ -402,7 +386,7 @@ LANE_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
     "demand": demand.TOOLS,
     "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
-    "litigation": litigation.TOOLS,
+    "litigation": {**litigation.TOOLS, **staff_reassign.TOOLS},
     "negotiation": negotiation.TOOLS,
     # An SMD note is sent by the broker itself (note_send), with no model turn: no tools.
     "note": {},

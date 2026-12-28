@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from shared import work_claims
+from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 
 LIVE_CLAIM = "The revised brief for matter 200045 is still being prepared with your corrections."
@@ -94,8 +95,7 @@ def test_no_claim_means_no_read():
 @pytest.fixture
 def plugin(monkeypatch):
     mod = load_plugin("hermes-smd-establishment")
-    mod._CONFIRMED_STASH.clear()
-    mod._READBACK_OWED.clear()
+    PENDING_ACTS.clear()
     return mod
 
 

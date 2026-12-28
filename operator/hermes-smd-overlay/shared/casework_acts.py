@@ -40,6 +40,7 @@ import copy
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -54,6 +55,10 @@ logger = logging.getLogger(__name__)
 
 #: The one tool the register replays.
 UPDATE_TASK_TOOL = casework_ledger.UPDATE_TASK_TOOL
+
+#: Smokeball's own refusal (``SmokeballApiError``), the one failed call that says the task
+#: was not changed. A timeout (408 too), a 5xx or anything else may have landed.
+_REFUSED = re.compile(r"Smokeball (?:GET|PUT) /tasks/\S+ -> HTTP 4(?!08)\d\d\b")
 
 COMPLETED = "completed"
 WRITE_FAILED = "write_failed"
@@ -125,6 +130,7 @@ class Outcome:
     status: str
     reason: str = ""
     audit_ref: str = ""
+    not_made: bool = False  # the write is known not to have happened
 
 
 @dataclass
@@ -159,13 +165,20 @@ def broker_append(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def outcome_event(
-    write: TaskWrite, status: str, session_id: str, *, tool_call_id: str = "", error: str = ""
+    write: TaskWrite,
+    status: str,
+    session_id: str,
+    *,
+    tool_call_id: str = "",
+    error: str = "",
+    not_made: bool = False,
 ) -> dict[str, Any]:
     """The ``completed`` / ``write_failed`` row for one write (the casework
     ledger's shape: ``shared/casework_ledger.py``). The broker stamps ts and id.
     ``completed`` carries the update_task call's ``tool_call_id``, which the
     broker matches to that call's TOOL_CALL_COMPLETED audit row; ``write_failed``
-    carries a short ``error``."""
+    carries a short ``error``, and ``landed`` false when the write is known not to
+    have been made."""
     event: dict[str, Any] = {
         "ts": None,
         "skill": write.skill,
@@ -180,6 +193,8 @@ def outcome_event(
         event["tool_call_id"] = tool_call_id
     else:
         event["error"] = (error or "the task update did not complete")[:500]
+        if not_made:
+            event["landed"] = False
     return event
 
 
@@ -295,7 +310,7 @@ class CaseworkActs:
             if queue is not None:
                 queue.in_flight = None
         if act is not None:
-            self._record(session_id, act, WRITE_FAILED, reason=reason)
+            self._record(session_id, act, WRITE_FAILED, reason=reason, not_made=True)
 
     def on_post_tool(self, tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
         """Record the outcome of the write that just ran. Never raises."""
@@ -312,7 +327,10 @@ class CaseworkActs:
             call_id = str(kwargs.get("tool_call_id") or "")
             failed = tool_call_failed(kwargs.get("status"), kwargs.get("error_type"))
             if failed or _result_reports_error(kwargs.get("result")):
-                self._record(session_id, act, WRITE_FAILED, reason="the task update failed")
+                refused = _REFUSED.search(str(kwargs.get("result") or "")) is not None
+                self._record(
+                    session_id, act, WRITE_FAILED, reason="the task update failed", not_made=refused
+                )
             elif not call_id:
                 # A completed row must name its call; without one the write
                 # cannot be proven, and an unproven write is not a success.
@@ -344,6 +362,7 @@ class CaseworkActs:
         *,
         audit_ref: str = "",
         reason: str = "",
+        not_made: bool = False,
         row_session: str | None = None,
     ) -> None:
         """``session_id`` keys the queue; ``row_session`` (when given) is the id
@@ -354,11 +373,12 @@ class CaseworkActs:
             session_id if row_session is None else row_session,
             tool_call_id=audit_ref,
             error=reason,
+            not_made=not_made,
         )
         with self._lock:
             queue = self._queues.get(session_id)
             if queue is not None:
-                queue.outcomes.append(Outcome(act, status, reason, audit_ref))
+                queue.outcomes.append(Outcome(act, status, reason, audit_ref, not_made))
         if not self._write(event) and queue is not None:
             # Kept for one retry at the turn's next casework call: the broker
             # can refuse a ``completed`` whose audit row it has not seen yet.

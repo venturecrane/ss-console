@@ -33,6 +33,9 @@ KIND_NOT_RECORDED = "rule_not_recorded"
 KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
 #: A reply that did not give the person what they asked (stamped ``could_not``).
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: Codes of a ``KIND_NOT_FULFILLED`` item: an act agreed to and not done, and one that may or may not have been.
+ACT_NOT_DONE = "act_not_done"
+ACT_OUTCOME_UNKNOWN = "act_outcome_unknown"
 #: A request with no reply and no job at the no-reply alarm, handed to the firm's workspace.
 KIND_NO_REPLY = "request_no_reply"
 #: The seat's own turn's closing text on an email the workspace has (``shared.whole_email``).
@@ -54,15 +57,24 @@ def _request(payload: dict[str, Any]) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def record(kind: str, request_ref: Any, detail: str = "", send: Any = None) -> bool:
-    """True only when the broker recorded it. ``send`` replaces the call (tests)."""
+def record(
+    kind: str, request_ref: Any, detail: str = "", send: Any = None, *, code: str = ""
+) -> bool:
+    """True only when the broker recorded it. ``send`` replaces the call (tests). ``code``: what the broker keeps of
+    a ``KIND_NOT_FULFILLED`` item in place of ``detail``; the ones here are never handed to the workspace."""
     ref = str(request_ref or "").strip()
     if not ref:
         logger.warning("smd_owed: %s has no request email id, not recorded", kind)
         return False
     try:
         answer = (send or _request)(
-            {"action": VERB, "kind": kind, "request_ref": ref, "detail": str(detail or "")[:300]}
+            {
+                "action": VERB,
+                "kind": kind,
+                "request_ref": ref,
+                "detail": str(detail or "")[:300],
+                **({"code": code} if code else {}),
+            }
         )
     except Exception:  # noqa: BLE001 - unrecorded means say nothing, never a crash
         logger.warning("smd_owed: %s for %s not recorded", kind, ref[-16:], exc_info=True)
@@ -219,6 +231,8 @@ def open_page(send: Any = None) -> dict[str, Any]:
 
 
 __all__ = [
+    "ACT_NOT_DONE",
+    "ACT_OUTCOME_UNKNOWN",
     "KIND_HELP",
     "KIND_NOT_FULFILLED",
     "KIND_NO_REPLY",

@@ -256,11 +256,9 @@ def run_child(
         except ValueError:
             v = {}
     if not isinstance(v, dict) or v.get("verdict") not in ends:
-        v = {
-            "verdict": "failed",
-            "stage": None,
-            "reason": f"no_verdict: the runner exited {done.returncode} without a verdict",
-        }
+        from jobs.litigation.reassign.write import no_verdict  # pyright: ignore[reportMissingImports] - the jobs runner
+
+        v = no_verdict(jd, done.returncode)
     return v
 
 

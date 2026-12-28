@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 from pathlib import Path
@@ -63,12 +64,10 @@ def _pdf(pages: int = 1, **made_by: str) -> bytes:
 
 
 def _lines(capsys: Any) -> list[str]:
-    """What the check printed of the files, past check.json's path and without what tool_says adds of each kind."""
-    from workrunner_adapters import tool_says
-
-    told = {tool_says.COMPARED, tool_says.NO_EXAMPLE, tool_says.PAIRS}
-    head = tool_says.RENDER.split("{", 1)[0]
-    return [x for x in capsys.readouterr().out.splitlines()[1:] if x not in told and not x.startswith(head)]
+    """What the check printed of each file's pages; its other parts (who signs, what each finding says to do) have
+    their own tests."""
+    out = capsys.readouterr().out.splitlines()
+    return [x for x in out if x == page_pairs.OPEN or re.match(r"\w+\.(?:docx|pdf|txt): ", x)]
 
 
 def test_a_failed_render_is_said_by_the_files_name_and_the_check_goes_on(tmp_path: Path, monkeypatch, capsys) -> None:

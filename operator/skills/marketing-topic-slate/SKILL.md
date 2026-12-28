@@ -129,7 +129,7 @@ returned.
 Subject: `Topic slate for <Month YYYY>` (scheduled) or `Re: <their subject>`.
 
 ```
-Here are <N> proposed topics for <Month>. Reply with the numbers of the ten you want, and add or drop anything in your own words.
+Here are <N> proposed topics for <Month>. Which ten would you like? Add or drop anything you want.
 
 1. <title>
 Why: <one line>
@@ -170,7 +170,7 @@ line saying how many were left out and the rule each broke.
 
 ## What happens next (not this skill)
 
-The reviewer's reply with numbers reaches the marketing router, which hands it
+The reviewer's reply saying which ones reaches the marketing router, which hands it
 to the blog skill's picks mode. That turn records the picks in the month's plan.
 This skill keeps nothing itself: the slate email is the record of what was
 proposed.

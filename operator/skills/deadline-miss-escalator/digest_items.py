@@ -274,10 +274,8 @@ def rebalance_bands(sub: dict) -> dict:
 #: "St. John"). Anything else (a digit, a comma, a slash) is not a name.
 _SURNAME_RE = re.compile(r"[A-Za-z][A-Za-z' .\-]{0,39}")
 
-#: A matter number the overlay's reply parser recognizes on its own at the
-#: start of a numbered line (``reply_items._DIGEST_ITEM_LINE``: ``N. matter``
-#: or ``N. <four digits>-``). Any other number keeps the word "matter" in front
-#: of it, so a quoted digest line is never read as the reader's answer.
+#: A matter number plain enough to lead a numbered line on its own. Any other
+#: keeps the word "matter" in front of it, so it is not taken for the line's number.
 _BARE_NUMBER_RE = re.compile(r"\d{4}-")
 
 _WEEKDAY_WORDS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

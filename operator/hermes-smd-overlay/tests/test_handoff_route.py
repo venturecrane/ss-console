@@ -10,6 +10,7 @@ import json
 import pytest
 
 from bootstrap import translate as _wh
+from shared import inbound
 from tests.conftest import FakePluginContext, load_plugin
 
 # ---------------------------------------------------------------------------
@@ -255,6 +256,14 @@ def test_a_500_forward_stays_a_retryable_failure(gate):
 # ---------------------------------------------------------------------------
 
 
+ORIGIN = inbound.InboundOrigin(
+    sender_address="admin@firm.example",
+    message_id="g-1",
+    inbox_id="op@x",
+    internet_message_id="<a@b>",
+)
+
+
 def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything):
     mod = load_plugin("hermes-smd-lanes")
     sent: dict = {}
@@ -265,6 +274,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
             return {"accepted": True, "job_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "JobsBrokerClient", _Client)
+    monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
     ctx = FakePluginContext()
     mod.register(ctx)
     out = json.loads(
@@ -295,6 +305,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
             return {"accepted": True, "job_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "JobsBrokerClient", _Client)
+    monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
     ctx = FakePluginContext()
     mod.register(ctx)
     ctx.tools["medchron_job_submit"]["handler"](

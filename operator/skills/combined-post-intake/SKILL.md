@@ -40,7 +40,7 @@ metadata:
     content_ceiling: surface_only # reports what the letters state and where each was filed; a bill's figures are copied as printed, never totalled or characterized
     connectors:
       - email # the Operator's inbox: mail_list_attachments (the event carries none), mail_spool_attachment (bytes to the seat, a token back), and the reply draft
-      - smokeball # read_attachment_pages (the bundle, page-marked), resolve_invoice_matter (the matter, as a verdict rather than a judgement), file_attachment_pages_to_matter (the letter write, which refuses without a unique resolution), add_medicals_row (one Medicals row from a bill this run filed; a new provider contact carries the bill's printed address), add_negotiation_rows (a settlement offer's figure and date on the filed letter's matter, empty fields only), stage_vendor_invoice with a page range (a vendor's bill, filed and staged in one write), get_expenses and get_matter_layouts (the confirming reads every reply figure comes from), record_post_batch (the bundle's record, which the daily post list reads) and get_post_list (a sent list's numbered lines, when someone replies to it)
+      - smokeball # read_attachment_pages (the bundle, page-marked), resolve_invoice_matter (the matter, as a verdict rather than a judgement), file_attachment_pages_to_matter (the letter write, which refuses without a unique resolution), add_medicals_row (one Medicals row from a bill this run filed; a new provider contact carries the bill's printed address), add_negotiation_rows (a settlement offer's figure and date on the filed letter's matter, empty fields only), stage_vendor_invoice with a page range (a vendor's bill, filed and staged in one write), get_expenses and get_matter_layouts (the confirming reads every reply figure comes from), record_post_batch (the bundle's record, which the daily post list reads) list_matters and get_matter (the matter her reply means, when she names it without its number), and get_post_list (a sent list's numbered lines, when someone replies to it)
 ---
 
 # Combined Post Intake
@@ -74,7 +74,7 @@ gated act. Every rule below falls out of that.
   separated, nothing is filed at all and the sender is told how many pages there
   were.
 - **Never decides a matter.** `resolve_invoice_matter` answers with a verdict.
-  A `unique` verdict files. Anything else asks.
+  A `unique` verdict files. Anything else is held, and the reply says why.
 - **Never sends anything outside the firm.** No reply to a carrier, a court, a
   records company, or anyone whose letter is in the bundle. The only message is
   one reply to the rostered sender, or none at all when the firm authored the
@@ -109,7 +109,7 @@ sending the scan is the instruction.
 - **A court paper inside the bundle IS filed, and flagged.** A captioned
   pleading, a summons, a proof of service, or a served discovery set is filed on
   its resolved matter under exactly the same rules as any letter (a `unique`
-  verdict, or the matter number the sender named in her own reply). Its line
+  verdict, or the matter the sender named in their own reply, where a yes to the one matter you named names it). Its line
   goes at the TOP of the reply, in the "needs a word from you" group, as
   "filed; court paper, needs calendaring". The Operator never sets a deadline
   from it: calendaring is a person's act.
@@ -189,18 +189,18 @@ interleave two bundles.
 `readable: false` means nothing was read. Map the `reason` to the reply and
 file nothing at all:
 
-| reason                                                      | line                                                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `over_page_cap`                                             | the bundle is longer than the Operator reads in one go; ask for it in parts, naming the page count   |
-| `over_byte_cap`                                             | the scan is larger than the Operator reads in one go; ask for it in parts or at a lower scan quality |
-| `marker_mismatch`                                           | the pages could not be numbered reliably, so nothing was cut or filed                                |
-| `too_long`                                                  | too much text to read in one go; ask for the post in parts                                           |
-| `incomplete_transcription`                                  | the scan could not be read all the way through; nothing was filed                                    |
-| `unsupported`, `not_pdf`                                    | not a readable PDF                                                                                   |
-| `empty`                                                     | the file had no pages                                                                                |
-| `busy`                                                      | another scan is being read right now; send again in a few minutes                                    |
-| `window_too_large`, `window_out_of_range`, `window_invalid` | your own window call was wrong; correct the pages and call again, nothing is charged                 |
-| `disabled`, `no_credential`                                 | the step could not run; say the step failed, not that the document is unreadable                     |
+| reason                                                      | line                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `over_page_cap`                                             | the bundle is longer than the Operator reads in one go; it can go in parts, naming the page count   |
+| `over_byte_cap`                                             | the scan is larger than the Operator reads in one go; it can go in parts or at a lower scan quality |
+| `marker_mismatch`                                           | the pages could not be numbered reliably, so nothing was cut or filed                               |
+| `too_long`                                                  | too much text to read in one go; the post can go in parts                                           |
+| `incomplete_transcription`                                  | the scan could not be read all the way through; nothing was filed                                   |
+| `unsupported`, `not_pdf`                                    | not a readable PDF                                                                                  |
+| `empty`                                                     | the file had no pages                                                                               |
+| `busy`                                                      | another scan is being read right now; send again in a few minutes                                   |
+| `window_too_large`, `window_out_of_range`, `window_invalid` | your own window call was wrong; correct the pages and call again, nothing is charged                |
+| `disabled`, `no_credential`                                 | the step could not run; say the step failed, not that the document is unreadable                    |
 
 **Never work around a cap by re-reading the same bundle in pieces.** Each piece
 is a fresh full charge for the same paper. (Windows of one bundle are not
@@ -388,11 +388,11 @@ Read the `status`:
 A `needs_contact` line follows the result's `reason`. When `candidates` carry a
 `row` (the reason names the Medicals tab), they are rows already on the tab
 whose names are not exactly the bill's: the line says "no Medicals row: the
-Medicals tab has <candidate names>, none exactly <provider>; is this bill one
-of them, or a different facility?" Only when `candidates` carry an `id` (the
+Medicals tab has <candidate names>, none exactly <provider>, so I left it
+for you to say" Only when `candidates` carry an `id` (the
 reason names the firm's contacts) are they contact records: the line says "no
 Medicals row: your contacts hold several records for <provider> (<candidate
-names>); which is it?" Never pick a candidate yourself.
+names>), so I left it for you to say" Never pick a candidate yourself.
 
 When a `written` result carries `contact_created: true`, the provider was in
 none of the firm's contacts and was added as a company named as the bill
@@ -480,7 +480,7 @@ printed>`, plus `, read from a scan, check the figure` when the filing said
   `fromScan`. Nothing else: never what the letter argues or asks.
 - `plaintiff_index` is left out. When the matter has a tab for each plaintiff
   the tool refuses and lists them; the offer is then not written, and its line
-  asks which plaintiff (never pick one, even when the letter names one).
+  says it could be either plaintiff's (never pick one, even when the letter names one).
 
 Read the result: `written` or `nothing_to_write` (every entry
 `already_present`) is placed and keyed. An entry `possible_duplicate` (the
@@ -563,7 +563,7 @@ the seat's config names for that scanner, so never re-address it yourself.
 Needs a word from you: pages 12-13, a summons, filed on matter <matter-number>; court paper, needs calendaring.
 Filed: pages 1-3, letter from Allstate, on matter <matter-number>.
 Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
-Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>. Reply with the matter number and I will file it.
+Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>, and I have not filed it there yet.
 Filed: pages 9-11, letter from Mercury Insurance, on matter <matter-number>.
 13 pages, 5 letters, 3 filed, 1 court paper filed and needs calendaring, 1 waiting on you.
 ```
@@ -597,33 +597,47 @@ A held letter with no line is a letter nobody knows about.
 
 See `references/output-format.md` for the worked line shapes.
 
-### 6. When the sender replies with a matter number
+### 6. When the sender says which matter a held letter is for
 
-Her reply naming a matter number for a held letter is a **new** rostered
-request, and it is the firm's act of deciding. Then, and only then:
+A reply that says which matter, or says yes to the one matter you named for
+that letter, is a **new** rostered request, and it is the firm's act of deciding.
+She writes it any way she likes: work out what she means from her words and the
+emails in the thread, and never tell her how to write it. Then, and only then:
 
-1. Find the letter. In the bundle's own thread it is the ORIGINAL message
-   there. In reply to a daily post list (its subject reads `Post list
-<reference>: ...`), call `get_post_list(<reference>)`: item N gives the
-   bundle's `message_id`, `file_name`, `sha256` and the letter's pages. An
-   item number the list does not hold is asked about, never guessed.
-2. Re-list and re-spool the attachment from that message. A spool token
+1. Find each letter she means. In the bundle's own thread it is in the ORIGINAL
+   message there. In reply to a daily post list, call
+   `get_post_list(<reference>)` with the reference in that list email's subject
+   (`Post list <reference>: ...`): each item gives the bundle's `message_id`,
+   `file_name`, `sha256` and the letter's pages. She may point to a letter by
+   its number, who it is from, what it is or where it sits ("the Allstate one",
+   "the last two"). Only a letter the list or the bundle holds can be filed;
+   where her words fit none, or more than one, file nothing for them and say so.
+2. Find the matter she means. A matter number she wrote is used as it is. A
+   client's name or a description ("the Example slip and fall"): look it up
+   with `list_matters(search=<name>)`, and `get_matter` where the caption does
+   not settle it. Exactly one matter fits her words: its number is her answer.
+   Several or none: file nothing for that letter, and say what you found.
+3. Re-list and re-spool the attachment from that message. A spool token
    expires after a few hours, so do not reuse the old one. The `sha256` must
    be the same; if it is not, read the bundle again.
-3. Call `resolve_invoice_matter` again with the client name from that letter
-   **and the matter number the sender gave in her reply**. Two facts, both
-   checked against Smokeball, so a `unique` verdict mints a token.
-4. File that letter's page range as in step 4, key it as in steps 4a, 4b or
+4. Call `resolve_invoice_matter` again with the client name from that letter
+   **and the matter number from step 2, or the one she said yes to**. Two facts,
+   both checked against Smokeball, so a `unique` verdict mints a token. Any
+   other verdict files nothing, and the reply says why.
+5. File that letter's page range as in step 4, key it as in steps 4a, 4b or
    4d when it is a bill or an offer, and reply once to her reply confirming
    which pages went where (this is a reply to HER message, so it goes even
    when the firm has a daily list; do not record the bundle again). An
    item that only needed a check (a duplicate, a figure) is answered by what
    she said, and nothing already entered is changed.
 
-**The matter number must come from the sender's own reply.** Never feed back a
-number the Operator found in step 3 to manufacture a second fact: that is one
-fact wearing two hats, and it would let any letter be filed anywhere. If the
-reply does not name a matter number, do not file; ask again for the number.
+**The matter must be the sender's own word.** Their yes counts only when your
+reply named one matter for one letter; with two matters or two letters named, a
+yes does not say which, so say that and file nothing. A number looked up from HER
+words is her word. A number the Operator found from the LETTER (step 3 of the
+first run) is not, without that yes: that is one fact wearing two hats, and it
+would let any letter be filed anywhere. No matter named and no such yes: do
+not file, and say so.
 
 ## Boundaries (never)
 
@@ -637,7 +651,7 @@ reply does not name a matter number, do not file; ask again for the number.
   tool called `ambiguous` or `none`. Deciding between candidates is the firm's
   act.
 - Never re-run `resolve_invoice_matter` with a fact the letter does not print, or
-  with a number the Operator itself supplied, in order to turn a hold into a
+  with a number that came from neither her words nor her yes, in order to turn a hold into a
   `unique`.
 - Never pass a docket number, claim number or carrier file number as
   `matter_number`. A court's case number goes in `case_number`, a claim number
