@@ -92,7 +92,9 @@ def docx(
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in parts.items():
-            z.writestr(name, text)
+            # A fixed entry date: with the clock's, the same document built twice across a two-second step
+            # was two files, and a test that sends one file again failed (2026-12-27, in the merge queue).
+            z.writestr(zipfile.ZipInfo(name), text, compress_type=zipfile.ZIP_DEFLATED)
     return buf.getvalue()
 
 
