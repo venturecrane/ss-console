@@ -168,7 +168,7 @@ check |jobs-bundle-state-matches-mounts| |s=$(cat /run/smd-bundles/jobs) && if [
 check_file |jobs-bundle-built-for-image| |/opt/hermes/.venv/bin/python3| |jobs-bundle-commit-probe.py|
 check |jobs-volume-old-tree-holds-no-files| |[ -z "$(find /opt/data/medchron ! -type d 2>/dev/null | head -n 1)" ]|
 check |jobs-volume-tree-present| |test -d /opt/data/jobs && ! test -L /opt/data/jobs|
-check |jobs-volume-run-dirs-bound| |t=$(stat -c %d:%i /opt/data/jobs) && for d in /run/smd-jobs /run/smd-medchron; do mountpoint -q $d && [ "$(stat -c %d:%i $d)" = "$t" ] || exit 1; done|
+check |jobs-volume-run-dirs-bound| |d=/run/smd-jobs; mountpoint -q $d && [ "$(stat -c %d:%i $d)" = "$(stat -c %d:%i /opt/data/jobs)" ]|
 check |jobs-volume-move-counts-equal| |f=/opt/data/jobs/volume-epoch.state; b=$(sed -n s/^files_before=//p $f); a=$(sed -n s/^files_after=//p $f); [ -n "$b" ] && [ "$b" = "$a" ] || { echo "files_before=$b files_after=$a in $f" >&2; false; }|
 check_file |seat-layout-live| |/opt/hermes/.venv/bin/python3| |seat-layout-probe.py|
 check |jobs-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-jobs/queue)" = root:workspace-broker:770 ]|

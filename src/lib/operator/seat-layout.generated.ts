@@ -38,7 +38,6 @@ export const SEAT_LAYOUT = {
   jobs_spend_watch: '/run/smd-jobs/spend-watch.json',
   jobs_textcache: '/run/smd-jobs/litigation/textcache',
   lanes_run: '/run/smd-lanes',
-  legacy_audit_db: '/opt/data/audit.db',
   litigation_broker_firm_yaml: '/var/lib/smd-config/litigation-broker-firm.yaml',
   litigation_inputs: '/var/lib/smd-config/litigation',
   litigation_queue: '/run/smd-jobs/litigation-queue',
