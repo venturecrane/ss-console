@@ -1,6 +1,6 @@
 {
-  "_why": "Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change: ap-staging's settings file is written in the Product Definition's names, so in_new_words answers true for it; every other reader answers as before.",
+  "_why": "Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change: ap-staging's settings file is written in the Product Definition's names, so in_new_words answers true for it; every other reader answers as before. This change: ashton-price's settings file is written in the Product Definition's names, so in_new_words answers true for it; every other reader answers as before.",
   "seat-config-callers": [
-    "concepts.customer-yaml.rows.operator/bin/lib/fleet/settings_names.py::in_new_words.behaviour.real-7380b64d88"
+    "concepts.customer-yaml.rows.operator/bin/lib/fleet/settings_names.py::in_new_words.behaviour.real-0e29268fcb"
   ]
 }

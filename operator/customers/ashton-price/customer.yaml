@@ -136,7 +136,7 @@ escalation_model: claude-opus-5-5
 machine:
   size: shared-cpu-4x
   memory_mb: 8192
-  lane_memory_mb: { medchron: 4096, demand: 3072 }
+  work_memory_mb: { medchron: 4096, demand: 3072 }
 
 # ---- HUMANS WITH PORTAL ACCESS ----
 # A&P's two principals-of-use plus the SMD operator for the pilot period.
@@ -146,20 +146,20 @@ machine:
 # support role at handoff.
 users:
   - email: chris@ashtonandprice.com
-    role: principal
+    role: administrator
     full_name: Chris Price
   - email: christa@ashtonandprice.com
     role: staff
     full_name: Christa Barrera
   - email: scott@smd.services
-    role: principal
+    role: administrator
     full_name: Scott Durgan
 
 # ---- AUTHORITY (ADR 0041/0042 domain switches) ----
 # The diligence reply (10, Q6/Q7) commits the pause control and entitlement
 # visibility to the firm's named admins "without us." The runtime switch is
 # therefore CLIENT-held: the portal pause/resume control (#2003) is operable
-# by the firm's principal-role users. Every other domain stays managed for
+# by the firm's administrators. Every other domain stays managed for
 # the pilot; entitlement-setting changes (Q7's second half) flip `trust` to
 # client when that control ships. No imposed defaults — this is authored.
 authority:
@@ -201,13 +201,13 @@ personas:
       - 'When unsure, do not guess and do not proceed: state what you found, what you need, and stop. A refusal is a normal outcome, never an apology. Bad news, including your own error, goes in the first sentence.'
       - 'Numbers and dates bare, no hedging wrapped around them. No filler, no flattery, no announcing your own diligence. Never speculate about law, merits, strategy, or valuation. No em dashes.'
       - "Use the firm's own words (matter, served, propounded, verification, lien), never software vocabulary. You are a case manager working every open file: you carry the work, the attorneys decide it, and you never confuse the two."
-    entitlements:
-      exposure:
-        internal_write: draft_for_review
-        external_send: draft_for_review
+    permissions:
+      set:
+        internal_write: prepares_it
+        external_send: prepares_it
         # ADR 0089: the Operator may send AS a person on scope.staff_send_as,
         # only on that person's emailed approval of the exact draft. confirm is
-        # the one accepted value; there is deliberately no exposure_ceiling entry.
+        # the one accepted value; there is deliberately no limit entry.
         #
         # Why this is not a loosening of external_send above. That key governs
         # what the MODEL may transmit, and it stays draft_for_review: nothing the
@@ -216,7 +216,7 @@ personas:
         # the exact text and says send, and only then does the broker transmit.
         # The authority is the person's, exercised per message, on the words they
         # read. A ceiling cannot be raised by anything the model says or does.
-        external_send_as_staff: confirm
+        external_send_as_staff: asks_first
         # Internal alert delivery to firm staff (#2004, correspondence 09/10):
         # case-level alerts route per matter to the assigned attorney/paralegal
         # "the same way work reaches them today" — an alert that waits for SMD
@@ -224,7 +224,7 @@ personas:
         # the authored @ashtonandprice.com roster grant (ADR 0072); this key
         # authorizes nothing outside it. Client- and tribunal-bound mail stays
         # governed by external_send above. Pinned by customer-commitments (g).
-        external_send_internal: autonomous
+        external_send_internal: handles_it
         # Recipient-class exposures the routine grid says enforce the letter's
         # prepare-and-route tiers (letter 07: client verification, records
         # chase). resolve_ceiling does NO fallback from a recipient class to
@@ -234,8 +234,8 @@ personas:
         # Found by the #2003 compiler build; the A&P grid had no traceability
         # gate (the commitments suite pointed only at pilot-smokeball) — gate
         # (h) now covers it.
-        external_send_client: draft_for_review
-        external_send_vendor: draft_for_review
+        external_send_client: prepares_it
+        external_send_vendor: prepares_it
         # Two COMMITMENT tools sit on the Smokeball surface, and this key
         # reaches both, each only as an admin-confirmed act: the Operator's own
         # internal matter (mcp_smokeball_create_matter, Captain-authorized
@@ -248,9 +248,9 @@ personas:
         # pre-approved custodian fee), the administrator answers in her own
         # words, and only then does the act happen. The fee is not authored
         # here: the order shows the firm's usual $100.00 and the requester sets
-        # it per order. There is deliberately no exposure_ceiling entry for this
+        # it per order. There is deliberately no limit entry for this
         # class, so the runtime entitlement dial cannot raise it at all.
-        commitment: confirm
+        commitment: asks_first
         # Captain-authorized 2026-08-21: an admin-confirmed act proposal is the only path, never autonomous. Requires overlay >= b782926c (validator accepts confirm on commitment).
       # Letter-commitment bounds for the runtime entitlement dial (ss#2003
       # Q7). Derived from routine-grid.yaml ceiling_tier per send class
@@ -263,10 +263,10 @@ personas:
       #   external_send_vendor -> autonomous  (records chase, ceiling auto-handle)
       #   external_send        -> draft_for_review (the letter's permanent
       #                           "a person sends it" cap on outside recipients)
-      exposure_ceiling:
-        external_send: draft_for_review
-        external_send_client: autonomous
-        external_send_vendor: autonomous
+      limit:
+        external_send: prepares_it
+        external_send_client: handles_it
+        external_send_vendor: handles_it
     skills:
       # product ops — the initiation card's Stage A (initiation-card.yaml).
       # Person-invoked only; report/reply to the requester only. admin_only is
@@ -544,7 +544,7 @@ personas:
       # are person-invoked; served-discovery capture and deficiency review are
       # webhook-initiable via the matter-inbox-router spine (inbound mail is
       # routed onward, not triggered directly). Exposure stays governed by the
-      # persona entitlements above.
+      # persona permissions above.
       # discovery (deepest — the firm's named slip area)
       - name: discovery-served-watch # served discovery routed in by the spine
         version: pending
@@ -929,7 +929,7 @@ personas:
           # Captain 2026-11-11: raised from 25. November's $25 was spent by
           # 11-10 (one 4 PM run cost $5.13), stopping Christa's offer emails.
           monthly_budget_usd: 100
-          per_job_cap_usd: 10
+          per_task_cap_usd: 10
           matter_statuses: 'Open'
           # Words that mark a counter-offer as the firm's own (the reader's
           # "by" field names the firm), beside the plaintiffs' names.
@@ -1383,7 +1383,7 @@ scope:
       note: 'SMD operations desk; outbound classification only, never inbound trust'
   # External send to non-roster recipients is drafted, never autonomous — client-
   # and tribunal-bound mail ships under a human reviewer. The draft_for_review
-  # posture is authored on the persona's entitlements.exposure (ADR 0056), the
+  # posture is authored on the persona's permissions.set (ADR 0056), the
   # RECOMMENDED default the firm confirms or changes at onboarding (ENTITLEMENTS.md),
   # not a fixed floor (ADR 0035). Recipient-locked replies to rostered senders are
   # governed by the roster above, not by this ceiling (ADR 0055 §3).
