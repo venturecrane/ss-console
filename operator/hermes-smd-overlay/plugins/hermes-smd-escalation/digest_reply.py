@@ -310,14 +310,14 @@ def handle(
     if verdicts["bare_complete"] and len(valid) == 1:
         complete = [valid[0]]
     elif verdicts["bare_complete"]:
-        return _reply(ASK, "Which ones are done? Reply with the numbers, or say all done.")
+        return _reply(ASK, "Which of the numbered lines are done? Nothing has changed yet.")
     unknown = sorted({*complete, *ack, *uncertain, *verdicts["hold"]} - set(valid))
     if unknown:
         # All or nothing: one number off the list writes no row at all.
         return reply_items.render_unknown(unknown, valid)
     if not complete and not ack and not uncertain:
         return _reply(
-            ASK, "Which numbers do you have? Reply with the numbers from the list, or say all."
+            ASK, "Which of the numbered lines do you have? Nothing has changed yet."
         )
 
     period = _period(reply_items.one_snooze(digest, [n for n in valid]))

@@ -245,7 +245,7 @@ def test_a_legacy_digest_with_no_kept_labels_confirms_by_number(digest):
     ("text", "expected"),
     [
         ("got it on 9", "I don't see 9 on that list. The numbers were 1 to 2."),
-        ("thanks", "Which numbers do you have? Reply with the numbers from the list, or say all."),
+        ("thanks", "Which of the numbered lines do you have? Nothing has changed yet."),
     ],
 )
 def test_unknown_and_unparsed_replies_are_unchanged(digest, text, expected):

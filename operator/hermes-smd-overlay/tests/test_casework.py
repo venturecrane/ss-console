@@ -434,8 +434,8 @@ def test_a_failed_write_is_named_in_the_confirmation(tmp_path, rows):
     [
         ("yes on 1 and 9", "unknown_numbers", "I don't see 9 on that list"),
         ("yes on 2, leave 2", "conflict", "both yes and leave it"),
-        ("yes", "nothing_parsed", "Which ones should I go ahead with"),
-        ("thanks", "nothing_parsed", "Which ones"),
+        ("yes", "nothing_parsed", "Which of the numbered lines should I"),
+        ("thanks", "nothing_parsed", "Which of the numbered lines"),
         # A question about a line is not a yes to it: approving would close or
         # reassign a Smokeball task on a guess.
         ("Who is handling 3?", "nothing_parsed", "a question about 3, not a yes"),

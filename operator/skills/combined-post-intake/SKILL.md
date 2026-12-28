@@ -109,7 +109,7 @@ sending the scan is the instruction.
 - **A court paper inside the bundle IS filed, and flagged.** A captioned
   pleading, a summons, a proof of service, or a served discovery set is filed on
   its resolved matter under exactly the same rules as any letter (a `unique`
-  verdict, or the matter number the sender named in her own reply). Its line
+  verdict, or the matter the sender named in their own reply, where a yes to the one matter asked about names it). Its line
   goes at the TOP of the reply, in the "needs a word from you" group, as
   "filed; court paper, needs calendaring". The Operator never sets a deadline
   from it: calendaring is a person's act.
@@ -563,7 +563,7 @@ the seat's config names for that scanner, so never re-address it yourself.
 Needs a word from you: pages 12-13, a summons, filed on matter <matter-number>; court paper, needs calendaring.
 Filed: pages 1-3, letter from Allstate, on matter <matter-number>.
 Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
-Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>. Reply with the matter number and I will file it.
+Needs a word from you: pages 7-8, letter from Radiology Associates. The only matter I found for that client is <matter-number>. Should I file it there?
 Filed: pages 9-11, letter from Mercury Insurance, on matter <matter-number>.
 13 pages, 5 letters, 3 filed, 1 court paper filed and needs calendaring, 1 waiting on you.
 ```
@@ -597,10 +597,10 @@ A held letter with no line is a letter nobody knows about.
 
 See `references/output-format.md` for the worked line shapes.
 
-### 6. When the sender replies with a matter number
+### 6. When the sender says which matter a held letter is for
 
-Her reply naming a matter number for a held letter is a **new** rostered
-request, and it is the firm's act of deciding. Then, and only then:
+A reply that names the matter, or says yes to the one matter you asked about for
+that letter, is a **new** rostered request, and it is the firm's act of deciding. Then, and only then:
 
 1. Find the letter. In the bundle's own thread it is the ORIGINAL message
    there. In reply to a daily post list (its subject reads `Post list
@@ -611,7 +611,7 @@ request, and it is the firm's act of deciding. Then, and only then:
    expires after a few hours, so do not reuse the old one. The `sha256` must
    be the same; if it is not, read the bundle again.
 3. Call `resolve_invoice_matter` again with the client name from that letter
-   **and the matter number the sender gave in her reply**. Two facts, both
+   **and the matter number the sender gave, or said yes to**. Two facts, both
    checked against Smokeball, so a `unique` verdict mints a token.
 4. File that letter's page range as in step 4, key it as in steps 4a, 4b or
    4d when it is a bill or an offer, and reply once to her reply confirming
@@ -620,10 +620,12 @@ request, and it is the firm's act of deciding. Then, and only then:
    item that only needed a check (a duplicate, a figure) is answered by what
    she said, and nothing already entered is changed.
 
-**The matter number must come from the sender's own reply.** Never feed back a
-number the Operator found in step 3 to manufacture a second fact: that is one
-fact wearing two hats, and it would let any letter be filed anywhere. If the
-reply does not name a matter number, do not file; ask again for the number.
+**The matter must be the sender's own word.** Their yes counts only when your
+question named one matter for one letter; with two matters or two letters asked
+about, a yes does not say which, so ask which. Never feed back a number the
+Operator found in step 3 without that yes: that is one fact wearing two hats, and
+it would let any letter be filed anywhere. No matter named and no such yes: do
+not file, ask again.
 
 ## Boundaries (never)
 
@@ -637,7 +639,7 @@ reply does not name a matter number, do not file; ask again for the number.
   tool called `ambiguous` or `none`. Deciding between candidates is the firm's
   act.
 - Never re-run `resolve_invoice_matter` with a fact the letter does not print, or
-  with a number the Operator itself supplied, in order to turn a hold into a
+  with a number the Operator supplied and nobody said yes to, in order to turn a hold into a
   `unique`.
 - Never pass a docket number, claim number or carrier file number as
   `matter_number`. A court's case number goes in `case_number`, a claim number

@@ -418,7 +418,7 @@ def test_a_bare_done_on_a_long_digest_asks_which(env):
     out = _ack_call(env)
     assert out["status"] == "ask" and env.requests == []
     assert (
-        out["confirmation_text"] == "Which ones are done? Reply with the numbers, or say all done."
+        out["confirmation_text"] == "Which of the numbered lines are done? Nothing has changed yet."
     )
 
 

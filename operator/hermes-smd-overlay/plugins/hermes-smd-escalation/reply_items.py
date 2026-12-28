@@ -517,7 +517,7 @@ def render_confirmation(
             )
         return text
     if status == NOTHING_PARSED:
-        return "Which numbers do you have? Reply with the numbers from the list, or say all."
+        return "Which of the numbered lines do you have? Nothing has changed yet."
     if status == UNKNOWN_NUMBERS:
         return f"I don't see {_join(unknown or [], 'or')} on that list. {_span(valid or [])}"
     if status == NOT_A_DIGEST_REPLY:

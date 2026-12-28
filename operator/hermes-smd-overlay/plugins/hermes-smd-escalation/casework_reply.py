@@ -191,7 +191,7 @@ def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -
         return _reply(
             reply_items.NOTHING_PARSED,
             f"I read that as a question{about}, not a yes, so nothing has changed yet. "
-            'To go ahead with a line, reply with its number, for example "yes on 1".',
+            "Which of the numbered lines should I go ahead with?",
         )
     unknown = sorted((approve | holds) - set(valid))
     if unknown:
@@ -206,8 +206,7 @@ def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -
     if not approve and not holds:
         return _reply(
             reply_items.NOTHING_PARSED,
-            'Which ones should I go ahead with? Reply with the numbers, for example "yes '
-            'to all" or "yes on 1, leave 2".',
+            "Which of the numbered lines should I go ahead with? Nothing has changed yet.",
         )
     return None
 
