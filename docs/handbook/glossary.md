@@ -219,7 +219,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Memory.** What it learns by working here. Memory is Relationships and Experience.
 
-**Relationships.** Knowing the people, such as how they like to work, the words they use and how much help they want. Today the Operator Agent uses what it has learned about a person; the Lead, Worker and Checker do not read it yet.
+**Relationships.** Knowing the people, such as how they like to work, the words they use and how much help they want. The Operator Agent uses what it has learned about a person, and the Lead, Worker and Checker read what it has noted about the person who asked.
 
 **Experience.** Knowing the job from having done it here. Today it has no home of its own in the product.
 

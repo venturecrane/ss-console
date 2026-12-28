@@ -149,6 +149,7 @@ class FakeSeat:
         self.firm_files = {ROSTER: json.dumps({"schema_version": 1, "attorneys": people})}
         self.notes: dict[str, str | None] = {}  # None: there, and not one root would take
         self.responsible = SIGNER
+        self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
 
     # -- the firm ------------------------------------------------------------------------------------------------
 
@@ -470,6 +471,9 @@ class FakeSeat:
 
     def _op_working_notes(self, names: list[str]) -> dict[str, Any]:
         return {"ok": True, "notes": {n: self._note(n) for n in names}}
+
+    def _op_person_ways(self, address: str) -> dict[str, Any]:
+        return {"ok": True, "ways": self.ways.get(address, [])}
 
     def _note(self, name: str) -> list[str]:
         text = self.notes.get(name, "")

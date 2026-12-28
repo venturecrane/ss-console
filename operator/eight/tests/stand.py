@@ -53,6 +53,11 @@ class Wire:
         self.seat, self.placed, self.verbs = seat, dict[str, bytes](), list[str]()
 
     def run(self, argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
+        if argv[0].endswith("seat-probe.sh"):  # the one thing asked as the agent user: a person's notes
+            assert argv[1] == APP.removeprefix("hermes-") and "peer_preferences" in argv[-1]
+            address = json.loads(argv[-1].split("sys.argv=['seat',")[1].split("];")[0].split(",")[1])
+            said = json.dumps(self.seat.call("person_ways", address=address))
+            return subprocess.CompletedProcess(argv, 0, b"@@SEAT@@" + said.encode(), b"")
         assert argv[:5] == ["fly", "ssh", "console", "-a", APP], f"nothing but the seat may be reached: {argv[:5]}"
         words = shlex.split(argv[-1])
         if "umask 077" in argv[-1]:

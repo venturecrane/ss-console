@@ -177,6 +177,23 @@ if verb != "read":
             os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 """,
+    # no database or no table: nobody has notes. One that cannot be read is said so, never answered as none
+    "person_ways": """
+import json, os, sqlite3, sys
+path, who, out = sys.argv[1], sys.argv[2], {"ok": True, "ways": []}
+try:
+    os.stat(path)
+    db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'peer_preferences'").fetchone():
+        out["ways"] = db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
+            " WHERE peer_id = ? AND superseded_by IS NULL AND kind = 'preference' AND space = '' AND from_web = 0"
+            " ORDER BY recorded_at DESC, rowid DESC LIMIT 12", (who,)).fetchall()
+except FileNotFoundError:
+    pass
+except (OSError, sqlite3.Error):
+    out = {"ok": False, "error": "ways_unread"}
+print("@@SEAT@@" + json.dumps(out))
+""",
     "file_meta": """
 import json, sys
 from smokeball_connector.client import build_client_from_env

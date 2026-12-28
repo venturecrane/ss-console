@@ -114,8 +114,12 @@ SMD's own notes for a kind sit beside them (`smd-notes.txt`). The rules file is
 not sorted into Format and Style: a rule about wording is in it too. A lasting
 preference is added when the signer states one in a request.
 
-The system's agents do not read Relationships, what the Operator has learned about how a
-person likes to work. That stays on the seat for now.
+The system's agents also read Relationships for the person who asked: what that
+person has told or shown the Operator about how they like to be worked with
+(`person.txt`, laid out by `eight.tool thread` when there is any). It shapes the
+reply and the form of the help. It never gives a fact, and the request,
+`rules.txt` and the Library paper win over it. The notes themselves stay on the
+seat.
 
 ## What is code and what is instructions
 
