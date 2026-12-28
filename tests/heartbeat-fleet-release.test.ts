@@ -102,8 +102,8 @@ const COLUMNS = [
   'image_ref',
   'skills_version',
   'config_digest',
-  'jobs_running',
-  'jobs_queued',
+  'tasks_running',
+  'tasks_queued',
   'wakes_pending',
 ] as const
 const NULL_ROW = Object.fromEntries(COLUMNS.map((c) => [c, null]))
@@ -179,7 +179,8 @@ describe('fleet-release fields through the heartbeat ingest', () => {
 
   it('stores every reported value', async () => {
     expect(await post(full)).toBe(200)
-    expect(await row()).toEqual(full)
+    const { jobs_running, jobs_queued, ...same } = full
+    expect(await row()).toEqual({ ...same, tasks_running: jobs_running, tasks_queued: jobs_queued })
   })
 
   it('an absent key overwrites to NULL (no stale image ref or job count survives)', async () => {
@@ -194,7 +195,7 @@ describe('fleet-release fields through the heartbeat ingest', () => {
     expect(await row()).toEqual({
       ...NULL_ROW,
       image_ref: 'registry.fly.io/hermes-fleet:rel-2',
-      jobs_running: 0,
+      tasks_running: 0,
     })
   })
 
@@ -202,7 +203,7 @@ describe('fleet-release fields through the heartbeat ingest', () => {
     await post(full)
     await post({ ...full, jobs_running: -5, image_ref: 'bad\u0000ref' })
     const r = await row()
-    expect(r?.jobs_running).toBeNull()
+    expect(r?.tasks_running).toBeNull()
     expect(r?.image_ref).toBeNull()
     expect(r?.skills_version).toBe('sk-1')
   })

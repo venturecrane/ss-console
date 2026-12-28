@@ -231,7 +231,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
     )
     const row = await readFleet(db, 'alpha')
     expect(row?.scheduler_ok).toBe(1)
-    expect(row?.scheduler_job_count).toBe(3)
+    expect(row?.scheduler_routine_count).toBe(3)
     expect(row?.scheduler_max_overdue_seconds).toBe(120)
   })
 
@@ -259,7 +259,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
     )
     const row = await readFleet(db, 'alpha')
     expect(row?.scheduler_ok).toBeNull()
-    expect(row?.scheduler_job_count).toBeNull()
+    expect(row?.scheduler_routine_count).toBeNull()
     expect(row?.scheduler_max_overdue_seconds).toBeNull()
   })
 
@@ -280,7 +280,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
     await POST(heartbeatRequest('alpha', { heartbeat_ts: new Date().toISOString() }))
     const row = await readFleet(db, 'alpha')
     expect(row?.scheduler_ok).toBeNull()
-    expect(row?.scheduler_job_count).toBeNull()
+    expect(row?.scheduler_routine_count).toBeNull()
     expect(row?.scheduler_max_overdue_seconds).toBeNull()
   })
 
