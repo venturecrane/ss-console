@@ -18,7 +18,8 @@ exact-match posture, and anything short of every check makes nothing:
    firm), and nothing was chosen for that kind from it yet;
 5. the words (``read_acts``): per kind, a line naming the kind ("memos: use 2"),
    or on a one-kind list any line, gives exactly one answer: a listed number or
-   file id, a listed document's matter number, "keep" (nothing changes), a
+   file id, a listed document's matter number, or the way people name one: its
+   date, "the second one", "the newest" (``library_setup_words``), "keep" (nothing changes), a
    matter that is not on the list or a quoted name (a new list of what was
    pointed at, ``pointed``). Two answers for one kind, a number not on its list,
    or numbers with no kind on the library's lists refuse the whole reply. A line
@@ -52,6 +53,7 @@ from typing import Any
 from . import library_setup_wording as wording
 from .audit_ledger import _iso_utc, _ulid
 from .library_setup_ledger import JOB_KIND, KINDS, LIBRARY, EnvelopeError, SetupLedger, Underway
+from . import library_setup_words as words
 from .logic_in_code import LIBRARY_SETUP, load_switch
 from .medchron_ledger import admins_from_customer_yaml
 from .recipient_policy import normalize_address
@@ -81,20 +83,27 @@ def _refused(key: str, **values: Any) -> dict[str, Any]:
 
 def choice_of(text: str, candidates: list[dict[str, Any]]) -> tuple[int | None, str]:
     """(the one listed candidate's index, "") or (None, the refusal's key)."""
-    ids = {str(c.get("file_id")): i for i, c in enumerate(candidates) if isinstance(c, dict) and c.get("file_id")}
     picked: set[int] = set()
     for line in (text or "").splitlines():
         if _ITEM_LINE.match(line):
             continue
-        for fid, i in ids.items():
+        for i, c in enumerate(candidates):
+            fid = str(c.get("file_id") or "")
             if fid and fid in line:
                 picked.add(i)
                 line = line.replace(fid, " ")
+        line = words.with_dates(line)
+        if words.REFUSES.search(line):
+            continue
         for m in _NUMBER.finditer(line):
             n = int(m.group(1))
             if not 1 <= n <= len(candidates):
                 return None, "refused_not_listed"
             picked.add(n - 1)
+        named = words.described(line, candidates)
+        if named is None:
+            return None, "refused_two"
+        picked |= named
     if len(picked) > 1:
         return None, "refused_two"
     if not picked:
@@ -288,7 +297,20 @@ def _act(kind: str, line: str, row: dict[str, Any], whole: bool = False) -> Act 
 
 
 def _lines(text: str) -> list[str]:
-    return [x for x in (text or "").splitlines() if x.strip() and not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+    lines = (text or "").splitlines()
+    kept = [words.with_dates(x) for x in lines if x.strip() and not _ITEM_LINE.match(x) and not _QUOTE_LINE.match(x)]
+    return [part for line in kept for part in _by_kind(line)]
+
+
+def _by_kind(line: str) -> list[str]:
+    """A line that answers several kinds ("memos 2, briefs 1") as one piece for each; else the line whole, so
+    "memos and briefs: 2" still answers both."""
+    parts = re.split(r"[,;]|\band\b", line)
+    each = [_kinds_named(part) for part in parts]
+    split = (
+        len(parts) > 1 and not _QUOTED.search(line) and all(len(k) == 1 and words.CHOOSES.search(r) for k, r in each)
+    )
+    return parts if split else [line]
 
 
 def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> list[Act] | tuple[str, str]:
@@ -315,7 +337,7 @@ def read_acts(text: str, lists: list[dict[str, Any]], model_kind: str = "") -> l
                 whole = True
                 named = [k for k in KINDS if (_kind_entry(newest, k) or {}).get("candidates")]
             else:
-                unplaced = unplaced or bool(_NUMBER.search(rest) or _MATTER.search(rest) or _KEEP.search(rest))
+                unplaced = unplaced or bool(words.CHOOSES.search(rest) or _KEEP.search(rest))
                 continue
         for kind in named:
             row = _newest_for(lists, kind) if not whole else newest
