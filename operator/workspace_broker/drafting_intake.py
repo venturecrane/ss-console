@@ -1,12 +1,11 @@
-"""Two intake helpers the drafting lane shares in BEHAVIOR with the demand
-lane, held here as the drafting lane's own copies.
+"""Two intake helpers: the firm's library matter number, read here for every
+kind of work, and the drafting lane's own copy of the Graph id lookup.
 
-The demand lane is live and owned separately; importing its private helpers
-would let a demand change move the drafting contract without anyone touching
-a drafting file. These are copies of ``demand_verbs.operator_library_number``
-and ``demand_verbs._resolve_request_graph_id`` as of 2026-10-07, and
-``tests/test_drafting_intake.py`` drives both copies and demand's through the
-same cases, so a divergence is a visible test failure, decided on purpose.
+``resolve_request_graph_id`` is a copy of
+``demand_verbs._resolve_request_graph_id`` as of 2026-10-07, held here so a
+demand change cannot move the drafting contract without anyone touching a
+drafting file. ``tests/test_drafting_intake.py`` drives both through the same
+cases, so a divergence is a visible test failure, decided on purpose.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from . import seat_config
 from .broker_context import BrokerContext
 
 
@@ -22,9 +22,7 @@ def operator_library_number(path: str | Path) -> str | None:
     document_library.operator_matter.number``), the one matter a rehearsal may
     file on instead of the matter it reads. None when unauthored."""
     try:
-        import yaml
-
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        doc = seat_config.load(path, encoding="utf-8", on_missing="raise") or {}
         number = doc["self_initiation"]["document_library"]["operator_matter"]["number"]
     except Exception:  # noqa: BLE001 - unauthored or unreadable authorizes nothing
         return None

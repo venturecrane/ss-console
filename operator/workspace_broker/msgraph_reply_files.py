@@ -41,9 +41,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from . import agentmail_attachments, attachment_intake
+from . import agentmail_attachments, attachment_intake, seat_config
 from .msgraph_redirect import _addresses, _create_draft, _discard, _read
 from .recipient_policy import RecipientPolicy, normalize_address
 from .same_origin_redirects import open_same_origin
@@ -64,7 +62,7 @@ class FilesRefused(ValueError):
 
 
 def _config(customer_path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(customer_path.read_text(encoding="utf-8")) or {}
+    data = seat_config.load(customer_path, encoding="utf-8", on_missing="raise") or {}
     return data if isinstance(data, dict) else {}
 
 

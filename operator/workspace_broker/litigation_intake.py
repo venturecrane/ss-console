@@ -4,8 +4,8 @@ the verbs so each reader is one small, testable function.
 Three sources, all authored, none from the model:
 
 * ``customer.yaml`` (the seat): the skill entry (listed, enabled, its
-  settings), ``scope.admins``, the library matter number, and whether the
-  weekday cron row is live (uncommented) for the skill.
+  settings), ``scope.admins``, and whether the weekday cron row is live
+  (uncommented) for the skill.
 * the firm's ``litigation-firm.yaml`` (private, staged from the engagements
   repo; the runner reads ``$JOBS_LITIGATION_INPUTS``, root:jobs, which
   the broker's uid cannot open, so entrypoint-litigation.sh installs a copy
@@ -17,10 +17,6 @@ Three sources, all authored, none from the model:
   side alone becomes a people scope (any staff role, by the roster's name);
   both sides named keep the ids (responsible AND Person Assisting). The
   broker has no Smokeball access, so the maps are the authored roster.
-
-``operator_library_number`` is this lane's copy of
-``drafting_intake.operator_library_number``; ``tests/test_litigation_intake.py``
-drives both through the same cases, so a divergence is a visible failure.
 """
 
 from __future__ import annotations
@@ -169,16 +165,6 @@ def cron_row_live(path: str | Path) -> bool:
     return False
 
 
-def operator_library_number(path: str | Path) -> str | None:
-    """The firm's own authored library matter number (``self_initiation.
-    document_library.operator_matter.number``). None when unauthored."""
-    try:
-        number = _load(path)["self_initiation"]["document_library"]["operator_matter"]["number"]
-    except Exception:  # noqa: BLE001 - unauthored or unreadable authorizes nothing
-        return None
-    return number.strip() if isinstance(number, str) and number.strip() else None
-
-
 def firm_config(path: str | Path | None = None) -> dict[str, Any] | None:
     """The broker's copy of ``litigation-firm.yaml``, or None when absent or unreadable."""
     try:
@@ -282,7 +268,6 @@ __all__ = [
     "monthly_budget_cents",
     "named_attorneys",
     "named_paralegals",
-    "operator_library_number",
     "paralegal_roster",
     "requested_report",
     "resolve_attorneys",
