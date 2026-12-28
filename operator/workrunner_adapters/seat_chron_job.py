@@ -20,7 +20,7 @@ At every sitting:
    to the firm.
 3. Before the matter is pulled, the disk floor: free space on the volume at
    least twice the matter's bytes plus 4 GB, else ``no_space`` and nothing is
-   taken. Then the seat row is taken (MEDCHRON_JOB_RUNNING, ``workrunner``).
+   taken. Then the seat row is taken (MEDCHRON_TASK_RUNNING, ``workrunner``).
 4. The inputs are laid out once on the volume (``<home>/inputs``): the matter's
    files, the records manifest with page texts and images (chron_records.py),
    the library and rules, and for an update the covered set.

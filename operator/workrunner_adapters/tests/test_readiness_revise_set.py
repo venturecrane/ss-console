@@ -152,10 +152,10 @@ def test_the_snapshot_holds_only_what_stood_when_the_revision_was_submitted(tmp_
 
 @pytest.mark.parametrize("kept_old", [0, 1, 99])
 def test_a_record_that_changed_names_part_way_gives_the_same_snapshot(tmp_path: Path, kept_old: int) -> None:
-    """The Record's entries under today's names, but for the first ``kept_old``: the revision, the delivery it
-    revises and their order are read the same. FALSIFIER: read the older name only, and the delivered set is not in
-    the revision's route."""
-    from workspace_broker.job_lanes import current_action
+    """The Record's entries under today's names, but for the first ``kept_old``, put back under the older: the revision,
+    the delivery it revises and their order are read the same. FALSIFIER: read today's name only, and the delivered
+    set is not in the revision's route."""
+    from workspace_broker.job_lanes import both_actions
 
     broker, db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _delivered(broker, writer, ASKED)
@@ -168,9 +168,9 @@ def test_a_record_that_changed_names_part_way_gives_the_same_snapshot(tmp_path: 
         for (name,) in new.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'").fetchall():
             new.execute(f'DROP TRIGGER "{name}"')
         rows = new.execute("SELECT rowid, action_type FROM audit_log ORDER BY rowid").fetchall()
-        renamed = [(current_action(a), r) for r, a in rows[kept_old:] if current_action(a) != a]
+        renamed = [(both_actions(a)[0], r) for r, a in rows[:kept_old] if both_actions(a)[0] != a]
         new.executemany("UPDATE audit_log SET action_type = ? WHERE rowid = ?", renamed)
-    assert renamed or kept_old == 99
+    assert bool(renamed) == bool(kept_old)
     after = LocalSeat(str(copy), tmp_path / "requests.db", tmp_path / "x")
     after.layout["REQUESTS_DB"] = seat.layout["REQUESTS_DB"]
     got = after.op_revise_snapshot(*ask)

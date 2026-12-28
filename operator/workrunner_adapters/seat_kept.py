@@ -401,12 +401,11 @@ class KeptOps:
         self, job: str = "", request_ref: str = "", matter_number: str = "", document_class: str = ""
     ) -> dict[str, Any]:
         """A drafting job's request record from the seat's audit db (read only), the job a revision revises with it."""
-        from workspace_broker.drafting_ledger import DraftingLedger
-        from workspace_broker.drafting_verbs import AUDIT_TYPES
+        from workspace_broker.drafting_ledger import AUDIT_TYPE, DraftingLedger
 
         return self.op_ledger_row(
             DraftingLedger.JOBS, DraftingLedger.ID, list(DRAFTING_COLS), job=job, request_ref=request_ref,
-            matter_number=matter_number, document_class=document_class, submitted=AUDIT_TYPES["submitted"],
+            matter_number=matter_number, document_class=document_class, submitted=AUDIT_TYPE["submitted"],
         )  # fmt: skip
 
     def op_request_text(self, ref: str) -> dict[str, Any]:
@@ -418,13 +417,12 @@ class KeptOps:
         """What a set revision's route read when it was submitted (read only): see ``SNAPSHOT_SCRIPT``."""
         from workspace_broker import lane_takers
         from workspace_broker.delivery_proof import PROVEN_TYPE
-        from workspace_broker.drafting_ledger import DraftingLedger
-        from workspace_broker.drafting_verbs import AUDIT_TYPES
+        from workspace_broker.drafting_ledger import AUDIT_TYPE, DraftingLedger
 
         layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
         q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
-             "submitted": _names(AUDIT_TYPES["submitted"]), "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
-             "states": {state: _names(name) for state, name in AUDIT_TYPES.items()},
+             "submitted": _names(AUDIT_TYPE["submitted"]), "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
+             "states": {state: _names(name) for state, name in AUDIT_TYPE.items()},
              "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 

@@ -102,7 +102,7 @@
   {
     "audit": [
       {
-        "action_type": "NEGOTIATION_JOB_FAILED",
+        "action_type": "NEGOTIATION_TASK_FAILED",
         "actor": "workspace-broker",
         "matter_ref": null,
         "metadata": {

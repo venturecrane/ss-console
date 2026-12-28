@@ -52,7 +52,7 @@ def _alert(broker: Broker, code: str, detail: str) -> None:
 
 def _ended(at: datetime, state: str = "DELIVERED") -> dict:
     ts = at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    return {"id": 10**6, "ts": ts, "action_type": f"MEDCHRON_JOB_{state}", "metadata": json.dumps({"job_id": JOB})}
+    return {"id": 10**6, "ts": ts, "action_type": f"MEDCHRON_TASK_{state}", "metadata": json.dumps({"job_id": JOB})}
 
 
 def test_an_unrecorded_ending_is_its_own_line_in_the_pages_sentence(tmp_path):

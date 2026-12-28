@@ -23,7 +23,7 @@ Peer gating, per verb (``verbs.py`` declares and checks it first):
                       only the words' digit runs, for the runner to look up.
     note_send         uid 0 only (``note_send.py``). The same checks, fresh;
                       refuses unless the caller's ``confirm`` equals a fresh
-                      preview digest, records the note (one NOTE_JOB_RECORDED
+                      preview digest, records the note (one NOTE_TASK_RECORDED
                       audit row: ids, the text's digest, the requester's key,
                       who approved it, the mode and, for a new message, the
                       matter numbers; never the text, the subject or a matter's
@@ -442,7 +442,7 @@ def _already(p: dict[str, Any]) -> str:
 
 
 def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extra: str) -> None:
-    """The one NOTE_JOB_RECORDED row: ids, the text's digest, the requester's
+    """The one NOTE_TASK_RECORDED row: ids, the text's digest, the requester's
     key, who approved it and the mode; never the text, the subject or a
     matter's name (the audit record is a file the firm exports). ``extra``
     names the verb that recorded it (``via``)."""

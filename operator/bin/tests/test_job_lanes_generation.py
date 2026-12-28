@@ -179,15 +179,16 @@ UNDECLARED = {
 
 def test_the_renamed_table_is_the_rule_over_every_declared_name() -> None:
     renamed = VOCABULARY["renamed"]
-    assert renamed == {n: job_lanes.current_action(n) for n in DECLARED if job_lanes.current_action(n) != n}
-    assert set(renamed) == {n for n in DECLARED if "_JOB_" in n}
+    assert renamed == {pair[0]: pair[1] for pair in map(job_lanes.both_actions, DECLARED) if len(pair) == 2}
+    assert set(renamed.values()) == {n for n in DECLARED if "_TASK_" in n}
+    assert [n for n in DECLARED if job_lanes.current_action(n) != n] == []  # nothing writes an older name
     assert not [new for new in renamed.values() if "JOB" in new or "LANE" in new]
 
 
 def test_a_renamed_name_is_one_to_one_and_no_other_action_has_it() -> None:
     renamed = VOCABULARY["renamed"]
     assert len(set(renamed.values())) == len(renamed)
-    assert not set(renamed.values()) & set(DECLARED)
+    assert not set(renamed) & set(DECLARED)
 
 
 @pytest.mark.parametrize("old, new", [*VOCABULARY["renamed"].items(), *UNDECLARED.items()])

@@ -54,9 +54,9 @@ def test_a_kinds_waiting_task_is_offered_and_an_ended_one_is_not(prefix: str, la
 @pytest.mark.parametrize("stored", STORED.values(), ids=STORED)
 def test_a_draft_waiting_is_offered_and_a_delivered_one_is_not(stored) -> None:
     asked = {"document_class": "memo", "mode": "revise"}
-    entries = [("DRAFTING_JOB_SUBMITTED", {"job_id": j, **asked}) for j in (WAITS, RUNS, ENDED)]
-    entries += [("DRAFTING_JOB_QUEUED", {"job_id": WAITS}), ("DRAFTING_JOB_RUNNING", {"job_id": RUNS})]
-    entries += [("DRAFTING_JOB_DELIVERED", {"job_id": ENDED})]
+    entries = [("DRAFTING_TASK_SUBMITTED", {"job_id": j, **asked}) for j in (WAITS, RUNS, ENDED)]
+    entries += [("DRAFTING_TASK_QUEUED", {"job_id": WAITS}), ("DRAFTING_TASK_RUNNING", {"job_id": RUNS})]
+    entries += [("DRAFTING_TASK_DELIVERED", {"job_id": ENDED})]
     assert C.queued(_record(entries, stored), frozenset({"revise_memo"}), NOW) == [
         (WAITS, "revise_memo", C.WORKRUNNER_REASON)
     ]

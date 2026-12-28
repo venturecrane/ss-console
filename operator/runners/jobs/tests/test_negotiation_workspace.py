@@ -56,7 +56,7 @@ def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(
     assert seat.row(job)["state"] == "running" and seat.row(job)["reason"].startswith("workrunner")
     wj.release(seat.lane, job, by="workrunner")
     assert seat.row(job)["state"] == "queued" and seat.row(job)["reason"].startswith("lane_unproven: ")
-    assert seat.client.audit_types()[-1] == "NEGOTIATION_JOB_RELEASED"
+    assert seat.client.audit_types()[-1] == "NEGOTIATION_TASK_RELEASED"
     other = seat.ledger.read_job(job)
     assert other is not None
     seat.ledger.record(job, "running", {"reason": "claimed by the seat's own route"})

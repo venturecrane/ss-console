@@ -286,7 +286,7 @@ def test_the_two_documents_a_birth_date_was_read_from_ride_the_submitted_row(ver
     conn = sqlite3.connect(ledger._db_path)
     meta = [
         json.loads(m)
-        for (m,) in conn.execute("SELECT metadata FROM audit_log WHERE action_type = ?", ("MEDCHRON_JOB_SUBMITTED",))
+        for (m,) in conn.execute("SELECT metadata FROM audit_log WHERE action_type = ?", ("MEDCHRON_TASK_SUBMITTED",))
     ]
     conn.close()
     assert meta[-1]["job_id"] == job and meta[-1]["dob_sources"] == ["doc-11", "doc-12"]

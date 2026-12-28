@@ -80,23 +80,10 @@ from .drafting_ledger import (
 from .drafting_unlisted import UNHANDED, switched_off, unhanded, unlisted
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
 
-#: The audit types, spelled as literals here so a reader (and the producer
-#: manifest's token check) finds them in this file; pinned to the ledger's.
-AUDIT_TYPES = {
-    "submitted": "DRAFTING_JOB_SUBMITTED",
-    "running": "DRAFTING_JOB_RUNNING",
-    "held": "DRAFTING_JOB_HELD",
-    "delivered": "DRAFTING_JOB_DELIVERED",
-    "failed": "DRAFTING_JOB_FAILED",
-}
 #: A person asked the runner to re-run a failed job. NOT a transition.
-RESUME_AUDIT_TYPE = "DRAFTING_JOB_RESUME_REQUESTED"
+RESUME_AUDIT_TYPE = "DRAFTING_TASK_RESUME_REQUESTED"
 #: A running job's progress note moved its stage or count. NOT a transition.
-PROGRESS_AUDIT_TYPE = "DRAFTING_JOB_PROGRESS"
-if AUDIT_TYPES != AUDIT_TYPE:
-    raise RuntimeError("drafting_verbs.AUDIT_TYPES and drafting_ledger.AUDIT_TYPE disagree")
-if PROGRESS_AUDIT_TYPE != drafting_progress.AUDIT_TYPE:
-    raise RuntimeError("drafting_verbs.PROGRESS_AUDIT_TYPE and drafting_progress.AUDIT_TYPE disagree")
+PROGRESS_AUDIT_TYPE = drafting_progress.AUDIT_TYPE
 
 #: The skill setting naming the library matter's id (the same key and value
 #: the demand lane authors), the one matter a rehearsal may file on.
@@ -501,7 +488,7 @@ class DraftingVerbs:
         klass = envelope["document_class"]
         mode = {"mode": "revise" if revise else "draft", **({"revise_of": revise["prior_job_id"]} if revise else {})}
         self._audit(
-            AUDIT_TYPES["submitted"],
+            AUDIT_TYPE["submitted"],
             {
                 "job_id": job_id,
                 "matter_number": envelope["matter"]["number"],
@@ -573,7 +560,7 @@ class DraftingVerbs:
             for key in REPORT_LISTS:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
-        self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        self._audit(AUDIT_TYPE[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
         if state in ("held", "failed"):
             handover.on_job_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)

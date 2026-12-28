@@ -157,7 +157,7 @@ def test_a_widening_before_compose_lands_and_is_audited(seat, daemon) -> None:
     doc = json.loads((queue / f"{job_id}.json").read_text())
     assert doc["request_text"].endswith(WORDS)
     assert broker.drafting.ledger.read(job_id)["envelope_digest"] != was
-    assert "DRAFTING_JOB_REQUEST_ADDED" in _audit_types(db)
+    assert "DRAFTING_TASK_REQUEST_ADDED" in _audit_types(db)
 
 
 def test_the_audit_row_carries_no_words(seat, daemon) -> None:
@@ -167,7 +167,7 @@ def test_the_audit_row_carries_no_words(seat, daemon) -> None:
     _add(broker, _job(broker))
     conn = sqlite3.connect(db)
     try:
-        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_JOB_REQUEST_ADDED'").fetchall()
+        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_TASK_REQUEST_ADDED'").fetchall()
     finally:
         conn.close()
     assert rows and all(WORDS not in r[0] for r in rows)

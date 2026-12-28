@@ -38,7 +38,9 @@ def test_a_negotiation_record_carrying_it_is_accepted_and_audited(seat) -> None:
     assert out["ok"] is True
     conn = sqlite3.connect(db)
     try:
-        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type = 'NEGOTIATION_JOB_DELIVERED'").fetchall()
+        rows = conn.execute(
+            "SELECT metadata FROM audit_log WHERE action_type = 'NEGOTIATION_TASK_DELIVERED'"
+        ).fetchall()
     finally:
         conn.close()
     assert [json.loads(r[0])["page_store"] for r in rows] == [{**store, "repeats": 0}]

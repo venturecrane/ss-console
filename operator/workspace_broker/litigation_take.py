@@ -8,7 +8,7 @@ back to wait (``litigation_ledger.RELEASE_EDGE``).
 
 Before this the litigation ledger audited transitions only, so the lane gate's note wrote no row and the ops
 machine's pickup (``ops-machine/finisher/candidates.py``, ``LITIGATION``) could not see a job waiting for the
-workspace. Each of those three acts gets its own row: never a second LITIGATION_JOB_SUBMITTED, and never a
+workspace. Each of those three acts gets its own row: never a second LITIGATION_TASK_SUBMITTED, and never a
 row for any other same-state note (the lost-wake note keeps its own handling in ``litigation_verbs``).
 """
 
@@ -20,10 +20,10 @@ from .lane_take import LANE_HELD, PROGRESS, note_kind
 from .litigation_ledger import RELEASE_EDGE
 
 #: The release edge's own row: the workspace handed a job it took back to the lane gate's wait.
-RELEASED_AUDIT_TYPE = "LITIGATION_JOB_RELEASED"
+RELEASED_AUDIT_TYPE = "LITIGATION_TASK_RELEASED"
 #: Same-state notes with rows of their own (``lane_take.note_kind``).
-LANE_HELD_AUDIT_TYPE = "LITIGATION_JOB_LANE_HELD"
-PROGRESS_AUDIT_TYPE = "LITIGATION_JOB_PROGRESS"
+LANE_HELD_AUDIT_TYPE = "LITIGATION_TASK_KIND_HELD"
+PROGRESS_AUDIT_TYPE = "LITIGATION_TASK_PROGRESS"
 NOTE_AUDIT_TYPES = {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 #: The waiting state a release returns a job to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]

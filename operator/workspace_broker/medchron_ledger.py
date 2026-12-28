@@ -23,11 +23,11 @@ verbs write ``ACT_PROPOSED``. One writer, one chain.
 
 States and the audit type each transition pins:
 
-    submitted  MEDCHRON_JOB_SUBMITTED
-    running    MEDCHRON_JOB_RUNNING
-    held       MEDCHRON_JOB_HELD       (also carries a refusal: reason 'refused: …')
-    delivered  MEDCHRON_JOB_DELIVERED
-    failed     MEDCHRON_JOB_FAILED
+    submitted  MEDCHRON_TASK_SUBMITTED
+    running    MEDCHRON_TASK_RUNNING
+    held       MEDCHRON_TASK_HELD       (also carries a refusal: reason 'refused: …')
+    delivered  MEDCHRON_TASK_DELIVERED
+    failed     MEDCHRON_TASK_FAILED
 
 Transitions are monotonic except held -> running (a seat pause lifting, or a
 hold the firm resolved and resubmitted through a fresh run of the same job, or
@@ -70,11 +70,11 @@ TERMINAL = frozenset({"delivered", "failed"})
 # `failed` always arrive with their own reason; these two never inherit one.
 REASON_CLEARING = frozenset({"running", "delivered"})
 AUDIT_TYPE = {
-    "submitted": "MEDCHRON_JOB_SUBMITTED",
-    "running": "MEDCHRON_JOB_RUNNING",
-    "held": "MEDCHRON_JOB_HELD",
-    "delivered": "MEDCHRON_JOB_DELIVERED",
-    "failed": "MEDCHRON_JOB_FAILED",
+    "submitted": "MEDCHRON_TASK_SUBMITTED",
+    "running": "MEDCHRON_TASK_RUNNING",
+    "held": "MEDCHRON_TASK_HELD",
+    "delivered": "MEDCHRON_TASK_DELIVERED",
+    "failed": "MEDCHRON_TASK_FAILED",
 }
 _ALLOWED_NEXT = {
     "submitted": {"running", "held", "failed"},

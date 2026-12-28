@@ -57,7 +57,7 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
     standing = allowance.STANDING_BY
     assert got["first"] == {"ok": True, "job_id": got["first"]["job_id"], "approved_pages": 3}
     atype, meta = got["newest"]
-    assert atype == "MEDCHRON_JOB_PROGRESS" and meta["reason"].startswith(
+    assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"].startswith(
         "workrunner: allowance overage approved by the firm's standing setting"
     )
     assert meta["allowance_overage_approved"] == {"pages": 3, "by": standing}
