@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from shared import heartbeat, reply_could_not, rules_by_hand, smd_owed, stated_rules, turn_says
+from shared import heartbeat, reply_could_not, smd_owed, stated_rules, turn_says
 from tests.test_rules_by_hand import MSG, SENDER, SESSION, seat  # noqa: F401 - the fixture
 
 #: A made-up firm's drafting request that also states three standing rules (the shape of 2026-12-08).
@@ -293,13 +293,7 @@ def test_done_is_said_only_once_the_rule_is_gone(stated):
     [
         {"ok": True, "accepted": True, "wait": True},
         {"ok": True, "accepted": False, "technical": True, "reason": "ended without removing it"},
-        {
-            "ok": True,
-            "accepted": False,
-            "technical": False,
-            "to_smd": True,
-            "reason": "not on the list",
-        },
+        {"ok": True, "accepted": False, "technical": True, "reason": "store unreadable"},
         {"ok": False, "error": "internal"},
     ],
 )
@@ -311,6 +305,20 @@ def test_an_undo_that_did_not_happen_claims_nothing_and_tells_smd_once(stated, a
     assert "SMD" not in out["instruction"]
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE_UNRECORDED and "undo it by hand" in owed["detail"]
+
+
+@pytest.mark.parametrize("no_mailbox", [True, False])
+def test_an_undo_left_to_smd_pages_unless_the_seat_has_no_mailbox(stated, no_mailbox):
+    """The rule is still in force and its own people want it gone, so SMD is paged.
+    FALSIFIER: page the seat set up without a mailbox too, and every undo there pages."""
+    mod, state = stated
+    refusal = {"ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "no"}
+    state["undo"] = [{**refusal, "no_mailbox": no_mailbox}]
+    out = _undo(mod, rule_id="")
+    assert out["say"] == "none" and out["forbid"] == {"promise": True, "undone": True}
+    [owed] = state["owed"]
+    kind = smd_owed.KIND_RULE if no_mailbox else smd_owed.KIND_RULE_UNRECORDED
+    assert owed["kind"] == kind and "undo it by hand" in owed["detail"]
 
 
 def test_words_the_email_does_not_hold_undo_nothing_and_smd_is_not_told(stated):
@@ -416,7 +424,5 @@ def test_a_reply_on_an_unrecorded_rule_may_not_promise_later_work():
         problem = turn_says.block_problem(blocks, f"{good}\n\n{promise}")
         assert problem.startswith("must not promise how later work will be done"), promise
     # The seat's own sentence, registered because the rule was recorded, goes out.
-    assert (
-        turn_says.block_problem((rules_by_hand.SAY,), f"Hi,\n\n{rules_by_hand.SAY}\n\nThanks,")
-        == ""
-    )
+    said = "Got it, we'll do it that way from now on."
+    assert turn_says.block_problem((said,), f"Hi,\n\n{said}\n\nThanks,") == ""

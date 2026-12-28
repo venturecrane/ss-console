@@ -59,7 +59,7 @@ def _set(broker: Broker, proposal_id: str, **columns) -> None:
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         names = ", ".join(f"{name}=?" for name in columns)
-        done = conn.execute(f"UPDATE pending_rules SET {names} WHERE proposal_id=?", (*columns.values(), proposal_id))  # noqa: S608
+        done = conn.execute(f"UPDATE pending_rules SET {names} WHERE proposal_id=?", (*columns.values(), proposal_id))  # noqa: S608 - built from this module's constant names, never from input
         assert done.rowcount == 1
         conn.commit()
     finally:

@@ -78,7 +78,7 @@ CLOSED_BY = "workspace-broker"
 #: SMD's notes delivered at or after a time, with the email each answered. The
 #: time is when the reply went (``reply_sent_at``), else when the note was made.
 _NOTES_SINCE = (
-    "SELECT id, request_ref FROM note_jobs WHERE state='delivered' AND COALESCE(reply_sent_at, created_at) >= ? "  # noqa: S608 - ours
+    "SELECT id, request_ref FROM note_jobs WHERE state='delivered' AND COALESCE(reply_sent_at, created_at) >= ? "  # noqa: S608 - built from this module's constant names, never from input
     "AND " + NOTE_IS_ANSWER
 )
 

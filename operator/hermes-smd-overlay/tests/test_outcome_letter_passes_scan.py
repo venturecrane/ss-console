@@ -10,6 +10,8 @@ not pass fails here instead of on a client seat.
 
 from __future__ import annotations
 
+import pytest
+
 from shared import rule_dispatch
 from tests.conftest import load_plugin
 
@@ -58,41 +60,14 @@ def test_the_quoted_fee_is_what_the_scan_refuses():
     assert _scan_refuses("subject", body)
 
 
-def test_an_act_letter_with_a_fee_passes_the_scan():
-    send = _Capture()
-    rule_dispatch.notify_act_lapsed(
-        proposal_id="7fbf43bb",
-        text=ACT_TEXT,
-        requester="requester@example.com",
-        send=send,
-    )
-    call = send.calls[0]
-    assert "$" not in call["text"]
-    assert "[act 7fbf43bb]" in call["text"]
-    assert not _scan_refuses(call["subject"], call["text"])
-
-
-def test_an_act_is_called_a_request_never_a_rule():
-    send = _Capture()
-    rule_dispatch.notify_act_lapsed(
-        proposal_id="7fbf43bb",
-        text="Send the intake packet to the client",
-        requester="requester@example.com",
-        send=send,
-    )
-    call = send.calls[0]
-    assert "rule" not in call["subject"].lower()
-    assert "rule" not in call["text"].lower()
-    assert "Send the intake packet to the client" in call["text"]
-    assert "—" not in call["text"]
-
-
-def test_an_ops_letter_with_a_figure_passes_the_scan():
+@pytest.mark.parametrize("text", ["Raise the monthly drafting cap to $500", ACT_TEXT])
+@pytest.mark.parametrize("kind", ["done", "declined"])
+def test_a_letter_quoting_a_figure_passes_the_scan(kind, text):
     send = _Capture()
     rule_dispatch.notify_ops_outcome(
-        kind="declined",
+        kind=kind,
         proposal_id="ef56ab78",
-        text="Raise the monthly drafting cap to $500",
+        text=text,
         requester="requester@example.com",
         send=send,
     )

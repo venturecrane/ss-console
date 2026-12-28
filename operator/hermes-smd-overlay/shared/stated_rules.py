@@ -61,9 +61,10 @@ class Failed(Exception):
 class Refused(Exception):
     """Nothing failed and nothing was written. ``to_smd``: it is SMD's to do by hand."""
 
-    def __init__(self, reason: str, to_smd: bool = False) -> None:
+    def __init__(self, reason: str, to_smd: bool = False, no_mailbox: bool = False) -> None:
         super().__init__(reason)
         self.to_smd = to_smd
+        self.no_mailbox = no_mailbox  # the seat is set up without one: never a page
 
 
 def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, Any]:
@@ -95,7 +96,11 @@ def ask(broker: Callable[..., Any], request: dict[str, Any]) -> dict[str, Any]:
         return answer
     reason = str(answer.get("reason") or "refused")[:200]
     if answer.get("technical") is False:
-        raise Refused(reason, to_smd=answer.get("to_smd") is True)
+        raise Refused(
+            reason,
+            to_smd=answer.get("to_smd") is True,
+            no_mailbox=answer.get("no_mailbox") is True,
+        )
     raise Failed(reason[:160])
 
 
@@ -202,7 +207,9 @@ def undo(
         raise Failed(f"rule {rule_id} still there after {int(sum(POLL_DELAYS))} s")
     except Refused as exc:
         if exc.to_smd:
-            _page(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
+            # A rule still in force that its own people want gone pages SMD, except where no rule is ever the seat's.
+            write = rules_by_hand.record if exc.no_mailbox else _page
+            write(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
         again = "" if exc.to_smd else _UNDO_AGAIN
         return _nothing(f"Nothing was undone: {exc}.", NOT_UNDONE, again)
     except Failed as exc:

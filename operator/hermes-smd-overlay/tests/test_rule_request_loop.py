@@ -491,21 +491,21 @@ def test_an_outcome_letter_whose_answer_was_lost_counts_as_reported(plugin):
     mod, state = plugin
     state["send_ok"] = False
     state["send_unknown"] = True
-    row = _pending_row()
-    assert mod._dispatch_outcome_letter(kind="lapsed", row=row) is True
+    row = _ops_row(state="committed")
+    assert mod._dispatch_outcome_letter(kind="done", row=row) is True
     state["send_unknown"] = False
-    assert mod._dispatch_outcome_letter(kind="lapsed", row=row) is False
+    assert mod._dispatch_outcome_letter(kind="done", row=row) is False
 
 
-@pytest.mark.parametrize("sent", [True, False])
-def test_an_act_nobody_answered_is_reported_to_whoever_asked_and_to_nobody_else(plugin, sent):
-    """A send that did not go says so, which is what keeps the row for the next pass."""
+@pytest.mark.parametrize("ended", ["lapsed", "declined"])
+def test_an_act_that_ended_unanswered_or_refused_sends_no_letter_and_is_not_asked_again(
+    plugin, ended
+):
+    """FALSIFIER: answer False and the sweeper retries a letter nobody will ever send."""
     mod, state = plugin
-    state["send_ok"] = sent
-    assert mod._dispatch_outcome_letter(kind="lapsed", row=_pending_row()) is sent
-    [letter] = state["sends"]
-    assert letter["to"] == [PARALEGAL] and not letter.get("cc")
-    assert TEXT.split(" Should")[0] in letter["text"]
+    row = {**_pending_row(), "state": ended}
+    assert mod._notify_requester(kind=ended, row=row) is True
+    assert state["sends"] == [] and not mod._reportable_outcome(row)
 
 
 def test_an_unattributed_turn_cannot_pass_a_request_on(plugin):

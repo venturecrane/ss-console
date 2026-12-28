@@ -59,7 +59,11 @@ def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
     if not policy.allows_reply_to(who) or policy.device_reply_target(who) is not None or who == ours:
         return refused("the sender is not on the client's staff list (scope.inbound_allow_from)")
     if broker.msgraph is None:
-        return refused("this seat has no Microsoft mailbox to check the email against", to_smd=True)
+        # ``no_mailbox``: how the seat is set up, so not even an undo it cannot do pages SMD.
+        return {
+            **refused("this seat has no Microsoft mailbox to check the email against", to_smd=True),
+            "no_mailbox": True,
+        }
     return None
 
 

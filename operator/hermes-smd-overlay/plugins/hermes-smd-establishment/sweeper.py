@@ -1,4 +1,4 @@
-"""A held act or an SMD request nobody answered has to lapse, and somebody has to be told (ss#2546).
+"""A held act nobody answered has to lapse, and SMD's answer to a request has to be told (ss#2546).
 
 WHY A THREAD AND NOT A CRON. The lapse is the one outcome with nobody in front
 of it: it happens because nobody replied, and the person who asked is
@@ -28,9 +28,8 @@ WHAT IT NEVER DOES. It does not confirm, commit, decline, or release anything.
 The broker's senderless listing returns TERMINAL rows only, so there is nothing
 here that could be acted on even by a caller trying to.
 
-RULES END SILENTLY. A rule applies the moment it is stated, so an old one that
-was still waiting for a yes when that began has nothing to tell anybody. Its
-lapsed or declined row still passes through here, is marked, and sends no letter
+ACTS END SILENTLY. Only SMD's answer to a request gets a letter. A held act that
+lapsed or was refused still passes through here, is marked, and sends none
 (``_dispatch_outcome_letter``), so the broker stops listing it.
 """
 

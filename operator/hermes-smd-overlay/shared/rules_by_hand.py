@@ -22,36 +22,16 @@ Never raises.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
-from shared import act_broker, inbound, provenance, rule_confirm, smd_owed, turn_says
+from shared import inbound, provenance, smd_owed, turn_says
 
 logger = logging.getLogger(__name__)
-
-#: The acknowledgment of a reply to a rule read-back sent before rules applied at
-#: once (:func:`reply_for`), the reply's required block (``shared.turn_says``).
-#: A rule stated now gets its own sentence (``shared.stated_rules``). It promises no later message and asks nothing back.
-SAY = "Got it, we'll do it that way from now on."
 
 #: What the model is told when the broker did not record the rule.
 NONE_INSTRUCTION = (
     "Say nothing about this rule in your reply: no id, no read-back, no request to confirm, "
     "no promise. Answer anything else the email asked."
-)
-
-#: The turn's instruction when the email answered a rule read-back or carried a
-#: rule tag, and the broker recorded it.
-REPLY_NOTE = (
-    "This email is about a drafting rule. Nothing was confirmed or changed. Your reply must "
-    f'contain this sentence exactly, as its own paragraph: "{SAY}" Say nothing else about '
-    "rules: no id, no tag, no read-back, no list, no request to confirm. Answer anything else "
-    "the email asked."
-)
-
-#: The turn's instruction when that record could not be written.
-REPLY_NONE_NOTE = (
-    "This email is about a drafting rule. Nothing was confirmed or changed. " + NONE_INSTRUCTION
 )
 
 #: The standing note on every attributed turn.
@@ -118,43 +98,11 @@ def propose_tool(*args: Any) -> str:
     return stated_rules.propose_tool(*args)
 
 
-def reply_note(session_id: Any, send: Any = None) -> str:
-    """The pre-turn instruction for an email about a rule."""
-    return REPLY_NOTE if record(session_id, "reply about a rule", send=send) else REPLY_NONE_NOTE
-
-
-def reply_for(
-    session_id: Any, message: Any, open_rows: Callable[[], list[dict[str, Any]]]
-) -> str | None:
-    """The pre-turn note when the email answers an old rule read-back: it carries
-    a rule tag, or it is a bare "yes" (no act tag) while a rule of this person's
-    is open (``open_rows``, the broker's open rows). It confirms nothing.
-
-    AN OPEN ACT WINS. A yes while a held act is open is that act's to read, even
-    from a thread that also quotes an old rule, so the answer here is None and
-    the act path decides. None too for a message about neither."""
-    if not isinstance(message, str):
-        return None
-    tagged = bool(rule_confirm.find_tags(message, ("rule",)))
-    names_act = bool(rule_confirm.find_tags(message, ("act",)))
-    agrees = rule_confirm.read_own_text(message).affirmative
-    if not tagged and (names_act or not agrees):
-        return None
-    if names_act or agrees:
-        kinds = {str(r.get("kind") or "rule") for r in open_rows()}
-        if act_broker.KIND_TOOL_CALL in kinds or not (tagged or "rule" in kinds):
-            return None
-    return reply_note(session_id)
-
-
 __all__ = [
     "NUDGE",
     "QUOTING_TOOLS",
-    "SAY",
     "note_quoting",
     "propose_tool",
     "record",
-    "reply_for",
-    "reply_note",
     "without_quoted",
 ]

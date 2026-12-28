@@ -1,7 +1,7 @@
 """Retire one installed firm rule as a duplicate of another: the root half (2026-12-02).
 
 WHY. A firm's rule can be stored twice, the same words saved again. Nothing could take
-the duplicate out. ``rule_close`` refuses a committed rule, and a restatement
+the duplicate out: a restatement
 replaces only the same person's same words. So SMD retires it from its side:
 the broker's ``rule_retire_by_smd`` (root only) checks it and spools a
 ``firm_retire`` run, and this module installs it the way every rule installs,

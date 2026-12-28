@@ -70,7 +70,7 @@ def _dispatch_calls() -> list[tuple[str, int, set[str]]]:
 def test_every_send_dispatch_call_site_names_its_anchor_and_lane() -> None:
     """FALSIFIER: drop ``anchor=``/``lane=`` from any site and this names it."""
     calls = _dispatch_calls()
-    # establishment x2, prerendered x3, the withheld notice, rule_dispatch x3,
+    # establishment x2, prerendered x3, the withheld notice, rule_dispatch,
     # casework x2.
     assert len(calls) >= 11, calls
     missing = [(p, n) for p, n, kws in calls if not {"anchor", "lane"} <= kws]
@@ -93,9 +93,8 @@ def test_an_outcome_letter_sends_under_its_rows_own_anchor() -> None:
 
     anchor = {"kind": "rule", "proposal_id": "abcd1234"}
     words = dict(proposal_id="abcd1234", text="A digest.", requester="dana@firm.example")
-    rule_dispatch.notify_act_lapsed(**words, send=sender, anchor=anchor)
     rule_dispatch.notify_ops_outcome(kind="done", **words, send=sender, anchor=anchor)
-    assert [(c["lane"], c["anchor"]) for c in seen] == [(None, anchor)] * 2
+    assert [(c["lane"], c["anchor"]) for c in seen] == [(None, anchor)]
 
 
 # -- the anchor is this turn's own, never the sticky origin ----------------------------

@@ -151,10 +151,9 @@ _SCHEMA: dict[str, Any] = {
 
 _DESCRIPTION = (
     "Superseded for standing style rules: use establish_propose instead, which "
-    "reads the rule back for the person to confirm and then puts it in force "
-    "under their name. This records a statement for a person to review later "
-    "and changes nothing by itself. Reach for it only when there is no rule to "
-    "propose and no one who can confirm one."
+    "records the rule in the same turn under the name of whoever stated it. This "
+    "records a statement for a person to review later and changes nothing by "
+    "itself. Reach for it only when there is no rule to record."
 )
 
 
@@ -404,11 +403,11 @@ def on_pre_llm_call(**_kwargs: Any) -> dict[str, str] | None:
     partner their own instruction is queued for somebody else's approval is
     what ADR 0085 §3 exists to prevent.
 
-    The route is now ``establish_propose``: read the rule back, let the person
-    confirm, put it in force under their name. The capture tool stays
+    The route is now ``establish_propose``, which puts the rule in force in the
+    same turn under their name. The capture tool stays
     registered and its refusals stay exactly as they were — a portal review
     queue is still a real place and existing rows still land there — but
-    nothing advertises it, so nothing steers a confirmable rule into it.
+    nothing advertises it, so nothing steers a rule into it.
 
     The hook itself stays registered rather than being unhooked, so the seam is
     here if a narrower nudge is ever wanted, and so the plugin's hook surface

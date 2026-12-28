@@ -1468,7 +1468,7 @@ def _rule_anchor(row: dict[str, Any]) -> dict[str, str] | None:
 
 
 # ---------------------------------------------------------------------------
-# How a held act or an operations request ended (ss-console#2546)
+# How an operations request ended (ss-console#2546)
 #
 # Deterministic sends, all through the seat's own gate, none composed by the
 # model. See shared/rule_dispatch.py for what each one says and why it is a
@@ -1650,44 +1650,35 @@ def _dispatch_outcome_letter(
     request as closed, so what settles it is the overlay's
     ``send_outcome_unknown`` page and the broker's intent row with no result.
     """
-    common: dict[str, Any] = {
-        "proposal_id": str(row.get("proposal_id") or ""),
-        "text": str(row.get("text") or ""),
-        "requester": _normalize_address(row.get("instructed_by")),
-        "send": send_dispatch.dispatch,
-        "session_id": session_id,
-        "anchor": _rule_anchor(row),
-    }
-    if _is_ops_row(row):
-        notification = rule_dispatch.notify_ops_outcome(
-            kind=kind, by=by, reason=str(row.get("outcome_reason") or ""), **common
-        )
-    elif _is_act_row(row) and kind == "lapsed":
-        notification = rule_dispatch.notify_act_lapsed(**common)
-    else:
-        # An old rule row that ended (a rule stated now applies at once and is
-        # answered in that reply), or an act refused by a person who was told so
-        # then. Counted as reported so the sweeper stops.
-        logger.info("hermes-smd-establishment: no letter for %s %s", kind, common["proposal_id"])
+    proposal_id = str(row.get("proposal_id") or "")
+    if not _is_ops_row(row):
+        # Only SMD's answer to a request is news by letter. An act nobody
+        # answered, and one an administrator refused, end with none; counted as
+        # reported so the sweeper stops.
+        logger.info("hermes-smd-establishment: no letter for %s %s", kind, proposal_id)
         return True
+    notification = rule_dispatch.notify_ops_outcome(
+        kind=kind,
+        by=by,
+        reason=str(row.get("outcome_reason") or ""),
+        proposal_id=proposal_id,
+        text=str(row.get("text") or ""),
+        requester=_normalize_address(row.get("instructed_by")),
+        send=send_dispatch.dispatch,
+        session_id=session_id,
+        anchor=_rule_anchor(row),
+    )
     return notification.sent or notification.outcome_unknown
 
 
 def _notify_requester(
     *, kind: str, row: dict[str, Any], by: str = "", session_id: str = ""
 ) -> bool:
-    """Tell the person who asked how their request ended. True iff the note went.
+    """Tell the person who asked how their request to SMD ended. True iff the row is done with.
 
-    ONE FUNCTION, TWO VOCABULARIES, dispatched on the row's stored kind
-    (ss-console#2546, :func:`_dispatch_outcome_letter`). Both outcome observers -- the sweeper and the requester's
-    own next turn -- reach the person through here, so putting the branch at this
-    seam is what makes it impossible for one of them to send the act wording
-    about an operations request while the other sends the right one.
-
-    AND IT IS THEREFORE WHERE THE CLAIM GOES (ss-console#2546, live
-    2026-08-23T13:15Z). Every outcome letter this seat sends leaves from here --
-    the sweeper's and the requester's next turn's -- so one claim at this seam is
-    one claim for both.
+    WHERE THE CLAIM GOES (ss-console#2546, live 2026-08-23T13:15Z). Every outcome
+    letter this seat sends leaves from here -- the sweeper's and the requester's
+    next turn's -- so one claim at this seam is one claim for both.
 
     TWO LAYERS, ONE CONTROL. The in-process register is a cheap first filter and
     nothing more: it answers the common case (two threads of ONE process) without
@@ -2491,11 +2482,10 @@ def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str,
 
     The claim is read from the outgoing text; whether it is true is read from
     the lane ledgers (:mod:`shared.work_claims`), never from the model.
-    Runs the seat itself asks for word for word (the rule acknowledgment, which
-    says "from now on", and an owed act block) are never read as claims.
+    An act block the seat itself asks for word for word is never read as a claim.
     """
     body = "\n".join(_strings_of(args))
-    quoted: list[str] = [rules_by_hand.SAY]
+    quoted: list[str] = []
     if isinstance(session_id, str):
         quoted.extend(_READBACK_OWED.get(session_id) or [])
     claim = work_claims.unsupported_claim(_discount(body, quoted), _LIVE_WORK_READER)
@@ -3249,17 +3239,15 @@ def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: An
 
 
 def _reportable_outcome(row: dict[str, Any]) -> bool:
-    """Has this act or operations request ENDED in a way its author has not been told?
+    """Has this operations request ENDED in a way its author has not been told?
 
-    ``lapsed`` and ``declined`` for either, plus ``committed`` for an OPERATIONS
-    row (ss-console#2546): ``ops_resolve`` with ``done`` stamps consumed_at and
-    installed_at together, so SMD having made the change reads as ``committed``.
-    A rule row is never news: the reply that recorded it said so.
+    ``committed`` counts beside ``lapsed`` and ``declined`` (ss-console#2546):
+    ``ops_resolve`` with ``done`` stamps consumed_at and installed_at together,
+    so SMD having made the change reads as ``committed``. A held act is never news
+    here: one that ran or was refused was answered then, and one nobody answered
+    ends with no letter.
     """
-    state = str(row.get("state") or "open")
-    if _is_ops_row(row):
-        return state in ("lapsed", "declined", "committed")
-    return _is_act_row(row) and state in ("lapsed", "declined")
+    return _is_ops_row(row) and row.get("state") in ("lapsed", "declined", "committed")
 
 
 def _report_ended(session_id: str, sender: str, rows: list[dict[str, Any]]) -> None:
@@ -3491,9 +3479,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
             # instruction about THIS message rather than a standing capability
             # note: when the person just answered a held act, what to do about it
             # is the most specific thing the model needs to know this turn.
-            note = rules_by_hand.reply_for(
-                session_id, kwargs.get("user_message"), lambda: _fetch_pending(sender_id, is_admin)
-            ) or _confirmation_note(session_id, sender_id, is_admin, kwargs.get("user_message"))
+            note = _confirmation_note(session_id, sender_id, is_admin, kwargs.get("user_message"))
             if note:
                 lines.append(note)
         pointer = _person_pref_pointer(sender_id)

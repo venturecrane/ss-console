@@ -1,15 +1,13 @@
-"""The letters that say how a held act or an SMD request ended (ss-console#2546).
+"""The letter that says how a request to SMD ended (ss-console#2546).
 
-Each goes to the person who asked, when they are not in front of the seat:
+A change only SMD makes (a routine, a schedule, a channel, an on/off) was made, or
+will not be, and the person who asked is told when they are not in front of the
+seat. Before this SMD's answer stopped at SMD's own mailbox, and a granted request
+and an ignored one looked the same to the person.
 
-1. an act (an order, a filing, a send the Operator held for an administrator's
-   go-ahead) that nobody answered in time lapsed, and nothing was done;
-2. a change only SMD makes (a routine, a schedule, a channel, an on/off) was
-   made, or will not be. Before this SMD's answer stopped at SMD's own mailbox,
-   and a granted request and an ignored one looked the same to the person.
-
-A RULE GETS NO LETTER. It applies the moment it is stated and the reply to that
-email says so (``shared.stated_rules``).
+NOTHING ELSE GETS A LETTER. A rule applies the moment it is stated and the reply to
+that email says so (``shared.stated_rules``). A held act that ran or was refused was
+answered then, and one nobody answered ends in silence.
 
 WHY TEMPLATES AND NOT PROSE. Every one of these is a message about a decision,
 sent to a named person, with no human between the decision and the send. A
@@ -96,25 +94,11 @@ def _compose(template: str, tagged: str, tag: str, **values: Any) -> str:
     return body if _passes_scan(body) else template.format(readback=tag, **values)
 
 
-#: An ACT (a ``tool_call`` row: an order, a filing, a send the Operator built
-#: and held for a yes) is not a rule, and "your rule lapsed" about a records
-#: order tells the person something they never asked for. Same news, its own
-#: noun, and no claim about who was meant to answer: the readback itself said.
-_ACT_LAPSED_SUBJECT = "Your request lapsed unconfirmed [act {proposal_id}]"
-
-_ACT_LAPSED_BODY = """Nobody confirmed this request in time, so it lapsed and nothing was done:
-
-{readback}
-
-Say it again if you still want it.
-"""
-
-
 def _ops_readback(proposal_id: str, text: str) -> str:
     """The operations readback, rendered the way the broker renders it.
 
-    The tag WORD is the whole difference between "an act an administrator
-    releases" and "a change SMD made".
+    The tag word keeps "a change SMD made" apart from an act an administrator
+    releases.
     """
     return f"[ops {proposal_id}] {text}"
 
@@ -146,52 +130,6 @@ Nothing changed. If we misread the request, tell us what you meant.
 #: would be inventing client-facing content; a quotation is a report.
 _OPS_REASON_LINE = '\nThe reason: "{reason}"\n'
 _OPS_DONE_NOTE_LINE = '\nA note on it: "{reason}"\n'
-
-
-def notify_act_lapsed(
-    *,
-    proposal_id: str,
-    text: str,
-    requester: str,
-    send: SendFn,
-    session_id: str = "",
-    anchor: dict[str, str] | None = None,
-) -> Notification:
-    """Tell the person who asked for an act that nobody answered it in time.
-
-    The one ending an act has a letter for: one that ran is answered by the run
-    itself, and one that was refused is answered in the reply to the refusal.
-
-    ``anchor`` is the act's row: the broker resolves it to the email the act was
-    asked for in, recorded when the row was made. The caller marks the broker
-    AFTER this returns sent, never before: a mark written first would trade a
-    duplicate note for a silence.
-    """
-    proposal_id = _clean(proposal_id)
-    requester = _clean(requester)
-    if not requester:
-        return Notification(sent=False, note="", reason="no requester to tell")
-    tag = f"[act {proposal_id}]"
-    result = send(
-        to=[requester],
-        cc=[],
-        subject=_ACT_LAPSED_SUBJECT.format(proposal_id=proposal_id),
-        text=_compose(_ACT_LAPSED_BODY, f"{tag} {_clean(text)}", tag),
-        session_id=session_id,
-        anchor=anchor,
-        lane=None,
-    )
-    sent = bool(getattr(result, "sent", False))
-    reason = _clean(getattr(result, "reason", ""))
-    if not sent:
-        logger.info("rule_dispatch: lapse of act %s NOT delivered (%s)", proposal_id, reason)
-    return Notification(
-        sent=sent,
-        note="",
-        recipients=(requester,),
-        reason=reason,
-        outcome_unknown=bool(getattr(result, "outcome_unknown", False)),
-    )
 
 
 def notify_ops_outcome(
@@ -288,6 +226,5 @@ def notify_ops_outcome(
 __all__ = [
     "Notification",
     "SendFn",
-    "notify_act_lapsed",
     "notify_ops_outcome",
 ]

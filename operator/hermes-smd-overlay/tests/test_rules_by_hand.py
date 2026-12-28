@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared import rules_by_hand, smd_owed
+from shared import smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
@@ -90,31 +90,6 @@ def seat(monkeypatch, tmp_path):
     SESSION_TAINT._tainted.clear()
 
 
-def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing():
-    """Captain, 2026-12-02 ("we need to not be so robotic"): a stated rule is
-    acknowledged once, in plain words, and asks for no yes. Since 2026-12-08 it is
-    said for a stated rule only once the rule is in force (test_stated_rules.py).
-    FALSIFIER: the old sentence ("Got it. I'll confirm in this thread once that's in
-    place.") fails here."""
-    say = rules_by_hand.SAY
-    assert say == "Got it, we'll do it that way from now on."
-    lowered = say.lower()
-    assert "?" not in say
-    for promise in (
-        "confirm",
-        "once",
-        "in place",
-        "let you know",
-        "get back",
-        "reply",
-        "i'll",
-        "will",
-    ):
-        assert promise not in lowered, promise
-    for note in (rules_by_hand.REPLY_NOTE, rules_by_hand.NUDGE):
-        assert "will confirm" not in note and "confirm it with the person" not in note
-
-
 @pytest.mark.parametrize("mode", ["enforce", "observe", None])
 def test_a_rule_is_never_submitted_and_never_listed(seat, mode):
     mod, state = seat(mode)
@@ -125,45 +100,20 @@ def test_a_rule_is_never_submitted_and_never_listed(seat, mode):
     assert state["broker"] == []
 
 
-@pytest.mark.parametrize("mode", ["enforce", None])
 @pytest.mark.parametrize("message", [f"[rule {IDS[0]}] yes and [rule {IDS[1]}] yes", "yes"])
-def test_a_yes_over_seven_open_rules_confirms_nothing_and_is_owed_once(seat, mode, message):
-    mod, state = seat(mode)
-    context = mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)[
-        "context"
-    ]
+def test_a_yes_to_an_old_rule_read_back_is_an_ordinary_email(seat, message):
+    """Even a listing that still held old rule rows says nothing about them."""
+    mod, state = seat(None)
+    out = mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)
     assert {p["action"] for p in state["broker"]} <= {"establish_pending", "rule_undo_list"}
-    assert not any(pid in context for pid in IDS)
-    assert "[rule" not in context and "Reply yes" not in context
-    assert rules_by_hand.SAY in context
-    assert len(state["owed"]) == 1 and state["owed"][0]["detail"].startswith("reply about a rule")
-
-
-@pytest.mark.parametrize(
-    "rows, message, noted",
-    [
-        ([], f"what became of [rule {IDS[0]}]?", True),
-        ([], "yes", False),
-        ([{"kind": "rule"}], "yes", True),
-        ([{"kind": "rule"}, {"kind": "tool_call"}], "yes", False),
-        ([{"kind": "tool_call"}], f"yes [rule {IDS[0]}]", False),
-        ([{"kind": "ops_request"}], "yes", False),
-        ([{"kind": "rule"}], f"yes [act {IDS[0]}]", False),
-        ([{"kind": "rule"}], "Please draft the letter.", False),
-        ([{"kind": "rule"}], None, False),
-    ],
-)
-def test_which_emails_the_old_read_back_note_answers(seat, rows, message, noted):
-    """An open act always wins: this note never takes a yes that act could read."""
-    seat(None)
-    assert (rules_by_hand.reply_for(SESSION, message, lambda: rows) is not None) is noted
+    assert not any(pid in out["context"] for pid in IDS)
+    assert state["owed"] == []
 
 
 @pytest.mark.parametrize("state_name", ["lapsed", "declined", "committed"])
 def test_an_old_rule_row_ends_with_no_letter(seat, monkeypatch, state_name):
     mod, _ = seat(None)
     sent: list = []
-    monkeypatch.setattr(mod.rule_dispatch, "notify_act_lapsed", lambda **k: sent.append(k))
     monkeypatch.setattr(mod.rule_dispatch, "notify_ops_outcome", lambda **k: sent.append(k))
     row = {**_row(IDS[0]), "state": state_name}
     assert mod._dispatch_outcome_letter(kind=state_name, row=row) is True

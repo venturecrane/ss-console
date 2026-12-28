@@ -7,8 +7,8 @@ question, and never lets the reply that asks carry anything but the broker's own
 sentence. A standing rule takes none of this: it waits for nobody
 (``test_stated_rules.py``).
 
-FALSIFIERS. Let an old rule's "yes" be read first and the act it was meant for is
-never released. Drop the seat's memory that it asked which act, and "the hearing
+FALSIFIERS. Let an old rule quoted in the thread be read first and the act the yes
+was meant for is never released. Drop the seat's memory that it asked which act, and "the hearing
 one" is answered with nothing.
 """
 
@@ -16,14 +16,16 @@ from __future__ import annotations
 
 import pytest
 
-from shared import rule_dispatch, rules_by_hand, smd_owed
+from shared import rule_dispatch, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
 from tests.rule_turns import bound_turn
 
 ADMIN = "chris@firm.com"
+SECOND_ADMIN = "dana@firm.com"
 PARALEGAL = "sarah@firm.com"
+COLLEAGUE = "lee@firm.com"
 SESSION = "sess-1"
 TOOL = "mcp_smokeball_delete_events"
 ACT = "7f3a2c1d"
@@ -51,7 +53,7 @@ DICTATED = (
 
 class _FakeConfig:
     connectors: dict = {}
-    admins = [ADMIN]
+    admins = [ADMIN, SECOND_ADMIN]
 
     def sender_is_admin(self, sender):
         return isinstance(sender, str) and sender.strip().lower() in self.admins
@@ -77,19 +79,6 @@ def _act(proposal_id=ACT, **over):
         "text": LINES.get(proposal_id, "x"),
         "readback": f"[act {proposal_id}] {LINES.get(proposal_id, 'x')}",
         "instructed_by": PARALEGAL,
-        **over,
-    }
-
-
-def _rule(**over):
-    text = "In client letters, be shorter."
-    return {
-        "proposal_id": RULE,
-        "kind": "rule",
-        "state": "open",
-        "text": text,
-        "readback": f"[rule {RULE}] {text}",
-        "instructed_by": ADMIN,
         **over,
     }
 
@@ -156,6 +145,49 @@ def test_an_administrators_plain_yes_releases_exactly_the_act_it_answers(plugin,
     assert confirmed is not None and confirmed.proposal_id == OTHER
     assert confirmed.payload == _act(OTHER)["payload"] and confirmed.confirmed_by == ADMIN
     assert TOOL in context and ACT not in context
+
+
+#: A yes the way people write one: warm words, their signature, the thread below it.
+SIGNED = (
+    "Sure, thanks!\n\nDana Whitfield\nPartner | Example Law, LLP\n(555) 010-0199\n"
+    "This email may be privileged.\n\n"
+    "From: Operator <ops@firm.com>\nSent: Thursday, August 21, 2026 6:04 PM\n"
+    f"To: Sarah Quill <{PARALEGAL}>; Dana Whitfield <{SECOND_ADMIN}>\nSubject: RE: 200213\n\n"
+    f"[act {ACT}] {LINES[ACT]}\n\n"
+    f"From: Sarah Quill <{PARALEGAL}>\nSubject: 200213\n\nPlease take the old deadline off.\n"
+)
+
+
+def test_a_second_administrators_warm_signed_yes_releases_the_act(plugin):
+    """Neither the person who asked nor the first administrator: any administrator's yes counts."""
+    mod, state = plugin
+    state["pending"] = [_act()]
+    _turn(mod, SECOND_ADMIN, SIGNED)
+    confirmed = PENDING_ACTS.peek_confirmed(SESSION, TOOL)
+    assert confirmed is not None and confirmed.proposal_id == ACT
+    assert confirmed.confirmed_by == SECOND_ADMIN
+
+
+def test_the_same_yes_from_a_colleague_releases_nothing_and_gets_no_note(plugin):
+    """The broker lists a colleague only what they asked for themselves, so this one is told nothing."""
+    mod, state = plugin
+    state["pending"] = []
+    quiet = _turn(mod, COLLEAGUE, SIGNED)
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+    assert ACT not in quiet and "administrator can" not in quiet
+    # Even if a listing handed them the act, their yes releases nothing.
+    state["pending"] = [_act()]
+    _turn(mod, COLLEAGUE, SIGNED)
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+
+
+def test_one_yes_to_an_email_that_asked_about_two_acts_releases_neither(plugin):
+    mod, state = plugin
+    state["pending"] = [_act(), _act(OTHER)]
+    message = _yes_to(ACT) + f"> [act {OTHER}] {LINES[OTHER]}\n"
+    context = _turn(mod, ADMIN, message)
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+    assert LINES[ACT] in context and LINES[OTHER] in context and "which one" in context
 
 
 def test_nobody_elses_yes_releases_anything(plugin):
@@ -232,40 +264,26 @@ def test_the_listing_asks_for_everything_open_only_for_an_administrator(
 
 
 # ---------------------------------------------------------------------------
-# A yes to an old rule read-back never takes a yes meant for an act
+# An old rule read-back in the thread
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("quoted_rule", [False, True])
-def test_a_yes_goes_to_the_open_act_and_never_to_an_old_rule(plugin, quoted_rule):
-    """Both are open. FALSIFIER: read the rule first and the act is never released,
-    with the reply saying a rule was noted."""
+def test_an_old_rule_in_the_quoted_thread_changes_nothing_about_the_act(plugin):
+    """FALSIFIER: read any rule tag as the thing answered and the act is never released."""
     mod, state = plugin
-    state["pending"] = [_rule(), _act()]
-    message = _yes_to(ACT) + (f"> {_rule()['readback']}\n" if quoted_rule else "")
-    context = _turn(mod, ADMIN, message)
+    state["pending"] = [_act()]
+    old = f"> [rule {RULE}] In client letters, be shorter.\n"
+    asked = _turn(mod, ADMIN, f"yes\n\n{old}")
+    assert _act()["readback"] in asked and PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+    _turn(mod, ADMIN, _yes_to(ACT) + old)
     assert PENDING_ACTS.peek_confirmed(SESSION, TOOL).proposal_id == ACT
-    assert rules_by_hand.SAY not in context and state["owed"] == []
 
 
-@pytest.mark.parametrize(
-    "message", ["yes", f"yes\n\n> [rule {RULE}] In client letters, be shorter."]
-)
-def test_a_yes_that_names_no_act_still_asks_about_the_open_act(plugin, message):
+def test_a_yes_to_an_old_rule_with_nothing_open_is_an_ordinary_email(plugin):
     mod, state = plugin
-    state["pending"] = [_rule(), _act()]
-    context = _turn(mod, ADMIN, message)
-    assert _act()["readback"] in context
-    assert rules_by_hand.SAY not in context and state["owed"] == []
-    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
-
-
-def test_with_no_act_open_the_old_rules_yes_gets_the_one_sentence(plugin):
-    mod, state = plugin
-    state["pending"] = [_rule()]
-    context = _turn(mod, ADMIN, "yes")
-    assert rules_by_hand.SAY in context and RULE not in context
-    assert len(state["owed"]) == 1
+    context = _turn(mod, ADMIN, f"yes\n\n> [rule {RULE}] In client letters, be shorter.")
+    assert RULE not in context and "read-back" not in context.replace("no read-back", "")
+    assert state["owed"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -351,7 +369,7 @@ def test_nothing_the_seat_says_about_an_act_or_a_request_dictates_an_answer(plug
         assert not [w for w in DICTATED if w in lowered], name
 
 
-@pytest.mark.parametrize("ending", ["act_lapsed", "done", "declined"])
+@pytest.mark.parametrize("ending", ["done", "declined"])
 def test_no_letter_dictates_an_answer(ending):
     sent: list[dict] = []
 
@@ -360,10 +378,7 @@ def test_no_letter_dictates_an_answer(ending):
         return type("R", (), {"sent": True, "reason": "", "outcome_unknown": False})()
 
     common = {"proposal_id": ACT, "text": LINES[ACT], "requester": PARALEGAL, "send": send}
-    if ending == "act_lapsed":
-        rule_dispatch.notify_act_lapsed(**common)
-    else:
-        rule_dispatch.notify_ops_outcome(kind=ending, **common)
+    rule_dispatch.notify_ops_outcome(kind=ending, **common)
     [letter] = sent
     lowered = " ".join(f"{letter['subject']} {letter['text']}".lower().split())
     assert not [w for w in DICTATED if w in lowered]
