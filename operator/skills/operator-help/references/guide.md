@@ -103,9 +103,9 @@ Every reply lands in the same email thread, so you can just keep talking to it:
   discovery, like the form and special interrogatories served together.
 - To change a draft, reply in that draft's own email thread with what to
   change. A new email starts a new request.
-- To make a preference stick, state it as a rule in one line, like "In my
-  discovery responses, always put the objections first." It reads the rule
-  back to you, and your reply confirming it is what makes it stick.
+- To make a preference stick, say so in your own words, like "In my discovery
+  responses, always put the objections first." It takes effect right away, and
+  the reply says what was changed. To take it back, just say so.
 
 ### When to train it
 
