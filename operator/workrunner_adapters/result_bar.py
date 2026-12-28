@@ -6,9 +6,9 @@ wrong) is measured by the chronology's own ``measure`` step, which only the reci
 freehand, and nothing in the check measured it: it was filed with 41% of sampled key facts missing.
 
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
-row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file that keeps half the paragraphs of
-a finished run's file. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
-new version of a live chronology whose changed and added paragraphs are at most :data:`SHARE` of the shorter of the two
+row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file made from a finished run's file: it keeps
+half of that file, or half of it is that file's. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
+new version of a live chronology whose new paragraphs are at most :data:`SHARE` of the shorter of the two
 is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
 
 WHAT A CHRONOLOGY TASK DELIVERS. The result must hold a chronology that passes (a file matching a MET run, or such a
@@ -20,15 +20,16 @@ file and no chronology in it (which client is meant, or that it could not be don
 WHAT PASSES. Each such file is the filed Word file of one finished recipe run (its ending ``done <path>``,
 ``recipe/recipe-<n>/filed/``) whose delivery record (``recipe/recipe-<n>/record.json``, chron_delivery
 ``record_of``) has a ``bar`` entry for every client and each ``met`` true, none ``checked_by_smd`` (a person's
-clearance is not a measurement). The file is held to that run's, paragraph by paragraph (result_sweep ``compared``):
-what was changed or added, which nobody measured, is at most :data:`SHARE` of the shorter of the two and half of the
-file's dated paragraphs. What was left out is never refused here: whether the request asked for it is the Checker's to
+clearance is not a measurement). The file is held to that run's, paragraph by paragraph (word_compare ``compared``):
+what is new in it, which nobody measured, is at most :data:`SHARE` of the shorter of the two, and at least one of the
+run's own timeline entries is still there. A paragraph is new when it was added, or shares little with the one it
+replaced: an entry corrected in place is not. What was left out is never refused here: whether the request asked for it is the Checker's to
 judge, from the list code gives it. One run per file: a joint matter needs one finished, measured run per client's file.
 
 FINDINGS. ``chronology_not_measured`` (no measured run left for the file; the lead cannot fix it when no recipe run
 is running and the recipe has failed again after the one retry the brief gives it, or a run on the row ended cleared
-or not met), ``chronology_not_the_measured`` (the file is not a measured run's output, or changes more than
-:data:`SHARE` of it). Skipped under ``replay`` (a past document has no run). In a rehearsal (row_recipe ``refused``)
+or not met), ``chronology_not_the_measured`` (the file is not a measured run's output, or more than :data:`SHARE`
+of it is new). Skipped under ``replay`` (a past document has no run). In a rehearsal (row_recipe ``refused``)
 each is a note: the recipe never runs there.
 No name, matter or document is typed in anywhere here.
 """
@@ -44,21 +45,21 @@ from typing import Any, Protocol
 
 from eight.plumbing.cost import by_task
 from packs.law_ca.chronology import short_form
-from workrunner_adapters import result_sweep as rs
+from records_contract import word_compare as wc
 from workrunner_adapters.result_drafts import word
 from workrunner_adapters.row_home import File, chronology_record, row_kind
 
 NOT_MEASURED, NOT_THE_MEASURED = CODES = ("chronology_not_measured", "chronology_not_the_measured")
 #: The kind a medical chronology row is (row_home ``LANE_KINDS``, chron_layout ``LIBRARY_KIND``).
 CHRONOLOGY_KIND = "medical_chronology"
-#: The share of the paragraphs handed back that a lead may change or add; a revision of a delivered chronology within it
+#: The share of the paragraphs handed back that may be new, corrected entries apart; a revision of a delivered chronology within it
 #: is a correction, not a new chronology.
 SHARE = 0.10
 SAY = {
     NOT_MEASURED: "The chronology must come from the measured run: start it with your ready-made run tool, and hand back "
     "its file, correcting entries only in place. One written another way is not saved.",
-    NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections, at most a tenth of "
-    "its paragraphs changed or added; a chronology written another way is not measured.",
+    NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections in place, at most a "
+    "tenth of its paragraphs new; a chronology written another way is not measured.",
 }
 
 
@@ -142,24 +143,35 @@ def short(data: bytes | None) -> bool:
     return data is not None and not short_form.problems(data)
 
 
-def _best(f: Staged, measured: list[Run]) -> tuple[Run, rs.Compared] | None:
+def _best(f: Staged, measured: list[Run]) -> tuple[Run, wc.Compared] | None:
     """The run the file keeps most paragraphs of; None with no run."""
-    return max(((r, rs.compared(r.data, f.data)) for r in measured), key=lambda x: x[1].kept, default=None)
+    return max(((r, wc.compared(r.data, f.data)) for r in measured), key=lambda x: x[1].kept, default=None)
 
 
-def _made_from(got: rs.Compared, data: bytes | None) -> bool:
-    """Whether what is new in the file, which nobody measured, is at most :data:`SHARE` of it, and at most half of its
-    dated paragraphs: in a file of a few entries the headings alone would make up the share."""
-    new = [*(now for _was, now in got.changed), *got.added]
-    dated = [sum(bool(rs.dates(p.text)) for p in paras) for paras in (new, rs.paragraphs(data or b"") or [])]
-    return got.kept > 0 and len(new) <= SHARE * min(got.was, got.now) and dated[0] * 2 <= dated[1]
+def _timeline(data: bytes) -> set[tuple[str, int]]:
+    """Which paragraphs of a short form are its timeline's entries: those from that heading to the next section's."""
+    heads, out, inside = {short_form._key(h) for h, _ in short_form.SECTIONS}, set[tuple[str, int]](), False
+    for p in wc.paragraphs(data) or []:
+        if (key := short_form._key(p.text)) in heads:
+            inside = key == short_form._key("Treatment Timeline")
+        elif inside and p.text.strip():
+            out.add((p.part, p.n))
+    return out
+
+
+def _made_from(got: wc.Compared, base: bytes) -> bool:
+    """Whether what is new in the file, which nobody measured, is at most :data:`SHARE` of it, and it is not a few entries
+    of its own under the headings of ``base``, which alone would make that share."""
+    entries = _timeline(base)
+    own = not got.new or not entries or bool(entries - {(p.part, p.n) for p in got.gone})
+    return got.kept > 0 and got.new <= SHARE * min(got.was, got.now) and own
 
 
 def _small_revision(f: Staged) -> bool:
     """A new version of a live chronology with at most :data:`SHARE` of it new: a correction."""
     if not (f.file_id and f.base is not None and (short(f.base) or short(f.data))):
         return False
-    return _made_from(rs.compared(f.base, f.data), f.data)
+    return _made_from(wc.compared(f.base, f.data), f.base)
 
 
 def _in_reply(message: str) -> bool:
@@ -188,9 +200,9 @@ def check(
             passed = True
             continue
         best = _best(f, done)
-        # A chronology by its shape, or a file made from a run's (half its paragraphs kept); any other Word file
+        # A chronology by its shape, or a file made from a run's, a part of it too; any other Word file
         # (a cover letter beside the chronology) is left to the ordinary checks.
-        if short(f.data) or (on_row and best is not None and best[1].kept * 2 >= best[1].was):
+        if short(f.data) or (on_row and best is not None and best[1].made_from):
             held.append(f)
     used: set[str] = set()
     bases: dict[str, bytes] = {}
@@ -200,7 +212,7 @@ def check(
             out.append({"code": NOT_MEASURED, "file": f.name})
             continue
         run, got = best
-        if not _made_from(got, f.data):
+        if not _made_from(got, run.data):
             out.append({"code": NOT_THE_MEASURED, "file": f.name})
             continue
         used.add(run.folder)

@@ -39,7 +39,8 @@ NOTE_WORDS = (
 NOT_DONE_WORDS = (
     f"A line of the note that starts {NOT_DONE} is an act that waits for an administrator's go-ahead. The reply says, "
     "as a statement and not a question, that it has not been done and that a reply saying to go ahead within a day will "
-    "get it done. The act's own line, with its [act ...] tag, is added under the reply as it is sent: do not copy it."
+    "get it done. The act's own line, with its [act ...] tag, is added under the reply as it is sent: do not copy it. "
+    "One the client's file shows done already is said to be done, and its tag goes under acts_done in the hand-back."
 )
 MARKED = {
     "queued": "An email marked `a request of its own` is answered by its own run, never by you.",

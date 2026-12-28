@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from workrunner_adapters.tests.test_handover_reply_after_claim import BrokerSeat
 from workrunner_adapters.tests.test_handover_reply_after_claim import _row as seat_row
 from workspace_broker import handover
 from workspace_broker.msgraph_ops import MsGraphTransportError
+from workspace_broker.tests import test_reply_binding
 from workspace_broker.tests.test_reply_binding import GRAPH_ID, FakeMailbox, _broker
 
 __all__ = ["stand"]  # the fixture
@@ -390,6 +392,9 @@ class Broker(BrokerSeat):
 
 @pytest.fixture
 def real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[FakeMailbox, Broker, Record]:
+    """Its Sent Items date a mail a few seconds back: one sent in the very second the work is delivered counts as sent
+    after it, and the reply is refused."""
+    monkeypatch.setattr(test_reply_binding, "NOW", datetime.now(timezone.utc) - timedelta(seconds=5))
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply", "request"}))
     box = FakeMailbox()
     broker = _broker(tmp_path, box)

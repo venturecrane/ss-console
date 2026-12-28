@@ -13,8 +13,8 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass
 
-from packs.law_ca.wordxml import DOCUMENT, Span, WordError, first, outside_unchanged, spans, text_of, with_xml
-from packs.law_ca.wordxml import read_xml as _read_xml
+from records_contract.wordxml import DOCUMENT, Span, WordError, first, outside_unchanged, spans, text_of, with_xml
+from records_contract.wordxml import read_xml as _read_xml
 
 #: The Word reader's own names, read through here by the chronology's update and checks (wordxml.py is their
 #: one home, shared with a revision of a delivered document).

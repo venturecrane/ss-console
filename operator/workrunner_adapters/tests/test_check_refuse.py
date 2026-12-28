@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import check_refuse, handover_from_worker, result_check, verify_gate
 from workrunner_adapters.tests import test_result_check as rc

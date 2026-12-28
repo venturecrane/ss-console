@@ -40,7 +40,9 @@ Do this:
 11. If you cite a law, a rule or a deadline, open its official source first and
     put it in your note.
 12. A new version of a paper keeps every change the person made to it, unless
-    the request says to undo one.
+    the request says to undo one. An amended or supplemental paper is a new
+    paper, and a later draft of one on the matter is saved as its new version.
+    If you correct something nobody asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken.
 14. If the person states a lasting preference ("always", "from now on", "we do

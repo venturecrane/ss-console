@@ -50,8 +50,11 @@ def ending(said: str, mark: str) -> str:
     return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
 
 
-def wrong(said: str) -> bool:
-    return not re.match(r"RIGHT\b", ending(said, "VERDICT:")) or bool(re.search(r"^[ *`]*WRONG\b", said, re.M))
+def wrong(said: str, confirms: bool = False) -> bool:
+    """Right only when the last line is that and no more. A first check's line that opens with WRONG is one too; at the
+    confirm such a line may say what was fixed."""
+    found = not confirms and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", said, re.M)
+    return bool(found) or said.strip().rpartition("\n")[2].strip(" *`_.") != "VERDICT: RIGHT"
 
 
 class Coordinator:
@@ -133,10 +136,10 @@ class Coordinator:
         lead = ("The Lead's plan", plan)
         changes.keep_read(self.rec, "fix" + again)
         fixed = self.step("fix" + again, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
-        back = ("The work came back. Check only that each WRONG here was fixed, and the list of what changed", found)
+        back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
         new = changes.listed(self.rec, self.route.settings, "fix" + again)
         left = self.step("confirm" + again, "checker.md", CHECKER, lead, back, ("What the Worker changed", fixed), *new)
-        if wrong(left):
+        if wrong(left, confirms=True):
             raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's one fix.")
 
     def finish(self, plan: str) -> str:

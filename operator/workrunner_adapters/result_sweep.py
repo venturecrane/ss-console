@@ -1,5 +1,5 @@
 """The document's own words, for result_check: every paragraph of a Word file (body, headers, footers, footnotes,
-endnotes), and the sweep that reads each one against what the matter gives.
+endnotes; records_contract/word_compare.py), and the sweep that reads each one against what the matter gives.
 
 What refuses: a date or a dollar amount no source gives (an amount that is the sum of cited amounts passes; a
 date may be the date written, by the firm's clock, or at an offset from it the firm's own example shows). What is
@@ -15,22 +15,17 @@ short forms that follow.
 from __future__ import annotations
 
 import datetime as dt
-import difflib
 import itertools
 import re
-import zipfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from io import BytesIO
 from typing import Any
 
-from packs.law_ca import wordxml
+from records_contract.money import _AMOUNT, _IN_WORDS, cents
+from records_contract.word_compare import PARTS, Paragraph, paragraphs, text_of
 from packs.law_ca.chronology import values
 from packs.law_ca.documents.revise import changes
 
-#: The Word parts read, in this order, and the name each finding gives its part.
-PARTS = (("word/document.xml", "body"), ("word/header", "header"), ("word/footer", "footer"),
-         ("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote"))  # fmt: skip
 _MONTHS = [
     str(m) for m in "January February March April May June July August September October November December".split()
 ]
@@ -38,17 +33,8 @@ _MONTH = "|".join(_MONTHS)
 _NTH_DAY = re.compile(rf"\b(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th)?\s+day\s+of\s+({_MONTH}),?\s+(\d{{4}})", re.I)
 _MONTH_DAY = re.compile(rf"\b({_MONTH})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?!,?\s*\d{{4}})", re.I)
 _TITLES = frozenset("mr mrs ms miss dr hon judge esq jr sr".split())
-_WORD_NUMBERS = {w: i for i, w in enumerate(
-    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-    "seventeen eighteen nineteen".split())} | {w: 10 * (i + 2) for i, w in enumerate(
-    "twenty thirty forty fifty sixty seventy eighty ninety".split())}  # fmt: skip
-_SCALES = {"hundred": 100, "thousand": 1_000, "million": 1_000_000}
-_IN_WORDS = re.compile(
-    r"\b((?:(?:%s|hundred|thousand|million|and)[\s-]+)*(?:%s|hundred|thousand|million))\s+dollars\b"
-    % ("|".join(_WORD_NUMBERS), "|".join(_WORD_NUMBERS)), re.I)  # fmt: skip
 _TOKEN = re.compile(r"(?<![\w.,/])\d[\d,]*(?:\.\d+)?(?:/\d[\d,]*)?(?![\w/])")
 _CAPITAL = re.compile(r"\b[A-Z][a-zA-Z'’-]+")
-_PLACEHOLDER = re.compile(r"\s*(?:[\[<{(][^\]>})]{0,60}[\]>})]|[_.\s\-–—]*)\s*")
 _PARTY = r"[A-Z][\w'.&-]*(?:,?\s+(?:[A-Z][\w'.&-]*|&|of|the|and|Inc\.|LLC|Co\.|Corp\.))*"
 _REPORTER = r"\d+\s+(?:Cal\.\s?(?:App\.\s?)?(?:\d(?:th|d|st|nd|rd))?|U\.S\.|F\.\s?(?:\d(?:th|d))?|S\.\s?Ct\.|P\.\s?\d?d?)\s*(?:Supp\.\s*)?\d+"
 _CODES = r"(?:CCP|Code\s+Civ\.\s*Proc\.|Code\s+of\s+Civil\s+Procedure|Civ\.\s*Code|Civil\s+Code|Evid\.\s*Code|Evidence\s+Code|Gov\.\s*Code|Veh\.\s*Code|Pen\.\s*Code|Ins\.\s*Code|Bus\.\s*&\s*Prof\.\s*Code|Cal\.\s*Rules\s+of\s+Court|CACI)"
@@ -77,13 +63,6 @@ class Sources:
     today: dt.date | None = None  # the firm's date; None when prepare gave no timezone
 
 
-@dataclass
-class Paragraph:
-    part: str
-    n: int
-    text: str
-
-
 def firm_today(zone: str) -> dt.date | None:
     """The date by the firm's clock (its IANA timezone, prepared/index.json ``timezone``); None without one,
     never this machine's clock."""
@@ -95,95 +74,7 @@ def firm_today(zone: str) -> dt.date | None:
         return None
 
 
-def _placeholder(text: str) -> bool:
-    return bool(_PLACEHOLDER.fullmatch(text)) and len(text.split()) <= 6
-
-
-def paragraphs(data: bytes) -> list[Paragraph] | None:
-    """Every paragraph a reader sees, part by part: highlighted runs included unless a run is a placeholder left
-    for a person (cited.py ``shown_text`` leaves every highlighted run out); None for a file that is no Word file."""
-    try:
-        wordxml.read_xml(data)
-        names = zipfile.ZipFile(BytesIO(data)).namelist()
-    except (wordxml.WordError, zipfile.BadZipFile):
-        return None
-    out: list[Paragraph] = []
-    count: dict[str, int] = {}
-    with zipfile.ZipFile(BytesIO(data)) as z:
-        for prefix, part in PARTS:
-            for name in sorted(n for n in names if n.startswith(prefix) and n.endswith(".xml")):
-                xml = z.read(name).decode("utf-8", errors="replace")
-                for p in wordxml.spans(xml, "w:p"):
-                    text = ""
-                    for r in wordxml.spans(xml, "w:r", p.start, p.end):
-                        run = xml[r.start : r.end]
-                        shown = wordxml.runs_text(run)
-                        text += "" if "<w:highlight" in run and _placeholder(shown) else shown
-                    count[part] = count.get(part, 0) + 1
-                    out.append(Paragraph(part, count[part], text))
-    return out
-
-
-def text_of(data: bytes) -> str:
-    return "\n".join(p.text for p in paragraphs(data) or [])
-
-
-# -- one file beside another -------------------------------------------------------------------------------
-
-
-@dataclass
-class Compared:
-    """One Word file beside the one it was made from, a paragraph at a time, by the words a reader sees."""
-
-    kept: int
-    was: int  # how many paragraphs each has
-    now: int
-    left_out: list[Paragraph] = field(default_factory=list)
-    changed: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # as it was, as it is
-    added: list[Paragraph] = field(default_factory=list)
-
-    def lines(self) -> list[str]:
-        """Each difference with its words, for a reader to judge."""
-        out = [f"LEFT OUT, {p.part} {p.n}: {_said(p)}" for p in self.left_out]
-        out += [f"CHANGED, {now.part} {now.n}: {_said(was)}\n  NOW: {_said(now)}" for was, now in self.changed]
-        return out + [f"ADDED, {p.part} {p.n}: {_said(p)}" for p in self.added]
-
-
-def _said(p: Paragraph) -> str:
-    return " ".join(p.text.split())
-
-
-def compared(base: bytes, now: bytes) -> Compared:
-    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none."""
-    was, new = ([p for p in paragraphs(data) or [] if _said(p)] for data in (base, now))
-    keys = [[(p.part, _said(p).lower()) for p in paras] for paras in (was, new)]
-    out = Compared(0, len(was), len(new))
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, *keys, autojunk=False).get_opcodes():
-        if tag == "equal":
-            out.kept += i2 - i1
-            continue
-        both = min(i2 - i1, j2 - j1)
-        out.changed += zip(was[i1 : i1 + both], new[j1 : j1 + both], strict=True)
-        out.left_out += was[i1 + both : i2]
-        out.added += new[j1 + both : j2]
-    return out
-
-
 # -- readers ---------------------------------------------------------------------------------------------
-
-
-def _in_words(phrase: str) -> int | None:
-    total, now = 0, 0
-    for w in re.split(r"[\s-]+", phrase.lower()):
-        if w in _WORD_NUMBERS:
-            now += _WORD_NUMBERS[w]
-        elif w == "hundred":
-            now *= 100
-        elif w in _SCALES:
-            total, now = total + now * _SCALES[w], 0
-        elif w != "and":
-            return None
-    return (total + now) * 100
 
 
 def dates(text: str) -> set[str]:
@@ -198,40 +89,12 @@ def month_days(text: str) -> set[tuple[int, int]]:
     return out | {(int(d[5:7]), int(d[8:10])) for d in dates(text)}
 
 
-def cents(text: str) -> set[int]:
-    """Every amount the text gives, in cents: with cents, $ optional (values._AMOUNT), a whole dollar amount with
-    its $, and an amount written in words ("one hundred thousand dollars")."""
-    out = values.amounts_in(text)
-    out |= {int(m.group(1).replace(",", "")) * 100 for m in re.finditer(r"\$\s?(\d[\d,]*)(?![\d.,]*\d)", text)}
-    return out | {c for m in _IN_WORDS.finditer(text) if (c := _in_words(m.group(1))) is not None}
-
-
-def total_wrong(total: object, parts: object, text: str | None) -> str:
-    """What is wrong with a total of money: its parts do not come to it, or ``text``, the words of the document it is in
-    (None: not a file code reads), does not print it; "" when it holds. A part with a minus or in brackets is taken off."""
-    said, worked = values.cents_of(total), [_signed(p) for p in parts] if isinstance(parts, list) else []
-    if said is None or not worked or None in worked:
-        return "give the total and each of its parts as one amount of money"
-    if (come := sum(p for p in worked if p is not None)) != said:
-        return f"its parts come to ${come / 100:,.2f}"
-    whole = {str(said // 100)} if said % 100 == 0 else set()  # a table's own column prints no $
-    return "" if text is None or said in cents(text) or whole & numbers(text) else "it is not printed there"
-
-
-def _signed(part: object) -> int | None:
-    if not isinstance(part, str):
-        return values.cents_of(part)
-    bare = part.strip().strip("()").lstrip("-\u2013\u2212 ")
-    amount = values.cents_of(bare)
-    return amount if amount is None or part.strip()[:1] not in tuple("(-\u2013\u2212") else -amount
-
-
 def _bare(text: str) -> str:
     """The text with its dates and amounts blanked: what is left for the number reader."""
     text = _NTH_DAY.sub(" ", text)
     for a, b, _ in values.date_spans(text):
         text = text[:a] + " " * (b - a) + text[b:]
-    text = re.sub(r"\$\s?\d[\d,]*(?:\.\d+)?|" + values._AMOUNT.pattern, " ", text)
+    text = re.sub(r"\$\s?\d[\d,]*(?:\.\d+)?|" + _AMOUNT.pattern, " ", text)
     return _IN_WORDS.sub(" ", _MONTH_DAY.sub(" ", text))
 
 
@@ -324,5 +187,5 @@ def sweep(where: dict[str, Any], paras: list[Paragraph], src: Sources, *, amount
     return findings, notes
 
 
-__all__ = ["PARTS", "Compared", "Paragraph", "Sources", "cents", "compared", "dates", "firm_today", "names", "numbers", "paragraphs",
-           "sweep", "text_of", "total_wrong"]  # fmt: skip
+__all__ = ["PARTS", "Paragraph", "Sources", "cents", "dates", "firm_today", "names", "numbers", "paragraphs",
+           "sweep", "text_of"]  # fmt: skip

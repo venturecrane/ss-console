@@ -17,7 +17,6 @@ from typing import Any
 
 from jobs.attorneys import roster
 from records_contract import first_copy
-from workrunner_adapters import result_sweep as sweep
 
 from eight import attach, reply, save, strip
 from eight.plumbing import PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread
@@ -183,7 +182,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         shutil.rmtree(held, ignore_errors=True)
         on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
         out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
-        wrong += self._totals(result.get("totals"), message)
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
         if wrong:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
@@ -200,20 +198,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
         accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
-        return {"form": form, "message": reply.with_acts(message, row), "files": out, "accepted": accepted}
-
-    def _totals(self, listed: Any, message: str) -> list[str]:
-        """What is wrong with each total the Worker lists: code adds its parts and looks for it where it is said to be."""
-        out = []
-        for t in listed or []:
-            at = t if isinstance(t, dict) else {"total": t}
-            paper = self.rec.work / str(at.get("where"))
-            words = message if "reply" in str(at.get("where")).lower() else ""
-            if paper.is_file():
-                words = sweep.text_of(paper.read_bytes()) or None  # no Word file: its parts alone are added up
-            if no := sweep.total_wrong(at.get("total"), at.get("parts"), words):
-                out.append(f"the total {at.get('total')} in {paper.name}: {no}.")
-        return out
+        message = reply.with_acts(message, row, result.get("acts_done"))
+        return {"form": form, "message": message, "files": out, "accepted": accepted}
 
     def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
@@ -223,6 +209,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         if not path.is_file() or not any(path.is_relative_to(r) for r in roots):
             wrong.append(f"there is no document at {f.get('path')}.")
             return {}
+        if path.is_relative_to((self.rec.home / files.CASE_FILES).resolve()):
+            wrong.append(f"{path.name} is what `fetch` gave you: `fetch` it again, and change a copy of your own.")
         name = thread.fitted(str(f.get("name") or path.name).replace("/", "-"))
         base, first = files.fetched(self.rec.home, fid), first_copy.sha(self.rec.home, fid) if fid else ""
         if fid:

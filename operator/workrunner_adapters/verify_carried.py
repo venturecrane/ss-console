@@ -30,6 +30,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from records_contract import money
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_sums import PAID, SUMS, file_sums
 
@@ -59,7 +60,7 @@ def _money(value: Any) -> set[int]:
 def dollars(text: str) -> set[int]:
     """The dollar amounts a statement states, in cents (module doc: what counts)."""
     out = {c for m in _MARKED.finditer(text) for c in rs.cents(m.group(0))}
-    out |= {c for m in rs._IN_WORDS.finditer(text) if (c := rs._in_words(m.group(1))) is not None}
+    out |= {c for m in money._IN_WORDS.finditer(text) if (c := money._in_words(m.group(1))) is not None}
     cell = text.rsplit(": ", 1)[-1].strip()
     return out | (_money(cell.strip("()")) if _BARE.fullmatch(cell) else set())
 

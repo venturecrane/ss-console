@@ -19,7 +19,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from workrunner_adapters import exhibit_check as xc
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.tool_says import EXHIBITS_HEAD

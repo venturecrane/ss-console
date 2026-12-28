@@ -172,11 +172,42 @@ def test_entries_left_out_are_not_the_bars_to_refuse(tmp_path, out) -> None:
 )
 def test_a_freehand_rewrite_is_refused_however_short_it_is(tmp_path, own) -> None:
     """The 2026-12-21 failure. FALSIFIER: hold what is new to a share of the run's paragraphs, not of the shorter file's:
-    the five entries written by hand then pass. Let the dated paragraphs all be new: the one and the three pass."""
+    the five entries written by hand then pass. Let none of the run's own entries be left: the one and the three pass."""
     home = home_of(tmp_path)
     recipe(home, 1, "", chronology(MEASURED))
     check(home, row(), staged(tmp_path, chronology(own)))
     assert [f["code"] for f in bar_findings(home)] == ["chronology_not_the_measured"]
+
+
+MONTHS = [f"March 2024: Invented Clinic visit {n} follow-up" for n in range(40)]
+
+
+@pytest.mark.parametrize(
+    ("made", "now"),
+    [
+        (entries(1), [x.replace("follow-up", "Follow up") for x in entries(1)]),
+        (entries(2), [x.replace("follow-up", "Follow up") for x in entries(2)]),
+        (entries(3), [*(x.replace("follow-up", "Follow up") for x in entries(3)[:2]), entries(3)[2]]),
+        ([*MONTHS, "Date of birth 03/04/1980"], [*MONTHS, "Date of birth 03/05/1980"]),
+    ],
+)
+def test_entries_corrected_in_place_are_not_new_however_few_there_are(tmp_path, made, now) -> None:
+    """FALSIFIER: count every changed paragraph as new, or hold the dated ones to a half."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(made))
+    check(home, row(), staged(tmp_path, chronology(now)))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize("kept", [20, 90, 120])
+def test_a_part_of_a_measured_run_without_its_later_sections_is_still_the_runs(tmp_path, kept) -> None:
+    """FALSIFIER: ask that it keep half of the run's file."""
+    made = entries(200)
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(made))
+    part = docs.docx("".join(docs.para(docs.run(x)) for x in ["Treatment Timeline", *made[:kept]]))
+    check(home, row(), staged(tmp_path, part))
+    assert bar_findings(home) == []
 
 
 def test_a_chronology_mostly_rewritten_is_not_the_measured_one(tmp_path) -> None:

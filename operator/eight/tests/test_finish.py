@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 import itertools
 import json
+import subprocess
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -427,15 +429,17 @@ def imports(path: Path) -> list[str]:
 
 
 def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
-    """But for the one reader of a Word file's paragraphs and amounts, which is there and nowhere else. FALSIFIER: import
-    anything more of workrunner_adapters or packs, in any module, at the top or inside a function."""
+    """Nor of any trade's own pack. FALSIFIER: import anything of workrunner_adapters or packs, in any module, at the top
+    or inside a function, or by way of what it imports."""
     root = Path(str(save.__file__)).parent
     code = [p for p in root.rglob("*.py") if root / "tests" not in p.parents]
     assert len(code) > 15
-    old, reader = ("workrunner_adapters.", "packs."), "workrunner_adapters.result_sweep"
-    assert {
-        str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old) and n != reader])
-    } == {}
+    old = ("workrunner_adapters.", "packs.")
+    assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
+    tell = "import sys, eight.coordinator, eight.supervisor, eight.tool; print(*sys.modules)"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    run = subprocess.run([sys.executable, "-c", tell], capture_output=True, text=True, check=True, env=env)  # noqa: S603 - this python, on the line above
+    assert [m for m in run.stdout.split() if f"{m}.".startswith(old)] == []
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
     assert ours == {
         "eight",
@@ -444,7 +448,6 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "httpx",
         "operator_connector_sdk",
         "pypdf",
-        "workrunner_adapters",
     }
 
 

@@ -1,13 +1,15 @@
-"""What changed in each Word file, listed by code and judged by the Checker: beside what a ready-made run made, the
-client's own copy, and the copy the Checker read before a fix. A change nobody asked for is seen here or by nobody."""
+"""What code lists and the Checker judges: what changed in each Word file, beside what a ready-made run made and the
+client's own copy, or after a fix beside the copy the Checker read; and each total that code cannot vouch for."""
 
 import json
+import zipfile
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import result_sweep as sweep
+from records_contract.money import total_wrong
+from records_contract.word_compare import compared, text_of
 
-from eight.plumbing import files, ready_made
+from eight.plumbing import CASE_FILES, files, ready_made
 from eight.plumbing.thread import read_json, whole
 from eight.record import Record
 from eight.save import keep
@@ -19,31 +21,61 @@ def _handed(rec: Record) -> list[dict[str, Any]]:
 
 
 def keep_read(rec: Record, step: str) -> None:
-    """The files as the Checker read them, set aside once, before ``step`` starts and may change them."""
+    """The work as the Checker read it, set aside once, before ``step`` starts and may change it."""
     kept = rec.home / "read" / f"{step}.json"
     if step not in rec.state["said"] and not kept.exists():
         for n, f in enumerate(given := _handed(rec)):
             keep(kept.with_suffix(f".{n}"), Path(f["path"]).read_bytes())
-        whole(kept, json.dumps(given))
+        whole(kept, json.dumps({"files": given, "totals": _totals(rec)}))
+
+
+def _from(path: Path, those: list[Path]) -> list[Path]:
+    """Those the document was plainly made from, the one it keeps most of first."""
+    found = [(c.kept, p) for p in those if (c := compared(p.read_bytes(), path.read_bytes())).made_from]
+    return [p for _kept, p in sorted(found, reverse=True)]
 
 
 def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, str]]:
     """The list as the next step is given it, if there is any; ``step``: the one that left the work as it is."""
     kept, out = rec.home / "read" / f"{step}.json", list[str]()
-    read = dict(enumerate(read_json(kept, [])))
-    made = [p for name in ready_made.declared(settings) for p in rec.home.glob(f"{name}/*/filed/*.docx")]
+    read = read_json(kept, {})  # after a fix: what the Checker has judged is not put to it again
+    left = dict(enumerate(read.get("files", [])))
+    made = [p for name in ready_made.declared(settings) for p in rec.home.glob(f"{name}/*/filed/*.docx") if not read]
+    theirs = [p for p in (rec.home / CASE_FILES).glob("*") if not read and zipfile.is_zipfile(p)]
+    spare = set(made)
     for f in _handed(rec):
         path, fid = Path(f["path"]), str(f.get("file_id") or "")
-        runs = [c for p in made if (c := sweep.compared(p.read_bytes(), path.read_bytes())).kept * 2 >= c.now > 0]
-        beside = {"what the ready-made run made": max(runs, key=lambda c: c.kept, default=None)}
-        same = [n for n, was in read.items() if was["path"] == f["path"] or fid and was.get("file_id") == fid]
-        old = same[0] if same else None
-        was = {"the client's own copy": files.fetched(rec.home, fid),
-               "the copy the Checker read": None if old is None else kept.with_suffix(f".{old}")}  # fmt: skip
-        beside |= {what: sweep.compared(p.read_bytes(), path.read_bytes()) for what, p in was.items() if p}
-        for what, c in beside.items():
-            out += [f"{path}, beside {what}:", *(c.lines() or ["nothing changed"])] if c and c.was + c.now else []
-        out += [f"{path}: a file the Checker has not read"] if read and read.pop(old, None) is None else []
-    out += [f"{was['path']}: handed back before the fix, and not now" for was in read.values()]
-    whole(at := rec.home / "read" / "changes.txt", "\n".join(out) + "\n")
-    return [("What changed, listed by code", f"Read every line of {at}: {len(out)} lines.")] if out else []
+        own = [p for p in theirs if p == files.fetched(rec.home, fid)] or _from(path, theirs)
+        beside = [("what the ready-made run made", p) for p in _from(path, made)[:1]]
+        spare -= {p for _what, p in beside}
+        beside += [("the client's own copy", p) for p in own]
+        same = [n for n, was in left.items() if was["path"] == f["path"] or fid and was.get("file_id") == fid]
+        beside += [("the copy the Checker read", kept.with_suffix(f".{n}")) for n in same[:1] if left.pop(n)]
+        for what, p in beside:
+            c = compared(p.read_bytes(), path.read_bytes())
+            out += [f"{path}, beside {what} ({p}):", *(c.lines() or ["nothing changed"])] if c.was + c.now else []
+        out += [f"{path}: a file the Checker has not read"] if read and not same else []
+    out += [f"{was['path']}: handed back before the fix, and not now" for was in left.values()]
+    out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]
+    stood = read.get("totals", [])
+    out += [x + " The same before the fix: judged already." * (x in stood) for x in _totals(rec)]
+    whole(at := rec.home / "read" / "changes.txt", text := "\n".join(out) + "\n")
+    return [("What code lists for you", f"Read every line of {at}: {text.count(chr(10))} lines.")] if out else []
+
+
+def _totals(rec: Record) -> list[str]:
+    """Each total the Worker lists that does not come to its parts, or is not found where it is said to be."""
+    given, out = rec.result().get("totals") or [], list[str]()
+    papers = dict[str, str]()
+    for f in _handed(rec):
+        papers |= dict.fromkeys((Path(str(f.get("name"))).stem, Path(f["path"]).stem, f["path"]), f["path"])
+    for t in given if isinstance(given, list) else [given]:
+        at = t if isinstance(t, dict) else {"total": t}
+        where = str(at.get("where") or "")
+        if paper := papers.get(where) or papers.get(Path(where).stem):  # only a document handed back, never a draft
+            words = text_of(Path(paper).read_bytes()) or None  # no Word file: its parts alone are added up
+        else:
+            words = str(rec.result().get("message")) if "reply" in where.lower() else ""
+        if no := total_wrong(at.get("total"), at.get("parts"), words):
+            out.append(f"TOTAL {at.get('total')} in {where or 'no place'}: {no}.")
+    return out
