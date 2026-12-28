@@ -12,8 +12,8 @@ Discovery Details screen (``discdetails.pull``):
     date. ``due`` also carries ``basis: {served, method, rule}``. A set whose
     ``responses_served`` has no date is one whose responses are still due.
 ``depositions`` (``depos.py``)
-    ``{calendar_read, details_read, rows: [{deponent, role, date_set,
-    date_taken, transcript_in}]}``, one row per deponent; ``role`` is
+    ``{calendar_read, calendar_partly_read, details_read, rows: [{deponent,
+    role, date_set, date_taken, transcript_in}]}``, one row per deponent; ``role`` is
     plaintiff, defendant or witness.
 ``defendant_dates``
     ``[{name, filed, sent_for_service, served, answered}]``, one per defendant

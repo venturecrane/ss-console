@@ -76,7 +76,7 @@ _STOP = {
 _NOT_A_NAME = _STOP | {
     "plaintiff", "plaintiffs", "pltf", "pltfs", "defendant", "defendants", "deft", "defts", "dft", "dfts", "defs",
     "pmq", "pmk", "person", "most", "qualified", "knowledgeable", "depo", "depos", "deposition", "depositions",
-    "transcript", "transcripts", "copy", "final", "rough", "pdf", "video", "remote", "zoom", "cont", "continued",
+    "transcript", "transcripts", "copy", "final", "rough", "pdf", "video", "remote", "zoom", "cont", "continued", "am", "pm",
 }  # fmt: skip
 _V = re.compile(r"(?i)\s+vs?\.?\s+")
 _CLAUSE = re.compile(r"(?i)[,;(]|\s-\s|\b(?:noticed|by|re|for|with|taken|at)\b")
@@ -91,14 +91,17 @@ AMBIGUOUS = "names more than one deponent"
 _ORDER = {ROLE_PLAINTIFF: 0, ROLE_DEFENDANT: 1, ROLE_WITNESS: 2}
 
 
-#: A word of a name: two letters or more ("Li"), never an initial.
-_NAME_WORD = re.compile(r"[a-z]{2,}")
+#: A word of a name, two letters included ("Li"), never an initial or the "am" of "9am".
+_NAME_WORD = re.compile(r"[a-z]{3,}|\b[a-z]{2}\b")
 
 
 def words_of(names: list[str]) -> set[str]:
+    """The words that name a party. Two-letter ones count only in a name with
+    nothing longer ("Li"): "De" and "CA" are in many names and tell none apart."""
     out = set()
     for n in names:
-        out |= {w for w in _NAME_WORD.findall(n.lower()) if w not in _STOP}
+        got = {w for w in _NAME_WORD.findall(n.lower()) if w not in _STOP}
+        out |= {w for w in got if len(w) > 2} or got
     return out
 
 
@@ -183,7 +186,8 @@ def _entries(
         r, day = courtdates.event(e), str(e.get("startTime") or "")[:10]
         if r.get("is") != "deposition" or not dd.to_iso(day):
             continue
-        out.append(("calendar", r["who"], (day, courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
+        who = r["who"] or " ".join(str(e.get("subject") or "").split())  # no name in it: its own words
+        out.append(("calendar", who, (day, r["moved"], courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
     for f in files:
         name = str(f.get("name") or "")
         if f.get("deleted") or _EMAIL.match(name) or str(f.get("ext") or "").lower() in (".msg", ".eml"):
@@ -213,7 +217,9 @@ def _homes(entries: list[tuple[str, str, Any]]) -> list[frozenset[str]]:
 
 def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> list[dict[str, Any]]:
     """One deponent per name; an entry naming only a side joins the one deponent
-    of that role, or stands as its own (a transcript alone does not). A name
+    of that role, or stands as its own (a transcript alone does not). A calendar
+    entry naming no one and no side ("Deposition - Zoom") is a row of its own,
+    in its own words: every deposition on the calendar is on the list. A name
     that fits more than one deponent ("Dr. Smith" beside Jane and Robert
     Smith) joins neither: it stands as its own row, every date "Not in file"."""
     homes = _homes(entries)
@@ -240,6 +246,10 @@ def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> l
     for kind, who, payload in loose:
         role = _role(who, words)
         same = [p for p in people if p["role"] == role and "note" not in p]
+        if role == ROLE_WITNESS and kind == "calendar":
+            row = {**_new(who, role), kind: [payload]}
+            people += [row] if row not in people else []
+            continue
         if role == ROLE_WITNESS or (not same and kind == "file"):
             continue
         p = same[0] if len(same) == 1 else None
@@ -254,7 +264,7 @@ def _row(p: dict[str, Any], t: str) -> dict[str, Any]:
     row: dict[str, Any] = {"deponent": p["deponent"], "role": p["role"], **{f: dict(NONE) for f in FIELDS}}
     if "note" in p:
         row["note"] = p["note"]
-    cal = p["calendar"]
+    cal = [(day, source) for day, _moved, source in courtdates.standing(p["calendar"])]
     ahead, past = (sorted(x for x in cal if x[0] >= t), sorted(x for x in cal if x[0] < t))
     if ahead:
         row["date_set"] = _value(ahead[0][0], TAG_CALENDAR, ahead[0][1])
@@ -285,11 +295,12 @@ def depositions(
     files: list[dict[str, Any]],
     today: dt.date,
 ) -> dict[str, Any]:
-    """One matter: ``{calendar_read, details_read, rows: [{deponent, role,
-    date_set, date_taken, transcript_in}]}``, plaintiffs, defendants, then
-    witnesses, each by name. ``events`` / ``details`` None: that source was not
-    read for this matter."""
+    """One matter: ``{calendar_read, calendar_partly_read, details_read, rows:
+    [{deponent, role, date_set, date_taken, transcript_in}]}``, plaintiffs,
+    defendants, then witnesses, each by name. ``events`` / ``details`` None:
+    that source was not read for this matter."""
+    read, partly = courtdates.how_read(events)
     people = _group(_entries(events or [], details or [], files), names(m))
     rows = [_row(p, today.isoformat()) for p in people]
     rows.sort(key=lambda r: (_ORDER[r["role"]], r["deponent"].lower()))
-    return {"calendar_read": events is not None, "details_read": details is not None, "rows": rows}
+    return {"calendar_read": read, "calendar_partly_read": partly, "details_read": details is not None, "rows": rows}

@@ -30,7 +30,12 @@
   { "words": "Depo of Gamma Example rescheduled to 12/1", "want": null },
   { "words": "Continued Jury Trial", "want": "trial" },
   { "words": "CMC (continued from 9/14)", "want": "cmc" },
-  { "words": "RESCHEDULED - Depo of Gamma Example", "want": "deposition", "who": "Gamma Example" },
+  {
+    "words": "RESCHEDULED - Depo of Gamma Example",
+    "want": "deposition",
+    "who": "Gamma Example",
+    "moved": true
+  },
   { "words": "Hearing re OSC, moved here from 10/6", "want": "hearing" },
   { "words": "TRIAL- Trial date", "all_day": true, "lawtoolbox": true, "want": "trial" },
   {
@@ -197,7 +202,15 @@
   { "words": "Jury trial, 6-8 days est.", "want": "trial" },
   { "words": "Trial bumped to 9/9", "want": null },
   { "words": "Demurrer moved from 3/3", "want": "hearing" },
-  { "words": "MSC continued", "want": "msc" },
+  { "words": "MSC continued", "want": "msc", "moved": true },
+  { "words": "Trial continued", "want": "trial", "moved": true },
+  { "words": "Trial cont'd, new date to come", "want": "trial", "moved": true },
+  { "words": "CMC rescheduled - Dept 12", "want": "cmc", "moved": true },
+  { "words": "Motion to Compel - CONTINUED", "want": "hearing", "moved": true },
+  { "words": "Depo of J. Li continued", "want": "deposition", "who": "J. Li", "moved": true },
+  { "words": "Jury trial continues, day 4", "want": "trial" },
+  { "words": "Deposition - Zoom", "want": "deposition", "who": "" },
+  { "words": "Depo of Pat O\u2019Brien", "want": "deposition", "who": "Pat O\u2019Brien" },
   { "words": "Mediation reset to 7/1", "want": null },
   { "words": "FSC (exhibit list due 5 days prior)", "want": "pretrial" },
   {

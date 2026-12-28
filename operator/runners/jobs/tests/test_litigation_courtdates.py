@@ -67,6 +67,40 @@ def test_a_timed_entry_outranks_an_all_day_one_of_its_kind():
     assert got["trial"]["date"] == "2027-09-21"  # an all-day entry stands when its kind has no timed one
 
 
+def test_an_all_day_trial_is_not_hidden_by_a_later_timed_entry_and_a_reminder_never_is_the_trial():
+    trial = ev("2027-03-01T00:00:00", "Jury Trial", read_as("trial"), all_day=True)
+    for later in ("Voir dire, Dept 9", "Trial day 2"):
+        got = cd.upcoming([trial, ev("2027-03-03T09:00:00", later, read_as("trial"))], TODAY)
+        assert got["trial"]["date"] == "2027-03-01"
+    # 2026-10-30, the entry the timed-first rule was made for: an all-day task about a later timed event.
+    task = ev("2026-11-03T00:00:00", "Trial binders", read_as("trial", **NOT_ITSELF), all_day=True)
+    assert (
+        cd.upcoming([task, ev("2026-11-17T09:00:00", "Trial", read_as("trial"))], TODAY)["trial"]["date"]
+        == "2026-11-17"
+    )
+
+
+def test_an_entry_that_moved_and_gives_no_day_yields_to_a_later_one_of_its_kind():
+    was = ev("2027-03-01T09:00:00", "Trial continued", read_as("trial", moved=True))
+    now = ev("2027-06-01T09:00:00", "Jury Trial", read_as("trial"))
+    msc = ev("2027-07-01T09:00:00", "MSC", read_as("msc"))
+    assert cd.upcoming([was, now], TODAY)["trial"]["date"] == "2027-06-01"
+    assert cd.upcoming([was, msc], TODAY)["trial"]["date"] == "2027-03-01"  # no later trial: it still prints
+    papers = {"date": "2027-03-01", "event": "Trial", "source": {"name": "x.pdf"}}
+    assert cd.merge({"next_court_date": papers}, [was, now], TODAY)["flag"] == cd.DISAGREE
+
+
+def test_a_calendar_read_in_part_keeps_its_dates_says_so_and_claims_no_disagreement():
+    unread = {k: v for k, v in ev("2026-12-01T09:00:00", "x", None).items() if k != "reading"}
+    papers = {"date": "2026-12-01", "event": "Hearing", "source": {"name": "x.pdf"}}
+    m = _matter("m1", "1001", "A v. B", "Lee", next_court_date=papers)
+    [out] = cd.shown([m], {"m1": [*CAL, unread]}, TODAY)
+    got = out["court_dates"]
+    assert (got["read"], got["partly_read"], got["flag"]) == (False, True, "") and len(got["rows"]) == 5
+    assert out["matter_flags"] == [cd.CAL_PARTLY]
+    assert cd.shown([m], {"m1": [unread]}, TODAY)[0]["matter_flags"] == [cd.CAL_UNREAD]
+
+
 @pytest.mark.parametrize("kind", cd.SAME_DAY)
 def test_a_kind_a_case_holds_many_of_yields_only_to_a_timed_one_on_its_own_day(kind: str):
     early = ev("2027-02-01T00:00:00", "x", read_as(kind), all_day=True)

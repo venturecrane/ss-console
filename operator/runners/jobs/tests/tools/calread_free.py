@@ -35,7 +35,9 @@ from jobs.litigation import calread, courtdates
 from jobs.litigation.tools import dump
 
 KEY = Path(__file__).parents[1] / "litigation_calendar_answer_key.json"
-FORM = '\n\nReturn ONLY JSON: {"entries":[{"n":1,"is":"trial","itself":true,"off":false,"to":"","who":""}]}'
+FORM = (
+    '\n\nReturn ONLY JSON: {"entries":[{"n":1,"is":"trial","itself":true,"off":false,"moved":false,"to":"","who":""}]}'
+)
 ASKED = "calendar-asked"
 #: What marks a client's workspace (``ops-machine/bin/claude``).
 WORKSPACE = (Path("/etc/smd-ops-workspace"), Path.home() / ".ops-secrets")
@@ -76,12 +78,14 @@ def cases() -> list[tuple[dict[str, Any], dict[str, Any]]]:
     ]  # fmt: skip
 
 
-def outcome(e: dict[str, Any]) -> tuple[str | None, str]:
-    """What the list does with a read entry: the date it is, and who is deposed."""
+def outcome(e: dict[str, Any]) -> tuple[str | None, str, bool]:
+    """What the list does with a read entry: the date it is, who is deposed,
+    and whether a later entry takes its place."""
     r = courtdates.event(e)
     if r.get("is") == calread.DEPOSITION:
-        return calread.DEPOSITION, r["who"]
-    return courtdates.kind(e), ""
+        return calread.DEPOSITION, r["who"], r["moved"]
+    k = courtdates.kind(e)
+    return k, "", bool(k and r["moved"])
 
 
 def exam(model: str, at_once: int) -> int:
@@ -95,11 +99,13 @@ def exam(model: str, at_once: int) -> int:
                 have.update(got)
     misses = 0
     for c, e in all_cases:
-        read = calread.attach({"x": [e]}, have, model).get("x")
-        got = outcome(read[0]) if read else "NO READING"
-        if got != (c["want"], c.get("who", "")):
+        [read] = calread.attach({"x": [e]}, have, model)["x"]
+        got = outcome(read) if "reading" in read else "NO READING"
+        if got != (c["want"], c.get("who", ""), c.get("moved", False)):
             misses += 1
-            print(f"MISS {c['words']!r} on {c.get('day', DAY)}: want {c['want']} {c.get('who', '')!r}, got {got}")
+            print(
+                f"MISS {c['words']!r} on {c.get('day', DAY)}: want {c['want']} {c.get('who', '')!r} moved={c.get('moved', False)}, got {got}"
+            )
     print(f"{model}: {len(all_cases) - misses}/{len(all_cases)} right")
     return 1 if misses else 0
 

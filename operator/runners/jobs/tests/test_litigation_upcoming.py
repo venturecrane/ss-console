@@ -359,21 +359,52 @@ def test_the_screen_names_the_deponent_and_its_transcript_note_wins():
 
 
 def test_an_entry_naming_only_a_side_joins_that_sides_one_deponent():
-    # "Deposition - Zoom" names no one and no side: no row claims it.
     events = [
         ev("Plaintiff", "2026-09-01"),
         ev("PMQ", "2026-11-01"),
-        ev("", "2026-11-09"),
+        {**ev("", "2026-11-09"), "subject": "Deposition - Zoom"},  # no one and no side: a row in its own words
+        {**ev("", "2026-11-12"), "subject": "Deposition - Zoom"},
+        {**ev("", "2026-11-10"), "subject": "Smith depo 9am"},
+        ev("J. L.", "2026-11-11"),
     ]
     got = _people(depos.depositions(matter(), [*events, ev("Gamma", "2026-11-05")], None, [], TODAY))
     assert got["Gamma"][1:3] == (("2026-11-05", "calendar"), ("2026-09-01", "calendar"))
     assert got["PMQ"][0] == "defendant"  # no named defendant deponent: its own row, as written
-    assert set(got) == {"Gamma", "PMQ"}
+    assert set(got) == {"Gamma", "PMQ", "Deposition - Zoom", "Smith 9am", "J. L."}
+    assert got["Smith 9am"][1] == ("2026-11-10", "calendar") and got["J. L."][1] == ("2026-11-11", "calendar")
+    rows = depos.depositions(matter(), events, None, [], TODAY)["rows"]
+    zoom = [r["date_set"]["date"] for r in rows if r["deponent"] == "Deposition - Zoom"]
+    assert zoom == ["2026-11-09", "2026-11-12"]
+
+
+def test_a_deposition_that_moved_and_gives_no_day_yields_to_its_deponents_later_one():
+    was = ev("J. Li", "2026-11-01")
+    was["reading"] = {**was["reading"], "moved": True}
+    alone, both = (
+        depos.depositions(matter(), es, None, [], TODAY)["rows"] for es in ([was], [was, ev("J. Li", "2026-12-01")])
+    )
+    assert [r["date_set"]["date"] for r in (*alone, *both)] == ["2026-11-01", "2026-12-01"]
+
+
+def test_two_letter_words_name_no_one_who_has_a_longer_name():
+    m = matter(case_name="Maria De Example v. Acme Co", defendants=[])
+    [row] = depos.depositions(m, [ev("Dr. Ana de Souza", "2026-11-01")], None, [], TODAY)["rows"]
+    assert (row["deponent"], row["role"]) == ("Dr. Ana de Souza", "witness")
+    m = matter(discovery_served_on_client=[
+        _set("Form Interrogatories, Set One", "2026-09-20", "f-none", served_by=p) for p in ("Acme USA", "Echo Group")
+    ])  # fmt: skip
+    screen = [{"tab": dd.INTERROGATORIES, "index": 0, "description": "Form Interrogatories, Set One",
+               "party": "Acme CA", "due": "2026-11-20"}]  # fmt: skip
+    rows = discsets.discovery(m, screen, [], text_of)["rows"]
+    assert sorted((r["party"], r["due"]["date"]) for r in rows) == [
+        ("Acme USA", "2026-11-20"),
+        ("Echo Group", "2026-10-20"),
+    ]
 
 
 def test_nothing_read_is_no_rows():
     got = depos.depositions(matter(), None, None, [], TODAY)
-    assert got == {"calendar_read": False, "details_read": False, "rows": []}
+    assert got == {"calendar_read": False, "calendar_partly_read": False, "details_read": False, "rows": []}
 
 
 def test_side_of_reads_who_is_deposed():

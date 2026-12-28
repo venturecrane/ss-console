@@ -7,7 +7,7 @@ to the job's own as-of day from ``book-printout.json``. The court dates and the
 depositions are worked out again from what each calendar entry was read as
 (``calread.py``) when ``--readings`` names a file of readings and
 ``--read-model`` the model that made them. A matter with an entry not in it
-says its calendar was not read; without them every date is as printed, and so is a case whose final values
+says its calendar was not all read; without them every date is as printed, and so is a case whose final values
 carry no papers' date (a discovery job's). ``--layout`` is a YAML file holding
 the ``printout`` map (alone, or under a ``printout`` key, as in ``litigation-firm.yaml``); absent
 means the default recipe.
@@ -87,7 +87,8 @@ def remerged(
             continue
         base = {**m, "next_court_date": papers[mid]}
         base.pop("court_dates", None)
-        base["matter_flags"] = [f for f in m.get("matter_flags") or [] if not str(f).startswith(courtdates.DISAGREE)]
+        ours = (courtdates.DISAGREE, courtdates.CAL_UNREAD, courtdates.CAL_PARTLY)
+        base["matter_flags"] = [f for f in m.get("matter_flags") or [] if not str(f).startswith(ours)]
         out.append(courtdates.shown([base], cal, today)[0])
     return out
 
@@ -165,7 +166,8 @@ def main(argv: list[str]) -> int:
     if args.readings and isinstance(cal, dict):
         read = calread.attach(cal, calread.load(args.readings), args.read_model)
         now = redeposed(args.data, remerged(shown, _json(args.data, "final.json"), read, today), read, today)
-        print(f"calendars_read: {len(read)} of {len(cal)}\nmoved_to_no_date: {calread.undated(read)}")
+        whole = sum(courtdates.how_read(es)[0] for es in read.values())
+        print(f"calendars_read: {whole} of {len(cal)}\nmoved_to_no_date: {calread.undated(read)}")
         was, new = calendar_dates(shown), calendar_dates(now)
         print(f"calendar_dates_gained: {len(new - was)}\ncalendar_dates_lost: {len(was - new)}")
     else:

@@ -75,6 +75,8 @@ class RunBase(RunPlumbing):
     _progress: Progress | None = None
     #: Set while a read stage runs matters at once (``workers.in_parallel``).
     _halt: Any = None
+    #: A rehearsal that may read nothing new: the calendar keeps to what was read before.
+    kept_readings_only: bool = False
 
     def _plan(self) -> dict[str, Any]:
         raise NotImplementedError

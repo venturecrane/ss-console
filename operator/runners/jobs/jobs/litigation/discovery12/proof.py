@@ -49,7 +49,7 @@ class Discovery12Proof(Discovery12Run):
             return ReadOnlySeat(open_seat(self.job.slug))
 
         super().__init__(job_dir, seat_factory=read_only, **kw)
-        self.reuse_check = reuse_check
+        self.reuse_check = self.kept_readings_only = reuse_check
         self.ocr_skipped = 0
         if not self.only and not reuse_check:
             raise LitigationFailed("unexpected: a discovery proof names its matters (--read-matters)")

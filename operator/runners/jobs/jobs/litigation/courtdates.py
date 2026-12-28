@@ -90,14 +90,29 @@ def _time(e: dict[str, Any]) -> str:
 #: Kinds whose set event is a timed entry: when the matter's calendar has a
 #: timed one, an all-day entry of the same kind is a task or reminder about it,
 #: never the event (2026-10-30: a case printed an all-day CMC task on 11-03 as
-#: its next court date; the hearing was the timed entry on 11-17). A case
-#: holds many hearings and pretrial conferences, so an all-day one of either
-#: yields only to a timed one on the same day (2026-12-03: a timed hearing in March hid an all-day motion hearing
-#: in February).
-TIMED_FIRST = (*COURT, "mediation")
-#: The kinds a case holds several of: an all-day one yields only to a timed one
-#: on its own day.
-SAME_DAY = ("hearing", "pretrial")
+#: its next court date; the hearing was the timed entry on 11-17).
+TIMED_FIRST = ("msc", "cmc", "mediation")
+#: The kinds a case holds several entries of: an all-day one yields only to a
+#: timed one on its own day (2026-12-03: a timed hearing in March hid an all-day
+#: motion hearing in February; 2026-12-28: a timed jury selection hid the trial).
+SAME_DAY = ("hearing", "pretrial", "trial")
+
+
+def standing(rows: list[tuple[str, bool, Any]]) -> list[tuple[str, bool, Any]]:
+    """``(day, says it moved and gives no day, entry)`` rows of one event,
+    without a moved one that a later entry has taken the place of."""
+    last = max((day for day, _moved, _x in rows), default="")
+    return [r for r in rows if not r[1] or r[0] == last]
+
+
+def _by_kind(events: list[dict[str, Any]]) -> dict[str, list[tuple[str, bool, dict[str, Any]]]]:
+    """Each date kind's entries that stand (``standing``)."""
+    out: dict[str, list[tuple[str, bool, dict[str, Any]]]] = {}
+    for e in events:
+        k, day = kind(e), _day(e)
+        if k is not None and day is not None:
+            out.setdefault(k, []).append((day.isoformat(), e["reading"]["moved"], e))
+    return {k: standing(rows) for k, rows in out.items()}
 
 
 def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str, Any]]:
@@ -105,13 +120,12 @@ def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str
     outranking every all-day one of a ``TIMED_FIRST`` kind:
     ``{kind: {date, time, what, source}}``."""
     cands: dict[str, list[dict[str, Any]]] = {}
-    for e in events:
-        k, day = kind(e), _day(e)
-        if k is None or day is None or day < today:
+    for k, day, e in [(k, day, e) for k, rows in _by_kind(events).items() for day, _moved, e in rows]:
+        if day < today.isoformat():
             continue
         cands.setdefault(k, []).append(
             {
-                "date": day.isoformat(),
+                "date": day,
                 "time": _time(e),
                 "what": " ".join(str(e.get("subject") or "").split()),
                 "source": LTB if _ltb(e) else STAFF,
@@ -131,14 +145,33 @@ def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str
 def _dates_on(events: list[dict[str, Any]]) -> set[str]:
     """The days the calendar holds a court date or mediation on (a rule
     deadline on the same day is not agreement)."""
-    return {d.isoformat() for e in events if kind(e) in (*COURT, "mediation") and (d := _day(e)) is not None}
+    return {day for k, rows in _by_kind(events).items() if k in (*COURT, "mediation") for day, _moved, _e in rows}
+
+
+#: What a list says of a case whose calendar, or part of it, was not read.
+CAL_UNREAD = "The calendar could not be read for this case; the court papers' date is shown alone."
+CAL_PARTLY = "Part of the calendar could not be read for this case; a date on it may be missing here."
+
+
+def how_read(events: list[dict[str, Any]] | None) -> tuple[bool, bool]:
+    """(every entry was read, only some were). No calendar at all is neither."""
+    got = ["reading" in e for e in events or []]
+    return events is not None and all(got), any(got) and not all(got)
+
+
+def unread_note(court_dates: dict[str, Any]) -> str:
+    """The line a merge (``merge``) owes the reader, "" for a calendar read whole."""
+    if court_dates.get("read"):
+        return ""
+    return CAL_PARTLY if court_dates.get("partly_read") else CAL_UNREAD
 
 
 def merge(m: dict[str, Any], events: list[dict[str, Any]] | None, today: dt.date) -> dict[str, Any]:
     """One matter's court dates from both sources:
-    ``{next, papers, calendar, rows, flag, read}``. ``events`` carry their
-    readings; None means the calendar was not read for this matter, or an entry
-    on it was not (the papers' value stands alone)."""
+    ``{next, papers, calendar, rows, flag, read, partly_read}``. ``events``
+    carry their readings, an unread one none; None means the calendar was not
+    read for this matter. Only a calendar read whole can lack the papers' date."""
+    read, partly = how_read(events)
     papers = m.get("next_court_date") if isinstance(m.get("next_court_date"), dict) else {}
     pd = str((papers or {}).get("date") or "")
     p_up = bool(pd) and pd >= today.isoformat()
@@ -146,7 +179,7 @@ def merge(m: dict[str, Any], events: list[dict[str, Any]] | None, today: dt.date
     court = sorted((cal[k] for k in COURT if k in cal), key=lambda r: (r["date"], r["time"] or "99"))
     c_next = court[0] if court else None
     flag = ""
-    if p_up and events is not None and pd not in _dates_on(events):
+    if p_up and read and pd not in _dates_on(events or []):
         flag = DISAGREE
     nxt: dict[str, Any] | None = None
     if c_next and (not p_up or c_next["date"] <= pd):
@@ -163,7 +196,8 @@ def merge(m: dict[str, Any], events: list[dict[str, Any]] | None, today: dt.date
         "calendar": c_next,
         "rows": rows,
         "flag": flag,
-        "read": events is not None,
+        "read": read,
+        "partly_read": partly,
     }
 
 
@@ -180,8 +214,9 @@ def shown(
     ms: list[dict[str, Any]], calendar: dict[str, list[dict[str, Any]]] | None, today: dt.date
 ) -> list[dict[str, Any]]:
     """Copies of the final values as the list shows them: "Next court date"
-    is the merged one, ``court_dates`` carries the merge, and a disagreement
-    becomes a matter flag. ``calendar`` None (not read) changes nothing."""
+    is the merged one, ``court_dates`` carries the merge, and a disagreement,
+    or a calendar not wholly read, becomes a matter flag (the workbooks' case
+    notes). ``calendar`` None (not read) changes nothing."""
     if calendar is None:
         return ms
     out = []
@@ -192,6 +227,8 @@ def shown(
         c["next_court_date"] = got["next"] or {"date": None, "event": None, "source": None}
         if got["flag"]:
             c["matter_flags"] = [*(c.get("matter_flags") or []), _disagree_text(got)]
+        if note := unread_note(got):
+            c["matter_flags"] = [*(c.get("matter_flags") or []), note]
         out.append(c)
     return out
 
