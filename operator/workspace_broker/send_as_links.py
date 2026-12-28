@@ -35,6 +35,21 @@ _log = logging.getLogger(__name__)
 SEND_AS_TTL_SECONDS = 86_400
 
 
+#: Why a yes sent nothing, by what ``seat_stop.held`` answered, as the approver reads it.
+HELD = {
+    "seat_paused": "the Operator is paused, so nothing was sent; the draft is still waiting for an answer",
+    "seat_stop_unread": "nothing was sent, because whether the Operator is paused could not be checked; "
+    "the draft is still waiting for an answer",
+}
+
+
+def held_reason() -> str:
+    """Why nothing may be sent now, or "" when the Operator is running."""
+    from operator_connector_sdk import seat_stop  # the seat image copies this one SDK file into the broker
+
+    return HELD.get(seat_stop.held(), "")
+
+
 def tag_for(act_id: str) -> str:
     """The draft tag, the one string the approver, the email and the row share."""
     return f"[draft {act_id}]"
@@ -52,7 +67,7 @@ def approve_base_url() -> str:
 
     Authored first (``SMD_APPROVE_BASE_URL``), else the Machine's own hostname,
     which is where the seat's gate already answers. No base, no buttons: the
-    email still carries the reply forms, which need nothing.
+    email can still be answered by a reply.
     """
     authored = (os.environ.get("SMD_APPROVE_BASE_URL") or "").strip().rstrip("/")
     if authored:
@@ -168,22 +183,11 @@ def approval_email(
         shown = ", ".join(sources) if sources else "an outside message or document"
         lines += [f"Prepared after reading outside material: {shown}.", ""]
     lines += ["----- draft -----", msg["body_text"], "----- end of draft -----", ""]
-    # Plain words first, because that is what a person types. The tagged forms
-    # stay listed as the exact way to answer when more than one draft is waiting
-    # (the seat reads the tag from this email's subject and the quoted copy under
-    # a reply, so an ordinary "send" resolves itself).
+    # No typed forms: the seat reads the reply, and finds the draft by the tag in
+    # this email's subject.
     buttons = approval_buttons(row_id, msg["from"], time.time() + SEND_AS_TTL_SECONDS)
     lines += [
-        "Reply to this email with one of these:",
-        "send",
-        "change: what to change",
-        "cancel",
-        "",
-        "If more than one draft is waiting, answer with the draft named:",
-        f"{tag} send",
-        f"{tag} change: what to change",
-        f"{tag} cancel",
-        "",
+        "Reply to this email in your own words to send it as it is, change it, or drop it.",
         f"This draft expires in {SEND_AS_TTL_SECONDS // 3600} hours if you do not answer.",
     ]
     body_text = "\n".join(lines)
@@ -206,14 +210,16 @@ def notify_link_decision(broker: BrokerContext, row: dict[str, Any], outcome: di
     """Tell the approver what a click just did, so a click they did not make is
     visible to them rather than only to an audit reader."""
     status = str(outcome.get("status") or "").upper()
-    if status not in ("DISPATCHED", "CANCELLED", "FAILED"):
-        return
-    msg = json.loads(row["payload_json"])
     said = {
         "DISPATCHED": "was sent from your address",
         "CANCELLED": "was cancelled",
-        "FAILED": "could not be sent, and nothing went out",
-    }[status]
+        "FAILED": "did not go through; a separate email says what is known",
+    }.get(status)
+    if outcome.get("reason") in HELD.values():
+        said = f"was not sent: {outcome['reason']}"
+    if not said:
+        return
+    msg = json.loads(row["payload_json"])
     try:
         notice(
             broker,

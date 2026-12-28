@@ -34,7 +34,6 @@ Substrate invariants preserved across the port:
 """
 
 import hashlib
-import json
 import logging
 import re
 import time
@@ -60,7 +59,7 @@ from shared.cron_attribution import resolve_routine
 from shared.ids import iso_utc as _iso_utc
 from shared.ids import sha256 as _sha256
 from shared.ids import ulid as _ulid
-from shared.result_unwrap import parse_tool_result, peel_envelopes, unwrap_inbound
+from shared.result_unwrap import parse_tool_result, read_tool_result
 from shared.trust_decision import MATCH_NONE, TRUST_DECISIONS, TrustDecision
 
 from .schemas import (
@@ -498,30 +497,6 @@ def _code_token(value: Any) -> str | None:
     return None
 
 
-def _error_shape(parsed: dict) -> tuple[str, str | None] | None:
-    """``("error", error_type)`` when ``parsed`` carries a recognized error
-    shape, else ``None``. The v2 rules, unchanged."""
-
-    def _error_type(default: str | None) -> str | None:
-        for key in ("error_type", "code", "type"):
-            val = parsed.get(key)
-            if isinstance(val, str) and val:
-                return val
-        return default
-
-    if parsed.get("error"):
-        err = parsed["error"]
-        return ("error", _error_type(err if isinstance(err, str) and err else None))
-    if parsed.get("is_error") is True or parsed.get("isError") is True:
-        return ("error", _error_type(None))
-    status = parsed.get("status")
-    if isinstance(status, str) and status.lower() in ("error", "failure", "failed"):
-        return ("error", _error_type(status))
-    if parsed.get("ok") is False or parsed.get("success") is False:
-        return ("error", _error_type(None))
-    return None
-
-
 def _shortfall_code(parsed: dict) -> str | None:
     """The closed-vocabulary code for a tool that answered and did not deliver,
     or ``None`` when the answer is not a shortfall.
@@ -587,34 +562,9 @@ def _outcome_from_result(result: Any) -> tuple[str, str | None]:
     itself reports failure (``{"ok": false, "result": ...}``) keeps the v2
     verdict.
     """
-    if isinstance(result, str) and result:
-        text = unwrap_inbound(result).lstrip()
-        if not text.startswith("{"):
-            return ("ok", None)  # not a JSON object; nothing structured to read.
-        try:
-            outer = json.loads(text)
-        except (ValueError, TypeError):
-            return ("ok", None)  # unparseable — fail toward "ok", never fabricate.
-    elif isinstance(result, dict):
-        outer = result
-    else:
-        # No inspectable payload — do not assert failure; the duration +
-        # registry carry the load-bearing signal.
-        return ("ok", None)
-
-    if not isinstance(outer, dict):
-        return ("ok", None)
-
-    error = _error_shape(outer)
+    inner, error = read_tool_result(result)
     if error is not None:
         return error
-    inner = peel_envelopes(outer)
-    if not isinstance(inner, dict):
-        return ("ok", None)
-    if inner is not outer:
-        error = _error_shape(inner)
-        if error is not None:
-            return error
     code = _shortfall_code(inner)
     if code is not None:
         return ("shortfall", code)

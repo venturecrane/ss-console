@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-import test_litigation_reassign as reassign
+import reassign_testkit as reassign
 from litigation_testkit import LIBRARY, ScriptedLit
 from test_litigation_workspace_route import _in_process, _SeatOps, _tenant, _waiting, seat  # noqa: F401 - the seat fixture, which pytest finds by name
 from test_pause_slots import stop
@@ -119,11 +119,7 @@ def test_a_reassignment_paused_between_two_cases_stops_there_and_goes_on_after(t
     assert len(tried) == 2  # one landed, one refused: no other case is tried against a paused seat
 
     pause["after"] = None
-    again = reassign.run_mod.ReassignRun(
-        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: reassign.Seat(v), log=lambda m: None,
-        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
-    )  # fmt: skip
-    out = reassign.verdict(again)
+    out = reassign.verdict(reassign.again(tmp_path, r, v))
     assert out["verdict"] == "delivered" and out["counts"]["cases_moved"] == 2
     assert tried.count(tried[0]) == 1  # what had landed is not written again
 

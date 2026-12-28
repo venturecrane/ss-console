@@ -3,9 +3,9 @@
 Split from ``casework.py`` (see its docstring for the three case-manager tools).
 The reply's THREAD finds the list: the broker stamped each casework raise with
 the ``thread_ref`` of the message that carried it, and the verified inbound
-origin carries the same id. The reader's words give a verdict per number
-(``reply_items.parse_reply_verdicts``), and code maps each number to its raise
-rows. Approved task writes are queued for replay (``shared.casework_acts``); the
+origin carries the same id. The reply is read once (``reply_items.read_lines``):
+each line gets approve, hold, unclear or not an answer, and code maps each number
+to its raise rows. Approved task writes are queued for replay (``shared.casework_acts``); the
 model never supplies an id. A thread with no casework rows is handed to
 ``escalation_reply_ack`` unchanged.
 
@@ -16,34 +16,40 @@ keeps the task quiet for the firm's authored number of days.
 
 from __future__ import annotations
 
-import json
-import logging
 import os
 from collections.abc import Callable
 from typing import Any
 
 from shared import casework_ledger, digest_reply_ref, escalation_ledger, inbound, sent_lines
-from shared.casework_acts import CASEWORK_ACTS, COMPLETED, CaseworkActs, TaskWrite
+from shared.casework_acts import CASEWORK_ACTS, CaseworkActs, Outcome, TaskWrite
+from shared.reply_reader import UNCLEAR
 
 from . import reply_items
-from .casework_rules import _REPLIES, _append, _event, _numbers, _queued_note
-
-logger = logging.getLogger(__name__)
+from .casework_rules import (
+    _REPLIES,
+    CONFIRMED,
+    DIGEST,
+    _append,
+    _event,
+    _reply,
+    answered_list,
+    confirm,
+    landed,
+    queue,
+    resume,
+)
 
 APPROVED = "approved"
 HELD = "held"
-WRITES_QUEUED = "writes_queued"
-DONE = "done"
-CONFLICT = "conflict"
 
 
 def _escalation_ledger_path() -> str:
     return os.environ.get("SMD_ESCALATION_LEDGER_PATH") or escalation_ledger.DEFAULT_LEDGER_PATH
 
 
-def _thread_rows(rows: list[dict], thread_ref: str) -> dict[int, list[dict]]:
-    """``{n: [raise rows]}`` for the casework raises the broker stamped on this thread."""
-    found: dict[int, list[dict]] = {}
+def _thread_lists(rows: list[dict], thread_ref: str) -> dict[object, dict[int, list[dict]]]:
+    """``{dispatch_ref: {n: [raise rows]}}``: each send's casework raises on this thread."""
+    found: dict[object, dict[int, list[dict]]] = {}
     for row in rows:
         if row.get("event") not in digest_reply_ref.CASEWORK_RAISE_EVENTS:
             continue
@@ -51,15 +57,31 @@ def _thread_rows(rows: list[dict], thread_ref: str) -> dict[int, list[dict]]:
             continue
         number = row.get("n")
         if digest_reply_ref.valid_digest_number(number) and row.get("item_key"):
-            found.setdefault(number, []).append(row)
+            found.setdefault(row.get("dispatch_ref"), {}).setdefault(number, []).append(row)
     return found
 
 
-def _answered(states: dict, row: dict) -> bool:
-    """A verdict already stands on this raise's line (the ledger's own fold)."""
+def _answered(states: dict, row: dict, message_ref: str) -> bool:
+    """A verdict already stands on this raise's line, or this very message gave one before
+    (the ledger's own fold)."""
     state = states.get(row.get("item_key"))
     decision = state.decisions.get((row.get("thread_ref"), row.get("n"))) if state else None
-    return decision is not None and decision.verdict is not None
+    return decision is not None and (
+        decision.verdict is not None or message_ref in decision.answered_in
+    )
+
+
+def _again(state: dict, number: int, group: list[dict], states: dict) -> None:
+    """A yes to a line that has one: told so, or, when nobody can say what became of its
+    write, told again that it may not have been made. Nothing is written."""
+    for row in group:
+        held = states[row["item_key"]]
+        decision, write = held.decisions[(row["thread_ref"], row["n"])], _write_for(row)
+        unknown = held.write_failed or held.authorized_decision is decision
+        if write is not None and decision.verdict == APPROVED and unknown:
+            state["unconfirmed"].append((number, write))
+            return
+    state["answered"].append(number)
 
 
 def _payload(row: dict) -> dict:
@@ -109,30 +131,17 @@ def _row_event(name: str, row: dict, session_id: str, **fields: Any) -> dict[str
     )
 
 
-def _reply(status: str, text: str, **extra: Any) -> str:
-    return json.dumps({"status": status, "confirmation_text": text, **extra}, ensure_ascii=False)
+def render_reply_confirmation(state: dict, outcomes: dict[str, Outcome]) -> str:
+    """The sentence the seat sends back once every queued write has an outcome:
+    "Got it. Closed 1 (matter 2026-PI-101: "Get client verification signed", due
+    2026-09-20)."""
 
+    def _named(values: list[int]) -> str:
+        return sent_lines.name_numbers(sorted(values), state["names"])
 
-def render_reply_confirmation(state: dict, outcomes: dict[str, str]) -> str:
-    """The sentence the seat sends back once every queued write has an outcome.
-
-    Each number carries the label its line had in the message the reply answers
-    (``state["names"]``, from :mod:`shared.sent_lines`), so the reader learns
-    what was closed or started without opening that email: "Got it. Closed 1
-    (matter 2026-PI-101: "Get client verification signed", due 2026-09-20)." A
-    number with no label renders bare."""
-    names = state.get("names") or {}
-
-    def _named(values: list[int], conjunction: str = "and") -> str:
-        return sent_lines.name_numbers(sorted(values), names, conjunction)
-
-    closed, reassigned, failed = [], [], []
-    for number, write in state["writes"]:
-        status = outcomes.get(write.item_key)
-        if status == COMPLETED:
-            (closed if write.is_completed else reassigned).append(number)
-        else:
-            failed.append(number)
+    written, failed = landed(state, outcomes)
+    closed = [n for n, write in written if write.is_completed]
+    reassigned = [n for n, write in written if not write.is_completed]
     parts: list[str] = []
     if closed:
         parts.append(f"Closed {_named(closed)}.")
@@ -145,71 +154,17 @@ def render_reply_confirmation(state: dict, outcomes: dict[str, str]) -> str:
         parts.append(
             f"I'll prepare {_named(state['steps_prep'])} and send {verb} to you for review."
         )
-    if state["left"]:
-        tail = "as it is" if len(state["left"]) == 1 else "as they are"
-        parts.append(f"Leaving {_named(state['left'])} {tail}.")
-    if state["answered"]:
-        parts.append(f"I already had your answer on {_named(state['answered'])}.")
-    if failed:
-        pronoun, verb = ("it", "is") if len(failed) == 1 else ("them", "are")
-        parts.append(
-            f"I couldn't update {_named(failed)} in Smokeball just now, so {pronoun} {verb} "
-            "unchanged."
-        )
-    if state["not_recorded"]:
-        pronoun = "it" if len(state["not_recorded"]) == 1 else "them"
-        parts.append(
-            f"I couldn't record {_named(state['not_recorded'])} just now; please send "
-            f"{pronoun} again."
-        )
-    return " ".join(["Got it.", *parts])
+    return confirm(state, parts, failed, "I couldn't tell whether to go ahead with {lines}")
 
 
-def _resolve_numbers(verdicts: dict, valid: list[int]) -> tuple[set[int], set[int]]:
-    holds = set(verdicts["hold"])
-    if verdicts["all"]:
-        return {n for n in valid if n not in holds}, holds
-    if verdicts["bare_yes"] and len(valid) == 1:
-        return set(valid), holds
-    return set(verdicts["approve"]), holds
-
-
-def _ask(verdicts: dict, approve: set[int], holds: set[int], valid: list[int]) -> str | None:
-    """The question to send instead of acting, or None when the reply is clear."""
-    if verdicts["conflict"]:
-        both = sorted(verdicts["approve"] & verdicts["hold"])
-        return _reply(
-            CONFLICT,
-            f"I read {_numbers(both)} as both yes and leave it. Which did you mean? "
-            "Nothing has changed yet.",
-        )
-    asked = sorted(n for n in verdicts.get("asked", ()) if n)
-    if verdicts.get("asked"):
-        # A question about a line is not a yes to it (reply_items._asked_about):
-        # approving here would close or reassign a task on a guess.
-        about = f" about {_numbers(asked)}" if asked else ""
-        return _reply(
-            reply_items.NOTHING_PARSED,
-            f"I read that as a question{about}, not a yes, so nothing has changed yet. "
-            'To go ahead with a line, reply with its number, for example "yes on 1".',
-        )
-    unknown = sorted((approve | holds) - set(valid))
-    if unknown:
-        if len(valid) > 1:
-            span = f"The numbers were {valid[0]} to {valid[-1]}."
-        else:
-            span = f"The only number was {valid[0]}."
-        return _reply(
-            reply_items.UNKNOWN_NUMBERS,
-            f"I don't see {_numbers(unknown, 'or')} on that list. {span} Nothing has changed yet.",
-        )
-    if not approve and not holds:
-        return _reply(
-            reply_items.NOTHING_PARSED,
-            'Which ones should I go ahead with? Reply with the numbers, for example "yes '
-            'to all" or "yes on 1, leave 2".',
-        )
-    return None
+#: What a yes to a line does, by the action its raise carries.
+_ACT_WORDS = {
+    "close": "Close the task",
+    "complete": "Close the task",
+    "reassign": "Reassign the task",
+    "keep": "Keep the task open",
+    "step": "Go ahead with it",
+}
 
 
 def _start_steps(
@@ -258,6 +213,57 @@ def _act_on_approval(state: dict, number: int, group: list[dict]) -> None:
                 state["writes"].append((number, write))
 
 
+def _record(
+    listing: dict[int, list[dict]],
+    read: dict[str, list[int]],
+    states: dict,
+    state: dict,
+    *,
+    session_id: str,
+    message_ref: str,
+    thread_ref: str,
+    acker: dict[str, str] | None,
+    append: Callable[[dict], Any],
+) -> None:
+    """Write each answered line's verdict once, and start what an approval authorizes."""
+    for number in sorted([*read[reply_items.APPROVE], *read[reply_items.HOLD]]):
+        group = listing[number]
+        verdict = APPROVED if number in read[reply_items.APPROVE] else HELD
+        if all(_answered(states, row, message_ref) for row in group):
+            if verdict == APPROVED:
+                _again(state, number, group, states)
+            else:
+                state["answered"].append(number)
+            continue
+        recorded = True
+        for row in group:
+            event = _row_event(
+                verdict,
+                row,
+                session_id,
+                n=number,
+                thread_ref=thread_ref,
+                decided_by=acker,
+                message_ref=message_ref,
+            )
+            recorded = _append(append, event) and recorded
+            if verdict == HELD and recorded:
+                _append(append, _row_event("kept", row, session_id))
+        if not recorded:
+            state["not_recorded"].append(number)
+        elif verdict == HELD:
+            state["left"].append(number)
+        else:
+            _start_steps(append, group, session_id, number, thread_ref)
+            _act_on_approval(state, number, group)
+
+
+def _read_list(origin: Any, listing: dict[int, list[dict]], ref: Any) -> dict | None:
+    does = {n: _ACT_WORDS.get(_payload(group[0]).get("action"), "") for n, group in listing.items()}
+    answers = (reply_items.APPROVE, reply_items.HOLD)
+    return reply_items.read_lines(origin, listing, sent_lines.labels(ref), answers, does)
+
+
 def reply_verdicts(
     *,
     session_id: str,
@@ -275,107 +281,59 @@ def reply_verdicts(
     confirmation, rendered from the recorded outcomes. A thread that carries a
     deadline digest goes to ``escalation_reply_ack`` whole, even though it now
     also holds casework raises (the lines a person may say are done): on a
-    digest a bare "1" quiets, and only a completion closes. A thread with no
+    digest "got it" quiets, and only "done" closes. A thread with no
     casework rows is handed there unchanged too."""
-    from . import digest_reply
-
     state = _REPLIES.get(session_id) if session_id else None
-    if isinstance(state, dict) and state.get("kind") == digest_reply.DIGEST:
-        return fallthrough()
     if state is not None:
-        remaining = acts.pending(session_id)
-        if remaining:
-            note = _queued_note(remaining, "reply_verdicts")
-            return _reply(WRITES_QUEUED, "", writes=remaining, note=note)
-        acts.flush(session_id)
-        _REPLIES.pop(session_id)
-        outcomes = {o.write.item_key: o.status for o in acts.outcomes(session_id)}
-        acts.clear(session_id)
-        return _confirmed(session_id, state, outcomes)
+        if state.get("kind") == DIGEST:
+            return fallthrough()
+        outcomes = resume(session_id, state, acts)
+        return outcomes if isinstance(outcomes, str) else _confirmed(session_id, state, outcomes)
 
     origin = inbound.SESSION_INBOUND_ORIGIN.get(session_id) if session_id else None
-    thread_ref = (getattr(origin, "conversation_id", "") or "") if origin is not None else ""
-    if thread_ref and reply_items.thread_has_digest(
+    thread_ref = getattr(origin, "conversation_id", "") or ""
+    if not thread_ref or reply_items.thread_has_digest(
         escalation_ledger_path or _escalation_ledger_path(), thread_ref
     ):
         return fallthrough()
-    rows = casework_ledger.read_ledger(casework_ledger_path) if thread_ref else []
-    listing = _thread_rows(rows, thread_ref) if thread_ref else {}
-    if not listing:
+    rows = casework_ledger.read_ledger(casework_ledger_path)
+    lists = _thread_lists(rows, thread_ref)
+    if not lists:
         return fallthrough()
-    if not getattr(origin, "sender_address", ""):
-        return _reply(reply_items.NO_VERIFIED_REPLY, "")
-    if getattr(origin, "auto_submitted", False) is True:
-        return _reply(reply_items.AUTO_REPLY, "")
-    try:
-        rostered = bool(load_config().sender_on_roster(origin.sender_address))
-    except Exception:  # noqa: BLE001 — an unreadable roster authorizes nobody
-        logger.warning("casework: roster unreadable for a reply")
-        rostered = False
-    if not rostered:
-        return _reply(reply_items.NOT_ROSTERED, "")
-    if len({row.get("dispatch_ref") for group in listing.values() for row in group}) > 1:
-        return _reply(
-            reply_items.AMBIGUOUS_THREAD,
-            "I couldn't tell which list you're answering. Reply directly to the most recent one.",
-        )
-
-    valid = sorted(listing)
-    verdicts = reply_items.parse_reply_verdicts(getattr(origin, "reply_text", ""))
-    approve, holds = _resolve_numbers(verdicts, valid)
-    question = _ask(verdicts, approve, holds, valid)
-    if question is not None:
-        return question
-
-    acker = verified_acker(session_id)
-    states = casework_ledger.derive_state(rows)
+    refused = reply_items.refusal(origin, load_config)
+    if refused:
+        return _reply(refused, "")
+    found = answered_list(lists, lambda ref: _read_list(origin, lists[ref], ref), origin.message_id)
+    if isinstance(found, str):
+        return found
+    dispatch_ref, read = found
+    listing, names = lists[dispatch_ref], sent_lines.labels(dispatch_ref)
+    kept = ("writes", "unconfirmed", "steps", "steps_handles", "steps_prep", "left")
     state = {
-        "writes": [],
-        "steps": [],
-        "steps_handles": [],
-        "steps_prep": [],
-        "left": [],
-        "answered": [],
-        "not_recorded": [],
-        # The one dispatch this thread's rows carry (two were refused above).
-        "names": sent_lines.labels(
-            next(row.get("dispatch_ref") for group in listing.values() for row in group)
-        ),
+        **{key: [] for key in (*kept, "answered", "not_recorded")},
+        "unclear": read[UNCLEAR],
+        "names": names,
     }
-    for number in sorted(approve | holds):
-        group = listing[number]
-        if all(_answered(states, row) for row in group):
-            state["answered"].append(number)
-            continue
-        verdict = APPROVED if number in approve else HELD
-        recorded = True
-        for row in group:
-            event = _row_event(
-                verdict, row, session_id, n=number, thread_ref=thread_ref, decided_by=acker
-            )
-            recorded = _append(append, event) and recorded
-            if verdict == HELD and recorded:
-                _append(append, _row_event("kept", row, session_id))
-        if not recorded:
-            state["not_recorded"].append(number)
-        elif verdict == HELD:
-            state["left"].append(number)
-        else:
-            _start_steps(append, group, session_id, number, thread_ref)
-            _act_on_approval(state, number, group)
-
+    _record(
+        listing,
+        read,
+        casework_ledger.derive_state(rows),
+        state,
+        session_id=session_id,
+        message_ref=reply_items.message_ref(origin),
+        thread_ref=thread_ref,
+        acker=verified_acker(session_id),
+        append=append,
+    )
     if state["writes"]:
-        acts.load(session_id, [write for _, write in state["writes"]])
-        _REPLIES.put(session_id, state)
-        count = len(state["writes"])
-        return _reply(WRITES_QUEUED, "", writes=count, note=_queued_note(count, "reply_verdicts"))
+        return queue(session_id, state, acts)
     return _confirmed(session_id, state, {})
 
 
-def _confirmed(session_id: str, state: dict, outcomes: dict[str, str]) -> str:
+def _confirmed(session_id: str, state: dict, outcomes: dict[str, Outcome]) -> str:
     text = render_reply_confirmation(state, outcomes)
-    sent_lines.seed_provenance(session_id, text, state.get("names") or {})
-    return _reply(DONE, text, steps_to_run=state["steps"])
+    sent_lines.seed_provenance(session_id, text, state["names"])
+    return _reply(CONFIRMED, text, steps_to_run=state["steps"])
 
 
 __all__ = ["render_reply_confirmation", "reply_verdicts"]

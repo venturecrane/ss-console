@@ -19,10 +19,10 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 from typing import Any
 
-from shared import sealed_reader, seat_config
+from shared import sealed_reader
+from shared.cost_breaker import seat_breaker
 from shared.tool_registration import register_wrapped_tool
 
 logger = logging.getLogger(__name__)
@@ -73,44 +73,6 @@ _NOTE = (
     "allowed; any other send, booking or change is refused, so draft instead."
 )
 
-_BREAKER: Any = None
-_BREAKER_INIT = False
-_BREAKER_LOCK = threading.Lock()
-
-
-def _breaker() -> Any:
-    """The Machine-wide cost breaker, built once. None when it cannot be built,
-    which makes the reader refuse its model call (no unmetered nested spend)."""
-    global _BREAKER, _BREAKER_INIT
-    with _BREAKER_LOCK:
-        if _BREAKER_INIT:
-            return _BREAKER
-        _BREAKER_INIT = True
-        try:
-            from shared.audit_client import audit_client_from_env
-            from shared.cost_breaker import build_breaker
-            from shared.customer_config import CustomerConfig
-
-            slug = seat_config.slug(on_missing="none", alternate="first")
-            if not slug:
-                logger.error("hermes-smd-research: no customer slug; cost breaker NOT built")
-                return None
-            config = None
-            try:
-                config = CustomerConfig.from_volume()
-            except Exception:  # noqa: BLE001 - defaults still protect
-                logger.warning("hermes-smd-research: customer.yaml unreadable; breaker defaults")
-            _BREAKER = build_breaker(
-                customer=slug,
-                persona="_machine",
-                audit_client=audit_client_from_env(customer_slug=slug),
-                config=config,
-            )
-        except Exception:  # noqa: BLE001
-            logger.exception("hermes-smd-research: cost breaker construction failed")
-            _BREAKER = None
-        return _BREAKER
-
 
 def _sessions(kwargs: dict[str, Any]) -> tuple[str, str]:
     """``(raw, resolved)`` session ids. The trust gate reads taint under the
@@ -139,7 +101,7 @@ def _handler(args: dict[str, Any], **kwargs: Any) -> str:
     raw, session_id = _sessions(kwargs)
     try:
         result = sealed_reader.research(
-            args, session_id=session_id, breaker=_breaker(), mark_session=_marker(raw)
+            args, session_id=session_id, breaker=seat_breaker(), mark_session=_marker(raw)
         )
     except sealed_reader.ReaderError as exc:
         return f"{TOOL_NAME} refused: {exc}. Nothing was read into this conversation."

@@ -21,11 +21,13 @@ Record shape (one JSON object per line)::
      "payload":{"action","class","staff_id","to_staff_id","reason","evidence",
                 "step":{"catalog_id","skill","level","params"}},
      # closed_by_record: "payload" (action close, class done, evidence required)
-     # approved|held|step_started: "n","thread_ref", approved|held: "decided_by"
+     # approved|held|step_started: "n","thread_ref", approved|held: "decided_by",
+     #   "message_ref" (sha256 of the id of the message that gave the answer)
      # completed: "tool_call_id" (joins the update_task TOOL_CALL_COMPLETED row)
      # step_ran: "payload" (action step, level handles), "tool_call_id" (joins
      #   the create_memo TOOL_CALL_COMPLETED row the step's routine filed)
-     # write_failed: "error"}
+     # write_failed: "error", "landed": false when the write is known not to have
+     #   been made; absent when nobody can say}
 
 The doors ``validate_append`` keeps shut, each refused by name:
 
@@ -35,7 +37,9 @@ The doors ``validate_append`` keeps shut, each refused by name:
   only with an owner, and only a named person may approve it);
 * a raise (or a ``mentioned``) the broker did not witness reaching a person;
 * a raise with no thread (the broker could not tie it to its own send);
-* a verdict with no raise on the same thread and number;
+* a verdict with no raise on the same thread and number, or a second one on a
+  line, unless its approved write is on record as not made (``landed`` false) and
+  the new answer comes in another message;
 * an outcome with no open authorization (an approved line or a
   closed_by_record), or a ``completed`` with no witnessed write: a successful
   update_task call of its own session;
@@ -124,11 +128,11 @@ _COMMON = frozenset(
 )
 _ALLOWED: dict[str, frozenset[str]] = {
     **{k: _COMMON | {"n", "dispatch_ref", "thread_ref", "payload"} for k in RAISING_EVENTS},
-    **{k: _COMMON | {"n", "thread_ref", "decided_by"} for k in VERDICT_EVENTS},
+    **{k: _COMMON | {"n", "thread_ref", "decided_by", "message_ref"} for k in VERDICT_EVENTS},
     "step_started": _COMMON | {"n", "thread_ref"},
     "closed_by_record": _COMMON | {"payload"},
     "completed": _COMMON | {"tool_call_id"},
-    "write_failed": _COMMON | {"error"},
+    "write_failed": _COMMON | {"error", "landed"},
     "mentioned": _COMMON,
     "kept": _COMMON,
     "step_ran": _COMMON | {"payload", "tool_call_id"},
@@ -206,6 +210,8 @@ class Decision:
     verdict_ts: str | None = None
     decided_by: dict | None = None
     started: bool = False
+    #: ``message_ref`` of every answer this line was given.
+    answered_in: list[str | None] = field(default_factory=list)
 
 
 @dataclass
@@ -274,6 +280,7 @@ def _fold(state: ItemState, event: dict) -> None:
     decision = state.decisions.get(slot)
     if kind in VERDICT_EVENTS and decision is not None:
         decision.verdict, decision.verdict_ts = kind, ts
+        decision.answered_in.append(event.get("message_ref"))
         decision.decided_by = (
             event.get("decided_by") if isinstance(event.get("decided_by"), dict) else None
         )
@@ -292,6 +299,10 @@ def _fold(state: ItemState, event: dict) -> None:
             state.last_completed_date = _ts_date(ts)
             state.mentioned = False
         state.write_failed = kind == "write_failed"
+        if state.write_failed and event.get("landed") is False and state.authorized_decision:
+            # Known not to have been made: the line is open to another answer. One nobody
+            # can speak for may have landed, so it stays answered.
+            state.authorized_decision.verdict = None
         state.authorization, state.authorized_decision = None, None
     elif kind == "mentioned":
         state.mentioned = True
@@ -547,6 +558,15 @@ def _check_answer(kind: str, event: dict, state: ItemState | None) -> None:
         )
     if decision.verdict is not None:
         raise ValueError(f"line {slot[1]} on this thread was already answered ({decision.verdict})")
+    message_ref = event.get("message_ref")
+    if message_ref is not None and not (
+        isinstance(message_ref, str) and _SHA256_RE.fullmatch(message_ref)
+    ):
+        raise ValueError("message_ref is the sha256 of the answering message's id")
+    if decision.answered_in and (message_ref is None or message_ref in decision.answered_in):
+        raise ValueError(
+            f"line {slot[1]} was tried once on this message; only another message tries it again"
+        )
 
 
 def _check_call(kind: str, event: dict, existing_events, audit_witness) -> None:
@@ -575,6 +595,8 @@ def _check_outcome(kind, event, state, existing_events, audit_witness) -> None:
     if kind == "write_failed":
         if not _short_str(event.get("error"), _MAX_ERROR_CHARS):
             raise ValueError(f"write_failed carries error, 1..{_MAX_ERROR_CHARS} characters")
+        if event.get("landed") not in (None, False):
+            raise ValueError("write_failed carries landed only as false")
         return
     _check_call(kind, event, existing_events, audit_witness)
 

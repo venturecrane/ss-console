@@ -1,8 +1,9 @@
-"""The pending-rules table: proposals stated but not yet confirmed.
+"""The pending-rules table: rules recorded, acts held for a yes, and requests to SMD.
 
 Split out of ``establishment.py`` (2026-08-24). Owns one SQLite table in the
 broker's audit DB and nothing else. ``EstablishmentStore`` composes this class;
-the dependency runs one way only, and this module writes no audit action types.
+the dependency runs one way only. The one audit row written here is the end of a
+rule nobody will confirm (:func:`_record_ended`).
 """
 
 from __future__ import annotations
@@ -44,7 +45,6 @@ from .establishment_validation import (  # noqa: F401 — `import *` skips _name
     _require_text,
 )
 
-from . import rule_lapse_record
 from .participant_fence import MESSAGE_KINDS, FenceRefused, parse_anchor
 from .rule_reach import canon_subject
 
@@ -57,6 +57,29 @@ def _same_reach(rows: list[dict[str, Any]], subject: Any) -> dict[str, Any] | No
 
 
 logger = logging.getLogger(__name__)
+
+#: Why the sweep ended a rule: nobody confirms one any more.
+RULES_DO_NOT_WAIT = "rules_do_not_wait"
+
+
+def _record_ended(append: Any, rows: list[dict[str, Any]]) -> None:
+    """One ``RULE_LAPSED`` row per rule the sweep ended, in the shape a silent
+    lapse always had: ids and the text's digest, never the words. Best-effort
+    like the sweep: a row that cannot be written never refuses the verb."""
+    keys = ("proposal_id", "scope", "instructed_by", "for_admin", "text_sha256")
+    for row in rows if append is not None else ():
+        metadata = {**{k: row[k] for k in keys}, "notified": False, "reason": RULES_DO_NOT_WAIT}
+        try:
+            append(
+                {
+                    "action_type": RULE_LAPSED_ACTION_TYPE,
+                    "actor": "workspace-broker",
+                    "actor_role": "broker",
+                    "metadata": json.dumps(metadata, sort_keys=True, separators=(",", ":")),
+                }
+            )
+        except Exception:  # see the docstring
+            logger.exception("establishment: the end of rule %s was not recorded", row["proposal_id"])
 
 
 def _origin_json(raw: Any) -> str | None:
@@ -132,91 +155,82 @@ class PendingRuleStore:
             conn.close()
 
     def sweep(self, now: float | None = None, ledger: Any = None) -> int:
-        """Mark expired proposals LAPSED, then delete long-terminal rows.
+        """End what the clock ends, then delete long-terminal rows. Returns rows deleted.
 
-        Returns rows deleted. With ``ledger``, each rule this pass lapsed
-        silently (below) gets its ``RULE_LAPSED`` record after the commit
-        (``rule_lapse_record``). Called on every establishment verb, so the table
-        stays bounded without a timer.
-
-        THE CHANGE ss-console#2546 MAKES, and why it is the whole point of the
-        issue: an expired row used to be deleted here, and deletion is why a
-        lapse was silent. The person who asked for the rule got nothing — the
-        row that would have let anyone tell them was gone, and "nobody ever
-        proposed that" is what the table then said. So expiry now writes
-        ``lapsed_at`` and leaves the row, which gives the seat something true to
-        report and gives this sweep a second, later job: delete the row once
-        every terminal state is older than TERMINAL_RETENTION_SECONDS.
-
-        Ordering matters and is deliberate: mark first, then delete. A row that
-        expired long ago is marked on the pass that also becomes eligible to
-        delete it, so it is never deleted without first having existed as a
+        Called on every establishment verb, so the table stays bounded without a
+        timer. Mark first, then delete: an expired row is stamped ``lapsed_at``
+        and kept until every terminal state is older than
+        TERMINAL_RETENTION_SECONDS, so the seat has something true to report
+        (ss-console#2546) and a row is never deleted without having existed as a
         lapse the seat could have read.
+
+        EVERY OPEN RULE ENDS HERE, whatever its age: a rule is proposed and
+        committed in one step under the establishment lock, which every caller of
+        this holds, so an open one was left by an older image that waited for a
+        yes, or by a crash between the two. Nobody will ever answer it. Each is
+        SMD's task first (``waiting_rules``), and stays open only while that
+        could not be written.
         """
+        from . import ops_owed, waiting_rules  # at call time: both reach this store through smd_owed
+
         now = time.time() if now is None else now
         cutoff = now - TERMINAL_RETENTION_SECONDS
+        append = getattr(ledger, "append", None)
         conn = self._connect()
         try:
-            # A PERSON'S OWN RULE LAPSES SILENTLY (2026-11-19). A rule nobody
-            # else had to approve (kind 'rule', for_admin 0: the person stated
-            # it and never confirmed its read-back) gets lapse_notified_at in
-            # the same write as lapsed_at: ended, and nobody is owed a note.
-            # The lapse letter says no administrator answered, which was false
-            # for them. A rule waiting on an administrator, an act and an ops
-            # row keep today's letter; the row is still a lapse the seat reads.
-            # The select and the UPDATE are ONE write transaction: two sweeps
-            # at once otherwise both select the same row and both write its
-            # RULE_LAPSED record (review 2026-11-19).
+            found = conn.execute(
+                "SELECT * FROM pending_rules WHERE kind='rule' AND consumed_at IS NULL "
+                "AND declined_at IS NULL AND lapsed_at IS NULL"
+            ).fetchall()
+        finally:
+            conn.close()
+        open_rules = [dict(r) for r in found]
+        keep = waiting_rules.hand_over(self._db_path, append, open_rules)
+        ended = [r for r in open_rules if r["proposal_id"] not in keep]
+        conn = self._connect()
+        try:
             conn.execute("BEGIN IMMEDIATE")
-            silent = [
-                dict(r)
-                for r in conn.execute(
-                    "SELECT * FROM pending_rules WHERE kind='rule' AND for_admin=0 "
-                    "AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
-                    "AND expires_at < ?",
-                    (now,),
-                ).fetchall()
-            ]
-            # AN OPERATIONS REQUEST NEVER LAPSES (2026-12-12, ``ops_owed.py``).
-            # It is SMD's decision, so the clock does not end it: it stays open
-            # until SMD answers or closes it, or a delivered record answers it,
-            # and the hourly triage lists it until then. Its lapse letter told a
-            # firm "nobody at SMD answered" about work delivered five days
-            # earlier. A row an older sweep already lapsed, with no letter yet,
-            # ends here with nobody owed one.
-            conn.execute(
-                "UPDATE pending_rules SET lapsed_at=?, lapse_notified_at=CASE "
-                "WHEN kind='rule' AND for_admin=0 THEN ? ELSE lapse_notified_at END WHERE "
-                "consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
-                "AND kind != 'ops_request' AND expires_at < ?",
-                (now, now, now),
+            # NOBODY IS WRITTEN TO ABOUT A RULE, so one that ends here gets
+            # lapse_notified_at in the same write as lapsed_at. An act keeps its
+            # letter. An OPERATIONS REQUEST never lapses (2026-12-12,
+            # ``ops_owed.py``): it is SMD's decision, so it stays open until SMD
+            # answers or closes it, or a delivered record answers it.
+            conn.executemany(
+                "UPDATE pending_rules SET lapsed_at=?, lapse_notified_at=? WHERE proposal_id=?",
+                [(now, now, r["proposal_id"]) for r in ended],
             )
             conn.execute(
-                "UPDATE pending_rules SET lapse_notified_at=? WHERE kind='ops_request' "
-                "AND lapsed_at IS NOT NULL AND lapse_notified_at IS NULL AND consumed_at IS NULL "
-                "AND declined_at IS NULL AND notify_claimed_at IS NULL",
+                "UPDATE pending_rules SET lapsed_at=? WHERE kind='tool_call' AND consumed_at IS NULL "
+                "AND declined_at IS NULL AND lapsed_at IS NULL AND expires_at < ?",
+                (now, now),
+            )
+            # Ended by an older image with its letter not sent: none is owed. A
+            # rule's (applied, declined or lapsed), and an operations request's
+            # that an older sweep lapsed.
+            conn.execute(
+                "UPDATE pending_rules SET lapse_notified_at=? WHERE lapse_notified_at IS NULL AND ("
+                "(kind='rule' AND (installed_at IS NOT NULL OR declined_at IS NOT NULL OR lapsed_at IS NOT NULL)) "
+                "OR (kind='ops_request' AND lapsed_at IS NOT NULL AND consumed_at IS NULL "
+                "AND declined_at IS NULL AND notify_claimed_at IS NULL))",
                 (now,),
             )
             cursor = conn.execute(
                 "DELETE FROM pending_rules WHERE "
-                "(consumed_at IS NOT NULL AND consumed_at < ?) OR "
+                "((consumed_at IS NOT NULL AND consumed_at < ?) OR "
                 "(declined_at IS NOT NULL AND declined_at < ?) OR "
-                "(lapsed_at IS NOT NULL AND lapsed_at < ?)",
-                (cutoff, cutoff, cutoff),
+                "(lapsed_at IS NOT NULL AND lapsed_at < ?)) "
+                "AND proposal_id NOT IN (SELECT value FROM json_each(?))",
+                (cutoff, cutoff, cutoff, json.dumps(sorted(waiting_rules.still_owed(conn)))),
             )
             conn.commit()
             deleted = cursor.rowcount or 0
         finally:
             conn.close()
-        if silent:
-            rule_lapse_record.record(ledger, silent)
+        _record_ended(append, ended)
         # An operations request answered by SMD's note to its own email is
         # closed, and one still open is on SMD's owed list (``ops_owed.py``; the
-        # thread half runs on the lane tick, which can read the mailbox). Never
-        # raises. Read at call time: ops_owed reaches this store through smd_owed.
-        from . import ops_owed
-
-        ops_owed.reconcile(self._db_path, getattr(ledger, "append", None), self.close_ops_by_smd)
+        # thread half runs on the lane tick, which can read the mailbox). Never raises.
+        ops_owed.reconcile(self._db_path, append, self.close_ops_by_smd)
         return deleted
 
     def create(
@@ -226,7 +240,6 @@ class PendingRuleStore:
         subject: dict[str, Any],
         text: str,
         instructed_by: str,
-        for_admin: bool,
         kind: str = "rule",
         payload: dict[str, Any] | None = None,
         origin: Any = None,
@@ -265,7 +278,9 @@ class PendingRuleStore:
                             text,
                             digest,
                             instructed_by,
-                            1 if for_admin else 0,
+                            # Written for an older image, which lists an act to an
+                            # administrator by this column. Nothing here reads it so.
+                            0 if kind == "rule" else 1,
                             now,
                             now + ttl,
                             kind,
@@ -291,7 +306,6 @@ class PendingRuleStore:
             "text": text,
             "text_sha256": digest,
             "instructed_by": instructed_by,
-            "for_admin": for_admin,
             "created_at": now,
             "expires_at": now + ttl,
             "kind": kind,
@@ -313,36 +327,27 @@ class PendingRuleStore:
             conn.close()
         return self._hydrate(row) if row is not None else None
 
-    def open_for(self, sender: str, include_for_admin: bool, now: float | None = None) -> list[dict[str, Any]]:
-        """Unconsumed, unexpired rules this sender may confirm.
+    def open_for(self, sender: str, for_administrator: bool, now: float | None = None) -> list[dict[str, Any]]:
+        """Open ACTS this sender may confirm: what they asked for themselves,
+        and, ``for_administrator``, every one anybody asked for.
 
-        Their OWN pending rules always; every rule awaiting an admin only when
-        the caller says so. The seat passes ``include_for_admin`` for an admin
-        sender and not otherwise — the admin decision is one this uid cannot
-        make, so it is taken as an argument rather than guessed at.
+        Who is an administrator is one this uid cannot decide, so it is taken as
+        an argument: the seat passes it for one and not otherwise.
         """
         now = time.time() if now is None else now
-        # ss-console#2546: declined and lapsed join consumed as reasons a row is
-        # no longer confirmable. Without the declined_at clause an administrator's
-        # "no" would leave the rule sitting in this list, and the Operator would
-        # go on offering the firm a rule that has already been refused.
-        # ss-console#2546 (the operations half): and an OPERATIONS request is
-        # excluded outright, in SQL, because it is not a thing anybody at the
-        # firm can confirm. It is for_admin, so without this clause every
-        # administrator on the seat would be handed a routine change in the list
-        # of things a "yes" applies to. The seat also skips the kind, and
-        # ``consume`` refuses it, and ``establish_submit`` names it -- three
-        # refusals for the one failure worth three.
+        # A rule is recorded as stated and an OPERATIONS request is SMD's to
+        # answer, so neither is ever in the list of things a "yes" applies to.
+        # ``consume`` refuses the request and ``claim_proposal`` names it as well.
         sql = (
             "SELECT * FROM pending_rules WHERE consumed_at IS NULL "
             "AND declined_at IS NULL AND lapsed_at IS NULL AND expires_at >= ? "
-            "AND kind != 'ops_request' "
-            "AND (instructed_by = ?"
+            "AND kind = 'tool_call'"
         )
-        params: list[Any] = [now, sender]
-        if include_for_admin:
-            sql += " OR for_admin = 1"
-        sql += ") ORDER BY created_at ASC"
+        params: list[Any] = [now]
+        if not for_administrator:
+            sql += " AND instructed_by = ?"
+            params.append(sender)
+        sql += " ORDER BY created_at ASC"
         conn = self._connect()
         try:
             rows = conn.execute(sql, params).fetchall()
@@ -351,13 +356,12 @@ class PendingRuleStore:
         return [self._hydrate(row) for row in rows]
 
     def unreported_outcomes_for(self, sender: str | None, now: float | None = None) -> list[dict[str, Any]]:
-        """Rows that ENDED and whose author has not been told: declined by an
-        administrator, lapsed unanswered, or observed installed.
+        """Acts and operations requests that ENDED and whose author has not been
+        told. A rule is never here: nobody is written to about how one ended.
 
-        With a ``sender``, only rows THAT PERSON stated (``instructed_by``). A
-        decline is news for the person who asked, not for the administrator who
-        gave it, and an administrator shown every lapse in the firm is being
-        shown other people's business.
+        With a ``sender``, only rows THAT PERSON asked for (``instructed_by``):
+        an administrator shown every lapse in the firm is being shown other
+        people's business.
 
         With ``sender=None``, every unreported outcome on the seat. That is not
         a widening of who may be told anything: each row still names its own
@@ -384,22 +388,13 @@ class PendingRuleStore:
         """
         now = time.time() if now is None else now
         sql = (
-            "SELECT * FROM pending_rules WHERE lapse_notified_at IS NULL AND ("
+            "SELECT * FROM pending_rules WHERE lapse_notified_at IS NULL AND kind != 'rule' AND ("
             # The two non-committing ends.
             "(consumed_at IS NULL AND (declined_at IS NOT NULL OR lapsed_at IS NOT NULL))"
-            # ss-console#2546 follow-up: and the committing one. A rule an
-            # administrator APPLIED is an outcome the person who asked is owed,
-            # and it was the one outcome this view could not express -- its
-            # every arm required consumed_at IS NULL, so a rule that went into
-            # force fell out of the list that exists to report outcomes.
-            #
-            # THE ARM IS installed_at, NOT consumed_at, and that is the whole
-            # honesty of it. Committed means the submission reached the intake
-            # spool; installed means somebody read the run's result and saw the
-            # word. Between them sits a converge window and a failure mode, and
-            # a sweeper firing on consumed_at would mail "your rule is in
-            # effect" about a rule that never installed.
-            " OR (installed_at IS NOT NULL AND for_admin = 1)"
+            # And the committing one: an operations request SMD made the change
+            # for (``resolve_ops`` stamps installed_at). Not consumed_at, which on
+            # an act says only that it was performed, with its asker watching.
+            " OR (kind = 'ops_request' AND installed_at IS NOT NULL)"
             ")"
         )
         params: tuple[Any, ...] = ()
@@ -422,7 +417,7 @@ class PendingRuleStore:
         took it.
 
         The conditional UPDATE is the whole control, for the reason ``consume``
-        and ``decline`` are conditional: claim-once has to be enforced by the
+        is conditional: claim-once has to be enforced by the
         database, because the two processes racing for it are two processes and
         no amount of in-memory bookkeeping in either one can see the other.
         overlay#315 put this claim in memory and the letter still went twice.
@@ -482,20 +477,17 @@ class PendingRuleStore:
             conn.close()
 
     def find_open_duplicate(
-        self, *, instructed_by: str, scope: str, text: str, now: float | None = None, subject: Any = None
+        self, *, instructed_by: str, scope: str, text: str, now: float | None = None
     ) -> dict[str, Any] | None:
-        """An OPEN row this same person already stated, word for word (and, given
-        ``subject``, at that same reach: review 2026-12-02).
+        """An OPEN request this same person already made, word for word.
 
         Matched on the normalized text's digest rather than the text, so
         "same rule" means here what it means everywhere else in this module.
 
-        Why it exists (ss-console#2546): a rule now emails an administrator. A
-        person who re-sends the same sentence, or whose mail client retries,
-        would otherwise page that administrator twice for one request, and the
-        second page would carry a different tag - so answering one would leave
-        the other open. Returning the row the caller already has is both the
-        cheaper and the truer answer.
+        Why it exists (ss-console#2546): a person who re-sends the same request,
+        or whose mail client retries, would otherwise page SMD twice for one
+        request, each page with its own tag, so answering one would leave the
+        other open.
         """
         now = time.time() if now is None else now
         conn = self._connect()
@@ -509,7 +501,7 @@ class PendingRuleStore:
             ).fetchall()
         finally:
             conn.close()
-        return _same_reach([self._hydrate(r) for r in rows], subject)
+        return self._hydrate(rows[0]) if rows else None
 
     def find_committed_duplicate(
         self,
@@ -522,10 +514,7 @@ class PendingRuleStore:
     ) -> dict[str, Any] | None:
         """A RULE this same person stated word for word and already COMMITTED.
 
-        Why (2026-11-21, the A&P seat): a yes in one thread recorded two rules;
-        a yes in a sibling thread then found nothing open, and the Operator
-        proposed the same sentences again as new rules, asking for a yes to a
-        rule already in force. :meth:`find_open_duplicate` saw only open rows.
+        The same sentence said again is the rule already in force, not a new one.
         A committed row is kept for ``TERMINAL_RETENTION_SECONDS``, which bounds
         how far back this looks.
 
@@ -546,31 +535,6 @@ class PendingRuleStore:
         finally:
             conn.close()
         return _same_reach([self._hydrate(r) for r in rows if r["proposal_id"] not in exclude], subject)
-
-    def decline(self, proposal_id: str, declined_by: str) -> bool:
-        """Refuse one proposal on an administrator's word. True iff THIS call
-        declined it.
-
-        A conditional UPDATE for the same reason ``consume`` is one: decline-once
-        is enforced by the database, not by a read-then-write the caller could
-        interleave. The WHERE clause carries every condition rather than trusting
-        a check performed above it - open, not already answered, not expired,
-        and ``for_admin`` (a rule somebody stated about their own work is not an
-        administrator's to refuse; they simply do not confirm it).
-        """
-        now = time.time()
-        conn = self._connect()
-        try:
-            cursor = conn.execute(
-                "UPDATE pending_rules SET declined_at=?, declined_by=? "
-                "WHERE proposal_id=? AND consumed_at IS NULL AND declined_at IS NULL "
-                "AND lapsed_at IS NULL AND for_admin = 1 AND expires_at >= ?",
-                (now, declined_by, proposal_id, now),
-            )
-            conn.commit()
-            return bool(cursor.rowcount)
-        finally:
-            conn.close()
 
     def mark_outcome_reported(self, proposal_id: str) -> bool:
         """Record that the person who asked has been told how their rule ended.
@@ -641,6 +605,21 @@ class PendingRuleStore:
         finally:
             conn.close()
 
+    def decline_act(self, proposal_id: str, declined_by: str, now: float | None = None) -> bool:
+        """End one open act on a no. True iff THIS call ended it; every condition is in the WHERE clause."""
+        now = time.time() if now is None else now
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "UPDATE pending_rules SET declined_at=?, declined_by=? WHERE proposal_id=? AND kind='tool_call' "
+                "AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL",
+                (now, declined_by, proposal_id),
+            )
+            conn.commit()
+            return bool(cursor.rowcount)
+        finally:
+            conn.close()
+
     def resolve_ops(
         self,
         proposal_id: str,
@@ -662,15 +641,14 @@ class PendingRuleStore:
 
         ``done``       ``consumed_at`` and ``installed_at``. The seat's sweeper
                        reports an outcome off ``unreported_outcomes_for``, whose
-                       committing arm is ``installed_at IS NOT NULL AND
-                       for_admin = 1``; an ops row is for_admin, so stamping
-                       both is what makes "SMD set this up" reach the requester
+                       committing arm is ``installed_at IS NOT NULL``, so
+                       stamping both is what makes "SMD set this up" reach the requester
                        through the path that already exists. There is no run and
                        no spool: SMD made the change, and ``consumed_run_id``
                        stays NULL, which is what ``mark_installed`` needs to not
                        match it.
-        ``declined``   ``declined_at`` and ``declined_by``. Same arm the firm's
-                       own declines use, so the same sweeper tells the requester.
+        ``declined``   ``declined_at`` and ``declined_by``. The seat's sweeper
+                       tells the requester.
         ``withdrawn``  ``lapsed_at`` AND ``lapse_notified_at`` together, in one
                        statement. That pair is the row's way of saying "ended,
                        and nobody is owed a note" -- which is exactly right when
@@ -752,33 +730,6 @@ class PendingRuleStore:
         finally:
             conn.close()
 
-    def close_rule_by_smd(
-        self,
-        proposal_id: str,
-        closed_by: str,
-        reason: str | None,
-        now: float | None = None,
-    ) -> bool:
-        """End one RULE row quietly on root's word (2026-11-20, the rules-by-hand
-        stopgap). :meth:`close_ops_by_smd`'s columns and race safety, for
-        ``kind='rule'``: never committed, never declined, nobody yet told, no
-        notify claim. True iff THIS call ended it."""
-        now = time.time() if now is None else now
-        conn = self._connect()
-        try:
-            cursor = conn.execute(
-                "UPDATE pending_rules SET lapsed_at=COALESCE(lapsed_at, ?), lapse_notified_at=?, "
-                "smd_closed_at=?, resolved_by=?, outcome_reason=? "
-                "WHERE proposal_id=? AND kind='rule' AND consumed_at IS NULL "
-                "AND declined_at IS NULL AND lapse_notified_at IS NULL "
-                "AND notify_claimed_at IS NULL AND smd_closed_at IS NULL",
-                (now, now, now, closed_by, reason, proposal_id),
-            )
-            conn.commit()
-            return bool(cursor.rowcount)
-        finally:
-            conn.close()
-
     def mark_ask_sent(self, proposal_id: str, now: float | None = None) -> bool:
         """Record that SMD has been asked, once, for an answer this parser reads.
 
@@ -806,8 +757,11 @@ class PendingRuleStore:
         finally:
             conn.close()
 
-    def consume(self, proposal_id: str, run_id: str) -> bool:
+    def consume(self, proposal_id: str, run_id: str, act_claim: dict[str, Any] | None = None) -> bool:
         """Mark one proposal committed. True iff THIS call consumed it.
+
+        ``act_claim`` takes an act BEFORE it runs: the row is ``running`` until
+        ``act_runs.settle`` records how the run ended.
 
         A conditional UPDATE, so consume-once is enforced by the database rather
         than by a read-then-write the caller could interleave. A second
@@ -816,7 +770,7 @@ class PendingRuleStore:
         alternative is the firm's sentence rendered twice.
 
         AN OPERATIONS ROW IS REFUSED HERE (ss-console#2546), in the WHERE clause
-        rather than above it. ``_claim_proposal`` already names the kind and
+        rather than above it. ``claim_proposal`` already names the kind and
         gives the reader a sentence; this is the structural half, so a future
         caller that reaches ``consume`` by some other route still cannot turn a
         routine change into something the firm committed. ``ops_resolve`` is the
@@ -827,10 +781,10 @@ class PendingRuleStore:
         conn = self._connect()
         try:
             cursor = conn.execute(
-                "UPDATE pending_rules SET consumed_at=?, consumed_run_id=? "
-                "WHERE proposal_id=? AND consumed_at IS NULL "
+                "UPDATE pending_rules SET consumed_at=?, consumed_run_id=?, act_state=?, act_claim=? "
+                "WHERE proposal_id=? AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
                 "AND kind != 'ops_request'",
-                (now, run_id, proposal_id),
+                (now, run_id, *(("running", json.dumps(act_claim)) if act_claim else (None, None)), proposal_id),
             )
             conn.commit()
             return bool(cursor.rowcount)
@@ -858,7 +812,6 @@ class PendingRuleStore:
             "text": row["text"],
             "text_sha256": row["text_sha256"],
             "instructed_by": row["instructed_by"],
-            "for_admin": bool(row["for_admin"]),
             "created_at": row["created_at"],
             "expires_at": row["expires_at"],
             "consumed_at": row["consumed_at"],
@@ -886,6 +839,9 @@ class PendingRuleStore:
             # 2026-12-02; same tolerance again: absent is "standing".
             "replaced_by": _column(row, "replaced_by"),
             "replaced_at": _column(row, "replaced_at"),
+            # An act taken before it ran (``consume``); NULL on every other row.
+            "act_state": _column(row, "act_state"),
+            "act_claim": json.loads(_column(row, "act_claim") or "{}"),
             # The participant fence; NULL on a row written before it existed.
             "origin": _decoded_origin(_column(row, "origin_json")),
         }

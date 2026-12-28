@@ -301,6 +301,8 @@ describe('jobsQueued', () => {
       'demand,drafting'
     )
     expect(jobsQueued(['unknown_job_submit', 'litigation_job_submit'])).toBe('litigation')
+    expect(jobsQueued(['staff_reassign'])).toBe('litigation')
+    expect(jobsQueued(['staff_reassign_move'])).toBe('litigation')
     // A retired lane's submit names nothing (the case file lane, 2026-12-09).
     expect(jobsQueued(['casefile_job_submit'])).toBe('')
   })

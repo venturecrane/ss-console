@@ -136,7 +136,7 @@ There is no draft list or draft count here or on the client's home card (ADR 005
 
 ### Voice and document shape are set by talking to the Operator
 
-ADR 0085 (2026-08-02) moved this off the console. A client administrator tells the Operator, through a communication channel they already use with it, to read named examples and establish the firm's voice or a document's shape. The Operator derives the rules and submits them through a checked path that confirms who asked and runs automatic checks before anything is installed. It takes effect on completion, and the Operator's reply lists any rule the firm's own examples broke. The console's part is visibility: what has been established, by whom and when, and corrections proposed by others waiting for an administrator. A person's own writing preferences are a separate layer any user can set for themselves.
+ADR 0085 (2026-08-02) moved this off the console. A client administrator tells the Operator, through a communication channel they already use with it, to read named examples and establish the firm's voice or a document's shape. The Operator derives the rules and submits them through a checked path that confirms who asked and runs automatic checks before anything is installed. It takes effect on completion, and the Operator's reply lists any rule the firm's own examples broke. The console's part is visibility: what has been established, by whom and when. Anyone on the staff states a rule about how documents are written, or takes it back, by telling the Operator; nothing waits for an administrator. A person's own writing preferences are a separate layer any user can set for themselves.
 
 ## Administer: client systems, team, onboarding
 

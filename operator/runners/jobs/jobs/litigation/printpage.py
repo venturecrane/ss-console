@@ -25,7 +25,7 @@ COURT_HDR = ["Date", "Time", "What", "Source"]
 DISC_HDR = ["Direction", "Set", "Party", "Date served", "Source", "Responses served", "Responses date",
             "Responses (source)"]  # fmt: skip
 NO_DATES = "No upcoming court date in the court papers or on the calendar."
-CAL_UNREAD = "The calendar could not be read for this case; the court papers' date is shown alone."
+NO_PAPERS_DATE = "No upcoming court date in the court papers."
 #: The 12-section discovery breakdown on a case's pages (``discovery12/``).
 D12_HDR = ["Item", "Direction", "Party", "Served", "Due", "Response", "Extension", "Notes"]
 #: A held date whose paper is not named, under ``sourced_dates``: it still
@@ -186,18 +186,19 @@ def event_of(r: list[Any]) -> tuple[str, str, str]:
 
 def _dates_html(m: dict[str, Any], lay: Layout) -> str:
     cd = m.get("court_dates") or {}
+    unread = courtdates.unread_note(cd) if cd else ""
     parts = [f"<h2>{esc(lay.title)}</h2>"]
     rows = court_rows(m, lay)
     if not rows:
-        parts.append(f"<p>{esc(NO_DATES)}</p>")
+        parts.append(f"<p>{esc(NO_PAPERS_DATE if unread else NO_DATES)}</p>")
     elif lay.label_column:
         parts.append(table(["", *COURT_HDR], rows))
     else:
         parts.append(table(COURT_HDR, [r[1:] for r in rows]))
     if cd.get("flag"):
         parts.append(f"<p class='flag'>{esc(cd['flag'])}</p>")
-    if cd and not cd.get("read"):
-        parts.append(f"<p>{esc(CAL_UNREAD)}</p>")
+    if unread:
+        parts.append(f"<p>{esc(unread)}</p>")
     return "".join(parts)
 
 

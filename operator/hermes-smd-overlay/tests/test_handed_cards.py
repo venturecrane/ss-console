@@ -335,7 +335,7 @@ def test_the_handed_cards_parse_on_the_console(ledger) -> None:
 @pytest.fixture
 def broker(monkeypatch, tmp_path):
     """One real broker on a seat with the intake hand-over and the whole email on."""
-    from workspace_broker.tests import test_readback_bindings as broker_kit
+    from workspace_broker.tests import broker_kit
 
     proofs = tmp_path / "proofs"
     proofs.mkdir()

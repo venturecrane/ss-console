@@ -5,7 +5,8 @@ drafting lane's second kind of job (ss-console library_setup_verbs.py).
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
 ``request_text`` are filled HERE from the turn's verified inbound origin, as the
 drafting tool fills them. The model gives only which kind and, for an attorney's
-own file, the attorney's name as the request gives it: values code acts on.
+own file, the attorney's name as the request gives it: values code acts on. It gives
+nothing of a choice: the email is read here, and the broker checks the reading.
 
 THE ANSWER. ``live`` false: the seat's switch is off; the job only counts, and
 the turn answers the request exactly as it does today. ``live`` true: ``say``
@@ -20,6 +21,7 @@ import json
 import logging
 from typing import Any
 
+from shared import inbound_bodies, reply_reader
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema
@@ -74,39 +76,45 @@ def library_setup_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
     return json.dumps(out, ensure_ascii=False)
 
 
-def library_setup_choose(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
-    """The administrator's reply naming one of the listed documents. Only the
-    verified email travels: its sender, its message id and the reader's own
-    words above the quoted history; code reads the choice from those words."""
+def _read(asked: list[dict[str, Any]], origin: Any) -> dict[str, Any]:
+    """What the email that opened this turn answers to each open list, and its writer's own lines."""
+    body = inbound_bodies.body_for(origin.message_id) or origin.reply_text or ""
+    items = [{k: v for k, v in a.items() if k != "list"} for a in asked]
+    reading = reply_reader.read(items, body, message_id=origin.message_id)
+    answers = {
+        a["id"]: {
+            "answer": reading.answer(a["id"]),
+            "said": reading.said(a["id"]).splitlines(),
+            "list": a["list"],
+        }
+        for a in asked
+    }
+    return {"reply_text": "\n".join(reading.own), "answers": answers}
+
+
+def library_setup_choose(_args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+    """The administrator's reply to the lists. The broker says which lists are open, the verified
+    email is read against them (``shared.reply_reader``), and the broker checks and records it."""
     origin = _origin(session_id)
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _refuse(
             "a choice is read only from the turn of the email that made it; nothing was made"
         )
-    envelope = {
-        "requested_by": origin.sender_address,
-        "request_ref": origin.internet_message_id,
-        "reply_text": origin.reply_text or "",
-    }
-    kind = str(args.get("kind") or "").strip()
-    if kind:
-        envelope["kind"] = kind
+    client = JobsBrokerClient()
+    who = {"requested_by": origin.sender_address, "request_ref": origin.internet_message_id}
     try:
-        resp = JobsBrokerClient().library_setup_choose(envelope)
+        resp = client.library_setup_choose(who)
+        if resp.get("asked"):
+            read = _read(resp["asked"], origin)
+            resp = client.library_setup_choose({**who, **read})
     except JobsBrokerError as exc:
-        return _refuse(f"the choice could not be read: {exc}")
-    if not resp.get("accepted"):
-        out: dict[str, Any] = {"accepted": False, "live": resp.get("live", True)}
-        if resp.get("reason"):
-            out["reason"] = resp["reason"]
-        return json.dumps(out, ensure_ascii=False)
-    logger.info(
-        "library_setup_choose: queued %s (live=%s)", resp.get("job_id"), bool(resp.get("live"))
-    )
-    out = {"accepted": True, "job_id": resp.get("job_id"), "live": bool(resp.get("live"))}
-    if resp.get("live") and resp.get("say"):
-        out["say"] = resp["say"]
-    return json.dumps(out, ensure_ascii=False)
+        return _refuse(f"the choice could not be recorded: {exc}")
+    logger.info("library_setup_choose: queued %s (%s)", resp.get("job_ids"), resp.get("reason_key"))
+    out = {"accepted": bool(resp.get("accepted")), "live": resp.get("live", True)}
+    if out["accepted"]:
+        out["job_id"] = resp.get("job_id")
+    relayed = ("say", "reason", "point") if out["live"] else ()
+    return json.dumps({**out, **{k: resp[k] for k in relayed if resp.get(k)}}, ensure_ascii=False)
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
@@ -150,21 +158,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
     "library_setup_choose": (
         "The email that opened this turn answers a list (or the document library's lists, one per kind) of "
-        "the firm's own documents the Operator sent for setting up library files: it names a document per "
-        "kind, says to keep the current one, or points at another document by matter or name. Pass at "
-        "most the list's kind: the sender, the thread and the reader's own words are taken from the email "
-        "itself, and code reads every choice. When `live` is false and there is no `reason`, answer the email exactly as you would "
-        "have without this tool. Otherwise relay `say` or `reason` as given and nothing else.",
-        _schema(
-            {
-                "kind": {
-                    "type": "string",
-                    "enum": list(KINDS),
-                    "description": "Which kind of document the list was about, when you can tell; the "
-                    "broker refuses a choice whose list is of another kind.",
-                }
-            }
-        ),
+        "the firm's own documents the Operator sent for setting up library files. Call it with nothing: the "
+        "email itself is read against the lists that are open, and what it answers is recorded. When `live` "
+        "is false, answer the email exactly as you would have without this tool. Otherwise relay `say` or "
+        "`reason` as given. Each entry of `point` is a kind for which they named a document that is not on "
+        "the list (`said` is their own words): call library_setup_submit for that `kind` and `attorney`, "
+        "with the matter's number or the words of the document's name exactly as they wrote them, and relay "
+        "its `say` too; when they gave neither, say that you could not tell which document they mean and "
+        "that nothing was changed. With none of the three, the email did not answer a list: "
+        "nothing was changed, so say nothing of a choice.",
+        _schema({}),
         library_setup_choose,
     ),
 }

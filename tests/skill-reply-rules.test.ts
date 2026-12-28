@@ -128,14 +128,13 @@ describe('setup-turn reply rules are pinned in skill prose', () => {
     // now offer to create ONE matter, the firm's authored internal one, and the
     // admin's own words are the authority. Two strings are pinned because both
     // are load-bearing at runtime: the phrase the admin is asked to reply with
-    // (it is what the confirming matcher binds on), and the convention number
+    // (any ordinary yes to the held line), and the convention number
     // the library and the self-test fall back to.
-    it('offers to create the authored internal matter and names the confirming words', () => {
+    it('offers to create the authored internal matter and asks in plain words', () => {
       expect(
         flat('document-library-establishment'),
-        'the storage-location section must ask the admin for these exact words, because ' +
-          'that is the phrase the readback tells them to reply with'
-      ).toContain('yes, create it')
+        'the admin answers in any words, so the section must not tell them what to type'
+      ).toContain('never tell them what words to answer with')
     })
 
     it('names the convention number the library falls back to', () => {

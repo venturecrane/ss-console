@@ -9,6 +9,7 @@ agent and impersonation is this module; every path to a From is exercised here.
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -171,7 +172,8 @@ def test_a_proposal_emails_the_approver_the_exact_draft(tmp_path: Path) -> None:
     assert "from" not in approval  # the approval comes from the seat mailbox, not as anyone
     text = approval["body"]["content"]
     assert OUTSIDE in text and "not on your firm's roster" in text
-    assert "Please send the records." in text and f"{out['tag']} send" in text
+    assert "Please send the records." in text and "in your own words" in text
+    assert out["tag"] in approval["subject"] and out["tag"] not in text  # no typed form is taught
     assert "SEND_AS_PROPOSED" in _action_types(broker)
 
 
@@ -410,6 +412,58 @@ def test_a_refused_send_as_is_reported_as_not_sent(tmp_path: Path) -> None:
     assert http.sent_messages[-1]["subject"].startswith("Not sent:")
 
 
+@pytest.fixture
+def paused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The seat's stop file, as the gateway's breaker leaves it on a pause."""
+    stop = tmp_path / "sticky_stop.db"
+    with sqlite3.connect(stop) as db:
+        db.execute("CREATE TABLE sticky_stop_state (level TEXT)")
+        db.execute("INSERT INTO sticky_stop_state VALUES ('HARD_STOP')")
+    monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(stop))
+    return stop
+
+
+def test_a_yes_while_paused_sends_nothing_and_the_draft_waits(tmp_path: Path, paused: Path) -> None:
+    http = SendAsGraph()
+    broker = _broker(tmp_path, http)
+    tag = _propose(broker)["tag"]
+    out = _decide(broker, tag, "send")
+    assert out["status"] == "REFUSED" and "the Operator is paused" in out["reason"]
+    assert not any("from" in m for m in http.sent_messages)
+    with sqlite3.connect(paused) as db:
+        db.execute("UPDATE sticky_stop_state SET level='OK'")
+    assert _decide(broker, tag, "send")["status"] == "DISPATCHED"
+
+
+def test_a_pause_that_cannot_be_read_sends_nothing_and_does_not_say_paused(tmp_path: Path, paused: Path) -> None:
+    http = SendAsGraph()
+    broker = _broker(tmp_path, http)
+    tag = _propose(broker)["tag"]
+    paused.write_bytes(b"not a database")
+    out = _decide(broker, tag, "send")
+    assert out["status"] == "REFUSED" and "could not be checked" in out["reason"]
+    assert not any("from" in m for m in http.sent_messages)
+
+
+def test_a_cancel_that_a_send_beat_never_says_nothing_was_sent(tmp_path: Path, monkeypatch) -> None:
+    """The send lands after the cancel passed its checks and before it is written."""
+    http = SendAsGraph()
+    broker = _broker(tmp_path, http)
+    tag = _propose(broker)["tag"]
+    checks = send_as_acts._authority_refusal
+
+    def send_lands_first(broker, row, request, meta):
+        found = checks(broker, row, request, meta)
+        if request["decision"] == "cancel":
+            assert _decide(broker, tag, "send")["status"] == "DISPATCHED"
+        return found
+
+    monkeypatch.setattr(send_as_acts, "_authority_refusal", send_lands_first)
+    out = _decide(broker, tag, "cancel", by=ADMIN)
+    assert out["status"] == "REFUSED" and "answered already" in out["reason"]
+    assert "SEND_AS_CANCELLED" not in _action_types(broker)
+
+
 def test_a_draft_whose_sender_left_the_roster_does_not_send(tmp_path: Path) -> None:
     http = SendAsGraph()
     broker = _broker(tmp_path, http)
@@ -557,6 +611,19 @@ def test_a_send_button_click_sends_once_and_tells_the_approver(tmp_path: Path, l
     again = _click(broker, token)
     assert again["status"] != "DISPATCHED"
     assert len([m for m in http.sent_messages if "from" in m]) == 1
+
+
+def test_a_send_button_pressed_while_paused_sends_nothing_and_tells_the_approver(
+    tmp_path: Path, links, paused: Path
+) -> None:
+    http = SendAsGraph()
+    broker = _broker(tmp_path, http)
+    _propose(broker)
+    assert _click(broker, _token_from_email(http, "send"))["status"] == "REFUSED"
+    assert not any("from" in m for m in http.sent_messages)
+    told = http.sent_messages[-1]
+    assert [r["emailAddress"]["address"] for r in told["toRecipients"]] == [STAFF]
+    assert "was not sent: the Operator is paused" in told["body"]["content"]
 
 
 def test_a_cancel_button_click_sends_nothing(tmp_path: Path, links) -> None:

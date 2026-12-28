@@ -69,7 +69,8 @@ refuses, once.
 ## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
-finding. Sorts findings into wrong and could-be-better. One round.
+finding. Sorts findings into wrong and could-be-better. Leaving out something
+the reader needs to know or do is wrong. One round.
 
 ## 5. Supervisor (pages/supervisor.md)
 
@@ -133,7 +134,18 @@ work made with it: its measured accuracy, or that its files are handed back
 unchanged. What they refuse goes back to the Worker once, then to SMD, and to
 SMD at once where the run itself stopped. Work the Worker could not make goes to
 SMD at once. A lasting preference the signer stated is handed back with the work and, once the reply
-has gone, given to the seat, which keeps it only if it is their own sentence.
+has gone, given to the seat, which keeps it only if the words are their own. Only
+those the last check names as right are given. It is no part of the verdict, and one not kept holds
+nothing back: SMD hears of it from the hourly triage.
+
+Code lists and the Checker judges: every paragraph of a Word file left out,
+changed or added, beside the ready-made run's file and the client's own copy or,
+after a fix, the copy the Checker read (and the client's own too, where that copy was the fetched file itself), with
+how many were changed first; each act the Worker marked done; and each total of money the Worker
+listed that does not come to its parts or is not found where it is said to be. A check whose last line is not a plain
+verdict is asked once more for that line; still none is WRONG. Whether a document is a new paper or a
+new version of one is the Worker's word, and the Checker's to judge. The line of
+each act that waits for a go-ahead is put under the reply by code.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
@@ -147,6 +159,7 @@ readies the work: `strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
 of the client's system goes through `plumbing/`. The agents' one tool is
 `tool.py`, and `settings.json` denies them any other way to the seat.
+`changes.py` makes the Checker's list.
 `record.py` keeps the record, and as a command lists where every request stands.
 
 A workspace's `monitor.eight` (ops-machine/workspaces.json) says `standalone`

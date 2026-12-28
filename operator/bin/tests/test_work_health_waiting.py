@@ -19,8 +19,7 @@ from bin.lib import work_health as wh
 from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _job, _offline, _row, cli
 
 CAPTAIN = waiting.DEFAULT_CAPTAIN
-#: Rule-task details as written since 2026-12-02 (``shared.rules_by_hand``,
-#: ``workspace_broker.readback_rounds``).
+#: Rule-task details as written since 2026-12-02 (``shared.rules_by_hand``).
 NEW_DETAIL = "rule stated; record it by hand, send them nothing; from pat@firm.example"
 NEW_NEEDS_PERSON = "rules 0a1b2c3d: two read-backs, no plain yes; record it by hand, send them nothing"
 

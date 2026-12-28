@@ -1,7 +1,7 @@
 """What a rule SMD records takes the place of (2026-12-02).
 
 A firm restates a rule more narrowly ("for the form interrogatories only: ...")
-or gives a bare pointing rule the sentence it points at. Recorded as a second
+or gives a bare pointing rule the words before it that it points at. Recorded as a second
 rule, the wider (or bare) one would keep applying beside it. So the recorder
 names the rules the new one REPLACES, carries them on the adjustment
 (``replaces``), and the root intake re-checks each before dropping it: the same

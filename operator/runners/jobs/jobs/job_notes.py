@@ -47,6 +47,11 @@ stop with what it just recorded (``recorded=``); a stop that already paged
 under its own code when it was recorded (``gate_held``, ``limit_held``, any
 hold class with a page code) gets no second page: one page per stop. A hold the
 firm used to be asked about is labelled ``held_firm_cause`` with its class.
+
+THE ONE QUESTION (2026-12-28). A staff reassignment moves nothing until an
+administrator says yes to its list. That list, and a colleague or a case that is
+not exactly one, go to the person who asked, in the broker's words
+(``litigation_asks``); SMD is paged only when the email did not go.
 """
 
 from __future__ import annotations
@@ -217,8 +222,22 @@ def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
     return line
 
 
-def _send_delivered(d: Any, job_id: str, kind: str, why: str) -> str:
-    """A delivered job whose turn is gone: the broker sends its reply in code."""
+#: The holds of a staff reassignment its requester is written to (broker ``litigation_asks.TOLD``).
+ASKED_HOLDS = frozenset({"awaiting_go", "case_unresolved", "staff_unresolved"})
+
+
+def asks(lane: str, row: dict[str, Any]) -> bool:
+    """A staff reassignment's question to the person who asked: the broker sends it, and SMD is paged only when it
+    did not go."""
+    from .proof import holds
+
+    if lane != "litigation" or row.get("state") != "held" or row.get("report") != "reassign":
+        return False
+    return holds.classify(lane, row.get("reason"))[0] in ASKED_HOLDS
+
+
+def _send_reply(d: Any, job_id: str, kind: str, why: str) -> str:
+    """The broker sends the job's reply in code: a delivered job whose turn is gone, or a reassignment's question."""
     from .broker_client import BrokerError
     from .proof import watch
 
@@ -257,7 +276,9 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
         watch.alert(d, job_id, "job_stopped", f"{why}; the job could not be read; nothing was sent: {exc}")
         return FAILED
     if row.get("state") == "delivered":
-        outcome = _send_delivered(d, job_id, kind, why) if d.LANE in DELIVERED_IN_CODE else NOT_OWED
+        outcome = _send_reply(d, job_id, kind, why) if d.LANE in DELIVERED_IN_CODE else NOT_OWED
+    elif asks(name, row) and (outcome := _send_reply(d, job_id, kind, why)) in ("sent", "already_sent"):
+        pass
     elif hand_finish:
         _page_hand_finish(d, job_id, kind, row, why)
         outcome = NOT_OWED
@@ -268,4 +289,4 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
     return outcome
 
 
-__all__ = ["DELIVERED_IN_CODE", "LANES", "LITIGATION_FIRM_HOLDS", "NOT_TOLD", "stop_class", "tell"]
+__all__ = ["DELIVERED_IN_CODE", "LANES", "LITIGATION_FIRM_HOLDS", "NOT_TOLD", "asks", "stop_class", "tell"]

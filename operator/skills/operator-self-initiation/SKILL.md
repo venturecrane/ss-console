@@ -173,7 +173,7 @@ pre-blesses, and never batches a blessing into the kickoff.
 
 Acts run in sequence order. If an act's work cannot be completed **honestly** within this
 turn - a survey that would have to be thinned, a checklist that cannot finish - the status
-board reports that act as **"not started - reply 'continue initiation'"** rather than
+board reports that act as **"not started yet"** rather than
 shipping a thinned result. A partial survey presented as a proposal is worse than no
 proposal, because the firm blesses what it sees. Never approximate to fit the turn.
 
@@ -191,9 +191,9 @@ OPERATOR SELF-INITIATION | [seat display name] | [date, time, timezone]
 [the self-test report, if it ran]
 [the voice survey proposal, if one was produced]
 
-To continue: [exactly what to reply, per open item | e.g. "reply approving or
-amending the voice corpus", "answer the document library's lists when they arrive, one line per kind",
-"reply 'continue initiation'"]
+Still open: [one plain question per open item | e.g. "Is this how the firm writes, or
+would you change anything?", "Which documents should we use, when the lists arrive?",
+"Shall I carry on with the rest?" | never the words to answer with]
 ```
 
 Counts and statuses only: no matter content, no client names, no tenant identifiers in the
@@ -222,7 +222,7 @@ reply, which is exactly the refusal the rule above then has to survive.
 
 A blessing arrives as the admin's own turn and is handled by the **blessed procedure
 itself** (the router recognizes the establishment asks; the underlying skill's turn-two
-runs unchanged). "Initialize yourself" again, or "continue initiation", re-derives status
+runs unchanged). Any answer that means carry on, or "initialize yourself" again, re-derives status
 and proceeds with the next open act. Established acts report as established; nothing
 destructive re-runs on the conductor's initiative.
 

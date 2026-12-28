@@ -267,15 +267,24 @@ def test_a_chronology_requester_comes_from_the_email_not_the_model(demand, monke
     assert env["requested_by"] == ADMIN and env["request_ref"] == IMID
 
 
-def test_a_chronology_submit_with_no_email_keeps_the_model_values(demand, monkeypatch) -> None:
+def test_a_chronology_submit_with_no_email_submits_nothing(demand, monkeypatch) -> None:
+    """FALSIFIER: the model's own requested_by was taken when no email opened the turn."""
     from tests.conftest import load_plugin
 
     plugin = load_plugin("hermes-smd-lanes")
     client = _ChronologyClient()
     monkeypatch.setattr(plugin, "JobsBrokerClient", lambda: client)
-    plugin._medchron_job_submit(dict(_CHRONOLOGY))
-    env = client.envelopes[0]
-    assert env["requested_by"] == "attorney@firm.example" and env["request_ref"] == "the thread"
+    out = json.loads(plugin._medchron_job_submit(dict(_CHRONOLOGY)))
+    assert out["accepted"] is False and "nothing was queued" in out["reason"]
+    assert client.envelopes == []
+
+
+def test_the_chronology_schema_has_no_requester_field(demand) -> None:
+    from tests.conftest import load_plugin
+
+    schema = load_plugin("hermes-smd-lanes").TOOLS["medchron_job_submit"][1]
+    assert not {"requested_by", "request_ref"} & set(schema["properties"])
+    assert schema["additionalProperties"] is False
 
 
 def test_an_unbound_email_chronology_submits_nothing_and_never_the_model_values(

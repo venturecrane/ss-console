@@ -20,6 +20,7 @@ from litigation_testkit import (
     make_inputs,
     make_job,
     matter_docs,
+    read_as,
 )
 from jobs.litigation import manifest, vocab
 from jobs.litigation.run import LitigationRun
@@ -131,7 +132,7 @@ def test_the_shown_list_carries_discovery_depositions_and_defendant_dates(tmp_pa
     """2026-12-03 markups: the list the firm sees carries each case's discovery
     sets (the Discovery Details screen first), its deponents (the calendar) and
     each defendant's filed / sent for service / served / answered."""
-    r, seat = _run(tmp_path, ScriptedLit())
+    r, seat = _run(tmp_path, ScriptedLit(calendar_fn=lambda _w: read_as("deposition", who="Delta Example")))
     seat.layouts[M1] = {"L1": {"Matter/DiscoveryDetails/Interrogatories[0]/Party": "Delta Example",
                                "Matter/DiscoveryDetails/Interrogatories[0]/Due": "10/20/2026"}}  # fmt: skip
     seat.events[M1] = [

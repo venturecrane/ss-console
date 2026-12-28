@@ -5,9 +5,8 @@ against the broker's own records, and the reply then says back exactly what was 
 and taken back:
 
 * ABOUT: how the client's documents are written, wording or layout. Anything else is SMD's.
-* THE KINDS (:func:`kinds`): kinds the firm's rules are kept for, each one the email names (``named``, found by the
-  overlay's own reader, ``shared.rule_reach.kinds_named``). One the email does not name, or none declared, is taken
-  only when it is the one kind of all the work in the email's thread.
+* THE KINDS (:func:`kinds`): each one a kind the firm's rules are kept for. With none declared, the rule is for the one
+  kind of all the work in the email's thread.
 * WHOSE (:func:`whose`): everyone's, the sender's own when the roster has them as a signing attorney, or another
   attorney's own when one of the firm's administrators says so.
 """
@@ -74,16 +73,16 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
     return found
 
 
-def kinds(broker: BrokerContext, internet_id: str, declared: Any, named: Any) -> list[str]:
-    """The kinds the rule covers. Raises :class:`ForSmd` for one that is not known or not theirs to be taken."""
+def kinds(broker: BrokerContext, internet_id: str, declared: Any) -> list[str]:
+    """The kinds the rule covers. Raises :class:`ForSmd` for one that is not known, or when there is none."""
     asked = [str(k) for k in declared] if isinstance(declared, list) else []
     if set(asked) - set(rule_said.wording_rules_store.KINDS):
         raise ForSmd("it is for a kind of document the firm's rules are not kept for")
-    if asked and set(asked) <= set(named if isinstance(named, list) else []):
+    if asked:
         return rule_said.wording_rules_store.in_order(asked)
     work = thread_work(broker, internet_id)
-    if len(work) != 1 or not work <= set(rule_said.wording_rules_store.KINDS) or (asked and set(asked) != work):
-        raise ForSmd("the email does not name the kind of document, and its thread does not hold that one kind alone")
+    if len(work) != 1 or not work <= set(rule_said.wording_rules_store.KINDS):
+        raise ForSmd("no kind of document was given, and the email's thread does not hold that one kind alone")
     return list(work)
 
 

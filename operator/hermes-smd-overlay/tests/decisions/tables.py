@@ -268,12 +268,6 @@ RELAY = Decision(
             "result reaches the recorded relay.gate_body as its allowed_case_names argument",
         ),
         (
-            "outbound_gate.gate_kwargs",
-            "reads this session's own verified rule sentences for the citation exemption "
-            "(R2.4, 2026-11-19); {} in every case, and its effect reaches the recorded "
-            "relay.gate_body as its firm_sentences argument",
-        ),
-        (
             "champion.walls",
             "reads the enrolled list and the seat's product-guide audience setting; "
             "non-empty only for a client champion recipient (the champion knob) or an "
@@ -320,7 +314,7 @@ WALL = Decision(
     file="plugins/hermes-smd-trust/enforce.py",
     wrap=(
         "PENDING_ACTS.peek_confirmed",
-        "PENDING_ACTS.take_in_flight",
+        "agreed_act.start",
         "PENDING_SEND.approved_match",
         "PENDING_SEND.capture",
         "PENDING_SEND.take_for_send",
@@ -382,6 +376,7 @@ WALL = Decision(
     resets=SHARED_REGISTERS,
     library=(
         "__init__.py",
+        "agreed_act.py",
         "approval.py",
         "outbound.py",
         "outbound_send.py",
@@ -456,6 +451,8 @@ SELECTION: tuple[str, ...] = (
     "tests/test_voice_gate_spec_regime.py",
     "tests/test_voice_live_gate.py",
     "tests/test_web_derived_trust.py",
+    "tests/test_staff_reassign_agreed_act.py",
+    "tests/test_staff_reassign_tools.py",
 )
 
 #: Branch directions no input can take, each with why: (decision, the source

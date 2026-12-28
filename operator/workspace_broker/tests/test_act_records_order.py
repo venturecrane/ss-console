@@ -25,7 +25,10 @@ TOOL = "mcp_smokeball_place_records_order"
 MATTER = "8d7c2a4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f"
 OID = "11111111-2222-4333-8444-555555555555"
 
-SEAT = """\
+SEAT = f"""\
+scope:
+  admins:
+    - {ADMIN}
 personas:
   - slug: operator
     entitlements:
@@ -88,18 +91,34 @@ def _propose(broker, payload=None):
     )
 
 
-def _commit(broker, proposal_id, **over):
+def _claim(broker, proposal_id, **over):
     request = {
-        "action": "act_commit",
+        "action": "act_claim",
         "proposal_id": proposal_id,
         "tool": TOOL,
         "payload": copy.deepcopy(PAYLOAD),
         "confirmed_by": ADMIN,
         "confirmed_message_id": "AAMk-reply",
-        "outcome": {"ok": True, "ref": OID},
     }
     request.update(over)
     return _call(broker, **request)
+
+
+def _commit(broker, proposal_id, result="done", **over):
+    """The yes end to end: taken, run, and its outcome recorded."""
+    run_id = _claim(broker, proposal_id, **over)["run_id"]
+    return _outcome(broker, proposal_id, run_id, result)
+
+
+def _outcome(broker, proposal_id, run_id, result):
+    return _call(
+        broker,
+        action="act_commit",
+        proposal_id=proposal_id,
+        run_id=run_id,
+        result=result,
+        outcome={"ok": True, "ref": OID},
+    )
 
 
 def test_the_act_line_states_the_whole_order(tmp_path):
@@ -112,9 +131,9 @@ def test_the_act_line_states_the_whole_order(tmp_path):
         "Medical and Billing, 2021-10-05 to 2026-10-05; "
         "2) Example Chiropractic (not in the vendor's directory yet): Medical, 2024-01-01 to 2026-10-05. "
         "Authorization, with the HIPAA form uploaded from the matter ('HIPAA Authorization - signed.pdf'); "
-        'pre-approved custodian fee $100.00; certification not requested. Reply "yes, place it" to proceed.'
+        "pre-approved custodian fee $100.00; certification not requested. Should I go ahead?"
     )
-    assert result["payload"] == PAYLOAD and result["for_admin"] is True
+    assert result["payload"] == PAYLOAD
 
 
 def test_the_proposal_row_keeps_the_digest_never_the_order(tmp_path):
@@ -179,10 +198,11 @@ def test_commit_records_the_vendor_order_id_and_commits_once(tmp_path):
         _commit(broker, pid)
 
 
-def test_the_call_payload_table_is_both_acts():
+def test_the_call_payload_table_is_these_three_acts():
     assert act_call_payloads.CALL_PAYLOAD_ACTS == {
         "mcp_smokeball_delete_events": "destructive",
         TOOL: "commitment",
+        "staff_reassign_move": "commitment",
     }
 
 
@@ -235,3 +255,14 @@ def test_a_custodian_id_that_is_not_a_directory_token_is_refused(cid) -> None:
     order["order_ref"] = act_records_order.order_ref(order)
     with pytest.raises(EstablishmentValidationError):
         act_records_order.require_order({"order": order})
+
+
+def test_a_no_closes_the_act_once_and_it_can_no_longer_be_committed(tmp_path):
+    broker = _broker(tmp_path, f"scope:\n  admins:\n    - {ADMIN}\n{SEAT}")
+    pid = _propose(broker)["proposal_id"]
+    no = {"action": "act_decline", "proposal_id": pid, "declined_by": ADMIN, "source_ref": "msg-2"}
+    assert _call(broker, **no)["ok"] is True
+    with pytest.raises(EstablishmentValidationError):
+        _call(broker, **no)
+    with pytest.raises(EstablishmentValidationError):
+        _commit(broker, pid)

@@ -649,7 +649,7 @@ def test_an_owed_act_line_is_codes_words_not_a_question(monkeypatch) -> None:
     """The pending-act confirmation an administrator must answer is code's ask."""
     from shared import pending_acts
 
-    line = 'Delete 2 events on matter 4417. Reply "yes, delete them" to proceed.'
+    line = "Delete 2 events on matter 4417. Should I go ahead?"
 
     class _Pending:
         readback = line
@@ -662,11 +662,11 @@ def test_an_owed_act_line_is_codes_words_not_a_question(monkeypatch) -> None:
         )
 
     assert hold(f"Holding this for you.\n\n{line}", "s-act") is None
-    assert hold('Holding this. Reply "yes, delete them" to proceed.', "s-act") is None
+    assert hold("Holding this. Should I go ahead?", "s-act") is None
     assert hold(f"{line}\n\nWhich set do you mean?", "s-act") is not None
     assert hold(f"Holding this.\n\n{line}", "") is not None
     # Third review 7: the act's ask is dropped only as its own sentence or line.
-    ask = 'Reply "yes, delete them" to proceed.'
+    ask = "Should I go ahead?"
     assert hold(f"Holding this. Please {ask[0].lower()}{ask[1:]}", "s-act") is not None
     assert hold(f"Holding this. {ask}", "s-act") is None
 

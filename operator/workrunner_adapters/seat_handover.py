@@ -140,7 +140,7 @@ class HandoverOps:
         return {"ok": True, "attorney": person.name if person is not None else ""}
 
     def op_handover_prefer(
-        self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"
+        self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
     ) -> dict[str, Any]:
         """One preference of the lead's, for the seat to check is the signer's own and keep (handover_finish),
         under :data:`PREFER_TIMEOUT_S`: nothing waits on it, and one not answered is asked again later."""

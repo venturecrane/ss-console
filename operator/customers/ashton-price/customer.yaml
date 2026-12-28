@@ -864,15 +864,16 @@ personas:
           # The deadlines report (2026-10-15, letters 319 and 381: the firm's ask
           # when a litigation paralegal is out) files its deadlines and statute
           # workbooks to this folder of the same library matter. The same
-          # request edge and the same admins; the broker tells the report from
-          # the list by the email's own words. Unauthored, it is refused.
+          # request edge and the same admins; the turn passes which report was
+          # asked for with the person's words. Unauthored, it is refused.
           deadlines_folder_name: 'Deadlines'
           # The staff reassignment (2026-10-15: the office manager's ask to move
           # every litigation case two paralegals were assigned to over to the new
           # paralegal, tasks included, done by SMD by hand that day; the Captain
           # asked for the firm to be able to email it). On a Named Administrator's
-          # own email the job moves each matching matter's Person Assisting and
-          # its open tasks in Smokeball, reading every change back. A setting,
+          # own email a first job lists what would move and asks; on the yes a
+          # second moves each listed matter's Person Assisting, its open tasks
+          # and calendar events in Smokeball, reading every change back. A setting,
           # not a new skill: unauthored or any other value, it is refused.
           staff_reassignment: 'enabled'
           # The 12-section discovery breakdown (PRs 3628/3632/3634/3635): a

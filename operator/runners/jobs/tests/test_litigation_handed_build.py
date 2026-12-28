@@ -177,7 +177,7 @@ def test_the_other_reports_are_built_the_same_way(
     """Their own files, folder and counts; and of the two only the breakdown keeps anything for the next one."""
     (tmp_path / "customer.yaml").write_text(handed._yaml())
     ask = lv.submit
-    monkeypatch.setattr(lv, "submit", lambda b, **kw: ask(b, request_text=handed.ASKS[report], **kw))
+    monkeypatch.setattr(lv, "submit", lambda b, **kw: ask(b, **handed._of(report), **kw))
     firm = dict(zip(("deadlines", "discovery12"), _both_firms(), strict=True))[report]
     child = _firms_child(firm, tmp_path, monkeypatch, pricing_path)
     broker, lane, _db = seat
@@ -211,7 +211,7 @@ def test_two_lists_one_email_asks_for_are_each_built_and_recorded_and_saved_toge
     with monkeypatch.context() as m:
         m.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
         for report in reports:
-            out = lv.submit(broker, message_ref="<both@mail.firm.example>", request_text=handed.ASKS[report])
+            out = lv.submit(broker, message_ref="<both@mail.firm.example>", **handed._of(report))
             assert out.get("handed_to_workspace") is True, out
     (row,) = [r for r in handed._rows(db) if r["request_ref"] == "<both@mail.firm.example>"]
     blocks = json.loads(row["envelope_json"])["submitted"]
@@ -245,7 +245,7 @@ def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requ
     monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
     ref, far = "<both@mail.firm.example>", "0a1b2c3d-1111-4222-8333-444455556666"
-    assert lv.submit(broker, message_ref=ref, request_text=handed.ASKS["deadlines"])["handed_to_workspace"] is True
+    assert lv.submit(broker, message_ref=ref, **handed._of("deadlines"))["handed_to_workspace"] is True
     (owed,) = [r["id"] for r in handed._rows(db) if r["request_ref"] == ref]
     listed = handover_return.read_row(db, owed)
 
@@ -295,7 +295,7 @@ def test_a_list_whose_run_stopped_beside_a_delivered_memo_is_one_line_of_the_rep
     monkeypatch.setattr(lane_takers, "authored_list", lambda _key: [handover.TASKS])
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
     ref = "<both@mail.firm.example>"
-    assert lv.submit(broker, message_ref=ref, request_text=handed.ASKS[report])["handed_to_workspace"] is True
+    assert lv.submit(broker, message_ref=ref, **handed._of(report))["handed_to_workspace"] is True
     sent = {"request_ref": ref, "requested_by": lv.ADMIN, "request_text": "And a memo."}
     sent["matter"] = {"id": "0a1b2c3d-1111-4222-8333-444455556666", "number": "24-0117"}
     assert job_intake.hand(broker, "drafting_job_submit", {"envelope": sent})["handed_to_workspace"] is True

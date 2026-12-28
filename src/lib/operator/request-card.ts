@@ -540,6 +540,8 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
 // ---------------------------------------------------------------------------
 
 const JOB_SUBMIT_RE = /^([a-z]+)_job_submit$/
+/** Moving a colleague's cases queues a litigation job from tools of its own: the list, and the move a yes starts. */
+const STAFF_REASSIGN_TOOLS = ['staff_reassign', 'staff_reassign_move']
 
 /**
  * The job lanes a turn queued, read from its tool names (`medchron_job_submit`
@@ -550,7 +552,7 @@ const JOB_SUBMIT_RE = /^([a-z]+)_job_submit$/
 export function jobsQueued(tools: readonly string[]): string {
   const lanes = new Set<string>()
   for (const tool of tools) {
-    const lane = JOB_SUBMIT_RE.exec(tool)?.[1]
+    const lane = STAFF_REASSIGN_TOOLS.includes(tool) ? 'litigation' : JOB_SUBMIT_RE.exec(tool)?.[1]
     if (lane && (JOB_LANES as readonly string[]).includes(lane)) lanes.add(lane)
   }
   return [...lanes].sort().join(',')

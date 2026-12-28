@@ -206,6 +206,7 @@ def _submit(broker, *, uid, pid, **extra):
         "message_ref": "<quoted-1@firm.example>",
         "request_text": "Send me a fresh litigation status list.",
         "scope": {"all": True},
+        "asked": {"report": "status", "report_words": "litigation status list"},
     }
     return broker.handle({"action": "litigation_job_submit", "envelope": env, **extra}, peer_pid=pid, peer_uid=uid)
 

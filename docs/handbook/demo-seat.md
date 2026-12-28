@@ -141,7 +141,7 @@ the firm; when a prospect asks what a client has today, use the labels in the pr
   engagement.
 - **Describe voice the way the guide does.** The voice is written per kind of document from
   the firm's own examples (past letters can be the source), it sharpens as the firm's people
-  correct drafts, and the firm's administrators confirm which corrections become standing
+  correct drafts, and anyone on the staff says which corrections become standing
   rules. Never say it picks up a voice on its own from sent mail; that mechanism was replaced
   on 2026-11-07.
 - **Never quote a time.** No turnaround, no response time, no onboarding length.

@@ -155,7 +155,7 @@ def test_no_recipient_authored_sends_nothing(pr, tmp_path):
     assert not (tmp_path / "home" / ".smd").exists()
 
 
-def test_every_kind_of_line_reads_as_a_question_or_a_check(pr, tmp_path):
+def test_every_kind_of_line_is_a_statement_under_its_heading(pr, tmp_path):
     _batch(
         tmp_path,
         "a",
@@ -174,13 +174,12 @@ def test_every_kind_of_line_reads_as_a_question_or_a_check(pr, tmp_path):
     verdict = _run(pr)
     assert verdict["asks"] == 5 and verdict["calendar"] == 1
     body = _envelope(tmp_path)["dispatches"][0]["full_body"]
-    assert "the only matter I found is 2026-PI-104. Is it that one?" in body
-    assert "it could be matter 2026-PI-101 or 2026-PI-103. Which is it?" in body
+    assert "the only matter I found is 2026-PI-104." in body
+    assert "it could be matter 2026-PI-101 or 2026-PI-103." in body
     assert "filed on matter 2026-PI-106, but it is not on the Medicals tab (the bill prints no total)." in body
     assert "it looks like one already entered (the tab already shows 25000.00 on 2026-10-20)" in body
-    assert '5. Scan of 2:02 PM ("b.pdf"), the whole scan (31 pages) could not be read' in body
+    assert '3. Scan of 2:02 PM ("b.pdf"), the whole scan (31 pages) could not be read' in body
     assert 'Filed, needs calendaring:\n- Scan of 10:14 AM ("a.pdf"), pages 3-4, court paper from Superior Court' in body
-    assert "One reply can answer every item." in body
     # The numbered list a reply is answered from, beside the journal.
     listing = json.loads((tmp_path / "journal" / "lists" / "2026-10-29.json").read_text())
     first = listing["items"][0]
@@ -258,5 +257,51 @@ def test_every_issue_has_its_own_sentence(pr):
         entry = {"issue": issue, "placed_on": "" if issue in pr.NOT_PLACED else "X", "candidates": ["A", "B"]}
         assert pr._ask(entry) != fallthrough, issue
     assert pr._ask({"issue": "not_attempted"}) == (
-        "nothing was recorded as done with it, so it was not filed. Which matter is it?"
+        "nothing was recorded as done with it, so it was not filed. Tell me its matter and I'll file it."
     )
+
+
+def test_the_list_states_what_is_missing_and_never_says_how_to_reply(pr, tmp_path):
+    """Every line is a statement under the heading that is true of it, the
+    numbers run on through the groups, and the kept list has the same numbers as the email."""
+    issues = [*sorted(pr.PLACED_CHECK), *sorted(pr.NOT_PLACED)]
+    letters = [
+        _letter(n, n, f"Sender {n}", issue=issue, placed_on="" if issue in pr.NOT_PLACED else "2026-PI-105")
+        for n, issue in enumerate(issues, start=1)
+    ]
+    for entry in letters:
+        entry["candidates"] = {"one_candidate": ["2026-PI-1"], "ambiguous": ["2026-PI-1", "2026-PI-2"]}.get(
+            entry["issue"], []
+        )
+    _batch(tmp_path, "post", letters)
+    _run(pr)
+    body = _envelope(tmp_path)["dispatches"][0]["full_body"]
+    assert "?" not in body and "Reply" not in body and "item's number" not in body
+    assert body.count("Tell me and I'll file them.") == 1
+    unknown, rest = body.split("Tell me and I'll file them.")
+    refused, check = rest.split("Filed, but these need a look:")
+    unknown = unknown.split("I could not tell which matter these belong to:")[1]
+    sender = {issue: f"from Sender {n}:" for n, issue in enumerate(issues, start=1)}
+    assert all(sender[i] in unknown for i in ("no_match", "one_candidate", "ambiguous", "search_failed"))
+    assert "Not filed:" in refused and all(sender[i] in refused for i in ("filing_refused", "not_attempted"))
+    assert all(sender[i] in check for i in pr.PLACED_CHECK)
+    kept = json.loads((tmp_path / "journal" / "lists" / "2026-10-29.json").read_text())["items"]
+    assert [item["n"] for item in kept] == list(range(1, len(issues) + 1))
+    printed = [line for line in body.splitlines() if line[:1].isdigit() and ". Scan of" in line]
+    assert len(printed) == len(kept)
+    for line, item in zip(printed, kept):
+        assert line.startswith(f"{item['n']}. ") and f"from {item['sender']}:" in line
+
+
+def test_one_unplaced_letter_reads_as_one(pr, tmp_path):
+    _the_day(tmp_path)
+    _run(pr)
+    assert "\nTell me and I'll file it." in _envelope(tmp_path)["dispatches"][0]["full_body"]
+
+
+def test_a_list_with_nothing_unplaced_does_not_offer_to_file(pr, tmp_path):
+    _batch(tmp_path, "post", [_letter(1, 1, "Clinic", issue="tab_not_written", placed_on="2026-PI-105")])
+    _run(pr)
+    body = _envelope(tmp_path)["dispatches"][0]["full_body"]
+    assert "Filed, but these need a look:" in body
+    assert "Tell me" not in body and "could not tell which matter" not in body

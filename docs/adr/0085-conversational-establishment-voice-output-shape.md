@@ -169,3 +169,13 @@ The 2026-08-22 amendment above put operations — routines, schedules, channels,
 - [ ] (repo) An operations request cannot be committed by a confirmation, declined by a firm administrator, or consumed by the broker
 - [ ] (repo) The Operator's reply at request time does not describe what a not-yet-existing routine will do
 - [ ] (runtime) On a proving seat, all four legs are observed end to end from the seat's own mailbox: set up, declined with a reason, lapsed, and a tagged reply from an address that is not authored doing nothing
+
+## Amendment, 2026-12-28: a rule waits for nobody (Captain decision, 2026-12-27; Product Definition)
+
+Anyone on the client's staff states a rule about how documents are written, in their own words. The Operator records it, does it and says it back in the same reply, and they take it back the same way; an administrator can take back anyone's. This replaces, for rules, the administrator's approval and the read-back "yes" of the 2026-08-22 amendment: `scope.rule_requests_to` is read by nothing, and nobody is emailed to approve, asked to confirm, or told a rule lapsed. A rule the seat cannot record itself is SMD's to record. A seat with no Microsoft mailbox records none, so every rule there is SMD's.
+
+People never learn how to write to the Operator. No message tells them which words to answer with.
+
+Unchanged: an administrator's go-ahead before a held act (a calendar deletion, a records order, a commitment), operations requests to SMD, and the possession check for establishing a voice.
+
+The key `scope.rule_requests_to` and the switch `logic_in_code.rules_by_hand` stay accepted in client files until every seat runs an image that ignores them, because an older image given a file without the switch goes back to emailing administrators.

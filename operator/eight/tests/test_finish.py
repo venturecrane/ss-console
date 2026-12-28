@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 import itertools
 import json
+import subprocess
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -403,14 +405,19 @@ def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_whe
 
 @pytest.mark.parametrize("error", [None, "a_refusal"])
 def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own: Stand, error: str | None) -> None:
-    quote = "Please always put the date first."
-    own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(json.dumps(
-        {"form": "answer", "message": "Four.", "files": [], "preferences": [{"quote": quote, "kind": "a_kind"}, {"quote": "Short"}]}
-    ))  # fmt: skip
+    """A short sentence is kept as a long one is. FALSIFIER: ask twenty characters of it."""
+    quotes = ["Please always put the date first.", "No em dashes."]
+    said = [*({"quote": q, "kind": "a_kind"} for q in [" ", "Always. " * 40, *quotes]), {"quote": "It names no kind."}]
+    own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(
+        json.dumps({"form": "answer", "message": "Four.", "files": [], "preferences": said})
+    )
+    own.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2, 3, 4, 5\nVERDICT: RIGHT"
     if error:
         own.seat.fail(BEFORE, error, "firm_files")
     assert own.go() == "filed" and own.replies() == ["Four."]
-    kept = [{"quote": quote, "kind": "a_kind", "signer": SIGNER, "about": "wording"}]
+    lost = json.loads((own.row_home / "preferences-dropped.json").read_text())
+    assert [p["answer"] for p in lost] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
+    kept = [{"quote": q, "kind": "a_kind", "signer": SIGNER, "about": "wording"} for q in quotes]
     assert own.seat.preferences == ([] if error else kept)
 
 
@@ -425,14 +432,26 @@ def imports(path: Path) -> list[str]:
 
 
 def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
-    """FALSIFIER: import anything of workrunner_adapters or packs, in any module, at the top or inside a function."""
+    """Nor of any trade's own pack. FALSIFIER: import anything of workrunner_adapters or packs, in any module, at the top
+    or inside a function, or by way of what it imports."""
     root = Path(str(save.__file__)).parent
     code = [p for p in root.rglob("*.py") if root / "tests" not in p.parents]
     assert len(code) > 15
     old = ("workrunner_adapters.", "packs.")
     assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
+    tell = "import sys, eight.coordinator, eight.supervisor, eight.tool; print(*sys.modules)"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    run = subprocess.run([sys.executable, "-c", tell], capture_output=True, text=True, check=True, env=env)  # noqa: S603 - this python, on the line above
+    assert [m for m in run.stdout.split() if f"{m}.".startswith(old)] == []
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
-    assert ours == {"eight", "jobs", "records_contract", "httpx", "operator_connector_sdk", "pypdf"}
+    assert ours == {
+        "eight",
+        "jobs",
+        "records_contract",
+        "httpx",
+        "operator_connector_sdk",
+        "pypdf",
+    }
 
 
 def test_the_codes_asked_again_and_the_ones_that_end_it() -> None:

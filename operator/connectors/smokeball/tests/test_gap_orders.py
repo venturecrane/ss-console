@@ -442,10 +442,23 @@ def test_one_matter_gets_one_order_so_one_act_line_and_one_yes(monkeypatch: pyte
     assert out["after_this_order"] == ["Westside Medical Group"]
 
 
-def test_what_the_file_cannot_settle_is_one_question_never_a_list() -> None:
+def test_what_the_file_cannot_settle_is_one_statement_and_asks_nothing() -> None:
     out = _build()
     q = out["question"]
-    assert q.startswith("One thing before these are ordered") and "Unlisted Clinic" in q and "Faraway Clinic" in q
+    assert (
+        q.startswith("Not ordered, because the file does not settle where")
+        and "Unlisted Clinic" in q
+        and "Faraway Clinic" in q
+    )
+    assert "?" not in q
+
+
+def test_several_listings_are_named_and_none_is_asked_about() -> None:
+    two = [{"name": "Example Clinic", "address": a} for a in ("1 First St", "2 Second St")]
+    assert gap_orders.one_question([{"facility": "Example Clinic", "candidates": two}]) == (
+        "Not ordered, because the file does not settle where: for Example Clinic, the directory lists "
+        "Example Clinic, 1 First St or Example Clinic, 2 Second St, and the file does not say which."
+    )
 
 
 def test_a_missing_client_fact_still_shows_what_would_be_ordered() -> None:
