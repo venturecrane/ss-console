@@ -45,22 +45,22 @@ def _state(ts: str, row: str, job: str, reason: str | None) -> dict[str, object]
 
 ROWS = [
     _submitted("2031-03-04T10:00:00Z", WAIT),
-    _state("2031-03-04T10:00:30Z", "LANE_HELD", WAIT, HOLD),
+    _state("2031-03-04T10:00:30Z", "KIND_HELD", WAIT, HOLD),
     _submitted("2031-03-04T10:01:00Z", MINE),
-    _state("2031-03-04T10:01:30Z", "LANE_HELD", MINE, HOLD),
+    _state("2031-03-04T10:01:30Z", "KIND_HELD", MINE, HOLD),
     _state("2031-03-04T11:50:00Z", "RUNNING", MINE, TAKEN),
     _submitted("2031-03-04T10:02:00Z", OLD),
     _state("2031-03-04T10:02:30Z", "RUNNING", OLD, None),
     _submitted("2031-03-04T09:00:00Z", DONE),
-    _state("2031-03-04T09:00:30Z", "LANE_HELD", DONE, HOLD),
+    _state("2031-03-04T09:00:30Z", "KIND_HELD", DONE, HOLD),
     _state("2031-03-04T09:30:00Z", "DELIVERED", DONE, None),
     # Taken and given back before the read: its release is read, its submission is not.
     _state("2031-03-04T10:03:20Z", "RELEASED", CUT, HOLD),
-    _state("2031-03-04T10:03:30Z", "LANE_HELD", CUT, HOLD),
+    _state("2031-03-04T10:03:30Z", "KIND_HELD", CUT, HOLD),
     _submitted("2031-03-04T11:59:00Z", FRESH),
-    _state("2031-03-04T11:59:10Z", "LANE_HELD", FRESH, HOLD),
+    _state("2031-03-04T11:59:10Z", "KIND_HELD", FRESH, HOLD),
     _submitted("2031-03-04T10:04:00Z", BACK),
-    _state("2031-03-04T10:04:30Z", "LANE_HELD", BACK, HOLD),
+    _state("2031-03-04T10:04:30Z", "KIND_HELD", BACK, HOLD),
     _state("2031-03-04T10:05:00Z", "RUNNING", BACK, TAKEN),
     _state("2031-03-04T10:06:00Z", "RELEASED", BACK, HOLD),
 ]

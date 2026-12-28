@@ -156,7 +156,7 @@ TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintaine
 def _cycle(job: str, released_at: str, retake: bool) -> list[dict[str, object]]:
     rows = [
         _submitted("2031-03-04T09:00:00Z", job),
-        _m("2031-03-04T09:00:30Z", "LANE_HELD", job_id=job, state="submitted", reason=KEY_NEW),
+        _m("2031-03-04T09:00:30Z", "KIND_HELD", job_id=job, state="submitted", reason=KEY_NEW),
         _m("2031-03-04T09:10:00Z", "RUNNING", job_id=job, state="running", reason=TAKEN),
         _m("2031-03-04T09:20:00Z", "PROGRESS", job_id=job, state="running", reason=TAKEN, cents=40),
         _m(released_at, "RELEASED", job_id=job, state="submitted", prev_state="running", reason=KEY_NEW),

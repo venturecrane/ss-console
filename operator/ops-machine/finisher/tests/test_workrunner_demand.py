@@ -52,13 +52,13 @@ def _state(ts: str, row: str, job: str, reason: str | None) -> dict[str, object]
 
 ROWS = [
     _submitted("2031-03-04T10:00:00Z", WAIT),
-    _state("2031-03-04T10:00:30Z", "LANE_HELD", WAIT, HOLD),
+    _state("2031-03-04T10:00:30Z", "KIND_HELD", WAIT, HOLD),
     _submitted("2031-03-04T10:01:00Z", MINE),
-    _state("2031-03-04T10:01:30Z", "LANE_HELD", MINE, HOLD),
+    _state("2031-03-04T10:01:30Z", "KIND_HELD", MINE, HOLD),
     _state("2031-03-04T11:50:00Z", "RUNNING", MINE, TAKEN),
     _state("2031-03-04T11:55:00Z", "PROGRESS", MINE, TAKEN),
     _submitted("2031-03-04T10:02:00Z", BACK),
-    _state("2031-03-04T10:02:30Z", "LANE_HELD", BACK, HOLD),
+    _state("2031-03-04T10:02:30Z", "KIND_HELD", BACK, HOLD),
     _state("2031-03-04T10:03:00Z", "RUNNING", BACK, TAKEN),
     _state("2031-03-04T10:04:00Z", "RELEASED", BACK, HOLD),
     _submitted("2031-03-04T09:00:00Z", OLD_RUN),
@@ -76,10 +76,10 @@ ROWS = [
     _state("2031-03-04T09:50:01Z", "DELIVERED", HAND, None),
     _submitted("2031-03-04T09:04:00Z", HELD_THEN_NOTED),
     _state("2031-03-04T09:04:30Z", "RUNNING", HELD_THEN_NOTED, None),
-    _state("2031-03-04T09:05:00Z", "LANE_HELD", HELD_THEN_NOTED, HOLD),  # never possible on the ledger; refused anyway
-    _state("2031-03-04T10:05:00Z", "LANE_HELD", CUT, HOLD),
+    _state("2031-03-04T09:05:00Z", "KIND_HELD", HELD_THEN_NOTED, HOLD),  # never possible on the ledger; refused anyway
+    _state("2031-03-04T10:05:00Z", "KIND_HELD", CUT, HOLD),
     _submitted("2031-03-04T11:59:00Z", FRESH),
-    _state("2031-03-04T11:59:10Z", "LANE_HELD", FRESH, HOLD),
+    _state("2031-03-04T11:59:10Z", "KIND_HELD", FRESH, HOLD),
 ]
 
 

@@ -43,8 +43,7 @@
     "matrix.running.running.audit.0.action_type",
     "matrix.submitted.failed.audit.0.action_type",
     "matrix.submitted.held.audit.0.action_type",
-    "matrix.submitted.running.audit.0.action_type",
-    "matrix.submitted.submitted.audit.0.action_type"
+    "matrix.submitted.running.audit.0.action_type"
   ],
   "negotiation/transitions": [
     "matrix.failed.running.audit.0.action_type",

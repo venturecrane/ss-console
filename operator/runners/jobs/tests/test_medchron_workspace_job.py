@@ -46,7 +46,7 @@ def _rows(life: Life, jid: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _newest(life: Life, jid: str) -> tuple[str, dict[str, Any]]:
-    return [r for r in _rows(life, jid) if r[0].startswith("MEDCHRON_JOB_")][-1]
+    return [r for r in _rows(life, jid) if r[0].startswith("MEDCHRON_TASK_")][-1]
 
 
 def _authored(life: Life, lanes: str) -> None:
