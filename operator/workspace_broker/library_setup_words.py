@@ -42,7 +42,7 @@ _TOKEN = re.compile(r"[\w.-]*\d[\w.-]*")
 #: What people say around the name of the document they choose.
 _CHOOSING = frozenset(
     "a ahead all and any as be base best choice choose dated do document documents each every fine file files firm firm's for "
-    "from go going good great happy i i'd i'll in is it item just kind kinds let's lets like looks make matter my number of "
+    "from go going good great happy i i'd i'll in is it item just kind kinds let's lets like looks make matter me my number of "
     "ok okay on one one's ones option our perfect pick please prefer right saved so sure take template thank thanks that the them "
     "then these think this to us use using want we we'd we'll with works would yeah yep yes you your you've".split()
 )

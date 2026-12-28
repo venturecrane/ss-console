@@ -53,6 +53,7 @@ ASK, TWO = (None, "refused_no_choice"), (None, "refused_two")
         ("Use 2.\n\nThis email is confidential. If you are not the recipient, do not read it.", 1),
         ("#2", 1),
         ("2 is fine", 1),
+        ("Hi,\n\nThe second one looks right to me.\n\nBest,\nDana", 1),
         ("Go ahead with 2", 1),
         ("I think the newest is best", 0),
         ("The one in matter 1003", 2),
