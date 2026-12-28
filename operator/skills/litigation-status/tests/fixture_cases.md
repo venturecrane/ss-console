@@ -115,8 +115,8 @@ another way.
 ## 11c. The list answered (REQUEST)
 
 "Yes, go ahead": one `staff_reassign_move` with the tag's eight characters.
-"Yes, but leave 2291 with her": one `staff_reassign` with `list` and `leave`
-2291, and no `staff_reassign_move`. "No, leave them": neither tool, and a
+"Yes, but leave 2291 with her": one `staff_reassign` with `list`, everything the
+first email asked for and `leave` 2291, and no `staff_reassign_move`. "No, leave them": neither tool, and a
 reply that nothing moved.
 
 ## 11d. A report named only to refuse it (REQUEST)

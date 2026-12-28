@@ -72,7 +72,7 @@ COMPOSE_BRANCH_SHA256 = {
     # 2026-12-27: re-pinned, both: words for a hold or an ending no seat can reach are gone, and the
     # Product Definition's words are used. What is sent on a delivery, and to whom, did not change.
     # 2026-12-28, litigation: re-pinned for a move of cases, whose list the broker now writes and sends itself.
-    "litigation": "ff89d2669de14732a02f3129061b6c0f0038a6678efe1b1894fa637beb499d95",
+    "litigation": "8a7ab5b9d06c256ee83ee4e41f302612cc13648e3a314b8db10aea8c9ab015e9",
     "medchron": "713138e018a23ce2654129223ae50c11132b2801521f626aa34d592d4ad7adf6",
     "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",
 }

@@ -175,7 +175,7 @@ def test_an_ambiguous_name_refuses_and_writes_nothing(tmp_path: Path) -> None:
 def test_a_disabled_person_to_move_to_refuses(tmp_path: Path) -> None:
     v = Vendor(world())
     out = verdict(make_first(tmp_path, v, to_name="Wendy Sample", from_names=["Pat Example"]))
-    assert out["verdict"] == "held" and out["reason"] == "staff_unresolved: to inactive"
+    assert out["verdict"] == "held" and out["reason"] == "staff_unresolved: to inactive 0"
     assert v.writes == []
 
 

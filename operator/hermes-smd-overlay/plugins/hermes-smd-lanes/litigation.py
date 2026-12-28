@@ -217,7 +217,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 },
                 "report_words": {
                     "type": "string",
-                    "description": "The person's exact words asking for that report, copied from their email.",
+                    "description": (
+                        "The person's exact words asking for that report, copied from their email. Not "
+                        "needed for the status list."
+                    ),
                 },
                 "workbooks": {
                     "type": "array",
@@ -272,7 +275,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                     ),
                 },
             },
-            ["report", "report_words"],
+            ["report"],
         ),
         litigation_job_submit,
     ),

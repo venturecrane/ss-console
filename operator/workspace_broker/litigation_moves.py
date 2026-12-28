@@ -4,8 +4,9 @@
 (``litigation_reassign.read`` checks each is there), and queues a first run, which writes nothing and makes the list.
 ``staff_reassign_go`` is the confirmed act's tool: it queues the second run from the list the open act holds, never from
 anything passed here. Both need the sender to be a Named Administrator, and the seat to have the work switched on and to
-hold such an act for a yes. ``list`` on a submit names the list the email answers ("yes, but leave 2291 with her"):
-what the email does not change stays as that list had it, and that list ends unapproved.
+hold such an act for a yes. ``list`` on a submit names the list the email answers ("yes, but leave 2291 with her"): the
+values are the whole request as it now stands, with words from this email or the ones before it, and that list stays
+open until the new one is sent.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import Any
 from . import act_call_payloads, act_staff_move, litigation_asks
 from .asked_words import NotTheirWords
 from .broker_context import BrokerContext
+from .delivered_wording import obj
 from .establishment_validation import EstablishmentValidationError
 from .litigation_ledger import EnvelopeError, SubmitRefused, validate_envelope
 from .litigation_reassign import REASSIGN_KEY, REASSIGN_ON, Unasked, read
@@ -39,7 +41,7 @@ def _gates(verbs: LitigationVerbs, broker: BrokerContext, requester: str, uid: i
 
 
 def _queue(
-    verbs: LitigationVerbs, mail: dict[str, Any], settings: dict[str, Any], spec: dict[str, Any], act_id: str | None
+    verbs: LitigationVerbs, mail: dict[str, Any], settings: dict[str, Any], spec: dict[str, Any], **row: Any
 ) -> dict[str, Any]:
     library, file_to, folder = verbs._filing_target(settings, "reassign")
     _firm, cents = verbs._budget(spends=False)
@@ -55,7 +57,7 @@ def _queue(
             "reassign": spec,
         }
     )
-    job_id = verbs._db.submit(valid, answers_ask=act_id)
+    job_id = verbs._db.submit(valid, **row)
     verbs._audit_submitted(job_id, valid, cents)
     return {"ok": True, "accepted": True, "job_id": job_id, "state": "queued", "report": "reassign"}
 
@@ -65,17 +67,17 @@ def _submit(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, An
         raise EnvelopeError(f"staff_reassign_submit carries exactly {sorted(_MAIL_KEYS | {'asked'})}")
     mail = _mail(request)
     settings = _gates(verbs, broker, mail["requester"], uid)
-    asked = request["asked"]
-    before = None
+    asked, kept = request["asked"], {"words": mail["request_text"]}
     if isinstance(asked, dict) and asked.get("list"):
         before = next(iter(verbs._db.reassignments("of_ask", str(asked["list"]).strip().lower())), None)
         if before is None:
             raise _Refused("that is not the id of a list this seat sent; nothing was queued")
-    spec = read(asked, mail["request_text"], litigation_asks.stored(before) if before else None)
-    out = _queue(verbs, mail, settings, spec, None)
-    if before is not None:
-        litigation_asks.end(broker, before, "replaced", mail["requester"])
-    return {**out, "reassign": spec}
+        kept = {
+            "words": f"{kept['words']}\n|\n{obj(before, 'asked_json').get('words', '')}",
+            "changes": before["ask_id"],
+        }
+    spec = read(asked, kept["words"])
+    return {**_queue(verbs, mail, settings, spec, kept=kept), "reassign": spec}
 
 
 def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], uid: int | None) -> dict[str, Any]:
@@ -86,7 +88,7 @@ def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], 
     for row in litigation_asks.waiting(broker):
         payload = litigation_asks.open_payload(broker, row)
         if payload is not None and payload["list"] == request["list"]:
-            out = _queue(verbs, mail, settings, payload["reassign"], row["ask_id"])
+            out = _queue(verbs, mail, settings, payload["reassign"], answers_ask=row["ask_id"])
             litigation_asks.end(broker, row, "approved")
             return out
     for row in verbs._db.reassignments("answers"):  # the same yes, asked again after its first answer was lost

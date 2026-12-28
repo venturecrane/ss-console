@@ -83,11 +83,17 @@ def test_every_calendar_event_still_leaves_the_events_of_a_case_left_alone(tmp_p
     assert (plan["events"]["on_cases"], plan["events"]["another_case"], plan["events"]["no_case"]) == (1, 0, 1)
 
 
-def test_a_client_name_that_fits_two_cases_holds_and_names_them(tmp_path: Path) -> None:
+def test_an_exception_that_fits_two_cases_leaves_both(tmp_path: Path) -> None:
     v = Book(clients(world()))
-    out = verdict(make_first(tmp_path, v, **ALL, leave=[named("Lee", "not the Lee case")]))
+    plan = verdict(make_first(tmp_path, v, **ALL, leave=[named("Lee", "not the Lee case")]))["plan"]
+    assert numbers(plan["left"]) == ["100003", "100004"] and numbers(plan["cases"]) == ["100001"]
+
+
+def test_a_case_to_keep_to_that_fits_two_holds_and_names_them(tmp_path: Path) -> None:
+    v = Book(clients(world()))
+    out = verdict(make_first(tmp_path, v, **ALL, keep_to=[named("Lee", "just the Lee case")]))
     assert out["verdict"] == "held" and out["reason"].startswith("case_unresolved:") and v.writes == []
-    assert out["plan"]["unresolved"] == [{"how": "leave", "index": 0, "numbers": ["100003", "100004"]}]
+    assert out["plan"]["unresolved"] == [{"how": "keep_to", "index": 0, "numbers": ["100003", "100004"]}]
 
 
 def test_a_case_that_is_not_the_outgoing_persons_holds(tmp_path: Path) -> None:
@@ -110,11 +116,12 @@ def test_a_calendar_that_cannot_be_read_makes_no_list(tmp_path: Path) -> None:
     assert out["verdict"] == "failed" and out["reason"].startswith("read_incomplete:") and "plan" not in out
 
 
-def test_a_moving_case_with_no_number_is_never_put_to_a_yes(tmp_path: Path) -> None:
+def test_a_case_with_no_number_stays_and_the_others_still_move(tmp_path: Path) -> None:
     w = world()
     w["matters"][mid(3)][0]["number"] = ""
     out = verdict(make_first(tmp_path, Vendor(w), **ALL))
-    assert out["verdict"] == "held" and out["reason"].startswith("gate_refused:")
+    assert out["reason"].startswith("awaiting_go:") and numbers(out["plan"]["cases"]) == ["100001", "100004"]
+    assert [(o["why"], o["n"]) for o in out["plan"]["outside"]] == [("no_number", 1)]
 
 
 # ---- the yes ----------------------------------------------------------------------------

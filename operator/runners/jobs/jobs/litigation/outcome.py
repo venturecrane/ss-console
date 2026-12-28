@@ -103,7 +103,7 @@ class Verdict:
     detail: dict[str, Any] = field(default_factory=dict)
     #: A staff reassignment's writes (``reassign/write.py``): method, path, status, and the staff ids each replaced.
     writes: list[dict[str, Any]] = field(default_factory=list)
-    #: A staff reassignment's list of what would move (``reassign/run.py`` ``_list``), on a hold only.
+    #: A staff reassignment's list of what would move (``reassign/run.py`` ``_list``), from its first run only.
     plan: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> str:

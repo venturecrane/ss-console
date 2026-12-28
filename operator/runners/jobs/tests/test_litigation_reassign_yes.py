@@ -197,7 +197,7 @@ def test_the_lopez_matter_is_left_alone_and_nothing_moves_before_a_yes(firm: Fir
         "Here is what would move from Pat Doe to Dana Roe. Nothing has been changed yet.\n\n"
         "Cases that would move (3):\n"
         "From Pat Doe, the responsible attorney is Edward Lawyer (3): 2291, 200456, 200460\n\n"
-        'Cases left alone:\n2305, because you wrote "Do not touch the Lopez matter"\n\n'
+        'Cases left alone:\n2305, because the request says "Do not touch the Lopez matter"\n\n'
         "This covers Pat Doe's open and pending cases.\n\n"
         "Open tasks that would move with them: 3.\n"
         "Upcoming calendar events that would move: 1 on these cases.\n"
@@ -224,7 +224,7 @@ def test_litigation_files_with_one_left_by_number(firm: Firm) -> None:
                                  "litigation_only": True, "litigation_only_words": "litigation files",
                                  "leave": case("200456", "leave 200456 with pat")})  # fmt: skip
     assert "(1): 200460\n\n" in email
-    assert '200456, because you wrote "leave 200456 with pat"' in email
+    assert '200456, because the request says "leave 200456 with pat"' in email
     assert "litigation cases.\n\nTheir other cases, which stay where they are (2):\n2: not in litigation\n\n" in email
     firm.run(firm.yes(email)["job_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [PAT, PAT, PAT, DANA]
@@ -291,11 +291,11 @@ def test_every_event_names_those_on_another_case_and_on_none(firm: Firm) -> None
 # ---- a name that is not one case -------------------------------------------------------------
 
 
-def test_a_client_name_that_fits_two_cases_asks_which_and_moves_nothing(firm: Firm) -> None:
-    email = firm.list_for(MOVE_ALL + " Not the Lee case.", {**ALL, "leave": case("Lee", "Not the Lee case")})
+def test_a_case_to_keep_to_that_fits_two_moves_nothing_and_says_so(firm: Firm) -> None:
+    email = firm.list_for(MOVE_ALL + " Just the Lee case.", {**ALL, "keep_to": case("Lee", "Just the Lee case")})
     assert email == (
-        'Nothing was changed. You wrote "Not the Lee case", and that fits more than one of Pat Doe\'s cases: 200456, '
-        "200460. Which case did you mean? Send the request again with its number; that is all that is needed."
+        'Nothing was changed.\nThe request says "Just the Lee case": it fits more than one of Pat Doe\'s open or '
+        "pending cases: 200456, 200460."
     )
     assert firm.vendor.writes == [] and firm.pages == []
     assert firm.job(firm.first)["close_reason"] == litigation_asks.ENDED["told"]
@@ -383,14 +383,15 @@ def test_no_answer_in_time_closes_it_and_moves_nothing(firm: Firm, monkeypatch: 
 
 
 def test_a_yes_that_changes_the_list_makes_a_new_list_with_the_change(firm: Firm) -> None:
-    """ "yes, but leave 2291 with her" is not a yes to this list: the agent asks again, on top of it."""
+    """ "yes, but leave 2291 with her" is not a yes to this list: the agent asks again, for the whole request as it stands."""
     email = firm.list_for(LOPEZ, LOPEZ_ASKED)
     new = firm.list_for("yes, but leave 2291 with her",
-                        {"list": tag(email), "leave": case("2291", "leave 2291 with her")})  # fmt: skip
+                        {**LOPEZ_ASKED, "list": tag(email),
+                         "leave": [*LOPEZ_ASKED["leave"], *case("2291", "leave 2291 with her")]})  # fmt: skip
     assert firm.vendor.writes == []
     assert "(2): 200456, 200460\n" in new
-    assert '2305, because you wrote "Do not touch the Lopez matter"' in new
-    assert '2291, because you wrote "leave 2291 with her"' in new
+    assert '2305, because the request says "Do not touch the Lopez matter"' in new
+    assert '2291, because the request says "leave 2291 with her"' in new
     # The first list is over: only the new one can be said yes to.
     assert firm.yes(email)["accepted"] is False
     firm.run(firm.yes(new)["job_id"])

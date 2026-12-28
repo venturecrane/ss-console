@@ -1,7 +1,7 @@
 """Which litigation report a person asked for, and which of its columns (2026-12-28).
 
-THE AGENT READS THE EMAIL and passes the report as a value, with the person's exact words for it: the status list, the
-deadlines report (which of its two workbooks), or the discovery breakdown; and, for a status list, whether they asked
+THE AGENT READS THE EMAIL and passes the report as a value: the status list, which is what a person who names no report
+gets, or, with their exact words for it, the deadlines report (which of its two workbooks) or the discovery breakdown; and, for a status list, whether they asked
 for the court-paper columns alone. CODE CHECKS each quote is in what they wrote (``asked_words``) and that the value is
 one the seat can make; the seat's switch, budget and folders are checked after it (``litigation_verbs``). Until
 2026-12-28 patterns chose the report here and the columns in the runner, so "We don't need the discovery breakdown, just
@@ -32,7 +32,8 @@ def read(asked: Any, own: str) -> tuple[str, dict[str, Any]]:
     if not isinstance(asked, dict) or not set(asked) <= ASKED or asked.get("report") not in REPORTS:
         raise Unasked(f"report must be one of {list(REPORTS)}, with the person's words for it; nothing was queued")
     report = REPORTS[asked["report"]]
-    require(own, asked.get("report_words"), "which report they asked for")
+    if report != "status":  # the status list is what a person who names no report gets
+        require(own, asked.get("report_words"), "which report they asked for")
     books, columns = asked.get("workbooks") or [], asked.get("columns") or "all"
     if report == "deadlines":
         if not (isinstance(books, list) and books and all(b in WORKBOOKS for b in books)):

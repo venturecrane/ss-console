@@ -120,10 +120,11 @@ class Person:
 
 class Unresolved(Exception):
     """A name the staff list cannot settle. ``kind``: unknown, ambiguous,
-    inactive (TO only), same (TO is also a FROM person)."""
+    inactive (TO only), same (TO is also a FROM person). ``index``: which of
+    the request's names in that role it is, so the reply names that one."""
 
-    def __init__(self, role: str, kind: str, name: str, matches: int = 0) -> None:
-        super().__init__(f"staff_unresolved: {role} {kind}")
+    def __init__(self, role: str, kind: str, name: str, matches: int = 0, index: int = 0) -> None:
+        super().__init__(f"staff_unresolved: {role} {kind} {index}")
         self.role, self.kind, self.name, self.matches = role, kind, name, matches
 
 
@@ -137,30 +138,35 @@ def _hits(q: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in rows if norm(r.get("firstName")).startswith(q)]
 
 
-def resolve(name: str, rows: list[dict[str, Any]], role: str) -> Person:
+def resolve(name: str, rows: list[dict[str, Any]], role: str, index: int = 0) -> Person:
     q = norm(re.sub(r"['’]s$", "", name.strip()))
     staff = [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].strip()]
     hits = _hits(q, staff) if q else []
     if not hits:
-        raise Unresolved(role, "unknown", name)
+        raise Unresolved(role, "unknown", name, 0, index)
     people = {norm(full_name(r)) for r in hits}
     if len(people) > 1:
-        raise Unresolved(role, "ambiguous", name, len(people))
+        raise Unresolved(role, "ambiguous", name, len(people), index)
     ids = tuple(sorted({r["id"].strip().lower() for r in hits}))
     act = tuple(sorted({r["id"].strip().lower() for r in hits if active(r)}))
     return Person(full_name(hits[0]), ids, act)
 
 
+def _people(names: list[str], rows: list[dict[str, Any]], role: str) -> list[Person]:
+    """Each person once, however many ways the request names them."""
+    return list(dict.fromkeys(resolve(n, rows, role, i) for i, n in enumerate(names)))
+
+
 def resolve_all(spec: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     """{"from": [Person], "to": Person, "to_id": str, "attorneys": [Person]}
     or ``Unresolved``."""
-    frm = [resolve(n, rows, "from") for n in spec["from_names"]]
+    frm = _people(spec["from_names"], rows, "from")
     to = resolve(spec["to_name"], rows, "to")
     if len(to.active_ids) != 1:
         raise Unresolved("to", "inactive" if not to.active_ids else "ambiguous", spec["to_name"], len(to.active_ids))
     if set(to.ids) & {i for p in frm for i in p.ids}:
         raise Unresolved("to", "same", spec["to_name"])
-    attorneys = [resolve(n, rows, "attorney") for n in spec["attorney_names"]]
+    attorneys = _people(spec["attorney_names"], rows, "attorney")
     return {"from": frm, "to": to, "to_id": to.active_ids[0], "attorneys": attorneys}
 
 

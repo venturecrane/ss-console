@@ -39,9 +39,9 @@ from . import named
 
 CASE_NUMBER = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
 FILED = "Matter/CaseDetails/PleadingsDetails/FiledDate"
-#: Why a case of theirs stays: the request named only others, another attorney is responsible for it, or it is not in
-#: litigation.
-NOT_NAMED, ATTORNEY, KIND = "not_named", "attorney", "kind"
+#: Why a case of theirs stays: the request named only others, another attorney is responsible for it, it is not in
+#: litigation, or it has no number a list could name it by.
+NOT_NAMED, ATTORNEY, KIND, NO_NUMBER = "not_named", "attorney", "kind", "no_number"
 
 
 def task_ids(row: dict[str, Any]) -> list[str]:
@@ -80,8 +80,8 @@ def open_tasks(get: Callable[..., Any], mid: str) -> list[dict[str, Any]]:
 
 
 def candidates(get: Callable[..., Any], statuses: list[str], from_ids: set[str]) -> tuple[int, list[dict[str, Any]]]:
-    """(rows listed, the matters a FROM person assists)."""
-    listed, out = 0, []
+    """(rows listed, the matters a FROM person assists, each once: a status can change while the list is read)."""
+    listed, out = 0, {}
     for status in statuses:
         for r in paged(get, "/matters", Status=status, IsLead=False):
             listed += 1
@@ -90,18 +90,17 @@ def candidates(get: Callable[..., Any], statuses: list[str], from_ids: set[str])
             on = sorted(set(assisting_ids(r)) & from_ids)
             if not on:
                 continue
-            out.append(
-                {
-                    "id": str(r["id"]).lower(),
-                    "number": str(r.get("number") or ""),
-                    "status": status,
-                    "resp": str(r.get("personResponsibleStaffId") or "").lower(),
-                    "title": str(r.get("title") or ""),
-                    "clients": [c for c in r.get("clientIds") or [] if isinstance(c, str) and c.strip()],
-                    "from_on": on,
-                }
-            )
-    return listed, out
+            mid = str(r["id"]).lower()
+            out[mid] = {
+                "id": mid,
+                "number": str(r.get("number") or ""),
+                "status": status,
+                "resp": str(r.get("personResponsibleStaffId") or "").lower(),
+                "title": str(r.get("title") or ""),
+                "clients": [c for c in r.get("clientIds") or [] if isinstance(c, str) and c.strip()],
+                "from_on": on,
+            }
+    return listed, list(out.values())
 
 
 def read_candidate(get: Callable[..., Any], stub: dict[str, Any], need_lit: bool, from_ids: set[str]) -> dict[str, Any]:
@@ -152,12 +151,12 @@ def run(
     """The first run's list: what would move, what the person said to leave, and what is outside the request."""
     get, from_ids, root = getter(seat), set(resolved["from_ids"]), data / "select"
     stubs = _listed(get, root, spec, from_ids)
-    found, unresolved = named.resolve(get, spec, stubs)
-    if unresolved:
-        return {**plan([], stubs, {}, resolved, spec, rules), "unresolved": unresolved}
-    left, only = found["leave"], found["keep_to"]
-    asked = [s for s in stubs if s["id"] not in left and (not only or s["id"] in only)]
-    return plan(_read(get, root, asked, spec["litigation_only"], from_ids, log), stubs, left, resolved, spec, rules)
+    found, unresolved, unread = named.resolve(get, spec, stubs)
+    left, only = found[named.LEAVE], found[named.KEEP_TO]
+    held = any(u["how"] == named.KEEP_TO for u in unresolved)
+    asked = [s for s in stubs if not held and s["id"] not in left and (not only or s["id"] in only)]
+    recs = _read(get, root, asked, spec["litigation_only"], from_ids, log)
+    return {**plan(recs, stubs, found, resolved, spec, rules), "unresolved": unresolved, "unread": unread}
 
 
 def run_approved(
@@ -187,29 +186,42 @@ def _plan(
         "seen": [s["id"] for s in stubs if s["id"] not in going],
         "outside": outside,
         "from_moved_ids": sorted({i for m in move for i in m["from_on"]}),
+        "from_with_cases": sorted({i for s in stubs for i in s["from_on"]}),
     }
 
 
 def plan(
-    recs: list[dict[str, Any]], stubs: list[dict[str, Any]], left: dict[str, int], resolved: dict[str, Any],
+    recs: list[dict[str, Any]], stubs: list[dict[str, Any]], found: dict[str, dict[str, int]], resolved: dict[str, Any],
     spec: dict[str, Any], rules: Rules,
 ) -> dict[str, Any]:  # fmt: skip
-    """The move list, the cases the person said to leave, and the rest by why each stays and its responsible attorney."""
-    attorneys, names = set(resolved["attorney_ids"]), resolved["names"]
-    move = [
-        m for m in recs
-        if (not spec["litigation_only"] or rules.is_lit(m)) and (not attorneys or m["resp"] in attorneys)
-    ]  # fmt: skip
-    read, going = {m["id"] for m in recs}, {m["id"] for m in move}
-    tally: dict[tuple[str, str], int] = {}
+    """The move list, the cases the person said to leave, and the rest by why each stays and its responsible attorney,
+    with the numbers of those the person named."""
+    attorneys, left = set(resolved["attorney_ids"]), found[named.LEAVE]
+    read = {m["id"]: m for m in recs}
+
+    def stays(s: dict[str, Any]) -> str:
+        if s["id"] not in read:
+            return NOT_NAMED
+        if attorneys and s["resp"] not in attorneys:
+            return ATTORNEY
+        if spec["litigation_only"] and not rules.is_lit(read[s["id"]]):
+            return KIND
+        return "" if s["number"] else NO_NUMBER
+
+    move, outside = [], {}
     for s in stubs:
-        if s["id"] in going or s["id"] in left:
+        if s["id"] in left:
             continue
-        why = NOT_NAMED if s["id"] not in read else ATTORNEY if attorneys and s["resp"] not in attorneys else KIND
-        key = (why, names.get(s["resp"], ""))
-        tally[key] = tally.get(key, 0) + 1
-    outside = [{"why": why, "attorney": who, "n": n} for (why, who), n in sorted(tally.items())]
-    return _plan(stubs, move, left, outside)
+        why = stays(s)
+        if not why:
+            move.append(read[s["id"]])
+            continue
+        who = resolved["names"].get(s["resp"], "")
+        row = outside.setdefault((why, who), {"why": why, "attorney": who, "n": 0, "named": []})
+        row["n"] += 1
+        if s["id"] in found[named.KEEP_TO]:
+            row["named"].append(s["number"])
+    return _plan(stubs, move, left, [outside[k] for k in sorted(outside)])
 
 
 __all__ = [

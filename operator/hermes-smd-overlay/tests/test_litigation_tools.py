@@ -123,7 +123,7 @@ def test_the_schema_has_no_requester_field(lit) -> None:
     assert schema["additionalProperties"] is False
     asked = {"report", "report_words", "workbooks", "columns", "columns_words"}
     assert set(schema["properties"]) == {"attorneys", "paralegals", "mine", "all"} | asked
-    assert schema["required"] == ["report", "report_words"]
+    assert schema["required"] == ["report"]
     assert mod.TOOLS["litigation_job_status"][1]["required"] == ["job_id"]
 
 

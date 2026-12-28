@@ -56,6 +56,8 @@ DEADLINES = {
          ("deadlines", {"report": "deadlines", "workbooks": ["deadlines"]})),
         ("Status list please, and skip the deadline report this week.",
          {"report": "status", "report_words": "Status list please"}, ("status", {})),
+        # The answer to our own question about whose files names no report, and needs no words for the default one.
+        ("Every litigated file I'm tagged on", {"report": "status"}, ("status", {})),
         ("On every litigated file: when was the complaint filed and has anyone answered?",
          {"report": "status", "report_words": "every litigated file", "columns": "court",
           "columns_words": "when was the complaint filed and has anyone answered"}, ("status", {"columns": "court"})),
@@ -70,7 +72,7 @@ def test_the_report_is_what_was_asked_for_with_the_persons_words(text, asked, wa
     [
         (None, "report must be one of"),
         ({"report": "statute", "report_words": "status list"}, "report must be one of"),
-        ({"report": "status"}, "needs the person's own words"),
+        ({"report": "deadlines", "workbooks": ["statute"]}, "needs the person's own words"),
         ({"report": "discovery_breakdown", "report_words": "the discovery breakdown"}, "not in what the person wrote"),
         ({"report": "deadlines", "report_words": "status list"}, "workbooks must name"),
         ({"report": "status", "report_words": "status list", "workbooks": ["statute"]}, "deadlines report only"),

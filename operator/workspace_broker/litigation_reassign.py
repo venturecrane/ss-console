@@ -17,9 +17,9 @@ copy of the practice system's lists.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, NoReturn
 
-from .asked_words import MAX_WORDS, one_line, require, said
+from .asked_words import MAX_WORDS, one_line, require
 
 #: The skill setting that authorizes this kind on a seat. Unauthored, refused
 #: (ADR 0035: omission is refusal). It is a setting, not a new skill.
@@ -33,7 +33,7 @@ MAX_NAME = 100
 #: The values the agent passes (``staff_reassign``). Each left out is a thing the person did not say.
 ASKED = frozenset(
     "from to attorneys litigation_only litigation_only_words statuses statuses_words all_events all_events_words "
-    "leave keep_to also_move when when_words other_limit_words list".split()
+    "leave keep_to when when_words other_limit_words list".split()
 )
 _KEYS = frozenset(
     "from_names to_name attorney_names litigation_only statuses all_events leave keep_to approved".split()
@@ -134,20 +134,33 @@ def _cases(asked: dict[str, Any], key: str, what: str, own: str) -> list[dict[st
     return out
 
 
-def _switch(asked: dict[str, Any], key: str, was: bool, what: str, own: str) -> bool:
-    value = asked.get(key)
-    if value is None or value is was:
-        return was
+def _cannot(own: str, raw: Any, what: str) -> NoReturn:
+    words = require(own, raw, what)
+    raise Unasked(
+        f'nothing was queued: "{words}" is a limit that cannot be applied to moving cases. The cases can be '
+        "limited by number, client's name, responsible attorney, litigation only, or open, pending and closed"
+    )
+
+
+def _switch(asked: dict[str, Any], key: str, what: str, own: str) -> bool:
+    value, words = asked.get(key) or False, asked.get(f"{key}_words")
     if not isinstance(value, bool):
         raise Unasked(f"{key} must be true or false; nothing was queued")
-    require(own, asked.get(f"{key}_words"), what)
+    if value:
+        require(own, words, what)
+    elif one_line(words):  # words for a value that limits nothing: they said something nothing here applies
+        _cannot(own, words, what)
     return value
 
 
-def _statuses(asked: dict[str, Any], was: list[str], own: str) -> list[str]:
-    value = asked.get("statuses") or was
-    if set(value) != set(was):
-        require(own, asked.get("statuses_words"), "which cases by status")
+def _statuses(asked: dict[str, Any], own: str) -> list[str]:
+    value, words, what = asked.get("statuses"), asked.get("statuses_words"), "which cases by status"
+    if not value:
+        if one_line(words):
+            _cannot(own, words, what)
+        return list(DEFAULT_STATUSES)
+    if one_line(words) or set(value) != set(DEFAULT_STATUSES):
+        require(own, words, what)
     return list(value)
 
 
@@ -155,61 +168,44 @@ def _now_only(asked: dict[str, Any], own: str) -> None:
     """A move for later, or with a limit nothing here applies, is not queued: the words that stopped it are named."""
     if asked.get("when") not in ("now", "later"):
         raise Unasked('when must be "now" or "later"; nothing was queued')
-    if asked["when"] == "later":
+    if asked["when"] == "later" or one_line(asked.get("when_words")):
         words = require(own, asked.get("when_words"), "when to move them")
         raise Unasked(
-            f'nothing was queued: "{words}" asks for the move at a later time, and cases can only be moved at the '
+            f'nothing was queued: "{words}" asks for the move at a set time, and cases can only be moved at the '
             "time of asking. Ask again when they should move"
         )
     if one_line(asked.get("other_limit_words")):
-        words = require(own, asked["other_limit_words"], "the limit")
-        raise Unasked(
-            f'nothing was queued: "{words}" is a limit that cannot be applied to moving cases. The cases can be '
-            "limited by number, client's name, responsible attorney, litigation only, or open, pending and closed"
-        )
+        _cannot(own, asked["other_limit_words"], "the limit")
 
 
-def _left(asked: dict[str, Any], before: list[dict[str, str]], own: str) -> list[dict[str, str]]:
-    """The earlier list's exceptions, less those the person now says move as well, and the ones they named now."""
-    kept = list(before)
-    for item in _cases(asked, "also_move", "a case that moves after all", own):
-        still = [c for c in kept if not (said(c["case"], item["case"]) or said(item["case"], c["case"]))]
-        if len(still) == len(kept):
-            raise Unasked(f"the earlier list does not leave {item['case']} alone; nothing was queued")
-        kept = still
-    return [*kept, *_cases(asked, "leave", "a case to leave alone", own)]
-
-
-def read(asked: Any, own: str, before: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The spec of a first run, from the values the agent passed and the email's own words. ``before`` is the spec of
-    the list this email answers ("yes, but leave 2291 with her"): what the email does not change stays as it was."""
+def read(asked: Any, own: str) -> dict[str, Any]:
+    """The spec of a first run, from the values the agent passed and the person's own words: this email's and, when it
+    answers a list, those that list was asked for with."""
     if not isinstance(asked, dict) or not set(asked) <= ASKED:
         raise Unasked(f"a staff reassignment carries only {sorted(ASKED)}; nothing was queued")
-    was = before or {}
     _now_only(asked, own)
     to = _people(asked, "to", "who the cases go to", own)
-    if len(to) > 1 or not (to or before):
+    if len(to) != 1:
         raise Unasked("the cases can go to one person, and the email must say who; nothing was queued")
     spec = {
-        "from_names": _people(asked, "from", "whose cases move", own) or was.get("from_names") or [],
-        "to_name": to[0] if to else was["to_name"],
-        "attorney_names": _people(asked, "attorneys", "the responsible attorney", own)
-        or was.get("attorney_names")
-        or [],
-        "litigation_only": _switch(
-            asked, "litigation_only", was.get("litigation_only", False), "litigation cases", own
-        ),
-        "statuses": _statuses(asked, was.get("statuses") or list(DEFAULT_STATUSES), own),
-        "all_events": _switch(asked, "all_events", was.get("all_events", False), "every calendar event", own),
-        "leave": _left(asked, was.get("leave") or [], own),
-        "keep_to": _cases(asked, "keep_to", "the cases to keep to", own) or was.get("keep_to") or [],
+        "from_names": _people(asked, "from", "whose cases move", own),
+        "to_name": to[0],
+        "attorney_names": _people(asked, "attorneys", "the responsible attorney", own),
+        "litigation_only": _switch(asked, "litigation_only", "litigation cases", own),
+        "statuses": _statuses(asked, own),
+        "all_events": _switch(asked, "all_events", "every calendar event", own),
+        "leave": _cases(asked, "leave", "a case to leave alone", own),
+        "keep_to": _cases(asked, "keep_to", "the cases to keep to", own),
         "approved": None,
     }
     if not spec["from_names"]:
         raise Unasked("the email must say whose cases move; nothing was queued")
     if spec["to_name"].lower() in {n.lower() for n in spec["from_names"]}:
         raise Unasked("the request moves cases to the same person they come from; nothing was queued")
-    return validate(spec)
+    try:
+        return validate(spec)
+    except ValueError as exc:
+        raise Unasked(f"{exc}; nothing was queued") from exc
 
 
 __all__ = [

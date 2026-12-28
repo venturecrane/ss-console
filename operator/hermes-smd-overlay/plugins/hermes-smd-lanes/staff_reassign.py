@@ -22,7 +22,9 @@ from .demand import STRING, _origin, _refuse, _schema
 
 _WORDS = {
     "type": "string",
-    "description": "The person's exact words for this, copied from their email.",
+    "description": (
+        "The person's exact words for this, copied from their email. Only with the value they are for."
+    ),
 }
 
 
@@ -106,7 +108,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "person's exact words. Every case they want left alone goes in leave, however they put it. "
         "If they limit the move in a way no field here says, pass those words in other_limit_words; "
         'never leave a limit out. When the email answers a list already sent and changes it ("yes, '
-        'but leave 2291 with her"), pass list and only what changes: a new list is made. It answers '
+        'but leave 2291 with her"), pass list and the whole request as it now stands: everything the '
+        "earlier emails asked for that still holds, with this change in it, each value with its words "
+        "from whichever of those emails says it. A new list takes the old one's place. It answers "
         "with a job id, or a reason to relay as it comes back.",
         _schema(
             {
@@ -117,16 +121,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 ),
                 "leave": _named(
                     "case",
-                    "Each case to leave where it is. case is only the case's number or its client's name.",
+                    "Each case to leave where it is. case is only the case's number or its client's name "
+                    '("Lopez", not "the Lopez matter").',
                 ),
                 "keep_to": _named(
                     "case",
                     "The only cases to move, when the email names them. case is only the case's number or "
                     "its client's name.",
-                ),
-                "also_move": _named(
-                    "case",
-                    "With list: a case the earlier list left alone that the person now wants moved.",
                 ),
                 "litigation_only": {
                     "type": "boolean",
@@ -143,14 +144,15 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                     "type": "boolean",
                     "description": (
                         "True when every upcoming calendar event of theirs moves, not only those on "
-                        "the cases that move."
+                        "the cases that move. Events on the cases that move always move; words that ask "
+                        "for anything else about the calendar go in other_limit_words."
                     ),
                 },
                 "all_events_words": _WORDS,
                 "when": {
                     "type": "string",
                     "enum": ["now", "later"],
-                    "description": "later when the email asks for the move at any time but now.",
+                    "description": "later when the email asks for the move at any time but now, with when_words.",
                 },
                 "when_words": _WORDS,
                 "other_limit_words": {

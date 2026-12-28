@@ -24,7 +24,7 @@ from .. import firm as firm_mod, job as job_mod
 from ..deadlines.book import Rules
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
 from ..tools import dump
-from . import assisting, events as events_mod, select as select_mod, spec as spec_mod
+from . import assisting, events as events_mod, named, select as select_mod, spec as spec_mod
 from .select import swapped
 from .write import ATTEMPTS, POLL_SECONDS, POLLS, Journal, Writer, converge
 
@@ -135,8 +135,9 @@ class ReassignRun:
             rules = Rules({}, self.firm.court_rx, int(self.firm.get("min_court_hits")), dt.date.today())
             plan = select_mod.run(self.seat, self.data, resolved, self.spec, rules, self.log)
         dump(self.data / "plan.json", plan)
-        if plan.get("unresolved"):
-            raise LitigationHold(f"case_unresolved: {len(plan['unresolved'])} of the named cases")
+        keep_to = [u for u in plan.get("unresolved") or [] if u["how"] == named.KEEP_TO]
+        if keep_to:
+            raise LitigationHold(f"case_unresolved: {len(keep_to)} of the named cases")
         try:
             self._plan_events()
         except Exception as exc:
@@ -166,8 +167,6 @@ class ReassignRun:
     def _wait_for_yes(self) -> None:
         """The stop before the first write of a job no list was approved for. Nothing to move needs no yes."""
         plan, ev = self._load("plan.json"), self._load("events_plan.json")
-        if any(not m["number"] for m in plan["move"]):
-            raise LitigationHold("gate_refused: a case that would move has no number, so the list cannot name it")
         if plan["move"] or ev["move"]:
             raise LitigationHold(f"awaiting_go: the list of {len(plan['move'])} case(s) waits for a yes")
 
@@ -184,6 +183,7 @@ class ReassignRun:
         return {
             "from": [p["name"] for p in res["from"]],
             "from_ids": res["from_ids"],
+            "idle": [p["name"] for p in res["from"] if not set(p["ids"]) & set(plan["from_with_cases"])],
             "to": res["to_name"],
             "to_id": res["to_id"],
             "attorneys": res["attorneys"],
@@ -206,7 +206,8 @@ class ReassignRun:
                 "staying": sum(ev["outside"].values()),
                 "ids": [e for e, _mid in ev["move"]],
             },
-            "unresolved": plan.get("unresolved") or [],
+            "unresolved": plan["unresolved"],
+            "unread": plan["unread"],
         }
 
     def _matter(self, mid: str) -> dict[str, Any]:
@@ -460,7 +461,7 @@ class ReassignRun:
             v.reason = f"unexpected: {v.reason}"
         v.cents = 0
         v.writes = self.journal.results()
-        if v.verdict == "held":
+        if v.verdict in ("held", "delivered"):  # delivered: nothing would move, and the reply says why
             v.plan = self._list()
         v.matters_total, v.matters_reread = v.counts.get("matters_read", 0), v.counts.get("cases_moved", 0)
         return v

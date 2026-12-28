@@ -47,8 +47,7 @@ SLOTS. Only a held wording may carry a slot: ``<number>`` (a matter number,
 from the job row), ``<name>`` and ``<why>`` (a staff reassignment's unresolved
 name and its kind, from the request's own names on the row and the hold's
 reason), and ``<file name>``. The first three are filled from the job and so
-are verified, not accepted. ``<name>`` survives only on a row that predates its
-recorded request names; ``<file name>`` is carried by no wording today and the
+are verified, not accepted. ``<file name>`` is carried by no wording today and the
 matcher keeps it for a lane that may. A delivered wording has no slot at all:
 a value code cannot fill omits its sentence.
 
@@ -103,10 +102,7 @@ WORDING: dict[str, dict[str, Any]] = {
             ),
         },
         hold_class.STAFF_UNRESOLVED: {
-            "reassign": (
-                "Nothing was changed: <name> <why>, so I did not guess. Which person did you mean? Send the "
-                "request again with their full name as Smokeball shows it; that is all that is needed."
-            ),
+            "reassign": ("Nothing was changed: <name> <why>."),
         },
         # 2026-10-24: "my cases" from an address no staff record in Smokeball
         # carries (a status list or a deadlines report); whose files is the firm's.
@@ -118,17 +114,17 @@ WORDING: dict[str, dict[str, Any]] = {
     },
 }
 
-#: ``<why>`` for staff_unresolved, by the kind the runner named (reassign/spec.Unresolved).
+#: ``<why>`` for staff_unresolved, by the kind the runner named (reassign/spec.Unresolved), with which name it was.
 STAFF_WHY = {
-    "ambiguous": "matches more than one person on the firm's staff list in Smokeball",
+    "ambiguous": "matches more than one person on the firm's staff list in Smokeball, so I did not guess",
     "unknown": "is not on the firm's staff list in Smokeball",
     "inactive": "is not an active staff member in Smokeball, so cases cannot move to them",
     "same": "is both who the cases move from and who they move to",
 }
 #: Which request names a role's unresolved name can be (litigation_reassign.validate keys).
 _ROLE_NAMES = {"from": "from_names", "to": "to_name", "attorney": "attorney_names"}
-_UNRESOLVED = re.compile(r"^staff_unresolved:\s*(from|to|attorney)\s+(unknown|ambiguous|inactive|same)\b")
-#: A legacy row with no recorded request names: the wake's own name alphabet.
+_UNRESOLVED = re.compile(r"^staff_unresolved:\s*(from|to|attorney)\s+(unknown|ambiguous|inactive|same)\b(?: (\d+))?")
+#: What a ``<name>`` slot would accept: the wake's own name alphabet.
 _NAME = re.compile(r"[A-Za-z][A-Za-z .'-]{0,79}")
 #: Every job kind whose reply this module words, and its lane. The
 #: chronology's reply is worded only when delivered (a held chronology is
@@ -182,28 +178,21 @@ def _wordings(lane: str, cls: str, report: str) -> tuple[str, ...]:
     return (entry,) if isinstance(entry, str) else tuple(entry)
 
 
-def _staff_fills(row: dict[str, Any]) -> list[tuple[str | None, str]]:
-    """``(name or None for "any name in the wake's alphabet", why)`` pairs."""
+def _staff_fill(row: dict[str, Any]) -> tuple[str, str] | None:
+    """The one name the staff list could not settle, as the request gave it, and why; None when the row does not say
+    which of several it was."""
     m = _UNRESOLVED.match(str(row.get("reason") or "").strip())
-    roles = [m.group(1)] if m else list(_ROLE_NAMES)
-    whys = [STAFF_WHY[m.group(2)]] if m else list(STAFF_WHY.values())
-    try:
-        recorded = json.loads(row["reassign_json"]) if row.get("reassign_json") else None
-    except ValueError:
-        recorded = None
-    if not isinstance(recorded, dict):
-        return [(None, why) for why in whys]
-    names: list[str] = []
-    for role in roles:
-        got = recorded.get(_ROLE_NAMES[role])
-        names.extend([got] if isinstance(got, str) else [n for n in got or [] if isinstance(n, str)])
-    return [(" ".join(n.split()), why) for n in dict.fromkeys(names) for why in whys]
+    if m is None:
+        return None
+    got = json.loads(row["reassign_json"])[_ROLE_NAMES[m[1]]]
+    names = [got] if isinstance(got, str) else got
+    at = int(m[3] or 0)
+    return (names[at], STAFF_WHY[m[2]]) if at < len(names) and (m[3] or len(names) == 1) else None
 
 
 def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
     """The texts a HELD job's reply may be on a lane with hold classes, every
-    verifiable slot filled. ``<file name>`` (and ``<name>`` on a row that
-    predates its recorded request names) stays a slot."""
+    verifiable slot filled. ``<file name>`` stays a slot."""
     lane = KIND_LANE[kind]
     cls = hold_class.classify(lane, row.get("reason"))[0]
     if litigation_asks.asks(kind, row) and cls != hold_class.STAFF_UNRESOLVED:
@@ -213,11 +202,12 @@ def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None)
     out: list[str] = []
     for w in _wordings(lane, cls, _report(lane, row)):
         w = w.replace(SLOT_NUMBER, number)
-        if SLOT_NAME in w or SLOT_WHY in w:
-            for name, why in _staff_fills(row):
-                out.append(w.replace(SLOT_NAME, name or SLOT_NAME).replace(SLOT_WHY, why))
-        else:
-            out.append(w)
+        if SLOT_WHY in w:
+            fill = _staff_fill(row)
+            if fill is None:
+                continue
+            w = w.replace(SLOT_NAME, fill[0]).replace(SLOT_WHY, fill[1])
+        out.append(w)
     return list(dict.fromkeys(out))
 
 
@@ -237,7 +227,7 @@ def _rendered(lane: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
         return ""
     if lane == "medchron":
         return delivered_matter.medchron(row, reads)
-    return delivered_wording.litigation(row)
+    return litigation_asks.nothing_words(row) or delivered_wording.litigation(row)
 
 
 def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:

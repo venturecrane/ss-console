@@ -292,7 +292,7 @@ class LitigationLane(DraftingLane):
             fields["counts"] = {str(k): int(n) for k, n in v["counts"].items() if isinstance(n, int)}
         if isinstance(v.get("writes"), list):  # a reassignment's writes, onto the job's audit row
             fields["writes"] = [w for w in v["writes"] if isinstance(w, dict)]
-        if state == "held" and isinstance(v.get("plan"), dict):  # a reassignment's list, which a yes approves
+        if isinstance(v.get("plan"), dict):  # a reassignment's list, which a yes approves
             fields["plan"] = v["plan"]
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]

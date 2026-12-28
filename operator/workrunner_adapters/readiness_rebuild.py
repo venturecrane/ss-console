@@ -98,9 +98,10 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
         }  # fmt: skip
         if report != "status":
             req["report"] = report
-        req.update(json.loads(str(kept or "{}")))
         if report == "reassign":
             req["reassign"] = json.loads(str(rec.get("reassign_json") or "null"))
+        else:
+            req.update(json.loads(str(kept or "{}")))
         return queue_record(validate_envelope(req), job)
     except (EnvelopeError, ValueError, TypeError):
         raise NotRebuilt("envelope_invalid") from None

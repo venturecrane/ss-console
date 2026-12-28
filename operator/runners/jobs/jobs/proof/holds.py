@@ -43,7 +43,7 @@ ANOTHER_PERSON = "another_person"  # a record in the file names someone other th
 WHICH_CHRONOLOGY = "which_chronology"  # two chronologies could each be the current one (ask)
 REROUTED_TO_UPDATE = "rerouted_to_update"  # a RUN on a delivered matter; the agent resubmits it as the UPDATE
 STAFF_UNRESOLVED = "staff_unresolved"  # a staff reassignment names someone the staff list cannot settle (ask)
-CASE_UNRESOLVED = "case_unresolved"  # a case named to leave or keep to is not exactly one of the person's (ask)
+CASE_UNRESOLVED = "case_unresolved"  # a case named to keep to is not exactly one of the person's (ask)
 AWAITING_GO = "awaiting_go"  # the list of what would move waits for an administrator's yes (ask)
 REQUESTER_UNRESOLVED = "requester_unresolved"  # "my cases" from an address no staff record carries (ask)
 

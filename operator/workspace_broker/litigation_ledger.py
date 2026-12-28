@@ -156,7 +156,7 @@ CREATE_SQL = (
 #: 2026-12-28, a staff reassignment's yes (litigation_asks.py): ``plan_json`` is the first run's list, ``ask_id`` the
 #: act that asks an administrator about it and ``ask_until`` when that act ends; ``answers_ask`` is on the job a yes
 #: queued, and names the act it answered. ``asked_json``: the report's own values (its workbooks, or the columns a
-#: status list is limited to), ``{}`` when it has none; NULL is a row from before they were kept.
+#: status list is limited to), ``{}`` when it has none, or the words a reassignment was asked for with; NULL is a row from before they were kept.
 ADDED_COLUMNS = (
     ("close_reason", "TEXT"),
     ("close_ref", "TEXT"),
@@ -323,8 +323,8 @@ def _checked(state: str, fields: dict[str, Any]) -> tuple[list[dict[str, Any]] |
         value = fields.get(key)
         if key in fields and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
             raise ValueError(f"{key} must be a non-negative int")
-    if "plan" in fields and (state != "held" or not _plan(fields["plan"])):
-        raise ValueError("plan is a held staff reassignment's list")
+    if "plan" in fields and (state not in ("held", "delivered") or not _plan(fields["plan"])):
+        raise ValueError("plan is a staff reassignment's list, once its first run ends")
     if "writes" in fields:  # a reassignment's writes: checked here, carried by the audit row only
         _writes(fields["writes"])
     files = _files(fields["files"]) if "files" in fields else None
@@ -407,12 +407,18 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             conn.close()
 
     def submit(
-        self, envelope: dict[str, Any], *, over_allowance_ref: str | None = None, answers_ask: str | None = None
+        self,
+        envelope: dict[str, Any],
+        *,
+        over_allowance_ref: str | None = None,
+        answers_ask: str | None = None,
+        kept: dict[str, str] | None = None,
     ) -> str:
         """Row, then queue file, so a job file on disk always has its row. The
         duplicate-ref and same-scope checks run inside one write transaction.
         ``over_allowance_ref`` (root only, checked by the verb) rides the row,
-        never the queue file, as does ``answers_ask``, the act a reassignment's yes answered."""
+        never the queue file, as do ``answers_ask``, the act a reassignment's yes answered, and ``kept``, the words one
+        was asked for with and the list it changes."""
         env = validate_envelope(envelope)
         if over_allowance_ref is not None and not CLOSE_REF.match(str(over_allowance_ref)):
             raise EnvelopeError("over_allowance_ref must be a crane_verify id (vfy_<ULID>) or an audit row id (ULID)")
@@ -445,7 +451,9 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     str(env.get("report")), "a status list"
                 )
                 raise SubmitRefused(f"{what} for the same scope is already underway as job {twin['id']}", twin["id"])
-            self._insert(conn, job_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask)
+            self._insert(
+                conn, job_id, now, env, over_allowance_ref=over_allowance_ref, answers_ask=answers_ask, kept=kept
+            )
             conn.commit()
         finally:
             conn.close()
@@ -462,6 +470,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         over_allowance_ref: str | None = None,
         handed: bool = False,
         answers_ask: str | None = None,
+        kept: dict[str, str] | None = None,
     ) -> None:
         """The job's row from its validated envelope: ``queued``, or ``running`` when the workspace makes it."""
         conn.execute(
@@ -486,7 +495,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 env["folder_name"],
                 1 if handed else None,
                 answers_ask,
-                json.dumps(asked_for(env), sort_keys=True),
+                json.dumps(kept or asked_for(env), sort_keys=True),
             ),
         )
 

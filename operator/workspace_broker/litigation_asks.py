@@ -3,13 +3,13 @@
 A staff reassignment's first run writes nothing. It ends held ``awaiting_go`` with its list on the job's row
 (``plan_json``). When its email goes out (``job_note_send``), the broker opens one pending act that carries that list by
 id (``act_staff_move``) and writes the email from the same list: every case number that moves, each case left alone with
-the person's own words, the tasks, and the events, those on another case or on none named as such. A yes queues a second
+the request's own words, the tasks, and the events, those on another case or on none named as such. A yes queues a second
 job from the act (``litigation_moves``). A no, no answer in time, or a newer list for the same outgoing person ends the
 act and closes the job, and nothing moves.
 
 THE LIST IS NEVER CUT SHORT. One too long to show whole in an email is not asked about: the email says so, and no act is
-opened. The two other questions a first run can end on (a colleague, or a case, that is not exactly one) are worded here
-or in ``fixed_wording`` and close when they are sent: the answer is a new request.
+opened. The two other ways a first run can stop (a colleague, or a case to keep to, that is not exactly one) are told
+here or in ``fixed_wording``, and close when they are sent. The go-ahead is the only question any of these emails asks.
 """
 
 from __future__ import annotations
@@ -54,29 +54,48 @@ def asks(kind: str, row: dict[str, Any] | None) -> bool:
     return row.get("state") == "held" and row.get("report") == "reassign" and hold_of(row) in TOLD
 
 
+#: Why a case of theirs stays, by the runner's word for it; ``attorney`` names the attorney instead.
+_WHY = {
+    "kind": "not in litigation",
+    "not_named": "not one of the ones named",
+    "no_number": "no case number, so I cannot show you which it is",
+}
+
+
 # ---- the words ----------------------------------------------------------------
 def _scope(spec: dict[str, Any], plan: dict[str, Any]) -> str:
-    statuses = [s.lower() for s in spec["statuses"]]
     kind = "litigation cases" if spec["litigation_only"] else "cases"
-    text = f"This covers {names(plan['from'])}'s {' and '.join(statuses)} {kind}"
+    text = f"This covers {names(plan['from'])}'s {_open(spec, 'and')} {kind}"
     if plan["attorneys"]:
         text += f" where the responsible attorney is {names(plan['attorneys'])}"
     if spec["keep_to"]:
-        text += ", and only the ones you named: " + "; ".join(f'"{shown_words(c)}"' for c in spec["keep_to"])
-    return f"{text}.{_staying(plan['outside'])}"
+        text += ", and only the ones named: " + "; ".join(f'"{shown_line(c["words"])}"' for c in spec["keep_to"])
+    text += "." + "".join(f" {shown(n)} has no {_open(spec)} cases." for n in plan["idle"])
+    return text + _staying(plan["outside"])
+
+
+def _open(spec: dict[str, Any], join: str = "or") -> str:
+    return f" {join} ".join(s.lower() for s in spec["statuses"])
 
 
 def _staying(outside: list[dict[str, Any]]) -> str:
     """How many of their cases the request does not reach, and which of its limits keeps each one out."""
     if not outside:
         return ""
-    why: dict[str, int] = {}
+    why: dict[str, tuple[int, list[str]]] = {}
     for o in outside:
-        reason = {"kind": "not in litigation", "not_named": "not one of the ones you named"}.get(o["why"])
-        reason = reason or _attorney(o["attorney"])
-        why[reason] = why.get(reason, 0) + o["n"]
-    rows = "\n".join(f"{n}: {reason}" for reason, n in why.items())
-    return f"\n\nTheir other cases, which stay where they are ({sum(why.values())}):\n{rows}"
+        reason = _WHY.get(o["why"]) or _attorney(o["attorney"])
+        n, named = why.get(reason, (0, []))
+        why[reason] = (n + o["n"], [*named, *o["named"]])
+    rows = "\n".join(
+        f"{n}: {reason}" + (f" (including {_cases(named)}, named in the request)" if named else "")
+        for reason, (n, named) in why.items()
+    )
+    return f"\n\nTheir other cases, which stay where they are ({sum(n for n, _ in why.values())}):\n{rows}"
+
+
+def _cases(numbers: list[str]) -> str:
+    return ", ".join(shown(n) or "a case with no number" for n in numbers)
 
 
 def _attorney(name: str) -> str:
@@ -94,23 +113,34 @@ def _moving(plan: dict[str, Any]) -> str:
     )
 
 
-def shown_words(case: dict[str, str]) -> str:
-    return shown_line(case["words"])
-
-
 def shown_line(text: str) -> str:
     """The person's own words, whole. Only what would read as an act's tag or end the quote is changed."""
     return text.replace("[", "(").replace("]", ")").replace('"', "'")
 
 
 def _left(spec: dict[str, Any], plan: dict[str, Any]) -> str:
-    if not plan["left"]:
-        return ""
     rows = [
-        f'{shown(c["number"]) or "a case with no number"}, because you wrote "{shown_words(spec["leave"][c["index"]])}"'
+        f'{_cases([c["number"]])}, because the request says "{shown_line(spec["leave"][c["index"]]["words"])}"'
         for c in plan["left"]
     ]
-    return "\n".join(["Cases left alone:", *rows])
+    more = _unsettled(spec, plan)
+    return "\n".join(["Cases left alone:" if rows else "Cases left alone: none.", *rows, *more]) if rows or more else ""
+
+
+def _unsettled(spec: dict[str, Any], plan: dict[str, Any]) -> list[str]:
+    """Each case the request names that is not one of theirs, or is several, and the cases a name was not checked on."""
+    whose = f"{names(plan['from'])}'s {_open(spec)} cases"
+    out = []
+    for u in plan["unresolved"]:
+        found = (
+            f"it fits more than one of {whose}: {_cases(u['numbers'])}"
+            if u["numbers"]
+            else f"none of {whose} matches it"
+        )
+        out.append(f'The request says "{shown_line(spec[u["how"]][u["index"]]["words"])}": {found}.')
+    if plan["unread"]:
+        out.append(f"A client's name could not be read on {_cases(plan['unread'])}, so it was not checked by client.")
+    return out
 
 
 def _events(plan: dict[str, Any]) -> str:
@@ -157,8 +187,8 @@ def _waiting_words(row: dict[str, Any], zone: str) -> str:
         return (
             f"Nothing was changed. The list of {many(len(plan['cases']), 'case')} that would move from "
             f"{names(plan['from'])} to {shown(plan['to'])} is too long to show you whole in one email, and I will not "
-            "ask you to approve a list you cannot see. Which part should move first? One responsible attorney's "
-            "cases, or only the open ones, would fit."
+            "ask you to approve a list you cannot see. One responsible attorney's cases, or only the open ones, "
+            "would make a shorter list."
         )
     if not row.get("ask_id") or not row.get("ask_until"):
         return ""  # no open question to ask yet: nothing may be sent
@@ -171,19 +201,16 @@ def _waiting_words(row: dict[str, Any], zone: str) -> str:
 
 
 def _case_words(row: dict[str, Any]) -> str:
+    return "\n".join(["Nothing was changed.", *_unsettled(*_parts(row))])
+
+
+def nothing_words(row: dict[str, Any]) -> str:
+    """The reply when a first run found nothing to move, and why; "" for a row that is not one."""
     spec, plan = _parts(row)
-    who, out = names(plan["from"]), ["Nothing was changed."]
-    for u in plan["unresolved"]:
-        words = shown_words(spec[u["how"]][u["index"]])
-        found = ", ".join(shown(n) or "one with no number" for n in u["numbers"])
-        what = (
-            f"that fits more than one of {who}'s cases: {found}"
-            if found
-            else f"I could not find it among {who}'s cases"
-        )
-        out.append(f'You wrote "{words}", and {what}.')
-    out.append("Which case did you mean? Send the request again with its number; that is all that is needed.")
-    return " ".join(out)
+    if not plan or row.get("answers_ask"):
+        return ""
+    lead = f"Nothing was changed: there is nothing to move from {names(plan['from'])} to {shown(plan['to'])}."
+    return "\n\n".join(p for p in (lead, _left(spec, plan), _scope(spec, plan)) if p)
 
 
 def words(row: dict[str, Any], zone: str) -> str:
@@ -258,17 +285,13 @@ def settle(broker: BrokerContext) -> None:
 
 def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dict[str, Any]:
     """The row, with its question open, so the email can be written (``request_email``: the mailbox's id of the
-    email it answers). Any other open list for the same outgoing person
-    ends first: there is never more than one to say yes to."""
+    email it answers)."""
     if hold_of(row) != hold_class.AWAITING_GO or too_long(row) or is_open(_act(broker, row.get("ask_id"))):
         return row
     store, verbs = broker.establishment, broker.litigation
     if store is None or verbs is None:
         raise ValueError("this broker cannot ask for a yes; nothing was sent")
     spec, plan = _parts(row)
-    for other in waiting(broker):
-        if other["id"] != row["id"] and set(obj(other, "plan_json").get("from_ids") or []) & set(plan["from_ids"]):
-            end(broker, other, "replaced", row["requester"])
     act = store.propose_move(
         {
             "payload": payload_of(spec, plan),
@@ -282,11 +305,17 @@ def ready(broker: BrokerContext, row: dict[str, Any], request_email: str) -> dic
 
 
 def sent(broker: BrokerContext, row: dict[str, Any], went: bool) -> None:
-    """After the send. A list nobody was shown leaves no question open; a question whose answer is a new request is
-    closed once it is asked."""
+    """After the send. A list that went is the only one open: the one it changes, and any other for the same outgoing
+    person, end. A list nobody was shown leaves no question open, and a reply that asks nothing closes its job."""
     verbs = broker.litigation
     if went and not row.get("ask_id"):
         end(broker, row, "told")
+    elif went:
+        changes, whose = obj(row, "asked_json").get("changes"), set(_parts(row)[1]["from_ids"])
+        for other in waiting(broker):
+            same = other["ask_id"] == changes or whose & set(obj(other, "plan_json").get("from_ids") or [])
+            if other["id"] != row["id"] and same:
+                end(broker, other, "replaced", row["requester"])
     elif not went and row.get("ask_id") and verbs is not None:
         if broker.establishment is not None and is_open(_act(broker, row["ask_id"])):
             broker.establishment.act_decline(
@@ -324,6 +353,7 @@ __all__ = [
     "asks",
     "end",
     "is_open",
+    "nothing_words",
     "open_payload",
     "ready",
     "sent",
