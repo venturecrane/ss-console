@@ -212,10 +212,10 @@ RELAY = Decision(
             "None in every case but the say knob, whose check is the recorded relay_checks.say_held",
         ),
         (
-            "turn_says.without_says",
-            "takes the turn's own required sentences out of the body the gate reads; the body "
-            "unchanged in every case but the say knob, and its result reaches the recorded "
-            "relay.gate_body as its text",
+            "rules_by_hand.without_quoted",
+            "takes a stated rule's own sentence, which quotes the person, out of the body the "
+            "gate reads; the body unchanged in every case here, and its result reaches the "
+            "recorded relay.gate_body as its text",
         ),
         (
             "turn_says.mechanics_hold",
