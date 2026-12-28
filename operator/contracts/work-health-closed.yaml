@@ -433,3 +433,45 @@ closed:
     closed_by: SMD maintenance session
     reason: >-
       A second hand-over of a request already answered by hand that afternoon; the hold note left with it says so.
+  - seat: ashton-price
+    job: 6acd1eb22f03
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      The first reply said it could not be done; the ops workspace then finished everything asked for and replied
+      (row 01MADGQMSHK83TRF6JWRJ8YQ5K).
+  - seat: ashton-price
+    job: 017f36bb3b03
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      The first reply said it could not be done; the ops workspace then finished everything asked for and replied
+      (row 01MAG2BC4MEA3C64YMEJQYV0GY).
+  - seat: ashton-price
+    job: 99f39c6dc56f
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      The first reply said it could not be done; the ops workspace then finished everything asked for and replied
+      (row 01MAG3NZN3AHTFQR1KY9MR7R2Q).
+  - seat: ashton-price
+    job: a76c8fa535be
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      The first reply said it could not be done; the ops workspace then finished everything asked for and replied
+      (row 01MAJC0R7XMEH15MWPFT1XVYNR). It was first put in the wrong folder, and row 01MAJFS5BWPF6R2M51HX796N89 corrected that.
+  - seat: ashton-price
+    job: 15a0d6d08c35
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      The first reply said it could not be done; the ops workspace then finished everything asked for and replied
+      (row 01MAJFS5BWPF6R2M51HX796N89). The leftover empty folders are gone too.
+  - seat: ashton-price
+    job: 163fa6e41ce7
+    closed: '2026-12-27'
+    closed_by: SMD watch session
+    reason: >-
+      Two transcripts had not reached the folder the request named. The ops workspace put them there on 2026-12-27 and
+      read each back.

@@ -14,6 +14,11 @@ for days unseen. Now every task is an item here once it has waited too long:
 * a task taken with no outcome written (``task-*.md`` and no ``~/outbox`` file
   of the same name) past :data:`TAKEN_AFTER` from when it was taken.
 
+A waiting task is over once its row is settled after the task was left: delivered (``.DELIVERED`` in the row's
+home, written when its reply went) or closed another way (``closed.json``; workrunner_adapters/recipe_state.py
+``settled``), or closed by SMD in ``work-health-closed.yaml``. The row's claim says nothing here: it reads done when
+the RUN ended, and a run that ended could-not is what leaves the task.
+
 Each is a stable key per task, so it is NEW once and "still open" after, until
 the task is taken or answered.
 
@@ -79,9 +84,13 @@ NO_VOICE = (
 )
 _VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only. ``$1`` is the seat's app.
+#: ``out``: answered, or its row (the id in ``pending-<stamp>-<row>[-person].md``) settled after it was left.
 LIST = (
     'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
-    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
+    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; '
+    'r="${b#pending-*-}"; r="workrunner/${r%%[-.]*}"; '
+    '{ [ "$r/.DELIVERED" -nt "$f" ] || [ "$r/closed.json" -nt "$f" ]; } && o=out; '
+    'echo "TASK $(stat -c %Y "$f") $o $b"; done; '
     + NO_VOICE
     + structure.COMMAND
     + prefs.COMMAND
@@ -89,6 +98,7 @@ LIST = (
     + "echo LISTED"
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
+_ROW = re.compile(r"^pending-[0-9TZ]+-([0-9A-Z]{26})(?:-person)?\.md$")
 _TAKEN = re.compile(r"^task-([0-9]{8}T[0-9]{6})-")
 
 
@@ -146,12 +156,15 @@ def _taken_at(name: str, mtime: int) -> datetime:
     return datetime.fromtimestamp(mtime, tz=timezone.utc)
 
 
-def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
-    """The items for one listing: each task waiting past its bound."""
+def task_items(
+    ws: dict[str, str], reading: dict[str, Any], now: datetime, closed: set[tuple[str, str]]
+) -> list[wh.Item]:
+    """The items for one listing: each task waiting past its bound. ``closed``: the (seat, row) pairs SMD closed."""
     out = []
     for task in reading.get("tasks") or []:
         name = str(task.get("name") or "")
-        if task.get("answered"):
+        row = _ROW.match(name)
+        if task.get("answered") or (row and (ws["seat"], row.group(1)) in closed):
             continue
         pending = name.startswith("pending-")
         since = _taken_at(name, int(task.get("mtime") or 0))
@@ -217,6 +230,7 @@ def items(
         workspaces = disk.registry(repo)
     except (OSError, ValueError) as exc:
         return [], {"ops workspaces": [f"hand-work tasks not checked: registry unreadable ({type(exc).__name__})."]}
+    closed = wh.load_closed(repo / "operator" / "contracts" / wh.CLOSED_PATH.name)
     cache = disk.load_cache(cache_path)
     for ws in workspaces:
         reading, why = read_one(ws, now, run)
@@ -241,7 +255,7 @@ def items(
             gaps.setdefault(ws["seat"], []).append(f"hand-work tasks not checked: {why}.")
         last = cache.get(ws["app"])
         if last is not None:
-            out += task_items(ws, last, now) + voice_items(ws, last, now) + structure.items(ws, last, now)
+            out += task_items(ws, last, now, closed) + voice_items(ws, last, now) + structure.items(ws, last, now)
             out += prefs.items(ws, last, now) + eight.items(ws, last, now, ws["seat"] in paused)
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
