@@ -69,11 +69,25 @@ def _reference(answer: dict[str, Any]) -> str:
 def _result(status: Any, error_type: Any, answer: dict[str, Any], error: Any) -> str:
     """How an act's call ended. ``not_done`` opens the act again, so it takes a call that never
     reached its tool or a tool that says it did nothing; a failure may have come after the vendor acted."""
-    if status == "blocked" or answer.get("status") in ("not_connected", "refused"):
+    nothing = (
+        answer.get("status") in ("not_connected", "refused") or answer.get("accepted") is False
+    )
+    if status == "blocked" or nothing:
         return "not_done"
     failed = tool_call_failed(status, error_type) or error
     short = answer.get("status") in ("readback_mismatch", "link_not_visible")
     return "unknown" if failed or short else "done"
+
+
+def _record(act: ConfirmedAct, result: str, ref: str) -> dict[str, Any]:
+    """The broker's answer to how the run ended; ``{}`` when it could not be told."""
+    try:
+        return act_broker.commit(
+            proposal_id=act.proposal_id, run_id=act.run_id, result=result, ref=ref
+        )
+    except Exception:  # noqa: BLE001 - the act stays taken there, and its row without an outcome reaches SMD
+        logger.warning("trust: how act %s ended was not recorded", act.proposal_id, exc_info=True)
+        return {}
 
 
 def finished(tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
@@ -87,9 +101,13 @@ def finished(tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
             return
         answer, error = read_tool_result(kwargs.get("result"))
         result = _result(kwargs.get("status"), kwargs.get("error_type"), answer, error)
-        act = PENDING_ACTS.finish(session_id, tool_name, not_done=result == "not_done")
+        act = PENDING_ACTS.running(session_id, tool_name)
         if act is None:
             return
+        recorded = _record(act, result, _reference(answer))
+        # The broker may hold the act's effect itself, and then what it recorded is how the act ended.
+        result = str(recorded.get("result") or result)
+        PENDING_ACTS.finish(session_id, tool_name, not_done=result == "not_done")
         if result == "unknown":
             _TELL_SMD.submit(
                 smd_owed.record,
@@ -98,12 +116,6 @@ def finished(tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
                 f"started, and not known whether it was done: act {act.proposal_id}",
                 code=smd_owed.ACT_OUTCOME_UNKNOWN,
             )
-        recorded = act_broker.commit(
-            proposal_id=act.proposal_id,
-            run_id=act.run_id,
-            result=result,
-            ref=_reference(answer),
-        )
         log = logger.info if recorded.get("ok") and result == "done" else logger.warning
         log("hermes-smd-trust: act %s ended %s (%s)", act.proposal_id, result, recorded)
     except Exception:  # noqa: BLE001 - see above

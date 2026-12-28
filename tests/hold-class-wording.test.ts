@@ -59,7 +59,14 @@ const SKILLS = {
       '../operator/skills/litigation-status/references/reply-shapes.md'
     ),
     // The litigation lane can produce only these (holds._LITIGATION + the default).
-    classes: ['smd_finishing', 'nothing_in_scope', 'staff_unresolved', 'requester_unresolved'],
+    classes: [
+      'smd_finishing',
+      'nothing_in_scope',
+      'staff_unresolved',
+      'case_unresolved',
+      'awaiting_go',
+      'requester_unresolved',
+    ],
   },
 } as const
 

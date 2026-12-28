@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import handover, handover_return, job_intake, job_measures, litigation_handed, seat_note, smd_owed
-from workspace_broker.litigation_ledger import validate_envelope
+from workspace_broker.litigation_envelope import validate_envelope
 from workspace_broker.litigation_report import ACTS, REPORTS
 from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests.test_litigation_verbs import seat  # noqa: F401 - the fixture is used by name

@@ -168,7 +168,7 @@ Two task substrates exist and should not be merged in a diagram: the seat's own 
 
 ### 4.3 States, holds and what the client hears
 
-- Ledger states (most kinds of task): `submitted` or `queued`, `running`, `held`, `delivered`, `failed`. `delivered` is a dead end. Whether `held` can resume differs by kind (`B/medchron_ledger.py:61-89` versus `B/litigation_ledger.py:69-79`). Daemon-side terminal set adds `stopped_by_smd` and `observed` (`J/daemon.py:95`).
+- Ledger states (most kinds of task): `submitted` or `queued`, `running`, `held`, `delivered`, `failed`. `delivered` is a dead end. Whether `held` can resume differs by kind (`B/medchron_ledger.py:61-89` versus `B/litigation_ledger.py:70-76`). Daemon-side terminal set adds `stopped_by_smd` and `observed` (`J/daemon.py:95`).
 - Causes of a stop: unproven kind; review must-fix; cost cap, monthly budget or allowance; seat paused (task resumes itself when cleared); missing proof block; read-back mismatch; unusable firm inputs; infrastructure retries exhausted (4 in-place retries, `J/requeue.py:12-20`); SMD stop.
 - There is no agent tool for stop, resume or accept (`J/stop.py:25-27`).
 - When a task stops, the client is generally told nothing and SMD is paged once; a hold reply to the client is limited to fixed wording for the few hold classes whose answer is genuinely the client's (`B/stop_note.py:1-34`; `J/proof/holds.py:13-64`).

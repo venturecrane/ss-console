@@ -75,7 +75,8 @@ def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) 
     was asked for (``asked_json``, 2026-12-28; ``envelope_report_unrecorded``)."""
     import json
 
-    from workspace_broker.litigation_ledger import EnvelopeError, queue_record, validate_envelope
+    from workspace_broker.litigation_envelope import queue_record, validate_envelope
+    from workspace_broker.litigation_report import EnvelopeError
     from workspace_broker.litigation_verbs import SCHEDULED_TEXT
 
     trigger, report = str(rec.get("trigger") or ""), str(rec.get("report") or "status")

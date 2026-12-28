@@ -145,16 +145,32 @@ class Firm:
         return re.sub(r"<[^>]+>", "", body.replace("<br>", "\n").replace("</p>", "\n\n")).strip()
 
     def yes(self, email: str, sender: str = ADMIN) -> dict[str, Any]:
-        """The yes to that email, as the seat replays the act: the tool, then the commit once it answered."""
-        act = tag(email)
-        payload = self.broker.establishment.pending.get(act)["payload"]
-        ref = self.mail(sender)
-        out = self.call("staff_reassign_go", requester=sender, message_ref=ref, request_text="Yes, go ahead.",
-                        list=payload["list"])  # fmt: skip
-        if out["accepted"]:
-            self.call("act_commit", proposal_id=act, tool=act_staff_move.MOVE_TOOL, payload=payload,
-                      confirmed_by=sender, confirmed_message_id=ref, outcome={"ok": True})  # fmt: skip
+        """The yes to that email, as the seat does an agreed act: the claim, the tool, how it ended. A refused claim
+        blocks the call (``agreed_act.start``)."""
+        try:
+            run = self.claim(email, sender)
+        except EstablishmentValidationError as exc:
+            return {"accepted": False, "reason": str(exc)}
+        out = self.go(email, sender)
+        self.commit(email, run, "done" if out["accepted"] else "not_done")
         return out
+
+    def held(self, email: str) -> dict[str, Any]:
+        return self.broker.establishment.pending.get(tag(email))
+
+    def claim(self, email: str, sender: str = ADMIN) -> str:
+        """The broker's id for the run it gave this act out to."""
+        return self.call("act_claim", proposal_id=tag(email), tool=act_staff_move.MOVE_TOOL, confirmed_by=sender,
+                         payload=self.held(email)["payload"], confirmed_message_id="seat-id")["run_id"]  # fmt: skip
+
+    def go(self, email: str, sender: str = ADMIN) -> dict[str, Any]:
+        """The tool's own call."""
+        return self.call("staff_reassign_go", requester=sender, message_ref=self.mail(sender),
+                         request_text="Yes, go ahead.", list=self.held(email)["payload"]["list"])  # fmt: skip
+
+    def commit(self, email: str, run: str, result: str) -> str:
+        """How the seat said the call ended; what the broker recorded."""
+        return self.call("act_commit", proposal_id=tag(email), run_id=run, result=result, outcome={})["result"]
 
     def no(self, email: str) -> dict[str, Any]:
         return self.call("act_decline", proposal_id=tag(email), declined_by=ADMIN, source_ref=self.mail(ADMIN))
@@ -336,17 +352,17 @@ def test_a_yes_cannot_name_another_list_or_another_payload(firm: Firm) -> None:
     payload = json.loads(json.dumps(firm.broker.establishment.pending.get(tag(email))["payload"]))
     payload["reassign"]["approved"]["cases"].append(mid(2))
     with pytest.raises(EstablishmentValidationError):
-        firm.call("act_commit", proposal_id=tag(email), tool=act_staff_move.MOVE_TOOL, payload=payload,
-                  confirmed_by=ADMIN, confirmed_message_id="m", outcome={"ok": True})  # fmt: skip
+        firm.call("act_claim", proposal_id=tag(email), tool=act_staff_move.MOVE_TOOL, payload=payload,
+                  confirmed_by=ADMIN, confirmed_message_id="m")  # fmt: skip
+    assert firm.held(email)["act_state"] is None
 
 
 def test_a_yes_whose_move_was_refused_is_never_recorded_as_done(firm: Firm) -> None:
-    """The tool answers a refusal as words, which the seat cannot tell from success: the broker can."""
+    """Whatever the seat says of the call, the broker knows whether a move was queued."""
     email = firm.list_for(LOPEZ, LOPEZ_ASKED)
-    payload = firm.broker.establishment.pending.get(tag(email))["payload"]
-    with pytest.raises(EstablishmentValidationError, match="was not performed; it is still open"):
-        firm.call("act_commit", proposal_id=tag(email), tool=act_staff_move.MOVE_TOOL, payload=payload,
-                  confirmed_by=ADMIN, confirmed_message_id="m", outcome={"ok": True})  # fmt: skip
+    for said in ("done", "unknown"):
+        assert firm.commit(email, firm.claim(email), said) == "not_done"
+        assert litigation_asks.is_open(firm.held(email)) and firm.job(firm.first)["state"] == "held"
     assert firm.yes(email)["accepted"] is True
 
 

@@ -726,13 +726,7 @@ class EstablishmentStore:
             )
         return json.loads(serialized)
 
-    def _materialize_run(
-        self,
-        run_id: str,
-        submission: dict[str, Any],
-        docs: list[dict[str, Any]],
-        move: bool,
-    ) -> None:
+    def _materialize_run(self, run_id: str, submission: dict[str, Any], docs: list[dict[str, Any]], move: bool) -> None:
         """Assemble the run in a dot-prefixed temp dir, then atomically rename.
 
         The root intake polls the runs dir and ignores dot-prefixed entries, so
@@ -803,10 +797,8 @@ class EstablishmentStore:
             # guard is resilience only: against a mis-hardened dir the read
             # must still succeed (the agent is owed the result it was
             # promised) and the intake's 30-min TTL sweep becomes the remover.
-            try:
+            with suppress(OSError):
                 result_path.unlink(missing_ok=True)
-            except OSError:
-                pass
             return {"ok": True, "run_id": run_id, "status": "complete", "result": result}
         if (self.runs_dir / run_id).is_dir():
             return {"ok": True, "run_id": run_id, "status": "pending"}

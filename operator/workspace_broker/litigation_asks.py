@@ -31,7 +31,7 @@ from .establishment_validation import readback_for
 TOLD = frozenset({hold_class.AWAITING_GO, hold_class.CASE_UNRESOLVED, hold_class.STAFF_UNRESOLVED})
 #: The longest list sent. A mail reader clips a message of about 100 KB, and a clipped list is not the whole list.
 MAX_LIST_BYTES = 80_000
-AUDIT_TYPE = "LITIGATION_JOB_FAILED"
+AUDIT_TYPE = "LITIGATION_TASK_FAILED"
 #: Why a list stopped waiting: the word on the audit row, and the sentence on the job's.
 ENDED = {
     "approved": "an administrator said yes; the move is its own job",
