@@ -121,7 +121,7 @@ class LedgerOnlySeat(WorkspaceSeat):
             return {"ok": True, "job_id": args["job"], "trigger": "scheduled", "requester": "a@firm.example",
                     "request_ref": "scheduled:2026-12-01", "scope_json": '{"all": true}', "report": None,
                     "file_to_matter_id": "11111111-2222-3333-4444-555555555555", "folder_name": "Status Lists",
-                    "reassign_json": None, "state": "delivered"}  # fmt: skip
+                    "reassign_json": None, "asked_json": "{}", "state": "delivered"}  # fmt: skip
         if op == "litigation_inputs":
             return {"ok": False, "error": "the seat's read refused (invented)"}
         return super().__call__(op, args)
