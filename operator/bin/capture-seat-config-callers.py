@@ -45,9 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None, help="write the table here instead")
     ap.add_argument("--only", default="", help="only sites whose file path contains this text")
     ap.add_argument("--jobs", type=int, default=0)
+    ap.add_argument("--python", default=sys.executable, help="the interpreter each site runs in (default: this one)")
     ap.add_argument("--with-real-digests", action="store_true", help="also digest real customer.yaml results")
     args = ap.parse_args(argv)
-    doc = document(capture(REPO, jobs=args.jobs, only=args.only, real_digests=args.with_real_digests))
+    doc = document(capture(REPO, args.python, jobs=args.jobs, only=args.only, real_digests=args.with_real_digests))
     text = render(doc)
     if args.out:
         args.out.write_text(text, encoding="utf-8")

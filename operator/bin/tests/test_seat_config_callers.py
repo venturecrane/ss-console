@@ -551,6 +551,59 @@ def test_a_standard_library_object_is_recorded_by_type_not_by_its_internals(monk
     assert digest(_Emitter("seat-two"), norm) != before
 
 
+PACKS_AND_DATES = """
+import gzip, io, tarfile, time, zipfile, zlib
+from pathlib import Path
+
+import yaml
+
+
+def pack():
+    doc = yaml.safe_load(Path("/opt/data/customer.yaml").read_text())
+    raw = (repr(doc) * 40).encode()
+    tar, whole = io.BytesIO(), io.BytesIO()
+    with tarfile.open(fileobj=tar, mode="w:gz") as out:
+        info = tarfile.TarInfo("doc")
+        info.size = len(raw)
+        out.addfile(info, io.BytesIO(raw))
+    with zipfile.ZipFile(whole, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("doc", raw)
+    assert tarfile.open(fileobj=io.BytesIO(tar.getvalue())).extractfile("doc").read() == raw
+    assert zipfile.ZipFile(io.BytesIO(whole.getvalue())).read("doc") == raw
+    assert gzip.decompress(gzip.compress(raw)) == zlib.decompress(zlib.compress(raw)) == raw
+    print(len(tar.getvalue()), len(whole.getvalue()), len(gzip.compress(raw)), len(zlib.compress(raw)))
+    return [time.strftime("%Y-%m-%d"), time.gmtime()[:6], time.ctime()]
+"""
+
+ANOTHER_MACHINE = """#!{python}
+import runpy, sys, time, zlib
+
+packer, later = zlib.compressobj, time.time() + 40_000_000
+zlib.compressobj = lambda level=-1, *a, **k: packer(1, *a, **k)
+gmtime, localtime = time.gmtime, time.localtime
+time.gmtime = lambda secs=None: gmtime(later if secs is None else secs)
+time.localtime = lambda secs=None: localtime(later if secs is None else secs)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def test_what_a_site_packs_and_dates_is_the_same_on_another_machine(tmp_path: Path) -> None:
+    """The evidence packet's CLI prints its archive's size, which GitHub's Python packed to another number.
+    FALSIFIER: drop the sandbox's stored compression, or its time.gmtime, and the two machines differ."""
+    site = tmp_path / "repo" / "operator" / "planted_tree" / "planted_site.py"
+    site.parent.mkdir(parents=True)
+    site.write_text(PACKS_AND_DATES, encoding="utf-8")
+    other = tmp_path / "another-machine"
+    other.write_text(ANOTHER_MACHINE.format(python=sys.executable), encoding="utf-8")
+    other.chmod(0o755)
+    [spec] = sites_in("customer-yaml", "operator/planted_tree/planted_site.py", PACKS_AND_DATES)
+    here, there = (run_site(spec, tmp_path / "repo", python)["runs"] for python in (sys.executable, str(other)))
+    good = next(r for r in here if r["input"] == "good")
+    assert good["outcome"] == "return" and good["stdout"]
+    assert here == there
+
+
 def test_a_retry_loop_s_wall_clock_count_is_recorded_as_retried() -> None:
     """The job ledger client retries a refused connect every 0.5 s for 10 s: 21
     connects idle, 20 under load. The table records that it retried, not how often."""
