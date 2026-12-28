@@ -63,3 +63,7 @@ R2 was rebuilt on the tree of 2026-11-06 and ships with decision 4 unchanged and
 5. **The fleet's seat-side tools read the run dir the seat has.** The busy probe, the quiesce writer and `lane-proof.sh pull` ship from the newest tooling to every seat, including the seat a rollout is about to move and every held seat until its turn. They use `/run/smd-jobs` and, only when it is absent, `/run/smd-medchron`. Reading the new name alone on a seat not yet moved finds no lane and no running job, and the gate that exists to stop a restart mid-job would call that seat idle.
 
 The rollback sentence of decision 4 is narrower than it read. The R1 image prunes both names from its chown sweep, so it does not hand the moved tree to the agent; what it does is make a fresh, empty `/opt/data/medchron` and run every lane on it. That is why the rollback stays a hand's work: the tree is renamed back before the old image boots.
+
+## Amendment (2026-12-27): the one-release bind is gone
+
+The boot binds the tree at `/run/smd-jobs` only, and `jobs-volume-run-dirs-bound` checks that one. The second bind, at `/run/smd-medchron`, was for a job held across R2, and a held job's workdir and envelope are wiped after seven days (`operator/runners/jobs/jobs/retention.py`). A rollback image makes its own binds at its own boot. The move itself, the prune of the old name in the chown sweep, and the fallback in the busy probe, the quiesce writer and `lane-proof.sh pull` (item 5 above) stay: without the fallback a seat still on an epoch-1 image would read as idle.

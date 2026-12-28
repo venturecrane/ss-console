@@ -49,7 +49,7 @@ printf '%s\n' "$out" | grep -v -e '^ops-requests-exit=' -e '^Connecting to '
 # The digest's own READ CHECK line is the proof the read reached the index. A
 # run that ends without one (ssh dropped, python missing, the seat down) is a
 # failure whatever exit code came back, and says so.
-if [ "${code:-}" = 0 ] && printf '%s\n' "$out" | grep -q '^READ CHECK: '; then
+if [ "${code:-}" = 0 ] && grep -q '^READ CHECK: ' <<<"$out"; then
   exit 0
 fi
 echo "REQUEST CHECK FAILED: the read did not finish on the seat (exit ${code:-none}). This is NOT zero requests."

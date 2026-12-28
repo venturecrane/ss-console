@@ -42,25 +42,9 @@ fi
 # fallback, because a password for one firm's site is never another seat's.
 # Unset => warn and skip; the overlay then leaves the server unwired this boot.
 if authored_channel '^backend=mcp:wordpress$'; then
-  WP_PARSE_PY="
-import yaml
-with open('${CUSTOMER_YAML}') as f:
-    c = yaml.safe_load(f) or {}
-conn = {}
-for v in (c.get('connectors') or {}).values():
-    if isinstance(v, dict) and str(v.get('backend', '')) == 'mcp:wordpress':
-        conn = v
-        break
-print(str(conn.get('site_url') or '').strip())
-print(str(conn.get('username') or '').strip())
-print(str(conn.get('secret_ref') or '').strip())
-"
-  WP_FIELDS=()
-  while IFS= read -r _line; do WP_FIELDS+=("${_line}"); done \
-    < <(uv run --quiet --with pyyaml python3 -c "${WP_PARSE_PY}")
-  _WP_SITE="${WP_FIELDS[0]:-}"
-  _WP_USER="${WP_FIELDS[1]:-}"
-  _WP_SECRET_REF="${WP_FIELDS[2]:-}"
+  { read -r _WP_SITE; read -r _WP_USER; read -r _WP_SECRET_REF; } < <(
+    "$(dirname "${BASH_SOURCE[0]}")/../customer-setting" connector "${CUSTOMER_YAML}" backend=mcp:wordpress site_url username secret_ref
+  )
   _WP_SECRET_NAME="${_WP_SECRET_REF#fly-secret:}"
   [ -n "${_WP_SECRET_NAME}" ] && [ "${_WP_SECRET_NAME}" != "${_WP_SECRET_REF}" ] \
     || _WP_SECRET_NAME="WORDPRESS_APP_PASSWORD"
@@ -70,7 +54,7 @@ print(str(conn.get('secret_ref') or '').strip())
   stage_secret_from_env WORDPRESS_SITE_URL     "${_WP_SITE}"     "WordPress site root (from connectors.Website.site_url)"
   stage_secret_from_env WORDPRESS_USERNAME     "${_WP_USER}"     "WordPress user (from connectors.Website.username)"
   stage_secret_from_env WORDPRESS_APP_PASSWORD "${_WP_PASSWORD}" "WordPress application password (per-customer ${_WP_CID_KEY})"
-  unset WP_PARSE_PY WP_FIELDS _WP_SITE _WP_USER _WP_SECRET_REF _WP_SECRET_NAME _WP_CID_KEY _WP_PASSWORD
+  unset _WP_SITE _WP_USER _WP_SECRET_REF _WP_SECRET_NAME _WP_CID_KEY _WP_PASSWORD
 fi
 
 # Google Analytics 4 (backend: mcp:ga4, capability Analytics; a marketing seat).
@@ -81,16 +65,7 @@ fi
 # delegation key GOOGLE_SERVICE_ACCOUNT_JSON, which can impersonate users; staging
 # refuses that value outright rather than trusting the vault to be right.
 if authored_channel '^backend=mcp:ga4$'; then
-  GA4_PARSE_PY="
-import yaml
-with open('${CUSTOMER_YAML}') as f:
-    c = yaml.safe_load(f) or {}
-for v in (c.get('connectors') or {}).values():
-    if isinstance(v, dict) and str(v.get('backend', '')) == 'mcp:ga4':
-        print(str(v.get('property_id') or '').strip())
-        break
-"
-  _GA4_PROPERTY="$(uv run --quiet --with pyyaml python3 -c "${GA4_PARSE_PY}")"
+  _GA4_PROPERTY="$("$(dirname "${BASH_SOURCE[0]}")/../customer-setting" connector "${CUSTOMER_YAML}" backend=mcp:ga4 property_id)"
   _GA4_KEY_NAME="GA4_SERVICE_ACCOUNT_JSON__$(printf '%s' "${CUSTOMER_ID}" | tr '[:lower:]-' '[:upper:]_' | tr -cd 'A-Z0-9_')"
   _GA4_KEY="${!_GA4_KEY_NAME:-${GA4_SERVICE_ACCOUNT_JSON:-}}"
   if [ -n "${_GA4_KEY}" ] && [ "${_GA4_KEY}" = "${GOOGLE_SERVICE_ACCOUNT_JSON:-}" ]; then
@@ -99,5 +74,5 @@ for v in (c.get('connectors') or {}).values():
   log "GA4 seat: property=${_GA4_PROPERTY} (key from ${_GA4_KEY_NAME}, else GA4_SERVICE_ACCOUNT_JSON)"
   stage_secret_from_env GA4_PROPERTY_ID          "${_GA4_PROPERTY}" "GA4 property id (from connectors.Analytics.property_id)"
   stage_secret_from_env GA4_SERVICE_ACCOUNT_JSON "${_GA4_KEY}"      "analytics-only service-account key (${_GA4_KEY_NAME}, else GA4_SERVICE_ACCOUNT_JSON)"
-  unset GA4_PARSE_PY _GA4_PROPERTY _GA4_KEY_NAME _GA4_KEY
+  unset _GA4_PROPERTY _GA4_KEY_NAME _GA4_KEY
 fi

@@ -7,7 +7,12 @@ import {
   clientSummaryFor,
   isWithheldEntry,
 } from '../src/lib/portal/operator/activity-language'
-import { AUDIT_ACTION_TYPES } from '../src/lib/portal/operator/audit'
+import {
+  applyAuditFilters,
+  AUDIT_ACTION_TYPES,
+  parseAuditListParams,
+} from '../src/lib/portal/operator/audit'
+import { currentAction } from '../src/lib/operator/job-lanes.generated'
 import type { AuditEntry } from '../src/lib/portal/operator/audit'
 
 function entry(action: string, extra: Partial<AuditEntry> = {}): AuditEntry {
@@ -29,8 +34,8 @@ describe('activity-language exhaustiveness (writer parity)', () => {
   it('every writer-side action is deliberately MAPPED or SUPPRESSED, never both', () => {
     const mapped = new Set(MAPPED_ACTIONS)
     for (const action of AUDIT_ACTION_TYPES) {
-      const inMapped = mapped.has(action)
-      const inSuppressed = SUPPRESSED_ACTIONS.has(action)
+      const inMapped = mapped.has(currentAction(action))
+      const inSuppressed = SUPPRESSED_ACTIONS.has(currentAction(action))
       expect(inMapped || inSuppressed, `${action} has no client-language decision`).toBe(true)
       expect(inMapped && inSuppressed, `${action} is in both sets`).toBe(false)
     }
@@ -87,52 +92,52 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         // rows the broker writes on the runner's report. All render: the one
         // that matters most to the firm is the hold, and a hold that shows
         // nothing on the feed reads exactly like a package that never came.
-        'MEDCHRON_JOB_SUBMITTED',
-        'MEDCHRON_JOB_RUNNING',
-        'MEDCHRON_JOB_HELD',
-        'MEDCHRON_JOB_DELIVERED',
-        'MEDCHRON_JOB_FAILED',
+        'MEDCHRON_TASK_SUBMITTED',
+        'MEDCHRON_TASK_RUNNING',
+        'MEDCHRON_TASK_HELD',
+        'MEDCHRON_TASK_DELIVERED',
+        'MEDCHRON_TASK_FAILED',
         'REPLY_BINDING',
-        'DEMAND_JOB_SUBMITTED',
-        'DEMAND_JOB_RUNNING',
-        'DEMAND_JOB_HELD',
-        'DEMAND_JOB_DELIVERED',
-        'DEMAND_JOB_FAILED',
-        'DEMAND_JOB_RESUME_REQUESTED',
-        'DRAFTING_JOB_SUBMITTED',
-        'DRAFTING_JOB_RUNNING',
-        'DRAFTING_JOB_HELD',
-        'DRAFTING_JOB_DELIVERED',
-        'DRAFTING_JOB_FAILED',
-        'DRAFTING_JOB_RESUME_REQUESTED',
-        'DRAFTING_JOB_REQUEST_ADDED',
+        'DEMAND_TASK_SUBMITTED',
+        'DEMAND_TASK_RUNNING',
+        'DEMAND_TASK_HELD',
+        'DEMAND_TASK_DELIVERED',
+        'DEMAND_TASK_FAILED',
+        'DEMAND_TASK_RESUME_REQUESTED',
+        'DRAFTING_TASK_SUBMITTED',
+        'DRAFTING_TASK_RUNNING',
+        'DRAFTING_TASK_HELD',
+        'DRAFTING_TASK_DELIVERED',
+        'DRAFTING_TASK_FAILED',
+        'DRAFTING_TASK_RESUME_REQUESTED',
+        'DRAFTING_TASK_REQUEST_ADDED',
         'LIBRARY_SETUP_SUBMITTED',
         'LIBRARY_SETUP_DELIVERED',
         'LIBRARY_SETUP_CHOSEN',
         'LIBRARY_SETUP_ACCEPTED',
         'LIBRARY_SETUP_HELD',
         'LIBRARY_SETUP_FAILED',
-        'LITIGATION_JOB_SUBMITTED',
-        'LITIGATION_JOB_RUNNING',
-        'LITIGATION_JOB_HELD',
-        'LITIGATION_JOB_DELIVERED',
-        'LITIGATION_JOB_FAILED',
-        'LITIGATION_JOB_RESUME_REQUESTED',
+        'LITIGATION_TASK_SUBMITTED',
+        'LITIGATION_TASK_RUNNING',
+        'LITIGATION_TASK_HELD',
+        'LITIGATION_TASK_DELIVERED',
+        'LITIGATION_TASK_FAILED',
+        'LITIGATION_TASK_RESUME_REQUESTED',
         // The retired case file manager lane's history (2026-12-09): display only.
-        'CASEFILE_JOB_SUBMITTED',
-        'CASEFILE_JOB_RUNNING',
-        'CASEFILE_JOB_HELD',
-        'CASEFILE_JOB_DELIVERED',
-        'CASEFILE_JOB_FAILED',
-        'CASEFILE_JOB_RESUME_REQUESTED',
+        'CASEFILE_TASK_SUBMITTED',
+        'CASEFILE_TASK_RUNNING',
+        'CASEFILE_TASK_HELD',
+        'CASEFILE_TASK_DELIVERED',
+        'CASEFILE_TASK_FAILED',
+        'CASEFILE_TASK_RESUME_REQUESTED',
         'CASEFILE_LINES_PROPOSED',
         'CASEFILE_APPLY_SUBMITTED',
-        'NEGOTIATION_JOB_SUBMITTED',
-        'NEGOTIATION_JOB_RUNNING',
-        'NEGOTIATION_JOB_DELIVERED',
-        'NEGOTIATION_JOB_FAILED',
-        'NEGOTIATION_JOB_RESUME_REQUESTED',
-        'NOTE_JOB_RECORDED',
+        'NEGOTIATION_TASK_SUBMITTED',
+        'NEGOTIATION_TASK_RUNNING',
+        'NEGOTIATION_TASK_DELIVERED',
+        'NEGOTIATION_TASK_FAILED',
+        'NEGOTIATION_TASK_RESUME_REQUESTED',
+        'NOTE_TASK_RECORDED',
         'AGENT_STOPPED',
         'COMPLIANCE_PACKET_EXPORTED',
         // ss#2122: a Named Administrator pulled the per-matter audit record
@@ -168,7 +173,7 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         'DRAFT_CREATED',
         'DRAFT_EXPIRED',
         'DRAFT_REJECTED',
-        'ENTITLEMENT_CHANGED',
+        'PERMISSION_CHANGED',
         'ESCALATION_ACKNOWLEDGED',
         'ESCALATION_FIRED',
         'OUTPUT_SPEC_AUTHORED',
@@ -290,7 +295,7 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
   it('no reply or confirmed-send outcome is silently withheld', () => {
     const withheld = outcomes
       .map(([action]) => action)
-      .filter((action) => SUPPRESSED_ACTIONS.has(action))
+      .filter((action) => SUPPRESSED_ACTIONS.has(currentAction(action)))
     expect(withheld, 'an outcome the client cannot see').toEqual([])
   })
 
@@ -373,7 +378,7 @@ describe('clientSummaryFor', () => {
 })
 
 describe('mappedActionsForCategories', () => {
-  it('empty selection returns the full mapped vocabulary (the SQL-side default filter)', () => {
+  it('empty selection returns the full mapped vocabulary (the default filter)', () => {
     expect(mappedActionsForCategories([]).sort()).toEqual([...MAPPED_ACTIONS].sort())
   })
 
@@ -470,9 +475,12 @@ describe('a retired lane keeps its history in the client feed (casefile, retired
     'an old %s row shows in the client feed with its wording',
     async (action, words) => {
       const mod = await import('../src/lib/portal/operator/activity-language')
-      // The feed's SQL-side filter asks for it, on the default view and under its category.
-      expect(mappedActionsForCategories([])).toContain(action)
-      expect(mappedActionsForCategories(['configuration'])).toContain(action)
+      // The feed's filter keeps it, on the default view and under its category.
+      for (const categories of [[], ['configuration']]) {
+        const actions = mappedActionsForCategories(categories)
+        const params = { ...parseAuditListParams(new URLSearchParams()), actions }
+        expect(applyAuditFilters([entry(action)], params)).toEqual([entry(action)])
+      }
       // The page keeps it and renders the firm's words.
       expect(mod.isClientVisibleAction(action)).toBe(true)
       expect(clientSummaryFor(entry(action))).toBe(words)

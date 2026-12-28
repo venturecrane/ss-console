@@ -179,20 +179,16 @@ for a in "$@"; do
   # reason unrelated to what it asserts.
   case "$a" in
     */customer.yaml) file="$a" ;;
-    *machine*|*personas*) prog="$a" ;;
+    guest|*enabled_skills*) prog="$a" ;;
   esac
 done
 [ -n "$file" ] || exit 1
 case "$prog" in
-  # lane_skill_enabled (2026-10-23): is <skill> enabled in the seat file? Read
-  # from the authored file like the two machine answers: the skill's own
-  # "enabled:" line decides, and an absent skill is "not enabled" (exit 1).
-  *personas*)
-    skill="\${@: -1}"
-    awk -v s="$skill" '$0 ~ "name: "s"( |$)" {f=1; next} f && /enabled:/ {exit ($2=="false")} f && /- name:/ {exit 1} END {if (!f) exit 1}' "$file"
-    exit $? ;;
-  *memory_mb*)  awk '/^machine:/{m=1;next} m&&/memory_mb:/{print $2;exit} m&&/^[^ ]/{exit}' "$file" ;;
-  *size*)       awk '/^machine:/{m=1;next} m&&/size:/{print $2;exit} m&&/^[^ ]/{exit}' "$file" ;;
+  # lane_skill_enabled: the skills the seat file enables, one a line. A skill's own "enabled:" line decides.
+  *enabled_skills*)
+    awk '/- name:/ {if (n) print n; n=$3; next} n && /enabled: *false/ {n=""} END {if (n) print n}' "$file" ;;
+  # The authored guest: cpu_kind, cpus, memory_mb, one a line.
+  guest) printf '%s\\n' shared ${authoredCpus} ${authoredMemoryMb} ;;
   *)            exit 1 ;;
 esac
 `

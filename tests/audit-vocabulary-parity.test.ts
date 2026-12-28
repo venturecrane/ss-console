@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { AUDIT_ACTION_TYPES } from '../src/lib/portal/operator/audit'
+import { currentAction } from '../src/lib/operator/job-lanes.generated'
 import { MAPPED_ACTIONS, SUPPRESSED_ACTIONS } from '../src/lib/portal/operator/activity-language'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -120,6 +121,7 @@ describe('audit vocabulary parity with the shipped overlay (ss#2320)', () => {
     const { overlayTypes, overlayOnly } = contract()
     const undecided = overlayTypes
       .filter((t) => !(t in overlayOnly))
+      .map(currentAction)
       .filter((t) => !MAPPED_ACTIONS.includes(t) && !SUPPRESSED_ACTIONS.has(t))
     expect(undecided, 'shipped by the overlay with no mapped/suppressed decision').toEqual([])
   })

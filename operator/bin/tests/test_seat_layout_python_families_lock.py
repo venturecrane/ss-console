@@ -7,8 +7,7 @@ overlay reads these families from that module, never from a string it spells:
 
   CONFIG       /var/lib/smd-config and everything under it, /opt/data/customer.yaml
   INTERPRETER  /opt/hermes and everything under it, /opt/workspace-broker and under
-  AUDIT/SOCKET /run/smd-audit, /opt/data/audit and /opt/data/audit.db,
-               /run/smd-workspace-broker, /run/smd-selftest
+  AUDIT/SOCKET /run/smd-audit, /opt/data/audit, /run/smd-workspace-broker, /run/smd-selftest
 
 The scan reads string constants from the parsed module (``ast``), so comments
 and docstrings never count and a path assembled from pieces still does. A
@@ -43,7 +42,6 @@ FAMILY_ROOT_IDS = (
     "hermes_root",
     "broker_root",
     "audit_run",
-    "legacy_audit_db",
 )
 #: Roots the yaml has no id for: each is the directory of a declared file.
 FAMILY_ROOT_PARENTS = ("broker_socket", "selftest_results", "escalation_ledger")
@@ -181,7 +179,6 @@ def test_every_family_root_is_a_declared_layout_fact() -> None:
     roots = family_roots()
     assert roots == (
         "/opt/data/audit",
-        "/opt/data/audit.db",
         "/opt/data/customer.yaml",
         "/opt/hermes",
         "/opt/workspace-broker",

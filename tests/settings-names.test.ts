@@ -334,20 +334,3 @@ describe('a twin and its client may move to the new names at different times', (
     }
   })
 })
-
-describe('bin/reauth-connector.sh finds the principal by either word', () => {
-  const script = readFileSync(resolve('bin/reauth-connector.sh'), 'utf8')
-  const program = /awk '\n([\s\S]*?)\n\s*' "\$CUSTOMER_YAML"/.exec(script)?.[1] ?? ''
-  const lookup = (role: string) =>
-    spawnSync('awk', [program], {
-      input: `users:\n  - email: staff@example.com\n    role: staff\n  - email: p@example.com\n    role: ${role}\nmemory: {}\n`,
-      encoding: 'utf8',
-    }).stdout.trim()
-
-  it.each(['principal', 'administrator'])('role: %s', (role) => {
-    expect(program).not.toBe('')
-    expect(lookup(role)).toBe('p@example.com')
-  })
-
-  it('and nobody else', () => expect(lookup('staff')).toBe(''))
-})

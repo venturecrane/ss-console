@@ -232,7 +232,7 @@ case "$cmd" in
             curl -fsS -X DELETE "$u" -H "X-Api-Key: $HEALTHCHECKS_API_KEY" >/dev/null && log "healthchecks.io check removed"
           done
     fi
-    gh secret list --repo "$repo" | grep -q "^OPS_[A-Z_]*__${suffix}\b" && { echo "FAIL a sweep secret for $suffix remains"; exit 1; }
+    gh secret list --repo "$repo" | grep "^OPS_[A-Z_]*__${suffix}\b" >/dev/null && { echo "FAIL a sweep secret for $suffix remains"; exit 1; }
     log "destroyed and read back: app gone, sweep secrets gone. Remove its workspaces.json entry in the same change."
     ;;
   *) echo "unknown command $cmd"; exit 2 ;;

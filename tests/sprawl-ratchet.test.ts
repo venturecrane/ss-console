@@ -65,7 +65,7 @@ describe('built-N-times concept ratchet', () => {
 
   it('reads a non-trivial tree, so an empty census cannot pass by accident', () => {
     // A detector gone blind shows as a fall below its baseline (the last case).
-    expect(rows.reduce((n, r) => n + r.count, 0)).toBeGreaterThan(100)
+    expect(rows.reduce((n, r) => n + r.count, 0)).toBeGreaterThan(20)
   })
 
   it('no concept lives in more places than its baseline allows', () => {

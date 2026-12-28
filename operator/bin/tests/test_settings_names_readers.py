@@ -272,13 +272,14 @@ WHOLE_FILE_READERS = {
     "ensure-disabled-skills": _by_path("templates/ensure-disabled-skills.py")._load_yaml,
     "ensure-operator-identity": _by_path("templates/ensure-operator-identity.py")._load_yaml,
     "msgraph_reply_files": msgraph_reply_files._config,
+    "skill_helpers": _by_path("templates/skill_helpers.py").load_customer_yaml,
 }
 
 
 @pytest.mark.parametrize("reader", WHOLE_FILE_READERS.values(), ids=WHOLE_FILE_READERS)
 @live
 def test_a_reader_of_the_whole_file_answers_as_the_plain_parse_of_the_old_words(path: Path, reader, tmp_path) -> None:
-    """These four parsed the file plainly until 2026-12-27. FALSIFIER: put ``yaml.safe_load`` back in one."""
+    """These parsed the file plainly until 2026-12-27. FALSIFIER: put ``yaml.safe_load`` back in one."""
     source = tmp_path / "customer.yaml"
     old, new = words.pair(path)
     before = words.text(words.yaml.safe_load(old))

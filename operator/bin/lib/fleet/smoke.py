@@ -26,7 +26,6 @@ the same check list, run on the Machine and read back from the heartbeat
 from __future__ import annotations
 
 import json
-import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -38,7 +37,7 @@ import yaml
 from . import ids, signals
 from .d1 import FleetStore
 from .runner import Runner, ToolingError
-from .. import seat_config
+from ..customer_setting import authored_guest
 
 SMOKE_TIMEOUT_S = 45 * 60
 READBACK_WINDOW_S = 6 * 60
@@ -232,17 +231,6 @@ def selftest_note(row: dict[str, Any] | None, since: datetime, release: dict[str
     """One line for fleet_rollouts.detail when the bash smoke decided."""
     verdict = judge_selftest_row(row, since, release, hermes)
     return "selftest: not yet" if verdict is None else f"selftest: {verdict.cls}: {verdict.detail}"
-
-
-def authored_guest(customer_yaml: Path) -> tuple[str, int, int]:
-    """(cpu_kind, cpus, memory_mb) the seat authors, by lib/machine-size.sh's rule."""
-    doc = seat_config.load(customer_yaml, encoding="utf-8", on_missing="raise") or {}
-    machine = doc.get("machine") or {}
-    size, mem = str(machine.get("size") or ""), int(machine.get("memory_mb") or 0)
-    found = re.fullmatch(r"(shared-cpu|performance)-(\d+)x", size)
-    if not found or int(found.group(2)) not in (1, 2, 4, 6, 8, 16) or mem <= 0:
-        raise ValueError(f"{customer_yaml}: machine.size {size!r} / memory_mb {mem} is not a Fly guest")
-    return ("shared" if found.group(1) == "shared-cpu" else "performance", int(found.group(2)), mem)
 
 
 class FleetSideChecks:

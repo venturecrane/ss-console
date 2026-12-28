@@ -10,7 +10,7 @@ One table from the design runs today: `audit_log`. This page is its contract.
 
 ## `audit_log`
 
-The seat's audit ledger is `/opt/data/audit.db` (`SMD_D1_AUDIT_BINDING`, resolved by `shared/d1_client.py` in the overlay). One `CREATE TABLE IF NOT EXISTS` defines it, in two byte-identical copies: `operator/hermes-smd-overlay/shared/audit_contract.py` (`CREATE_TABLE_SQL`, used by writers) and `operator/workspace_broker/audit_ledger.py` (the broker, the one process that holds the ledger read-write).
+The seat's audit ledger is `/opt/data/audit/audit.db` (`SMD_D1_AUDIT_BINDING`, resolved by `shared/d1_client.py` in the overlay). One `CREATE TABLE IF NOT EXISTS` defines it, in two byte-identical copies: `operator/hermes-smd-overlay/shared/audit_contract.py` (`CREATE_TABLE_SQL`, used by writers) and `operator/workspace_broker/audit_ledger.py` (the broker, the one process that holds the ledger read-write).
 
 ```sql
 CREATE TABLE IF NOT EXISTS audit_log (

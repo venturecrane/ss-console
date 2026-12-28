@@ -174,7 +174,7 @@ hand_misses() {
       op=$(jq -r .op <<<"$item"); lane=$(jq -r '.lane // ""' <<<"$item"); job=$(jq -r '.job // ""' <<<"$item")
       # Only plain tokens reach the remote command line; anything else is dropped, never run.
       if ! [[ "$lane" =~ ^[a-z][a-z0-9_]{0,31}$ && "$job" =~ ^[0-9A-Za-z_-]{1,80}$ ]]; then continue; fi
-      if [ "$op" = save ] && jq -r '[.kind,.event,.stage,.code,.sub,.release] | map(. // "") | .[]' <<<"$item" | grep -qvE '^([a-z][a-z0-9_.:+-]{0,79})?$'; then continue; fi
+      if [ "$op" = save ] && jq -r '[.kind,.event,.stage,.code,.sub,.release] | map(. // "") | .[]' <<<"$item" | grep -vE '^([a-z][a-z0-9_.:+-]{0,79})?$' >/dev/null; then continue; fi
       case "$op" in
         save) cmd="/opt/ops/bin/ops-case-save save $lane $job $(jq -r '[("kind="+(.kind//"")),("event="+(.event//"stop")),("stage="+(.stage//"")),("code="+(.code//"")),("sub="+(.sub//"")),("release="+(.release//""))] | join(" ")' <<<"$item")" ;;
         replay)
