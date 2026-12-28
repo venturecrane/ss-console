@@ -5,11 +5,15 @@ fast-forwarded; a fetch that fails runs on the commit it has only while a fetch 
 
 from __future__ import annotations
 
+import fcntl
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+import pytest
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 JOB = "01HRCCCCCCCCCCCCCCCCCCCCCC"
@@ -86,6 +90,77 @@ def test_an_up_to_date_main_runs_and_a_main_behind_origin_is_fast_forwarded_then
     _git(seed, "push", "-q", "origin", "main")
     assert _ran(root)[0] == "held"
     assert _git(repo, "rev-parse", "HEAD") == newer
+
+
+#: The kernel's lock, on a machine with no flock.
+FLOCK = f"""#!{sys.executable}
+import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[2]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(1)
+"""
+RUNNING = ("state/monitor/eight/01HRRRRRRRRRRRRRRRRRRRRRRR/lock", "workrunner/01HRRRRRRRRRRRRRRRRRRRRRRR/ready/lock")
+
+
+def _behind_with_a_lock(tmp_path: Path, lock: str) -> tuple[Path, Path, str, str, Path]:
+    """A workspace one commit behind main, and another request's lock file: (case, clone, its commit, main's, lock)."""
+    root, repo, seed = _workspace(tmp_path, "beside")
+    (root / "bin" / "flock").write_text(FLOCK)
+    (root / "bin" / "flock").chmod(0o755)
+    newer = _commit(seed, "operator/later.py", "x = 1\n")
+    _git(seed, "push", "-q", "origin", "main")
+    at = root / "home" / lock
+    at.parent.mkdir(parents=True)
+    at.touch()
+    return root, repo, _git(repo, "rev-parse", "HEAD"), newer, at
+
+
+@pytest.mark.parametrize("lock", RUNNING)
+def test_a_request_that_starts_beside_a_running_one_leaves_its_code_where_it_is(tmp_path: Path, lock: str) -> None:
+    """2026-12-28: every start moved the checkout, so a second request changed the pages and code the first one was
+    reading. FALSIFIER: move it whenever the fetch works; or never move it again once the first one has ended."""
+    root, repo, older, newer, at = _behind_with_a_lock(tmp_path, lock)
+    with at.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert _ran(root)[0] == "held"  # it ran, on the commit it had
+        assert _git(repo, "rev-parse", "HEAD") == older
+        assert "not moved: a request runs from this checkout" in _log(root)
+    assert _ran(root)[0] == "held"  # the first request ended; its lock file is still there
+    assert _git(repo, "rev-parse", "HEAD") == newer
+
+
+def test_a_checkout_that_may_not_be_run_on_still_waits_while_a_request_runs(tmp_path: Path) -> None:
+    root, repo, _, _, at = _behind_with_a_lock(tmp_path, RUNNING[0])
+    _commit(repo, "operator/local.py", "y = 2\n")
+    with at.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert _ran(root) == STUCK
+
+
+def test_a_person_opening_a_session_leaves_the_code_of_a_running_request_where_it_is(tmp_path: Path) -> None:
+    root, repo, older, newer, at = _behind_with_a_lock(tmp_path, RUNNING[0])
+    home, fake = root / "home", root / "bin"
+    (home / "dev" / "engagements" / ".git").mkdir(parents=True)
+    (home / "dev" / "ss-console").symlink_to(repo)
+    _exe(home / ".venvs" / "tools" / "bin" / "python", "exit 0")
+    _exe(fake / "gh", "exit 0")
+    _exe(fake / "claude", "exit 0")
+    env = {
+        **GIT_ENV,
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_CLAUDE_SHIM": str(fake / "claude"),
+    }
+
+    def opened() -> str:
+        subprocess.run(["bash", str(BIN / "ops-start")], env=env, timeout=60, check=False, stdin=subprocess.DEVNULL)  # noqa: S603 - the script under test
+        return _git(repo, "rev-parse", "HEAD")
+
+    with at.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert opened() == older
+    assert opened() == newer
 
 
 def test_a_main_with_a_commit_of_its_own_waits_whether_the_fetch_works_or_not(tmp_path: Path) -> None:

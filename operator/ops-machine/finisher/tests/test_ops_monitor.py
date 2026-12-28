@@ -48,7 +48,9 @@ def _env(t: Path, monitor: dict | None = None) -> dict:
     _exe(fake / "flock", FLOCK)
     _exe(fake / "curl", f'#!/bin/sh\necho "$@" >> {t}/pages\n')
     _exe(fake / "ops-job", '#!/bin/sh\nexec "$@"\n')
-    (fake / "checkout-lib.sh").write_text(f"checkout_to_main() {{ echo refreshed >> {t}/refreshed; }}\n")
+    (fake / "checkout-lib.sh").write_text(
+        f". {BIN}/ops-checkout-lib.sh\ncheckout_to_main() {{ echo refreshed >> {t}/refreshed; }}\n"
+    )
     _exe(fake / "python", PY.format(t=t))
     (t / "fails").write_text("0")
     return {

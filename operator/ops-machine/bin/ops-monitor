@@ -52,17 +52,9 @@ py() {  # py <module> <args...>: an adapter, as the work runner runs it (under o
 once() {  # once <mark> <code>: SMD paged for it once, until the mark is taken away
   [ -e "$ST/$1" ] || { : > "$ST/$1"; page "monitor $2"; }
 }
-eight_running() {  # a request of the eight components runs: its lock, which an agent holds on after its Coordinator died,
-  # or a ready-made run's, which goes on by itself
-  local l
-  for l in "$ST"/eight/*/lock "$HOME"/workrunner/*/ready/lock; do
-    [ ! -e "$l" ] || (flock -n 8) 8< "$l" || return 0
-  done
-  return 1
-}
+# shellcheck source=ops-checkout-lib.sh
+. "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
 refresh() {  # the checkout to main's newest; a refresh that fails is logged and the tick runs on what it has
-  # shellcheck source=ops-checkout-lib.sh
-  . "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
   # shellcheck disable=SC2034 # read by checkout_to_main, in the file sourced above
   CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
   # shellcheck disable=SC2034 # read by checkout_to_main
@@ -117,7 +109,7 @@ stuck() {  # a request that ended with SMD in the last two hours, and the person
   done < <(find "$HOME/outbox" -name 'task-monitor-*.md' -mmin -120 -exec grep -l ' person:' {} + 2>/dev/null)
   return 1
 }
-eight_running || { refresh; pins_current; }
+requests_running || { refresh; pins_current; }
 if [ "$(conf eight)" != standalone ]; then
   echo "$(now) this checkout's workspaces.json does not say monitor.eight is standalone for ${OPS_SEAT_APP:-no seat}: no request is worked on" >> "$HOME/logs/monitor.log"
   if compgen -G "$HOME/inbox/monitor-*.md" > /dev/null || compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null; then

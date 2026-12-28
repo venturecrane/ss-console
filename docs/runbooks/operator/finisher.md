@@ -887,7 +887,12 @@ Before the driver starts, `bin/ops-workrunner-run`:
   land), no tracked file changed (untracked files do not count), and no commit
   of its own (its HEAD an ancestor of `origin/main`). It then fetches origin's
   main, bounded (a stalled transfer after a minute, the whole fetch after 5
-  minutes), and fast-forwards to it. When the fetch fails (the network,
+  minutes), and fast-forwards to it. While another firm request runs from the
+  checkout it is not moved, and this one runs on the commit it has: the running
+  request's agents read their pages and code from there until they end
+  (`requests_running` in the helper, which `bin/ops-monitor` and `bin/ops-start`
+  ask too). The log says `not moved: a request runs from this checkout`, and the
+  checkout moves the next time none runs. When the fetch fails (the network,
   GitHub), the task runs on the commit it has and the log says
   `fetch failed, running on <commit>`, but only while a fetch worked within the
   last day (`.git/smd-workrunner-fetched`, touched after each good fetch; git
