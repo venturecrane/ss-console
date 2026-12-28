@@ -271,11 +271,12 @@ def figure(plan: Plan, doc: Any, o: Outcome, several: bool) -> Outcome:
     row = plan.next_row()
     if not ours:
         open_row = plan.open_demand_row(o.date)
-        asked = open_row is not None and same_party(plan.party(open_row, "ours"), o.party)
-        if asked and open_row not in plan.existing and o.cents is not None:
-            row = open_row
-        elif open_row is not None:
-            answers = plan.noted(open_row)
+        if open_row is not None:
+            asked = same_party(plan.party(open_row, "ours"), o.party)
+            if asked and open_row not in plan.existing and o.cents is not None:
+                row = open_row
+            else:
+                answers = plan.noted(open_row)
     if row >= ROWS:
         return _surface(o, "the tab's ten rows are full", channel)
     if row not in plan.rows:
