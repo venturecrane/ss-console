@@ -7,6 +7,7 @@ is allowed, what Hermes is configured with, and what the live config applier doe
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import os
@@ -31,8 +32,8 @@ from bootstrap.validate import validate_customer_yaml
 from config_applier import applier
 from operator_connector_sdk import seat_limit
 from safety_substrate.invariants import trust_plugin
-from shared import exposure_override, seat_doc
-from workspace_broker import litigation_intake, send_as_acts
+from shared import capabilities, exposure_override, seat_doc
+from workspace_broker import litigation_intake, msgraph_reply_files, send_as_acts
 
 REPO = words.OPERATOR.parent
 CHANGES = (None, "autonomous", "confirm", "draft_for_review", "refused")
@@ -256,6 +257,35 @@ def test_the_document_the_gateway_plugins_share_is_in_the_old_words(path: Path, 
     for spelled in words.pair(path):
         source.write_text(spelled, encoding="utf-8")
         assert seat_doc.live_doc() == words.read(path)
+
+
+def _by_path(file: str) -> Any:
+    spec = importlib.util.spec_from_file_location(Path(file).stem.replace("-", "_"), words.OPERATOR / file)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+WHOLE_FILE_READERS = {
+    "capabilities.read": capabilities.read,
+    "ensure-disabled-skills": _by_path("templates/ensure-disabled-skills.py")._load_yaml,
+    "ensure-operator-identity": _by_path("templates/ensure-operator-identity.py")._load_yaml,
+    "msgraph_reply_files": msgraph_reply_files._config,
+}
+
+
+@pytest.mark.parametrize("reader", WHOLE_FILE_READERS.values(), ids=WHOLE_FILE_READERS)
+@live
+def test_a_reader_of_the_whole_file_answers_as_the_plain_parse_of_the_old_words(path: Path, reader, tmp_path) -> None:
+    """These four parsed the file plainly until 2026-12-27. FALSIFIER: put ``yaml.safe_load`` back in one."""
+    source = tmp_path / "customer.yaml"
+    old, new = words.pair(path)
+    before = words.text(words.yaml.safe_load(old))
+    assert words.text(words.yaml.safe_load(new)) != before  # the plain parse does not answer this
+    for spelled in (old, new):
+        source.write_text(spelled, encoding="utf-8")
+        assert words.text(reader(source)) == before
 
 
 @live
