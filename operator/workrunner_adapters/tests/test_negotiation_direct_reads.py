@@ -87,7 +87,7 @@ def test_each_read_is_one_direct_call_and_no_agent_session_runs(tmp_path: Path, 
     planned = [o for o in ns._entered(seat) if o["status"] == "enter"]
     assert [(o["file_id"], o["kind"], o["cents"]) for o in planned] == [("f-offer", "offer", 1_500_000)]
     (lien,) = [o for o in ns._entered(seat) if o["file_id"] == "f-lien"]
-    assert lien["status"] == "surfaced"  # the firm's letter reciting an offer is still never the carrier's offer
+    assert lien["status"] == "not_an_event"  # the firm's letter reciting an offer is still never the carrier's offer
     (staged,) = seat.entered
     assert [len(d["reads"]) for d in staged["record"]["documents"]] == [3, 3]
     assert staged["record"]["cents"] > 0  # what the three calls cost reaches the seat with the record
@@ -104,9 +104,14 @@ def test_the_brief_is_the_system_prompt_and_the_documents_a_prefix_the_three_rea
     assert "{out_dir}" not in first["system"] and "tools" not in first
     (turn,) = first["messages"]
     names = [_BLOCK.match(b["text"]).group(1) for b in turn["content"]]  # type: ignore[union-attr]
-    assert names == ["index.json", "doc-1.txt", "doc-2.txt"]
-    assert "=== MESSAGE 0 |" in turn["content"][1]["text"]  # the seat's numbering, as a session saw it
-    assert [bool(b.get("cache")) for b in turn["content"]] == [False, False, True]  # the inputs end a cached prefix
+    assert names == ["index.json", "about.json", "doc-1.txt", "doc-2.txt"]
+    assert "=== MESSAGE 0 |" in turn["content"][2]["text"]  # the seat's numbering, as a session saw it
+    assert [bool(b.get("cache")) for b in turn["content"]] == [
+        False,
+        False,
+        False,
+        True,
+    ]  # the inputs end a cached prefix
     # The three reads ask the same request: the second and third pay the cache rate for the documents.
     assert all(q == first for _k, q in model.calls)
 

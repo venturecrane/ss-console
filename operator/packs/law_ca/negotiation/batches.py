@@ -13,6 +13,9 @@ names the document's own message number, which is the number the seat's deciding
 (runners/jobs/jobs/negotiation/decide.py). One message longer than a whole part is cut at its line breaks
 (paragraphs first), every piece led by that message's own header line, so a sentence a read quotes from a piece
 is still in that message's text.
+
+Every later part of a saved email starts with that email's own message again, when it is small: a part that holds
+only its attached letter would otherwise show nothing that sent it.
 """
 
 from __future__ import annotations
@@ -37,6 +40,10 @@ CACHE_WRITE, CACHE_READ = 1.25, 0.1
 ENTRY_ROOM = 64
 #: Room kept in a part for its index entry, so one part alone always fits a batch.
 PART_ROOM = 2_000
+
+#: The longest first message repeated at the start of a document's later parts, as a share of a part.
+REPEAT = 0.1
+_EMAIL = "=== MESSAGE 0 | email |"
 
 #: Where a rendered message begins (messages.render): its number is the group.
 _HEAD = re.compile(r"^=== MESSAGE (\d+) \| ", re.MULTILINE)
@@ -94,9 +101,10 @@ def parts(text: str, count: int, size: int) -> list[dict[str, Any]]:
     numbers it holds, both ends included) and at most ``size`` characters. A text that fits is one part."""
     if len(text) <= size:
         return [{"text": text, "first": 0, "last": max(count - 1, 0)}]
-    pieces = [
-        (n, p) for n, whole in _messages(text, count) for p in (_cut(whole, size) if len(whole) > size else [whole])
-    ]
+    whole = _messages(text, count)
+    first = whole[0][1] + "\n\n" if text.startswith(_EMAIL) and len(whole[0][1]) <= size * REPEAT else ""
+    size -= len(first)
+    pieces = [(n, p) for n, said in whole for p in (_cut(said, size) if len(said) > size else [said])]
     out: list[dict[str, Any]] = []
     held: list[tuple[int, str]] = []
     used = -2
@@ -107,7 +115,7 @@ def parts(text: str, count: int, size: int) -> list[dict[str, Any]]:
         held.append((n, p))
         used += 2 + len(p)
     out.append(_part(held))
-    return out
+    return out[:1] + [{**p, "text": first + p["text"]} if p["first"] else p for p in out[1:]]
 
 
 def _part(held: list[tuple[int, str]]) -> dict[str, Any]:

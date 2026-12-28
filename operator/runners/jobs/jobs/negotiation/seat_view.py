@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
-from . import decide, plan_budget, rows as rows_mod
+from . import plan_budget, rows as rows_mod
 from .select import select
 
 SECTION = "Negotiation Details"
@@ -124,47 +125,71 @@ def seed_split(
     return [f for f in handled if str(f["id"]) not in ids], early
 
 
-#: The most other-side contacts read for one matter (a matter's roles name a handful).
+#: The most contacts read for one matter (a matter's roles name a handful).
 MAX_CONTACTS = 24
 
 
-def other_side(seat: Any, mid: str, firm: decide.Firm, log: Callable[[str], None]) -> decide.Other:
-    """The matter's known other side, from its own contacts (the party of every role the matter marks as
-    the other side, and that role's relationships: insurers, adjusters, defendants, their counsel): each
-    contact's name and mail domain. The firm's own domains and public mailboxes are never the other side's.
-    A read that fails knows nobody, so a figure of ours that needs a known addressee is surfaced, never
-    entered (``decide``)."""
-    from smokeball_connector import form_letter_facts as flf
+@dataclass(frozen=True)
+class Known:
+    """What the seat knows of who and what a matter is about, for the readers only (``to_json``): they judge
+    from it whether a document is about this matter and who the paying side is. Code decides nothing by it."""
+
+    #: Each party or related contact but the client: "Sample Mutual (other side, Insurer)".
+    parties: tuple[str, ...] = ()
+    #: The claim numbers on the matter's insurance layout, either side's.
+    claims: tuple[str, ...] = ()
+    #: The dates of loss it records, ISO.
+    losses: tuple[str, ...] = ()
+
+    def to_json(self) -> dict[str, list[str]]:
+        return {"parties": list(self.parties), "claims": list(self.claims), "losses": list(self.losses)}
+
+
+def _contacts(parties: Any, contact_of: Callable[[dict[str, Any]], str | None]) -> dict[str, str]:
+    """``{contact id: how it stands to the matter}``: the other side's roles and everyone related to either
+    side (insurers, adjusters, counsel). The client is not one: the tabs name each plaintiff."""
+    out: dict[str, str] = {}
+    for role in parties.roles:
+        side = "other side" if role.get("isOtherSide") is True else "our client's" if role.get("isClient") else ""
+        if not side:
+            continue
+        related = [r for r in role.get("relationships") or [] if isinstance(r, dict)]
+        for rec, own in [(role, True), *((r, False) for r in related)]:
+            cid = contact_of(rec)
+            if cid and not (own and side != "other side"):
+                out.setdefault(cid, side if own else ", ".join(x for x in (side, str(rec.get("name") or "")) if x))
+    return out
+
+
+def known(seat: Any, mid: str, log: Callable[[str], None]) -> Known:
+    """The matter's parties, claim numbers and dates of loss. A part that cannot be read is left out: the readers then have
+    less to go by and say they cannot tell, which enters nothing."""
+    from smokeball_connector import form_letter_facts as flf, matter_resolution
 
     names: list[str] = []
-    domains: set[str] = set()
+    facts: dict[str, list[str]] = {}
     try:
-        parties = flf.read_parties(seat.client, mid)
-        ids: list[str] = []
-        for role in parties.roles:
-            if role.get("isOtherSide") is not True:
-                continue
-            for rec in [role, *(r for r in role.get("relationships") or [] if isinstance(r, dict))]:
-                cid = flf._contact_of(rec)  # the connector's one reading of a role's contact id
-                if cid and cid not in ids:
-                    ids.append(cid)
-        for cid in ids[:MAX_CONTACTS]:
-            contact = flf.fetch_contact(seat.client, cid)
-            name, email = flf.contact_name(contact), flf.contact_email(contact)
-            if name and name not in names:
-                names.append(name)
-            if email:
-                domains.add(email.rsplit("@", 1)[-1].strip().lower())
-    except Exception as exc:  # noqa: BLE001 - who the other side is helps code admit; its absence never enters a row
-        log(f"negotiation: a matter's other side could not be read ({type(exc).__name__})")
-        return decide.Other()
-    own = {d.lower() for d in firm.domains} | {d.lower() for d in firm.consumer_domains}
-    return decide.Other(tuple(names), frozenset(d for d in domains if d and d not in own))
+        found = _contacts(flf.read_parties(seat.client, mid), flf._contact_of)
+        for cid, how in list(found.items())[:MAX_CONTACTS]:
+            name = flf.contact_name(flf.fetch_contact(seat.client, cid))
+            if name:
+                names.append(f"{name} ({how})")
+        facts = matter_resolution._layout_facts(seat.client, mid)
+    except Exception as exc:
+        if plan_budget.spent(exc):
+            raise  # the plan read's budget ran out: the next try reads it, never "nobody known"
+        log(f"negotiation: a matter's parties or claim numbers could not be read ({type(exc).__name__})")
+    claims, losses = (
+        tuple(dict.fromkeys(v for v in facts.get(k) or [] if v))
+        for k in (matter_resolution.FACT_CLAIM, matter_resolution.FACT_LOSS)
+    )
+    return Known(tuple(dict.fromkeys(names)), claims, losses)
 
 
 __all__ = [
     "SECTION",
-    "other_side",
+    "Known",
+    "known",
     "bind_layout",
     "plaintiff_names",
     "saved_on_or_after",

@@ -5,26 +5,34 @@ is ``notice.py``'s, one copy.)
 The tab's approved shape and its safeguards are ``rows.py``'s, reused, not
 restated: the firm's own tab is never written (``TabPlan.kept``); a row
 already on the tab is never added to, and an offer pairs only into a demand
-row this run created; a duplicate is decided with the connector's own
-``match_existing`` before anything is sent; a date-only row is the same offer
-(``rows.date_only_row``); ten rows is the tab's limit.
+row this run created; ten rows is the tab's limit.
 
-What is new (2026-12-07, the measured misses):
-
-* THE KIND IS CODE'S (``kind_of``): 998 when the making message says so; the
-  firm's figure is a counter when the tab holds the other side's figure dated
-  earlier; the other side's is a counter-offer when it holds ours dated
-  earlier AND its own earlier figure (its first offer after our demand is an
-  offer, as the firm writes it); else a demand or an offer.
-* THE SAME AMOUNT ON A NEW DATE. The other side's stays the 10-09 rule: not
-  entered, the firm asked to check the letter. The firm's own is a new row
-  when the existing row's note names a different file; the same file, or a
-  note that names none, is surfaced.
-* A CARRIER'S ACCEPTANCE of our demand (3 of the 10): its own row, offer date
-  the acceptance's date, its amount only when the making message prints it,
-  and a note naming the demand it answers, found here on the tab. No demand
-  of ours dated on or before it: surfaced, because the firm's email must name
-  that demand's date.
+* THE KIND IS THE READERS' (``decide``: two agree on it). Code reads none from
+  a word in the message or from what the tab holds (2026-12-28: "rejects your
+  998 offer, offers $15,000" went in as a 998 offer, and a first demand to a
+  second carrier as a counter).
+* ALREADY THERE (``_seen``): the same amount on the same date, or, for a row
+  and an event that BOTH state no figure, the same date and the same party.
+  A different party's of that day is its own row. Where one of the two states
+  a figure and the other does not, or a row does not say whose it is, no one
+  can tell whether they are one event: surfaced, and no row is overwritten.
+* THE SAME AMOUNT ON A NEW DATE is surfaced: the other side's to the firm (the
+  10-09 rule), our own to SMD, who can see whether it was only sent again.
+* A CARRIER'S ACCEPTANCE of our demand: its own row, offer date the
+  acceptance's date, its amount only when the making message prints it. Its
+  note names the demand it answers only when the letter prints that demand's
+  date, or the tab holds one demand and no other. A demand that is not on the
+  tab stops nothing: the firm's email says so (``Outcome.demand_on_tab``).
+* NO FIGURE STATED. A demand, offer or tender for the policy limits, or one
+  that states no figure, goes in with its date only, on a row of its own, and
+  its note says what it was, to whom, and that no figure is stated. A figure
+  is never filled in from anywhere else.
+* OUR LETTER'S OWN DATE. Our figure is dated the day it was sent; when the
+  letter prints another day the note says so ("letter dated 9/1/26"), and a
+  row holding that letter by either date is it, so the letter sent again
+  makes no second row.
+* AN ACCEPTANCE ROW IS NOT AN OFFER ROW. Each is looked for among its own
+  kind only, so a date they share never makes one stand for the other.
 """
 
 from __future__ import annotations
@@ -34,33 +42,40 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from smokeball_connector.layout_sections import ROWS, match_existing, norm
+from smokeball_connector.layout_sections import ROWS, norm
 
+from . import named as nm, plaintiff as plaintiff_mod
 from .rows import (
     NOTE_MAX,
     OURS,
     THEIRS,
     TabPlan,
     answers_phrase,
-    date_only_row,
     amount_text,
+    mdy,
     party,
     real_date,
+    _row_kind as row_kind,
     source_phrase,
 )
+from .summary import who_of
 
 FIRM_EMAIL, TRIAGE = "firm_email", "triage"
 _NOTE_FILE = re.compile(r"'([^']+)' (?:letter|email)")
 _ACCEPTANCE_NOTE = re.compile(r"(?i)\bacceptance\b")
+#: Whose event a row's own note says it is, where ``summary.who_of`` does not read it.
+_WHOSE = re.compile(
+    r"(?:\bto (.+?)(?: for the policy limits)?, no figure stated)|(?:^(?:Joint, all plaintiffs\. )?(.+?) acceptance;)"
+)
 
 
 @dataclass
 class Outcome:
     """What code decided for one event. ``status``: ``enter`` (``row`` and
-    ``fields`` to write), ``already_present`` (nothing), ``surfaced`` (never
-    entered: ``channel`` ``firm_email`` is the existing "not entered, please
-    check the letter" email, ``triage`` one line in the hourly work-health
-    triage until the tab holds it)."""
+    ``fields`` to write), ``already_present`` (nothing), ``not_an_event``
+    (nothing), ``surfaced`` (never entered: ``channel`` ``firm_email`` is the
+    existing "not entered, please check the letter" email, ``triage`` SMD
+    alone). ``stop``: the answer two reads stopped it on (``decide.STOPS``)."""
 
     status: str
     file_id: str
@@ -76,10 +91,21 @@ class Outcome:
     votes: int = 0
     party: str = ""
     answers_date: str | None = None
+    figure: str = ""
+    stop: str = ""
+    demand_on_tab: bool = True
+    #: Our own letter's printed date, when it was sent on another day (``date`` is the sending's).
+    letter_date: str | None = None
+    #: Two reads settled it: reading the document again would change nothing.
+    settled: bool = False
 
     def to_json(self) -> dict[str, Any]:
         """The outcome as JSON values, for a record or a dry-run display."""
         return dataclasses.asdict(self)
+
+
+def _letter_dated(date: str) -> str:
+    return f"letter dated {mdy(date)}"
 
 
 class Plan(TabPlan):
@@ -89,6 +115,8 @@ class Plan(TabPlan):
     def __init__(self, tab: dict[str, Any]) -> None:
         super().__init__(tab)
         self.notes: dict[int, str] = {n: str(r.get("note") or "") for n, r in self.rows.items()}
+        #: (row, side) -> the party of an event this run placed there; a row's own note says it for the rest.
+        self.parties: dict[tuple[int, str], str] = {}
 
     def add(self, row: int, fields: dict[str, Any]) -> int:
         if "note" in fields:
@@ -98,23 +126,34 @@ class Plan(TabPlan):
     def note(self, row: int) -> str:
         return self.notes.get(row, "")
 
-    def dated(self, prefix: str, before: str) -> list[int]:
-        """Rows holding a ``prefix`` (demand or offer) date before ``before``;
-        an acceptance row is not an offer."""
-        out = []
-        for n, r in sorted(self.rows.items()):
-            d = real_date(str(r.get(f"{prefix}_date") or "")[:10])
-            if d and d < before and not (prefix == "offer" and _ACCEPTANCE_NOTE.search(self.note(n))):
-                out.append(n)
-        return out
+    def noted(self, row: int) -> dict[str, Any]:
+        return {**self.rows[row], "note": self.note(row)}
 
+    def kinds(self, acceptances: bool) -> dict[int, dict[str, Any]]:
+        """The rows that are a carrier's acceptance by their own note (a file's name aside), or the rest."""
+        return {
+            n: r
+            for n, r in self.rows.items()
+            if bool(_ACCEPTANCE_NOTE.search(_NOTE_FILE.sub("", self.note(n)))) is acceptances
+        }
 
-def kind_of(plan: Plan, ours: bool, date: str, says_998: bool) -> str:
-    if says_998:
-        return "998_offer_by_us" if ours else "998_offer_to_us"
-    if ours:
-        return "counter_offer" if plan.dated("offer", date) else "demand"
-    return "counter_offer" if plan.dated("demand", date) and plan.dated("offer", date) else "offer"
+    def ours_of(self, date: str) -> list[int]:
+        """The rows holding a demand of ours dated ``date``, or sent as a letter of that date."""
+        letter = re.compile(re.escape(_letter_dated(date)) + r"(?!\d)")
+        return [
+            n
+            for n, r in sorted(self.rows.items())
+            if real_date(str(r.get("demand_date") or "")[:10]) == date or letter.search(self.note(n))
+        ]
+
+    def party(self, row: int, side: str) -> str:
+        """The paying side's name on row ``row``'s event of ``side``; "" when nothing says it."""
+        if (row, side) in self.parties:
+            return self.parties[(row, side)]
+        if side == "theirs" and row_kind(self.noted(row)):
+            return ""  # a demand's row: its note names whom we demanded it of, not who answered
+        found = _WHOSE.search(self.note(row))
+        return next((g for g in found.groups() if g), "") if found else who_of(self.note(row))
 
 
 def _surface(o: Outcome, reason: str, channel: str, row: int | None = None) -> Outcome:
@@ -129,9 +168,20 @@ def _clip(txt: str) -> str:
 
 
 def _label(o: Outcome) -> str:
-    if o.side == "ours":
-        return OURS[o.kind]
-    return f"{party(o.party) or 'Other side'} {THEIRS[o.kind]}"
+    """What the row is; a row with no figure says so, and that it is for the limits when it is."""
+    ours = o.side == "ours"
+    to = f" to {party(o.party)}" if ours and o.cents is None and o.party else ""
+    lab = f"{OURS[o.kind]}{to}" if ours else f"{party(o.party) or 'Other side'} {THEIRS[o.kind]}"
+    letter = f", {_letter_dated(o.letter_date)}" if ours and o.letter_date else ""
+    if o.cents is not None:
+        return lab + letter
+    limits = " for the policy limits" if o.figure == nm.LIMITS and o.kind != "policy_limits_tender" else ""
+    return f"{lab}{limits}, no figure stated{letter}"
+
+
+def _amount_and_date(prefix: str, o: Outcome) -> dict[str, Any]:
+    amount = {f"{prefix}_amount": amount_text(o.cents / 100)} if o.cents is not None else {}
+    return {**amount, f"{prefix}_date": o.date}
 
 
 def _recited(plan: Plan, ours: bool, cents: int) -> int | None:
@@ -141,114 +191,141 @@ def _recited(plan: Plan, ours: bool, cents: int) -> int | None:
     return next((n for n, r in sorted(plan.rows.items()) if norm(other, r.get(other)) == want), None)
 
 
-def _new_file(plan: Plan, row: int, doc: Any) -> bool:
-    """Whether row ``row``'s note names a file, and it is not ``doc``."""
-    m = _NOTE_FILE.search(plan.note(row))
-    return m is not None and f"'{m.group(1)}'" not in source_phrase({"name": doc.name, "ext": doc.ext})
+def _same_party(a: str, b: str) -> bool:
+    """One name written shorter or longer than the other is the same party."""
+    x, y = (set(plaintiff_mod.words(party(s))) for s in (a, b))
+    return bool(x and y) and (x <= y or y <= x)
 
 
-def _seen(plan: Plan, o: Outcome, fields: dict[str, Any], doc: Any) -> Outcome | None:
-    """The outcome when the tab already holds this figure, else None."""
-    ours = o.side == "ours"
-    seen = match_existing(fields, plan.rows)
-    if seen and seen[0] == "already_present":
-        o.status, o.row = "already_present", seen[1]
-        return o
-    if seen:
-        n = seen[1]
-        if not ours:
-            return _surface(o, f"the same amount is already on row {n + 1} with a different date", FIRM_EMAIL, n)
-        if not _new_file(plan, n, doc):
-            why = f"our same amount is already on row {n + 1}, from this file or a file its note does not name"
-            return _surface(o, why, TRIAGE, n)
-    dated = date_only_row(fields, plan.rows)
-    if dated is not None:
-        o.status, o.row = "already_present", dated
-        return o
-    return None
+def _dates_of(plan: Plan, o: Outcome, n: int, prefix: str) -> bool:
+    """Whether row ``n`` holds an event of ``o``'s day, or our letter by its own date."""
+    if o.side == "ours":
+        return any(n in plan.ours_of(d) for d in (o.date, o.letter_date) if d)
+    return real_date(str(plan.rows[n].get(f"{prefix}_date") or "")[:10]) == o.date
 
 
-def figure(plan: Plan, doc: Any, o: Outcome, says_998: bool, several: bool) -> Outcome:
+def _present(o: Outcome, n: int) -> Outcome:
+    o.status, o.row = "already_present", n
+    return o
+
+
+def _seen(plan: Plan, o: Outcome, prefix: str, acceptance: bool = False) -> Outcome | None:
+    """The outcome when the tab already holds this event, or no one can tell whether it does (the module
+    docstring); None when it does not."""
+    channel = TRIAGE if o.side == "ours" else FIRM_EMAIL
+    amount = f"{prefix}_amount"
+    want = norm(amount, amount_text(o.cents / 100)) if o.cents is not None else None
+    held = {n: norm(amount, r.get(amount)) for n, r in plan.kinds(acceptance).items()
+            if r.get(amount) not in (None, "") or r.get(f"{prefix}_date")}  # fmt: skip
+    day = [n for n in sorted(held) if _dates_of(plan, o, n, prefix)]
+    exact = next((n for n in day if want is not None and held[n] == want), None)
+    if exact is not None:
+        return _present(o, exact)
+    for n in day:
+        if want is not None and held[n] is not None:
+            continue  # two figures of one day are two events
+        theirs = plan.party(n, o.side)
+        if theirs and o.party and not _same_party(theirs, o.party):
+            continue
+        if theirs and o.party and (acceptance or (want is None and held[n] is None)):
+            return _present(o, n)
+        why = f"row {n + 1} holds one of the same day, and whether it is this one cannot be told"
+        return _surface(o, why, channel, n)
+    again = next((n for n in sorted(held) if want is not None and held[n] == want), None)
+    if again is None or acceptance:
+        return None
+    return _surface(o, f"the same amount is already on row {again + 1} with a different date", channel, again)
+
+
+def on_tab(plan: Plan, o: Outcome) -> bool:
+    """Whether the tab, with this run's rows, already holds the figure of an event the reads left unsettled,
+    on its date when that is known."""
+    if o.cents is None:
+        return False
+    prefix = "demand" if o.side == "ours" else "offer"
+    want = norm(f"{prefix}_amount", amount_text(o.cents / 100))
+    return any(
+        norm(f"{prefix}_amount", r.get(f"{prefix}_amount")) == want and (not o.date or _dates_of(plan, o, n, prefix))
+        for n, r in plan.rows.items()
+    )
+
+
+def figure(plan: Plan, doc: Any, o: Outcome, several: bool) -> Outcome:
     """Place a demand, offer, counter or 998 that passed code's checks.
     ``several``: the quoted sentence states more than one figure."""
-    assert o.date is not None and o.cents is not None
     ours = o.side == "ours"
-    o.kind = kind_of(plan, ours, o.date, says_998)
     channel = TRIAGE if ours else FIRM_EMAIL
     if not plan.kept:
         return _surface(o, "this file's Negotiation Details are kept by the firm", channel)
-    if several:
+    if several and o.cents is not None:
         n = _recited(plan, ours, o.cents)
         if n is not None:
             why = f"the sentence recites row {n + 1}'s figure of the other side, not a new one"
             return _surface(o, why, TRIAGE, n)
     prefix = "demand" if ours else "offer"
-    fields: dict[str, Any] = {f"{prefix}_amount": amount_text(o.cents / 100), f"{prefix}_date": o.date}
-    seen = _seen(plan, o, fields, doc)
+    seen = _seen(plan, o, prefix)
     if seen is not None:
         return seen
+    fields = _amount_and_date(prefix, o)
     answers = None
     row = plan.next_row()
     if not ours:
         open_row = plan.open_demand_row(o.date)
-        if open_row is not None and open_row not in plan.existing:
+        if open_row is not None and open_row not in plan.existing and o.cents is not None:
             row = open_row
         elif open_row is not None:
-            answers = plan.rows[open_row]
+            answers = plan.noted(open_row)
     if row >= ROWS:
         return _surface(o, "the tab's ten rows are full", channel)
     if row not in plan.rows:
         src = source_phrase({"name": doc.name, "ext": doc.ext})
         lab = _label(o)
         fields["note"] = _clip(f"{lab}; {answers_phrase(answers)}; from {src}" if answers else f"{lab}, per {src}")
+    return _enter(plan, o, row, fields)
+
+
+def _enter(plan: Plan, o: Outcome, row: int, fields: dict[str, Any]) -> Outcome:
     plan.add(row, fields)
+    plan.parties[(row, o.side)] = o.party
     o.status, o.row, o.fields = "enter", row, fields
     return o
 
 
-def _answered(plan: Plan, o: Outcome) -> int | None:
-    """The demand of ours the acceptance answers: dated on or before it (a
-    date-only demand row counts), the one of the accepted amount when the
-    acceptance prints one, else the latest."""
-    assert o.date is not None
-    cands = []
-    for n, r in sorted(plan.rows.items()):
-        d = real_date(str(r.get("demand_date") or "")[:10])
-        if d and d <= o.date:
-            cands.append((d, n))
+def _answered(plan: Plan, o: Outcome) -> tuple[int | None, bool]:
+    """(the row of our demand the acceptance answers when the documents say which, whether it may be on the
+    tab): the one of the date the letter prints, or the only demand the tab holds by the acceptance's day. One
+    of another amount than the acceptance prints is not it."""
+    ours = [n for n, r in sorted(plan.rows.items())
+            if (r.get("demand_amount") not in (None, "") or r.get("demand_date"))
+            and (real_date(str(r.get("demand_date") or "")[:10]) or "") <= str(o.date)]  # fmt: skip
+    found = plan.ours_of(o.answers_date) if o.answers_date else ours
     if o.cents is not None:
         want = norm("demand_amount", amount_text(o.cents / 100))
-        same = [(d, n) for d, n in cands if norm("demand_amount", plan.rows[n].get("demand_amount")) == want]
-        cands = same or cands
-    return max(cands)[1] if cands else None
+        found = [n for n in found if norm("demand_amount", plan.rows[n].get("demand_amount")) in (None, want)]
+    named = found if o.answers_date else ours
+    return (found[0] if len(named) == 1 and found else None), bool(found)
 
 
-def acceptance(plan: Plan, doc: Any, o: Outcome) -> Outcome:
-    """Place a carrier's acceptance of our demand on its own row."""
-    assert o.date is not None
-    o.kind = "acceptance"
+def acceptance(plan: Plan, doc: Any, o: Outcome, _several: bool = False) -> Outcome:
+    """Place a carrier's acceptance of our demand on its own row (``figure``'s arguments)."""
     if not plan.kept:
         return _surface(o, "this file's Negotiation Details are kept by the firm", FIRM_EMAIL)
-    demand = _answered(plan, o)
-    if demand is None:
-        return _surface(o, "no dated demand of ours on the tab, on or before it, for it to answer", TRIAGE)
-    fields: dict[str, Any] = {"offer_date": o.date}
-    if o.cents is not None:
-        fields["offer_amount"] = amount_text(o.cents / 100)
-    seen = match_existing(fields, plan.rows)
-    if seen and seen[0] == "already_present":
-        o.status, o.row = "already_present", seen[1]
-        return o
+    demand, o.demand_on_tab = _answered(plan, o)
+    seen = _seen(plan, o, "offer", acceptance=True)
+    if seen is not None:
+        return seen
+    fields = _amount_and_date("offer", o)
     row = plan.next_row()
     if row >= ROWS:
         return _surface(o, "the tab's ten rows are full", FIRM_EMAIL)
     src = source_phrase({"name": doc.name, "ext": doc.ext})
-    who = party(o.party) or "Other side"
-    fields["note"] = _clip(f"{who} acceptance; {answers_phrase(plan.rows[demand])}; from {src}")
-    plan.add(row, fields)
-    o.status, o.row, o.fields = "enter", row, fields
-    o.answers_date = real_date(str(plan.rows[demand].get("demand_date") or "")[:10])
-    return o
+    if demand is not None:
+        answers = answers_phrase(plan.noted(demand))
+        o.answers_date = real_date(str(plan.rows[demand].get("demand_date") or "")[:10])
+    else:
+        answers = f"accepts our demand of {mdy(o.answers_date)}" if o.answers_date else "accepts our demand"
+    fields["note"] = _clip(f"{party(o.party) or 'Other side'} acceptance; {answers}; from {src}")
+    return _enter(plan, o, row, fields)
 
 
 __all__ = [
@@ -258,5 +335,5 @@ __all__ = [
     "Plan",
     "acceptance",
     "figure",
-    "kind_of",
+    "on_tab",
 ]

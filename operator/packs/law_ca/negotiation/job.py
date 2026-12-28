@@ -1,5 +1,5 @@
-"""The negotiation watch as a kind of work: three independent reads only NAME each event's making message
-and its sentence. The pack never decides what is entered: the seat's own code does, on bytes it fetches
+"""The negotiation watch as a kind of work: three independent reads each NAME an event's making message and
+its sentence and judge what it is. The pack never decides what is entered: the seat's own code does, on bytes it fetches
 again (runners/jobs/jobs/negotiation/decide.py, run inside the seat writer ``enter_by_workspace``).
 
 Steps (kind.toml declares them):
@@ -40,7 +40,11 @@ from packs.law_ca.negotiation import batches, reads
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The brief version a job is planned with (recorded in the ``documents`` result).
-BRIEFS = "v2"
+BRIEFS = "v3"
+#: The brief of a job whose seat asks for no judging (a seat on an earlier release): the reads only name.
+NAMES_ONLY = "v2"
+#: What the seat knows of the firm and each matter, beside the documents, for the readers to judge by.
+ABOUT = "about.json"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 #: How many independent reads every document gets; a row needs two of them (decide.py ``VOTES``).
 READS = 3
@@ -73,13 +77,25 @@ def _cap_left(ctx: Ctx) -> int:
     return left if type(left) is int and left > 0 else JOB_CAP_MICROS
 
 
+def batched(laid: dict[str, Any]) -> tuple[str, list[list[tuple[dict[str, Any], str]]]]:
+    """The brief's version and the batches the documents laid out for a slot are read in: what every read of
+    them is given (the free trial, workrunner_adapters/negotiation_check.py, writes out the same)."""
+    # The seat names the instructions its deciding code rests on (jobs/negotiation/named.py ``ASKS``); a seat on
+    # an earlier release names none and takes the reads that only name.
+    about = laid.get("about")
+    room = BATCH_CHARS - (len(json.dumps(about, ensure_ascii=False)) + batches.ENTRY_ROOM if about else 0)
+    packed = batches.pack(batches.entries(laid["documents"], room), BATCH, room)
+    return BRIEFS if laid.get("asks") else NAMES_ONLY, packed
+
+
 def documents_step(ctx: Ctx) -> Outcome:
     """The planned documents kept for the readers, in batches of at most ``BATCH`` entries and ``BATCH_CHARS``
     characters: each entry's numbered text (a whole document, or a part of a long one), and each batch's index
     naming them. A slot whose reads would cost more than the job may spend stops here, before any is paid."""
     folder = Path(str(ctx.read("documents", {"job": _job(ctx)})["path"]))
-    planned = json.loads((folder / "documents.json").read_text(encoding="utf-8"))["documents"]
-    packed = batches.pack(batches.entries(planned, BATCH_CHARS), BATCH, BATCH_CHARS)
+    laid = json.loads((folder / "documents.json").read_text(encoding="utf-8"))
+    planned, about = laid["documents"], laid.get("about")
+    briefs, packed = batched(laid)
     sizes = [sum(batches.weight(e, t) for e, t in batch) for batch in packed]
     expected, left = batches.estimate_micros(sizes, READS), _cap_left(ctx)
     if expected > left:
@@ -89,27 +105,37 @@ def documents_step(ctx: Ctx) -> Outcome:
             f"are expected to cost ${expected / 1e6:.2f}, over the ${left / 1e6:.2f} the job may spend",
         )
     kept: list[dict[str, Any]] = []
+    told = {"about": common.keep_json(ctx, ABOUT, about)} if about else {}
     for batch in packed:
         index = [e for e, _t in batch]
         texts = [dict(ctx.keep(e["file"], t.encode("utf-8"))) for e, t in batch]
         ref = common.keep_json(ctx, f"index-{len(kept) + 1}.json", index)
         kept.append({"index": index, "index_ref": ref, "texts": texts})
-    return Done({"briefs": BRIEFS, "batches": kept, "documents": len(planned), "calls": direct.planned(ctx)})
+    return Done({"briefs": briefs, "batches": kept, "documents": len(planned), "calls": direct.planned(ctx), **told})
 
 
-def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]] | None:
+def _usable(
+    ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]], judges: bool
+) -> dict[str, list[dict[str, Any]]] | None:
     try:
-        return reads.parse(common.json_out(ctx, reply, EVENTS), index)
+        return reads.parse(common.json_out(ctx, reply, EVENTS), index, judges)
     except reads.ReadUnusable:
         return None
 
 
-def read_batch(ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], calls: bool = False) -> tuple[Any, int]:
+def read_batch(
+    ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], calls: bool = False, about: Any = None
+) -> tuple[Any, int]:
     """Read ``r`` of batch ``b``: its events (file_id -> namings), or the stop's ``tried`` text; and what its
     runs cost. ``calls``: each run is one direct model call (else an agent session). A run that left no usable
-    events.json is run once more under a key of its own."""
+    events.json is run once more under a key of its own. ``about``: what the seat knows of the matters, kept
+    beside the index when the brief asks the reads to judge."""
     spent = 0
-    work_reads = [common.ref(batch["index_ref"], "index.json"), *(common.ref(t) for t in batch["texts"])]
+    work_reads = [
+        common.ref(batch["index_ref"], "index.json"),
+        *([common.ref(about, ABOUT)] if about else []),
+        *(common.ref(t) for t in batch["texts"]),
+    ]
     for key in READ_KEYS:
         reply = direct.work(
             ctx, key.format(r=r, b=b), brief, reads=work_reads, answer=EVENTS, timeout_s=READ_TIMEOUT_S,
@@ -118,7 +144,7 @@ def read_batch(ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], call
         spent += common.usage(reply)
         if not reply.get("ok") and reply.get("error_code") != "no_output":
             return f"read {r} of batch {b}: {reply.get('error_code') or 'failed'}", spent
-        got = _usable(ctx, reply, batch["index"])
+        got = _usable(ctx, reply, batch["index"], about is not None)
         if got is not None:
             return got, spent
     return f"read {r} of batch {b}: no usable {EVENTS} after one more run", spent
@@ -142,7 +168,7 @@ def read_step(ctx: Ctx) -> Outcome:
         for r in range(1, READS + 1):
             if ctx.should_pause():
                 return Retry()
-            got, cost = read_batch(ctx, r, b, brief, batch, calls)
+            got, cost = read_batch(ctx, r, b, brief, batch, calls, planned.get("about"))
             spent += cost
             if isinstance(got, str):
                 return NeedHelp(WORK_FAILED, tried=got)
@@ -154,12 +180,14 @@ def read_step(ctx: Ctx) -> Outcome:
 
 def stage_step(ctx: Ctx) -> Outcome:
     """The staged record, every planned document in order (one with no event too: the seat moves its cursor
-    past what the slot read): its file id, the sha256 read, and the three reads' namings."""
+    past what the slot read): its file id, the sha256 read, and the three reads' namings; and, when the reads
+    judged, the instructions they answered, which the seat checks against its own."""
     planned = ctx.result_of("documents")
     read = ctx.result_of("read")["reads"]
     sha = {str(d["file_id"]): d["sha256"] for batch in planned["batches"] for d in batch["index"]}
     documents = [{"file_id": f, "sha256": sha[f], "reads": read[f]} for f in _file_ids(planned)]
-    ctx.effect(STAGE, "seat", {"job": _job(ctx), "documents": documents})
+    asks = {"asks": planned["briefs"]} if planned["briefs"] != NAMES_ONLY else {}
+    ctx.effect(STAGE, "seat", {"job": _job(ctx), **asks, "documents": documents})
     return Done({"documents": len(documents)})
 
 
@@ -176,7 +204,7 @@ def run_step(step_id: str, ctx: Ctx) -> Outcome:
 
 
 def check_step(step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
-    """The runner checks nothing a read found: the seat's four checks on two of three reads are the check."""
+    """The runner checks nothing a read found: the seat's own checks on two agreeing reads are the check."""
     return CheckVerdict(ok=True)
 
 

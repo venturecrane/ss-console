@@ -250,6 +250,7 @@ def open_matters(seat: Any, statuses: Iterable[str]) -> list[dict[str, Any]]:
                 "assisting_ids": assisting_ids(row),
                 "roles": staff_roles(row),
                 "originating_listed": originating_listed(row),
+                "client_ids": [c for c in row.get("clientIds") or [] if isinstance(c, str)],
                 "status": status,
             }
     return list(out.values())

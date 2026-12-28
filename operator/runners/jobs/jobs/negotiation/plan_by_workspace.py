@@ -8,7 +8,7 @@
 The first is a run (waiting, or taken by the work runner: ``jobs.workspace_plan``): the slot's new
 offer-named files by each matter's cursor, oldest saved first, at most 20 (``view.job_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
-holds for SMD or is still retrying (``held.json`` and each ``held:<file>`` counter), each with its matter,
+holds for SMD or is still retrying (``held.json`` and each held-retry counter), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
 ``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
 (``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts, held_attempts}], "max_docs"}``.
@@ -17,7 +17,7 @@ whole held set fetched and read in one call ran past the workspace's seat-call t
 
 It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
 of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
-other sides, read back by the job's next try, removed when the job ends), prints progress lines on stderr
+parties, read back by the job's next try, removed when the job ends), prints progress lines on stderr
 (counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
 with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
 (``view.to_json``):
@@ -28,7 +28,7 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   ``unreadable`` with its code (send it back as failed);
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
   Details), ``may_add`` (its other new files, which a run may add: read them with ``--files``) and
-  ``other_side`` (the names and mail domains of its known other side);
+  ``known`` (its other parties, claim numbers, dates of loss and the client's other matters, for the readers);
 * ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
   ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
@@ -87,7 +87,7 @@ def read(
             seat = open_seat(lane)
             firm = pace.step("open", lambda: firm_of(env, seat))
             with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
-                v = view_mod.job_view(lane, env, seat, Path(tmp), firm, ck, pace)
+                v = view_mod.job_view(lane, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
             raise plan_budget.BudgetSpent("reading", ck.count()) from None
@@ -115,7 +115,7 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     seat = open_seat(lane)
     firm = firm_of(env, seat)
     with tempfile.TemporaryDirectory(prefix="ws-plan-given-", dir=lane.run_dir) as tmp:
-        v = view_mod.given_view(lane, env, seat, Path(tmp), firm, ids)
+        v = view_mod.given_view(lane, env, seat, Path(tmp), ids)
     return view_mod.to_json(v, lane, firm)
 
 

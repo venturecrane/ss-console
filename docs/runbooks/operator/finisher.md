@@ -291,10 +291,23 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
-- **A slot.** Three independent reads only name the message that makes each
-  offer, demand, counter or acceptance; the kind stages them, and the seat's
-  writer (`enter_by_workspace`) decides on the seat what is entered
-  (`jobs/negotiation/decide.py`), enters it and emails the firm.
+- **A slot.** Three independent reads name the message that makes each offer,
+  demand, counter or acceptance and say, with the document's own words, who
+  sent it to whom, which matter it is about, whether it was sent and whether it
+  plainly accepts; the kind stages them, and the seat's writer
+  (`enter_by_workspace`) holds every answer to the document, needs two reads to
+  agree (`jobs/negotiation/decide.py`), enters the event and emails the firm.
+  The seat's plan names the instructions the reads must answer (`asks`); a
+  record that answered others is read again at the next slot, with nothing
+  entered, emailed or counted as a try, and SMD hears once per document.
+  Update the workspace first, then the seat.
+- **An event it could not enter.** The run that finds one, or whose row the
+  client's system refuses, carries `review_held` with the count and the matter
+  numbers, and the hourly triage lists it ("with 1 event left off; matter ...",
+  `bin/lib/work_health_proof.py`), once per event however often its document is
+  read again. It stays listed until the job is closed in
+  `work-health-closed.yaml` or ages out. The hold itself is in the lane's
+  `held.json`. Documents about another matter count once per matter and run.
 - **Who runs it.** The slot is a Routine: the seat queues it, and the seat
   replies if anyone is owed a reply; none is sent from the workspace. The workspace's settings
   name the kind (`workspaces.json`, the entry of `eight.ready_made` with
@@ -362,6 +375,12 @@ revoked for the work runner in `lane-proofs.yaml`.
   slot, on the stub worker by default (no paid call), the seat's writer
   deciding in its dry run. Use it to exercise the kind's own steps at $0 on
   documents you name.
+- **A free trial of the readers' instructions.**
+  `python -m workrunner_adapters.negotiation_check` with `collect`, `give` or
+  `decide` writes out what each read is given for saved documents, then holds the answers
+  put beside it to the seat's own code and, with `--right`, to a file of right
+  answers. It calls no model and no seat and prints counts and codes only. The
+  file shapes are in the module's docstring.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth
   of the wait (at most 30 seconds) before the wait ends
