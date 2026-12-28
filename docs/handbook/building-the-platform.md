@@ -97,8 +97,13 @@ added 2026-06-12 after worker suites ran locally under `npm run verify` but
 never in CI.
 
 There is a separate workflow, `operator-substrate.yml`, that runs the Operator's
-Python pytest suites, and it does not run as part of `npm run verify`. Its
-`substrate` job runs on every PR with no path filter, because it is a required
+Python pytest suites, and it does not run as part of `npm run verify`. Since
+2026-12-27 those suites run in three parts at once (`substrate tests 1 of 3` to
+`3 of 3`) beside one job for the linters, the type check and the connectors
+(`substrate checks`), and `substrate` reads all four and is green only when every
+one succeeded. The split is a list of test directories in the workflow; a new
+test directory goes in the lightest part and in `operator/pytest.ini`, and a
+test fails when it is in neither or in two. `substrate` runs on every PR with no path filter, because it is a required
 check and a path-filtered required check would strand skipped PRs at "Expected";
 a detect step decides from `.github/operator-substrate-paths.txt` whether the
 suites need to run. A `customer.yaml` change with a new top-level block can pass
@@ -107,7 +112,7 @@ pytest suite run locally before merge (`cd operator && python3 -m pytest ...`).
 A guard in `operator/bin/tests` (the function-size ratchet, the voice-spec checks
 on the committed corpus) now fails rather than skips when its tool or file is
 missing, and the failure names the command that provides it (for ruff, the
-substrate job's pinned `python3 -m pip install ruff==0.15.17`); setting
+`substrate-tests` job's pinned `python3 -m pip install ruff==0.15.17`); setting
 `SMD_ALLOW_GUARD_SKIPS=1` skips them on purpose, and no workflow sets it.
 
 Three ratchets hold the Python side to the same ceilings as the TypeScript side,
@@ -148,7 +153,7 @@ The Operator tree is one Python project (`operator/pyproject.toml`). Its CLIs
 `adapter.*`, `workspace_broker.*` and `rehearsal.*` as packages and no longer
 put the tree on `sys.path` themselves, so a laptop that runs them needs the
 project installed once: `python3 -m pip install -e operator`. CI's substrate
-job and the scheduled workflows that run those CLIs do the same install; a bare
+jobs and the scheduled workflows that run those CLIs do the same install; a bare
 local `pytest` gets the tree root from `pythonpath = .` in `operator/pytest.ini`.
 
 The seat runtime overlay, `operator/hermes-smd-overlay/`, is a separate Python

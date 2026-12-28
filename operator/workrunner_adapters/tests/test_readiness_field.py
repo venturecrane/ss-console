@@ -230,7 +230,7 @@ def test_the_seats_request_record_read_names_the_envelope_fields_and_the_brokers
 
     def read(**q: str) -> dict[str, Any]:
         query = {"paths": [str(db)], "table": "drafting_jobs", "id": "id", "cols": list(DRAFTING_COLS),
-                 "submitted": "SUBMITTED_X", **q}  # fmt: skip
+                 "submitted": ["SUBMITTED_OLD", "SUBMITTED_X"], **q}  # fmt: skip
         argv = [sys.executable, "-I", "-c", ROW_SCRIPT, json.dumps(query)]
         done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
         assert PLANTED.encode() not in done.stdout  # a column not asked for is never read out
@@ -270,8 +270,8 @@ def test_the_seats_ledger_listing_is_ids_and_codes_of_every_lane(tmp_path: Path)
         )
         conn.commit()
         conn.close()
-    specs = [["drafting", "drafting_jobs", "id", "document_class", "SUBMITTED_X"],
-             ["records", "records_jobs", "job_id", "", ""], ["litigation", "litigation_jobs", "id", "", ""]]  # fmt: skip
+    specs = [["drafting", "drafting_jobs", "id", "document_class", ["SUBMITTED_OLD", "SUBMITTED_X"]],
+             ["records", "records_jobs", "job_id", "", []], ["litigation", "litigation_jobs", "id", "", []]]  # fmt: skip
 
     def listing(*paths: Path) -> dict[str, Any]:
         argv = [sys.executable, "-I", "-c", LEDGER_SCRIPT, json.dumps([str(p) for p in paths]), json.dumps(specs)]
