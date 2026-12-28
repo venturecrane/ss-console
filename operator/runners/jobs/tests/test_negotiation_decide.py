@@ -673,7 +673,9 @@ def test_a_demand_sent_on_another_day_is_dated_when_it_was_sent_and_never_makes_
     }  # fmt: skip
     by_name = {**DEMAND, "note": "Our demand to Sample Mutual, per 'Demand.eml' email"}
     assert one(mail, ours, tab(by_name)).status == "already_present"  # entered earlier by the letter's own date
-    assert one(mail, ours, tab(DEMAND)).status == "surfaced"  # a row that does not say whose it is
+    assert one(mail, ours, tab(DEMAND)).status == "already_present"  # an older row, which names no payer
+    for changed in ({"demand_amount": "90000"}, {"demand_date": "2026-08-01"}):  # not both: never in silence
+        assert one(mail, ours, tab({**DEMAND, **changed})).status != "already_present"
     later = sent_letter(LETTER, "Tue, 08 Sep 2026 09:00:00 -0700")
     entered = tab({"row": 0, **o.fields})
     assert one(later, ours, entered).status == "already_present"  # the same letter, sent again
@@ -950,6 +952,21 @@ def test_an_email_and_its_same_day_letter_read_as_two_events_are_one_with_the_le
         for reads in (three(m, x), [[m, x], [x], []] if not unsent else [[m, x], [x, m], [m]]):
             (o,) = [o for o in run(doc_, reads, tab()) if o.status == "enter"]
             assert (o.fields["demand_amount"], o.date) == ("100000", "2026-09-01")
+
+
+def test_a_letter_sent_again_with_a_reminder_keeps_the_day_it_was_first_sent() -> None:
+    first = sent_letter(LETTER).text.replace("Please see attached.", SENDS)
+    head = "From: Pat Lawyer <pat@firmlaw.example>\nTo: Ann Adjuster <ann.adjuster@samplemutual.example>\nDate: Fri, 23 Oct 2026 09:00:00 -0700\nSubject: RE: Claim EX-0001\n\nFollowing up, attached again.\n\n"
+    dc = made(head + first, "RE.eml")
+    mail = n(1, SENDS, "demand", None, sent_in=1)
+    again = n(2, DEMAND_LETTER, "demand", 100000, sent_in=0)  # the read says the reminder sent it
+    for reads in (three(mail, again), [[mail, again], [mail, again], [again]]):
+        (o,) = [o for o in run(dc, reads, tab()) if o.status == "enter"]
+        assert (o.date, o.fields["demand_amount"]) == ("2026-09-01", "100000")
+    # No read names the first sending, or one alone does: the later day is never entered, and SMD hears.
+    for reads in (three(again), [[mail, again], [again], [again]]):
+        out = run(dc, reads, tab())
+        assert out and all((o.status, o.channel) == ("surfaced", place.TRIAGE) for o in out)
 
 
 @pytest.mark.parametrize(

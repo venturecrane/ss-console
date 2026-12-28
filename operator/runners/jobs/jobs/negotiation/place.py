@@ -12,7 +12,8 @@ row this run created; ten rows is the tab's limit.
   998 offer, offers $15,000" went in as a 998 offer, and a first demand to a
   second carrier as a counter).
 * ALREADY THERE (``seen``, the one rule): the same paying party, the same
-  amount (or neither states one) and the same date. Another party's figure is
+  amount (or neither states one) and the same date; a row of our own that was
+  on the tab and names no payer is it by amount and date. Another party's figure is
   another event and is entered. Anything between is surfaced, never taken for
   the row in silence, and no row is overwritten: a party or date not known, the
   same day and amount under another name (one insurer goes by two names), the
@@ -223,7 +224,9 @@ def seen(plan: Plan, o: Outcome) -> tuple[int, str] | None:
         held, who = norm(amount, r.get(amount)) or None, plan.party(n, o.side)
         named = bool(who and o.party)
         same, day = named and same_party(who, o.party), bool(o.date) and _dates_of(plan, o, n, prefix)
-        if same and day and held == want:
+        # A row from before the notes named the payer: our own figure, on its day, is that row.
+        unnamed = o.side == "ours" and bool(want) and not who and n in plan.existing
+        if (same or unnamed) and day and held == want:
             return n, ""
         if named and not same and held and want and not (day and held == want):
             continue  # another party's figure

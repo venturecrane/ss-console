@@ -269,6 +269,9 @@ def _sending(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[st
         return None, "the read names no email that sent the firm's figure"
     if (msgs.domains(m.sender) and not firm.only(m.sender)) or firm.only(m.to) or not m.to.strip():
         return None, "the email's own header does not show the firm sending it outside the firm"
+    day = _own_date(n, doc, ms)[0] if n.message != at else None
+    if day and m.sent and day < m.sent and any(x.sent == day and firm.only(x.sender) and not x.is_letter for x in ms):
+        return None, "the document holds an earlier email of the firm's on the letter's own day"
     return m.sent, ""
 
 
@@ -473,7 +476,8 @@ def _message(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> list[Judged
 def _joined(read: Sequence[Named], doc: Doc, ms: list[msgs.Message]) -> list[Named]:
     """One read's events, an email and the letter it encloses made one when the read names each once for a side,
     the email states no amount of its own (or the letter's), and the letter bears the email's own day: the
-    letter's terms, sent as the email shows. Any other pair is left to ``_enclosed``."""
+    letter's terms, sent by THAT email. A later email that carries the letter again is a reminder, whatever the
+    read says of the letter's sending: the first day is the demand's. Any other pair is left to ``_enclosed``."""
     out = list(read)
     for side in ("ours", "theirs"):
         own = [n for n in out if _side(n) == side and n.about.value == nm.THIS and 0 <= n.message < len(ms)]
@@ -487,10 +491,10 @@ def _joined(read: Sequence[Named], doc: Doc, ms: list[msgs.Message]) -> list[Nam
         day = ms[mail.message].sent
         if not (alike and whole and day and _own_date(letter, doc, ms)[0] == day):
             continue
-        sent = letter if letter.sent.value == nm.EMAILED else mail
-        out = [
-            replace(letter, sent=sent.sent, sent_in=sent.sent_in) if n is letter else n for n in out if n is not mail
-        ]
+        if side == "ours" and (mail.sent.value != nm.EMAILED or mail.sent_in != mail.message):
+            continue
+        one = replace(letter, sent=mail.sent, sent_in=mail.sent_in)
+        out = [one if n is letter else n for n in out if n is not mail]
     return out
 
 
