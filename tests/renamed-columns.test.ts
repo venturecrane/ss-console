@@ -1,8 +1,9 @@
 /**
- * Migrations 0156 and 0157, and the writers that fill each renamed column under both names.
+ * Migrations 0156 and 0157, and the writers, which name only the new columns.
  *
- * The fault this guards: an old column and its new one holding different values,
- * which would make every reader change its answer the day it moves over.
+ * The faults this guards: a value lost or changed in the copy from an old column
+ * to its new one, and a writer that still needs an old column, which would refuse
+ * every card and heartbeat the moment the old columns are dropped.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -16,7 +17,6 @@ import {
 import { env as testEnv } from 'cloudflare:workers'
 
 import { ORG_ID } from '../src/lib/constants'
-import { NEW_COLUMN_NAME } from '../src/lib/db/renamed-columns'
 import {
   CARD_KINDS,
   JOB_LANES,
@@ -38,6 +38,15 @@ const THIS = ALL.filter((f) => numberOf(f) === 156)
 const CATCH_UP = ALL.filter((f) => numberOf(f) === 157)
 const rollback = (name: string) =>
   readFileSync(path.resolve(__dirname, `../migrations/rollbacks/${name}_down.sql`), 'utf8')
+/** Each column's old name and the one 0156 gave it, on the two tables below. */
+const NEW_COLUMN_NAME = {
+  job_lane: 'work_kind',
+  job_state: 'task_state',
+  lane_key: 'task_kind',
+  jobs_queued: 'tasks_queued',
+  jobs_running: 'tasks_running',
+  scheduler_job_count: 'scheduler_routine_count',
+}
 const TABLES = ['operator_request_cards', 'fleet_status'] as const
 
 let db: D1Database
@@ -267,7 +276,7 @@ describe('migration 0157', () => {
   })
 })
 
-describe('the writers fill both names with the same value', () => {
+describe('the writers fill the new columns and leave the old ones alone', () => {
   beforeEach(async () => {
     db = createTestD1()
     await runMigrations(db, { files: ALL })
@@ -315,26 +324,44 @@ describe('the writers fill both names with the same value', () => {
       null,
       { key: 'x'.repeat(105), jobLane: JOB_LANES[0], heldJob: null, why: 'never_proven' } as never,
     ]
-    const toolSets = [[], JOB_LANES.map((lane) => `${lane}_job_submit`)]
-    let n = 0
+    const submits = JOB_LANES.map((lane) => `${lane}_job_submit`)
+    const expected: Record<string, unknown>[] = []
+    const record = async (over: Partial<RequestCard>, stored: Record<string, unknown>) => {
+      const cardKey = `k${String(expected.length).padStart(5, '0')}`
+      await recordCard(db, SLUG, card({ ...over, cardKey }))
+      expected.push({ card_key: cardKey, ...stored })
+    }
     for (const kind of CARD_KINDS)
       for (const job of jobs)
         for (const lane of lanes)
-          for (const tools of toolSets)
-            await recordCard(db, SLUG, card({ cardKey: `k${n++}`, kind, job, lane, tools }))
+          for (const tools of [[], submits])
+            await record(
+              { kind, job, lane, tools },
+              {
+                work_kind: job?.lane ?? lane?.jobLane ?? null,
+                task_state: job?.state ?? null,
+                task_kind: lane?.key ?? job?.kind ?? null,
+                tasks_queued: tools.length ? [...JOB_LANES].sort().join(',') : '',
+              }
+            )
     for (const lane of [null, ...JOB_LANES]) {
       const handover = { reason: 'any', lane, added: false, claimed: true } as never
-      await recordCard(db, SLUG, card({ cardKey: `k${n++}`, kind: 'handed', handover }))
+      const rest = { task_state: null, task_kind: null, tasks_queued: '' }
+      await record({ kind: 'handed', handover }, { work_kind: lane, ...rest })
     }
 
-    expect(await count('operator_request_cards')).toBe(n)
-    expect(await differing('operator_request_cards')).toEqual([])
-    // Not agreement by both being empty: every column was filled somewhere.
-    for (const [, now] of await pairsOf('operator_request_cards')) {
+    const { results } = await db
+      .prepare(
+        `SELECT card_key, work_kind, task_state, task_kind, tasks_queued
+           FROM operator_request_cards ORDER BY card_key`
+      )
+      .all()
+    expect(results).toEqual(expected)
+    for (const [old] of await pairsOf('operator_request_cards')) {
       const row = await db
-        .prepare(`SELECT COUNT(${now}) AS filled FROM operator_request_cards`)
+        .prepare(`SELECT COUNT(${old}) AS filled FROM operator_request_cards`)
         .first<{ filled: number }>()
-      expect(row!.filled, now).toBeGreaterThan(0)
+      expect(row!.filled, old).toBe(0)
     }
   })
 
@@ -351,6 +378,11 @@ describe('the writers fill both names with the same value', () => {
       { jobs_running: 1, jobs_queued: 1, scheduler_job_count: 1 },
       {},
     ]
+    // A number no beat sends, so a write to an old column would show.
+    await oldStatusUpsert(SLUG, 41, 42)
+    const old = () =>
+      db.prepare('SELECT scheduler_job_count, jobs_running, jobs_queued FROM fleet_status').first()
+    const untouched = await old()
     const stored: unknown[] = []
     for (const counts of beats) {
       const request = new Request('http://test.local/api/internal/heartbeat', {
@@ -360,7 +392,7 @@ describe('the writers fill both names with the same value', () => {
       })
       const res = await heartbeat({ request, params: {}, locals: {} } as never)
       expect(res.status).toBe(200)
-      expect(await differing('fleet_status')).toEqual([])
+      expect(await old()).toEqual(untouched)
       stored.push(
         await db
           .prepare('SELECT tasks_running, tasks_queued, scheduler_routine_count FROM fleet_status')

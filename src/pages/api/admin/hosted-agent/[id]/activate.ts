@@ -68,10 +68,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
   if (intake.status === 'live' || intake.status === 'cancelled') return back('invalid')
 
   const form = await request.formData()
-  // 'channel_details' is what a queue page opened before the rename still posts.
-  const channelDetails = trimString(
-    form.get('communication_channel_details') ?? form.get('channel_details')
-  )
+  const channelDetails = trimString(form.get('communication_channel_details'))
   if (!channelDetails || channelDetails.length > 2000) return back('invalid')
 
   try {
