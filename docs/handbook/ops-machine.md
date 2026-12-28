@@ -140,6 +140,7 @@ A negotiation watch slot still queued or still running when the next one comes g
 
 ### Switching it off
 
+With `monitor.stuck_word` at `true`, a person whose request went to SMD is told once, in their own thread, that the Operator is still working on it (`operator/workrunner_adapters/stuck_word.py`). It is on for no client.
 With `monitor.eight` at any other word, or none, no request is worked on and SMD is paged once; there is no older route to fall back to. The seat's own older routes for these kinds stay closed (`operator/customers/<slug>/lane-proofs.yaml`; `operator/bin/lane-proof.sh <slug> status` shows them), so no request is taken twice.
 
 ### What still waits on the seat
