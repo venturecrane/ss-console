@@ -2,34 +2,44 @@
 the lane's state and the matter's cursor. Pure: the seat plan (``enter_plan``) reads, this decides, the
 apply (``enter_apply``) writes.
 
-Kept from the old lane, unchanged:
+WHAT EACH ENDING SAYS, AND TO WHOM:
 
-* THE THREE-RUN RETRY. A document code could not settle an event in (fewer than two reads pass the four
-  checks) stays NEW and is read again next run, up to three runs (``attempts.json`` ``held:<file>``, the
-  old key). A document the workspace could not fetch or read counts its own three tries
-  (``attempts.json`` ``<file>``) and on the last the firm is told it could not be read.
-* THE ALERT TO SMD ON A DISPUTED OFFER. An offer of the other side's still unsettled after the last try
-  is kept in ``held.json`` and counted (``offers_held_final``): the delivered verdict's proof block
-  raises ``review_held``, which pages SMD.
-* WHAT THE FIRM IS EMAILED. One notice per new offer of the other side's (``notice.compose``, the same
-  words), one per carrier's acceptance entered (``notice.acceptance``), and the "not entered, please
-  check the letter" notice for an other-side event two reads call real that code cannot enter. Nothing
-  for the firm's own figures; nothing for a seeded matter's earlier files (entered quietly).
+* ENTERED, the other side's: the firm gets its one notice (``notice.compose``, ``notice.acceptance``). Our
+  own figure, and a seeded matter's earlier files, are entered with none.
+* NOT AN EVENT (``decide.NOT_EVENTS``): an unsent draft, a demand of ours nothing shows was sent, a letter to
+  a lienholder. Nothing kept, counted or said.
+* REAL, SETTLED, NOT ENTERABLE BY THE TAB'S RULES (ten rows full, a tab the firm keeps, the same amount on
+  another date): the firm's "not entered, please check the letter" for the other side's, and SMD.
+* ABOUT ANOTHER MATTER: never entered and never told to the firm on this matter. One hold for the matter and
+  run, naming every such document, however many were copied over; SMD hears once.
+* NO ONE CAN TELL WHICH MATTER, or an acceptance refused or conditional: held for SMD, the firm told nothing.
+* UNSETTLED (the reads disagree, or a check fails): the document stays NEW and is read again, up to three
+  runs (``state.held_key``). After the last, SMD holds it, and the firm gets "not entered" only when two
+  reads call it the other side's and about this matter.
+* COULD NOT BE READ: its own three tries (``attempts.json`` ``<file>``), then the firm is told.
 
-New: an event code settles is decided once per document, so a retry never emails the firm twice: the
-notices a document kept new already sent are kept by key (``retrying.json``).
+SMD HEARS OF EVERY EVENT TWO READS NAMED THAT IS NOT ON A TAB, in the run that found it, and of every hold:
+both are counted ``events_for_smd``, and the delivered verdict's proof block raises ``review_held``
+(``offer_check.proof``), which pages SMD once for the run. A run never ends as a plain delivery over a real
+event it left off.
+
+A RECORD READ UNDER OTHER INSTRUCTIONS (``named.ASKS``) decides nothing: the seat and the workspace are
+updated minutes apart, and an old read has no answer to the questions a row now rests on. Its documents stay
+NEW, no try is counted, and nothing is entered or sent; the next slot reads them again.
+
+An event code settles is decided once per document, so a retry never emails the firm twice: the notices a
+document kept new already sent are kept by key (``retrying.json``).
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, joint, messages as msgs, notice as notice_mod, rows as rows_mod
+from . import decide, joint, messages as msgs, named as nm, notice as notice_mod, rows as rows_mod
 from . import scan as scan_mod, state as state_mod
 from .place import FIRM_EMAIL, Outcome
 
@@ -46,6 +56,8 @@ class Context:
     today: str
     #: ``retrying.json`` as it stood before this run.
     notified: dict[str, Any] = field(default_factory=dict)
+    #: The record's reads answered other instructions than this seat decides on (the module docstring).
+    stale: bool = False
 
     @property
     def attempts(self) -> dict[str, int]:
@@ -81,7 +93,7 @@ def _key(o: Outcome) -> str:
 
 
 def _theirs(ev: dict[str, Any], o: Outcome) -> bool:
-    return o.side == "theirs" or (not o.side and ev["kind"] in decide.THEIR_KINDS | {decide.ACCEPTANCE})
+    return o.side == "theirs" or (not o.side and ev["kind"] not in decide.OUR_KINDS)
 
 
 @dataclass
@@ -131,24 +143,35 @@ class _Matter:
             text = notice_mod.acceptance(self.matter, meta, ev, rec) if ev["kind"] == decide.ACCEPTANCE else None
             text = text or notice_mod.compose(self.matter, meta, rec)
             self.notify(o.file_id, _key(o), {"type": "fixed", "status": "not_entered", "text": text}, ev)
+        self.hold(o.file_id, meta["name"], {k: ev[k] for k in ("by", "kind", "amount", "date")}, o)
+
+    def hold(self, fid: str, name: str, event: dict[str, Any], o: Outcome, **more: Any) -> None:
+        """One hold for SMD (``held.json``), counted so the run's proof block pages SMD."""
         self.held.append(
             {
                 "matter_id": self.m.id,
                 "matter_number": self.matter["number"],
-                "file_id": o.file_id,
-                "file": meta["name"],
-                "by": ev["by"],
-                "kind": ev["kind"],
-                "amount": ev["amount"],
-                "date": ev["date"],
+                "file_id": fid,
+                "file": name,
+                **event,
                 "reason": o.reason,
                 "channel": o.channel or "triage",
                 "held_by": "code",
                 "retry": False,
+                **more,
             }
         )
-        if theirs and ev["kind"] in rows_mod.NOTICE_KINDS:
-            self.counts["offers_held_final"] += 1
+        self.counts["events_for_smd"] += 1
+
+    def elsewhere(self, found: list[tuple[Outcome, str]]) -> None:
+        """Every event on this matter about another one: one hold, naming each document once."""
+        if not found:
+            return
+        first, name = found[0]
+        files = list(dict.fromkeys(o.file_id for o, _ in found))
+        self.counts["events_surfaced"] += len(found)
+        event = {"by": "", "kind": nm.ANOTHER, "amount": None, "date": None}
+        self.hold(first.file_id, name, event, first, files=files)
 
     def enter(self, o: Outcome, meta: dict[str, Any], tab: dict[str, Any], is_joint: bool) -> None:
         """A row code entered on ``tab``: its group's entry (one group per file and tab, so each tab keeps
@@ -171,13 +194,18 @@ class _Matter:
             self.counts["seed_offers_entered"] += 1
         base = {"group": key, "entry": entry, "doc": meta, "plaintiff": plaintiff}
         if o.kind == decide.ACCEPTANCE:
-            party = {"by": o.party, "kind": o.kind, "answers_date": o.answers_date}
+            party = {
+                "by": o.party,
+                "kind": o.kind,
+                "answers_date": o.answers_date,
+                "demand_on_tab": o.demand_on_tab,
+            }
             self.notify(o.file_id, _key(o), {**base, "type": "acceptance", "event": party})
         elif o.side == "theirs" and o.kind in rows_mod.NOTICE_KINDS:
             ev = {
                 "by": o.party,
                 "kind": o.kind,
-                "amount": (o.cents or 0) / 100,
+                "amount": o.cents / 100 if o.cents is not None else None,
                 "amount_confirmed": True,
                 "date": o.date,
             }
@@ -186,18 +214,19 @@ class _Matter:
 
 def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:
     """The three-run retry of a document with an unsettled event: the outcomes final now."""
-    key = f"{state_mod.HELD_KEY}{fid}"
-    unsettled = [o for o in outs if o.status == "surfaced" and not o.side]
-    if not unsettled:
-        pm.attempts[key] = None
-        return [o for o in outs if o.status == "surfaced"]
+    key = state_mod.held_key(fid)
+    # Tries counted under older instructions are dropped, never carried on.
+    pm.attempts |= {k: None for k in pm.ctx.attempts if state_mod.held_file(k) == fid}
+    surfaced = [o for o in outs if o.status == "surfaced"]
+    unsettled = [o for o in surfaced if not o.settled]
     n = int(pm.ctx.attempts.get(key) or 0) + 1
-    if n < scan_mod.MAX_ATTEMPTS:
-        pm.attempts[key] = n
-        pm.kept.add(fid)
-        return [o for o in outs if o.status == "surfaced" and o.side]
-    pm.attempts[key] = None
-    return [o for o in outs if o.status == "surfaced"]
+    if not unsettled or n >= scan_mod.MAX_ATTEMPTS:
+        pm.attempts[key] = None
+        return surfaced
+    pm.attempts[key] = n
+    pm.kept.add(fid)
+    pm.counts["events_for_smd"] += sum(1 for o in unsettled if o.votes >= decide.VOTES)
+    return [o for o in surfaced if o.settled]
 
 
 def _failed(pm: _Matter, fid: str, meta: dict[str, Any]) -> None:
@@ -223,62 +252,56 @@ def _no_tab(o: Outcome) -> Outcome:
 
 
 def _decided(
-    ctx: Context,
-    tabs: list[dict[str, Any]],
-    by_fid: dict[str, dict[str, Any]],
-    docs: dict[str, decide.Doc],
-    other: decide.Other,
+    ctx: Context, tabs: list[dict[str, Any]], by_fid: dict[str, dict[str, Any]], docs: dict[str, decide.Doc]
 ) -> tuple[list[Outcome], dict[int, tuple[dict[str, Any], bool]]]:
-    """Every event decided, in decide order, and for each one entered the tab it goes on and whether it is
-    joint. One tab: every event on it. Several: each tab decided on its own plan with the events two of the
-    three reads place there (``joint``); an event they do not agree on is surfaced, never entered."""
+    """Every event decided, in decide order, and for each one placed the tab it goes on and whether it is
+    joint. One tab: every event on it. Several: each event two of the three reads place on a tab (``joint``)
+    is decided on that tab's own plan; one they do not agree on is surfaced, never entered."""
     ordered = sorted(tabs, key=lambda t: int(t.get("plaintiff_index") or 0))
+    batch = decide.judge_batch(
+        list(docs.values()), {fid: decide.named_from_json(by_fid[fid]["reads"]) for fid in docs}, ctx.firm
+    )
     if len(ordered) < 2:
         tab = ordered[0] if ordered else {}
-        reads: dict[str, Sequence[Sequence[decide.Named]]] = {
-            fid: decide.named_from_json(by_fid[fid]["reads"]) for fid in docs
-        }
-        _plan, outs = decide.decide_batch(list(docs.values()), reads, tab, ctx.firm, other)
+        _plan, outs = batch.on(tab)
         outs = [o if ordered else _no_tab(o) for o in outs]
         return outs, {id(o): (tab, False) for o in outs}
     routed = {fid: joint.routes(by_fid[fid]["reads"], ordered) for fid in docs}
-    outcomes: list[Outcome] = []
+
+    def route(o: Outcome) -> joint.Route:
+        return routed[o.file_id].get(o.message) or joint.Route(None)
+
+    outcomes = [j.outcome for _doc, j in batch.judged if not j.enter]
     where: dict[int, tuple[dict[str, Any], bool]] = {}
     for tab in ordered:
         # One plan per tab: its own events and the joint ones it holds are placed together, so no two rows of
         # one tab are given the same row.
         pidx = int(tab.get("plaintiff_index") or 0)
-        cut_reads: dict[str, Sequence[Sequence[decide.Named]]] = {}
-        for fid, rs in routed.items():
-            keep = {m for m, r in rs.items() if r.pidx == pidx}
-            cut_reads[fid] = decide.named_from_json(joint.only(by_fid[fid]["reads"], keep))
-        if not any(any(r) for r in cut_reads.values()):
-            continue
-        _plan, outs = decide.decide_batch(list(docs.values()), cut_reads, tab, ctx.firm, other)
+        _plan, outs = batch.on(tab, lambda j, pidx=pidx: j.enter and route(j.outcome).pidx == pidx)
         outcomes += outs
-        where.update({id(o): (tab, routed[o.file_id][o.message].joint) for o in outs})
-    for fid, rs in routed.items():
-        for m, r in sorted(rs.items()):
-            if r.pidx is None:
-                outcomes.append(Outcome("surfaced", fid, m, reason=UNNAMED_PLAINTIFF, channel="triage"))
+        where.update({id(o): (tab, route(o).joint) for o in outs})
+    for _doc, j in batch.judged:
+        if j.enter and route(j.outcome).pidx is None:
+            o = j.outcome
+            outcomes.append(Outcome("surfaced", o.file_id, o.message, UNNAMED_PLAINTIFF, "triage", votes=o.votes))
     return outcomes, where
 
 
 def matter_plan(
-    ctx: Context,
-    m: scan_mod.Matter,
-    tabs: list[dict[str, Any]],
-    rm: dict[str, Any],
-    docs: dict[str, decide.Doc],
-    other: decide.Other,
+    ctx: Context, m: scan_mod.Matter, tabs: list[dict[str, Any]], rm: dict[str, Any], docs: dict[str, decide.Doc]
 ) -> dict[str, Any]:
     """One matter's writes, notices, state and cursor (JSON)."""
     pm = _Matter(ctx, m, len(tabs) > 1)
     pm.counts["matters_seeded"] += int(m.seed)
     by_fid = {d["file_id"]: d for d in rm["docs"]}
-    outcomes, where = _decided(ctx, tabs, by_fid, docs, other)
+    if ctx.stale:
+        pm.kept |= set(by_fid)
+        pm.counts["docs_read_again"] += len(by_fid)
+        return {**_finish(pm, rm), "outcomes": []}
+    outcomes, where = _decided(ctx, tabs, by_fid, docs)
     listed = {str(f["id"]): f for f in m.files}
-    # Oldest saved first, as ``decide.decide_batch`` placed them: a file's rows are written before a later one's.
+    elsewhere: list[tuple[Outcome, str]] = []
+    # Oldest saved first, as ``decide.judge_batch`` placed them: a file's rows are written before a later one's.
     for fid in sorted(by_fid, key=lambda f: (str(scan_mod.doc_of(listed[f])["saved"]), f)):
         meta = {k: v for k, v in scan_mod.doc_of(listed[fid]).items() if k in ("name", "ext")}
         if fid not in docs:
@@ -292,7 +315,11 @@ def matter_plan(
                 tab, is_joint = where[id(o)]
                 pm.enter(o, meta, tab, is_joint)
         for o in _retry(pm, fid, outs):
-            pm.surface(o, by_fid[fid], docs[fid], meta)
+            if o.stop == nm.ANOTHER:
+                elsewhere.append((o, meta["name"]))
+            else:
+                pm.surface(o, by_fid[fid], docs[fid], meta)
+    pm.elsewhere(elsewhere)
     return {**_finish(pm, rm), "outcomes": [o.to_json() for o in outcomes]}
 
 

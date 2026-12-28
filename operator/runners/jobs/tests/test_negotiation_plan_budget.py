@@ -206,7 +206,7 @@ def test_a_rate_limit_cut_at_the_deadline_is_never_kept_as_knowing_nobody(tmp_pa
     monkeypatch.setattr(seat.sb, "get", inner)
     code, plan, _ = _try(seat, job, 600, capsys)
     assert code == workspace_plan.DONE
-    assert plan["matters"][0]["other_side"] == {"names": ["Sample Mutual"], "domains": ["carrier.example"]}
+    assert plan["matters"][0]["known"] == {"parties": ["Sample Mutual (other side)"], "claims": []}
 
 
 def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_read(tmp_path, monkeypatch, capsys):

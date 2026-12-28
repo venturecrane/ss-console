@@ -17,7 +17,7 @@ THREE PARTS:
   a reserve past the budget (draft_budget ``set_deadline``), so a rate limit is never slept out past it.
 * ``Checkpoint``: what a try read, kept under the job's own dir on the seat (``<job dir>/plan-checkpoint``):
   the open matters, each matter's file listing and tabs, each document as the seat read it, each matter's
-  other side. The next try of the same job reads them back instead of asking Smokeball again, so every try
+  parties. The next try of the same job reads them back instead of asking Smokeball again, so every try
   advances. It holds nothing the job dir does not hold during a read today (the fetched files and their
   text), it is root's own (0700/0600), it is discarded when older than ``MAX_AGE_S`` (a job given back and
   taken hours later reads fresh), and it is removed when the job ends (``forget``: the workspace's end, a

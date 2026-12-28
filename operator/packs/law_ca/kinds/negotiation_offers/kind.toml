@@ -1,6 +1,6 @@
 # The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Three
-# independent reads (one direct model call each where the workspace can make one) only name the message that
-# makes each offer, demand, counter or acceptance and its sentence; the kind stages them, and the seat's writer
+# independent reads (one direct model call each where the workspace can make one) name the message that makes
+# each offer, demand, counter or acceptance and judge what it is, quoting the words; the kind stages them, and the seat's writer
 # decides on the seat what is entered (runners/jobs/jobs/negotiation/decide.py), enters it and emails the firm
 # (workrunner_adapters/negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next
 # slot runs (lane_sitting ``stops_end_failed``).
@@ -55,7 +55,7 @@ mode = "code"
 reads = ["job"]
 timeout_s = 600
 
-# Three independent runs that only name each event's making message. Each is ONE direct model call where the
+# Three independent runs that name each event's making message and judge it. Each is ONE direct model call where the
 # workspace can make one (job.py ``read_batch``, chronology/direct.py ``work``): the brief the cached system
 # prompt, the documents a cached prefix the three reads share. A job planned before, or on a workspace that
 # cannot make direct calls, runs each as an agent session under its own ceiling.
@@ -70,8 +70,8 @@ after = ["documents"]
 check = true
 timeout_s = 14400
 
-# Code, unpaid: the reads staged for the seat's writer, which admits a row only when its four checks pass on
-# a message two of the three reads name.
+# Code, unpaid: the reads staged for the seat's writer, which admits a row only when two of the three reads
+# agree on every answer and its own checks pass on both.
 [[step]]
 id = "stage"
 mode = "code"

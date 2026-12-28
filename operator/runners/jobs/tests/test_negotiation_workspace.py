@@ -12,16 +12,18 @@ from datetime import datetime, timezone
 
 import pytest
 
-from negotiation_ws_kit import M1, Seat, carrier_email, eml, read, three
+from negotiation_ws_kit import M1, Seat, carrier_email, eml, read, said, three
 
 from jobs import arrivals
 from jobs.hand_delivery import Refused
 from jobs.negotiation import enter_apply, enter_by_workspace as ebw, plan_by_workspace as pbw
-from jobs.negotiation import state as state_mod, workspace_job as wj
+from jobs.negotiation import named as nm, state as state_mod, workspace_job as wj
 from jobs.workspace_write import CHANGED, DONE, PARTWAY, REFUSED
 
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
 OFFER2 = "Our client now offers $22,500 in full settlement."
+FROM_US = said("our_firm", "pat@firmlaw.example")
+LIEN_DESK = said("someone_else", "Lien Desk")
 ACCEPT = "We accept your demand and will pay the full amount demanded."
 
 
@@ -97,7 +99,7 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
         and plan["seen"]
         and plan["firm"]["domains"] == ["firmlaw.example"]
     )
-    assert m["other_side"] == {"names": ["Sample Mutual"], "domains": ["carrier.example"]}
+    assert m["known"] == {"parties": ["Sample Mutual (other side)"], "claims": []} and plan["asks"] == nm.ASKS
     assert arrivals.cursor("negotiation", M1, data=seat.state) == before
     assert seat.row(job)["state"] == "queued" and seat.sb.writes == []
 
@@ -344,19 +346,21 @@ def test_the_firms_own_letter_reciting_an_offer_enters_nothing(tmp_path, monkeyp
         "2026-10-08T17:00:00Z",
     )
     job, plan = _ready(seat, capsys)
-    code, out = seat.enter(job, seat.record(job, plan, {"l1": three(read(0, body, "offer", 15000))}), capsys)
+    code, out = seat.enter(
+        job, seat.record(job, plan, {"l1": three(read(0, body, "offer", 15000, sender=FROM_US, to=LIEN_DESK))}), capsys
+    )
     assert code == DONE, out
     assert seat.sb.writes == [] and seat.notices(job) == []
+    assert "l1" in arrivals.cursor("negotiation", M1, data=seat.state)  # settled: not read again, SMD not told
+    assert seat.client.alerts == [] and not state_mod.load(seat.state / "held.json", [])
 
 
 def test_a_run_whose_envelope_names_no_firm_domain_decides_nothing(tmp_path, monkeypatch, capsys):
-    """Whose a message is comes from the firm's own mail domains only; never guessed, never a firm word."""
+    """Who sent an email is held to the firm's own mail domains; a run that names none refuses."""
     from jobs.negotiation import enter_plan
 
-    assert enter_plan.firm_of({"firm_domains": ["FirmLaw.example"], "firm_words": ["smith"]}).names == ()
-    assert enter_plan.firm_of({"firm_domains": ["f.example"], "firm_names": ["Smith", "Example Law Group"]}).names == (
-        "Example Law Group",
-    )
+    firm = enter_plan.firm_of({"firm_domains": ["FirmLaw.example"], "firm_names": ["Example Law Group", " "]})
+    assert firm.domains == {"firmlaw.example"} and firm.names == ("Example Law Group",)
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
     job, plan = _ready(seat, capsys)
@@ -395,23 +399,15 @@ def test_a_crash_between_the_delivered_record_and_the_wake_files_finishes_with_t
     assert calls == [notice["id"], notice["id"]] and seat.wakes() == [notice["id"]]
 
 
-def test_a_figure_with_no_known_other_side_is_surfaced_never_entered(tmp_path, monkeypatch, capsys):
-    """An acceptance is entered only when its sender is the matter's known other side: a matter whose
-    contacts name nobody on the other side enters nothing and tells the firm nothing."""
-    demand = {
-        "row": 0,
-        "demand_amount": "100000",
-        "demand_date": "2026-09-01",
-        "note": "Our demand, per 'D.pdf' letter",
-    }
-    seat = _seeded(tmp_path, monkeypatch, rows=[demand])
+def test_a_matter_whose_contacts_name_nobody_still_enters_what_two_reads_agree_on(tmp_path, monkeypatch, capsys):
+    """Who the other side is is read from the document, never matched against the matter's contacts, which are
+    often not filled in."""
+    seat = _seeded(tmp_path, monkeypatch)
     seat.sb.other[M1] = []
     seat.sb.add_file("a1", "Settlement acceptance", carrier_email(ACCEPT, 12), "2026-10-12T17:00:00Z")
     job, plan = _ready(seat, capsys)
     code, out = seat.enter(job, seat.record(job, plan, {"a1": three(read(0, ACCEPT, "acceptance", None))}), capsys)
-    assert code == DONE, out
-    assert [o["status"] for o in out["outcomes"]] == ["surfaced"]
-    assert seat.sb.writes == [] and seat.notices(job) == []
+    assert code == DONE and [o["status"] for o in out["outcomes"]] == ["enter"], out
 
 
 def _given(seat, capsys, ids):
@@ -444,7 +440,7 @@ def test_the_held_plan_names_every_file_held_or_still_retrying_oldest_first(tmp_
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
     _one_offer(seat, "f2", "Offer 10-09", 9, OFFER2)
     state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "200123", "file_id": "f2"}])
-    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"held:f1": 2, "f9": 1})
+    state_mod.dump(seat.state / state_mod.ATTEMPTS, {state_mod.held_key("f1"): 2, "f9": 1})
     plan = _given(seat, capsys, None)
     assert [d["file_id"] for d in plan["documents"]] == ["f1", "f2"]
     assert [d["held_attempts"] for d in plan["documents"]] == [2, 0]
@@ -481,12 +477,20 @@ def test_the_held_index_names_each_held_files_matter_and_counters_and_fetches_no
     monkeypatch.setattr(pbw.view_mod.doc_text, "fetch", never)
     monkeypatch.setattr(seat.sb, "list_files", never)
     state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "200123", "file_id": "f2"}])
-    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"held:f1": 2, "held:f7": 1, "held:f8": 1, "f9": 1})
+    state_mod.dump(
+        seat.state / state_mod.ATTEMPTS,
+        {state_mod.held_key("f1"): 2, state_mod.held_key("f7"): 1, "held:f8": 2, "f9": 1},
+    )
     state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"f7": []}}})
     assert pbw.run_ids(seat.lane, "workrunner") == 0
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     got = [(r["file_id"], r["matter_id"], r["held"], r["held_attempts"]) for r in out["held"]]
-    assert got == [("f2", M1, True, 0), ("f1", "", False, 2), ("f7", m2, False, 1), ("f8", "", False, 1)]
+    assert got == [
+        ("f2", M1, True, 0),
+        ("f1", "", False, 2),
+        ("f7", m2, False, 1),
+        ("f8", "", False, 0),
+    ]  # counted under older instructions
     assert [r["file_id"] for r in out["held"]] == pbw.view_mod.held_ids(seat.state)[0]  # the --held set, exactly
     assert out["max_docs"] == 20 and "documents" not in out
     with pytest.raises(SystemExit):
@@ -506,7 +510,7 @@ def test_a_slot_reads_at_most_twenty_documents_whatever_its_backlog_and_its_retr
         seat.sb.add_file(f"f{n:02d}", f"Offer {n}", carrier_email(OFFER, 5), f"2026-10-05T{n:02d}:00:00Z")
     for n in range(4):
         seat.sb.add_file(f"g{n + 1}", f"Offer g{n}", carrier_email(OFFER2, 4), f"2026-10-04T{n:02d}:00:00Z", mid=m2)
-    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"held:f00": 2, "held:g1": 1, "f01": 1})
+    state_mod.dump(seat.state / state_mod.ATTEMPTS, {state_mod.held_key("f00"): 2, "held:g1": 1, "f01": 1})
     state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"g1": []}}})
     fetched: list[str] = []
     real = pbw.view_mod.doc_text.fetch
@@ -674,59 +678,38 @@ FIRM_DEMAND = "Our client demands $100,000 to resolve all claims arising from th
 CARRIER_OFFER = "Sample Mutual offers $18,000 to resolve your client's claim in full."
 
 
-def test_letters_are_read_by_the_firms_name_and_its_peoples_full_names(tmp_path, monkeypatch, capsys):
-    """A letter shows no mail address. The firm's own demand letter is the firm's by its letterhead (the
-    firm's authored name) and goes to the matter's known adjuster; a carrier's offer letter is addressed to
-    the firm by a staff member's full name. Both are entered."""
+def test_the_firms_letter_alone_enters_nothing_and_the_carriers_letter_enters_as_received(
+    tmp_path, monkeypatch, capsys
+):
+    """A letter shows no mail address. The firm's own, saved by itself, shows no sending: nothing is entered,
+    kept or said. A carrier's letter, its letterhead a logo the text does not hold, is an event as received."""
     seat = _seeded(tmp_path, monkeypatch)
-    seat.sb.add_file(
-        "d1",
-        "Demand letter",
-        _letter(
-            [
-                "Example Law Group LLP",
-                "100 Main Street",
-                "October 1, 2026",
-                "Sample Mutual",
-                "Claims Dept",
-                "Re: Doe",
-                "Dear Claims Department:",
-                FIRM_DEMAND,
-            ]
-        ),  # fmt: skip
-        "2026-10-01T17:00:00Z",
-        ext=".docx",
-    )
-    seat.sb.add_file(
-        "o1",
-        "Offer letter",
-        _letter(
-            [
-                "Sample Mutual",
-                "9 Carrier Way",
-                "October 8, 2026",
-                "Pat Lawyer",
-                "100 Main Street",
-                "Re: Doe",
-                "Dear Pat Lawyer:",
-                CARRIER_OFFER,
-            ]
-        ),  # fmt: skip
-        "2026-10-08T17:00:00Z",
-        ext=".docx",
-    )
+    ours = [
+        "Example Law Group LLP",
+        "October 1, 2026",
+        "Sample Mutual",
+        "Re: Dana Example",
+        "Dear Claims:",
+        FIRM_DEMAND,
+    ]
+    theirs = ["October 8, 2026", "Pat Lawyer", "Re: Dana Example", "Dear Pat Lawyer:", CARRIER_OFFER, "Casey Adjuster"]
+    seat.sb.add_file("d1", "Demand letter", _letter(ours), "2026-10-01T17:00:00Z", ext=".docx")
+    seat.sb.add_file("o1", "Offer letter", _letter(theirs), "2026-10-08T17:00:00Z", ext=".docx")
     job, plan = _ready(seat, capsys)
     assert plan["firm"]["names"] == ["Example Law Group LLP", "Pat Lawyer"]
-    reads = {"d1": three(read(0, FIRM_DEMAND, "demand", 100000, by="Example Law Group LLP")),
-             "o1": three(read(0, CARRIER_OFFER, "offer", 18000))}  # fmt: skip
-    code, out = seat.enter(job, seat.record(job, plan, reads), capsys)
+    unsent = read(0, FIRM_DEMAND, "demand", 100000, sender=said("our_firm", "Example Law Group"),
+                  to=said("paying_side", "Sample Mutual"), sent={"by": "nothing", "message": None, "words": ""})  # fmt: skip
+    offer = read(0, CARRIER_OFFER, "offer", 18000, sender=said("paying_side", "Casey Adjuster"),
+                 to=said("our_firm", "Pat Lawyer"))  # fmt: skip
+    code, out = seat.enter(job, seat.record(job, plan, {"d1": three(unsent), "o1": three(offer)}), capsys)
     assert code == DONE, out
-    assert [(o["file_id"], o["status"], o["side"]) for o in out["outcomes"]] == [
-        ("d1", "enter", "ours"),
-        ("o1", "enter", "theirs"),
+    assert [(o["file_id"], o["status"], o["stop"]) for o in out["outcomes"]] == [
+        ("d1", "not_an_event", "not_sent"),
+        ("o1", "enter", ""),
     ]
     rows = seat.sb.tabs[M1][0]["rows"]
-    assert rows[0]["demand_amount"] == "100000" and rows[0]["offer_amount"] == "18000"
+    assert list(rows) == [0] and rows[0]["offer_amount"] == "18000" and "demand_amount" not in rows[0]
+    assert seat.client.alerts == [] and len(seat.notices(job)) == 1
 
 
 def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):

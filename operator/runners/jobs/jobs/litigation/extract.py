@@ -61,7 +61,8 @@ MIN_TEXT = 1
 #: text made the old way is read again instead of served forever. A page a
 #: model read is kept under its own key (``matter/store``), so a bump re-reads
 #: the text layers and pays for no scanned page read the same way before.
-EXTRACT_VERSION = 1
+#: 2: a Word file's page headers and footers are read (``matter/word.page_edges``).
+EXTRACT_VERSION = 2
 #: The file and page a vision call is for, per thread (read by the
 #: rehearsal's counting OCR stub, which records them).
 CURRENT = threading.local()

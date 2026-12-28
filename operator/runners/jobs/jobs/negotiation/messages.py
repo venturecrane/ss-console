@@ -72,6 +72,8 @@ class Message:
     to: str
     sent: str | None
     body: str
+    #: An email's subject line, which is often all that says whose claim it is about; "" for a letter.
+    subject: str = ""
 
     @property
     def is_letter(self) -> bool:
@@ -235,6 +237,7 @@ def _split_section(lines: list[str], first_form: str, start: int, email_head: bo
                 to,
                 parse_date(f.get("sent") or f.get("date") or ""),
                 _clean_body(lines[h.end : end]),
+                f.get("subject", ""),
             )
         )
     return out
@@ -256,7 +259,8 @@ def render(messages: list[Message]) -> str:
     parts = []
     for m in messages:
         head = f"=== MESSAGE {m.index} | {m.form} | from: {m.sender or 'not shown'} | to: {m.to or 'not shown'} "
-        parts.append(head + f"| dated: {m.sent or 'not shown'} ===\n{m.body}")
+        about = f"| subject: {m.subject} " if m.subject else ""
+        parts.append(head + f"| dated: {m.sent or 'not shown'} {about}===\n{m.body}")
     return "\n\n".join(parts)
 
 

@@ -1,8 +1,9 @@
 """One read run's events.json, as code takes it: each event the run names, per document, in the shape the
-seat's deciding code reads (runners/jobs/jobs/negotiation/decide.py ``Named``). Pure: no ctx, no I/O.
+seat's deciding code reads (runners/jobs/jobs/negotiation/named.py). Pure: no ctx, no I/O.
 
-A read only NAMES: the message that makes the event and its sentence, with the reader's kind, amount and
-party. Nothing here judges an event; a naming that is not well formed is kept as one that names no message
+A read NAMES the message that makes the event and its sentence, with the reader's kind, amount and party,
+and, on the instructions a current seat asks for (job.py ``BRIEFS``), what it judges about it from closed
+sets with the document's words it went by. Nothing here judges an event; a naming that is not well formed is kept as one that names no message
 (``message`` -1), which the deciding code counts as that read's failed check, never as a vote.
 """
 
@@ -46,13 +47,45 @@ def _range(doc: dict[str, Any]) -> tuple[int, int]:
     return min(last + 1, count), first
 
 
-def naming(raw: Any, messages: int, joint: bool = False, first: int = 0) -> dict[str, Any] | None:
+#: Each answer a read rests on the document's words: its key in the event, and the key of its value.
+SAID = (("from", "who"), ("to", "who"), ("about", "matter"))
+
+
+def _said(raw: Any, key: str) -> dict[str, Any]:
+    """One answer and its words, as given; one left out or malformed is empty, which the seat counts against
+    the read, never as a vote."""
+    raw = raw if isinstance(raw, dict) else {}
+    value, words = raw.get(key), raw.get("words")
+    return {
+        key: value[:MAX_BY] if isinstance(value, str) else "",
+        "words": words[:MAX_SENTENCE] if isinstance(words, str) else "",
+    }
+
+
+def judged(raw: dict[str, Any]) -> dict[str, Any]:
+    """What a read judges about an event (named.py's shape): who made it and to whom, the matter it is about,
+    whether it is a draft, and, by its kind, the figure stated, what shows a figure was sent, whether an
+    acceptance plainly accepts and the date of the demand it answers."""
+    out: dict[str, Any] = {k: _said(raw.get(k), key) for k, key in SAID}
+    out["draft"] = raw.get("draft") if isinstance(raw.get("draft"), bool) else None
+    if raw["kind"] == "acceptance":
+        out["accepts"] = raw.get("accepts") if isinstance(raw.get("accepts"), bool) else None
+        if isinstance(raw.get("answers"), dict):
+            out["answers"] = _said(raw["answers"], "date")
+        return out
+    out["figure"] = str(raw.get("figure") or "")[:MAX_BY]
+    if isinstance(raw.get("sent"), dict):
+        out["sent"] = {**_said(raw["sent"], "by"), "message": _int(raw["sent"].get("message"))}
+    return out
+
+
+def naming(raw: Any, messages: int, joint: bool = False, first: int = 0, judges: bool = False) -> dict[str, Any] | None:
     """One event as a read names it, or None when it is not an event at all (no kind the brief lists). On a
     matter with more than one plaintiff (``joint``: the index lists its plaintiffs) it carries the read's
     ``plaintiff``, the name it gives or None (joint or not stated): the seat enters the event on the tab two
     of the three reads' names match, or marked joint on the first tab (runners/jobs/jobs/negotiation/joint.py).
     A message number is the document's own, kept only when it is in ``first`` up to (not including)
-    ``messages``: a part of a long document holds only some of its messages (batches.py ``entries``)."""
+    ``messages``: a part of a long document holds only some of its messages (batches.py ``entries``). ``judges``: the brief asked for ``judged``."""
     if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
         return None
     n = _int(raw.get("message"))
@@ -64,13 +97,15 @@ def naming(raw: Any, messages: int, joint: bool = False, first: int = 0) -> dict
         "amount": _amount(raw.get("amount")),
         "by": str(raw.get("by") or "")[:MAX_BY],
     }
+    if judges:
+        out |= judged(raw)
     if joint:
         who = raw.get("plaintiff")
         out["plaintiff"] = who.strip()[:MAX_BY] or None if isinstance(who, str) else None
     return out
 
 
-def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def parse(raw: Any, index: list[dict[str, Any]], judges: bool = False) -> dict[str, list[dict[str, Any]]]:
     """file_id -> every event the run names in that document (an empty list for a document it names none
     in). A document the run gives no entry for names nothing; an entry for a document not in the index is
     dropped. A document read in parts has an entry per part, each with the same file id and the message numbers
@@ -87,11 +122,11 @@ def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any
         if doc is None or not isinstance(entry.get("events"), list):
             continue
         end, first = _range(doc)
-        named = (naming(e, end, bool(doc.get("plaintiffs")), first) for e in entry["events"])
+        named = (naming(e, end, bool(doc.get("plaintiffs")), first, judges) for e in entry["events"])
         kept = out[str(doc["file_id"])]
         kept.extend(n for n in named if n is not None)
         del kept[MAX_EVENTS:]
     return out
 
 
-__all__ = ["KINDS", "MAX_EVENTS", "NO_MESSAGE", "ReadUnusable", "naming", "parse"]
+__all__ = ["KINDS", "MAX_EVENTS", "NO_MESSAGE", "ReadUnusable", "judged", "naming", "parse"]

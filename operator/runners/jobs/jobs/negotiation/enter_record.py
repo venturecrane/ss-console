@@ -1,14 +1,14 @@
 """The record the firm's workspace sends the seat for one negotiation watch run, checked: only what its three
 reads named in each document. Pure.
 
-    {"job": <job id>, "seen": <the plan's "seen">, "cents"?: <the run's spend so far, whole cents>,
+    {"job": <job id>, "asks": <the instructions the reads answered>, "seen": <the plan's "seen">, "cents"?: <the run's spend so far, whole cents>,
      "documents": [{"file_id", "sha256", "reads": [read1, read2, read3]}       a document read
                    | {"file_id", "failed": <code>}]}                            one the workspace could not read
 
-Each read is a list of ``{"message", "sentence", "kind", "amount", "by"}`` (``decide.named_from_json``):
-the number of the message that makes the event in the plan's text (``messages.render``), its sentence, the
-reader's kind, amount and party. A read may add ``"plaintiff_index"`` on a matter with more than one
-plaintiff's tab. The workspace decides nothing here: no row, no amount, no date. The seat fetches each file
+Each read is a list of events in ``named``'s shape: the number of the message that makes the event in the
+plan's text (``messages.render``), its sentence, and the reader's answers with the words they rest on.
+``asks`` left out, or not the seat's own (``named.ASKS``), is a record made under other instructions: it is
+taken, and decides nothing (``enter_plan``). The workspace decides nothing here: no row, no entry. The seat fetches each file
 again, checks its bytes against ``sha256``, and decides every event in code (``enter_plan``).
 """
 
@@ -71,15 +71,14 @@ def parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
     ids = [d["file_id"] for d in out]
     if len(set(ids)) != len(ids):
         raise Refused("a document is in the record twice")
-    return {"seen": seen, "cents": cents, "documents": out}
+    return {"asks": str(rec.get("asks") or "")[:40], "seen": seen, "cents": cents, "documents": out}
 
 
 def digest(env: dict[str, Any], fields: dict[str, Any]) -> str:
     """What the workspace decided, for which run: its reads of each document's bytes, and what it saw. Not
     the spend: a confirm after more spend is the same record."""
-    return hand_delivery.digest(
-        {"slot": env.get("message_ref"), "seen": fields["seen"], "documents": fields["documents"]}
-    )
+    seen = {"slot": env.get("message_ref"), "seen": fields["seen"], "documents": fields["documents"]}
+    return hand_delivery.digest({**seen, "asks": fields["asks"]} if fields.get("asks") else seen)
 
 
 __all__ = ["READS", "digest", "parse"]
