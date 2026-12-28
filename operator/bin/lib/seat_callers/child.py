@@ -200,7 +200,10 @@ def _run_program(site: Site, ctx: Ctx) -> None:
     (profile / "config.yaml").write_text("gateway: {loop_watchdog_max_strikes: 6}\n", encoding="utf-8")
     site.files_before = _written(site, ctx)
     sys.argv = ["-", *(filled(w) for w in program["argv"])]
-    exec(compile(filled(program["text"]), site.spec["name"], "exec"), {"__name__": "__main__"})  # noqa: S102 - a tracked script's own program, in the sandbox
+    # Run as Python runs a file, in this input's own sandboxed process; beside the scratch, so it is not an answer.
+    file = ctx.path.with_name("program.py")
+    file.write_text(filled(program["text"]), encoding="utf-8")
+    runpy.run_path(str(file), run_name="__main__")
 
 
 def _outcome(site: Site, ctx: Ctx) -> dict[str, Any]:
