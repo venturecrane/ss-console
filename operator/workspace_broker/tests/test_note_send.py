@@ -67,7 +67,7 @@ def test_a_reply_note_is_recorded_and_sent_once_in_her_thread_as_its_words(tmp_p
     sent = box.bodies[-1]["message"]
     assert sent["body"] == {"contentType": "HTML", "content": note_send.plain_html(words)}
     assert [r["emailAddress"]["address"] for r in sent["ccRecipients"]] == [nv.OFFICE]
-    [recorded] = rb._rows(broker, "NOTE_JOB_RECORDED")
+    [recorded] = rb._rows(broker, "NOTE_TASK_RECORDED")
     assert recorded["via"] == "note_send" and nv.TEXT not in json.dumps(recorded)
 
 

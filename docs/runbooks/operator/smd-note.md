@@ -79,7 +79,7 @@ waits for that record.
 The live run must repeat the dry run's digest, which covers the email, the words,
 the copy list and the approver: if any of them changed since the dry run, it is
 refused and you dry-run again. The broker then records the note
-(`NOTE_JOB_RECORDED`, ids and a digest only, never the words) and sends the
+(`NOTE_TASK_RECORDED`, ids and a digest only, never the words) and sends the
 recorded words and "Thanks," itself through the verified reply binding (kind
 `note_job`), in the same call (`operator/workspace_broker/note_send.py`). It
 prints one of:

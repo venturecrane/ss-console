@@ -257,14 +257,14 @@ def _audits(db: str, kind: str) -> int:
 
 
 def test_a_held_job_is_refused_until_withdrawn_and_no_failed_row_is_written(seat):
-    """FALSIFIER for item 2: walking held -> failed wrote DRAFTING_JOB_FAILED,
+    """FALSIFIER for item 2: walking held -> failed wrote DRAFTING_TASK_FAILED,
     which the firm's portal reads as "Could not finish drafting a document"."""
     broker, _client, lane, db, _q = seat
     jid = _ended(seat, "held")
-    before = _audits(db, "DRAFTING_JOB_FAILED")
+    before = _audits(db, "DRAFTING_TASK_FAILED")
     with pytest.raises(dbs.Refused, match="is held. Withdraw it first"):
         dbs.plan(lane, jid, _rec(), quiet=False)
-    assert _row(broker, jid)["state"] == "held" and _audits(db, "DRAFTING_JOB_FAILED") == before
+    assert _row(broker, jid)["state"] == "held" and _audits(db, "DRAFTING_TASK_FAILED") == before
 
 
 def test_the_proof_is_written_before_the_row_is_delivered(seat):

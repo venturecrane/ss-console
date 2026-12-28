@@ -34,7 +34,7 @@ WHO IS WRITING. Decided from the process, never from anything the model sends:
 * the jobs runner is exempt when BOTH hold: it runs as the ``jobs``
   uid AND the daemon stamped ``JOBS_DAEMON_JOB_ID`` on the job. It cannot
   reach the broker socket by design, and its daemon records each job as
-  ``MEDCHRON_JOB_*`` rows (a delivery names the folder and every file). A person
+  ``MEDCHRON_TASK_*`` rows (a delivery names the folder and every file). A person
   running as jobs by hand has no marker and is treated like anyone else.
 
 OFF A SEAT (no ``SMD_AUDIT_BROKER_SOCKET`` and no socket at the seat's fixed

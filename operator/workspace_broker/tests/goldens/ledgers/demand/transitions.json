@@ -700,7 +700,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_RUNNING",
+            "action_type": "DEMAND_TASK_RUNNING",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -964,7 +964,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_FAILED",
+            "action_type": "DEMAND_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1320,7 +1320,7 @@
       "delivered": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_DELIVERED",
+            "action_type": "DEMAND_TASK_DELIVERED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 500,
@@ -1443,7 +1443,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_FAILED",
+            "action_type": "DEMAND_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1547,7 +1547,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_HELD",
+            "action_type": "DEMAND_TASK_HELD",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1885,7 +1885,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_FAILED",
+            "action_type": "DEMAND_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1989,7 +1989,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_HELD",
+            "action_type": "DEMAND_TASK_HELD",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -2093,7 +2093,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "DEMAND_JOB_RUNNING",
+            "action_type": "DEMAND_TASK_RUNNING",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 0,

@@ -14,7 +14,7 @@ the job dir, reads those on its heartbeat (every 30 seconds while the child
 runs) and records a progress note with ``drafting_job_record`` in ``running``
 (``workspace_broker/drafting_progress.py``): when the stage or the progress has
 moved, and at least every ``REFRESH_SECONDS`` while the job runs. The broker
-writes a ``DRAFTING_JOB_PROGRESS`` audit row only when the stage or the count
+writes a ``DRAFTING_TASK_PROGRESS`` audit row only when the stage or the count
 MOVED, so the triage reads a frozen count as a stall, never a refresh as work.
 
 The note's stage seconds and expected finish stay on the ledger row after the

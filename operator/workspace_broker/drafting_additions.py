@@ -64,7 +64,7 @@ MAX_WORDS = 6_000
 WAIT_SECONDS = 20.0
 LATE_SECONDS = 5.0
 POLL_SECONDS = 0.1
-AUDIT_TYPE = "DRAFTING_JOB_REQUEST_ADDED"
+AUDIT_TYPE = "DRAFTING_TASK_REQUEST_ADDED"
 #: The file names ``request_additions.py`` reads and writes (the runner's
 #: package is not on the broker's path; a test pins the two together).
 MARKER_PREFIX = ".add-"

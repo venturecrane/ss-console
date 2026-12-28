@@ -28,7 +28,7 @@ decision needs, and these two commands are the decision:
   this job. The dollar limits (``per_job_cap_usd``, ``monthly_budget_usd``)
   still bind on every paid stage and every paid call. The approval is written
   to the job dir (``allowance-approval.json``, which the driver reads), and the
-  broker's resume writes the job's ``MEDCHRON_JOB_RUNNING`` audit row with the
+  broker's resume writes the job's ``MEDCHRON_TASK_RUNNING`` audit row with the
   approved pages, who approved and when: the record the overage is billed from.
 * **decline** ends the job (ledger ``failed``, debiting only the pages of the
   units that finished) and pages SMD that it did. It writes NO requester wake:

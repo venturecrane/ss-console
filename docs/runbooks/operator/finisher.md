@@ -811,7 +811,7 @@ and the seat's four litigation lane keys (`litigation-status` and its `.deadline
 `.discovery12` reports) revoked with `taken_by: workrunner`. The weekday schedule still queues its run on the
 seat, and the workspace takes it from there like a request.
 
-- **Which tasks.** `candidates.py` reads the kind's own seat rows (`LITIGATION_JOB_*`): a task whose submission
+- **Which tasks.** `candidates.py` reads the kind's own seat rows (`LITIGATION_TASK_*`): a task whose submission
   row was read and that carries a lane-hold note of one of the four keys, or that the workspace already
   holds. A task with any row of the old lane at work is never offered. One litigation task runs at a time per
   workspace (`ops-finisher-claim`, group `litigation`), as the seat's single slot ran them.

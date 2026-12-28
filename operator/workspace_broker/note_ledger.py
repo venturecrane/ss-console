@@ -20,7 +20,7 @@ Recording the same words on the same email again is refused by the UNIQUE
 index, so a repeated call can never become a second send.
 
 The text is kept here (``note_send`` sends it word for word from this row) and
-NEVER in an audit row: ``NOTE_JOB_RECORDED`` carries
+NEVER in an audit row: ``NOTE_TASK_RECORDED`` carries
 the id, the text's digest, the requester's key, who approved it, the mode and
 (a new message) the matter numbers, never a matter's name or the subject.
 
@@ -39,7 +39,7 @@ from .lane_ledger import ReplyOnce
 
 STATES = ("delivered",)
 SKILL_NAME = "smd-note"
-AUDIT_TYPE = "NOTE_JOB_RECORDED"
+AUDIT_TYPE = "NOTE_TASK_RECORDED"
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS note_jobs ("

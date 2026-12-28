@@ -61,20 +61,9 @@ from .demand_ledger import (
 from .drafting_intake import operator_library_number
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
 
-#: The audit types, spelled as literals here so a reader (and the producer
-#: manifest's token check) finds them in this file; pinned to the ledger's.
-AUDIT_TYPES = {
-    "submitted": "DEMAND_JOB_SUBMITTED",
-    "running": "DEMAND_JOB_RUNNING",
-    "held": "DEMAND_JOB_HELD",
-    "delivered": "DEMAND_JOB_DELIVERED",
-    "failed": "DEMAND_JOB_FAILED",
-}
 #: A person asked the runner to re-run a failed job. NOT a transition (the
 #: daemon records ``running`` when it actually starts), so not RUNNING.
-RESUME_AUDIT_TYPE = "DEMAND_JOB_RESUME_REQUESTED"
-if AUDIT_TYPES != AUDIT_TYPE:
-    raise RuntimeError("demand_verbs.AUDIT_TYPES and demand_ledger.AUDIT_TYPE disagree")
+RESUME_AUDIT_TYPE = "DEMAND_TASK_RESUME_REQUESTED"
 
 #: The demand skill setting naming the library matter's id, the one matter a
 #: rehearsal may file on (its number is the firm's authored library number).
@@ -284,7 +273,7 @@ class DemandVerbs:
         except SubmitRefused as exc:
             return refused(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
         self._audit(
-            AUDIT_TYPES["submitted"],
+            AUDIT_TYPE["submitted"],
             {
                 "job_id": job_id,
                 "matter_number": envelope["matter"]["number"],
@@ -319,7 +308,7 @@ class DemandVerbs:
         row = self._db.record(job_id, state, dict(fields))
         # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
         # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
-        action = take_action(row, state, fields, AUDIT_TYPES)
+        action = take_action(row, state, fields, AUDIT_TYPE)
         if action is None:
             return {"ok": True, "job": DemandLedger.project(row)}
         meta: dict[str, Any] = {

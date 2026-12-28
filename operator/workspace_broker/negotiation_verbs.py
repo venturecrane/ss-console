@@ -71,23 +71,17 @@ from .negotiation_ledger import (
 
 logger = logging.getLogger(__name__)
 
-AUDIT_TYPES = {
-    "queued": "NEGOTIATION_JOB_SUBMITTED",
-    "running": "NEGOTIATION_JOB_RUNNING",
-    "delivered": "NEGOTIATION_JOB_DELIVERED",
-    "failed": "NEGOTIATION_JOB_FAILED",
-}
-RESUME_AUDIT_TYPE = "NEGOTIATION_JOB_RESUME_REQUESTED"
+RESUME_AUDIT_TYPE = "NEGOTIATION_TASK_RESUME_REQUESTED"
 #: The release edge's own row (``RELEASE_EDGE``): the firm's workspace handed a job it took back to the
-#: lane gate's wait. Never NEGOTIATION_JOB_SUBMITTED: that is the slot's one submission.
-RELEASED_AUDIT_TYPE = "NEGOTIATION_JOB_RELEASED"
+#: lane gate's wait. Never NEGOTIATION_TASK_SUBMITTED: that is the slot's one submission.
+RELEASED_AUDIT_TYPE = "NEGOTIATION_TASK_RELEASED"
 #: Same-state notes that get rows of their own (2026-12-08), so the ops machine's pickup and the hourly
 #: work-health read a negotiation run's wait and progress from the audit ledger as they read the
 #: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
 #: ``lane_unproven: <key>``), and a note while the firm's workspace runs it (``running``, a
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
-LANE_HELD_AUDIT_TYPE = "NEGOTIATION_JOB_LANE_HELD"
-PROGRESS_AUDIT_TYPE = "NEGOTIATION_JOB_PROGRESS"
+LANE_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
+PROGRESS_AUDIT_TYPE = "NEGOTIATION_TASK_PROGRESS"
 #: The seat lane's heartbeat file, beside its queue (runners/jobs/jobs/negotiation_lane.py ``HEARTBEAT``).
 HEARTBEAT = "negotiation-heartbeat.json"
 
@@ -97,9 +91,6 @@ def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> 
     kind = note_kind("queued", state, fields, row)
     return {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
-
-if AUDIT_TYPES != AUDIT_TYPE:
-    raise RuntimeError("negotiation_verbs.AUDIT_TYPES and negotiation_ledger.AUDIT_TYPE disagree")
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 SCHEDULED_TEXT = "scheduled weekday negotiation watch run"
@@ -263,7 +254,7 @@ class NegotiationVerbs:
         except SubmitRefused as exc:
             return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
         self._audit(
-            AUDIT_TYPES["queued"],
+            AUDIT_TYPE["queued"],
             {
                 "job_id": job_id,
                 "trigger": "scheduled",
@@ -347,7 +338,7 @@ class NegotiationVerbs:
             "notices": len(ids),
             **{k: row.get(k) for k in COUNT_FIELDS},
         }
-        action = note or (RELEASED_AUDIT_TYPE if (row.get("prev_state"), state) == RELEASE_EDGE else AUDIT_TYPES[state])
+        action = note or (RELEASED_AUDIT_TYPE if (row.get("prev_state"), state) == RELEASE_EDGE else AUDIT_TYPE[state])
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run))
         return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
 
@@ -388,7 +379,7 @@ def negotiation_dispatch(
 
 
 __all__ = [
-    "AUDIT_TYPES",
+    "AUDIT_TYPE",
     "LANE_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",

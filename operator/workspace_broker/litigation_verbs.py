@@ -127,19 +127,8 @@ from .litigation_reassign import parse as parse_reassignment
 from .litigation_report import writes as report_writes
 from .medchron_ledger import admins_from_customer_yaml
 
-#: The audit types, spelled as literals here so a reader (and the producer
-#: manifest's token check) finds them in this file; pinned to the ledger's.
-AUDIT_TYPES = {
-    "queued": "LITIGATION_JOB_SUBMITTED",
-    "running": "LITIGATION_JOB_RUNNING",
-    "held": "LITIGATION_JOB_HELD",
-    "delivered": "LITIGATION_JOB_DELIVERED",
-    "failed": "LITIGATION_JOB_FAILED",
-}
 #: A person asked the runner to re-run a failed job. NOT a transition.
-RESUME_AUDIT_TYPE = "LITIGATION_JOB_RESUME_REQUESTED"
-if AUDIT_TYPES != AUDIT_TYPE:
-    raise RuntimeError("litigation_verbs.AUDIT_TYPES and litigation_ledger.AUDIT_TYPE disagree")
+RESUME_AUDIT_TYPE = "LITIGATION_TASK_RESUME_REQUESTED"
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
@@ -539,7 +528,7 @@ class LitigationVerbs:
         scope = valid["scope"]
         people = scope.get("people") or {}
         self._audit(
-            AUDIT_TYPES["queued"],
+            AUDIT_TYPE["queued"],
             {
                 "job_id": job_id,
                 "trigger": valid["trigger"],
@@ -580,7 +569,7 @@ class LitigationVerbs:
         row = self._db.record(job_id, state, fields)
         # A same-state note writes no row but its own: the lane gate's wait, the workspace's progress, the lost
         # wake; the release edge has its own (litigation_take.py). The row's own state: no record moves a handed list's (litigation_handed.note).
-        action = litigation_take.audit_type(row, row["state"], fields, AUDIT_TYPES, wake)
+        action = litigation_take.audit_type(row, row["state"], fields, AUDIT_TYPE, wake)
         if action is None:
             return {"ok": True, "job": LitigationLedger.project(row)}
         projected = LitigationLedger.project(row)
@@ -644,7 +633,7 @@ class LitigationVerbs:
 
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
         """SMD's close of a held job it finished by hand: the row moves
-        ``held -> failed`` once and one LITIGATION_JOB_FAILED audit row records
+        ``held -> failed`` once and one LITIGATION_TASK_FAILED audit row records
         it in ids and tokens only (SMD's sentence stays on the job row's
         ``close_reason``). Nothing else is written: no queue file, no resume
         marker, no wake, so no completion turn exists to answer the requester,
@@ -677,7 +666,7 @@ class LitigationVerbs:
         if request.get("dry_run") is True:
             return {"ok": True, "dry_run": True, "job_id": job_id, "from_state": "held", "audit": meta}
         after = self._db.close(job_id, reason, source_ref)
-        self._audit(AUDIT_TYPES["failed"], meta)
+        self._audit(AUDIT_TYPE["failed"], meta)
         return {"ok": True, "dry_run": False, "job": LitigationLedger.project(after), "audit": meta}
 
 
@@ -691,7 +680,7 @@ def litigation_dispatch(
 
 
 __all__ = [
-    "AUDIT_TYPES",
+    "AUDIT_TYPE",
     "RESUME_AUDIT_TYPE",
     "SCHEDULED_TEXT",
     "VERBS",

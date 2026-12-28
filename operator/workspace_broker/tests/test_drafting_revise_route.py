@@ -377,7 +377,7 @@ def test_revise_of_is_root_only_and_names_a_delivered_draft(tmp_path) -> None:
     assert ok["mode"] == "revise"
     conn = sqlite3.connect(_db)
     rows = [json.loads(r[0]) for r in conn.execute("SELECT metadata FROM audit_log WHERE action_type=?",
-                                                   ("DRAFTING_JOB_SUBMITTED",))]  # fmt: skip
+                                                   ("DRAFTING_TASK_SUBMITTED",))]  # fmt: skip
     conn.close()
     assert [m.get("started_by") for m in rows] == [None, "smd:pat"]  # the attorney's draft, then SMD's redo
 
