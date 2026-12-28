@@ -411,9 +411,12 @@ def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own
     own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(
         json.dumps({"form": "answer", "message": "Four.", "files": [], "preferences": said})
     )
+    own.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2, 3, 4, 5\nVERDICT: RIGHT"
     if error:
         own.seat.fail(BEFORE, error, "firm_files")
     assert own.go() == "filed" and own.replies() == ["Four."]
+    lost = json.loads((own.row_home / "preferences-dropped.json").read_text())
+    assert [p["answer"] for p in lost] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
     kept = [{"quote": q, "kind": "a_kind", "signer": SIGNER, "about": "wording"} for q in quotes]
     assert own.seat.preferences == ([] if error else kept)
 

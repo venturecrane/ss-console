@@ -52,8 +52,9 @@ Do this:
     in the email's order, 300 characters in all at most. Someone who never sees
     the email must understand the pieces read as one text: put in the heading
     over a list ("Never:"), a line after it that changes it, and the sentence
-    that "this" or "it" points to. If one is sent back as WRONG, put its pieces
-    right or take it out. Say nothing of it in the reply.
+    that "this" or "it" points to. When work is sent back and the Checker's
+    line PREFERENCES RIGHT leaves one out, put its pieces right or take it out.
+    Say nothing of it in the reply.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked
@@ -83,3 +84,47 @@ When work is sent back: fix exactly what is marked wrong, change nothing else,
 and say what you changed. Code lists every change to the Checker. A line that
 says the work was not saved also says what to do: do that, even if it means
 starting over.
+
+## The hand-back
+
+One JSON file. New documents:
+
+```json
+{
+  "form": "new_document",
+  "files": [
+    {
+      "path": "<full path>",
+      "name": "<name to save it under>",
+      "folder_name": "<folder>",
+      "task": "<its id>"
+    }
+  ],
+  "message": "<the reply>"
+}
+```
+
+- A new version of a document already on the matter is "form": "revision", and
+  its file `{"path": "<full path>", "file_id": "<its id>", "task": "<its id>"}`,
+  made in your own copy of the one `fetch` gave you, never in that one itself.
+- A reply with no new document is "form": "answer" and no files. Nothing made at
+  all is new_document with no files, never answer.
+- `thread` lists the request's tasks: every file and attached paper names the
+  one it is for, where it lists any.
+- "message" is plain text with no sign-off, and names every document by the name
+  it is saved under.
+
+Beside these, where there are any:
+
+- What the email asks for and you could not make, said in the reply too:
+  `"left": "<in plain words>"`.
+- Papers of the matter's file that the reply is to carry, "pages" like 3-11,15 or
+  12-end, or "" for the whole paper:
+  `"attach": [{"file_id": "<its id>", "pages": "<pages>", "task": "<its id>"}]`.
+- Every total of money the work adds up, once for each place it is printed, with
+  its parts. A part taken off has a minus:
+  `"totals": [{"where": "<the document's full path, or reply>", "total": "$1,200.00", "parts": ["$1,500.00", "-$300.00"]}]`.
+- An act the Operator's note says waits, which the client's file shows is done,
+  by its tag, or its line is sent: `"acts_done": ["[act <its tag>]"]`.
+- Lasting preferences, five at most:
+  `"preferences": [{"quote": ["<their words>", "<and more of them, in order>"], "kind": "<the Library's kind>", "about": "<wording or layout>"}]`.

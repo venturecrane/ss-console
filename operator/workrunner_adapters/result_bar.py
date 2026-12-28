@@ -8,6 +8,8 @@ freehand, and nothing in the check measured it: it was filed with 41% of sampled
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
 row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file made from a finished run's file: it keeps
 half of that file, or half of it is that file's. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
+file of the second sort (a part of a run: an extract, a letter that quotes entries) is held only when no other file on
+the request passed: beside one that did, the Checker judges it from the list code gives. A
 new version of a live chronology whose new paragraphs are at most :data:`SHARE` of the shorter of the two
 is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
 
@@ -144,8 +146,8 @@ def short(data: bytes | None) -> bool:
 
 
 def _best(f: Staged, measured: list[Run]) -> tuple[Run, wc.Compared] | None:
-    """The run the file keeps most paragraphs of; None with no run."""
-    return max(((r, wc.compared(r.data, f.data)) for r in measured), key=lambda x: x[1].kept, default=None)
+    """The run the file keeps most of, then the one it corrects most of; None with no run."""
+    return max(((r, wc.compared(r.data, f.data)) for r in measured), key=lambda x: (x[1].kept, x[1].came), default=None)
 
 
 def _timeline(data: bytes) -> set[tuple[str, int]]:
@@ -194,7 +196,7 @@ def check(
     done = runs(home)
     measured = [r for r in done if r.met]
     out: list[dict[str, Any]] = []
-    passed, held = False, []
+    passed, held = False, list[tuple[bool, int, int, Staged]]()
     for f in (f for f in files if word(f.name)):
         if _small_revision(f):
             passed = True
@@ -203,21 +205,24 @@ def check(
         # A chronology by its shape, or a file made from a run's, a part of it too; any other Word file
         # (a cover letter beside the chronology) is left to the ordinary checks.
         if short(f.data) or (on_row and best is not None and best[1].made_from):
-            held.append(f)
+            held.append((not short(f.data), -(best[1].kept if best else 0), len(held), f))
+    lost: list[dict[str, Any]] = []  # of those only part of a run: findings when nothing else passed
     used: set[str] = set()
     bases: dict[str, bytes] = {}
-    for f in held:
+    for part, _kept, _n, f in sorted(held):  # the short form takes its run first, then what keeps the most of one
+        found = lost if part else out
         best = _best(f, [r for r in measured if r.folder not in used])
         if best is None:
-            out.append({"code": NOT_MEASURED, "file": f.name})
+            found.append({"code": NOT_MEASURED, "file": f.name})
             continue
         run, got = best
         if not _made_from(got, run.data):
-            out.append({"code": NOT_THE_MEASURED, "file": f.name})
+            found.append({"code": NOT_THE_MEASURED, "file": f.name})
             continue
         used.add(run.folder)
         bases[f.src] = run.data
         passed = True
+    out += [] if passed else lost
     # A chronology task's work delivers a measured chronology: any result that files something for it (a PDF, a letter
     # alone, a revision that rewrote it), a new_document with nothing, or a reply carrying one in its text. An
     # answer with no file (which client, or that it could not be finished) delivers none and passes, and so does

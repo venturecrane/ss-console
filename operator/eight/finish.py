@@ -6,7 +6,9 @@ request is staged, saved, read back and replied to. An email that comes after th
 
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import shutil
 import time
 from collections.abc import Callable
@@ -19,6 +21,7 @@ from jobs.attorneys import roster
 from records_contract import first_copy
 
 from eight import attach, reply, save, strip
+from eight.asks import ending
 from eight.plumbing import PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
@@ -239,25 +242,30 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         shutil.rmtree(home / "inputs", ignore_errors=True)
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
-        try:
-            self._preferences()
-        except Exception as exc:  # noqa: BLE001 - the request is done: nothing learned from it may undo that
-            print(f"preferences not kept: {type(exc).__name__}")
+        if given := self.rec.result().get("preferences"):
+            self._preferences(given if isinstance(given, list) else [given])
 
-    def _preferences(self) -> None:
-        """The signer's own lasting sentences, given to the seat, which checks that each is theirs. Five at most,
-        and none that a Checker still found wrong after the Worker's fix (checker.md)."""
-        if not (listed := self.rec.result().get("preferences")):
-            return
-        text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
-        who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
-        judged = "\n".join(w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm")))
-        for n, p in enumerate(listed[:5] if who else [], 1):
-            pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
-            quote = pieces if len(pieces) > 1 else "".join(pieces)
-            said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
-            if 0 < len(" ".join(pieces)) <= 300 and f"PREFERENCE {n} NOT KEPT" not in judged:
-                ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said)
+    def _preferences(self, given: list[Any]) -> None:
+        """The signer's own lasting sentences, given to the seat, which checks that each is theirs: five at most, those
+        the last check named. One not kept is left for SMD's hourly list (result_preferences.py ``listed``)."""
+        checks = [w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm"))]
+        named = ending("".join(checks[-1:]), "PREFERENCES RIGHT:")
+        right = named.replace(",", " ").split() if re.fullmatch(r"[\d, ]+", named) else []  # any other word: none
+        who, lost = None, list[dict[str, Any]]()
+        with contextlib.suppress(Exception):
+            text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
+            who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
+        for n, p in enumerate(given, 1):
+            with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
+                pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
+                quote = pieces if len(pieces) > 1 else "".join(pieces)
+                said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
+                if who and str(n) in right[:5] and 0 < len(" ".join(pieces)) <= 300:
+                    if ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said).get("accepted"):
+                        continue
+            lost.append({"answer": n, "code": "not_kept"})
+        if lost:
+            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
 
 
 def _id(m: dict[str, Any]) -> str:

@@ -300,6 +300,46 @@ def test_a_cover_letter_beside_a_measured_chronology_is_left_to_the_ordinary_che
     assert bar_findings(home) == []
 
 
+def lines(*said: str) -> bytes:
+    return docs.docx("".join(docs.para(docs.run(x)) for x in said))
+
+
+SIXTY = entries(60)
+EXTRACT = lines("Emergency visits", "Taken from the chronology.", *SIXTY[:10])
+QUOTES_FIVE = lines("Dear Pat", "Key visits:", *SIXTY[:5], "Thank you.")
+QUOTES_TWO = lines("Dear Pat", *SIXTY[:2], "Thank you.", "Ask us anything.", "Bye.")
+
+
+@pytest.mark.parametrize("beside", [EXTRACT, QUOTES_FIVE, QUOTES_TWO])
+@pytest.mark.parametrize("first", [True, False])
+def test_a_part_of_the_run_beside_the_whole_of_it_is_the_checkers(tmp_path, beside, first) -> None:
+    """An extract with its own title, a letter that quotes entries. FALSIFIER: hold each to a run of its own."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    both = (beside, chronology(SIXTY)) if first else (chronology(SIXTY), beside)
+    check(home, row(), staged(tmp_path, *both))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize(
+    ("alone", "code"), [(QUOTES_FIVE, "chronology_not_the_measured"), (QUOTES_TWO, "chronology_not_measured")]
+)
+def test_a_part_with_too_much_of_its_own_is_still_refused_when_nothing_passed(tmp_path, alone, code) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, alone))
+    assert [f["code"] for f in bar_findings(home)] == [code]
+
+
+def test_a_second_chronology_in_the_short_form_is_held_whatever_passed_beside_it(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, chronology(SIXTY), chronology([*SIXTY[:20], *entries(20, first=300)])))
+    assert [(f["code"], f["file"]) for f in bar_findings(home)] == [
+        ("chronology_not_measured", "Medical Chronology 1.docx")
+    ]
+
+
 def test_a_chronology_row_with_no_measured_chronology_in_its_files_is_refused(tmp_path) -> None:
     """A letter alone, or the chronology sent as a PDF: the row's work delivers no measured chronology."""
     home = home_of(tmp_path)

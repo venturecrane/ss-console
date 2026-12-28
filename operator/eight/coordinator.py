@@ -19,14 +19,14 @@ from functools import partial
 from pathlib import Path
 
 from eight import agents, changes, finish
-from eight.asks import AGAIN, CHECKER, LEAD, WORKER
+from eight.asks import AGAIN, CHECKER, LEAD, LINE, WORKER, ending
 from eight.finish import Route
 from eight.plumbing import PAUSED, Seat, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
 TRIES, WAIT_S = 30, 60.0
-ROUTINE_DONE = "closed:routine_done"
+ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
 
 
 class ForSmd(Exception):
@@ -44,17 +44,9 @@ def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str])
     return "\n".join(parts)
 
 
-def ending(said: str, mark: str) -> str:
-    """What the last line that starts with ``mark`` says after it: our own format, whatever was written around it."""
-    lines = [line.strip(" *`.") for line in said.splitlines()]
-    return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
-
-
-def wrong(said: str, confirms: bool = False) -> bool:
-    """Right only when the last line is that and no more. A first check's line that opens with WRONG is one too; at the
-    confirm such a line may say what was fixed."""
-    found = not confirms and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", said, re.M)
-    return bool(found) or said.strip().rpartition("\n")[2].strip(" *`_.") != "VERDICT: RIGHT"
+def verdict(said: str) -> str:
+    """The last line that is not blank, without marks and capitals."""
+    return re.sub(r"[*_#>`.-]", "", said.lower()).strip().rpartition("\n")[2].strip()
 
 
 class Coordinator:
@@ -129,8 +121,15 @@ class Coordinator:
         self.step("worker" + again, "worker.md", WORKER, ("The Lead's plan", plan))
         new = changes.listed(self.rec, self.route.settings, "worker" + again)
         found = self.step("checker" + again, "checker.md", CHECKER, ("The Lead's plan", plan), *new)
-        if wrong(found):
+        listed = re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", found, re.M)  # whatever its last line says
+        if listed or not self.right("checker" + again, found):
             self.fix(plan, found, again)
+
+    def right(self, step: str, said: str) -> bool:
+        """The verdict, the whole of the last line; when that is neither, the Checker is asked once for the line alone."""
+        if verdict(said) not in (RIGHT, "verdict: wrong"):
+            said = self.step(f"verdict of {step}", "checker.md", LINE, ("What you wrote", said))
+        return verdict(said) == RIGHT
 
     def fix(self, plan: str, found: str, again: str) -> None:
         lead = ("The Lead's plan", plan)
@@ -139,7 +138,7 @@ class Coordinator:
         back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
         new = changes.listed(self.rec, self.route.settings, "fix" + again)
         left = self.step("confirm" + again, "checker.md", CHECKER, lead, back, ("What the Worker changed", fixed), *new)
-        if wrong(left, confirms=True):
+        if not self.right("confirm" + again, left):
             raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's one fix.")
 
     def finish(self, plan: str) -> str:

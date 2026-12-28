@@ -249,6 +249,13 @@ def test_a_record_cut_off_is_listed_unreadable_never_clean(tmp_path: Path, name:
     assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.UNREADABLE]]
 
 
+def test_one_the_document_deliverables_system_did_not_get_kept_is_listed(tmp_path: Path) -> None:
+    """It leaves the same record with a code of its own (eight/finish.py), which the hourly listing prints."""
+    home = _home(tmp_path, SAYS)
+    (home / rp.DROPPED).write_text(json.dumps([{"answer": 2, "code": rp.NOT_KEPT}]))
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_kept"]]
+
+
 def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = _home(tmp_path, SAYS)
     _check(home, SAYS, kind="medical_chronology")

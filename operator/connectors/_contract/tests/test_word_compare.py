@@ -5,11 +5,12 @@ from __future__ import annotations
 import io
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from records_contract import money
-from records_contract.word_compare import compared
+from records_contract.word_compare import compared, made_from
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
@@ -34,6 +35,24 @@ def test_a_corrected_paragraph_is_told_from_one_put_in_its_place() -> None:
 @pytest.mark.parametrize("other", [paper(), b"%PDF-1.7", b""])
 def test_a_file_with_no_paragraphs_was_made_from_nothing(other: bytes) -> None:
     assert not compared(other, paper("One.")).made_from and not compared(paper("One."), other).made_from
+
+
+def test_a_file_with_every_paragraph_corrected_was_still_made_from_the_other_and_the_count_says_so() -> None:
+    """FALSIFIER: count only the paragraphs kept as they were, and the one changed most is compared with nothing."""
+    was = [f"Visit {n}: Wren Clinic, room {n * 7}, follow-up" for n in range(1, 9)]
+    got = compared(paper(*was), paper(*(p.replace("follow-up", "discharged") for p in was)))
+    assert got.kept == 0 and got.made_from and got.listed()[0] == "8 of its 8 paragraphs were changed"
+    same = compared(paper(*was), paper(*was)).listed()
+    assert same == ["0 of its 8 paragraphs were changed", "nothing changed"]
+    assert compared(b"%PDF-1.7", b"").listed() == []
+
+
+def test_of_several_files_the_one_most_of_it_came_from_is_first(tmp_path: Path) -> None:
+    texts = {"some": ["One.", "Two.", "Else."], "most": ["One.", "Two.", "Three."], "none": ["Four.", "Five.", "Six."]}
+    for name, said in texts.items():
+        (tmp_path / name).write_bytes(paper(*said))
+    found = made_from(paper("One.", "Two.", "Three."), [tmp_path / name for name in texts])
+    assert [p.name for _c, p in found] == ["most", "some"]
 
 
 @pytest.mark.parametrize("cells", [["0.00"], ["0.00", "Yes", "No", "Wren", "n/a"]])

@@ -3,13 +3,13 @@ under, what changed, the totals, and the line of an act that waits. Every value 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from eight import coordinator
 from eight.plumbing import Row
 from eight.reply import with_acts
 from eight.tests.plumbing.fake_seat import ROW, Killed
@@ -44,54 +44,99 @@ def listed(stand: Stand) -> str:
 # -- the verdict and the Lead's ending ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "said",
-    [
-        "VERDICT: RIGHT",
-        "Good.\n**VERDICT: RIGHT.**\n\n",
-        "Nothing here is WRONG.\n`VERDICT: RIGHT`",
-        "WRONGLY put.\nVERDICT: RIGHT",
-    ],
-)
-def test_only_the_whole_verdict_line_is_right(said: str) -> None:
-    assert not coordinator.wrong(said) and not coordinator.wrong(said, confirms=True)
+def fixed_after(stand: Stand, confirm: str, first: str = "WRONG: the date.\nVERDICT: WRONG") -> None:
+    stand.makes()
+    stand.makes("fix")
+    stand.does["checker"] = lambda: first
+    stand.does["confirm"] = lambda: confirm
 
 
-@pytest.mark.parametrize(
-    "said",
-    [
-        "VERDICT: RIGHT once the date on page 2 is fixed",
-        "VERDICT: RIGHT except the total",
-        "VERDICT: RIGHT or WRONG",
-        "VERDICT: RIGHT\nOn a second look: VERDICT: WRONG",
-        "VERDICT: RIGHT\n- VERDICT: WRONG",
-        "VERDICT: RIGHT - no findings",
-        "VERDICT: RIGHT\nNOTE: the second page prints well.",
-        "VERDICT: RIGHT\nWRONG: the date on page 2.",
-        "VERDICT: RIGHTLY WRONG",
-        "VERDICT: WRONG",
-        "It is all in order.",
-        "",
-    ],
-)
-def test_anything_after_right_or_no_verdict_is_wrong_at_either_check(said: str) -> None:
-    """FALSIFIER: read the verdict by its first word."""
-    assert coordinator.wrong(said) and coordinator.wrong(said, confirms=True)
+PLAIN = [
+    "VERDICT: RIGHT",
+    "Good.\n**VERDICT: RIGHT.**\n\n",
+    "WRONG: the date. Fixed, page 2.\nVERDICT: RIGHT",
+    "**VERDICT:** RIGHT",
+    "VERDICT: **RIGHT**",
+    "> VERDICT: RIGHT",
+    "# VERDICT: RIGHT",
+    "- VERDICT: RIGHT",
+    "Verdict: Right",
+    "VERDICT: RIGHT\n---",
+    "```\nVERDICT: RIGHT\n```",
+]
+NO_ANSWER = [
+    "VERDICT: RIGHT - all fixed",
+    "VERDICT: RIGHT (both fixed)",
+    "VERDICT:RIGHT",
+    "VERDICT: RIGHT\n\nNOTE DISAGREES: note 3.",
+    "VERDICT: RIGHT\nPREFERENCES RIGHT: none",
+    "VERDICT: RIGHT except the total",
+    "VERDICT: RIGHT once the date on page 2 is fixed",
+    "VERDICT: RIGHT or WRONG",
+    "It is all in order.",
+]
+
+
+@pytest.mark.parametrize("said", PLAIN)
+def test_a_plain_right_is_the_answer_at_the_confirm_whatever_marks_it_wears(stand: Stand, said: str) -> None:
+    """A line above it that opens with WRONG may say what was fixed: there the verdict decides."""
+    fixed_after(stand, said)
+    assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker", "fix", "confirm"]
+
+
+@pytest.mark.parametrize("said", PLAIN[:2] + PLAIN[3:])
+def test_a_plain_right_is_the_answer_at_the_first_check(stand: Stand, said: str) -> None:
+    stand.makes()
+    stand.does["checker"] = lambda: said
+    assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker"]
+
+
+@pytest.mark.parametrize("said", NO_ANSWER)
+@pytest.mark.parametrize("then", ["VERDICT: RIGHT", "VERDICT: WRONG", "VERDICT: RIGHT, I think", "Fine."])
+def test_a_last_line_that_is_no_answer_is_asked_for_once_more(stand: Stand, said: str, then: str) -> None:
+    """FALSIFIER: take it for WRONG, and the finished document goes to SMD; take RIGHT and more for right."""
+    fixed_after(stand, said)
+    stand.does["verdict of confirm"] = lambda: then
+    assert stand.go() == ("filed" if then == "VERDICT: RIGHT" else "person:still_wrong")
+    assert stand.steps() == ["lead", "worker", "checker", "fix", "confirm", "verdict of confirm"]
+    asked = stand.given("verdict of confirm")
+    assert "answer with that one line alone" in asked and said in asked
+
+
+@pytest.mark.parametrize("then", ["VERDICT: RIGHT", "VERDICT: WRONG", "Fine."])
+def test_the_first_check_is_asked_once_more_too(stand: Stand, then: str) -> None:
+    fixed_after(stand, "VERDICT: RIGHT", first="VERDICT: RIGHT - no findings")
+    stand.does["verdict of checker"] = lambda: then
+    more = [] if then == "VERDICT: RIGHT" else ["fix", "confirm"]
+    assert stand.go() == "filed"
+    assert stand.steps() == ["lead", "worker", "checker", "verdict of checker", *more]
+
+
+@pytest.mark.parametrize("said", ["VERDICT: RIGHT\nOn a second look: VERDICT: WRONG", "VERDICT: RIGHT\nWRONG: page 2."])
+def test_a_second_thought_below_the_verdict_never_passes_unasked(stand: Stand, said: str) -> None:
+    fixed_after(stand, said)
+    stand.does["verdict of confirm"] = lambda: "VERDICT: WRONG"
+    assert stand.smds() == "still_wrong"
+
+
+@pytest.mark.parametrize("said", ["VERDICT: WRONG", "VERDICT: RIGHT\n- VERDICT: WRONG", "**Verdict: wrong.**"])
+def test_a_plain_wrong_is_the_answer_and_is_not_asked_again(stand: Stand, said: str) -> None:
+    fixed_after(stand, said)
+    assert stand.smds() == "still_wrong" and stand.steps()[-1] == "confirm"
 
 
 @pytest.mark.parametrize("mark", ["", "- ", "* ", "1. ", "2) ", "### ", "**", "> - "])
-def test_a_finding_above_a_right_verdict_is_wrong_and_at_the_confirm_the_verdict_decides(mark: str) -> None:
-    said = f"{mark}WRONG: the date.\nVERDICT: RIGHT"
-    assert coordinator.wrong(said) and not coordinator.wrong(said, confirms=True)
-
-
-@pytest.mark.parametrize("said", ["VERDICT: RIGHT - no findings", "WRONG: none.\nVERDICT: RIGHT"])
-def test_a_loose_right_costs_one_round_and_the_work_is_still_saved(stand: Stand, said: str) -> None:
-    stand.makes()
-    stand.makes("fix")
-    stand.does["checker"] = lambda: said
-    stand.does["confirm"] = lambda: "WRONG: the date. Fixed, page 2.\nVERDICT: RIGHT"
+@pytest.mark.parametrize("end", ["VERDICT: RIGHT", "VERDICT: RIGHT - no more"])
+def test_a_finding_above_a_right_verdict_at_the_first_check_is_wrong_unasked(stand: Stand, mark: str, end: str) -> None:
+    fixed_after(stand, "VERDICT: RIGHT", first=f"{mark}WRONG: the date.\n{end}")
     assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker", "fix", "confirm"]
+
+
+@pytest.mark.parametrize("said", ["Nothing here is WRONG.\nVERDICT: RIGHT", "WRONGLY put.\nVERDICT: RIGHT"])
+def test_the_word_inside_a_line_is_no_finding(stand: Stand, said: str) -> None:
+    stand.makes()
+    stand.does["checker"] = lambda: said
+    assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker"]
 
 
 @pytest.mark.parametrize(
@@ -220,7 +265,22 @@ def test_after_a_fix_only_what_the_fix_changed_is_listed(stand: Stand) -> None:
     stand.does["fix"] = lambda: works("Heron v. Plover, Inc.", LAST)
     assert stand.go() == "filed" and "NOW: Heron v. Plover, Inc." in listed(stand)
     assert "client's own copy" not in listed(stand) and "LEFT OUT" not in listed(stand)
-    assert "its parts come to $8.00. The same before the fix" in listed(stand)
+    assert "its parts come to $8.00. Unchanged by the fix: still WRONG if you found it WRONG." in listed(stand)
+
+
+def test_a_wrong_total_the_fix_left_as_it_was_is_still_said_to_be_wrong(stand: Stand) -> None:
+    """FALSIFIER: say only that it was the same before, which the Checker's page reads as judged already."""
+    given = [total("$1,500.00", "$1,000.00")]
+    stand.does["worker"] = stand.does["fix"] = hands_back(stand, "Total $1,500.00", totals=given)
+    stand.does["checker"] = lambda: "WRONG: the total.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: "WRONG: the total.\nVERDICT: WRONG"
+    assert stand.smds() == "still_wrong"
+    assert "nothing changed" in listed(stand)
+    assert (
+        listed(stand)
+        .splitlines()[-1]
+        .endswith("its parts come to $1,000.00. Unchanged by the fix: still WRONG if you found it WRONG.")
+    )
 
 
 @pytest.mark.parametrize("keeps", [True, False])
@@ -241,6 +301,23 @@ def test_the_count_given_is_every_line_of_the_list(stand: Stand) -> None:
     assert "changes.txt: 6 lines." in stand.given("checker")
 
 
+def test_the_list_opens_with_how_many_were_changed(stand: Stand) -> None:
+    """Every entry's finding turned round, its date and clinic kept: code passes it, so the Checker is told how many."""
+    stand.judged(0, "{}")
+    made = [f"0{1 + n % 9}/1{n % 10}/2024 Lark Clinic {n}: right knee pain and was told to rest." for n in range(30)]
+    now = [x.replace("right knee pain and was told to rest", "left knee pain and was cleared for work") for x in made]
+
+    def works() -> None:
+        path = stand.row_home / "recipe" / "recipe-1" / "filed" / "Visits.docx"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(paper(*made))
+        hands_back(stand, *now)()
+
+    stand.does["worker"] = works
+    assert stand.go() == "filed"
+    assert listed(stand).splitlines()[0].endswith("Visits.docx): 30 of its 30 paragraphs were changed")
+
+
 def test_the_fetched_copy_itself_is_not_taken_back(stand: Stand) -> None:
     fid = stand.seat.add_file("Theirs.docx", paper(CAPTION, BODY, LAST))
 
@@ -252,6 +329,51 @@ def test_the_fetched_copy_itself_is_not_taken_back(stand: Stand) -> None:
     stand.does["worker"] = stand.does["fix refused"] = edits_it
     assert stand.smds() == "not_ready_to_save" and stand.sent() == []
     assert "is what `fetch` gave you" in stand.given("fix refused")
+
+
+def test_the_clients_copy_is_beside_the_work_after_the_fix_when_the_checker_read_the_fetched_one(stand: Stand) -> None:
+    """The first check read the changed fetched copy, which has nothing to be beside. FALSIFIER: compare after the fix
+    with what the Checker read alone, and the client's own paragraph is gone with nobody told."""
+    fid, theirs = stand.seat.add_file("Theirs.docx", paper(CAPTION, BODY, LAST)), (CAPTION, LAST)
+
+    def edits_it() -> None:
+        at = stand.fetch(fid)
+        at.write_bytes(paper(*theirs))
+        stand.back("revision", "It is changed.", {"path": str(at), "file_id": fid})
+
+    def own_copy() -> None:
+        stand.fetch(fid)
+        path = Path(stand.work())
+        path.write_bytes(paper(*theirs))
+        stand.back("revision", "It is changed.", {"path": str(path), "file_id": fid})
+
+    stand.does["worker"], stand.does["fix refused"] = edits_it, own_copy
+    assert stand.go() == "filed" and "beside the client's own copy (" in listed(stand)
+    assert f"LEFT OUT, body 2: {BODY}" in listed(stand)
+
+
+def test_an_earlier_try_of_the_same_run_is_not_said_to_be_missing(stand: Stand) -> None:
+    stand.judged(0, "{}")
+    visits = [f"Heron visit {v}." for v in range(9)]
+
+    def works() -> None:
+        for n, more in enumerate(([], ["A late visit."]), 1):
+            made = stand.row_home / "recipe" / f"recipe-{n}" / "filed" / "Heron.docx"
+            made.parent.mkdir(parents=True)
+            made.write_bytes(paper(*visits, *more))
+        hands_back(stand, *visits, "A late visit.")()
+
+    stand.does["worker"] = works
+    assert stand.go() == "filed" and "not handed back" not in listed(stand)
+
+
+def test_a_new_paper_that_shares_only_a_caption_is_not_beside_the_short_one_it_came_from(stand: Stand) -> None:
+    caption = [f"Caption line {n}" for n in range(8)]
+    short = paper(*caption, "PROOF OF SERVICE", "I served it by mail.", "I am over 18.", "Signed")
+    fid = stand.seat.add_file("Proof of Service.docx", short)
+    makes = hands_back(stand, *caption, "MOTION", *(f"Argument {n}." for n in range(30)), name="Motion.docx")
+    stand.does["worker"] = lambda: (stand.fetch(fid), makes())
+    assert stand.go() == "filed" and "What code lists for you" not in stand.given("checker")
 
 
 def test_of_two_runs_the_one_not_handed_back_is_said(stand: Stand) -> None:
@@ -377,6 +499,23 @@ def test_an_act_seen_done_already_carries_no_line_and_the_other_does(stand: Stan
     assert stand.replies() == ["The Drafts folder is there now.\n\n[act 3H8J5R6T] move Heron.pdf to Drafts"]
 
 
+@pytest.mark.parametrize("first", [{"acts_done": [ACT]}, {}])
+def test_an_act_marked_done_is_put_to_the_checker_at_both_checks(stand: Stand, first: dict[str, Any]) -> None:
+    """Marked at first, or only by the fix. FALSIFIER: drop its line from the reply with nobody asked to look."""
+    seen = dict[str, bool]()
+    stand.seat.rows[ROW]["envelope"] = {"seat_notes": [{"request_ref": "r", "text": FIRST}]}
+
+    def looks(step: str, said: str) -> Callable[[], str]:
+        return lambda: seen.update({step: "changes.txt" in stand.given(step) and ACT in listed(stand)}) or said
+
+    stand.does["worker"] = lambda: stand.back("answer", "The folder waits.", **first)
+    stand.does["fix"] = lambda: stand.back("answer", "The folder is there now.", acts_done=[ACT])
+    stand.does["checker"] = looks("checker", "WRONG: the words.\nVERDICT: WRONG")
+    stand.does["confirm"] = looks("confirm", "VERDICT: RIGHT")
+    assert stand.go() == "filed" and seen == {"checker": bool(first), "confirm": True}
+    assert f"ACT marked done by the Worker, its line will not be sent: {ACT}" in listed(stand)
+
+
 @pytest.mark.parametrize("mark", ["- ", "* ", "1. ", "  • "])
 def test_an_act_in_a_list_is_an_act(mark: str) -> None:
     assert with_acts("It waits.", noted(f"{mark}{FIRST}")) == f"It waits.\n\n{ACT} make the folder Drafts"
@@ -390,27 +529,103 @@ def prefers(stand: Stand, *quotes: Any) -> Callable[[], None]:
     return lambda: stand.back("answer", "It is noted.", preferences=said)
 
 
+def recorded(stand: Stand) -> list[Any]:
+    return [p["quote"] for p in stand.seat.preferences]
+
+
+def dropped(stand: Stand) -> list[int]:
+    """Which ones SMD is told of."""
+    at = stand.row_home / "preferences-dropped.json"
+    said = json.loads(at.read_text()) if at.exists() else []
+    assert {p["code"] for p in said} <= {"not_kept"}
+    return [p["answer"] for p in said]
+
+
+GOOD, BAD = "Date first.", ["Use em dashes."]
+
+
 def test_a_preference_goes_to_the_seat_in_its_pieces_and_a_plain_one_as_it_was(stand: Stand) -> None:
-    stand.does["worker"] = prefers(stand, ["Never:", " Use  em dashes. "], "Date first.", ["Short words."], [])
-    assert stand.go() == "filed"
-    assert [p["quote"] for p in stand.seat.preferences] == [
-        ["Never:", "Use em dashes."],
-        "Date first.",
-        "Short words.",
-    ]
+    stand.does["worker"] = prefers(stand, ["Never:", " Use  em dashes. "], GOOD, ["Short words."], [])
+    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2, 3, 4\nVERDICT: RIGHT"
+    assert stand.go() == "filed" and recorded(stand) == [["Never:", "Use em dashes."], GOOD, "Short words."]
+    assert dropped(stand) == [4]
 
 
-def test_a_preference_put_right_after_the_checker_is_kept(stand: Stand) -> None:
-    stand.does["worker"] = prefers(stand, ["Use em dashes."])
-    stand.does["checker"] = lambda: "WRONG: preference 1 says the opposite.\nVERDICT: WRONG"
-    stand.does["fix"] = prefers(stand, ["Never:", "Use em dashes."])
-    assert stand.go() == "filed" and [p["quote"] for p in stand.seat.preferences] == [["Never:", "Use em dashes."]]
-
-
-def test_a_preference_still_wrong_is_not_recorded_and_the_work_goes_out(stand: Stand) -> None:
-    """FALSIFIER: give the seat every preference in the hand-back, or let one hold the verdict."""
-    stand.does["worker"] = stand.does["fix"] = prefers(stand, "Date first.", ["Use em dashes."])
-    stand.does["checker"] = lambda: "WRONG: preference 2 says the opposite.\nVERDICT: WRONG"
-    stand.does["confirm"] = lambda: "PREFERENCE 2 NOT KEPT\nVERDICT: RIGHT"
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("PREFERENCES RIGHT: 1", [1]),
+        ("**PREFERENCES RIGHT:** 1", [1]),
+        ("- PREFERENCES RIGHT: 1.", [1]),
+        ("PREFERENCES RIGHT: 1, 7", [1]),
+        ("PREFERENCES RIGHT: none", []),
+        ("PREFERENCES RIGHT: all but 2", []),
+        ("PREFERENCES RIGHT: 1 (2 says the opposite)", []),
+        ("PREFERENCES RIGHT:", []),
+        ("PREFERENCE 2 NOT KEPT", []),
+        ("Preference 2 not kept", []),
+        ("PREFERENCE 2: NOT KEPT", []),
+        ("**PREFERENCE 2** NOT KEPT", []),
+        ("PREFERENCE #2 NOT KEPT", []),
+        ("PREFERENCES 1 AND 2 NOT KEPT", []),
+        ("PREFERENCE 2 IS NOT KEPT", []),
+        ("PREFERENCE  2 NOT KEPT", []),
+        ("WRONG: preference 2 still says the opposite.", []),
+        ("It is fine.", []),
+    ],
+)
+def test_only_a_preference_the_checker_names_right_is_recorded(stand: Stand, said: str, kept: list[int]) -> None:
+    """FALSIFIER: record each one that is not marked wrong. Whatever it says of them, the reply goes."""
+    stand.does["worker"] = stand.does["fix"] = prefers(stand, GOOD, BAD)
+    stand.does["checker"] = lambda: "WRONG: the words.\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: f"{said}\nVERDICT: RIGHT"
     assert stand.go() == "filed" and stand.replies() == ["It is noted."]
-    assert [p["quote"] for p in stand.seat.preferences] == ["Date first."]
+    assert recorded(stand) == [GOOD][: len(kept)] and dropped(stand) == [n for n in (1, 2) if n not in kept]
+
+
+def test_the_line_of_preferences_below_the_verdict_holds_nothing(stand: Stand) -> None:
+    stand.does["worker"] = prefers(stand, GOOD, BAD)
+    stand.does["checker"] = lambda: "VERDICT: RIGHT\nPREFERENCES RIGHT: 1"
+    stand.does["verdict of checker"] = lambda: "VERDICT: RIGHT"
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and recorded(stand) == [GOOD]
+
+
+def test_a_preference_put_right_by_the_fix_is_kept_as_the_confirm_names_it(stand: Stand) -> None:
+    stand.does["worker"] = prefers(stand, GOOD, BAD)
+    stand.does["checker"] = lambda: "WRONG: the words.\nPREFERENCES RIGHT: 1\nVERDICT: WRONG"
+    stand.does["fix"] = prefers(stand, GOOD, ["Never:", *BAD])
+    stand.does["confirm"] = lambda: "PREFERENCES RIGHT: 1, 2\nVERDICT: RIGHT"
+    assert stand.go() == "filed" and recorded(stand) == [GOOD, ["Never:", *BAD]] and dropped(stand) == []
+
+
+def test_only_the_last_checks_line_counts_since_the_list_can_change_between_them(stand: Stand) -> None:
+    """The save refuses, the second fix takes the first one out, and the bad one is now number 1. FALSIFIER: read any
+    earlier check's line."""
+
+    def works(folder: dict[str, str], *quotes: Any) -> Callable[[], None]:
+        said = [{"quote": q, "kind": "a_kind"} for q in quotes]
+        return lambda: stand.back("new_document", "It is there.", {"path": stand.work()} | folder, preferences=said)
+
+    stand.does["worker"] = stand.does["fix"] = works({}, GOOD, BAD)
+    stand.does["checker"] = lambda: "WRONG: the words.\nPREFERENCES RIGHT: 1\nVERDICT: WRONG"
+    stand.does["confirm"] = lambda: "PREFERENCES RIGHT: 1\nVERDICT: RIGHT"
+    stand.does["fix refused"] = works({"folder_name": "Work"}, BAD)
+    assert stand.go() == "filed" and stand.steps()[-1] == "confirm refused"
+    assert recorded(stand) == [] and dropped(stand) == [1]
+
+
+@pytest.mark.parametrize("odd", [[None], None, 7, "Always. " * 40, ["Always. " * 20] * 2, " "])
+def test_one_that_cannot_be_kept_is_told_to_smd_and_stops_no_other(stand: Stand, odd: Any) -> None:
+    stand.does["worker"] = prefers(stand, odd, GOOD)
+    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2\nVERDICT: RIGHT"
+    assert stand.go() == "filed" and recorded(stand) == [GOOD] and dropped(stand) == [1]
+
+
+@pytest.mark.parametrize("answer", [{"ok": True, "accepted": False}, {"ok": False, "error": "usage"}])
+def test_one_the_seat_does_not_take_is_told_to_smd(
+    stand: Stand, answer: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stand.seat, "_op_handover_prefer", lambda **_: answer)
+    stand.does["worker"] = prefers(stand, GOOD)
+    stand.does["checker"] = lambda: "PREFERENCES RIGHT: 1\nVERDICT: RIGHT"
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]

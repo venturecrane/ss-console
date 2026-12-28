@@ -7,8 +7,10 @@ import difflib
 import re
 import zipfile
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from io import BytesIO
+from pathlib import Path
 
 from records_contract import wordxml
 
@@ -85,9 +87,21 @@ class Compared:
         return [*self.left_out, *(was for was, _now in self.replaced)]
 
     @property
+    def came(self) -> int:
+        """How many of its paragraphs came from the other file, as they were or corrected."""
+        return self.kept + len(self.changed)
+
+    @property
     def made_from(self) -> bool:
-        """Whether it keeps half of the other file, or half of it is that file's: a longer draft, or a shorter one."""
-        return self.kept * 2 >= min(self.was, self.now) > 0
+        """Whether half of the other file is in it, or half of it is that file's: a longer draft, or a shorter one."""
+        return self.came * 2 >= min(self.was, self.now) > 0
+
+    def listed(self) -> list[str]:
+        """:meth:`lines` with how many were changed first; [] when neither file holds a word."""
+        lines = self.lines()
+        n = sum(line.startswith("CHANGED") for line in lines)
+        said = lines or ["nothing changed"]
+        return [f"{n} of its {self.was} paragraphs were changed", *said] if self.was + self.now else []
 
     def lines(self) -> list[str]:
         """Each difference with its words, for a reader to judge."""
@@ -120,6 +134,12 @@ def compared(base: bytes, now: bytes) -> Compared:
             out.left_out += old
             out.added += its
     return out
+
+
+def made_from(now: bytes, those: Iterable[Path]) -> list[tuple[Compared, Path]]:
+    """Those of the files that ``now`` was plainly made from, the one it keeps most of first, then the one it corrects most of."""
+    found = ((compared(p.read_bytes(), now), p) for p in those)
+    return sorted((x for x in found if x[0].made_from), key=lambda x: (-x[0].kept, -x[0].came))
 
 
 _Block = tuple[int, int, int, int]
