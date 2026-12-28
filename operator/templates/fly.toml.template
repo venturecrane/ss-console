@@ -100,7 +100,7 @@ kill_timeout = 300
   # in-container Honcho server. Phase 2 adds them with the real source vendor.
 
 # Rendered from customer.yaml.machine: size and memory_mb verbatim, cpu_kind
-# and cpus derived from the size name by operator/bin/lib/machine-size.sh
+# and cpus derived from the size name by operator/bin/lib/customer_setting.py
 # (ss#2612: `cpus = 1` was hardcoded here, so a shared-cpu-2x seat ran on one
 # vCPU). A seat that runs the chronology-package runner beside the gateway
 # authors shared-cpu-2x / 4096 (ADR 0087).

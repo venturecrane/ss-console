@@ -26,7 +26,7 @@
 import { execFileSync, execSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
@@ -107,6 +107,7 @@ function channelMatches(yaml: string, regex: string): boolean {
   const harness = [
     'set -euo pipefail',
     `CUSTOMER_YAML=${JSON.stringify(yamlPath)}`,
+    `BIN_DIR=${JSON.stringify(resolve('operator/bin'))}`,
     factsBlock(),
     // Distinct tokens, deliberately: an earlier draft used MATCH/NOMATCH with
     // `out.includes('MATCH')` — which is true for BOTH ("NOMATCH".includes("MATCH")),

@@ -206,34 +206,12 @@ log "Validating customer.yaml..."
   || die "customer.yaml validation failed; see errors above"
 log "customer.yaml OK"
 
-# Extract fields we need (uses python3 to avoid yq dependency)
-PARSE_PY="
-import sys, yaml
-with open('${CUSTOMER_YAML}') as f:
-    c = yaml.safe_load(f)
-m = c.get('machine', {})
-print(c['customer_id'])
-print(c['fly_region'])
-print(m.get('size', 'shared-cpu-2x'))
-print(m.get('memory_mb', 2048))
-"
-# Portable line-array read (macOS bash 3.2 doesn't have mapfile)
-FIELDS=()
-while IFS= read -r _line; do
-  FIELDS+=("${_line}")
-done < <(uv run --quiet --with pyyaml python3 -c "${PARSE_PY}")
-CUSTOMER_ID="${FIELDS[0]}"
-FLY_REGION="${FIELDS[1]}"
-MACHINE_SIZE="${FIELDS[2]}"
-MEMORY_MB="${FIELDS[3]}"
-# cpu_kind + cpus come from the size name (ss#2612); an unrecognised size dies
-# here rather than rendering a one-vCPU Machine by fallback.
-# shellcheck source=lib/machine-size.sh
-source "${REPO_ROOT}/operator/bin/lib/machine-size.sh"
+# cpu_kind and cpus come from the size name (ss#2612); a size Fly does not sell dies here.
+SEAT_MACHINE="$("${BIN_DIR}/customer-setting" machine "${CUSTOMER_YAML}")" \
+  || die "customer.yaml does not say a Machine this template can render (reason above)"
 # shellcheck disable=SC2034 # MACHINE_CPU_KIND / MACHINE_CPUS are read by the sourced lib/render-fly-toml.sh
-MACHINE_CPU_KIND="$(machine_cpu_kind "${MACHINE_SIZE}")" || die "machine.size '${MACHINE_SIZE}' is not a Fly size this template can render"
-# shellcheck disable=SC2034
-MACHINE_CPUS="$(machine_cpus "${MACHINE_SIZE}")" || die "machine.size '${MACHINE_SIZE}' is not a Fly size this template can render"
+{ read -r CUSTOMER_ID; read -r FLY_REGION; read -r MACHINE_SIZE; read -r MEMORY_MB
+  read -r MACHINE_CPU_KIND; read -r MACHINE_CPUS; } <<<"${SEAT_MACHINE}"
 
 [ "${CUSTOMER_ID}" = "${SLUG}" ] || die "customer.yaml customer_id (${CUSTOMER_ID}) does not match slug (${SLUG})"
 APP_NAME="hermes-${SLUG}"
@@ -780,27 +758,8 @@ stage_secret_from_env CLIO_TOKENS_ENC_B64    "${CLIO_TOKENS_ENC_B64:-}"    "base
 # key onto a seat with no AgentMail channel — the exact credential shape behind
 # the ss#2258 incident, resurrected by prose. Parse the yaml once and let every
 # gate consume the DERIVED facts; a comment cannot reach them.
-#
-# The heredoc body stays free of apostrophes (macOS bash 3.2 heredoc-in-$()
-# hazard — see the manifest-loop note below).
 # >>> authored-channel-facts
-_AUTHORED_CHANNELS="$(
-  uv run --quiet --with pyyaml python3 - "${CUSTOMER_YAML}" <<'PY'
-import sys
-
-import yaml
-
-with open(sys.argv[1]) as f:
-    c = yaml.safe_load(f) or {}
-for conn in (c.get("connectors") or {}).values():
-    if not isinstance(conn, dict):
-        continue
-    for key in ("adapter", "backend", "webhook_url"):
-        value = str(conn.get(key) or "").strip()
-        if value:
-            print(f"{key}={value}")
-PY
-)"
+_AUTHORED_CHANNELS="$("${BIN_DIR}/customer-setting" channels "${CUSTOMER_YAML}")"
 authored_channel() {
   # authored_channel <ERE> — true iff a REAL connector field matches. Gates test
   # this derived list, never the raw yaml.
@@ -826,27 +785,10 @@ source "${BIN_DIR}/lib/stage-agentmail.sh"
 # never pulls another tenant's secret. The connector reads all four as env vars
 # (MSGRAPH_TENANT_ID / MSGRAPH_CLIENT_ID / MSGRAPH_CLIENT_SECRET / MSGRAPH_MAILBOX).
 if authored_channel '^adapter=msgraph$|^backend=mcp:msgraph-mail$'; then
-  MSG_PARSE_PY="
-import yaml
-with open('${CUSTOMER_YAML}') as f:
-    c = yaml.safe_load(f) or {}
-auth = {}
-for conn in (c.get('connectors') or {}).values():
-    if isinstance(conn, dict) and str(conn.get('adapter', '')) == 'msgraph':
-        auth = conn.get('msgraph_auth') or {}
-        break
-print(str(auth.get('tenant_id') or '').strip())
-print(str(auth.get('client_id') or '').strip())
-print(str(auth.get('mailbox') or '').strip())
-print(str(auth.get('secret_ref') or '').strip())
-"
-  MSG_FIELDS=()
-  while IFS= read -r _line; do MSG_FIELDS+=("${_line}"); done \
-    < <(uv run --quiet --with pyyaml python3 -c "${MSG_PARSE_PY}")
-  _MSG_TENANT="${MSG_FIELDS[0]:-}"
-  _MSG_CLIENT="${MSG_FIELDS[1]:-}"
-  _MSG_MAILBOX="${MSG_FIELDS[2]:-}"
-  _MSG_SECRET_REF="${MSG_FIELDS[3]:-}"
+  { read -r _MSG_TENANT; read -r _MSG_CLIENT; read -r _MSG_MAILBOX; read -r _MSG_SECRET_REF; } < <(
+    "${BIN_DIR}/customer-setting" connector "${CUSTOMER_YAML}" adapter=msgraph \
+      msgraph_auth.tenant_id msgraph_auth.client_id msgraph_auth.mailbox msgraph_auth.secret_ref
+  )
   # Derive the Fly/operator-env secret NAME from the secret_ref (strip the
   # fly-secret: prefix). Defaults to MSGRAPH_CLIENT_SECRET when unauthored.
   _MSG_SECRET_NAME="${_MSG_SECRET_REF#fly-secret:}"

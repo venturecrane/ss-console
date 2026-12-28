@@ -358,21 +358,32 @@ def load_sibling(skill_dirname: str, anchor: str, filename: str, module_name: st
     return None
 
 
-def load_customer_yaml(customer_yaml_path: str | None) -> dict:
-    """The parsed customer.yaml, or ``{}``: unreadable config reads as unauthored routing."""
+def read_customer_yaml(customer_yaml_path: str | None = None) -> dict:
+    """The seat's customer.yaml (the root-owned copy ``SMD_CUSTOMER_YAML_PATH`` names, live-updated without a
+    rebuild), or ``{}`` when it is absent, unreadable, not YAML or no mapping: the client authored nothing.
+
+    The shared reader itself being missing is not that. It is a broken seat, so the ImportError is raised."""
     path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
     if not path:
         return {}
+    import yaml
+    from shared import seat_config
+
     try:
-        import yaml
-    except ImportError:
-        return {}
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except Exception:  # noqa: BLE001 - unreadable config = unauthored routing, which every caller renders as such
+        data = seat_config.load(path, encoding="utf-8", on_missing="raise")
+    except (OSError, yaml.YAMLError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def load_customer_yaml(customer_yaml_path: str | None) -> dict:
+    """:func:`read_customer_yaml`, with any other fault in the file ``{}`` too: unauthored routing."""
+    try:
+        return read_customer_yaml(customer_yaml_path)
+    except ImportError:
+        raise
+    except Exception:  # noqa: BLE001 - unreadable config = unauthored routing, which every caller renders as such
+        return {}
 
 
 def write_dispatch_envelope(skill_name: str, payload: dict) -> bool:
