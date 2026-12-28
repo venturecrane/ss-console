@@ -305,5 +305,7 @@ handover_reasons:
   - request
 
 # whole_email ON 2026-12-23 on the Captain's word of 2026-12-22 ("there's plenty of time to go ahead and get it on the seat and switched on"): once any part of an email is with the workspace, the workspace answers the whole email once and the seat's own turn sends no second reply; a turn that reads 25 documents with no act for the firm and no reply is handed over (#4837, docs/plans/job-runner/map.md). On only once the seat and the workspace both run that code.
+# tasks ON 2026-12-27 on the Captain's word of that day ("go ahead", to "Do you want me to turn on 'one email, several documents'"): every document one email asks for is a task of its own, made and saved on the matter its own ask named, with one reply (#4899, operator/workspace_broker/handover_tasks.py); a document for a second client matter is not made yet, and the reply and SMD's item say so. On only once the seat and the workspace both run that code. To go back: take the word out, and wait until no open request holds tasks before any release older than #4899.
 handover_options:
   - whole_email
+  - tasks
