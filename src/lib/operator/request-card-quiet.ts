@@ -20,7 +20,7 @@
 import type { RequestCard } from './request-card'
 
 /**
- * The card itself reports success: an answer given, a job delivered, a request
+ * The card itself reports success: an answer given, a task delivered, a request
  * handed to the workspace, or the workspace's reply reaching the requester.
  */
 export function cardReportsSuccess(card: RequestCard): boolean {
@@ -29,7 +29,7 @@ export function cardReportsSuccess(card: RequestCard): boolean {
   if (card.kind === 'handed_done') {
     return card.handover?.ending !== 'could_not' && card.handover?.replySent !== false
   }
-  return card.kind === 'job_done' && card.job?.state === 'delivered'
+  return card.kind === 'job_done' && card.task?.state === 'delivered'
 }
 
 /** The seat's own marker for a later reply with no request behind it. */

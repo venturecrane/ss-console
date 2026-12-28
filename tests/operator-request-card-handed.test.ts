@@ -65,13 +65,13 @@ describe('the handed cards, as the seat posts them', () => {
     )
     const text = cardText(SLUG, c)
     expect(text).toContain(
-      "WHAT HAPPENED: The Operator handed it to the firm's workspace, because it asked for a job, which the workspace does."
+      "WHAT HAPPENED: The Operator handed it to the firm's workspace, because it asked for a task, which the workspace does."
     )
     expect(text).toContain(
       'WHAT YOU NEED TO DO: Nothing. You get another email when the workspace finishes it.'
     )
     expect(text).toContain('Invented words of the request.')
-    expect(text).toContain('Hand-over: reason request, lane drafting.')
+    expect(text).toContain('Hand-over: reason request, kind drafting.')
   })
 
   it('the delivered card says the reply reached them, and needs nothing', () => {

@@ -8,7 +8,10 @@
  * alone, fails.
  */
 import { describe, expect, it } from 'vitest'
-import { JOB_LANES as CAPABILITY_LANES } from '../src/lib/operator/customer-yaml/sections-capabilities'
+import {
+  WORK_KIND_SKILL,
+  WORK_KINDS,
+} from '../src/lib/operator/customer-yaml/sections-capabilities'
 import { parseFirmInputs } from '../src/lib/operator/heartbeat-firm-inputs'
 import {
   FIRM_INPUT_EXTRAS,
@@ -23,28 +26,26 @@ import type { RequestCard } from '../src/lib/operator/request-card'
 import { KIND_INPUTS } from '../scripts/lib/seat-spec'
 
 const ENTRY = { verdict: 'fetched', etag8: '1a2b3c4d', applied_at: null }
-/** Every job lane, in declared order (LANE_SKILL names each one). */
-const JOB_LANES = Object.keys(LANE_SKILL)
 
 describe('the console job-lane lists equal the declaration', () => {
   it('the capability table names every lane with its skill, in declared order', () => {
-    expect(Object.entries(CAPABILITY_LANES)).toEqual(Object.entries(LANE_SKILL))
+    expect(Object.entries(WORK_KIND_SKILL)).toEqual(Object.entries(LANE_SKILL))
   })
 
   it('the heartbeat accepts exactly the firm-input lanes and the extras', () => {
     for (const lane of [...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS]) {
       expect(parseFirmInputs({ [lane]: ENTRY }), lane).not.toBeNull()
     }
-    for (const lane of JOB_LANES.filter((l) => !FIRM_INPUT_LANES.includes(l))) {
+    for (const lane of WORK_KINDS.filter((l) => !FIRM_INPUT_LANES.includes(l))) {
       expect(parseFirmInputs({ [lane]: ENTRY }), lane).toBeNull()
     }
   })
 
   it('a job card says what a person calls each lane, and a lane with no label by its name', () => {
-    for (const lane of JOB_LANES) {
+    for (const lane of WORK_KINDS) {
       const card = {
         kind: 'job_done',
-        job: { lane, state: 'delivered' },
+        task: { workKind: lane, state: 'delivered' },
         minutes: 1,
         who: 'someone@firm.example',
         subject: 's',
