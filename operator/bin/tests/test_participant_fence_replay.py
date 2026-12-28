@@ -101,7 +101,11 @@ def test_a_routine_rides_its_authored_lane(seat) -> None:
     assert (escalator.lane, escalator.decision) == ("escalation", "allowed")
 
 
+<<<<<<< HEAD
 @pytest.mark.parametrize("held", ["MEDCHRON_TASK_HELD", "MEDCHRON_TASK_HELD"])
+=======
+@pytest.mark.parametrize("held", ["MEDCHRON_JOB_HELD", "MEDCHRON_TASK_HELD"])
+>>>>>>> origin/main
 def test_the_incident_is_refused_naming_the_attorney(seat, held) -> None:
     """A chronology's held wake emailed the requester AND an attorney who was
     not on her request (a law-firm seat, 2026-10-07)."""
