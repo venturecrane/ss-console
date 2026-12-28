@@ -106,6 +106,35 @@ r.commit(); a.commit()`)
     expect(got.stdout).not.toContain('about another email')
   })
 
+  it('shows what became of each request handed to the workspace, never NONE YET', () => {
+    const asked = (id: string, who: string, at: number) =>
+      `r.execute("insert into requests values ('${id}','i${id}',?, '${who}@firm.example','Ask',null,null,'t${id}',null,'Please.',null)", (${noon('2026-12-28')} + ${at},))`
+    seed(`${SCHEMA}
+a.execute("create table smd_owed (id text, created_at text, request_ref text, closed_at text, closed_why text, reason text)")
+a.execute("create table handover_deliveries (owed_id text, delivered_at text, reply_sent_at text, text text)")
+${['answered', 'saved', 'ended', 'open', 'unhanded'].map((who, n) => asked(`v${n}`, who, n * 60)).join('\n')}
+a.executemany("insert into smd_owed values (?,?,?,?,?,?)", [
+  ('O0','2026-12-28T19:30:00Z','v0','2026-12-28T20:14:00Z','delivered','always'),
+  ('O1','2026-12-28T19:31:00Z','v1',None,None,'always'),
+  ('O2','2026-12-28T19:32:00Z','v2','2026-12-28T20:20:00Z','withdrawn by the sender','always'),
+  ('O3','2026-12-28T19:33:00Z','v3',None,None,'always'),
+  ('O4','2026-12-28T19:34:00Z','v4',None,None,'')])
+a.execute("insert into handover_deliveries values ('O0','2026-12-28T20:13:00Z','2026-12-28T20:14:00Z','The four papers are saved.')")
+a.execute("insert into handover_deliveries values ('O1','2026-12-28T20:15:00Z',null,'Not out yet.')")
+r.commit(); a.commit()`)
+    const got = run('2026-12-28')
+    expect(got.status).toBe(0)
+    const of = (who: string) => got.stdout.split(`from ${who}@firm.example`)[1].split('\n\n')[0]
+    expect(of('answered')).toContain('Reply 1:14 PM: The four papers are saved.')
+    expect(of('saved')).toContain('Delivered 1:15 PM, reply NOT SENT YET')
+    expect(of('ended')).toContain('Closed 1:20 PM: withdrawn by the sender')
+    expect(of('open')).toContain('With the workspace since 12:33 PM')
+    for (const who of ['answered', 'saved', 'ended', 'open']) {
+      expect(of(who)).not.toContain('NONE YET')
+    }
+    expect(of('unhanded')).toContain('Reply:   NONE YET')
+  })
+
   it('reads the casefile lane table the A&P seat still holds instead of naming it NOT READ', () => {
     seed(`${SCHEMA}
 a.execute("create table casefile_jobs (id text, state text, cents integer, created_at text, updated_at text)")
