@@ -35,13 +35,11 @@ by, and one rule holds them:
     message between other people (the firm's letter to a lienholder reciting an offer), an event about
     another matter, one no read can tie to this matter, an acceptance that is refused or conditional, one
     said to state no figure beside an attachment no one can read, an email and its enclosed letter the reads
-    made two events of (``_enclosed``): a row from either could leave out what the other states.
+    made two events of (``_enclosed``), unless they are plainly one (``_joined``): a row from either could
+    leave out what the other states.
     Stopping writes nothing, so it needs no more than that.
 
     Anything else is unsettled: read again on the next runs, never entered (``enter_outcomes``).
-
-KNOWN LIMIT: an email forwarded inside the firm and the letter under it, read as two events, are not held as one
-(``_enclosed`` looks at the document's own top email).
 
 The kind is the one two reads agree on: code takes none from a word pattern or from the rows on the tab.
 Placement on the tab is ``place``. This runs on the seat, on the bytes the
@@ -472,12 +470,38 @@ def _message(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> list[Judged
     return out + [_unsettled(g, doc, ms) for g in _groups(_left(cs, enter, stops), _event)]
 
 
+def _joined(read: Sequence[Named], doc: Doc, ms: list[msgs.Message]) -> list[Named]:
+    """One read's events, an email and the letter it encloses made one when the read names each once for a side,
+    the email states no amount of its own (or the letter's), and the letter bears the email's own day: the
+    letter's terms, sent as the email shows. Any other pair is left to ``_enclosed``."""
+    out = list(read)
+    for side in ("ours", "theirs"):
+        own = [n for n in out if _side(n) == side and n.about.value == nm.THIS and 0 <= n.message < len(ms)]
+        mails = [n for n in own if not ms[n.message].is_letter]
+        letters = [n for n in own if ms[n.message].form == msgs.ATTACHMENT]
+        if len(mails) != 1 or len(letters) != 1 or mails[0].draft or letters[0].draft:
+            continue
+        mail, letter = mails[0], letters[0]
+        alike = (mail.kind == ACCEPTANCE) == (letter.kind == ACCEPTANCE) and place.same_party(mail.by, letter.by)
+        whole = letter.amount is not None and mail.amount in (None, letter.amount)
+        day = ms[mail.message].sent
+        if not (alike and whole and day and _own_date(letter, doc, ms)[0] == day):
+            continue
+        sent = letter if letter.sent.value == nm.EMAILED else mail
+        out = [
+            replace(letter, sent=sent.sent, sent_in=sent.sent_in) if n is letter else n for n in out if n is not mail
+        ]
+    return out
+
+
 def _enclosed(cs: list[Checked], side: str, ms: list[msgs.Message]) -> list[Checked]:
     """The namings of an email two reads call ``side``'s event together with those of a letter it encloses that
-    any read calls ``side``'s too, the letter's first; [] when the reads name only one of the two."""
+    any read calls ``side``'s too, the letter's first; [] when the reads name only one of the two. An email
+    further down the chain counts when it states no amount: one that states its own is its own event."""
     own = [c for c in cs if _side(c.named) == side and c.named.about.value == nm.THIS and not c.named.draft]
     own = [c for c in own if 0 <= c.named.message < len(ms)]
-    mail = [c for c in own if ms[c.named.message].form == msgs.EMAIL]
+    chain = [c for c in own if not ms[c.named.message].is_letter]
+    mail = [c for c in chain if ms[c.named.message].form == msgs.EMAIL or c.cents is None]
     letters = [c for c in own if ms[c.named.message].form == msgs.ATTACHMENT]
     return sorted(letters, key=lambda c: c.cents is None) + mail if letters and _reads(mail) >= VOTES else []
 
@@ -489,7 +513,7 @@ def judge(doc: Doc, reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged
 
 def judge_messages(doc: Doc, ms: list[msgs.Message], reads: Sequence[Sequence[Named]], firm: Firm) -> list[Judged]:
     """``judge`` on the document's messages as already split."""
-    cs = [check(r, n, doc, ms, firm) for r, read in enumerate(reads) for n in read]
+    cs = [check(r, n, doc, ms, firm) for r, read in enumerate(reads) for n in _joined(read, doc, ms)]
     held = [g for side in ("ours", "theirs") if (g := _enclosed(cs, side, ms))]
     cs = [c for c in cs if not any(c is x for g in held for x in g)]
     by_message = sorted(_groups(cs, lambda c: c.named.message), key=lambda g: g[0].named.message)
