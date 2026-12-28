@@ -86,7 +86,7 @@ When the wake line gives the matter a `facts_digest`, the note's last line is
 
 ## Rules
 
-1. **Only Shape B contains an outbound draft** (a blockquote, drafted for review; the firm sends per its authored ceiling). Shapes A and C are internal; Shape D is a surface.
+1. **Only Shape B contains an outbound draft** (a blockquote, drafted for review; the firm sends per its authored permission). Shapes A and C are internal; Shape D is a surface.
 2. **The skill never computes a reduction or payoff** - Medi-Cal §14124.78 /
    §14124.72(d), hospital/provider reductions, "net after fees": all Shape D, routed
    to the attorney, never a number the skill produces.

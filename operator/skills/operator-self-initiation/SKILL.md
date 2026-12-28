@@ -32,7 +32,7 @@ metadata:
       ]
   smd:
     vertical: neutral # product skill - every seat ships it; the sender invokes it by naming it
-    weight: heavy # the kickoff turn carries the self-test plus two corpus surveys; the reasoning is the bulk
+    weight: heavy # the kickoff turn carries the self-test plus the voice corpus survey; the reasoning is the bulk
     action_class: read + internal draft + one report to the requester # the conductor's own footprint; each delegated act runs under its own action_class and gates
     content_ceiling: counts_and_status_only # the status board carries counts and statuses; no matter content, no client names, no tenant identifiers
     connectors:
@@ -159,7 +159,7 @@ What each act contributes on the kickoff turn:
   is the admin's own later turn.
 - **document-library-establishment** - call `library_setup_submit` with `kind: library`,
   exactly as that skill defines, and put its `say` (or its `reason`) on the board's library
-  line. The job replies in this thread with one list per kind; nothing is made until the
+  line. The setup replies in this thread with one list per kind; nothing is made until the
   admin answers it. On a seat where `live` comes back false, the line says that setting up
   the library from the firm's own documents is not turned on yet. Never survey, propose or
   build templates yourself for it.
@@ -226,7 +226,7 @@ runs unchanged). "Initialize yourself" again, or "continue initiation", re-deriv
 and proceeds with the next open act. Established acts report as established; nothing
 destructive re-runs on the conductor's initiative.
 
-## Trust Ceiling
+## Permissions
 
 **Admin-instructed, person-initiated always, blessing-gated throughout, internal only,
 never sends.**
@@ -270,8 +270,8 @@ probes; thinning a survey to fit the turn; re-running an established act to "ref
 
 ## Verification
 
-1. The kickoff reply carries the status board plus the self-test results and both
-   proposals (or their honest deferrals), and the turn's audit shows zero staging calls
+1. The kickoff reply carries the status board plus the self-test results, the voice
+   proposal and the library line (or their honest deferrals), and the turn's audit shows zero staging calls
    and zero folder/file creation.
 2. Each proposal's blessing, in the admin's own later turn, runs the underlying
    procedure's turn two unchanged.

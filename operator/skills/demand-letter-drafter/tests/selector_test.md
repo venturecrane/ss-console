@@ -11,7 +11,7 @@ request, and NOT for its near-neighbors?
 ## Expected selection
 
 `demand-letter-drafter`. The query asks to **draft the demand letter** from the matter
-record. That is this skill's sole job. It drafts against the firm's skeleton, reserves
+record. That is all this skill does. It drafts against the firm's skeleton, reserves
 the demand figure and the exceeds-limits question to the attorney, and delivers inside
 the firm.
 
@@ -28,7 +28,7 @@ the firm.
   ordering only and cites the underlying records).
 - "Draft the meet-and-confer on the defense's thin interrogatory responses." →
   `meet-and-confer-drafter` (a connective letter to opposing counsel from
-  attorney-flagged deficiencies; different artifact, different ceiling, different
+  attorney-flagged deficiencies; different artifact, different permission, different
   recipient).
 - "Chase Dr. Nakamura's office for the outstanding records." → `medical-records-chaser`.
 - "Draft the responses to the defense's requests for production." →

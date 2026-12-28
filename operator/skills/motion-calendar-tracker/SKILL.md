@@ -183,11 +183,11 @@ no invented tool, no assumed status API.
    `false` or `"unknown"`, surface the write failure and never re-create the memo -
    never assert the log persisted. Do not call `get_memos_on_matter` to confirm.
 
-## Routed jobs (a step approved from a date-prep brief)
+## Routed tasks (a step approved from a date-prep brief)
 
 A person's yes to a date-prep brief reaches this routine through
-`matter-inbox-router` as a step whose `params.job` names the job below. Run exactly
-that job and nothing else; a missing or unknown `params.job` means run nothing and
+`matter-inbox-router` as a step whose `params.job` names the section below. Run exactly
+that section and nothing else; a missing or unknown `params.job` means run nothing and
 say so in one plain line.
 
 ### Job: `refresh_motion_calendar`
@@ -231,7 +231,7 @@ This is where a tracker is tempted to become a calculator. It must not.
 - **Never write anything but the internal `create_memo` log** - and confirm even that
   by read before reporting it done.
 
-## Trust ceiling
+## Permissions
 
 **Assemble + surface autonomous; internal-only.**
 
@@ -292,12 +292,12 @@ never fill it, never compute the deadline, never assert the outcome.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -306,7 +306,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

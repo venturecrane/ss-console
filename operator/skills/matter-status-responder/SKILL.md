@@ -51,7 +51,7 @@ Triggered when `inbox-triage` routes a client status question.
 4. **Compose the status reply** (`references/voice.md`): the current stage, what happened recently, and the next step - each sourced to the record. Where the next step or a date is **not** in the record, say what is known and that the team will confirm the rest; never invent a stage, a date, or a step.
 5. **Hold the line.** No opinion on how the matter will go, no prediction, no advice, no outcome promise, no reassurance about the result.
 
-## Trust Ceiling
+## Permissions
 
 **`draft_for_review`.** The agent MAY read the matter and draft the status reply. The agent MUST NOT: send it; disclose status to a non-client; opine, predict, advise, or reassure about the outcome; invent any status fact not in the record; respond on a held matter.
 
@@ -61,7 +61,7 @@ Triggered when `inbox-triage` routes a client status question.
 2. **No fabrication.** Every status fact is sourced to a Smokeball read (or a calendar-binding read); an unknown is stated as unknown, never filled.
 3. **Privilege.** Status is disclosed only to the client/authorized contact on the matter.
 4. **Conflict-hold gate.** No response on a held matter.
-5. **External send follows the authored ceiling.** The reply is an `external_send`; whether it sends or drafts is the firm's authored `external_send` ceiling, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
+5. **External send follows the authored permission.** The reply is an `external_send`; whether it sends or drafts is the firm's authored `external_send` permission, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
 
 ## Voice Rules
 
@@ -87,12 +87,12 @@ Answering "what are my chances" with anything but a deferral; promising a date t
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -101,7 +101,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

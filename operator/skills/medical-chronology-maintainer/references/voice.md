@@ -77,13 +77,13 @@ is worth or what the medicine means.
 
 > Kaiser imaging report, p.4 - scanned and illegible; not extracted; needs a human read.
 
-**Bad (adopts causation - over the ceiling):**
+**Bad (adopts causation - over the line):**
 
 > The cervical strain was caused by the rear-end collision and has not resolved.
 
 (States causation and a prognosis; that is the attorney's, not this skill's.)
 
-**Bad (values the case - over the ceiling):**
+**Bad (values the case - over the line):**
 
 > With this treatment history the case is worth about $75,000.
 

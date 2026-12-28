@@ -1,22 +1,13 @@
-"""The broker's held wording and the skills' held wording are the same words,
-and every DELIVER section works with the switch on or off.
+"""Every hold class resolves to the broker's words, and every DELIVER section
+works with the switch on or off.
 
-The broker refuses any held reply that is not ``fixed_wording``'s text, and the
-model drafts from the skill. If the two drifted, the model would draft the
-skill's sentence and the broker would refuse it on every held job. So every
-wording in the registry, slots unfilled (``<number>``, ``<name> <why>``,
-``<file name>``), must appear word for word in the skill's DELIVER held step
-and in its reply-shapes reference; and each ``<why>`` phrase in the skill.
-
-Adding a class: one entry in ``fixed_wording.WORDING`` and its sentence in the
-skill's held step (plus the reply-shapes mirror ``tests/hold-class-wording``
-already requires).
+No skill carries held wording since 2026-12-27: the broker refuses every held
+reply of the kinds that had any (``job_lanes.SILENT_STOP_JOB_KINDS``).
 """
 
 from __future__ import annotations
 
 import hashlib
-import re
 import sys
 from pathlib import Path
 
@@ -27,35 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from workspace_broker import fixed_wording, hold_class
 
 SKILLS = Path(__file__).resolve().parents[2] / "skills"
-# The chronology has no held wording since 2026-10-24 (a held chronology is
-# refused its reply), so only litigation is pinned here.
-FILES = {
-    "litigation": SKILLS / "litigation-status",
-}
-
-
-def _flat(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _held_step(body: str) -> str:
-    start = body.index("- **held**:")
-    rest = body[start:]
-    end = re.search(r"\n {3}- In every message|\n[45]\. \*\*Stop\.\*\*", rest)
-    return _flat(rest[: end.start()] if end else rest)
-
-
-@pytest.mark.parametrize(("lane", "cls", "report", "wording"), fixed_wording.templates())
-def test_every_held_wording_is_in_its_skill_word_for_word(lane: str, cls: str, report: str, wording: str) -> None:
-    skill = _held_step((FILES[lane] / "SKILL.md").read_text(encoding="utf-8"))
-    shapes = _flat((FILES[lane] / "references" / "reply-shapes.md").read_text(encoding="utf-8"))
-    assert _flat(wording) in skill, f"{lane}/{cls}/{report}: not in SKILL.md's held step"
-    assert _flat(wording) in shapes, f"{lane}/{cls}/{report}: not in references/reply-shapes.md"
-
-
-@pytest.mark.parametrize("why", sorted(fixed_wording.STAFF_WHY.values()))
-def test_every_staff_why_is_in_the_litigation_skill(why: str) -> None:
-    assert why in _held_step((FILES["litigation"] / "SKILL.md").read_text(encoding="utf-8"))
 
 
 def test_every_class_resolves_to_wording_on_every_report() -> None:
@@ -65,12 +27,6 @@ def test_every_class_resolves_to_wording_on_every_report() -> None:
         for cls in hold_class.CLASSES:
             for report in names:
                 assert fixed_wording._wordings(lane, cls, report)
-
-
-@pytest.mark.parametrize("lane", sorted(FILES))
-def test_each_skill_says_the_broker_enforces_it(lane: str) -> None:
-    held = _held_step((FILES[lane] / "SKILL.md").read_text(encoding="utf-8"))
-    assert "The broker enforces this" in held and "`held_wording`" in held
 
 
 # -- every DELIVER section works in both modes (ADR 0104) --------------------------
@@ -113,10 +69,10 @@ CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
 #: in the same PR and say so; if it is not, put the words back.
 COMPOSE_BRANCH_SHA256 = {
-    # 2026-12-14: re-pinned for one deliberate edit, the reassignment reply also counts upcoming calendar events.
-    "litigation": "368946e96820706e18b8ff574874075845b7de8cd96a437067036ecb76aa805f",
-    # 2026-11-17: re-pinned for one deliberate edit, the read_no_new_visit kind no longer says "read in full".
-    "medchron": "ba5e9d38ce65a7ac457c84275b33397ef63521a5009a69f49146c1777e83762e",
+    # 2026-12-27: re-pinned, both: words for a hold or an ending no seat can reach are gone, and the
+    # Product Definition's words are used. What is sent on a delivery, and to whom, did not change.
+    "litigation": "92fa3667865a6a4ca7d8a49add447b5e1a1dc251aaaac489e74ca651397991c2",
+    "medchron": "713138e018a23ce2654129223ae50c11132b2801521f626aa34d592d4ad7adf6",
     "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",
 }
 

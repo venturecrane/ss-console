@@ -23,7 +23,7 @@ metadata:
     skill_type: scheduled report (no-model pre-run renders and dispatches one internal email)
     weight: light # one broker read, one connector-venv read per run; no model composition
     action_class: read # the list goes to one authored internal recipient through the out-of-turn dispatch
-    content_ceiling: connective # matter numbers, client names, facilities, request numbers and statuses as the systems hold them
+    content_ceiling: connective # matter numbers, client names, facilities, request numbers and statuses as the client systems hold them
     cron: true
     connectors:
       - smokeball # PracticeManagement: the matter's number and its client contact's name (read only); the records vendor's order read rides the same connector
@@ -43,7 +43,7 @@ that drafts to providers), which letter 416 does not include.
 
 ## What the pre-run does (all of it)
 
-`pre_run.py` runs on the cron row and does the whole job in code (execution
+`pre_run.py` runs on the cron row and does the whole task in code (execution
 class N, ADR 0050):
 
 1. Reads every records order the Operator placed: the confirmed act rows

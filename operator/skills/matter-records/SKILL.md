@@ -43,21 +43,16 @@ parent statement in the file", "all the emails from the adjuster"), whatever the
 files are PDFs (scans included) or emails saved on the matter. They want every one of those records
 back in their own email thread, with a true account of each.
 
-**Finding which files those are is the job's work, never the turn's.** The
-workspace does that job. On
-2026-11-24 an attorney asked for every parent statement on a matter, attached.
-The turn searched the file, opened documents, and answered with a list of email
-file names it could not open; the statements sat in 262 emails, found only by
-reading every one. So in this skill you never call `find_files_on_matter`,
-`get_files_on_matter`, `list_folders` or `read_document`, and the reply never
-names a file, a folder, or anything you could not open or do.
+**Finding which files those are is the workspace's work, never the turn's.** So
+in this skill you never call `find_files_on_matter`, `get_files_on_matter`,
+`list_folders` or `read_document`, and the reply never names a file, a folder,
+or anything you could not open or do.
 
 **This skill never finds, reads or attaches a record in the turn.** The request
-goes to the firm's own workspace. There a Worker finds each paper, opens it to see
-it is the one asked for, and writes the reply, a Checker reads the reply against
-the file, and the Operator sends that one reply with the papers attached. A turn
-that tried this inline chose which files to search and how often, and retyped page
-numbers it then got wrong.
+goes to the firm's own workspace. There the Document Deliverables System finds
+each paper, opens it to see it is the one asked for, and checks the reply
+against the file, and the Operator sends that one reply with the papers
+attached.
 
 What the workspace does with the request, so you never promise more: at most three
 papers and 25 MB go on the one reply, PDFs or emails saved on the matter, whole or

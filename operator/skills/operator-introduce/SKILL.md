@@ -4,7 +4,7 @@ description: >-
   Who I am, what I can see, my daily and weekly routines. It answers both "introduce yourself and
   tell me what you can see" and "walk me through what you'll do each day and week" with a grounded
   self-description read from this seat's own configuration and its live scheduler: who I am, which
-  connections I observed working this turn, how many matters I
+  client systems I observed working this turn, how many matters I
   can see, whether the firm's voice has been established for each kind of writing I am expected to
   produce, and every routine I am set up to run with the state it is actually in. Two depths, one
   skill: the introduction closes with a one-line routine summary, and "walk me through what you'll
@@ -52,19 +52,19 @@ requester, and to nobody else.
 
 ## Grounding sources (and what to say when one fails)
 
-### Which channel you are on decides who does the reading
+### Which kind of turn you are on decides who does the reading
 
 The reads below are the same facts either way; what changes is who performs them.
 
 **On an email or webhook turn**, the seat offers `operator_seat_facts`. That tool
-performs sources 2, 3, 4, 5, and 6 for you and returns them as one result:
+performs sources 2, 3, 4, and 6 for you and returns them as one result:
 identity, the routine roster paired against the live scheduler, voice status per
-output class, any cohort discrepancy, and the working rules. Call it
+output class, and the working rules. Call it
 (`depth: "introduction"` or `depth: "walkthrough"`) and compose from what it
 returns. Its per-section `read`
-flag carries exactly the honesty contract written below: a section that comes back
-`read: false` gets the sentence authored for that source, verbatim, and you carry
-on with the rest. This is not an optimization. On that channel this file is not in
+flag carries the honesty contract written below: a section that comes back
+`read: false` is left out, with the one closing sentence the tool gives, and you carry
+on with the rest. This is not an optimization. On that turn this file is not in
 front of you, so a rule that lives only here is a rule nobody reads; putting the
 reads in a tool is what makes them mechanical rather than remembered.
 
@@ -80,7 +80,7 @@ used to carry were false on a seat authored differently.
 `operator_seat_facts` may not be among your tools. Perform sources 2 through 6
 yourself, exactly as written below.
 
-**Source 1 is yours on every channel.** The live connection probes and the matter
+**Source 1 is yours on every turn.** The live client-system probes and the matter
 count are calls you make, never something a tool asserts on your behalf, because
 "observed this turn" is a claim only an actual call can back.
 
@@ -89,14 +89,14 @@ will not read, say the specific thing below and carry on with the rest; a
 partial introduction that names its own gap is worth more than a complete one
 that filled the gap from memory.
 
-**1. The live connections.** `mcp_smokeball_auth_status`, then a matter list read
+**1. The live client systems.** `mcp_smokeball_auth_status`, then a matter list read
 for the **count only**. These are the only live probes.
-_On failure:_ "I can't reach [system] right now." Never describe a connection
+_On failure:_ "I can't reach [client system] right now." Never describe a client system
 you did not observe this turn.
 
 **2. This seat's configuration.** `read_file` on `/var/lib/smd-config/customer.yaml`.
 _On failure:_ "I can't read my own configuration right now, so I can't tell you
-what I'm set up to do." Then give identity and connections only, and stop.
+what I'm set up to do." Then give identity and client systems only, and stop.
 **Never reconstruct the routine list from memory or from this skill's own
 examples.** A remembered roster is the one failure here that looks exactly like
 success.
@@ -152,12 +152,12 @@ half its entries reads exactly like a small seat.
 
 ## Procedure
 
-Steps 2 through 6 are the reads `operator_seat_facts` performs when it is among
+Steps 2 through 6, except step 6's document library, are the reads `operator_seat_facts` performs when it is among
 your tools: call it once and read its result instead. The steps stay written out
 in full because they are the specification of what that tool returns, and because
-on a channel without the tool they are still yours to do.
+on a turn without the tool they are still yours to do.
 
-### 1. Observe the connections
+### 1. Observe the client systems
 
 Call `mcp_smokeball_auth_status` and read the matter list for its count. Nothing
 else. No matter names, no client identity, no numbers from the tenant.
@@ -245,7 +245,7 @@ cannot translate, use the slug and say it is the internal name for that class.
 **Document library.** Read from the configuration's
 `self_initiation.document_library:`, the same way voice status is read from the
 manifest. The blessing that establishes a library is recorded there by PR, so
-that block is the record of it; the folder living in the practice-management
+that block is the record of it; the folder living in the client
 system is not something this reply claims to have looked at.
 
 - `matter_number:` present - "I've learned your document library. My templates
@@ -273,7 +273,7 @@ does not have as something the reader can go ask for.
 ### 7. Choose the depth and reply
 
 **Depth 1, the introduction.** Triggered by "introduce yourself", "who are you",
-"what can you do", "tell me what you can see". Identity, connections observed
+"what can you do", "tell me what you can see". Identity, client systems observed
 this turn, matter count, establishment status, the **one-line** routine summary,
 working rules, the counts line, and the pause honesty.
 
@@ -299,7 +299,7 @@ no headings in depth 1.
 ```
 I'm [name], [title], working for [firm].
 
-Connected: [each connection observed this turn], and email at [address] (this
+Connected: [each client system observed this turn], and email at [address] (this
 exchange is the proof of that one). I can see N open matters.
 
 [Voice, one sentence per declared class.] [Document library, one sentence.]

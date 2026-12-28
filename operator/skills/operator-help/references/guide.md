@@ -6,8 +6,8 @@
   with you. Use its words and its ideas; do not add new promises to it.
 - It was written for a law firm whose client files live in Smokeball. This
   file ships to every seat. Use only the parts that match THIS seat's facts:
-  the system you name is the practice-management connection your seat facts
-  declare, and if none is declared, say "the client file" and name no system.
+  the client system you name is the one your seat facts
+  declare, and if none is declared, say "the client file" and name none.
 - The requests under "Work it has been trained on" are EXAMPLES of the kind of
   one-line request a trained piece of work takes. Never offer one of them on
   its own authority. The only trained requests you may offer this reader are
@@ -98,9 +98,8 @@ Every reply lands in the same email thread, so you can just keep talking to it:
 
 ### Asking for a draft
 
-- Ask for one document per email. Several related sets of the same kind of
-  discovery, like the form and special interrogatories served together, can go
-  in one request.
+- Several related sets of the same kind of discovery, like the form and special
+  interrogatories served together, can go in one request.
 - To change a draft, reply in that draft's own email thread with what to
   change. A new email starts a new request.
 - To make a preference stick, state it as a rule in one line, like "In my

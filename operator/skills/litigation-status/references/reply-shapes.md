@@ -65,40 +65,9 @@ not move (never a name or a date with them).
   `new_message` with the recipient and the subject set by the broker; one
   `create_draft` to that person with the same counts-only body. The subject
   is the broker's, never written by the skill.
-- **held**, by the wake's `Hold class:` line, never by the job's reason (SMD
-  already has the reason, paged with it):
-  - `smd_finishing` (our side, the default for any class not listed): "The
-    litigation status list is not filed yet, and nothing new has been put in
-    the firm's Operator Library. Nothing is needed from you; I'm finishing
-    it, and the next message you get about this list will be the filed list."
-  - `nothing_in_scope`: "No list was filed: none of the firm's open litigation
-    matters fit this request. Nothing is needed from you."
-  - `staff_unresolved` (a staff reassignment): "Nothing was changed: <name>
-    <why>, so I did not guess. Which person did you mean? Send the request again
-    with their full name as Smokeball shows it; that is all that is needed."
-    `<why>` by the `Unresolved:` kind, as the skill words it. One of the two
-    holds whose answer is the firm's.
-  - `requester_unresolved` (the sender's own files, from an address no staff
-    member in Smokeball carries; the status list or the deadlines report): "I
-    could not match your email address to a staff member in Smokeball, so I did
-    not guess whose files to list. Which attorney did you mean? Reply with their
-    name as Smokeball shows it; that is all that is needed." The other hold whose
-    answer is the firm's.
-  - `smd_finishing` on a staff reassignment: "The cases have not all been moved
-    yet. Nothing is needed from you; I'm finishing it, and the next message
-    you get about this will say what was moved."
-  - `smd_finishing` on the deadlines report: "The deadlines report is not filed
-    yet, and nothing new has been put in the firm's Operator Library. Nothing is
-    needed from you; I'm finishing it, and the next message you get about this
-    report will be the filed report."
-  - `nothing_in_scope` on the deadlines report: "No report was filed: none of
-    the firm's Open or Pending matters fit this request. Nothing is needed from
-    you."
-  - The broker enforces every held wording above: `reply_bind` returns it as
-    `held_wording`, and the send refuses any other words and quotes the text.
-- **failed.** NO message. One `litigation_job_status` call (which raises SMD's
-  shortfall alert) and the turn ends. The firm hears nothing about our own
-  machinery.
+- **failed, held or waiting.** NO message. One `litigation_job_status` call
+  (which raises SMD's shortfall alert) and the turn ends. The firm hears
+  nothing about our own machinery.
 - **bind refused.** Nothing to anyone, by any tool. The refusal sentence goes
   in the turn's own output only.
 
@@ -106,9 +75,9 @@ not move (never a name or a date with them).
 
 - A list of cases, a matter number, a name or a date in the body (a staff
   reassignment's not-moved matter numbers excepted).
-- On a hold other than `staff_unresolved` or `requester_unresolved`: a request to resubmit, repeat, narrow, split or change the
-  request; SMD offered as a route; a gate, a code, a stage or anything from the
-  job's reason; a time.
+- A request to resubmit, repeat, narrow, split or change the request; SMD
+  offered as a route; a gate, a code, a stage or anything from the record's
+  reason; a time.
 - A second message, a follow-up, a task or a memo.
 - A message to anyone but the person the broker binds.
 - Any send tool other than `create_draft` after a bind.

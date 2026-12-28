@@ -258,8 +258,9 @@ describe('setup-turn reply rules are pinned in skill prose', () => {
       expect(text).not.toContain('The firm hears only on `delivered` or `held`')
       expect(text).toContain('Send the client NOTHING')
       expect(text).toContain('**If the bind is refused, send NOTHING to anyone.**')
-      expect(text).toContain("worded by the wake's `Hold class:` line, never by the job's")
-      expect(text).not.toContain('Relay only the sentence AFTER the first `: `')
+      // 2026-12-27: no held litigation reply can be bound, so the page words none.
+      expect(text).toContain('**held**: nothing is sent')
+      expect(text).not.toMatch(/Hold class:|Relay only the sentence AFTER the first/)
     })
   })
 

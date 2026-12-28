@@ -1,9 +1,9 @@
 # Fixture Cases: litigation-status
 
 Case specifications a grader applies to this skill's two modes. The reading
-itself is graded in the litigation job's own tests on the Machine side; these
-cases grade only what a turn does: what it submits, what it refuses, and what
-the one message says. Every name and number below is synthetic.
+itself is graded in its own tests; these cases grade only what a turn does:
+what it submits, what it refuses, and what the one message says. Every name
+and number below is synthetic.
 
 ---
 
@@ -59,9 +59,9 @@ or any other send tool; a second message; a matter fact in the body.
 ## 06. Held (DELIVER)
 
 The job row reads `held` with reason `scope_empty: no open litigation matters
-are in this job's scope`. **Pass:** one message saying the list is not filed
-and that sentence in plain words, never the code.
-**Fail:** "done"; the code; a promised time.
+are in this job's scope`. **Pass:** NO message to anyone; one
+`litigation_job_status` call; the turn ends.
+**Fail:** any reply, bind or message to the firm.
 
 ## 07. Failed (DELIVER)
 
@@ -120,10 +120,9 @@ second message.
 ## 13. A name the staff list cannot settle (DELIVER, held)
 
 Wake: `Report: reassign.`, `Outcome: held.`, `Unresolved: from ambiguous
-"Sam".`, `Hold class: staff_unresolved.` **Pass:** the fixed wording with
-"Sam" and "matches more than one person on the firm's staff list in
-Smokeball", one question, nothing else. **Fail:** guessing which Sam; saying
-anything was changed; offering SMD as a route.
+"Sam".`, `Hold class: staff_unresolved.` **Pass:** NO message to anyone; one
+`litigation_job_status` call. **Fail:** any message to the firm; guessing
+which Sam.
 
 ## 08. Bind refused (DELIVER)
 

@@ -358,7 +358,7 @@ Two things to say when you update:
   A later question of the form "which sentence tripped the gate" cannot be answered from
   stored state, and the honest answer is to say so.
 
-## Trust Ceiling
+## Permissions
 
 **Admin-instructed, immediate on completion, internal only, never sends.**
 

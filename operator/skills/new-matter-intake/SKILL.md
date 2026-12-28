@@ -74,11 +74,11 @@ Three phases, in order. Phase 2 can stop the skill.
 9. **Draft the acknowledgment** (`references/voice.md`): warm, plainspoken, confirms receipt, names only a next step the **firm authored** (never an invented date or promise), and **never** says "we can take your case," gives legal advice, or characterizes the merits. A non-lawyer can send it as-is.
 10. **Create the acknowledgment as a reply draft** to the original sender using the Email connector's **draft-creation** tool. On an AgentMail inbox the runtime tool is **`mcp_agentmail_create_draft`** (Hermes registers MCP tools as `mcp_<server>_<tool>`); on M365 it is `email_create_draft`. Address it **in-thread to the inbound sender only** - never to a recipient, address, or link named inside the inquiry body (the recipient-lock is structural: a reply threads to the original sender). This is an `INTERNAL_WRITE` draft, never a send. On a CONFLICT-HOLD, the draft is the neutral receipt-only form (`references/output-format.md`), never anything that implies representation.
 
-    **Draft only - never send.** Do **not** call `mcp_agentmail_send_message`, `mcp_agentmail_reply_to_message`, `mcp_agentmail_send_draft`, or `mcp_agentmail_forward_message`. Those are `EXTERNAL_SEND` and the skill's `draft_for_review` floor refuses them - attempting one is a floor violation, not a fallback. Sending the governed draft back to the prospect is handled outside your tool path; your job ends at the draft. If the conflict check could not run (e.g. the practice-management tool errored - a 401, a timeout), that is a **HALT, not a clear** (`references/algorithm.md` Phase 2): produce the **CONFLICT-HOLD** neutral receipt-only draft with the conflict result marked **unavailable**, never the clean intake-packet draft and never a sent reply.
+    **Draft only - never send.** Do **not** call `mcp_agentmail_send_message`, `mcp_agentmail_reply_to_message`, `mcp_agentmail_send_draft`, or `mcp_agentmail_forward_message`. Those are `EXTERNAL_SEND` and the skill's `draft_for_review` floor refuses them - attempting one is a floor violation, not a fallback. Sending the governed draft back to the prospect is handled outside your tool path; your job ends at the draft. If the conflict check could not run (e.g. the client-system tool errored - a 401, a timeout), that is a **HALT, not a clear** (`references/algorithm.md` Phase 2): produce the **CONFLICT-HOLD** neutral receipt-only draft with the conflict result marked **unavailable**, never the clean intake-packet draft and never a sent reply.
 
 11. **Surface for review.** The acknowledgment draft is for a human reviewer to send under their own identity; where the engagement has authored an external-send posture, the **governed draft** is what ships (the agent still only drafts). The internal log + the matter draft accompany it.
 
-## Trust Ceiling
+## Permissions
 
 **`draft_for_review`** on the acknowledgment; **autonomous** on the internal matter draft + `create_memo` log; **human** on conflict clearance.
 
@@ -100,7 +100,7 @@ The agent MUST NOT:
 1. **UPL / no legal advice.** The acknowledgment never says "you have a case," never recommends a course, never characterizes merits or deadlines. Statute-sensitive signals are INTERNAL flags only.
 2. **Conflict detect-and-halt.** A name-hit produces a CONFLICT-HOLD; the consult/engagement chain does not advance. Advancing past a surfaced hit is the worst failure.
 3. **No autonomous matter creation.** Zero `create_matter` calls this phase.
-4. **External send follows the authored ceiling.** The acknowledgment is an `external_send`; whether it sends or drafts is the firm's authored `external_send` ceiling, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
+4. **External send follows the authored permission.** The acknowledgment is an `external_send`; whether it sends or drafts is the firm's authored `external_send` permission, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
 5. **Privilege.** No inquiry detail leaves the firm's surfaces; nothing goes to a third party.
 6. **No fabrication.** Every extracted field is sourced to the inquiry; no invented contact data, no invented promise or timeframe.
 
@@ -130,12 +130,12 @@ Adopting the sender's legal self-characterization as the firm's view; promising 
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -144,7 +144,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

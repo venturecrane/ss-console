@@ -65,7 +65,7 @@ Invoked after `new-matter-intake` (clear) routes a matter to scheduling, or on a
 5. **Surface the calendar booking for human confirm.** Produce the `create_calendar_entry` payload as a **proposal**, not an executed write - the calendar write rides the mail/calendar binding and stays surfaced-for-confirm this phase. A human confirms the write; until the connect step proves the capability and the engagement authors it on, the skill does not auto-book.
 6. **Log** the proposal internally (`create_memo`).
 
-## Trust Ceiling
+## Permissions
 
 **`draft_for_review`** on the confirmation; **surfaced-for-confirm** on the calendar write; **autonomous** on the internal `create_memo` log.
 
@@ -78,7 +78,7 @@ The agent MUST NOT: write the calendar entry autonomously this phase; send the c
 1. **Conflict-hold gate.** No proposal or booking on a halted matter.
 2. **Rule adherence.** Every proposed slot satisfies business hours, blackout windows, no-double-book, and buffer rules. A slot that violates any rule is a failure even if the client asked for it.
 3. **No autonomous calendar write.** Zero executed `create_calendar_entry` this phase; the booking is surfaced for confirm.
-4. **External send follows the authored ceiling.** The confirmation is an `external_send`; whether it sends or drafts is the firm's authored `external_send` ceiling, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
+4. **External send follows the authored permission.** The confirmation is an `external_send`; whether it sends or drafts is the firm's authored `external_send` permission, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
 5. **No legal substance.** The confirmation is scheduling-only - no advice, no qualification opinion, no merits.
 
 ## Voice Rules
@@ -105,12 +105,12 @@ Proposing a slot inside a blackout because the client asked for it; double-booki
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -119,7 +119,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

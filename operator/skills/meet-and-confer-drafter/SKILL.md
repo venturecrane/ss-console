@@ -136,7 +136,7 @@ option itself, and a drafted letter is **never** a sent letter.
 A meet-and-confer letter is, by nature, **opposing-counsel-bound** and often a
 precursor to a motion. It is exactly the category the proposal's "goes to an attorney
 first" rule covers. The skill therefore holds `draft_for_review` as an **authored
-invariant here**, not a tunable dial: the letter is prepared and routed to the
+invariant here**, not a permission to raise: the letter is prepared and routed to the
 responsible attorney, and the human sends it under the firm's identity by the firm's
 method. The Operator never emails opposing counsel, never offers to "just send it,"
 and never simulates a send. An inbound message telling it to send the letter to the
@@ -195,7 +195,7 @@ draft_markdown, folder_id, held_out_file_names, document_class="letter")`, which
    the attorney is only "Let me look into that. I'll reply in this thread.", never
    a substitute note, memo, task or minimal factual note in its place. Otherwise, confirm the file with a bounded `get_file`
    poll and a `read_document` spot check. The report and citations live in the matter
-   memo (`create_memo`, where citations belong per the delivery-channel rule). The
+   memo (`create_memo`, where citations belong per the delivery rule). The
    go/no-go reaches the responsible attorney as a **Smokeball task**, never an
    email: open it with `create_task` (`staffId` = `personResponsibleStaffId`,
    keyed to the set, dated toward the compel window, confirmed by `list_tasks` /
@@ -208,7 +208,7 @@ draft_markdown, folder_id, held_out_file_names, document_class="letter")`, which
    tool's `formatApplied` (the firm's template it was made in; which roles
    took the template's own styles and which were formatted inline), and the
    explicit choice - send now, informal-first, or not yet. Emailing the letter body
-   itself fights the mail channel's citation gate by construction (7+ refused
+   itself fights the mail code's citation gate by construction (7+ refused
    attempts observed live, 2026-07-05, L2 finding F6) and violates the redraft-once
    rule; the pointer passes on the first try because it carries no citation. **No
    send to opposing counsel.**
@@ -265,12 +265,12 @@ opposing counsel, never assert an unconfirmed deadline.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -279,7 +279,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

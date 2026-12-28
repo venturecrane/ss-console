@@ -180,19 +180,6 @@ def _wordings(lane: str, cls: str, report: str) -> tuple[str, ...]:
     return (entry,) if isinstance(entry, str) else tuple(entry)
 
 
-def templates() -> list[tuple[str, str, str, str]]:
-    """Every ``(lane, class, report, wording)`` the registry holds, slots
-    unfilled: what the skills must carry word for word."""
-    out = []
-    for lane, classes in WORDING.items():
-        for cls, entry in classes.items():
-            per_report = entry if isinstance(entry, dict) else {"*": entry}
-            for report, words in per_report.items():
-                for w in (words,) if isinstance(words, str) else words:
-                    out.append((lane, cls, report, w))
-    return out
-
-
 def _staff_fills(row: dict[str, Any]) -> list[tuple[str | None, str]]:
     """``(name or None for "any name in the wake's alphabet", why)`` pairs."""
     m = _UNRESOLVED.match(str(row.get("reason") or "").strip())

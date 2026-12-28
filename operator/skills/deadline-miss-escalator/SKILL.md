@@ -93,7 +93,7 @@ path below. New digests print no code.
 
 ## Prerequisites
 
-Reads Smokeball (`list_tasks` `due_date`) for authored task deadlines and the mail/calendar binding (`list_calendar_entries`) for appointment-style court/hearing dates, plus the firm's escalation-acknowledgment state. `python3` for the `pre_run.py` and fetch block. Internal output + the existing red-flag alert channel only. No write to funds, matters, or dates; no external send.
+Reads Smokeball (`list_tasks` `due_date`) for authored task deadlines and the mail/calendar binding (`list_calendar_entries`) for appointment-style court/hearing dates, plus the firm's escalation-acknowledgment state. `python3` for the `pre_run.py` and fetch block. Internal output + the existing red-flag alert only. No write to funds, matters, or dates; no external send.
 
 ## Procedure
 
@@ -120,11 +120,11 @@ Reads Smokeball (`list_tasks` `due_date`) for authored task deadlines and the ma
 
 **Manual firing.** Post-render, an interactive invocation of this skill is a deliberate no-op: the alert exists only as the pre_run's rendered dispatch, so manual firing means forcing the cron job itself - `hermes -p operator cron run <jobid>` via seat-probe - never composing an alert in a chat turn.
 
-## Trust Ceiling
+## Permissions
 
 **Read + internal surface + internal named-human notify; zero date computation; zero external send.**
 
-The agent MAY: read authored dates; compare them to today; read the escalation ledger (`escalation_state`); emit the triaged alert to the firm's authored red-flag channel; append `fired`/`acked` escalation events **with the `escalation_append` tool (or, for a plain-word reply, `reply_verdicts`, which appends in code) through the broker's validated `escalation_event_append` verb** (the broker rejects an `acked` with no prior `fired`).
+The agent MAY: read authored dates; compare them to today; read the escalation ledger (`escalation_state`); emit the triaged alert to the firm's authored red-flag recipients; append `fired`/`acked` escalation events **with the `escalation_append` tool (or, for a plain-word reply, `reply_verdicts`, which appends in code) through the broker's validated `escalation_event_append` verb** (the broker rejects an `acked` with no prior `fired`).
 
 The agent MUST NOT: compute or infer a deadline; send anything to a client or tribunal; move or author a date; escalate a held matter into a client-facing step; write the escalation ledger file directly (every event goes through the broker seam, so an injected reply cannot silence an alarm that never rang). **Fail-closed (ADR 0035):** if the firm has authored no `red_flag_recipients`, the notify rung has nowhere to fire - the escalator raises no named-human alert and never invents a recipient.
 

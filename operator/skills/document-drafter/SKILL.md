@@ -1,18 +1,15 @@
 ---
 name: document-drafter
 description: >-
-  Queues a litigation document draft as a drafting job. An administrator's
-  request (a mediation brief, propounded discovery, discovery responses, a memo or a
-  deposition outline on a named matter) goes to the drafting job on the Machine, which
-  drafts it in the firm's authored house style and files the Word document in the matter.
-  REQUEST mode resolves the matter and the document class, submits the job and
-  acknowledges, and NEVER drafts in the turn. DELIVER mode runs on the job's completion
-  wake and replies once, through the verified reply binding, naming the filed file, the
-  items left marked for the attorney or the client, any caption discrepancy the job
-  found between the court papers and the practice-management record, and any record
-  field the job corrected from the court's own paper. Settlement
-  authority, the target figure and the bracket stay reserved to the attorney, and nothing
-  is sent outside the firm by any path.
+  Hands on a litigation document request. An administrator's request (a mediation brief,
+  propounded discovery, discovery responses, a memo or a deposition outline on a named
+  matter) goes to the firm's ops workspace, where the document is made in the firm's
+  authored house style and filed in the matter as a Word document. REQUEST mode resolves
+  the matter and the document class, submits the request and acknowledges, and NEVER
+  drafts in the turn. DELIVER mode runs only when a drafting job queued at the seat is
+  delivered: one reply, through the verified reply binding, in the seat's own words.
+  Settlement authority, the target figure and the bracket stay reserved to the attorney,
+  and nothing is sent outside the firm by any path.
 version: 0.1.0
 author: SMD Services
 license: MIT
@@ -49,8 +46,8 @@ metadata:
       example: 'On matter [number], draft the mediation brief.'
       admin_only: true
     addon: pi
-    weight: light # the turn only resolves a matter and a class, submits a job and replies; the drafting runs in the drafting job on the Machine
-    action_class: read + internal_write # reads the matter to resolve it; queues the drafting job; replies in the requester's own thread. No external send of any kind.
+    weight: light # the turn only resolves a matter and a class, submits the request and replies; the drafting is done outside it
+    action_class: read + internal_write # reads the matter to resolve it; submits the request; replies in the requester's own thread. No external send of any kind.
     content_ceiling: work_product # ON-DEMAND, ADMIN-INITIATED ONLY; the draft is for attorney review and is never served, filed with a court, or sent outside the firm
     connectors:
       - smokeball # PracticeManagement: resolve the matter (number, client name) and read the job's filed document back
@@ -66,18 +63,16 @@ house style, and the Operator drafts to them. The administrator asks for a docum
 matter and gets a Word document filed in that matter for the attorney to review.
 
 **This skill never drafts in the turn.** The turn submits the request (REQUEST mode
-below), and the work is done outside it: on a seat that hands requests to the firm's
-ops workspace, the submit hands it over there, where the whole matter and the firm's
-house style for the class are read, the draft is written and checked against the record
-and the style, filed in the matter and read back, and the one reply is sent; otherwise,
-or when the hand-over cannot open, the submit queues a drafting job on the Machine for
-the firm's workspace to run. A turn that tried to do that inline would read a fraction
-of the file and draft from it. Style is not restated here: the work reads it from the
-firm's own authored inputs.
+below). On a seat that hands requests to the firm's ops workspace, the submit hands it
+over there: the Document Deliverables System reads the whole matter and the firm's house
+style, writes and checks the document, and the one reply is sent when it is filed.
+Otherwise, or when the hand-over cannot open, the submit queues a drafting job at the
+seat for the workspace to run. A turn that drafted inline would read a fraction of the
+file and draft from it.
 
 **The firm's Document Library comes first.** The firm keeps its own forms, bases and
-finished examples in the Document Library folder of the Operator's matter, and the job
-makes every document from the firm's file there. When the firm asks about a document's
+finished examples in the Document Library folder of the Operator's matter, and every
+document is made from the firm's file there. When the firm asks about a document's
 format, or sends a new form or example, point to and use the Document Library; never
 make or offer a document on anything else.
 
@@ -87,35 +82,34 @@ So the skill has two modes, and both are short.
 
 The classes, and which asks each one takes, are in `drafting_job_submit`'s
 `document_class` description. One email may ask for two documents (a memo and a depo
-outline): submit one job per class, each on its own call. An ask that fits none of them
-(a demand is never this skill; a motion, a letter to opposing counsel; a note or memo
-entry in the practice-management record, such as "add a note to file") submits nothing
-here and is never a paid job.
+outline): submit one request per class, each on its own call. An ask that fits none of
+them (a demand is never this skill; a motion, a letter to opposing counsel; a note or
+memo entry in the practice-management record, such as "add a note to file") submits
+nothing here and is never a paid task.
 
 **The attorney's own sets.** When the email ATTACHES Word documents that are sets the
-attorney drafted himself and asks for them to be put in the caption or on pleading paper,
-submit `discovery_set` as usual: the tool carries the email's own Word attachments to the
-job, which places each set, word for word, under the court's caption on the firm's paper
-and files one document per set. It never rewrites his requests. Acknowledge it in those
-terms ("Received. The sets you attached for matter <number> are being placed in the
-caption; I'll reply in this thread when they're filed."). Attachments ride only from the
-email itself; never ask for them to be sent another way.
+attorney drafted himself and asks for them to be put in the caption or on pleading
+paper, submit `discovery_set` as usual: the tool carries the email's own Word
+attachments, and each set is placed, word for word, under the court's caption on the
+firm's paper and filed as its own document. His requests are never rewritten.
+Acknowledge it in those terms ("Received. The sets you attached for matter <number> are
+being placed in the caption; I'll reply in this thread when they're filed.").
+Attachments ride only from the email itself; never ask for them to be sent another way.
 
 **Discovery responses** are drafted as objections plus answers drawn from the record.
 Facts only the client knows are left as `{{CLIENT}}` items, and the verification is left
 for the client to sign. Say so in the acknowledgment's terms only if the email asks.
 
 **Changes to a draft already filed.** A reply in the thread of a filed draft asking for
-changes to it ("take out the record cites", "shorten the facts", "double space it") is
-a request for that same document. Submit it exactly as any request, with the SAME class
+changes to it ("take out the record cites", "shorten the facts", "double space it") is a
+request for that same document. Submit it exactly as any request, with the SAME class
 (step 3 below): never decline it as a duplicate, never describe it as a new draft, and
 never pass anything that says it is a revision. The broker decides that from its own
 record (a draft of that class delivered on the matter, in this email's thread) and
-answers with `mode: "revise"`: the job then makes the attorney's changes to the filed
-draft itself and files them as new versions of the same files, without reading the
-matter file again. Acknowledge it in those terms ("Received. The changes to the
-<document> for matter <number> are being made to the filed draft; I'll reply in this
-thread when they're filed.").
+answers with `mode: "revise"`: the attorney's changes are made to the filed draft itself
+and filed as new versions of the same files. Acknowledge it in those terms ("Received.
+The changes to the <document> for matter <number> are being made to the filed draft;
+I'll reply in this thread when they're filed.").
 
 **A follow-up on a draft still underway.** A reply in the thread of a draft not yet filed
 that adds to or changes what it asks for ("all appropriate topics, including those
@@ -156,8 +150,8 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    `document_class`). Pass `file_to_matter_id` / `file_to_matter_number` only when the
    email itself names a different matter to file on. You do not pass who asked, the
    email's id, or the request's words: the tool takes all three from the email that
-   opened this turn, and the job reads the requester's words as its drafting
-   instruction (the set served, the deponent, the memo's question).
+   opened this turn, and the requester's words are the drafting instruction (the set
+   served, the deponent, the memo's question).
 4. **Reply once in the thread with the tool's `say`**: your reply must contain this
    sentence exactly, as its own paragraph; answer anything else the email asked in
    other paragraphs; never describe how the work is done. Accepted or refused, the
@@ -169,33 +163,28 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    `drafting_allowance` answers `overage: proceed` the broker queues past it. Before
    saying a draft is not started or missing, read `drafting_job_status`'s recent list for a job on that matter.
 5. **Stop.** Do not read the matter's documents, summarize the records, outline the
-   document, or start drafting anything in this turn. The job does that, under gates
-   this turn does not have.
+   document, or start drafting anything in this turn. That work is done outside it,
+   under checks this turn does not have.
 
-## DELIVER mode (the job's completion wake)
+## DELIVER mode (the completion wake)
 
-This wake comes only for a drafting job queued on the Machine (a request the hand-over
-to the workspace did not take), once that job ends, or is recorded as delivered with its
-reply asked for. A request the workspace finished gets its reply from there and wakes
-nothing here.
+This wake comes only for a drafting job queued at the seat (a request the hand-over
+to the workspace did not take, or a library setup), once it ends or is recorded as
+delivered with its reply asked for. A request the workspace finished gets its reply from
+there and wakes nothing here.
 
-The runner wakes this skill with a task whose first line is "Run the document-drafter
-skill's DELIVER mode for drafting job <id>." followed by `Kind:`, `Document class:`,
-`Outcome:`, `Matter number:`, `Folder id:`, `Files:` (ROLES and sizes, `draft` and
-`attorney_notes`, never file names), `Requested by:`, `Caption discrepancies:` (a count),
-`Caption corrections:` (a count) and, when not delivered, `Reason:`. The wake is a pointer; the job's own record is the
-fact.
+The task's first line is "Run the document-drafter skill's DELIVER mode for drafting job
+<id>." followed by `Kind:`, `Document class:`, `Outcome:`, `Matter number:`, `Folder
+id:`, `Files:` (ROLES and sizes, `draft` and `attorney_notes`, never file names),
+`Requested by:`, `Caption discrepancies:` and `Caption corrections:` (counts) and, when
+not delivered, `Reason:`. The wake is a pointer; the job's own record is the fact.
 
-**First, the outcome decides who hears.** When the outcome is `failed` (and the job row
-agrees), the failure is SMD's, not the firm's: our own machinery stopped (a truncated
-draft, an audit that did not finish, a gate on our own output, a render fault), and the
-job is resumable on our side. **A failed, held or waiting drafting job: the firm is
-told nothing, by you or by code.** SMD is paged instead (the runner's `job_stopped`
-alert), and the broker refuses the bind for those states. Do not bind, do not draft.
-Call `drafting_job_status` with the `job_id` once (that call is what raises SMD's
-shortfall alert to SMD's team, naming the job and its reason) and end the turn. Only a
-`delivered` job is replied on; the held guidance below applies only if SMD reopens held
-replies.
+**First, the outcome decides who hears.** **A failed, held or waiting drafting job: the
+firm is told nothing, by you or by code.** The stop is SMD's: SMD is paged (the
+`job_stopped` alert), and the broker refuses the bind for those states. Do not bind, do
+not draft. Call `drafting_job_status` with the `job_id` once (that call is what raises
+SMD's shortfall alert to SMD's team, naming the job and its reason) and end the turn.
+Only a `delivered` job is replied on.
 
 1. **Bind the reply** with `reply_bind` and ONLY `job_id` = the id in the wake's first
    line. Never pass `internet_message_id` or `graph_message_id` in this mode: the
@@ -206,12 +195,10 @@ replies.
    the matter's staff, not a new message by `smd_send_message` or any other tool, not a
    task or a memo about it. End the turn stating the refusal sentence in your own
    output; never look for another way to reach anyone.
-2. **Read the job** with `drafting_job_status` (`job_id`): its state, its class, its
-   `files` (each a `name` exactly as the runner read it back), its `markers` (the items
-   left in the draft as `{{ATTORNEY}}`, `{{NOT IN RECORD}}` and `{{CLIENT}}`), its
-   `caption_discrepancies`, its `caption_corrections` (record fields the job itself
-   corrected from the court's own paper), and where it was filed: `file_to_matter_id` against
-   `matter_id`. Report what the record shows, not what the wake says.
+2. **Read the record** with `drafting_job_status` (`job_id`): its state, its class, its
+   `files` (each a `name` exactly as it was read back), and where it was filed:
+   `file_to_matter_id` against `matter_id`. Report what the record shows, not what the
+   wake says.
    **Where the file is is the job row's fact.** When `file_to_matter_id` equals
    `matter_id`, it is in the client matter. When it differs, it was filed in the firm's
    library (rehearsal) matter, NOT the client matter: say exactly that.
@@ -222,82 +209,51 @@ replies.
    and sends the words on its own; anything else alerts SMD with the job. So never
    compose, shorten or redraft the reply, and never retry a refused draft; one
    draft and stop. The rules below are what the broker's words already say, for
-   reading the job, not for writing:
+   reading the record, not for writing:
    - **delivered**: the document is filed in the matter the job row names, each file
-     named exactly as filed (the draft, and the attorney notes beside it when the job
-     filed them), in the firm's house style and ready for attorney review. Then
-     list, grouped and quoted as the job reports them: the `{{ATTORNEY}}` items (the
-     attorney's calls, including settlement authority, the target figure and the
-     bracket in a mediation brief), the `{{NOT IN RECORD}}` items (facts the file does
-     not hold), and the `{{CLIENT}}` items (facts only the client knows; for discovery
-     responses, say the verification is left for the client). When the job reported
-     caption discrepancies, list each one as reported: the field, what the court paper
-     says, what the practice-management record says. When the job reported caption
-     corrections, list each one as reported: the field, what the record read before,
-     what it reads now, and the court document it was corrected from. Say that nothing
-     has been sent to anyone outside the firm. An empty list is left out, never
-     announced as "none". On `delivered`, never relay the job's `reason`: it can
-     describe an earlier failed attempt, and the filed document is what the firm
-     reads. Report only the files, markers, caption discrepancies and caption
-     corrections the job reports.
-   - **delivered, when the wake says `Mode: library setup`**: nothing was filed. The job looked
-     through the firm's own documents of the class for a "set up our ..." request, and the reply
-     is the `fixed_wording` text exactly; it names its candidates by file. There are no files,
-     markers or caption lines to read.
+     named exactly as filed (the draft, and the attorney notes beside it when they were
+     filed), and nothing has been sent to anyone outside the firm. Never relay the
+     record's `reason`: it can describe an earlier failed attempt.
+   - **delivered, when the wake says `Mode: library setup`**: nothing was filed. The
+     firm's own documents of the class were looked through for a "set up our ..."
+     request, and the `fixed_wording` text names its candidates by file.
    - **delivered, when the wake says `Mode: revision`**: the requested changes are made
      to the filed document, and it and its attorney notes are filed as new versions of
-     the same files in the same folder (each named exactly as filed; the earlier
-     versions stay in each file's version history). The attorney notes list each change
-     asked for and whether it was made; name any the notes say were not made, as they
-     state the reason. Then the markers, as for any delivered document.
-   - **in a delivered or held reply, when the job reports `additions_not_covered`**:
-     what the requester wrote after the drafting had started. For each one, with his words,
-     on a delivered document: What you wrote later in this thread is not in this document,
-     because the drafting had started when it reached us: "{words}" Reply here if you want it
-     added, and we will make the change to the filed document.
-     On a held document: What you wrote later in this thread is not covered here, because
-     the drafting had started when it reached us: "{words}"
-   - **held**: say plainly that the document is not drafted yet and what the FILE or
-     the REQUEST needs for it to go forward, in the firm's own terms (a pleading or a
-     served set the file does not hold, a deponent the request does not name). Never
-     describe it as done, and never promise a time. The job's `reason` reads
-     `<code>: <sentence>` (for example `request_incomplete: the request is missing
-what the draft needs: ...`). Relay only the sentence AFTER the first `: `, in
-     your own words; never the code, which is SMD's label, not the firm's.
+     the same files in the same folder. The attorney notes list each change asked for
+     and whether it was made.
+   - **delivered, when the record carries `additions_not_covered`**: what the requester
+     wrote after the drafting had started. For each one, with his words: What you wrote
+     later in this thread is not in this document, because the drafting had started when
+     it reached us: "{words}" Reply here if you want it added, and we will make the
+     change to the filed document.
    - **Never say the document was checked against the firm's rules** (or any rules)
      unless the wake says `Firm rules check: run.` A wake that says
      `Delivered by: SMD, by hand.` and `Firm rules check: not run.` is a document
-     SMD filed by hand: report the files as the job row names them, say nothing
-     about a rules check, and never say how the document was made.
+     SMD filed by hand: say nothing about a rules check, and never say how the document
+     was made.
    - In every reply, never ask the firm to narrow, split or change its request, and
      never mention a token, a limit, a cap, a cost, a dollar figure or a job id. A
-     limit of ours is ours to solve; the firm hears only what its file needs.
+     limit of ours is ours to solve.
    - **Never describe the work as a job**, or as a run, a pipeline, a model, a lane or
-     the system. "Job" in this skill is SMD's word for the work; the firm reads about
-     its document, its file and its record. Write "His reports were searched", never
-     "The job searched his reports"; write "The source for this is the complaint",
-     never "The job's source for this is the complaint". The seat holds a delivery
-     reply that names the job and asks for this redraft.
+     the system: the firm reads about its document, its file and its record. Write "His
+     reports were searched", never "The job searched his reports".
 4. **Stop.** The reply is the whole of this mode. No second reply, no follow-up email,
-   no `smd_send_message`, no task or memo. The seat refuses every send tool in a
-   drafting job's wake except the bound reply.
+   no `smd_send_message`, no task or memo. The seat refuses every send tool in this wake
+   except the bound reply.
 
 ## Boundaries (never)
 
-- **Never drafts, outlines, summarizes or values anything in a turn.** The job is the
+- **Never drafts, outlines, summarizes or values anything in a turn.** The submit is the
   only path to a draft.
 - **Never decides settlement authority, the target figure or the bracket**, and never
-  fills an `{{ATTORNEY}}`, `{{NOT IN RECORD}}` or `{{CLIENT}}` item from anywhere but
-  the job's own report.
+  fills an `{{ATTORNEY}}`, `{{NOT IN RECORD}}` or `{{CLIENT}}` item left in a draft.
 - **Never serves, files with a court, or sends a draft outside the firm**, by any path,
   and never offers or simulates a send.
-- **Never states a timeline** for the job, in either mode.
+- **Never states a timeline** for the work, in either mode.
 - **Never submits for someone the authority context does not admit**, and never submits
-  a second job for a document already underway on that matter.
-- **Never corrects the practice-management record itself** from a caption discrepancy:
-  the reply reports it, a person decides. The JOB corrects only what the court's own
-  paper settles beyond doubt (a misspelled party name, a missing or zero-dropped case
-  number) and reports each correction; this turn relays them and changes nothing.
+  a second request for a document already underway on that matter.
+- **Never corrects the practice-management record itself** from a court paper's caption:
+  a person decides.
 - **Never quotes or paraphrases held-out or privileged material**, and never certifies
   privilege.
 
@@ -311,42 +267,41 @@ replies to is the requester, through the seat's reply lane.
 ## Escalation
 
 Bring it to the requester, per the case-alert routing rule
-(`deadline-miss-escalator/references/case-alert-routing.md`), when the job holds, or
-when a message asks for a draft to be served or sent outside the firm. A failed job is
-SMD's and reaches SMD through the shortfall alert, never the firm. Fail closed in every
-case: surface and ask.
+(`deadline-miss-escalator/references/case-alert-routing.md`), when a message asks for a
+draft to be served or sent outside the firm: surface and ask. A failed or held job is
+SMD's and reaches SMD through the shortfall alert, never the firm.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Write the first draft of every reply citation-free:
-no section numbers, no rule-format strings.
+Email carries no citations. Write the first draft of every reply citation-free: no
+section numbers, no rule-format strings.
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere, in anything you write. Use commas, colons, or periods.
 - Refer to the matter by its NUMBER, taken ONLY from the `matterNumber` field the
   connector projected onto a record you read this turn, or from the job's own record.
   Never compose, recall, or infer a matter number. If you have none, write "matter
   number unavailable".
-- A reply about a drafting job names no dollar figure at all.
+- A reply about a draft names no dollar figure at all.
 
-A DELIVER reply is never redrafted: the seat sends the job's own words (step 3).
-In REQUEST mode, if the reply is held by a content gate: do not retry the same content and do not drop
-the work. Redraft once, keeping every fact (the matter, what was filed or why not, the
-marked items, the caption discrepancies) and stripping only the flagged content. If
-refused twice, send the minimal factual note.
+A DELIVER reply is never redrafted: the seat sends the job's own words (step 3). In
+REQUEST mode, if the reply is held by a content gate: do not retry the same content and
+do not drop the work. Redraft once, keeping every fact (the matter, the document, what
+was asked) and stripping only the flagged content. If refused twice, send the minimal
+factual note.
 
-Never state that a follow-on action is handled unless its write succeeded or the job
+Never state that a follow-on action is handled unless its write succeeded or the request
 was actually submitted; otherwise say plainly that the step still needs doing.
 
 ## How to Run
 
-There is no scheduled invocation and no routine lane. REQUEST mode runs on a Named
-Administrator's own email, routed here by `matter-inbox-router`; DELIVER mode runs on
-the drafting job's completion wake (`/webhooks/handoff`).
+There is no scheduled invocation. REQUEST mode runs on a Named Administrator's own
+email, routed here by `matter-inbox-router`; DELIVER mode runs on the drafting job's
+completion wake (`/webhooks/handoff`).
 
 ## References
 
-- `references/classes-and-markers.md`: the class map (including what is never a
-  class, such as a note to file), the three marker kinds, and the caption report.
+- `references/classes-and-markers.md`: the class map (including what is never a class,
+  such as a note to file) and the three marker kinds.
 - `references/reply-shapes.md`: every reply each mode may send, and the one it never
   sends.
 - `tests/selector_test.md` and `tests/fixture_cases.md`: the routing and grading

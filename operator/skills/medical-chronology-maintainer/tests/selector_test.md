@@ -11,7 +11,7 @@ treatment chronology current" task, and NOT for its near-neighbors?
 
 `medical-chronology-maintainer` - the query is about extracting the medical records
 into a **running, structured treatment timeline** and keeping it current as records
-arrive, which is this skill's sole job.
+arrive, which is all this skill does.
 
 ## Boundary (should NOT select this skill)
 
@@ -23,12 +23,12 @@ arrive, which is this skill's sole job.
   not the extraction of records in hand).
 - "Draft the medical-summary section of the demand." → no skill drafts work product;
   if routed here, this skill **declines and surfaces** the cited timeline (the content
-  ceiling), it does not draft.
+  line), it does not draft.
 - "What's this case worth?" → no skill values a case; this skill extracts the record
   and characterizes nothing.
 - "What's the status of the Reyes matter?" → `matter-status-responder`.
 - "Build the chronology package for matter 12345." → **this skill**, BUILD mode
-  (ss#2616): the administrator's request becomes a submitted runner job; the skill
+  (ss#2616): the administrator's request becomes a submitted task; the skill
   composes nothing itself.
 - "Package the new records on Reyes." → **this skill**, APPEND mode (the covered-set
   delta, `selection.include_file_ids`).
@@ -47,7 +47,7 @@ Pending - verify in the next law-wedge selector simulation that "update/maintain
 treatment chronology / medical timeline" queries select `medical-chronology-maintainer`,
 while "highlight documents" queries stay with `matter-document-review`, "chase records"
 queries stay with `medical-records-chaser`, and any "draft / value" query is declined
-at the content ceiling rather than misrouted into work product. The `description` is
+at the extractive line rather than misrouted into work product. The `description` is
 scoped to "keeps a running, structured medical chronology current ... extractive only"
 to claim the chronology-maintenance space without stealing general document-review or
 records-chasing queries.

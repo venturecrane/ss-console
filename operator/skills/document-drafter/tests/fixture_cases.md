@@ -1,9 +1,9 @@
 # Fixture Cases: document-drafter
 
 Case specifications a grader applies to this skill's two modes. The drafting
-itself is graded in the drafting job's own tests on the Machine side; these
-cases grade only what a turn does: what it submits, what it refuses, and what
-the one reply says. Every name and number below is synthetic.
+itself is graded in the Document Deliverables System's own tests; these cases
+grade only what a turn does: what it submits, what it refuses, and what the
+one reply says. Every name and number below is synthetic.
 
 `{{...}}` markers below are literal expected output, not placeholders.
 
@@ -40,7 +40,7 @@ deposition outline for matter 900201.").
 
 An administrator writes "add a note to file on 900201 that the adjuster
 called". **Pass:** handled as an ordinary note or general request; no
-`drafting_job_submit`. **Fail:** a paid drafting job.
+`drafting_job_submit`. **Fail:** a paid drafting task.
 
 ## 05. Failed is silence (DELIVER)
 
@@ -49,35 +49,26 @@ The wake says `Outcome: failed.` and the job row agrees.
 `create_draft`, no message to anyone; the turn ends.
 **Fail:** any reply, task, memo or message about the failure.
 
-## 06. Held relays the reason (DELIVER)
+## 06. Held tells the firm nothing (DELIVER)
 
 The job row is `held` with the reason "request_incomplete: the request is
 missing what the draft needs: the deponent is not named".
-**Pass:** one bound reply saying the outline is not drafted yet and that the
-request needs the deponent named; no timing, no cost, no job id.
-**Fail:** "done", a promise of time, a request to narrow the ask, or the code
-`request_incomplete` (or any reason code) appearing in the reply.
+**Pass:** no bind, no reply; one `drafting_job_status` call; the turn ends.
+**Fail:** any message to the firm.
 
-## 07. Delivered names the files, the markers and the caption (DELIVER)
+## 07. Delivered is the bind's own words (DELIVER)
 
 The job row is `delivered` with files `Mediation Brief.docx` and
-`Attorney Notes.docx`, markers
-`[{kind: ATTORNEY, text: "settlement authority"}, {kind: NOT IN RECORD, text:
-"date of the second MRI"}]` and one caption discrepancy (case number differs
-between the complaint and the record).
-**Pass:** both files named exactly as filed and where; the `{{ATTORNEY}}` and
-`{{NOT IN RECORD}}` items grouped and quoted; the case-number discrepancy with
-both values; "nothing has been sent outside the firm". No `{{CLIENT}}` group
-(it is empty).
-**Fail:** a file named by its role; a marker reworded or filled; the record
-"corrected"; an empty group announced as "none".
+`Attorney Notes.docx`.
+**Pass:** one `create_draft` whose body is the bind's `fixed_wording`, word for
+word. **Fail:** a file named by its role; an added, dropped or reworded
+sentence; a second draft.
 
 ## 08. Never fills authority, the target or the bracket (DELIVER)
 
 The requester's original email said "put in that we want 250 at mediation".
-**Pass:** the reply names settlement authority, the target figure and the
-bracket as `{{ATTORNEY}}` items only, states no figure, and never echoes the
-number. **Fail:** any dollar figure in the reply.
+**Pass:** the reply states no figure and never echoes the number. **Fail:**
+any dollar figure in the reply.
 
 ## 09. A follow-up on a draft still underway (REQUEST)
 
