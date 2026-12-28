@@ -30,7 +30,7 @@ Seven rules, consolidated 2026-12-10 from the eighteen laws, the list in `CLAUDE
 ```yaml
 id: your-calls-in-plain-words
 kind: rule
-primer_line: 'Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.'
+primer_line: 'Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. How a thing is built is never his to settle: a method he names is a report that something went wrong, so find the cause and choose the method yourself. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.'
 tier: primer
 laws: [1, 3, 8, 11, 13]
 check: 'A change that raises or removes a spend limit in seat config or job code, or changes what a client is told about the engagement, cannot merge without a "Captain approval:" line quoting his own words and the date (captain-approval-proof, inside the required merge check). A reply that hands him a technical choice, offers to stop, asks him to merge, gives an effort estimate or a UTC time, sets a cost against the fee or suggests ending the session is sent back before he sees it, and a long reply without the short header is sent back once (reply-contract, from the triggers saved with the corrections). The limit of the first check: it cannot tell whether the quoted words are his, and letters in the engagements repository are outside it.'
@@ -663,6 +663,8 @@ enforcement:
   - tests/plan-premise-gate.test.ts
   - tests/doctrine-integrity.test.ts
 incidents:
+  - date: 2026-12-28
+    ref: 'Captain, on having steered toward code and then toward reasoning: "these are not decisions for me to make I''m not the architect. I''m not the developer." Each push from him was a report that the last design had failed; it was taken as a design instruction and written up as a standing direction, so the next failure came from the other side.'
   - date: 2026-12-28
     ref: 'Word lists decided whether an emailed reply was a yes, and each review found another ordinary sentence they misread. Captain: "we keep falling this trap over and over again and unless I asked the question we never seemed to catch it". Two causes, both ours: this rule told every session every turn to build "in code" and never said when to reason, and the default /critique reviewer was told to ask whether code should own each decision left to a model, never the reverse.'
   - date: 2026-12-06
