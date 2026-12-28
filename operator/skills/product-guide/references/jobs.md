@@ -28,7 +28,7 @@ Any other kind of long or costly work a client needs is configured per engagemen
 
 ## From request to delivery
 
-1. **Hand over.** The Operator Agent hands the request over, whole. The requester, the original message and the request's own words are taken from the email, not supplied by the agent. The Broker first checks that this person may ask for this kind of work and that it is switched on for the client. If the answer is no, the requester is told why. If it is yes, the next thing the requester hears is the finished work.
+1. **Hand over.** The Operator Agent hands the request over, whole. The requester, the original message and the request's own words are taken from the email, not supplied by the agent. The Broker first checks that this person may ask for this kind of work, that it is switched on for the client, and that any agreed allowance is not used up. If the answer is no, the requester is told why, or the request goes to SMD. If it is yes, the next thing the requester hears is the finished work.
 2. **Plan.** The Lead reads the whole conversation and the client's file, and writes the plan: what is being asked for, for whom, which of the client's own papers to start from, and what the Worker must read. An email that asks for several things has every one of them in the plan.
 3. **Make.** The Worker makes the deliverable from the client's file, starting from the client's own paper, and writes the reply.
 4. **Check.** The Checker, which did not write the work, checks it against the request, the client's file and the way the client wants it done, with proof for every finding. What is wrong goes back to the Worker once. If it is still wrong, nothing is saved and the request goes to SMD.

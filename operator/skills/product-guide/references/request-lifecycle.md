@@ -10,7 +10,7 @@ A request can reach a seat in five ways. The Gatekeeper is the component that ch
 
 - **Email through a mailbox the client owns.** The seat checks the client's own mailbox every 45 seconds for new mail, for example in the client's Microsoft 365 tenant. Running for a client today.
 - **Email through a hosted mailbox.** The email service sends a signed notice to the seat. Built, set up per client.
-- **A connected assistant app**, through the Admin portal. Built, set up per client.
+- **A connected assistant app**, through its own secure connection. Built, set up per client.
 - **A chat direct message.** Built, set up per client.
 - **A scheduled routine** that the seat configuration authors, started by the Scheduler. Running for a client today.
 
@@ -33,7 +33,7 @@ These checkpoints run in this order. Each says what happens when the request doe
 11. **Content gates.** See the section on content gates on outbound messages.
 12. **Delivery.** See the section on delivery paths.
 13. **Audit write.** One audit entry is written per tool call, as the call happens, not once at the end of a request; model calls and sub-tasks get their own entries too. Each entry records who acted, in what role, with which skill, against which record, digests of the input and output, the permission, the outcome and the duration. It does not store the message text. The Recorder stamps each entry and chains it to the one before.
-14. **Request notice to SMD.** For each request from a listed person, SMD's operations mailbox receives one request notice. Kinds of notice: replied, no reply, queued task done, a person wrote again on a held task, and follow-up. A notice shows who asked, the subject, the request's own words and the first reply, so the text of requests and replies reaches SMD's operations mailbox. The Admin portal itself stores only counts and keys.
+14. **Request notice to SMD.** For each request from a listed person, SMD's operations mailbox receives one request notice. Kinds of notice: replied, no reply, queued task done, kind of queued task not yet proven, a person wrote again on a held task, and follow-up. A notice shows who asked, the subject, the request's own words and the first reply, so the text of requests and replies reaches SMD's operations mailbox. The Admin portal itself stores only counts and keys.
 15. **No-answer check.** If 30 minutes pass with no reply sent, no queued task started and no reply held, SMD is paged with a "no reply" notice. It keeps checking for 24 hours. An hourly health check uses the same 30-minute threshold. A health check that cannot read is itself reported as a problem, never as all clear.
 
 ## The taint rule

@@ -32,7 +32,7 @@ Anything not authored is refused. If a capability is not switched on for a seat,
 
 Every tool the Operator calls passes through a check written in code, the Enforcer. It reads the client's written permissions before the tool runs. One audit entry is written per tool call, to an audit record the agent cannot rewrite.
 
-Work that has many steps or costs real effort runs as a queued task, not as a chat reply. A queued task has a cost limit, an independent check, and a read-back that proves it was saved in the right place. See [jobs.md](jobs.md).
+Work that has many steps or costs real effort runs as a queued task, not as a chat reply. A queued task someone asks for has a cost limit, an independent check, and a read-back that proves it was saved in the right place. See [jobs.md](jobs.md).
 
 SMD provisions the seat, releases updates to it, monitors it, and changes it as a managed service. The client directs the work. Where the agreement allows, the client can also change the Operator's permissions and can pause it. The client does this from the Client portal, which never shows the client's business data.
 

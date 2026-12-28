@@ -196,7 +196,7 @@ The service around the Operator runs in five phases. Each ends on proof, not on 
 
 | Phase   | What happens                                                                                                                                       | What must be true to move on                                                     |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Prepare | SMD names the client's principal and system administrators and lists what is needed.                                                               | The client record.                                                               |
+| Prepare | SMD names the client's administrators and lists what is needed.                                                                                    | The client record.                                                               |
 | Explore | A working session on how the business runs. The client sets the permission for each kind of action.                                                | A written configuration the client has signed off.                               |
 | Realize | SMD builds missing skills and connectors, sets up the client's machine, and rehearses on practice data it owns, including hostile cases.           | A rehearsal with no limit broken.                                                |
 | Deploy  | The client grants access to each real client system. Areas of work come on one at a time.                                                          | The client confirms each area on its own work.                                   |
@@ -223,7 +223,7 @@ Each of these is a capability of the Operator. They are grouped by where each st
 - "Ask first" approvals on commitments, and sending as a staff member on that person's approval.
 - Chained audit record with daily verification.
 - Email through a mailbox in the client's own tenant.
-- Queued tasks, each made, checked by a separate Checker, saved once and read back.
+- Queued tasks a person asks for, each made, checked by a separate Checker, saved once and read back.
 - Pause in the portal.
 - Pager, hourly work check, request notices.
 - One industry delivered in depth.
