@@ -154,7 +154,7 @@ updates:
   # matching pydantic can never install: #2760 (broke every seat build until
   # #2787), #2812, #2897 and #2932 were all that PR. It moves with pydantic
   # when compile.sh re-resolves. Security updates ignore this list, and the
-  # substrate job now installs every file the way the image does, so any
+  # substrate-checks job now installs every file the way the image does, so any
   # other unsatisfiable bump goes red instead of green.
   - package-ecosystem: pip
     directory: /operator/requirements

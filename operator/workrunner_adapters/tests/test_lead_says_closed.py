@@ -167,6 +167,17 @@ def test_a_seat_call_that_fails_on_its_way_gives_a_code_of_the_transport_set() -
         assert lead_says.known(code, "matter") == lead_says.known(code, "cases"), code
 
 
+@pytest.mark.parametrize("caught", seat_errors.CAUGHT, ids=lambda kind: kind.__name__)
+@pytest.mark.parametrize("verb", ["cases", "matter"])
+def test_an_error_type_loaded_from_anywhere_has_the_transport_words(verb: str, caught: type[BaseException]) -> None:
+    """``CASES`` holds only the types loaded with this file, which depends on what else the run collects; this holds
+    the rule for any type, loaded later and two classes down. FALSIFIER: read ``transport_codes`` once at import, or
+    only the direct subclasses."""
+    kind = type("InventedElsewhereError", (type("InventedBetween", (caught,), {}),), {})
+    line = lead_says.row_words(seat_errors.type_code(kind), verb, [])
+    assert line.strip() and lead_says.ROW_GENERIC not in line, (verb, caught)
+
+
 def test_a_verbs_own_crash_is_said_as_a_crash_whatever_a_finding_of_that_name_says() -> None:
     """row_tools prints ``<verb>_failed <code>`` when the verb raised (``CRASHED``); a check finding ``check_failed``
     keeps its own words. FALSIFIER: look the exact code up before the verb's crash."""
