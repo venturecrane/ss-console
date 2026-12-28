@@ -128,7 +128,6 @@ def test_the_act_line_names_every_event_by_matter_date_and_subject(tmp_path):
         '(2026-01-05 "Old deadline"). Should I go ahead?'
     )
     assert result["payload"] == PAYLOAD
-    assert result["for_admin"] is True
 
 
 def test_a_subject_cannot_render_a_second_tag(tmp_path):

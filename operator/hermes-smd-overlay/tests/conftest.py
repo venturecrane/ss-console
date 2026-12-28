@@ -170,7 +170,7 @@ def _no_live_sweeper(module: ModuleType) -> None:
     establishment plugin's rule-lapse sweeper. A live one runs every 30 seconds for the rest of the
     run with the module state and environment of whatever test is running then. The held-reply one
     claimed a later test's approved review row and sent it through its own stale plugin instance (CI
-    2026-12-10, ``test_matter_file_facts``). The rule-lapse one sent ``establish_install_check`` and
+    2026-12-10, ``test_matter_file_facts``). The rule-lapse one sent
     ``establish_pending`` to whichever test's fake broker was installed, failing that test's "nothing
     reached the broker" check (CI 2026-12-11 on #4512, #4546 and #4552:
     ``test_rule_request_loop.py`` and ``test_establishment_plugin.py``). tests/test_no_stray_sweeper.py

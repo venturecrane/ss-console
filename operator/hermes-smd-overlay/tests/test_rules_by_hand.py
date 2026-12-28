@@ -1,20 +1,18 @@
-"""``logic_in_code.rules_by_hand`` (stopgap, 2026-11-20): a drafting rule, or a
-reply about one, gets one fixed sentence; nothing about rules is created,
-listed, confirmed, read back or written to; SMD is owed the rule.
+"""What the seat says about a standing rule, and that nothing about one is listed,
+confirmed or read back: a "yes" to a read-back sent before rules applied at once
+gets one fixed sentence and SMD keeps the record. The rule tool itself is
+``test_stated_rules.py``; an open act winning over an old rule is
+``test_establishment_confirm.py``.
 
-FALSIFIER: on the parent commit ``establish_propose`` reaches the broker's
-propose verb, a tagged "yes" stashes a confirmation and injects its note, and
-these tests fail. With the switch absent every existing establishment test
-passes unchanged.
+The setting ``logic_in_code.rules_by_hand`` is still in seats' files and read by
+nothing, so the fixture takes a mode and every mode behaves the same.
 """
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
-from shared import rules_by_hand, smd_owed, turn_says
+from shared import rules_by_hand, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
 from tests.email_turn import email_arrived, open_email
@@ -52,7 +50,6 @@ def _row(pid):
         "text": f"Lead every memo with the answer ({pid}).",
         "readback": f"[rule {pid}] Lead every memo with the answer.",
         "instructed_by": SENDER,
-        "for_admin": False,
     }
 
 
@@ -78,12 +75,9 @@ def seat(monkeypatch, tmp_path):
         monkeypatch.setattr(mod, "_broker_request", broker)
         monkeypatch.setattr(smd_owed, "_request", owed)
         monkeypatch.setattr(mod, "CustomerConfig", _CustomerConfig)
-        # No reply plugin on this seat, whatever an earlier test loaded: nothing
-        # is owed or registered, so the switch alone decides what is said.
-        monkeypatch.setattr(turn_says, "_NOTE", None)
+        # No reply plugin on this seat, whatever an earlier test loaded.
         monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
         mod._ADMIN_STASH.clear()
-        mod._CONFIRMED_STASH.clear()
         mod._READBACK_OWED.clear()
         SESSION_INBOUND_ORIGIN._origins.clear()
         SESSION_TAINT._tainted.clear()
@@ -94,28 +88,6 @@ def seat(monkeypatch, tmp_path):
 
     yield make
     SESSION_TAINT._tainted.clear()
-
-
-def _propose(mod):
-    return json.loads(
-        mod._propose(
-            {"scope": "person", "text": "Lead every memo with the answer."}, session_id=SESSION
-        )
-    )
-
-
-def test_switch_off_proposes_as_before(seat):
-    mod, state = seat(None)
-    out = _propose(mod)
-    assert "say" not in out
-    assert [p["action"] for p in state["broker"]] == ["establish_propose"]
-    assert state["owed"] == []
-
-
-def test_observe_is_off(seat):
-    mod, state = seat("observe")
-    assert not rules_by_hand.on()
-    assert "say" not in _propose(mod)
 
 
 def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing():
@@ -139,67 +111,60 @@ def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing():
         "will",
     ):
         assert promise not in lowered, promise
-    from importlib import import_module
-
-    handed = import_module("plugins.hermes-smd-establishment.reply_reading").HANDED_OFF_NOTE
-    for note in (rules_by_hand.REPLY_NOTE, rules_by_hand.NUDGE, handed):
+    for note in (rules_by_hand.REPLY_NOTE, rules_by_hand.NUDGE):
         assert "will confirm" not in note and "confirm it with the person" not in note
 
 
-def test_pending_and_rule_submit_are_blocked(seat):
-    mod, _ = seat("enforce")
-    for tool, args in (
-        (mod.TOOL_PENDING, {}),
-        (mod.TOOL_SUBMIT, {"scope": "person", "proposal_id": IDS[0]}),
-    ):
-        verdict = mod.on_pre_tool_call(tool_name=tool, session_id=SESSION, args=args)
-        assert verdict and verdict["action"] == "block"
+@pytest.mark.parametrize("mode", ["enforce", "observe", None])
+def test_a_rule_is_never_submitted_and_never_listed(seat, mode):
+    mod, state = seat(mode)
+    args = {"scope": "person", "person": SENDER, "proposal_id": IDS[0]}
+    verdict = mod.on_pre_tool_call(tool_name=mod.TOOL_SUBMIT, session_id=SESSION, args=args)
+    assert verdict and verdict["action"] == "block"
+    assert "establish_pending" not in mod.ESTABLISH_TOOLS
+    assert state["broker"] == []
 
 
-def test_tagged_yes_over_seven_open_rules_confirms_nothing(seat, monkeypatch):
-    mod, state = seat("enforce")
-    commits: list = []
-    monkeypatch.setattr(mod, "_submit", lambda *a, **k: commits.append(a) or "{}")
-    monkeypatch.setattr(mod, "_decline_rule", lambda *a, **k: commits.append(a) or True)
-    message = f"[rule {IDS[0]}] yes and [rule {IDS[1]}] yes"
+@pytest.mark.parametrize("mode", ["enforce", None])
+@pytest.mark.parametrize("message", [f"[rule {IDS[0]}] yes and [rule {IDS[1]}] yes", "yes"])
+def test_a_yes_over_seven_open_rules_confirms_nothing_and_is_owed_once(seat, mode, message):
+    mod, state = seat(mode)
     context = mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)[
         "context"
     ]
-    assert commits == []
-    assert SESSION not in mod._CONFIRMED_STASH
-    for pid in IDS:
-        assert pid not in context
+    assert {p["action"] for p in state["broker"]} <= {"establish_pending", "rule_undo_list"}
+    assert not any(pid in context for pid in IDS)
     assert "[rule" not in context and "Reply yes" not in context
     assert rules_by_hand.SAY in context
     assert len(state["owed"]) == 1 and state["owed"][0]["detail"].startswith("reply about a rule")
 
 
-def test_bare_yes_with_open_rules_shows_nothing_about_them(seat):
-    mod, state = seat("enforce")
-    context = mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message="yes")[
-        "context"
-    ]
-    assert SESSION not in mod._CONFIRMED_STASH
-    assert not any(pid in context for pid in IDS)
-    assert len(state["owed"]) == 1
+@pytest.mark.parametrize(
+    "rows, message, noted",
+    [
+        ([], f"what became of [rule {IDS[0]}]?", True),
+        ([], "yes", False),
+        ([{"kind": "rule"}], "yes", True),
+        ([{"kind": "rule"}, {"kind": "tool_call"}], "yes", False),
+        ([{"kind": "tool_call"}], f"yes [rule {IDS[0]}]", False),
+        ([{"kind": "ops_request"}], "yes", False),
+        ([{"kind": "rule"}], f"yes [act {IDS[0]}]", False),
+        ([{"kind": "rule"}], "Please draft the letter.", False),
+        ([{"kind": "rule"}], None, False),
+    ],
+)
+def test_which_emails_the_old_read_back_note_answers(seat, rows, message, noted):
+    """An open act always wins: this note never takes a yes that act could read."""
+    seat(None)
+    assert (rules_by_hand.reply_for(SESSION, message, lambda: rows) is not None) is noted
 
 
-def test_no_rule_letter_is_dispatched(seat, monkeypatch):
-    mod, _ = seat("enforce")
-    sent: list = []
-    monkeypatch.setattr(mod.rule_dispatch, "notify_outcome", lambda **k: sent.append(k))
-    assert mod._dispatch_outcome_letter(kind="lapsed", row=_row(IDS[0])) is True
-    assert sent == []
-
-
-def test_switch_off_rule_letter_still_dispatched(seat, monkeypatch):
+@pytest.mark.parametrize("state_name", ["lapsed", "declined", "committed"])
+def test_an_old_rule_row_ends_with_no_letter(seat, monkeypatch, state_name):
     mod, _ = seat(None)
     sent: list = []
-
-    class _N:
-        sent = True
-        outcome_unknown = False
-
-    monkeypatch.setattr(mod.rule_dispatch, "notify_outcome", lambda **k: sent.append(k) or _N())
-    assert mod._dispatch_outcome_letter(kind="lapsed", row=_row(IDS[0])) is True
-    assert len(sent) == 1
+    monkeypatch.setattr(mod.rule_dispatch, "notify_act_lapsed", lambda **k: sent.append(k))
+    monkeypatch.setattr(mod.rule_dispatch, "notify_ops_outcome", lambda **k: sent.append(k))
+    row = {**_row(IDS[0]), "state": state_name}
+    assert mod._dispatch_outcome_letter(kind=state_name, row=row) is True
+    assert sent == [] and not mod._reportable_outcome(row)

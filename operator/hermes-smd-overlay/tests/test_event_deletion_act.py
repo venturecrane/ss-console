@@ -123,7 +123,6 @@ def _gate(monkeypatch, exposure: dict):
                 "proposal_id": PROPOSAL,
                 "kind": act_broker.KIND_TOOL_CALL,
                 "tool": payload.get("tool"),
-                "for_admin": True,
                 "expires_at": "2026-09-26T09:00:00Z",
                 "readback": READBACK,
             }

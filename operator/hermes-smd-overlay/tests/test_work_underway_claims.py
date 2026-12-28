@@ -94,7 +94,6 @@ def test_no_claim_means_no_read():
 @pytest.fixture
 def plugin(monkeypatch):
     mod = load_plugin("hermes-smd-establishment")
-    mod._CONFIRMED_STASH.clear()
     mod._READBACK_OWED.clear()
     return mod
 

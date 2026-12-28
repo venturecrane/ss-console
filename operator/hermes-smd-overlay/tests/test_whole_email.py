@@ -38,7 +38,7 @@ from workspace_broker import (  # noqa: E402 - after the operator tree is on the
     seat_note,
 )
 from workspace_broker.tests import (
-    test_readback_bindings as broker_kit,  # noqa: E402 - the operator tree too
+    broker_kit,  # noqa: E402 - the operator tree too
 )
 
 ASKER = "greg@whitfield.example"

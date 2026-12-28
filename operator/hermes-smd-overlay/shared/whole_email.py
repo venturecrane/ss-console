@@ -35,7 +35,7 @@ those acts (``workrunner_adapters/row_tools.py``), so they stay the seat's. Afte
 refusals in one email's turn, the cut-off's own classes (outside-text reads, replies to the sender, code) are
 all refused with :data:`ALL_REFUSAL`, so a model that keeps calling ends its turn; its acts on the file still run.
 
-An act the trust gate withheld for the firm's go-ahead (a "Shall I ...?" read-back, ``pending_acts``) is never
+An act the trust gate withheld for the firm's go-ahead (asked about with "Should I go ahead?", ``pending_acts``) is never
 sent to the person while the email is held: every owed-act delivery passes :func:`hold_owed_act`, and the act
 goes in the note as not done (:data:`OWED_ACT_NOTE`) with its read-back line word for word. The pending act is
 left as it is: the lead's reply states that it is not done and carries the line, and the attorney's later reply

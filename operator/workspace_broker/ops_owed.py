@@ -67,6 +67,7 @@ from typing import Any
 
 from . import ops_concern, smd_owed
 from .audit_ledger import _iso_utc
+from .note_ledger import NOTE_IS_ANSWER
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,8 @@ CLOSED_BY = "workspace-broker"
 #: SMD's notes delivered at or after a time, with the email each answered. The
 #: time is when the reply went (``reply_sent_at``), else when the note was made.
 _NOTES_SINCE = (
-    "SELECT id, request_ref FROM note_jobs WHERE state='delivered' AND COALESCE(reply_sent_at, created_at) >= ?"
+    "SELECT id, request_ref FROM note_jobs WHERE state='delivered' AND COALESCE(reply_sent_at, created_at) >= ? "  # noqa: S608 - ours
+    "AND " + NOTE_IS_ANSWER
 )
 
 #: (an email id as :func:`lookup_ref` forms it) -> the conversation ids the

@@ -1,5 +1,5 @@
 """A rule any of the client's staff writes is recorded and in force in the same turn, and taken back the same way
-(Captain, 2026-12-08 and 2026-12-27), on a ``rules_by_hand: enforce`` seat. The broker's half is
+(Captain, 2026-12-08 and 2026-12-27). The broker's half is
 ``workspace_broker/tests/test_staff_rules.py``. Made-up firm, people and rules throughout.
 
 FALSIFIER: on the parent commit ``establish_propose`` wrote only a ``rule_stated`` owed item (which pages
@@ -205,8 +205,8 @@ def test_an_email_that_names_no_kind_says_so_to_the_broker(stated):
 
 
 @pytest.mark.parametrize("mode", ["enforce", None])
-def test_the_tools_a_seat_offers_follow_its_switch(seat, mode):  # noqa: F811
-    """On: the rule tool asks for the agent's own reading, and a rule can be undone. Off: neither."""
+def test_every_seat_offers_the_rule_tool_and_the_undo(seat, mode):  # noqa: F811
+    """The old switch in a seat's file decides nothing. The rule tool asks for the agent's own reading."""
     mod, _state = seat(mode)
     tools: dict = {}
 
@@ -219,9 +219,14 @@ def test_the_tools_a_seat_offers_follow_its_switch(seat, mode):  # noqa: F811
 
     mod.register(Ctx())
     fields = set(tools["establish_propose"]["schema"]["parameters"]["properties"])
-    assert ("establish_undo" in tools) is (mode == "enforce")
-    assert (fields == {"quote", "about", "doc_kinds", "whose", "reader"}) is (mode == "enforce")
-    assert ("instructed_by" in fields) is (mode is None)
+    assert fields == {"quote", "about", "doc_kinds", "whose", "reader"}
+    assert "establish_undo" in tools and "establish_pending" not in tools
+
+
+def test_a_turn_with_no_verified_sender_records_nothing(stated):
+    mod, state = stated
+    out = json.loads(mod._propose({**DECLARED, "quote": RULES[0]}, session_id="sess-unknown"))
+    assert out["say"] == "none" and _records(state) == [] and state["owed"] == []
 
 
 def test_a_rule_the_broker_leaves_to_smd_is_owed_once_in_silence(stated):
@@ -319,14 +324,6 @@ def test_words_the_email_does_not_hold_undo_nothing_and_smd_is_not_told(stated):
         and "establish_undo again" in out["instruction"]
         and state["owed"] == []
     )
-
-
-def test_with_the_switch_off_nothing_is_offered_or_undone(seat):  # noqa: F811
-    mod, state = seat(None)
-    assert "establish_undo" not in _context(mod)
-    assert _undo(mod)["ok"] is False
-    asked = {p["action"] for p in state["broker"]}
-    assert not asked & {stated_rules.VERB, stated_rules.VERB_LIST, stated_rules.VERB_UNDO}
 
 
 CLAIMS = (

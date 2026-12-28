@@ -152,7 +152,9 @@ def test_the_rule_loop_paths(seat) -> None:
     _send(conn, "2026-10-05T09:01:00Z", [BRUNO], gid="ELSE")
     _send(conn, "2026-10-05T09:02:00Z", [DANA], gid="GONE")
     ask, outcome, elsewhere, gone = _verdicts(conn, seat, mail)
-    assert (ask.path, ask.lane, ask.decision) == ("rule_dispatch", "rule_dispatch", "allowed")
+    # The letter that asked administrators to approve a rule is no longer written:
+    # it is counted, and is neither allowed nor a violation.
+    assert (ask.lane, ask.decision) == (None, "retired")
     # A row written before the fence records no email: its letter reaches the
     # requester the row recorded, and nobody else.
     assert (outcome.path, outcome.decision) == ("rule_outcome", "allowed")

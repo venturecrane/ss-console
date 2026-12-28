@@ -70,15 +70,12 @@ every admin turn saying a standing style rule is "noted for a person to apply,
 not now in effect", and on 2026-08-21 two rehearsal turns spoken by an Operator
 ADMIN were answered in exactly those words. The line was doing its job; its job
 had become wrong. A standing style rule now has a route that ends in effect —
-``establish_propose``: the Operator reads the rule back, the person confirms,
-and it is committed under their name (ADR 0085 §4 as amended). A rule stated by
-someone who is not an admin is proposed ``for_admin`` and an admin releases it
-by replying "apply that", which is the same review this queue provided,
-conducted where the firm already is.
+``establish_propose``, which records it in the same turn under the name of
+whoever on the staff stated it (``shared.stated_rules``).
 
 So the tool stays registered, its refusals stay exactly as they were, and the
 portal queue stays a real place with real rows in it — but nothing steers a
-confirmable rule here any more.
+standing rule here any more.
 """
 
 from __future__ import annotations

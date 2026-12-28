@@ -155,17 +155,31 @@ def refs_by_proposal(conn: sqlite3.Connection) -> dict[str, str]:
     return {**refs, **_recorded(conn)}
 
 
+def _names_of(conn: sqlite3.Connection, ref: str) -> set[str]:
+    """``ref``'s email by each id an item may be keyed on: ``ref`` itself, and the mailbox's own id for it where a
+    recorded rule names both (a rule that waited for an administrator is keyed on that one, ``waiting_rules``)."""
+    names = {norm_ref(ref)}
+    try:
+        rows = conn.execute(
+            "SELECT json_extract(metadata,'$.source_internet_message_id'), json_extract(metadata,'$.source_message_id') "
+            "FROM audit_log WHERE action_type='RULE_RECORDED_BY_SMD'"
+        ).fetchall()
+    except sqlite3.Error:
+        return names
+    return names | {norm_ref(own) for imid, own in rows if own and norm_ref(imid) in names}
+
+
 def _open_stated(conn: sqlite3.Connection, ref: str, seats_own: bool) -> list[sqlite3.Row]:
     """The open stated items of ``ref``'s email, oldest first. ``seats_own``: the rule installed is one the seat
     recorded itself, so it answers only an item left by the seat's own failed try, never another rule of the same
     email that waits on SMD."""
-    want, lead = norm_ref(ref), FAILED_PREFIX if seats_own else STATED_PREFIX
+    want, lead = _names_of(conn, ref), FAILED_PREFIX if seats_own else STATED_PREFIX
     rows = conn.execute(
         "SELECT id, request_ref, detail FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL "
         "ORDER BY created_at, id",
         smd_owed.STATED_KINDS,
     ).fetchall()
-    return [r for r in rows if norm_ref(r["request_ref"]) == want and str(r["detail"]).startswith(lead)]
+    return [r for r in rows if norm_ref(r["request_ref"]) in want and str(r["detail"]).startswith(lead)]
 
 
 def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list[str]:
@@ -279,7 +293,7 @@ def _stamp(broker: BrokerContext, pending: Any, row: dict[str, Any]) -> None:
     the ledger the way ``EstablishmentStore.status`` does for a run's result:
     one ``ESTABLISHMENT_RESULT`` row whose phase names the store read."""
     run_id = str(row.get("consumed_run_id") or "")
-    if not run_id or row.get("for_admin") or not pending.mark_installed(run_id):
+    if not run_id or not pending.mark_installed(run_id):
         return
     if broker.ledger is None:
         return

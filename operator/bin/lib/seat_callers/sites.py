@@ -216,9 +216,6 @@ OVERRIDES: dict[str, dict[str, Any]] = {
             "roles_dir": str(c.repo / "operator" / "roles"),
         },
     },
-    "operator/workspace_broker/sender_block.py::main": {
-        "kwargs": lambda c, m: {"argv": ["seed", "--sender", "principal@example.com", "--socket", c.sock]},
-    },
     "operator/workspace_broker/server.py::Broker.__init__": {
         "env": lambda c: {"SMD_GATEWAY_PID": "1"},
         "answer": lambda c, m, broker: broker.customer_slug,  # the broker also holds stores with random ids

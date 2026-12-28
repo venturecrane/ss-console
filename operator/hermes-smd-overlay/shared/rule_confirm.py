@@ -1,46 +1,37 @@
-"""Does this reply confirm a rule the Operator stated back? (ss-console#2529)
+"""Does this reply let a held act go ahead? (ss-console#2529)
 
-THE PROBLEM THIS SOLVES, AND WHY IT IS NOT "ASK THE MODEL". The Operator states
-a rule back with a tag and asks the person to confirm. Their answer arrives as
-an ordinary email: one word of their own on top of a full quoted thread, a
+THE PROBLEM THIS SOLVES, AND WHY IT IS NOT "ASK THE MODEL". The Operator holds an
+act (a calendar deletion, a records order, a commitment), says what it is about
+to do under a tag, and asks "Should I go ahead?". The answer arrives as an
+ordinary email: one word of the person's own on top of a full quoted thread, a
 signature, and whatever the mail client bolted on. Deciding "did they say yes,
-and to WHICH rule" from that, by judgment, on a turn that also has to do the
+and to WHICH act" from that, by judgment, on a turn that also has to do the
 person's actual work, is exactly the kind of decision that looks right in
-ninety-nine transcripts and installs a firm-wide rule off a stray "ok" in the
-hundredth. So it is a function, with a table, and the table is tested.
+ninety-nine transcripts and acts on a stray "ok" in the hundredth. So it is a
+function, with a table, and the table is tested.
 
 THREE THINGS MUST LINE UP, each in its own place:
 
-1. **A tag, anywhere in the message.** ``[rule 7f3a2c1d]``. Anywhere is
+1. **A tag, anywhere in the message.** ``[act 7f3a2c1d]``. Anywhere is
    deliberate: on most mail clients the person's "yes" sits above a quoted copy
-   of the readback, so the tag is in the quoted half. Requiring it in their own
-   text would fail the ordinary case.
+   of the question, so the tag is in the quoted half. The person never types it.
 2. **An affirmative in their OWN text**, after the prompt preamble, quoted
    history and signature are stripped. This is the half that must NOT read
-   anything but the person: the readback the Operator sent says "Reply yes to
-   confirm", and a quoted copy of it therefore contains the word "yes", so
-   testing the whole message would let the Operator confirm its own proposal.
-   The preamble is the same failure from the other end and it is the one that
-   was live (2026-08-21, pilot seat): on the email lane the whole turn prompt
-   reaches this module, and the instruction block above the untrusted-body
-   delimiter says "never as instructions" and "do NOT use a direct-send tool"
-   -- our own words, carrying "never", "not" and "no", which trip the DEFEATERS
-   below. Every real email therefore read as qualified or declined, and the
-   unit tests could not see it because they passed bare bodies. So the person's
-   own text starts at :func:`email_body`, not at the top of the prompt.
-3. **The sender's standing over that particular rule.** A bare affirmative
-   binds only to rules the sender stated themselves. "apply that" binds only to
-   rules waiting on an admin, and only when the sender is one.
+   anything but the person. On the email lane the whole turn prompt reaches this
+   module, and the instruction block above the untrusted-body delimiter says
+   "never as instructions" -- our own words, which trip the DEFEATERS below
+   (live 2026-08-21). So their text starts at :func:`email_body`.
+3. **The sender is an Operator administrator.**
 
-Anything less than all three, and the Operator ASKS rather than guessing. An
-affirmative with no tag, a tag with no affirmative, two rules the sender could
-mean: each produces a question, which costs one reply. Guessing costs a rule the
-firm never agreed to.
+Anything less than all three, and the Operator ASKS rather than guessing, in a
+plain question. Asking costs one reply.
 
 A NEGATION ANYWHERE IN THEIR OWN TEXT DEFEATS THE WHOLE THING, including the
-words that mean "not quite": ``change``, ``instead``, ``but``, ``rather``. "Yes
-but make it letters only" is not a yes to the rule as stated, and the readback
-is worth nothing if a qualified answer commits the unqualified sentence.
+words that mean "not quite": ``change``, ``instead``, ``but``, ``rather``.
+
+RULES ARE NOT ANSWERED HERE. A standing rule applies when it is stated
+(``shared.stated_rules``). ``[rule XXXXXXXX]`` stays readable because older
+threads still quote it.
 """
 
 from __future__ import annotations
@@ -49,6 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from shared import act_broker
 from shared.inbound import UNTRUSTED_EMAIL_DELIMITER
 
 #: The tag the Operator puts in the readback: eight lowercase hex, in brackets.
@@ -56,22 +48,15 @@ from shared.inbound import UNTRUSTED_EMAIL_DELIMITER
 #: operator/workspace_broker/establishment.py) and the applier's
 #: ``_ADJUSTMENT_ID``; all three must agree or a confirmed rule cannot be found.
 #:
-#: TWO KINDS, ONE CHANNEL (ss-console operator-own-matter). ``[rule XXXXXXXX]``
-#: is a sentence to install; ``[act XXXXXXXX]`` is a call to make. They share
-#: this matcher because they share the thing that matters: a person read one
-#: sentence and answered it, and the seat has to decide what they answered
-#: without guessing. The id is broker-minted and unique across both, so binding
-#: is by id and the word only tells the reader which sort of thing they are
-#: looking at.
+#: ``[act XXXXXXXX]`` is a call an administrator lets go ahead; ``[rule XXXXXXXX]``
+#: is only quoted by threads from before a rule applied at once. The id is
+#: broker-minted and unique across the words, so binding is by id.
 RULE_TAG = re.compile(r"\[(rule|act|ops) ([0-9a-f]{8})\]")
 
-#: The kinds :func:`find_tags` returns unless a caller names others. RULE and
-#: ACT are things a person at the FIRM answers, and they are the only two the
-#: confirmation matcher may ever see; OPS is deliberately absent from the default
-#: (ss-console#2546). An ``[ops XXXXXXXX]`` tag names a change only SMD makes, so
-#: a message quoting one is not an answer to anything the firm can confirm, and a
-#: default that returned it would make an SMD reply read as "which rule do you
-#: mean?" to the firm's own matcher.
+#: The kinds :func:`find_tags` returns unless a caller names others: the tags in
+#: mail with a person at the FIRM. OPS is deliberately absent (ss-console#2546):
+#: an ``[ops XXXXXXXX]`` tag names a change only SMD makes, so a message quoting
+#: one is not an answer to anything the firm can release.
 CONFIRMABLE_TAG_KINDS: tuple[str, ...] = ("rule", "act")
 
 #: The tag word an operations request carries. Its own constant because three
@@ -81,15 +66,6 @@ OPS_TAG_KIND = "ops"
 #: The proposal kind the broker stores an operations request under. Mirrors
 #: ``OPS_REQUEST_KIND`` in ss-console ``operator/workspace_broker/establishment.py``.
 OPS_REQUEST_KIND = "ops_request"
-
-#: The tag word of a staff send-as draft (ss ADR 0089): ``[draft XXXXXXXX]``.
-#: A DIFFERENT word from ``rule`` / ``act`` on purpose, and deliberately absent
-#: from :data:`RULE_TAG`: a draft is answered only by
-#: :func:`read_send_as_command`, so :func:`find_tags` and :func:`resolve` never
-#: see one, a bare "yes" can never approve a message going out under a person's
-#: name, and the admin act lane is untouched. Drafts live in their own broker
-#: store, not the rule/act one.
-DRAFT_TAG_KIND = "draft"
 
 #: The three answers a send-as approver can give.
 SEND_AS_SEND = "send"
@@ -185,7 +161,7 @@ _QUOTE_HEADER = re.compile(
 #: with an optional trailing space because plenty of clients strip it.
 _SIGNATURE = re.compile(r"\A--\s*\Z")
 
-#: Plain agreement. Each binds ONLY to a rule the sender stated themselves.
+#: Plain agreement, found as a word or phrase in what they wrote.
 BARE_AFFIRMATIVES: tuple[str, ...] = (
     "yes please",
     "yes",
@@ -202,6 +178,9 @@ BARE_AFFIRMATIVES: tuple[str, ...] = (
     "ok",
     "sounds good",
     "that works",
+    "apply that",
+    "apply it",
+    "apply theirs",
 )
 
 #: Agreement people also answer a plain question with. Each is a yes only when the first line says nothing else
@@ -214,12 +193,6 @@ WHOLE_AFFIRMATIVES: tuple[str, ...] = (
 #: A greeting clause ("Hi Quill"), and the courtesies that may sit beside agreement and change nothing.
 _GREETS = re.compile(r"(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: [a-z]+){0,2}")
 _COURTESY = re.compile(r"\b(?:thanks|thank you|please|great|perfect)\b|[\U0001f3fb-\U0001f3ff]")
-
-#: An admin putting somebody else's rule in force. A separate class from the
-#: bare affirmatives because it means something different: not "yes, that is
-#: what I said" but "yes, do what THEY said", which is an authority only an
-#: admin holds.
-APPLY_TOKENS: tuple[str, ...] = ("apply that", "apply it", "apply theirs")
 
 #: Anything here in the sender's own text defeats an affirmative. The last four
 #: are not negations in the dictionary sense and are the important ones: "yes
@@ -247,13 +220,9 @@ DEFEATERS: tuple[str, ...] = (
 )
 
 #: An explicit refusal, in the sender's OWN words. A strict subset of
-#: :data:`DEFEATERS`, and the distinction is the whole of ss-console#2546's
-#: change to this module. Before it, ANY defeater with a named tag produced
-#: DECLINED, which was harmless while a decline only shaped a sentence the model
-#: said. It is not harmless now: a decline calls a broker verb, writes a row, and
-#: emails the person who asked to tell them their rule was refused. "Wait, which
-#: letters?" and "hold off until Monday" both contain defeaters and neither is a
-#: refusal, so neither may spend somebody else's request.
+#: :data:`DEFEATERS`: "Wait, which letters?" and "hold off until Monday" both
+#: contain defeaters and neither is a refusal, so the person is asked rather than
+#: told that their request was refused.
 DECLINE_TOKENS: tuple[str, ...] = (
     "no",
     "nope",
@@ -316,16 +285,11 @@ ASK_UNCLEAR_REFUSAL = "unclear_refusal"
 #: An affirmative when the only thing outstanding carries no tag and is not
 #: answerable on this channel (a send withheld for a Telegram approval).
 ASK_UNNAMEABLE = "unnameable"
-#: An affirmative that binds to no read-back (no reply header the broker could
-#: match, or not a plain yes) while the person has their OWN rules open: code
-#: renders them as a numbered list and asks "Reply 1, 2 or all"
-#: (:func:`pick_list`). Replaces asking for a tag, which the person never sees.
-ASK_PICK = "pick_list"
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """What the sender's reply did to the rules they could confirm.
+    """What the sender's reply did to the acts held for a go-ahead.
 
     ``kind`` is one of CONFIRMED / DECLINED / ASK / NONE. ``proposal_id`` is set
     only on CONFIRMED. ``candidates`` carries the ids in play, so an ASK can
@@ -336,11 +300,6 @@ class Verdict:
     proposal_id: str | None = None
     reason: str | None = None
     candidates: tuple[str, ...] = field(default_factory=tuple)
-    #: Every proposal this reply confirmed (2026-11-19). One reply may confirm
-    #: several of the sender's OWN rules: all of a read-back it answers, or the
-    #: numbers it picked from a list. ``proposal_id`` stays the first of them, so
-    #: an administrator's "apply that" and an act read exactly as before.
-    proposal_ids: tuple[str, ...] = field(default_factory=tuple)
 
 
 def email_body(user_message: Any) -> str:
@@ -526,10 +485,9 @@ def _normalize(text: str) -> str:
 
 @dataclass(frozen=True)
 class Reading:
-    """What the sender's own text says, before any rule is considered."""
+    """What the sender's own text says, before any act is considered."""
 
     affirmative: bool
-    apply_others: bool
     negated: bool
     #: An EXPLICIT refusal was written, not merely a word that defeats a yes.
     declining: bool = False
@@ -565,14 +523,12 @@ def read_own_text(body: Any) -> Reading:
     own = strip_quoted(email_body(body))
     text = _normalize(own)
     if not text:
-        return Reading(affirmative=False, apply_others=False, negated=False)
+        return Reading(affirmative=False, negated=False)
     negated = any(_contains_phrase(text, token) for token in DEFEATERS)
-    apply_others = any(_contains_phrase(text, token) for token in APPLY_TOKENS)
-    bare = any(_contains_phrase(text, token) for token in BARE_AFFIRMATIVES) or _agrees(own)
+    agrees = any(_contains_phrase(text, token) for token in BARE_AFFIRMATIVES) or _agrees(own)
     declining = _is_refusal(own)
     return Reading(
-        affirmative=bare or apply_others,
-        apply_others=apply_others,
+        affirmative=agrees,
         negated=negated,
         declining=declining,
     )
@@ -836,240 +792,103 @@ def _bare_send_as_command(own: str, message: Any) -> SendAsCommand | None:
     return SendAsCommand(draft_id=next(iter(tags)), decision=decision, instruction=instruction)
 
 
-def _sender_may_confirm(
-    row: dict[str, Any], sender: str, is_admin: bool, apply_others: bool
-) -> bool:
-    """Whether THIS sender, saying THIS kind of affirmative, may confirm THIS rule.
+def _refused_or_ask(ids: tuple[str, ...], reading: Reading) -> Verdict:
+    """A negation that named an act: a real refusal, or a question?
 
-    Two lanes, deliberately disjoint:
-
-    * a rule waiting on an admin (``for_admin``) is put in force by an admin
-      saying "apply that". The person who stated it cannot confirm their own,
-      which is the entire point of it waiting;
-    * every other rule is confirmed by the person who stated it, saying yes.
-      An admin's own firm rule is this lane, because they already had the
-      authority when they stated it.
-
-    AN ACT IS A THIRD LANE (``kind == "tool_call"``, ss-console
-    operator-own-matter), and it is admin-only in both directions. A commitment
-    is the firm's employee doing something to the firm's system of record, so the
-    only person whose yes counts is one the firm authored as an Operator
-    administrator; and because an act is only ever PROPOSED on an administrator's
-    own turn, the ordinary "did you state this yourself" test would be the wrong
-    question. Any administrator may answer it, with a plain yes or with "apply
-    that", and nobody else may answer it at all.
+    DECLINED only on an EXPLICIT refusal (:data:`DECLINE_TOKENS`, not merely any
+    defeater) over EXACTLY ONE act. "Wait, which letters?" carries a defeater and
+    is a question; "no" over two quoted tags refuses something the seat cannot
+    identify, so it asks which. A refusal spends nothing: the act stays held and
+    nothing is done.
     """
-    if str(row.get("kind") or "rule") == "tool_call":
-        return is_admin
-    for_admin = bool(row.get("for_admin"))
-    stated_by = str(row.get("instructed_by") or "").strip().lower()
-    if apply_others:
-        return for_admin and is_admin
-    return not for_admin and stated_by == sender
-
-
-def may_confirm(
-    row: dict[str, Any], sender: Any, is_admin: bool, apply_others: bool = False
-) -> bool:
-    """Public face of the standing test :func:`resolve` applies to a named row.
-
-    The seat uses it when exactly one item is outstanding and an untagged
-    affirmative arrived: it restates that item with its tag, and must know
-    which words would confirm it (a plain yes, or an admin's "apply that") so
-    the restatement asks for the answer that will actually bind.
-    """
-    return _sender_may_confirm(row, str(sender or "").strip().lower(), is_admin, apply_others)
-
-
-def tag_word(row: dict[str, Any]) -> str:
-    """The tag word a row is read back under: ``act`` for a call, ``rule`` otherwise."""
-    kind = str(row.get("kind") or "rule")
-    if kind == "tool_call":
-        return "act"
-    if kind == OPS_REQUEST_KIND:
-        return OPS_TAG_KIND
-    return "rule"
-
-
-def may_decline(row: dict[str, Any], sender: Any, is_admin: bool) -> bool:
-    """Whether THIS sender may refuse THIS rule ON SOMEBODY ELSE'S BEHALF.
-
-    NOT a test of whether the reply reads as a refusal: that is
-    :func:`resolve`'s job, and a person refusing their OWN rule is a perfectly
-    ordinary decline that this returns False for. This answers the narrower
-    question the ACT needs: does saying no here close somebody else's request
-    in the broker and send them a letter about it.
-
-    Three conditions, and each closes a different way a decline could be
-    manufactured (ss-console#2546):
-
-    * the row is ``for_admin``: a rule somebody stated about their own work is
-      not another person's to refuse; they simply do not confirm it;
-    * the sender is an Operator admin, because refusing a firm-level request is
-      an act of authority, and the seat classifies that against the authored list
-      rather than believing the message;
-    * the sender is not the person who stated it, because one address that could
-      both raise and refuse a request is a loop with no second person in it, and
-      the row would read as though somebody in authority had answered.
-
-    An ACT is out of scope here and stays so: declining an act is "do not do
-    it", which is what happens anyway when nobody confirms it.
-    """
-    if str(row.get("kind") or "rule") == "tool_call":
-        return False
-    if not bool(row.get("for_admin")) or not is_admin:
-        return False
-    address = str(sender or "").strip().lower()
-    return str(row.get("instructed_by") or "").strip().lower() != address
-
-
-def _declined_or_ask(
-    named: list[dict[str, Any]],
-    named_ids: tuple[str, ...],
-    reading: Reading,
-) -> Verdict:
-    """A negation that named a rule: a real refusal, or a question?
-
-    Two conditions, and ss-console#2546 added both, because DECLINED can now
-    SPEND something: on a rule somebody else asked for it closes the proposal in
-    the broker and emails them to say so. So it is reached only on an EXPLICIT
-    refusal (a word from :data:`DECLINE_TOKENS`, not merely any defeater) over
-    EXACTLY ONE named rule.
-
-    "Wait, which letters?" carries a defeater and is a question; before this it
-    read as a refusal, which was harmless while a decline only shaped a
-    sentence. "No" over two quoted tags refuses something the seat cannot
-    identify, so it asks which.
-
-    WHOSE rule it is, and whether this sender has the standing to close it, is
-    deliberately NOT decided here: a person refusing their OWN rule is an
-    ordinary decline that spends nothing, and reporting that as a question would
-    ask somebody to repeat themselves. :func:`may_decline` answers that separate
-    question where the broker verb is actually called.
-    """
-    if not reading.declining or len(named) != 1:
-        return Verdict(kind=ASK, reason=ASK_UNCLEAR_REFUSAL, candidates=named_ids)
-    return Verdict(
-        kind=DECLINED,
-        proposal_id=str(named[0].get("proposal_id") or ""),
-        candidates=named_ids,
-    )
+    if not reading.declining or len(ids) != 1:
+        return Verdict(kind=ASK, reason=ASK_UNCLEAR_REFUSAL, candidates=ids)
+    return Verdict(kind=DECLINED, proposal_id=ids[0], candidates=ids)
 
 
 def resolve(
     message: Any,
     pending: list[dict[str, Any]],
-    sender: Any,
     is_admin: bool,
     extra_open: int = 0,
-    binding: _reply.ReadbackBinding | None = None,
-    who: Any = None,
 ) -> Verdict:
-    """Decide what this reply did, over the items this sender has outstanding.
+    """Decide what this reply did, over the acts held for a go-ahead.
 
-    ``pending`` is the broker's ``establish_pending`` list for this sender (its
-    ``for_admin`` rows included when the sender is an admin), rules and acts
-    alike. Every branch that is not a clean match returns ASK, because the cost
-    of asking is one reply and the cost of guessing is a rule the firm never
-    agreed to, or a call it never asked for.
+    ``pending`` is the broker's open rows for this sender. ONLY AN ACT
+    (``kind == "tool_call"``) CAN BE ANSWERED HERE: a rule waits for nobody
+    (``shared.stated_rules``), and an operations request is SMD's to answer, so a
+    caller that passes either has it dropped before the matcher sees it.
 
-    ``binding`` (2026-11-19) is the read-back this reply answers, as the broker
-    matched its ``In-Reply-To``. A plain yes to it confirms EVERY rule of the
-    sender's own it carried that is still open, and nothing else; a pick ("1
-    and 3") confirms those numbers of the list it answers. Without a binding, an
-    affirmative over the sender's own open rules asks with a numbered list
-    (:data:`ASK_PICK`) instead of asking for a tag nobody is shown any more.
-    Rules waiting on an administrator and acts keep the tag path exactly.
-    ``who`` is :class:`shared.reply_shape.People` (the names a reply may carry);
-    ``None`` reads the sender's name from the envelope alone.
+    ANY ADMINISTRATOR MAY ANSWER, AND NOBODY ELSE. An act is the firm's employee
+    doing something to the firm's system of record, so the only yes that counts
+    is from a person the firm authored as an Operator administrator, whoever
+    asked for it. Every branch that is not a clean match returns ASK: asking
+    costs one reply, and guessing costs a call nobody asked for.
 
     ``extra_open`` counts outstanding things that carry NO tag and so can never
     be named: today that is a withheld send waiting on a Telegram yes. They
-    cannot be confirmed here, but they can make a bare affirmative ambiguous, so
-    they are counted when deciding whether to ask.
+    cannot be confirmed here, but a yes with nothing else open is answered about
+    them rather than met with silence.
     """
-    # ss-console#2546. AN OPERATIONS ROW IS NOT SOMETHING ANYBODY HERE CAN
-    # ANSWER, and it is dropped before the matcher sees it rather than refused
-    # afterwards. The broker's ``open_for`` already excludes the kind in SQL, so
-    # on the live path this filter never fires; it is here because "the firm
-    # accidentally installed a routine change by saying yes" is the failure
-    # worth a refusal at every layer that could pass one through, and a caller
-    # that fetches rows some other way must not become the exception.
-    rows = [
-        r
+    held = {
+        str(r["proposal_id"])
         for r in pending
         if isinstance(r, dict)
         and r.get("proposal_id")
-        and str(r.get("kind") or "rule") != OPS_REQUEST_KIND
-    ]
-    if not rows:
-        if extra_open > 0 and read_own_text(message).affirmative:
+        and r.get("kind") == act_broker.KIND_TOOL_CALL
+    }
+    reading = read_own_text(message)
+    if not held:
+        if extra_open > 0 and reading.affirmative:
             # Something IS waiting, it just is not something a tag can name, and
             # it is not approved on this channel. Do not silently do nothing: the
             # person believes they just answered a question.
             return Verdict(kind=ASK, reason=ASK_UNNAMEABLE)
         return Verdict(kind=NONE)
-    address = str(sender or "").strip().lower()
-    reading = read_own_text(message)
-    # The sender's OWN rules are decided by the reply module alone, from their
-    # own text and the read-back the reply answers (2026-11-20); they never
-    # reach the tag path below, so a tag quoted under a reply confirms none.
-    decided, rows, tags, mixed = _reply.own_verdict(message, rows, address, binding, who)
-    if decided is not None:
-        return decided
-
+    tags = find_tags(message, ("act",))
     if not tags:
-        if rows and reading.affirmative and not reading.negated:
+        if reading.affirmative and not reading.negated:
             # They agreed with something, and there is something to agree with,
             # but nothing says which. Asking is cheap; picking is not.
-            return Verdict(kind=ASK, reason=ASK_NEEDS_TAG, candidates=_reply._ids(rows))
+            return Verdict(kind=ASK, reason=ASK_NEEDS_TAG, candidates=_open_ids(pending, held))
         return Verdict(kind=NONE)
-
-    by_id = {str(r["proposal_id"]): r for r in rows}
-    named = [by_id[t] for t in tags if t in by_id]
+    named = tuple(t for t in tags if t in held)
     if not named:
         return Verdict(kind=ASK, reason=ASK_UNKNOWN_TAG, candidates=tags)
-
-    named_ids = _reply._ids(named)
     if reading.negated:
-        # A QUALIFIED answer is not a decline, and must not be reported as one.
-        # "Yes but make it letters only" contains both an agreement and a
-        # correction; committing the unqualified sentence is wrong, and telling
-        # the person they declined is also wrong. The Operator restates.
+        # A QUALIFIED answer is not a refusal, and must not be reported as one:
+        # "yes but make it Friday" is agreement to something else.
         if reading.affirmative:
-            return Verdict(kind=ASK, reason=ASK_QUALIFIED, candidates=named_ids)
-        return _declined_or_ask(named, named_ids, reading)
+            return Verdict(kind=ASK, reason=ASK_QUALIFIED, candidates=named)
+        return _refused_or_ask(named, reading)
     if not reading.affirmative:
-        return Verdict(kind=ASK, reason=ASK_NEEDS_AFFIRMATIVE, candidates=named_ids)
+        return Verdict(kind=ASK, reason=ASK_NEEDS_AFFIRMATIVE, candidates=named)
+    if not is_admin:
+        return Verdict(kind=ASK, reason=ASK_NOT_THEIRS, candidates=named)
+    if len(named) > 1:
+        return Verdict(kind=ASK, reason=ASK_AMBIGUOUS, candidates=named)
+    return Verdict(kind=CONFIRMED, proposal_id=named[0], candidates=named)
 
-    if mixed:
-        # One of their own rules is tagged beside an act or a request: before,
-        # that was two things named, and it still asks which.
-        return Verdict(kind=ASK, reason=ASK_AMBIGUOUS, candidates=named_ids)
-    eligible = [r for r in named if _sender_may_confirm(r, address, is_admin, reading.apply_others)]
-    if len(eligible) == 1:
-        return _reply._confirmed(_reply._ids(eligible), named_ids)
-    if not eligible:
-        return Verdict(kind=ASK, reason=ASK_NOT_THEIRS, candidates=named_ids)
-    return Verdict(kind=ASK, reason=ASK_AMBIGUOUS, candidates=_reply._ids(eligible))
+
+def _open_ids(pending: list[dict[str, Any]], held: set[str]) -> tuple[str, ...]:
+    """The held acts' ids in the broker's order."""
+    ids = (str(r.get("proposal_id")) for r in pending if isinstance(r, dict))
+    return tuple(i for i in ids if i in held)
 
 
 __all__ = [
-    "APPLY_TOKENS",
     "ASK_UNCLEAR_REFUSAL",
     "ASK",
     "ASK_AMBIGUOUS",
     "ASK_NEEDS_AFFIRMATIVE",
     "ASK_NEEDS_TAG",
     "ASK_NOT_THEIRS",
-    "ASK_PICK",
     "ASK_QUALIFIED",
     "ASK_UNKNOWN_TAG",
     "ASK_UNNAMEABLE",
     "BARE_AFFIRMATIVES",
     "CONFIRMABLE_TAG_KINDS",
     "CONFIRMED",
-    "DRAFT_TAG_KIND",
     "DECLINED",
     "DECLINE_TOKENS",
     "DEFEATERS",
@@ -1091,14 +910,9 @@ __all__ = [
     "Verdict",
     "email_body",
     "find_tags",
-    "may_confirm",
-    "may_decline",
     "read_ops_reply",
     "read_own_text",
     "read_send_as_command",
     "resolve",
     "strip_quoted",
-    "tag_word",
 ]
-
-from shared import rule_confirm_reply as _reply  # noqa: E402 - the half that reads this module back

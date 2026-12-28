@@ -1,8 +1,7 @@
 """SMD records a firm rule the client asked for in writing (2026-11-23).
 
     rule_record_by_smd   root only. A firm rule an attorney stated in an email
-                         this seat received, recorded and installed through the
-                         path a confirmed "yes" takes, with no read-back and no
+                         this seat received, recorded and installed, with no
                          letter to anyone.
     rule_record_probe    root only. Where a recorded rule stands: committed, its
                          install run, and whether that run says installed.
@@ -12,7 +11,7 @@ responses, each ending "This should be a firm rule", and the Operator refused
 them on reach. SMD has to be able to record a client's written instruction from
 its own side, reliably, without asking the attorney to confirm it again.
 
-THE CONTROL THAT REPLACES THE READ-BACK. The rule IS the client's own words,
+THE CONTROL. The rule IS the client's own words,
 and the broker checks them against the mailbox itself, not against anything the
 caller says:
 
@@ -30,15 +29,14 @@ caller says:
 * a live record repeats the dry run's digest (``confirm``), so what is recorded
   is what SMD read.
 
-ONE INSTALL PATH. The rule is proposed (``EstablishmentStore.propose``, scope
-``firm_adjust``, ``instructed_by`` the attorney, ``for_admin`` false so no
-administrator is asked and no install letter is owed), committed through
-``EstablishmentStore.submit`` exactly as a confirmed yes commits it (consume,
+ONE INSTALL PATH. The rule is proposed (``EstablishmentStore.propose``,
+``instructed_by`` the attorney), committed through
+``EstablishmentStore.commit_rule`` (consume,
 ESTABLISHMENT_SUBMITTED, the run the root intake installs), and its run is
 watched (``own_rule_verbs.install_watch``) so the seat's install check stamps
 ``installed_at`` or records the failure as owed to SMD. Both rows carry the
 actor ``smd`` (``by_smd``, never a wire field), so the firm's activity feed does
-not call this a read-back or a rule the firm confirmed. ``applied_by`` on the
+not call this a rule the firm confirmed. ``applied_by`` on the
 installed rule is the SMD address that recorded it; the root intake requires
 only that it is a non-empty string (``_verify_adjustment``), never a roster
 member, and ``test_the_root_intake_installs_what_smd_submits`` runs the real
@@ -47,9 +45,8 @@ intake on the submission to prove it.
 DUPLICATES. The same sentence committed for this attorney under the same
 subject and observed installed is a no-op answering the existing id. One
 committed and not yet installed, or whose install failed, is refused naming its
-run. An open, unconfirmed proposal of the same sentence under the same subject,
-not waiting on an administrator, is the row committed; any other open twin is
-refused naming it (end it with ``rule_close`` first).
+run. An open proposal of the same sentence under the same subject (a crash
+between the propose and the commit leaves one) is the row committed.
 
 THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
 recorder, who stated it, the email's ids, the rule's digest, the subject,
@@ -257,7 +254,7 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     subject_raw = request.get("subject")
     if not isinstance(subject_raw, dict):
         raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
-    subject = firm_subject(subject_raw, set_types_checked=True)
+    subject = firm_subject(subject_raw)
     refers_to = "" if request.get("refers_to") is None else normalize_rule_text(request.get("refers_to"))
     part = normalize_rule_text(request.get("text"))
     text = _rule_of(f"{refers_to} {part}" if refers_to else part)
@@ -409,32 +406,20 @@ def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[s
     return {"property": key, "after": after, "cap": cap, "slots_left": cap - after, "installed": installed.counts()}
 
 
-def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> tuple[str, bool]:
-    """The row to commit: a fresh proposal, or the open twin of the same words
-    and subject that waits on nobody. ``(proposal_id, was_open_twin)``."""
+def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> str:
+    """The id of the row to commit."""
     proposed = _store(broker).propose(
         {
-            "scope": SCOPE,
             "subject": p["subject"],
             "text": p["text"],
             "instructed_by": p["sender"],
             "source_ref": source_ref,
-            "for_admin": False,
         },
-        by_smd=True,
         replacing=_replaced_ids(p),
     )
     if proposed.get("already_recorded"):
         raise RecordRefused(f"rule {proposed['proposal_id']} changed while recording; nothing was recorded")
-    twin = proposed.get("duplicate_of")
-    if twin is None:
-        return proposed["proposal_id"], False
-    if proposed["for_admin"]:  # an open twin is always at this reach (find_open_duplicate)
-        raise RecordRefused(
-            f"an open proposal {twin} of these words exists, waiting on an administrator; "
-            f"end it with `python -m workspace_broker.rule_close {twin}` and record again. Nothing was recorded"
-        )
-    return str(twin), True
+    return str(proposed["proposal_id"])
 
 
 def _record(
@@ -467,13 +452,12 @@ def _record(
                 "installed_at": done.get("installed_at"),
             }
         _ceiling(broker, p, folds=False)
-        proposal_id, was_twin = _proposal_for(broker, p, source_ref)
+        proposal_id = _proposal_for(broker, p, source_ref)
         # Noted before the submit: a crash between them cannot leave a replaced rule
         # unstamped, and nothing is stamped until the new rule is seen installed.
         rule_record_replace.note_replaces(store.pending, proposal_id, replacing)
-        submitted = store.submit(
-            {"scope": SCOPE, "proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
-            by_smd=True,
+        submitted = store.commit_rule(
+            {"proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
             extra={
                 "stated_at": stated_at(email["received_at"]),
                 "replaces": replacing,
@@ -498,7 +482,6 @@ def _record(
                         "source_message_id": email["graph_message_id"],
                         "source_internet_message_id": email["internet_message_id"],
                         "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
-                        "open_twin_committed": was_twin,
                         "has_reason": True,
                         **({"automatic": True} if automatic else {}),
                         **({"stated_in_revision": True} if stated_in_revision else {}),
@@ -518,7 +501,6 @@ def _record(
         "already_recorded": False,
         "proposal_id": proposal_id,
         "run_id": run_id,
-        "open_twin_committed": was_twin,
         "digest": p["digest"],
     }
 

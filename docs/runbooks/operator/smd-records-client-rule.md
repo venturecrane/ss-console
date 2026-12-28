@@ -107,10 +107,8 @@ recorded as owed to SMD, so the hourly triage lists it.
 kinds in any order), already installed, answer with the existing rule and write
 nothing. The same words committed and not yet installed, or whose install
 failed, are refused naming the run: probe it, or fix the failure. The same
-words under a different subject are refused: decide which is right first. An
-open, unconfirmed proposal of the same words under the same subject is the row
-that gets committed; one under another subject, or waiting on an administrator,
-is refused untouched, and you end it with `workspace_broker.rule_close` first.
+words under a different subject are refused: decide which is right first. No
+rule waits for anyone, so there is no open proposal to end first.
 
 **The record.** One `RULE_RECORDED_BY_SMD` audit row: the rule and run ids, who
 recorded it, who asked, the email's ids, and the rule's digest; never its words
@@ -133,8 +131,7 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 ## A rule stored twice: SMD retires the duplicate
 
 When the store holds the same rule twice, SMD takes the duplicate out.
-`rule_close` cannot (it refuses a committed rule), and a new record replaces
-only the same person's same words. Reach alone never proves two rules the same,
+A new record replaces only the same person's same words. Reach alone never proves two rules the same,
 so the broker and the root intake both require one proof from the stored words:
 the two rules say the same words once spacing and case are ignored
 (`same_words`). A rule that repeats another and adds a sentence that only seems

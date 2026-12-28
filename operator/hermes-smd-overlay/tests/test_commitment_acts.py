@@ -14,7 +14,7 @@ invariants each test tries to break:
   nothing a later "yes" could land on;
 * what is proposed is the block the FIRM authored, never the arguments the model
   composed;
-* one outstanding question at a time, across rules, acts, and withheld sends,
+* one outstanding question at a time, across acts and withheld sends,
   because a bare "yes" is worth nothing when two things are waiting on it;
 * what executes is the stored payload, not whatever the model composes on the
   confirming turn;
@@ -159,7 +159,6 @@ def gate(monkeypatch):
                 "proposal_id": PROPOSAL,
                 "kind": act_broker.KIND_TOOL_CALL,
                 "tool": payload.get("tool"),
-                "for_admin": True,
                 "expires_at": "2026-08-22T09:12:00Z",
                 "readback": READBACK,
             }
@@ -538,7 +537,6 @@ def _act_row(proposal_id: str = PROPOSAL, *, instructed_by: str = ADMIN) -> dict
         "payload": dict(AUTHORED),
         "readback": READBACK,
         "instructed_by": instructed_by,
-        "for_admin": True,
     }
 
 
@@ -551,7 +549,6 @@ def _rule_row(proposal_id: str = "0b91ee42") -> dict:
         "text": "In client letters, be more formal and shorter.",
         "readback": f"[rule {proposal_id}] In client letters, be more formal and shorter.",
         "instructed_by": ADMIN,
-        "for_admin": False,
     }
 
 
@@ -562,7 +559,7 @@ def establishment(monkeypatch, tmp_path):
 
     def fake_broker_request(payload):
         state["requests"].append(payload)
-        if payload.get("action") == mod.TOOL_PENDING:
+        if payload.get("action") == mod._PENDING_ACTION:
             wanted = payload.get("proposal_id")
             rows = list(state["pending"])
             if wanted:
@@ -574,7 +571,6 @@ def establishment(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
     monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
     mod._ADMIN_STASH.clear()
-    mod._CONFIRMED_STASH.clear()
     mod._READBACK_OWED.clear()
     return mod, state
 
@@ -599,8 +595,6 @@ def test_an_administrators_yes_confirms_the_act_and_names_the_call(establishment
     assert act.payload == AUTHORED
     assert act.confirmed_by == ADMIN
     assert act.confirmed_message_id == MESSAGE_ID
-    # An act is not a rule: it must never become submittable as one.
-    assert SESSION not in mod._CONFIRMED_STASH
 
 
 def test_an_administrator_may_answer_on_a_later_conversation(establishment):
@@ -624,22 +618,20 @@ def test_a_colleagues_yes_confirms_nothing(establishment):
     assert PENDING_ACTS.peek(SESSION).confirmed is None
 
 
-def test_a_bare_yes_with_a_rule_and_an_act_open_asks_which(establishment):
+def test_a_bare_yes_with_an_old_rule_and_an_act_open_asks_about_the_act(establishment):
     mod, state = establishment
     state["pending"] = [_act_row(), _rule_row()]
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, READBACK)
     _admin_turn()
     context = _turn(mod, ADMIN, "yes")["context"]
-    # REWORKED for confirm-by-reply: the own rule is read back again with no id, and the
-    # act keeps its tag, so one reply covers both things the yes could mean.
-    assert "In client letters, be more formal and shorter.\n\nReply yes to confirm." in context
-    assert "[rule " not in context
-    assert f"[act {PROPOSAL}]" in context and f"`[act {PROPOSAL}] yes`" in context
+    # An old rule waits for nobody, so the act is the one thing the yes can be about,
+    # and it is put to them again before it is released.
+    assert "In client letters, be more formal and shorter." not in context
+    assert READBACK in context and "exactly one thing" in context
     assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
-    assert SESSION not in mod._CONFIRMED_STASH
 
 
-def test_naming_the_act_resolves_the_ambiguity(establishment):
+def test_naming_the_act_releases_it_beside_an_old_rule(establishment):
     mod, state = establishment
     state["pending"] = [_act_row(), _rule_row()]
     PENDING_ACTS.note_proposed(SESSION, PROPOSAL, TOOL, READBACK)
@@ -711,8 +703,8 @@ def test_the_tag_matcher_reads_both_kinds():
 
 def test_only_an_administrator_may_confirm_an_act():
     row = _act_row()
-    assert rule_confirm.resolve(f"[act {PROPOSAL}] yes", [row], ADMIN, True).kind == "confirmed"
-    verdict = rule_confirm.resolve(f"[act {PROPOSAL}] yes", [row], PARALEGAL, False)
+    assert rule_confirm.resolve(f"[act {PROPOSAL}] yes", [row], True).kind == "confirmed"
+    verdict = rule_confirm.resolve(f"[act {PROPOSAL}] yes", [row], False)
     assert verdict.kind == "ask"
     assert verdict.reason == rule_confirm.ASK_NOT_THEIRS
 
@@ -766,32 +758,14 @@ def test_a_one_word_yes_quoting_the_restated_act_confirms_it(establishment):
     assert PENDING_ACTS.peek_confirmed("sess-next", TOOL) is not None
 
 
-def test_two_items_open_still_ask_which_using_the_rows_own_tag(establishment):
+def test_a_loose_yes_beside_an_old_rule_restates_the_act(establishment):
     mod, state = establishment
     state["pending"] = [_act_row(), _rule_row()]
     _admin_turn()
     context = _turn(mod, ADMIN, "Yes place it.")["context"]
-    # REWORKED for confirm-by-reply: "Yes place it." is not a plain yes, so the
-    # person's own rule is left alone (no list), and the one act is restated
-    # with its own tag, as the one outstanding thing it can answer.
     assert f"[act {PROPOSAL}]" in context and "exactly one thing" in context
     assert "[rule " not in context
     assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
-    assert SESSION not in mod._CONFIRMED_STASH
-
-
-def test_a_bare_yes_with_one_rule_open_restates_it_as_a_rule(establishment):
-    mod, state = establishment
-    row = _rule_row()
-    state["pending"] = [row]
-    _admin_turn()
-    context = _turn(mod, ADMIN, "yes")["context"]
-    # REWORKED (R2.2): restated as its sentence and "Reply yes to
-    # confirm.", with no tag; the reply to that message binds by its header.
-    assert "0b91ee42" not in context
-    assert row["text"] + "\n\nReply yes to confirm." in context
-    assert "[act " not in context
-    assert SESSION not in mod._CONFIRMED_STASH
 
 
 def test_a_colleagues_bare_yes_to_the_one_act_says_who_can(establishment):
@@ -811,4 +785,5 @@ def test_one_act_and_a_withheld_send_keeps_the_ambiguity(establishment):
     _admin_turn()
     context = _turn(mod, ADMIN, "yes")["context"]
     assert "exactly one thing" not in context
+    assert READBACK in context and "withheld for approval" in context and "which one" in context
     assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None

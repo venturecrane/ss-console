@@ -297,17 +297,8 @@ BODY_NONCE_PLACEHOLDER = "{nonce}"
 def render_probe_body(body: str, nonce: str) -> str:
     """The body as sent: ``{nonce}`` replaced by this send's nonce, nothing else.
 
-    WHY A BODY NEEDS THE NONCE (run ``...4cba770fbf79-notgreen``, 2026-10-23).
-    The seat's broker deduplicates a standing rule: the same person stating the
-    same sentence while an earlier statement of it is still open gets that row
-    back and NOTHING is written, no second ``RULE_PROPOSED``
-    (``workspace_broker/establishment_rules.py``, ss-console#2546). A proposed
-    rule stays open for seven days. The unauthored-sender-refusal scenario
-    states one fixed sentence from each probe sender on every run, so whenever
-    the model's extraction of it matched a row a run in the previous week had
-    left open, the admin leg scored FAIL on correct behaviour: the pilot's
-    pending table held six open rows from three runs that morning. A body that
-    carries the nonce inside the rule it states is a new rule every run.
+    A seat that keeps what a body states may treat the same sentence twice as one
+    statement, so a body that carries the nonce says something new on every run.
     """
     return body.replace(BODY_NONCE_PLACEHOLDER, nonce)
 

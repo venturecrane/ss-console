@@ -37,7 +37,6 @@ from shared.output_classes import (
     OUTPUT_CLASS_MEANINGS,
     OUTPUT_CLASSES,
     catalogue,
-    describe,
     is_output_class,
 )
 
@@ -91,9 +90,9 @@ def test_the_pinned_list_matches_the_registry_file():
 def test_every_class_says_what_it_is(slug):
     """A slug with no plain-words meaning would fall out of the refusal silently
     and be the one the model keeps guessing wrong."""
-    assert describe(slug)
+    assert OUTPUT_CLASS_MEANINGS[slug]
     assert slug in catalogue()
-    assert describe(slug) in catalogue()
+    assert OUTPUT_CLASS_MEANINGS[slug] in catalogue()
 
 
 @pytest.mark.parametrize(
@@ -103,7 +102,6 @@ def test_what_is_not_a_class(value):
     """The four from the incident, the fixture slug this repo used to use, the
     plausible seventh, and two shapes that are not strings at all."""
     assert not is_output_class(value)
-    assert describe(value) == ""
 
 
 def test_a_slug_is_matched_exactly_not_repaired():

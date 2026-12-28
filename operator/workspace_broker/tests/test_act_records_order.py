@@ -114,7 +114,7 @@ def test_the_act_line_states_the_whole_order(tmp_path):
         "Authorization, with the HIPAA form uploaded from the matter ('HIPAA Authorization - signed.pdf'); "
         "pre-approved custodian fee $100.00; certification not requested. Should I go ahead?"
     )
-    assert result["payload"] == PAYLOAD and result["for_admin"] is True
+    assert result["payload"] == PAYLOAD
 
 
 def test_the_proposal_row_keeps_the_digest_never_the_order(tmp_path):

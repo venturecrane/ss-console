@@ -1,5 +1,5 @@
 """A standing rule one of the client's staff wrote, recorded and in the wording store in the same turn, and one of
-them taken back, on a seat whose ``logic_in_code.rules_by_hand`` is ``enforce``.
+them taken back.
 
 People never learn how to write to the Operator (Captain, 2026-12-27): they say how they want documents written, or
 that they want it back the way it was, in their own words. The Operator Agent reads what they mean and declares it:
@@ -216,7 +216,7 @@ def propose_tool(
     stash: dict[str, Any],
     broker: Callable[..., Any],
 ) -> str:
-    """``establish_propose`` on a rules-by-hand seat: :func:`propose` for this turn."""
+    """``establish_propose``: :func:`propose` for this turn."""
     session_id, entry, known = _turn(kwargs, stash)
     return json.dumps(propose(session_id, args, entry, known, broker), ensure_ascii=False)
 
@@ -227,7 +227,7 @@ def undo_tool(
     stash: dict[str, Any],
     broker: Callable[..., Any],
 ) -> str:
-    """``establish_undo`` on a rules-by-hand seat: :func:`undo` for this turn."""
+    """``establish_undo``: :func:`undo` for this turn."""
     session_id, _entry, known = _turn(kwargs, stash)
     return json.dumps(undo(session_id, args, known, broker), ensure_ascii=False)
 

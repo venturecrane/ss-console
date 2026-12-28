@@ -1,12 +1,11 @@
-"""A rule nobody answered has to lapse, and somebody has to be told (ss#2546).
+"""A held act or an SMD request nobody answered has to lapse, and somebody has to be told (ss#2546).
 
 WHY A THREAD AND NOT A CRON. The lapse is the one outcome with nobody in front
-of it: it happens because no administrator replied, and the person who asked is
+of it: it happens because nobody replied, and the person who asked is
 not necessarily writing to the seat either. Every other trigger the platform has
 depends on somebody being there. A scheduled routine would have been the obvious
-answer and is not available: Ashton and Price's crons are all off (customer.yaml,
-2026-08-12), so a routine authored for this would never fire on the one seat the
-feature exists for.
+answer and is not available: a client seat may author every cron off (as the first
+did, 2026-08-12), and a routine authored for this would never fire there.
 
 So one daemon thread, the ``hermes-smd-reply`` sweeper shape, started
 unconditionally at register and no-op on a seat with nothing outstanding.
@@ -18,7 +17,7 @@ WHAT ONE PASS DOES, and the ordering is the whole design:
    asking is therefore not a read that races the marking, it is the thing that
    causes it. Nothing here computes an expiry, and nothing here holds a clock:
    the broker's clock is the only one, which is why a caller cannot expire
-   somebody else's rule by asking at the wrong moment;
+   somebody else's request by asking at the wrong moment;
 2. sends each row's author their note, through the seat's own gate;
 3. marks the row reported ONLY after the send returns sent. That ordering trades
    a possible retry for a possible silence, deliberately: a person who is told
@@ -29,14 +28,10 @@ WHAT IT NEVER DOES. It does not confirm, commit, decline, or release anything.
 The broker's senderless listing returns TERMINAL rows only, so there is nothing
 here that could be acted on even by a caller trying to.
 
-THE FOURTH OUTCOME (ss-console#2546 follow-up). A rule an administrator APPLIED
-is news the person who asked is owed just as much as a decline, and it was the
-one outcome that reached nobody: the seat's live path observed the install and
-then failed to send, and there was no pass afterwards that could notice. So an
-installed row now travels this loop too. It does NOT go through ``notify``: the
-install note answers a different question (was anybody waiting on this rule) and
-carries its own once-only claim, so it is handed to ``notify_install``, which
-does both and returns whether the person was told.
+RULES END SILENTLY. A rule applies the moment it is stated, so an old one that
+was still waiting for a yes when that began has nothing to tell anybody. Its
+lapsed or declined row still passes through here, is marked, and sends no letter
+(``_dispatch_outcome_letter``), so the broker stops listing it.
 """
 
 from __future__ import annotations
@@ -103,20 +98,9 @@ def outcome_kind(row: dict[str, Any]) -> str:
     """Which outcome this row is, in the vocabulary the notes are written in.
 
     ``""`` for a row that has not ended, which is every row that must be left
-    alone. The broker speaks of a committed rule as ``state="committed"`` plus an
-    ``installed`` flag, and the two are deliberately separate over there: a rule
-    can be committed and still converging, and only the flag says a run's result
-    was read and the word seen. This collapses the pair into the one word the
-    note is keyed on, and a committed row WITHOUT the flag collapses to nothing.
-
-    AN OPERATIONS ROW SPEAKS ITS OWN THREE WORDS (ss-console#2546). ``done``
-    rather than ``installed``, and the difference is not cosmetic: ``installed``
-    routes to :func:`notify_install`, which asks "was anybody at the firm waiting
-    on an administrator" and sends the rule letter. Nobody at the firm applied an
-    operations change — SMD did — so an ops row that came back as ``installed``
-    would tell the requester one of their colleagues had put a rule in force. All
-    three ops outcomes go through ``notify``, and the caller dispatches on the
-    row's stored kind from there.
+    alone. An operations request ends in one of three words, ``done``, ``lapsed``
+    or ``declined``; anything else ends only as ``lapsed`` or ``declined``. A
+    committed rule is no news: the reply that recorded it said so.
 
     THE KIND IS READ FROM THE ROW, never from the caller, for the same reason the
     broker reads its TTL from the stored kind: nothing on the wire may decide
@@ -133,11 +117,7 @@ def outcome_kind(row: dict[str, Any]) -> str:
         # converge window on a change SMD made by hand, and the ``installed``
         # flag is therefore not a second condition here.
         return "done" if state == "committed" else ""
-    if state in ("lapsed", "declined"):
-        return state
-    if state == "committed" and row.get("installed"):
-        return "installed"
-    return ""
+    return state if state in ("lapsed", "declined") else ""
 
 
 @dataclass(frozen=True)
@@ -159,7 +139,6 @@ def run_sweep_once(
     notify: Callable[..., bool],
     mark: Callable[[str], None],
     max_per_pass: int = MAX_PER_PASS,
-    notify_install: Callable[[str, str], bool] | None = None,
     backoff: Backoff | None = None,
 ) -> SweepResult:
     """One reporting pass. Pure with respect to I/O injection.
@@ -167,9 +146,7 @@ def run_sweep_once(
     ``fetch`` returns the seat's unreported outcomes (and, as a side effect of
     being a broker verb, marks whatever has just expired). ``notify`` sends one
     row's note and returns whether it went. ``mark`` tells the broker the person
-    has been told. ``notify_install`` sends AND marks an install note, because
-    that one is once-only against the broker rather than against this pass; a
-    sweeper built without it simply leaves installed rows for the next caller.
+    has been told.
 
     A row this cannot send is left UNMARKED and comes back, never given up on:
     a busy claim and an unreachable transport clear on their own. With a
@@ -203,16 +180,8 @@ def run_sweep_once(
         if backoff is not None and not backoff.due(proposal_id):
             skipped += 1
             continue
-        if kind == "installed":
-            if notify_install is None:
-                skipped += 1
-                continue
-            went = notify_install("", proposal_id)
-        else:
-            went = notify(kind=kind, row=row, by=str(row.get("declined_by") or ""))
-            if went:
-                mark(proposal_id)
-        if went:
+        if notify(kind=kind, row=row, by=str(row.get("declined_by") or "")):
+            mark(proposal_id)
             reported += 1
             if backoff is not None:
                 backoff.cleared(proposal_id)

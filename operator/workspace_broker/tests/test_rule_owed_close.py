@@ -366,14 +366,16 @@ def test_2_a_rule_stated_again_in_a_later_email_closes_that_emails_item(tmp_path
     assert rr._record(broker)["owed_closed"] == [] and len(_open_of(broker, IMID2)) == 1
 
 
-def test_2_an_open_twin_committed_from_a_later_email_closes_that_emails_item(tmp_path: Path, specs: Path) -> None:
+def test_2_a_rule_left_open_and_recorded_from_a_later_email_closes_that_emails_item(
+    tmp_path: Path, specs: Path
+) -> None:
     broker, _ = _seat(tmp_path, rr.RULE)
-    rr._open_twin(broker)  # proposed from an older email, "msg-1"
+    left = rr._left_open(broker)  # proposed from an older email, "msg-1"
     _owe(broker)
     out = rr._record(broker)
-    assert out["open_twin_committed"] is True
     rr._installed(broker, out)
-    assert _open(broker) == []
+    # What is still SMD's is the rule left open, from the older email.
+    assert [json.loads(r["envelope_json"] or "{}") for r in _open(broker)] == [{"proposal_id": left}]
 
 
 def test_3_an_unrelated_body_mid_rewrite_does_not_hold_the_answer_back(

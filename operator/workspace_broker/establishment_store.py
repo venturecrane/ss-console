@@ -44,7 +44,6 @@ from .establishment_constants import (
     _MAX_SHORT_TEXT,
 )
 from .establishment_acts import ActProposals
-from .establishment_lifecycle import refuse_restated
 from .establishment_notify import OutcomeNotifications
 from .establishment_ops import OpsRequests
 from .establishment_rules import RuleProposals
@@ -285,7 +284,7 @@ class EstablishmentStore:
         return docs
 
     # ------------------------------------------------------------------
-    # establish_propose  (ss-console#2529)
+    # The pending rows  (ss-console#2529)
     # ------------------------------------------------------------------
 
     def _require_pending(self) -> PendingRuleStore:
@@ -299,11 +298,9 @@ class EstablishmentStore:
     # the broker's dispatch and the seat's plugin see one object.
     # ------------------------------------------------------------------
 
-    def propose(self, request: dict[str, Any], *, by_smd: bool = False, replacing: frozenset = frozenset()) -> dict:
-        return self._rules.propose(request, by_smd=by_smd, replacing=replacing)
-
-    def decline(self, request: dict[str, Any]) -> dict[str, Any]:
-        return self._rules.decline(request)
+    def propose(self, request: dict[str, Any], *, replacing: frozenset[str] = frozenset()) -> dict[str, Any]:
+        """The recorder's (``rule_record_verbs``), in process; no wire verb reaches it."""
+        return self._rules.propose(request, replacing=replacing)
 
     def lapse_notified(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._rules.lapse_notified(request)
@@ -343,34 +340,25 @@ class EstablishmentStore:
     # establish_submit
     # ------------------------------------------------------------------
 
-    def submit(self, request: dict[str, Any], *, by_smd: bool = False, extra: dict | None = None) -> dict[str, Any]:
+    def submit(self, request: dict[str, Any]) -> dict[str, Any]:
         """Validate a submission, append its audit row, and materialize the run.
-
-        ``extra`` is SMD's recorder's own, in process and never off the wire
-        (``rule_record_verbs``, 2026-12-02): a ``firm_adjust`` commit's
-        ``stated_at`` (the email's received time, the adjustment's ``at``; empty
-        falls back to now), ``replaces`` and ``refers_to``
-        (``rule_reach.adjustment_for``).
 
         The audit row is appended BEFORE the run dir is renamed into place: a
         run the root intake can see without a ledger row would be an unaudited
         install path, which is the worse failure than a row for a run that
         never materialized.
 
-        Three scopes (ADR 0085 §2/§4/§6). ``firm`` (the default) is the staged-
+        Two scopes (ADR 0085 §2/§4). ``firm`` (the default) is the staged-
         corpus path below — Operator admins only, gated seat-side. ``person``
         records the SPEAKER's own preferences: no staging, no corpus, no
         compiler gates; the seat-side predicate pins the subject to the
-        attributed sender, and the intake re-validates shape + roster.
-        ``firm_adjust`` commits one confirmed sentence against an output class,
-        and REQUIRES a proposal id — there is no route by which a firm-wide rule
-        installs without a person having been shown it and having said yes.
+        attributed sender, and the intake re-validates shape + roster. A single
+        rule somebody stated is not submitted here: it is recorded from their
+        email (``rule_record_stated``), which ends in :meth:`commit_rule`.
         """
         scope = request.get("scope") or "firm"
-        if scope not in ("firm", "person", "firm_adjust"):
-            raise EstablishmentValidationError(f"scope must be 'firm', 'person', or 'firm_adjust'; got {scope!r}")
-        if scope == "firm_adjust":
-            return self._submit_firm_adjust(request, secrets.token_hex(16), by_smd, extra or {})
+        if scope not in ("firm", "person"):
+            raise EstablishmentValidationError(f"scope must be 'firm' or 'person'; got {scope!r}")
         if scope == "person":
             return self._submit_person(request, secrets.token_hex(16))
         staging_id, staging_path = self._require_staging(request.get("staging_id"))
@@ -551,40 +539,30 @@ class EstablishmentStore:
         self._materialize_run(run_id, submission, selected, move=True)
         return {"ok": True, "run_id": run_id, "phase": "install", "status": "queued"}
 
-    def _submit_firm_adjust(self, request: dict[str, Any], run_id: str, by_smd: bool, extra: dict) -> dict[str, Any]:
-        """Commit one confirmed sentence as a standing adjustment.
+    def commit_rule(self, request: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Commit one proposed rule as a standing adjustment. In process only:
+        the recorder (``rule_record_verbs``) calls it with the sentence it
+        checked against its author's own email; no wire verb reaches it.
 
-        A PROPOSAL ID IS NOT OPTIONAL HERE. The whole control on this path is
-        that a person was shown the rule and answered; a submit that carried its
-        own text would be the agent writing a firm-wide rule off its own reading
-        of an email, which is the witness-never-author line ADR 0085 §4 moved
-        only as far as "an admin's confirmed sentence".
+        ``extra``: the adjustment's ``stated_at`` (the email's received time;
+        empty falls back to now), ``replaces`` and ``refers_to``
+        (``rule_reach.adjustment_for``).
 
         WHO IS RECORDED AS WHAT. ``instructed_by`` on the ROW is whoever stated
-        the rule — often a paralegal whose firm-level remark waits for an admin.
-        ``applied_by`` is the sender confirming this submit. Both ride onto the
-        installed adjustment and both render in the spec file, so the firm can
-        read who asked for a rule and who put it in force.
+        the rule; ``applied_by`` is the address that recorded it. Both ride onto
+        the installed adjustment and both render in the spec file, so the firm
+        can read who asked for a rule and who put it in force.
         """
+        run_id = secrets.token_hex(16)
         row = self._claim_proposal(request, "firm_adjust")
         subject = row["subject"]
         output_class = _require_class_slug(subject.get("output_class"))
         prop = _require_property(subject.get("property"))
-        refuse_restated(
-            request,
-            row,
-            {
-                "output_class": output_class,
-                "property": prop,
-                "text": row["text"],
-                "spec_body": row["text"],
-            },
-        )
         applied_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
 
         if not self._require_pending().consume(row["proposal_id"], run_id):
-            # Lost the race to a concurrent confirmation. Refuse rather than
+            # Lost the race to a concurrent record. Refuse rather than
             # install twice: the firm's sentence rendering twice in its own spec
             # file is a worse outcome than one redundant refusal.
             raise EstablishmentValidationError(f"rule {row['proposal_id']} was already committed; it is in effect")
@@ -604,8 +582,8 @@ class EstablishmentStore:
         self._ledger.append(
             {
                 "action_type": ESTABLISHMENT_SUBMITTED_ACTION_TYPE,
-                "actor": "smd" if by_smd else "operator",
-                "actor_role": "captain" if by_smd else "agent",
+                "actor": "smd",
+                "actor_role": "captain",
                 "metadata": json.dumps(
                     {
                         "phase": "install",
@@ -621,7 +599,6 @@ class EstablishmentStore:
                         "spec_sha256": row["text_sha256"],
                         "instructed_by": row["instructed_by"],
                         "applied_by": applied_by,
-                        "for_admin": row["for_admin"],
                         "source_ref": source_ref,
                     },
                     sort_keys=True,
@@ -649,60 +626,29 @@ class EstablishmentStore:
         intake re-validates shape + roster (defense in depth, same split as
         the firm path).
 
-        WITH A ``proposal_id`` (ss-console#2529) the person and the body come
-        out of the pending row rather than off the wire — the same readback
-        discipline the firm path requires, offered here because a person who is
-        asked "shall I remember that?" and says yes has told the Operator
-        something an unconfirmed guess at their words has not. Without one the
-        original direct path stands unchanged.
-
         ``append`` adds to the existing preference instead of replacing it.
         """
-        for forbidden in ("staging_id", "corpus_manifest", "output_class", "property"):
+        for forbidden in ("staging_id", "corpus_manifest", "output_class", "property", "proposal_id"):
             if request.get(forbidden) is not None:
                 raise EstablishmentValidationError(f"{forbidden} must not be supplied on a person-scoped submit")
         append_raw = request.get("append", False)
         if not isinstance(append_raw, bool):
             raise EstablishmentValidationError("append must be a boolean")
 
-        proposal_id: str | None = None
-        if request.get("proposal_id") is not None:
-            claimed = self._claim_proposal(request, "person")
-            person = require_address(claimed["subject"].get("person"), "subject.person")
-            refuse_restated(
-                request,
-                claimed,
-                {"person": person, "spec_body": claimed["text"], "text": claimed["text"]},
+        person = require_address(request.get("person"), "person")
+        body_raw = request.get("spec_body")
+        if not isinstance(body_raw, str):
+            raise EstablishmentValidationError("spec_body must be a string")
+        body = normalize_lf(body_raw).strip()
+        if not body:
+            raise EstablishmentValidationError("spec_body must not be empty")
+        body_bytes = body.encode("utf-8")
+        if len(body_bytes) > MAX_SPEC_BODY_BYTES:
+            raise EstablishmentValidationError(
+                f"spec_body is {len(body_bytes)} bytes after LF normalization; the ceiling is {MAX_SPEC_BODY_BYTES}"
             )
-            confirmer = require_address(request.get("instructed_by"), "instructed_by")
-            if confirmer != person:
-                raise EstablishmentValidationError(
-                    "a personal rule is confirmed by the person it belongs to; "
-                    f"{confirmer} cannot confirm a preference for {person}"
-                )
-            if not self._require_pending().consume(claimed["proposal_id"], run_id):
-                raise EstablishmentValidationError(
-                    f"rule {claimed['proposal_id']} was already committed; it is in effect"
-                )
-            proposal_id = claimed["proposal_id"]
-            body = claimed["text"]
-            spec_digest = claimed["text_sha256"]
-            instructed_by = confirmer
-        else:
-            person = require_address(request.get("person"), "person")
-            body_raw = request.get("spec_body")
-            if not isinstance(body_raw, str):
-                raise EstablishmentValidationError("spec_body must be a string")
-            body = normalize_lf(body_raw).strip()
-            if not body:
-                raise EstablishmentValidationError("spec_body must not be empty")
-            body_bytes = body.encode("utf-8")
-            if len(body_bytes) > MAX_SPEC_BODY_BYTES:
-                raise EstablishmentValidationError(
-                    f"spec_body is {len(body_bytes)} bytes after LF normalization; the ceiling is {MAX_SPEC_BODY_BYTES}"
-                )
-            spec_digest = sha256(body_bytes).hexdigest()
-            instructed_by = _require_text(request.get("instructed_by"), "instructed_by", _MAX_SHORT_TEXT)
+        spec_digest = sha256(body_bytes).hexdigest()
+        instructed_by = _require_text(request.get("instructed_by"), "instructed_by", _MAX_SHORT_TEXT)
 
         assertions = self._validate_assertions(request.get("assertions"))
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
@@ -733,8 +679,6 @@ class EstablishmentStore:
             "instructed_by": instructed_by,
             "source_ref": source_ref,
         }
-        if proposal_id is not None:
-            metadata["proposal_id"] = proposal_id
         row = {
             "action_type": ESTABLISHMENT_SUBMITTED_ACTION_TYPE,
             "actor": "operator",
@@ -743,10 +687,7 @@ class EstablishmentStore:
         }
         self._ledger.append(row)
         self._materialize_run(run_id, submission, [], move=False)
-        result = {"ok": True, "run_id": run_id, "phase": "install", "status": "queued"}
-        if proposal_id is not None:
-            result["proposal_id"] = proposal_id
-        return result
+        return {"ok": True, "run_id": run_id, "phase": "install", "status": "queued"}
 
     def _validate_assertions(self, value: Any) -> dict[str, Any] | None:
         """Shape-and-bound check for assertions.
@@ -815,17 +756,12 @@ class EstablishmentStore:
 
     def _stamp_installed(self, run_id: str, result: dict[str, Any]) -> None:
         """Record ``installed`` durably, because the read that carries it is
-        one-shot (ss-console#2546 follow-up).
+        one-shot: the result file is deleted after the first successful read.
 
-        The result file is deleted after the first successful read, so the fact
-        that a rule went into force lives for exactly one call and then only in
-        an audit row nobody queries. That is why the requester was never told:
-        every path that wanted to say "your rule is in effect" had to be the
-        one call that read the result, and none of them reliably was.
-
-        A column on the proposal instead. It is written from the root-authored
-        result and from the broker's own commit record, never from a request
-        field, and it is what the seat's outcome view keys on.
+        A column on the proposal, written from the root-authored result and from
+        the broker's own commit record, never from a request field. It is how
+        the install watch (``own_rule_verbs``) and the recorder know a rule is
+        in force when another reader collected the result.
 
         Best-effort: a stamping fault must not cost the caller the result they
         asked for, which is the same rule the ledger append one line up follows.

@@ -31,7 +31,6 @@ DOC = "mcp_smokeball_read_document"
 
 class _Cfg:
     connectors: dict = {}
-    rule_requests_to: list = []
 
     @property
     def admins(self):

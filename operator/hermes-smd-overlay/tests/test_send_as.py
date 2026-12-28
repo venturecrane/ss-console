@@ -76,7 +76,6 @@ class _FakeConfig:
         self.connectors: dict = {}
         self.inbound_roster = ["@firm.example"]
         self.outbound_roster: list = []
-        self.rule_requests_to: list = []
 
     @property
     def staff_send_as(self) -> list[dict[str, str]]:
@@ -667,7 +666,7 @@ def establishment(monkeypatch, tmp_path):
 
     def fake_broker_request(payload):
         state["requests"].append(payload)
-        if payload.get("action") == mod.TOOL_PENDING:
+        if payload.get("action") == mod._PENDING_ACTION:
             return {"ok": True, "pending": list(state["pending"])}
         return {"ok": True}
 
@@ -680,7 +679,6 @@ def establishment(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
     monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
     mod._ADMIN_STASH.clear()
-    mod._CONFIRMED_STASH.clear()
     mod._READBACK_OWED.clear()
     return mod, state
 
@@ -852,7 +850,6 @@ def _commitment_row() -> dict:
         "proposal_id": ACT,
         "kind": act_broker.KIND_TOOL_CALL,
         "tool": "mcp_smokeball_create_matter",
-        "for_admin": True,
         "instructed_by": ADMIN,
         "readback": f"[act {ACT}] Create Smokeball matter",
         "payload": {

@@ -1,341 +1,369 @@
-"""The confirm half of read-back-and-confirm (ss-console#2529).
+"""An act held for an administrator's go-ahead, at the establishment plugin's seam.
 
-``shared/rule_confirm`` decides what a reply did; this file is about what the
-SEAT does with that decision, which is two things and no others:
+``shared/rule_confirm`` decides what a reply did; this file is what the SEAT does
+with that decision (ss-console#2529, operator-own-matter): it binds the approval to
+the one act the administrator read, puts an unclear answer to them again as a plain
+question, and never lets the reply that asks carry anything but the broker's own
+sentence. A standing rule takes none of this: it waits for nobody
+(``test_stated_rules.py``).
 
-* it stashes a confirmed proposal id where the one hook that can block will
-  read it, and injects a note telling the model to commit that id and to check
-  the install before claiming effect;
-* it refuses a submit naming any other id. That is the line between a readback
-  that is a control and a readback that is advice: the model may compose the
-  reply, but it does not get to decide what the person agreed to.
-
-THE FALSIFIER, run against 349d86b (the parent commit): a "yes" email produces
-no stash key at all, because nothing on the seat reads a reply for a
-confirmation — ``test_a_yes_email_stashes_the_confirmed_id`` fails with a
-KeyError on ``_CONFIRMED_STASH``, and the two refusal tests below fail on an
-attribute that does not exist.
+FALSIFIERS. Let an old rule's "yes" be read first and the act it was meant for is
+never released. Drop the seat's memory that it asked which act, and "the hearing
+one" is answered with nothing.
 """
 
 from __future__ import annotations
 
 import pytest
 
+from shared import rule_dispatch, rules_by_hand, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
+from shared.pending_acts import PENDING_ACTS
 from tests.conftest import load_plugin
-from tests.rule_turns import bound_turn, relay_register
+from tests.rule_turns import bound_turn
 
 ADMIN = "chris@firm.com"
 PARALEGAL = "sarah@firm.com"
-RULE = "7f3a2c1d"
+SESSION = "sess-1"
+TOOL = "mcp_smokeball_delete_events"
+ACT = "7f3a2c1d"
 OTHER = "0b91ee42"
-TEXT = "In client letters, be more formal and shorter."
-READBACK = f"[rule {RULE}] {TEXT}"
+RULE = "5e1f00aa"
+LINES = {
+    ACT: 'Delete 1 calendar event on matter 200213 ("Old deadline"). Should I go ahead?',
+    OTHER: 'Delete 1 calendar event on matter 200977 ("Status hearing"). Should I go ahead?',
+}
 
-YES_EMAIL = f"""yes
-
-On Thu, 21 Aug 2026 at 18:04, Operator <ops@firm.com> wrote:
-> {READBACK}
->
-> Reply yes to confirm.
-"""
+#: Wording that tells a person how to write to the Operator (Product Definition: they never learn how).
+DICTATED = (
+    "reply yes",
+    "reply all",
+    "reply done",
+    "say yes",
+    "answer yes",
+    "the word",
+    "keeping [",
+    "keep the tag",
+    "starting with",
+    "apply that",
+)
 
 
 class _FakeConfig:
-    def __init__(self, admins):
-        self._admins = admins
-        self.connectors: dict = {}
-
-    @property
-    def admins(self):
-        return list(self._admins)
+    connectors: dict = {}
+    admins = [ADMIN]
 
     def sender_is_admin(self, sender):
-        return isinstance(sender, str) and sender.strip().lower() in self._admins
+        return isinstance(sender, str) and sender.strip().lower() in self.admins
 
     def sender_on_roster(self, sender):
         return True
 
 
 class _FakeCustomerConfig:
-    admins: list[str] = [ADMIN]
-
     @classmethod
     def from_volume(cls, path=None):
-        return _FakeConfig(cls.admins)
+        return _FakeConfig()
 
 
-def _row(proposal_id=RULE, *, instructed_by=ADMIN, for_admin=False, scope="firm_adjust"):
+def _act(proposal_id=ACT, **over):
     return {
         "proposal_id": proposal_id,
-        "scope": scope,
-        "subject": {"output_class": "outbound_client", "property": "voice"},
-        "text": TEXT,
-        "readback": f"[rule {proposal_id}] {TEXT}",
-        "instructed_by": instructed_by,
-        "for_admin": for_admin,
+        "kind": "tool_call",
+        "state": "open",
+        "scope": "act",
+        "tool": TOOL,
+        "payload": {"events": [{"event_id": f"e-{proposal_id}"}]},
+        "text": LINES.get(proposal_id, "x"),
+        "readback": f"[act {proposal_id}] {LINES.get(proposal_id, 'x')}",
+        "instructed_by": PARALEGAL,
+        **over,
+    }
+
+
+def _rule(**over):
+    text = "In client letters, be shorter."
+    return {
+        "proposal_id": RULE,
+        "kind": "rule",
+        "state": "open",
+        "text": text,
+        "readback": f"[rule {RULE}] {text}",
+        "instructed_by": ADMIN,
+        **over,
     }
 
 
 @pytest.fixture
 def plugin(monkeypatch, tmp_path):
     mod = load_plugin("hermes-smd-establishment")
-    state: dict = {"pending": [], "requests": []}
+    state: dict = {"pending": [], "requests": [], "owed": []}
 
     def fake_broker_request(payload):
         state["requests"].append(payload)
         if payload.get("action") == "establish_pending":
             return {"ok": True, "pending": list(state["pending"])}
-        if payload.get("action") == "establish_readback_for" and state.get("binding"):
-            return {"ok": True, "bound": True, "proposal_ids": state["binding"], "listed": False}
         return {"ok": True, "run_id": "run-1"}
 
+    def owed(payload):
+        state["owed"].append(payload)
+        return {"ok": True, "smd_told": True}
+
     monkeypatch.setattr(mod, "_broker_request", fake_broker_request)
+    monkeypatch.setattr(smd_owed, "_request", owed)
     monkeypatch.setenv("SMD_ADMIN_POSSESSION_DB_PATH", str(tmp_path / "possession.db"))
-    _FakeCustomerConfig.admins = [ADMIN]
     monkeypatch.setattr(mod, "CustomerConfig", _FakeCustomerConfig)
-    mod._ADMIN_STASH.clear()
-    mod._CONFIRMED_STASH.clear()
-    mod._READBACK_OWED.clear()
-    SESSION_INBOUND_ORIGIN._origins.clear()
-    SESSION_TAINT._tainted.clear()
-    relay_register(monkeypatch)
+
+    def clear():
+        for register in (mod._ADMIN_STASH, mod._READBACK_OWED, mod._ASKED_WHICH, PENDING_ACTS):
+            register.clear()
+        SESSION_INBOUND_ORIGIN._origins.clear()
+        SESSION_TAINT._tainted.clear()
+
+    clear()
     yield mod, state
-    SESSION_TAINT._tainted.clear()
+    clear()
 
 
-def _turn(mod, sender, message, session="sess-1"):
+def _turn(mod, sender, message, session=SESSION):
     bound_turn(session, sender, f"AAMk{session}=")  # the email that opened this turn
-    return mod.on_pre_llm_call(session_id=session, sender_id=sender, user_message=message)
+    result = mod.on_pre_llm_call(session_id=session, sender_id=sender, user_message=message)
+    return (result or {}).get("context", "")
 
 
-def _submit_gate(mod, args, session="sess-1"):
-    return mod.on_pre_tool_call(tool_name=mod.TOOL_SUBMIT, session_id=session, args=args)
+def _listings(state):
+    return [r for r in state["requests"] if r["action"] == "establish_pending"]
+
+
+def _yes_to(proposal_id, words="yes"):
+    return (
+        f"{words}\n\nOn Thu, 21 Aug 2026 at 18:04, Operator <ops@firm.com> wrote:\n"
+        f"> [act {proposal_id}] {LINES[proposal_id]}\n"
+    )
 
 
 # ---------------------------------------------------------------------------
-# The stash and the note
+# The answer
 # ---------------------------------------------------------------------------
 
 
-APPLY_EMAIL = f"apply that [rule {RULE}]"
-
-
-def _waiting():
-    return _row(instructed_by=PARALEGAL, for_admin=True)
-
-
-def test_a_yes_email_commits_the_persons_own_rule_by_code(plugin):
-    """REWORKED (R2.1/R2.3). Until today a confirmed own rule was
-    stashed and the model was told to commit it; now the seat commits it in the
-    hook, the way a decline was always handled, and the model is handed the one
-    reply to send. No id reaches the note."""
+@pytest.mark.parametrize("words", ["yes", "go ahead", "Sounds good, go ahead.", "please do"])
+def test_an_administrators_plain_yes_releases_exactly_the_act_it_answers(plugin, words):
     mod, state = plugin
-    state["pending"] = [_row()]
-    # The yes replies to the read-back of RULE: the broker matched its headers.
-    state["binding"] = [RULE]
-    bound_turn("sess-1", ADMIN, "AAMkYes=")
-    context = _turn(mod, ADMIN, YES_EMAIL)["context"]
-    submits = [r for r in state["requests"] if r.get("action") == mod.TOOL_SUBMIT]
-    assert [(r["scope"], r["proposal_id"]) for r in submits] == [("firm_adjust", RULE)]
-    assert "sess-1" not in mod._CONFIRMED_STASH
-    assert "Got it. That is recorded." in context
-    assert RULE not in context
+    state["pending"] = [_act(), _act(OTHER)]
+    context = _turn(mod, ADMIN, _yes_to(OTHER, words))
+    confirmed = PENDING_ACTS.peek_confirmed(SESSION, TOOL)
+    assert confirmed is not None and confirmed.proposal_id == OTHER
+    assert confirmed.payload == _act(OTHER)["payload"] and confirmed.confirmed_by == ADMIN
+    assert TOOL in context and ACT not in context
 
 
-def test_a_waiting_rule_still_stashes_the_confirmed_id(plugin):
-    """A rule waiting on an administrator keeps the tag path exactly."""
+def test_nobody_elses_yes_releases_anything(plugin):
+    """Not even that of the person who asked for it."""
     mod, state = plugin
-    state["pending"] = [_waiting()]
-    context = _turn(mod, ADMIN, APPLY_EMAIL)["context"]
-    assert mod._CONFIRMED_STASH["sess-1"] == {RULE}
-    assert RULE in context
-    assert TEXT in context
+    state["pending"] = [_act()]
+    for message in (_yes_to(ACT), "yes"):
+        context = _turn(mod, PARALEGAL, message)
+        assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+        assert "only an Operator administrator can" in context
 
 
-def test_the_note_forbids_claiming_effect_before_it_is_observed(plugin):
-    """Critique point 4. "Recorded" and "in effect" are different facts, and
-    the second one is only sayable after ``establish_status`` says installed.
-    (The administrator's path, which still hands the commit to the model.)"""
+def test_a_declined_act_says_so_and_does_nothing(plugin):
     mod, state = plugin
-    state["pending"] = [_waiting()]
-    context = _turn(mod, ADMIN, APPLY_EMAIL)["context"]
-    assert mod.TOOL_STATUS in context
-    assert "only say it is IN EFFECT once the status says installed" in context
-    assert "still converging" in context
-    assert "expired" in context
-
-
-def test_a_stale_confirmation_does_not_survive_the_next_message(plugin):
-    """The stash says what THIS message confirmed. A later message that
-    confirms nothing must not leave the previous turn's permission standing."""
-    mod, state = plugin
-    state["pending"] = [_waiting()]
-    _turn(mod, ADMIN, APPLY_EMAIL)
-    assert mod._CONFIRMED_STASH.get("sess-1") == {RULE}
-    state["pending"] = []
-    _turn(mod, ADMIN, "Can you pull the Ashton file?")
-    assert "sess-1" not in mod._CONFIRMED_STASH
-
-
-def test_an_ordinary_turn_costs_no_broker_round_trip(plugin):
-    """This runs on every attributed turn. A message with no tag and no
-    affirmative cannot be an answer, so it never asks the broker."""
-    mod, state = plugin
-    state["pending"] = [_row()]
-    _turn(mod, ADMIN, "Please draft the demand letter for the Ashton matter.")
-    # The one read every attributed turn makes (2026-11-23): the sender's rules
-    # recorded in the last hour, a local table read with no mailbox lookup. The
-    # open-rule list itself is still never fetched.
-    asked = [r for r in state["requests"] if r["action"] == "establish_pending"]
-    assert all(r.get("include_recent_committed") for r in asked) and len(asked) <= 1
-    assert not [r for r in state["requests"] if r["action"] == "establish_readback_for"]
-
-
-def test_a_declined_rule_says_so_and_commits_nothing(plugin):
-    mod, state = plugin
-    state["pending"] = [_row()]
-    context = _turn(mod, ADMIN, f"no, leave it as it is [rule {RULE}]")["context"]
+    state["pending"] = [_act()]
+    context = _turn(mod, ADMIN, f"no, leave it on the calendar [act {ACT}]")
     assert "did NOT agree" in context
-    assert "sess-1" not in mod._CONFIRMED_STASH
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
 
 
-def test_an_ambiguous_answer_asks(plugin):
-    """REWORKED for confirm-by-reply. Two of the person's own rules open and a yes that
-    replies to no read-back: code lists them, numbered, with no id."""
+def test_a_yes_to_nothing_in_particular_is_asked_about_the_one_open_act(plugin):
     mod, state = plugin
-    state["pending"] = [_row(), _row(OTHER)]
-    context = _turn(mod, ADMIN, "yes, thanks")["context"]
-    assert f"1. {TEXT}" in context and f"2. {TEXT}" in context
-    assert "Reply all to confirm every one, or the numbers of the ones you want." in context
-    assert RULE not in context and OTHER not in context
-    assert "sess-1" not in mod._CONFIRMED_STASH
+    state["pending"] = [_act()]
+    context = _turn(mod, ADMIN, "ok, thanks")
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+    assert _act()["readback"] in context
+
+
+def test_several_open_acts_are_described_and_the_next_email_may_name_one(plugin):
+    mod, state = plugin
+    state["pending"] = [_act(), _act(OTHER)]
+    asked = _turn(mod, ADMIN, "yes, thanks")
+    assert LINES[ACT] in asked and LINES[OTHER] in asked and "which one" in asked
+    # "the hearing one" is neither a yes nor a tag; it answers the question just asked.
+    named = _turn(mod, ADMIN, "The status hearing one.")
+    assert LINES[OTHER] in named
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None, "naming one is not a yes to it"
+    # Once: an email about something else is not chased with the list.
+    assert LINES[OTHER] not in _turn(mod, ADMIN, "Can you pull the Reyes file?")
+
+
+def test_an_ordinary_turn_never_asks_the_broker_what_is_open(plugin):
+    """This runs on every attributed turn. A message with no tag and no
+    affirmative cannot be an answer, so it costs no round trip."""
+    mod, state = plugin
+    state["pending"] = [_act()]
+    _turn(mod, ADMIN, "Please draft the demand letter for the Reyes matter.")
+    assert _listings(state) == []
 
 
 def test_a_broker_that_cannot_answer_costs_the_turn_nothing(plugin, monkeypatch):
-    """Best-effort by contract. An unrecognized confirmation means the person
-    is asked again; a raised exception means a turn that fails because somebody
-    said yes."""
+    """An unrecognized answer means the person is asked again; a raised exception
+    means a turn that fails because somebody said yes."""
     mod, _state = plugin
 
     def broken(_payload):
         raise RuntimeError("socket gone")
 
     monkeypatch.setattr(mod, "_broker_request", broken)
-    result = _turn(mod, ADMIN, YES_EMAIL)
-    assert result is not None and "context" in result
-    assert "sess-1" not in mod._CONFIRMED_STASH
+    assert _turn(mod, ADMIN, _yes_to(ACT))
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
+
+
+@pytest.mark.parametrize("sender, administrator", [(ADMIN, True), (PARALEGAL, False)])
+def test_the_listing_asks_for_everything_open_only_for_an_administrator(
+    plugin, sender, administrator
+):
+    mod, state = plugin
+    _turn(mod, sender, _yes_to(ACT))
+    assert _listings(state)
+    for sent in _listings(state):
+        assert sent["for_administrator"] is administrator and sent["sender"] == sender
+        assert "for_admin" not in sent and "include_for_admin" not in sent
 
 
 # ---------------------------------------------------------------------------
-# The gate: only the id the SEAT saw confirmed
+# A yes to an old rule read-back never takes a yes meant for an act
 # ---------------------------------------------------------------------------
 
 
-def test_a_confirmed_rule_may_be_committed(plugin):
+@pytest.mark.parametrize("quoted_rule", [False, True])
+def test_a_yes_goes_to_the_open_act_and_never_to_an_old_rule(plugin, quoted_rule):
+    """Both are open. FALSIFIER: read the rule first and the act is never released,
+    with the reply saying a rule was noted."""
     mod, state = plugin
-    state["pending"] = [_waiting()]
-    _turn(mod, ADMIN, APPLY_EMAIL)
-    assert _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": RULE}) is None
+    state["pending"] = [_rule(), _act()]
+    message = _yes_to(ACT) + (f"> {_rule()['readback']}\n" if quoted_rule else "")
+    context = _turn(mod, ADMIN, message)
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL).proposal_id == ACT
+    assert rules_by_hand.SAY not in context and state["owed"] == []
 
 
-def test_a_submit_naming_an_unconfirmed_id_is_refused(plugin):
-    """The line between a control and advice. The model may compose the reply;
-    it does not get to decide what the person agreed to."""
+@pytest.mark.parametrize(
+    "message", ["yes", f"yes\n\n> [rule {RULE}] In client letters, be shorter."]
+)
+def test_a_yes_that_names_no_act_still_asks_about_the_open_act(plugin, message):
     mod, state = plugin
-    state["pending"] = [_row(), _row(OTHER)]
-    _turn(mod, ADMIN, YES_EMAIL)
-    verdict = _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": OTHER})
-    assert verdict["action"] == "block"
-    assert "not confirmed on this turn" in verdict["message"]
-    assert "Do not tell them it is in effect" in verdict["message"]
+    state["pending"] = [_rule(), _act()]
+    context = _turn(mod, ADMIN, message)
+    assert _act()["readback"] in context
+    assert rules_by_hand.SAY not in context and state["owed"] == []
+    assert PENDING_ACTS.peek_confirmed(SESSION, TOOL) is None
 
 
-def test_a_submit_with_no_confirmation_at_all_is_refused(plugin):
+def test_with_no_act_open_the_old_rules_yes_gets_the_one_sentence(plugin):
     mod, state = plugin
-    state["pending"] = [_row()]
-    _turn(mod, ADMIN, "Be more formal in client letters.")
-    assert _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": RULE})["action"] == "block"
+    state["pending"] = [_rule()]
+    context = _turn(mod, ADMIN, "yes")
+    assert rules_by_hand.SAY in context and RULE not in context
+    assert len(state["owed"]) == 1
 
 
-def test_a_firm_adjust_without_a_proposal_id_is_refused(plugin):
-    """There is no route by which a firm-wide rule installs without a person
-    having been shown it and having said yes."""
+# ---------------------------------------------------------------------------
+# The reply that asks carries the broker's sentence
+# ---------------------------------------------------------------------------
+
+
+def _send(mod, body, session=SESSION):
+    return mod.on_pre_tool_call(
+        tool_name="email_send", session_id=session, args={"to": [ADMIN], "body": body}
+    )
+
+
+def test_the_reply_that_asks_must_carry_the_acts_own_sentence(plugin):
+    """A softened sentence means the person agrees to one act and the seat does another."""
+    mod, state = plugin
+    state["pending"] = [_act()]
+    _turn(mod, ADMIN, "ok")
+    for body in ("I will take care of it.", f"Act {ACT}: remove the old deadline. Sound right?"):
+        verdict = _send(mod, body)
+        assert verdict["action"] == "block" and _act()["readback"] in verdict["message"]
+    assert _send(mod, f"{_act()['readback']}\n\nThanks.") is None
+    assert _send(mod, "ok") is None, "cleared once they have been shown it"
+
+
+def test_a_session_that_owes_nothing_sends_freely(plugin):
     mod, _state = plugin
-    _turn(mod, ADMIN, "x")
-    verdict = _submit_gate(
-        mod, {"scope": "firm_adjust", "output_class": "outbound_client", "spec_body": TEXT}
-    )
-    assert verdict["action"] == "block"
-    assert mod.TOOL_PROPOSE in verdict["message"]
-
-
-def test_a_forged_id_confirms_nothing(plugin):
-    """A tag quoted out of an old thread, or invented. The stash is the only
-    authority, and it holds what the seat decided this turn."""
-    mod, state = plugin
-    state["pending"] = [_row()]
-    _turn(mod, ADMIN, YES_EMAIL)
-    assert _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": "deadbeef"})["action"] == (
-        "block"
-    )
-
-
-def test_a_non_admin_cannot_commit_a_firm_rule_even_holding_a_confirmation(plugin):
-    """Belt and braces over the stash. Every legitimate path to a confirmed
-    firm rule runs through an admin, so the gate makes that check itself rather
-    than resting entirely on what the earlier hook decided."""
-    mod, state = plugin
-    state["pending"] = [_row(instructed_by=PARALEGAL)]
-    _turn(mod, PARALEGAL, f"yes [rule {RULE}]")
-    mod._CONFIRMED_STASH["sess-1"] = {RULE}  # stipulate the earlier hook was wrong
-    assert _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": RULE})["action"] == "block"
-
-
-def test_an_admin_releases_a_rule_that_was_waiting_for_one(plugin):
-    """The non-admin leg, end to end at this seam: the paralegal stated it, the
-    admin says "apply that", and the commit carries the admin's authority."""
-    mod, state = plugin
-    state["pending"] = [_row(instructed_by=PARALEGAL, for_admin=True)]
-    context = _turn(mod, ADMIN, f"apply that [rule {RULE}]")["context"]
-    assert RULE in context
-    assert _submit_gate(mod, {"scope": "firm_adjust", "proposal_id": RULE}) is None
+    assert _send(mod, "hi", session="sess-quiet") is None
 
 
 # ---------------------------------------------------------------------------
-# The person lane
+# The submit gate
 # ---------------------------------------------------------------------------
 
 
-def test_a_person_confirms_their_own_preference(plugin):
-    mod, state = plugin
-    state["pending"] = [
-        _row(instructed_by=PARALEGAL, scope="person") | {"subject": {"person": PARALEGAL}}
-    ]
-    context = _turn(mod, PARALEGAL, f"yes [rule {RULE}]")["context"]
-    # REWORKED for confirm-by-reply: committed by code, with append, never a replacement.
-    submits = [r for r in state["requests"] if r.get("action") == mod.TOOL_SUBMIT]
-    assert [(r["scope"], r["proposal_id"], r["append"]) for r in submits] == [
-        ("person", RULE, True)
-    ]
-    assert "Got it. That is recorded." in context
-    assert "sess-1" not in mod._CONFIRMED_STASH
-
-
-def test_a_person_submit_with_an_unconfirmed_id_is_refused(plugin):
-    mod, state = plugin
-    state["pending"] = [
-        _row(instructed_by=PARALEGAL, scope="person") | {"subject": {"person": PARALEGAL}}
-    ]
-    _turn(mod, PARALEGAL, "Be brief with me.")
-    verdict = _submit_gate(mod, {"scope": "person", "proposal_id": RULE})
-    assert verdict["action"] == "block"
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"scope": "firm_adjust", "proposal_id": RULE},
+        {"scope": "firm_adjust", "output_class": "outbound_client", "spec_body": "Be shorter."},
+        {"scope": "person", "person": ADMIN, "proposal_id": RULE},
+    ],
+)
+def test_a_rule_is_never_committed_by_a_submit(plugin, args):
+    mod, _state = plugin
+    _turn(mod, ADMIN, "yes")
+    verdict = mod.on_pre_tool_call(tool_name=mod.TOOL_SUBMIT, session_id=SESSION, args=args)
+    assert verdict["action"] == "block" and mod.TOOL_PROPOSE in verdict["message"]
 
 
 def test_the_direct_person_submit_is_untouched(plugin):
-    """The pre-2529 path stands: a proposal is offered on this scope, not
-    required."""
     mod, _state = plugin
     _turn(mod, PARALEGAL, "Be brief with me.")
-    assert _submit_gate(mod, {"scope": "person", "person": PARALEGAL}) is None
-    assert _submit_gate(mod, {"scope": "person", "person": ADMIN})["action"] == "block"
+
+    def gate(person):
+        return mod.on_pre_tool_call(
+            tool_name=mod.TOOL_SUBMIT,
+            session_id=SESSION,
+            args={"scope": "person", "person": person},
+        )
+
+    assert gate(PARALEGAL) is None
+    assert gate(ADMIN)["action"] == "block"
+
+
+# ---------------------------------------------------------------------------
+# Nobody is told which words to write
+# ---------------------------------------------------------------------------
+
+
+def test_nothing_the_seat_says_about_an_act_or_a_request_dictates_an_answer(plugin):
+    mod, _state = plugin
+    notes = {
+        name: value
+        for name, value in vars(mod).items()
+        if isinstance(value, str)
+        and name.startswith(("_ASK_", "_ACT_", "_OPS_", "_DECLINED", "_READBACK"))
+    }
+    notes |= {f"_ASK_NOTES[{k}]": v for k, v in mod._ASK_NOTES.items()}
+    assert len(notes) > 15
+    for name, note in notes.items():
+        lowered = " ".join(note.lower().split())
+        assert not [w for w in DICTATED if w in lowered], name
+
+
+@pytest.mark.parametrize("ending", ["act_lapsed", "done", "declined"])
+def test_no_letter_dictates_an_answer(ending):
+    sent: list[dict] = []
+
+    def send(**kwargs):
+        sent.append(kwargs)
+        return type("R", (), {"sent": True, "reason": "", "outcome_unknown": False})()
+
+    common = {"proposal_id": ACT, "text": LINES[ACT], "requester": PARALEGAL, "send": send}
+    if ending == "act_lapsed":
+        rule_dispatch.notify_act_lapsed(**common)
+    else:
+        rule_dispatch.notify_ops_outcome(kind=ending, **common)
+    [letter] = sent
+    lowered = " ".join(f"{letter['subject']} {letter['text']}".lower().split())
+    assert not [w for w in DICTATED if w in lowered]
