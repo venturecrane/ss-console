@@ -456,7 +456,7 @@ fi
 TEMPLATES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../templates" && pwd)"
 # shellcheck source=../templates/_job-lanes.generated.sh
 . "${TEMPLATES_DIR}/_job-lanes.generated.sh"
-CAPABILITIES_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hermes-smd-overlay/shared" && pwd)/capabilities.py"
+OVERLAY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hermes-smd-overlay" && pwd)"
 # shellcheck disable=SC2034 # read by seat-checks.sh: seat paths are the Machine's own
 SEAT_ROOT=""
 
@@ -567,7 +567,7 @@ lane_authored() {
 # image booted its thread. The same predicate the entrypoint uses. Cannot evaluate
 # reads as runs.
 running_lanes() {
-  uv run --quiet --no-project --with pyyaml python3 -I "${CAPABILITIES_PY}" lanes "${CUSTOMER_YAML}" 2>/dev/null
+  PYTHONPATH="${OVERLAY_DIR}" uv run --quiet --no-project --with pyyaml python3 -m shared.capabilities lanes "${CUSTOMER_YAML}" 2>/dev/null
 }
 lane_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0

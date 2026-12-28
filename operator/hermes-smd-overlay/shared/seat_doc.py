@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from shared import capabilities, seat_config
+from shared import capabilities
 from shared.customer_config import DEFAULT_VOLUME_PATH
 
 
@@ -28,4 +28,4 @@ def live_path() -> str:
 
 def live_doc() -> dict[str, Any] | None:
     """The live customer.yaml in the words every reader asks for, or None when it will not read as a mapping."""
-    return seat_config.canonical(capabilities.read(live_path()))
+    return capabilities.read(live_path())

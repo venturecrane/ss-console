@@ -30,7 +30,7 @@ import { validate } from '../src/lib/operator/customer-yaml/validator'
 import { JOB_LANES as CARD_LANES } from '../src/lib/operator/request-card'
 
 const ROOT = resolve(__dirname, '..')
-const SHARED = join(ROOT, 'operator/hermes-smd-overlay/shared')
+const OVERLAY = join(ROOT, 'operator/hermes-smd-overlay')
 const CUSTOMERS = join(ROOT, 'operator/customers')
 
 const SEATS = readdirSync(CUSTOMERS)
@@ -38,10 +38,11 @@ const SEATS = readdirSync(CUSTOMERS)
   .sort()
 
 function python(program: string, input: string): string {
-  return execFileSync('python3', ['-I', '-c', program, SHARED], { input, encoding: 'utf8' })
+  return execFileSync('python3', ['-I', '-c', program, OVERLAY], { input, encoding: 'utf8' })
 }
 
-const PY_PRELUDE = 'import json, sys\nsys.path.insert(0, sys.argv[1])\nimport capabilities as c\n'
+const PY_PRELUDE =
+  'import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom shared import capabilities as c\n'
 
 describe('capability tables', () => {
   it('JOB_LANES and CONNECTOR_BACKENDS equal shared/capabilities.py', () => {

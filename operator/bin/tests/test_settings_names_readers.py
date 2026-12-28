@@ -250,7 +250,7 @@ def test_a_bad_level_is_refused_as_often_in_the_new_words(path: Path, tmp_path: 
 
 @live
 def test_the_document_the_gateway_plugins_share_is_in_the_old_words(path: Path, tmp_path: Path, monkeypatch) -> None:
-    """``shared.capabilities.read`` hands on the file as parsed, so ``seat_doc`` is where it is translated."""
+    """``shared.seat_doc.live_doc`` hands them what ``shared.capabilities.read`` answers, already translated."""
     source = tmp_path / "customer.yaml"
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(source))
     for spelled in words.pair(path):

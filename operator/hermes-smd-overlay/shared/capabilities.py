@@ -20,11 +20,11 @@ ONE SOURCE. Boot (``entrypoint.sh``), the gateway plugins, translate, the self-t
 and the release controller all ask this module, so what runs, what is offered to
 the model and what is checked cannot drift apart. Shell callers use the CLI::
 
-    python -I capabilities.py lanes <customer.yaml>        # authored lanes, one per line
-    python -I capabilities.py connector <name> <customer.yaml>  # exit 0 iff authored
+    python -I -m shared.capabilities lanes <customer.yaml>        # authored lanes, one per line
+    python -I -m shared.capabilities connector <name> <customer.yaml>  # exit 0 iff authored
 
-The module imports only the standard library plus PyYAML, so it runs from the
-image's Hermes venv before the overlay is on any path.
+The image installs ``shared`` in the Hermes venv, so this runs before the overlay
+is on any path. The file is read with the one shared reader (``shared.seat_config``).
 
 READ FAILURES. Boot adopts only a customer.yaml the on-box validator accepted
 (entrypoint.sh, before any lane work), so an unreadable file here means something
@@ -38,6 +38,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from typing import Any
+
+from shared import seat_config
 
 #: Job lane -> the skill whose being enabled authors it. The runner's own constants
 #: (jobs/*_lane.py ``SKILL``) must agree; tests/test_capabilities.py pins them.
@@ -58,11 +60,9 @@ CONNECTOR_BACKENDS: dict[str, frozenset[str]] = {
 
 
 def read(path: str | Path) -> dict[str, Any] | None:
-    """The parsed customer.yaml, or None when it cannot be read as a mapping."""
+    """The parsed customer.yaml, in the words every reader asks for, or None when it cannot be read as a mapping."""
     try:
-        import yaml
-
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        doc = seat_config.load(path, encoding="utf-8", on_missing="raise")
     except Exception as exc:  # noqa: BLE001 - every failure means the same thing here
         print(f"capabilities: cannot read {path}: {exc}", file=sys.stderr)
         return None
@@ -122,7 +122,7 @@ def _main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "connector":
         return 0 if authors_connector(read(argv[2]), argv[1]) else 1
     print(
-        "usage: capabilities.py lanes <customer.yaml> | connector <name> <customer.yaml>",
+        "usage: python -m shared.capabilities lanes <customer.yaml> | connector <name> <customer.yaml>",
         file=sys.stderr,
     )
     return 2
