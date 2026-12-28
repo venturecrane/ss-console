@@ -110,7 +110,7 @@ class ReviewHeld(RuntimeError):
     characters of a reason, and on 2026-11-06 a hold with five must-fix
     findings showed work health one and a half of them. Every finding rides
     ``findings`` instead (``held_findings``), which the broker writes onto the
-    job's ``DEMAND_JOB_FAILED`` audit row in full."""
+    job's ``DEMAND_TASK_FAILED`` audit row in full."""
 
     def __init__(self, message: str, findings: list[dict[str, str]] | None = None) -> None:
         super().__init__(message)
@@ -151,7 +151,7 @@ def held_summary(findings: list[dict[str, str]]) -> str:
     codes = ", ".join(f"{c} x{n}" for c, n in counts.items())
     return (
         f"review_held: the pre-delivery review found {len(findings)} must-fix finding(s) ({codes}); "
-        "nothing was filed; every finding is on the job's DEMAND_JOB_FAILED audit row"
+        "nothing was filed; every finding is on the job's DEMAND_TASK_FAILED audit row"
     )
 
 

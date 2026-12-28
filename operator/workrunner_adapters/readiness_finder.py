@@ -361,8 +361,7 @@ def ledger_specs() -> list[tuple[str, str, str, str, Any]]:
     revision or "", the kind of a row) of every lane the work runner sits: each table named by its broker ledger
     (``JOBS``, ``ID``), never restated here. The table is the row's tag."""
     from workspace_broker.demand_ledger import DemandLedger
-    from workspace_broker.drafting_ledger import DraftingLedger
-    from workspace_broker.drafting_verbs import AUDIT_TYPES
+    from workspace_broker.drafting_ledger import AUDIT_TYPE, DraftingLedger
     from workspace_broker.litigation_ledger import LitigationLedger
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.negotiation_ledger import NegotiationLedger
@@ -371,7 +370,7 @@ def ledger_specs() -> list[tuple[str, str, str, str, Any]]:
         return lambda _e, k=kind: k
 
     return [
-        (DraftingLedger.JOBS, DraftingLedger.ID, "document_class", AUDIT_TYPES["submitted"], _drafting_kind),
+        (DraftingLedger.JOBS, DraftingLedger.ID, "document_class", AUDIT_TYPE["submitted"], _drafting_kind),
         (MedchronLedger.JOBS, MedchronLedger.ID, "", "", one(seat_job.CHRONOLOGY)),
         (DemandLedger.JOBS, DemandLedger.ID, "", "", one(seat_job.DEMAND)),
         (NegotiationLedger.JOBS, NegotiationLedger.ID, "", "", one(seat_job.NEGOTIATION)),

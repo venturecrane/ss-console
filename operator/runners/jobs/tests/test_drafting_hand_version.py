@@ -25,7 +25,7 @@ def _delivered_meta(db: str) -> dict:
     conn = sqlite3.connect(db)
     try:
         row = conn.execute(
-            "SELECT metadata FROM audit_log WHERE action_type='DRAFTING_JOB_DELIVERED' ORDER BY rowid DESC LIMIT 1"
+            "SELECT metadata FROM audit_log WHERE action_type='DRAFTING_TASK_DELIVERED' ORDER BY rowid DESC LIMIT 1"
         ).fetchone()
     finally:
         conn.close()

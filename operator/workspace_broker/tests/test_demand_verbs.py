@@ -113,7 +113,7 @@ def test_an_admin_request_is_queued_and_audited(seat) -> None:
     out = submit(broker)
     assert out["accepted"] is True
     assert (queue / f"{out['job_id']}.json").is_file()
-    assert audit_types(db) == ["DEMAND_JOB_SUBMITTED"]
+    assert audit_types(db) == ["DEMAND_TASK_SUBMITTED"]
     # The audit row never carries the request text.
     conn = sqlite3.connect(db)
     meta = conn.execute("SELECT metadata FROM audit_log").fetchone()[0]
@@ -211,7 +211,7 @@ def test_record_moves_the_row_and_pins_the_audit_type(seat) -> None:
         fields={"cents": 712, "folder_id": "F1", "delivery": {"files": [{"name": "Demand.X.docx", "size": 10}]}},
     )
     assert out["job"]["state"] == "delivered" and out["job"]["files"][0]["name"] == "Demand.X.docx"
-    assert audit_types(db)[-2:] == ["DEMAND_JOB_RUNNING", "DEMAND_JOB_DELIVERED"]
+    assert audit_types(db)[-2:] == ["DEMAND_TASK_RUNNING", "DEMAND_TASK_DELIVERED"]
     with pytest.raises(ValueError):
         call(broker, "demand_job_record", uid=0, job_id=job, state="running", fields={})
 
@@ -239,7 +239,7 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
     marker = json.loads((queue / f".resume-{job}.json").read_text())
     assert marker == {"job_id": job, "reason": "cap raised"}
     # A request, not a transition: its own audit type, never RUNNING.
-    assert audit_types(_db)[-1] == "DEMAND_JOB_RESUME_REQUESTED"
+    assert audit_types(_db)[-1] == "DEMAND_TASK_RESUME_REQUESTED"
 
 
 def test_the_runners_check_excludes_its_own_job(seat) -> None:
@@ -358,7 +358,7 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
         row = conn.execute("SELECT reason FROM demand_jobs WHERE id=?", (job,)).fetchone()
         meta = json.loads(
             conn.execute(
-                "SELECT metadata FROM audit_log WHERE action_type='DEMAND_JOB_FAILED' ORDER BY rowid DESC"
+                "SELECT metadata FROM audit_log WHERE action_type='DEMAND_TASK_FAILED' ORDER BY rowid DESC"
             ).fetchone()[0]
         )
     finally:

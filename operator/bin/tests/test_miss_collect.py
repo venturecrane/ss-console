@@ -49,16 +49,16 @@ def _row(action: str, minutes: float, **meta) -> dict:
 def _job(job: str, reason: str, *, mode: str = "draft", stage: str = "set-2:audit", t: float = 0, **extra) -> list:
     klass = "discovery_response"
     return [
-        _row("DRAFTING_JOB_SUBMITTED", t, job_id=job, document_class=klass, mode=mode, request_ref=f"<{job}@x>"),
-        _row("DRAFTING_JOB_PROGRESS", t + 1, job_id=job, stage=stage),
-        _row("DRAFTING_JOB_FAILED", t + 2, job_id=job, document_class=klass, reason=reason, **extra),
+        _row("DRAFTING_TASK_SUBMITTED", t, job_id=job, document_class=klass, mode=mode, request_ref=f"<{job}@x>"),
+        _row("DRAFTING_TASK_PROGRESS", t + 1, job_id=job, stage=stage),
+        _row("DRAFTING_TASK_FAILED", t + 2, job_id=job, document_class=klass, reason=reason, **extra),
     ]
 
 
 def _delivered(job: str, release: str, t: float = 50, **extra) -> list:
     return [
-        _row("DRAFTING_JOB_SUBMITTED", t, job_id=job, document_class="discovery_response", mode="draft"),
-        _row("DRAFTING_JOB_DELIVERED", t + 1, job_id=job, run={"event": "end", "by": "code", "release": release},
+        _row("DRAFTING_TASK_SUBMITTED", t, job_id=job, document_class="discovery_response", mode="draft"),
+        _row("DRAFTING_TASK_DELIVERED", t + 1, job_id=job, run={"event": "end", "by": "code", "release": release},
              **extra),
     ]  # fmt: skip
 
@@ -180,7 +180,7 @@ def test_a_stop_takes_its_kind_stage_code_and_registered_sub_and_never_its_words
         *_job(J1, f"audit_unrepaired: findings left in {SECRET}", mode="revise", sub_code="stalled"),
         *_job(J2, "audit_unrepaired: again", t=10, run={"event": "stop", "by": "code", "stage": "audit",
                                                          "code": "audit_unrepaired", "sub": "not_a_sub"}),
-        _row("DRAFTING_JOB_HELD", 20, job_id=J2, reason="audit_unrepaired: again"),
+        _row("DRAFTING_TASK_HELD", 20, job_id=J2, reason="audit_unrepaired: again"),
     ]  # fmt: skip
     got = md.misses_from_rows(rows, reg)
     assert [m.slug for m in got] == [
@@ -200,8 +200,8 @@ def test_request_level_endings_and_our_own_hand_filing_are_misses_and_nothing_is
         _row("REQUEST_CARD_ENDED", 3, request_ref="<b@x>", document_class="discovery_set",
              run={"event": "stop", "by": "code", "code": "lane_unproven"}),
         *_job(J1, "served_none: nothing", stage="find", t=4),
-        _row("DRAFTING_JOB_REQUEST_ADDED", 8, job_id=J1, result="compose_started"),
-        _row("DRAFTING_JOB_DELIVERED", 9, job_id=J3, run={"event": "hand_delivery", "by": "smd", "stage": "deliver"}),
+        _row("DRAFTING_TASK_REQUEST_ADDED", 8, job_id=J1, result="compose_started"),
+        _row("DRAFTING_TASK_DELIVERED", 9, job_id=J3, run={"event": "hand_delivery", "by": "smd", "stage": "deliver"}),
         _row("MATTER_FILE_ADDED", 10, job_id=J2),  # a new file on a matter is never a hand finish
     ]  # fmt: skip
     events = sorted((m.event, m.code, m.job or m.request) for m in md.misses_from_rows(rows, reg))
@@ -216,7 +216,7 @@ def test_request_level_endings_and_our_own_hand_filing_are_misses_and_nothing_is
 
 def test_a_clean_delivery_is_a_pass_and_one_a_person_stepped_into_is_not(reg):
     rows = [*_delivered(J1, "img:abcdef123456"), *_delivered(J2, "img:abcdef123456", t=60),
-            _row("DRAFTING_JOB_PROGRESS", 70, job_id=J2, run={"event": "resume", "by": "smd"})]  # fmt: skip
+            _row("DRAFTING_TASK_PROGRESS", 70, job_id=J2, run={"event": "resume", "by": "smd"})]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
     assert [p.job for p in d.passes()] == [J1] and d.latest == "img:abcdef123456"
 
@@ -414,7 +414,7 @@ def test_history_reads_a_sqlite_ledger_read_only(tmp_path):
                                                                        r["metadata"]))  # fmt: skip
     con.commit()
     con.close()
-    assert [r["action_type"] for r in mh.read_ledger(db)][-1] == "DRAFTING_JOB_FAILED"
+    assert [r["action_type"] for r in mh.read_ledger(db)][-1] == "DRAFTING_TASK_FAILED"
 
 
 def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):

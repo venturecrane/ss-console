@@ -51,10 +51,10 @@ def _row(action: str, minutes: float, **meta) -> dict:
 def _job(job: str, reason: str, *, t: float = 0, stage: str = "set-1:compose", req: str = "", matter: str = "M1",
          **sub) -> list:  # fmt: skip
     return [
-        _row("DRAFTING_JOB_SUBMITTED", t, job_id=job, document_class="discovery_response", mode="draft",
+        _row("DRAFTING_TASK_SUBMITTED", t, job_id=job, document_class="discovery_response", mode="draft",
              request_ref=req or f"<{job}@x>", matter_number=matter),
-        _row("DRAFTING_JOB_PROGRESS", t + 1, job_id=job, stage=stage),
-        _row("DRAFTING_JOB_FAILED", t + 2, job_id=job, document_class="discovery_response", reason=reason, **sub),
+        _row("DRAFTING_TASK_PROGRESS", t + 1, job_id=job, stage=stage),
+        _row("DRAFTING_TASK_FAILED", t + 2, job_id=job, document_class="discovery_response", reason=reason, **sub),
     ]  # fmt: skip
 
 
@@ -261,9 +261,9 @@ def test_stopped_by_smd_tells_a_duplicate_and_an_added_ask_from_the_ledger_and_n
         *_job(J1, "audit_unrepaired: x", req="<one@x>")[:2],
         *_job(J2, f"stopped_by_smd: by captain: {SECRET}", req="<one@x>", t=5),  # the later job of one request
         *_job(J1, "audit_unrepaired: x", req="<one@x>", t=6)[2:],  # J1 was still running when J2 was submitted
-        _row("DRAFTING_JOB_SUBMITTED", 20, job_id=J3, document_class="discovery_response", request_ref="<two@x>"),
-        _row("DRAFTING_JOB_REQUEST_ADDED", 21, job_id=J3, result="joined"),
-        _row("DRAFTING_JOB_FAILED", 22, job_id=J3, reason=f"stopped_by_smd: by captain: {SECRET}"),
+        _row("DRAFTING_TASK_SUBMITTED", 20, job_id=J3, document_class="discovery_response", request_ref="<two@x>"),
+        _row("DRAFTING_TASK_REQUEST_ADDED", 21, job_id=J3, result="joined"),
+        _row("DRAFTING_TASK_FAILED", 22, job_id=J3, reason=f"stopped_by_smd: by captain: {SECRET}"),
         *_job("01KTJ0BX0000000000000000D4", f"stopped_by_smd: by captain: {SECRET}", req="<three@x>", t=30),
     ]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
@@ -280,15 +280,15 @@ def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_nam
     q1, q2, q3, q4 = (f"01KTJ0BX0000000000000000Q{n}" for n in range(1, 5))
 
     def sub(j: str, t: float) -> dict:
-        return _row("DRAFTING_JOB_SUBMITTED", t, job_id=j, document_class="discovery_response", request_ref=f"<{j}@x>")
+        return _row("DRAFTING_TASK_SUBMITTED", t, job_id=j, document_class="discovery_response", request_ref=f"<{j}@x>")
 
     rows = [
-        sub(q1, 0), _row("DRAFTING_JOB_FAILED", 2, job_id=q1, reason=stop),  # never ran
-        sub(q2, 10), _row("DRAFTING_JOB_RUNNING", 11, job_id=q2),
-        _row("DRAFTING_JOB_FAILED", 12, job_id=q2, reason=stop),  # ran: no queued
-        sub(q3, 20), _row("DRAFTING_JOB_FAILED", 21, job_id=q3, reason=stop),
-        _row("DRAFTING_JOB_PROGRESS", 22, job_id=q3, stage="set-1:compose"),  # a late row is not a start
-        sub(q4, 30), _row("DRAFTING_JOB_FAILED", 31, job_id=q4, reason="stopped_by_smd: by captain: a duplicate"),
+        sub(q1, 0), _row("DRAFTING_TASK_FAILED", 2, job_id=q1, reason=stop),  # never ran
+        sub(q2, 10), _row("DRAFTING_TASK_RUNNING", 11, job_id=q2),
+        _row("DRAFTING_TASK_FAILED", 12, job_id=q2, reason=stop),  # ran: no queued
+        sub(q3, 20), _row("DRAFTING_TASK_FAILED", 21, job_id=q3, reason=stop),
+        _row("DRAFTING_TASK_PROGRESS", 22, job_id=q3, stage="set-1:compose"),  # a late row is not a start
+        sub(q4, 30), _row("DRAFTING_TASK_FAILED", 31, job_id=q4, reason="stopped_by_smd: by captain: a duplicate"),
     ]  # fmt: skip
     got = {m.job: m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd"}
     assert got == {q1: "queued", q2: "", q3: "queued", q4: "duplicate"}  # the words win over queued
@@ -298,11 +298,11 @@ def test_two_smd_stops_on_one_job_keep_their_own_sub(reg):
     """r38 P2. FALSIFIER: key a job's stop sentence by code alone and the second
     sentence overwrites the first, so both stops read wrong_input."""
     rows = [
-        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
-        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1),
-        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: finishing by hand"),
-        _row("DRAFTING_JOB_RUNNING", 4, job_id=J1),
-        _row("DRAFTING_JOB_FAILED", 5, job_id=J1, reason="stopped_by_smd: by captain: wrong matter"),
+        _row("DRAFTING_TASK_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
+        _row("DRAFTING_TASK_RUNNING", 1, job_id=J1),
+        _row("DRAFTING_TASK_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: finishing by hand"),
+        _row("DRAFTING_TASK_RUNNING", 4, job_id=J1),
+        _row("DRAFTING_TASK_FAILED", 5, job_id=J1, reason="stopped_by_smd: by captain: wrong matter"),
     ]  # fmt: skip
     got = sorted(m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd")
     assert got == ["hand_finish", "wrong_input"]
@@ -313,12 +313,12 @@ def test_two_smd_stops_with_unnamed_words_keep_the_second_ones_added_ask(reg):
     before the ledger's structure settles it, and the second stop, which
     followed an added ask, is folded into the first and add_to_request is lost."""
     rows = [
-        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<e@x>"),
-        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1),
-        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: checking"),
-        _row("DRAFTING_JOB_RUNNING", 4, job_id=J1),
-        _row("DRAFTING_JOB_REQUEST_ADDED", 5, job_id=J1, result="accepted"),
-        _row("DRAFTING_JOB_FAILED", 6, job_id=J1, reason="stopped_by_smd: by captain: checking again"),
+        _row("DRAFTING_TASK_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<e@x>"),
+        _row("DRAFTING_TASK_RUNNING", 1, job_id=J1),
+        _row("DRAFTING_TASK_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: checking"),
+        _row("DRAFTING_TASK_RUNNING", 4, job_id=J1),
+        _row("DRAFTING_TASK_REQUEST_ADDED", 5, job_id=J1, result="accepted"),
+        _row("DRAFTING_TASK_FAILED", 6, job_id=J1, reason="stopped_by_smd: by captain: checking again"),
     ]  # fmt: skip
     got = sorted(m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd")
     assert got == ["", "add_to_request"]
@@ -328,10 +328,10 @@ def test_a_recorded_hand_delivery_carries_its_stops_code_and_sub_never_uncoded(r
     """r38 P2. FALSIFIER: sign the hand delivery from its own run block (which
     names no code) and it reads uncoded, a NEW CAUSE."""
     rows = [
-        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J2, document_class="memo", request_ref="<b@x>"),
-        _row("DRAFTING_JOB_RUNNING", 1, job_id=J2),
-        _row("DRAFTING_JOB_FAILED", 2, job_id=J2, reason="audit_unrepaired: the draft did not reduce"),
-        _row("DRAFTING_JOB_DELIVERED", 4, job_id=J2, run={"event": "hand_delivery", "by": "smd",
+        _row("DRAFTING_TASK_SUBMITTED", 0, job_id=J2, document_class="memo", request_ref="<b@x>"),
+        _row("DRAFTING_TASK_RUNNING", 1, job_id=J2),
+        _row("DRAFTING_TASK_FAILED", 2, job_id=J2, reason="audit_unrepaired: the draft did not reduce"),
+        _row("DRAFTING_TASK_DELIVERED", 4, job_id=J2, run={"event": "hand_delivery", "by": "smd",
                                                           "release": "img:abcdef1"}),
     ]  # fmt: skip
     ms_ = md.Deriver(reg).feed(rows).misses()
@@ -362,13 +362,13 @@ def test_a_resumed_job_failing_the_same_way_on_the_fixed_release_marks_recurred(
     PENDING after the fix failed on the seat."""
     reason = "audit_unrepaired: two repairs did not reduce"
     hour1 = [
-        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
-        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1, run={"release": "img:ccccccc"}),
-        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason=reason, run={"release": "img:ccccccc"}),
+        _row("DRAFTING_TASK_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
+        _row("DRAFTING_TASK_RUNNING", 1, job_id=J1, run={"release": "img:ccccccc"}),
+        _row("DRAFTING_TASK_FAILED", 2, job_id=J1, reason=reason, run={"release": "img:ccccccc"}),
     ]  # fmt: skip
     hour2 = hour1 + [
-        _row("DRAFTING_JOB_RUNNING", 120, job_id=J1, run={"release": "img:bbbbbbb"}),
-        _row("DRAFTING_JOB_FAILED", 125, job_id=J1, reason=reason, run={"release": "img:bbbbbbb"}),
+        _row("DRAFTING_TASK_RUNNING", 120, job_id=J1, run={"release": "img:bbbbbbb"}),
+        _row("DRAFTING_TASK_FAILED", 125, job_id=J1, reason=reason, run={"release": "img:bbbbbbb"}),
     ]  # fmt: skip
     fixes, state = tmp_path / "fixes", ch.State()
     outs = []
@@ -385,9 +385,9 @@ def test_a_live_reason_reading_none_is_a_new_cause_not_the_census_code(reg, tmp_
     """r38 P3. FALSIFIER: list the census's first_stop codes in the live registry
     and a stray "None" reason opens as a known OPEN report."""
     rows = [
-        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J3, document_class="memo", request_ref="<c@x>"),
-        _row("DRAFTING_JOB_RUNNING", 1, job_id=J3),
-        _row("DRAFTING_JOB_FAILED", 2, job_id=J3, reason="None"),
+        _row("DRAFTING_TASK_SUBMITTED", 0, job_id=J3, document_class="memo", request_ref="<c@x>"),
+        _row("DRAFTING_TASK_RUNNING", 1, job_id=J3),
+        _row("DRAFTING_TASK_FAILED", 2, job_id=J3, reason="None"),
     ]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
     out = ch.run_once({"s": ch.Seat(d.misses(), d.passes(), d.latest)}, reg, _FixedIn(), tmp_path, ch.State(), [], [],
@@ -413,8 +413,8 @@ def test_a_refusal_takes_its_code_from_inside_the_detail_never_the_document_clas
 
 
 def test_history_takes_a_waiting_jobs_kind_from_its_own_submitted_row(tmp_path, capsys):
-    rows = [_row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="discovery_response", mode="revise"),
-            _row("DRAFTING_JOB_SUBMITTED", 1, job_id=J2, document_class="discovery_set", mode="revise")]  # fmt: skip
+    rows = [_row("DRAFTING_TASK_SUBMITTED", 0, job_id=J1, document_class="discovery_response", mode="revise"),
+            _row("DRAFTING_TASK_SUBMITTED", 1, job_id=J2, document_class="discovery_set", mode="revise")]  # fmt: skip
     census = [{"row_id": "r-1", "job_ids": [J1], "kind": "revise_filed", "first_stop": "submit/lane_unproven"},
               {"row_id": "r-2", "job_ids": [J2], "kind": "revise_filed", "first_stop": "submit/lane_unproven"}]  # fmt: skip
     rc, out = _history(tmp_path, capsys, rows, census, [("r-1", ["c01"]), ("r-2", ["c11"])])
@@ -434,8 +434,8 @@ def _files(tmp: Path, *events: tuple[str, float, bool]) -> Path:
 def test_a_stopped_job_then_a_file_on_its_matter_not_ours_is_a_hand_finish(tmp_path, reg):
     rows = [*_job(J1, "audit_unrepaired: x that a repair could not place", stage="set-1:audit"),
             *_job(J2, "served_none: none", t=10, matter="M2"),
-            _row("DRAFTING_JOB_SUBMITTED", 40, job_id=J3, document_class="discovery_response", matter_number="M3"),
-            _row("DRAFTING_JOB_DELIVERED", 41, job_id=J3),
+            _row("DRAFTING_TASK_SUBMITTED", 40, job_id=J3, document_class="discovery_response", matter_number="M3"),
+            _row("DRAFTING_TASK_DELIVERED", 41, job_id=J3),
             *_job("01KTJ0BX0000000000000000D4", "served_none: none", t=30, matter="M3")]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
     files = mx.read_files(_files(tmp_path, ("M1", 60, False),   # after J1's stop, not ours: a hand finish
@@ -453,7 +453,7 @@ def test_a_stopped_job_then_a_file_on_its_matter_not_ours_is_a_hand_finish(tmp_p
 
 def test_a_job_our_own_tool_already_recorded_as_helped_gets_no_second_one(tmp_path, reg):
     rows = [*_job(J1, "served_none: none"),
-            _row("DRAFTING_JOB_DELIVERED", 9, job_id=J1, run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
+            _row("DRAFTING_TASK_DELIVERED", 9, job_id=J1, run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
     assert mx.hand_finishes(d.misses(), d.facts(), mx.read_files(_files(tmp_path, ("M1", 60, False)))) == []
 

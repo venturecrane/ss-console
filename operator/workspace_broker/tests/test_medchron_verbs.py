@@ -508,7 +508,7 @@ def test_submit_writes_the_row_then_the_queue_file_with_the_remainder(verbs):
     assert files[0].stat().st_mode & 0o777 == 0o640
     row = call(v, "medchron_job_status", job_id=r["job_id"])["job"]
     assert row["state"] == "submitted" and "matter_id" not in row  # the projection: counts and states only
-    assert audit_types(ledger._db_path) == ["MEDCHRON_JOB_SUBMITTED"]
+    assert audit_types(ledger._db_path) == ["MEDCHRON_TASK_SUBMITTED"]
 
 
 def _failed_job(v, **env_over) -> str:
@@ -808,11 +808,11 @@ def test_transitions_are_monotonic_and_each_pins_its_audit_type(verbs):
     with pytest.raises(ValueError):
         rec("running")
     assert audit_types(ledger._db_path) == [
-        "MEDCHRON_JOB_SUBMITTED",
-        "MEDCHRON_JOB_RUNNING",
-        "MEDCHRON_JOB_HELD",
-        "MEDCHRON_JOB_RUNNING",
-        "MEDCHRON_JOB_DELIVERED",
+        "MEDCHRON_TASK_SUBMITTED",
+        "MEDCHRON_TASK_RUNNING",
+        "MEDCHRON_TASK_HELD",
+        "MEDCHRON_TASK_RUNNING",
+        "MEDCHRON_TASK_DELIVERED",
     ]
     with pytest.raises(ValueError):
         call(v, "medchron_job_record", peer_uid=ROOT, job_id="nope", state="running", fields={})
@@ -858,7 +858,7 @@ def test_a_same_state_record_is_a_note_with_an_audit_row(verbs):
         fields={"wake": {"wake_failed": True, "outcome": "status 404"}},
     )["job"]
     assert row["state"] == "delivered" and row["documents"] == 3
-    assert audit_types(ledger._db_path)[-2:] == ["MEDCHRON_JOB_DELIVERED", "MEDCHRON_JOB_DELIVERED"]
+    assert audit_types(ledger._db_path)[-2:] == ["MEDCHRON_TASK_DELIVERED", "MEDCHRON_TASK_DELIVERED"]
     import sqlite3
 
     conn = sqlite3.connect(ledger._db_path)

@@ -7,7 +7,7 @@ two triages on the same job met the cut. The runner now sends a one-line
 reason and the findings beside it (``jobs/demand/review.py`` ``held_findings``);
 this module takes them off the record's fields, so the row never stores them,
 and checks their shape before ``demand_verbs`` writes them onto the
-transition's audit row (``DEMAND_JOB_FAILED``), where work health and the
+transition's audit row (``DEMAND_TASK_FAILED``), where work health and the
 next triage read them through the seat's audit export.
 
 What the row carries: per finding its code (the review check's number and

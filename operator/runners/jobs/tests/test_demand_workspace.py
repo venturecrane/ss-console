@@ -69,7 +69,7 @@ def test_a_waiting_demand_is_taken_released_and_taken_again(seat) -> None:
     assert broker.demand.ledger.read(jid)["state"] == "submitted"
     # The stage note and the cost each write a progress row; never a second submission.
     assert _types(db)[1:] == [
-        "DEMAND_JOB_LANE_HELD", "DEMAND_JOB_RUNNING", "DEMAND_JOB_PROGRESS", "DEMAND_JOB_PROGRESS", "DEMAND_JOB_RELEASED"
+        "DEMAND_TASK_KIND_HELD", "DEMAND_TASK_RUNNING", "DEMAND_TASK_PROGRESS", "DEMAND_TASK_PROGRESS", "DEMAND_TASK_RELEASED"
     ]  # fmt: skip
     wj.take(lane, jid, by="workrunner")
     assert broker.demand.ledger.read(jid)["state"] == "running"
@@ -88,7 +88,7 @@ def test_the_workspaces_delivery_records_its_own_take_and_sets_its_envelope_asid
     assert json.loads(row["delivery_json"])["delivered_by"] == "workrunner"
     assert lane._daemon_state(jid)["delivered_by"] == "workrunner"
     assert not (lane.queue / f"{jid}.json").exists()  # the take's queued copy set aside: the job has ended
-    assert "DEMAND_JOB_DELIVERED" in _types(db)
+    assert "DEMAND_TASK_DELIVERED" in _types(db)
 
 
 @pytest.mark.parametrize("how", ["old_lane_running", "old_lane_failed", "old_lane_held"])

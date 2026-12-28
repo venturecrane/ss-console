@@ -15,7 +15,7 @@ daemon now sends a PROGRESS NOTE while the child runs (``jobs.drafting.progress`
   on the row after the job's run dir is wiped; an ending record may carry them
   too (``kept``), so the final timings survive.
 * ``moved``: whether the stage or the count changed. Only then does the broker
-  write a ``DRAFTING_JOB_PROGRESS`` audit row, so the triage reads a frozen
+  write a ``DRAFTING_TASK_PROGRESS`` audit row, so the triage reads a frozen
   count as a stall and never a refresh as work.
 
 Stage names, counts, times and seconds only: never a file name or client text.
@@ -28,7 +28,7 @@ import re
 import sqlite3
 from typing import Any
 
-AUDIT_TYPE = "DRAFTING_JOB_PROGRESS"
+AUDIT_TYPE = "DRAFTING_TASK_PROGRESS"
 NOTE_FIELDS = frozenset({"stage", "progress", "expected_finish", "stage_seconds"})
 _STAGE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,59}$")
 _PROGRESS_RE = re.compile(r"^\d{1,7}/\d{1,7}$")

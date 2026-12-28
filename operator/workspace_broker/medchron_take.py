@@ -34,21 +34,21 @@ from .lane_take import guard_release, release_table
 WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
 #: The chronology's release edge (``lane_take.release_table``).
 RELEASE_EDGE = ("running", "submitted")
-#: The release's own audit row. Never MEDCHRON_JOB_SUBMITTED: that is the job's submission, and a
+#: The release's own audit row. Never MEDCHRON_TASK_SUBMITTED: that is the job's submission, and a
 #: second one with no request on it blanked the job's request in the hourly miss collector
 #: (``bin/lib/miss_derive.py``) and showed the firm a second "Started" line.
-RELEASED_AUDIT_TYPE = "MEDCHRON_JOB_RELEASED"
+RELEASED_AUDIT_TYPE = "MEDCHRON_TASK_RELEASED"
 
 
 #: A note on a chronology the workspace runs (its cost so far, a wait on SMD's approval of pages past
-#: the allowance, that approval): not a new start. Under MEDCHRON_JOB_RUNNING each showed the firm's
+#: the allowance, that approval): not a new start. Under MEDCHRON_TASK_RUNNING each showed the firm's
 #: portal another "Is building a medical chronology package" line; this row is kept off its feed.
-PROGRESS_AUDIT_TYPE = "MEDCHRON_JOB_PROGRESS"
+PROGRESS_AUDIT_TYPE = "MEDCHRON_TASK_PROGRESS"
 #: The lane gate's note on a waiting chronology, ``lane_unproven: <key>`` or its clearing (""), written
-#: in the same ``submitted`` state (``jobs/lane_proof.py``). Under MEDCHRON_JOB_SUBMITTED it showed the
+#: in the same ``submitted`` state (``jobs/lane_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
 #: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
 #: lane's twin is ``drafting_lane_held.LANE_HELD_AUDIT_TYPE``.
-LANE_HELD_AUDIT_TYPE = "MEDCHRON_JOB_LANE_HELD"
+LANE_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
 
 
 def released(prev: str | None, state: str) -> bool:
