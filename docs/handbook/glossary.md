@@ -171,7 +171,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 **Broker.** Holds credentials and acts on the Operator Agent's behalf. It checks each act against what the client authorized, so the agent never holds those credentials (ADR 0045). Today it does not hold every credential: some client systems' sign-ins stay with the seat's gateway process. Not a real-estate broker.
 
-**Enforcer.** Checks permissions before the Operator acts. Today it checks what the Operator Agent does on the seat; what the ops workspace saves and sends goes through that work's own checks instead.
+**Enforcer.** Checks permissions before the Operator acts. Today it checks what the Operator Agent does on the seat; what the ops workspace saves first asks the seat for the client's own limit, and what it sends goes through that work's own checks.
 
 **Recorder.** Writes down everything the Operator did. Some code and runbooks also say "the recorder" for a step that records one delivery or one rule; that is not this component.
 
