@@ -36,6 +36,7 @@
  *     `ACCEPTED_ACTION_TYPES` vocabulary mirrored from the writer.
  */
 
+import { bothActions } from '../../operator/job-lanes.generated'
 import { type Page, paginate } from './pagination'
 
 /**
@@ -294,9 +295,9 @@ export const CONSOLE_ACTION_TYPES = [
   'OUTPUT_SPEC_REJECTED',
   // Synthesized by activity-read from operator_entitlement_changes (0097).
   // Was rendered and categorized but absent from BOTH validation lists, so
-  // ?action=ENTITLEMENT_CHANGED silently no-opped to "show everything"
+  // ?action= for it silently no-opped to "show everything"
   // (#2122 read-side survey, defect 1). Console-plane: no Machine producer.
-  'ENTITLEMENT_CHANGED',
+  'PERMISSION_CHANGED',
   // Synthesized from portal_action_events when a Named Administrator pulls the
   // per-matter audit record (ss#2122). Console-plane: the Machine has no
   // producer for it, because the export happens in the console. Distinct from
@@ -304,10 +305,10 @@ export const CONSOLE_ACTION_TYPES = [
   'COMPLIANCE_RECORD_EXPORTED',
 ] as const
 
-const AUDIT_ACTION_TYPE_SET: ReadonlySet<string> = new Set([
-  ...AUDIT_ACTION_TYPES,
-  ...CONSOLE_ACTION_TYPES,
-])
+/** Every name a filter may ask for: each declared action in both its forms. */
+const AUDIT_ACTION_TYPE_SET: ReadonlySet<string> = new Set(
+  [...AUDIT_ACTION_TYPES, ...CONSOLE_ACTION_TYPES].flatMap(bothActions)
+)
 
 /**
  * The effective decision the writer recorded for an action. Mirrors the
@@ -568,7 +569,8 @@ export function applyAuditFilters(
   }
 
   if (params.actions.length > 0) {
-    const wanted = new Set(params.actions)
+    // An action asked for by either of its names finds the entries stored under both.
+    const wanted = new Set(params.actions.flatMap(bothActions))
     result = result.filter((row) => wanted.has(row.action))
   }
 

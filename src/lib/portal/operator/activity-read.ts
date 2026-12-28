@@ -213,7 +213,7 @@ async function loadPauseEventEntries(db: D1Database, customerSlug: string): Prom
 
 /**
  * Map operator_entitlement_changes into AuditEntry shape (#2003 Q7 — "every
- * change is logged with who made it and when"). ENTITLEMENT_CHANGED carries
+ * change is logged with who made it and when"). PERMISSION_CHANGED carries
  * authored client copy in activity-language.ts; the routine and tier movement
  * ride the target field.
  */
@@ -228,7 +228,7 @@ async function loadEntitlementChangeEntries(
       ts: e.created_at,
       actor: e.actor_email,
       actorRole: asActorRole(e.actor_role),
-      action: 'ENTITLEMENT_CHANGED',
+      action: 'PERMISSION_CHANGED',
       target: `${e.routine}: ${e.from_tier} → ${e.to_tier}`,
       decision: null,
       reason: e.reason,
