@@ -1,4 +1,4 @@
-"""The Document Library and the User Profile as the agents read them: a firm-wide layer, one person's own on top. In
+"""The Document Library and the client's Standards as the agents read them: a client-wide layer, one person's own on top. In
 order: their own paper, the firm's, that of the one person the firm names as its standard, and last, apart, anybody's.
 Real papers are pointed at and real words quoted; nobody's style is ever summed up. A read that failed is said, never
 called empty, and nothing half laid is left."""

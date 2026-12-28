@@ -7,7 +7,7 @@ Ask these four questions, and only these:
 1. Does it do what the request asked, and only that?
 2. Does every fact match the client's file?
 3. Does it look like the client's own paper it started from?
-4. Does it read the way the User Profile says this person wants?
+4. Does it read the way the client's Standards say this person wants?
 
 Rules:
 
