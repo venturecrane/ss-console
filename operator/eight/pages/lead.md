@@ -25,7 +25,8 @@ Do this:
    this kind if they have one; otherwise the client-wide paper; otherwise the
    closest paper of another person, and say that you did. A paper the Library
    labels "firm standard" is the client-wide paper: name it so in the plan.
-6. List the Standards that apply: client-wide first, then this person's.
+6. List the Standards that apply: client-wide first, then this person's. Then
+   the lines of `person.txt` (Relationships) that apply, if there is one.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this

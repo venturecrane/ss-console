@@ -301,6 +301,22 @@ def test_preferences_that_cannot_be_trusted_are_said_and_left_out(seat: FakeSeat
     assert ok and f"{SIGNER}'s OWN PREFERENCES COULD NOT BE READ, ask again" in said and "Changed since." not in said
 
 
+def test_the_askers_notes_change_nothing_of_the_standards(seat: FakeSeat, tmp_path: Path) -> None:
+    """Rules, voice and papers are the same with notes as with none: they are never read here."""
+    paper(seat, "firm words")
+    paper(seat, "own words", SIGNER)
+    rules(seat, {"rule_id": "r1", "text": "Firm rule."})
+
+    def laid() -> tuple[tuple[bool, str], dict[str, bytes]]:
+        said, root = lay(seat, tmp_path, sender=REQUESTER), tmp_path / ROW / "library"
+        return said, {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+    before = laid()
+    assert {"rules.txt", "examples/voice.txt"} <= {n.removeprefix(f"{KIND}/") for n in before[1]}
+    seat.ways = {REQUESTER: [["stated", "2026-01-02", "Short replies.", None]]}
+    assert laid() == before and "person_ways" not in {c.op for c in seat.calls}
+
+
 def test_the_notes_are_labelled_as_smds(seat: FakeSeat, tmp_path: Path) -> None:
     seat.notes = {"all": "For all.\n", KIND: "For this.", "gadget_list": "Not this."}
     said = lay(seat, tmp_path)[1]

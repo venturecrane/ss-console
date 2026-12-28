@@ -103,6 +103,9 @@ OPS: dict[str, Op] = {
     # notes: {name: [state, text]}. SMD's own. state: the note's sha256, "none", or why it was not taken (text "" then).
     # A name has no ".txt"
     "working_notes": Op("names", READ, {"notes": dict}),
+    # How that person likes to be worked with, as the Operator noted it, newest first, 12 at most, each a list: source
+    # ("stated" or "demonstrated") recorded_at preference how_to_apply (or null). Refuses: ways_unread
+    "person_ways": Op("address", READ, {"ways": list}),
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.

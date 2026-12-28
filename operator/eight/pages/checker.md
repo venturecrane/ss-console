@@ -45,6 +45,10 @@ Rules:
 - For question 4: go through rules.txt one rule at a time.
 - A reply that asks the client a question, or mentions our tools or a check,
   is WRONG.
+- If there is a `person.txt`, how the person who asked likes to be worked with:
+  going against a line of it is COULD BE BETTER, never WRONG. A fact taken from
+  it, or a reply or document that quotes it or says a preference is kept, is
+  WRONG.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note

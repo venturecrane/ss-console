@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib
 import inspect
 import json
 import shlex
+import sqlite3
 import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from jobs import case_turn
@@ -97,6 +101,7 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
+        "person_ways": {"address": "robin@example.test"},
     }
     assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
     assert len(seat.calls) == len(asked)
@@ -191,6 +196,125 @@ def test_smds_notes_are_taken_only_when_they_are_roots_own(
         "link": ["not root's own", ""],
         "none": ["none", ""],
     }
+
+
+# -- how a person likes to be worked with ------------------------------------------------------------------------------
+
+
+ASKER = "robin@example.test"
+Ways = Callable[[str], dict[str, Any]]
+
+
+@pytest.fixture
+def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path) -> Ways:
+    """Asked at the real door: the very line it sends is run here, on a database in ``tmp_path``."""
+
+    def run(address: str) -> dict[str, Any]:
+        def sent(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
+            assert argv[0].endswith("seat-probe.sh")  # as the agent user, never as root
+            assert "/opt/data/agent-state.db" in argv[-1]
+            got = play(argv[-1].replace("/opt/data", str(tmp_path)))
+            return done(got) if got is not None else done(code=1, err=real.CRASHED)
+
+        with mock.patch.object(subprocess, "run", sent):
+            return ops.person_ways(seat, address=address)
+
+    return run
+
+
+@pytest.fixture
+def kept(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Callable[..., str]]]:
+    """The seat's own store, its table made and its rows written by the seat's own code."""
+    at = importlib.import_module("plugins.hermes-smd-peer-memory.store")
+    db = sqlite3.connect(tmp_path / "agent-state.db", isolation_level=None)
+    db.row_factory = sqlite3.Row
+
+    class Client:
+        def execute(self, sql: str, *args: Any) -> None:
+            db.execute(sql, args)
+
+        def query(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+            return [dict(r) for r in db.execute(sql, args)]
+
+    at.ensure_schema(Client())
+    fixed = {"customer_slug": "example", "persona_slug": "rowan", "why": None, "session_id": "s"}
+
+    def note(preference: str, peer_id: str = ASKER, how: str | None = None, source: str = "stated", **more: Any) -> str:
+        said = {"peer_id": peer_id, "preference": preference, "how_to_apply": how, "source": source}
+        return at.record_preference(Client(), **fixed, **said, **more)
+
+    yield db, note
+    db.close()
+
+
+def told(got: dict[str, Any]) -> list[str]:
+    assert got["ok"], got
+    return [w[2] for w in got["ways"]]
+
+
+def test_no_database_and_no_table_are_no_notes(ways: Ways, tmp_path: Path) -> None:
+    assert ways(ASKER) == {"ok": True, "ways": []}
+    assert not (tmp_path / "agent-state.db").exists()  # reading makes none
+    sqlite3.connect(tmp_path / "agent-state.db").execute("CREATE TABLE other (a)")
+    assert ways(ASKER) == {"ok": True, "ways": []}
+
+
+def test_a_database_that_cannot_be_read_is_never_called_empty(ways: Ways, kept: Any, tmp_path: Path) -> None:
+    db, note = kept
+    note("Short replies.")
+    real_connect = sqlite3.connect
+    db.execute("BEGIN EXCLUSIVE")
+    with mock.patch.object(sqlite3, "connect", lambda *a, **k: real_connect(*a, **k, timeout=0)):
+        assert ways(ASKER) == {"ok": False, "error": "ways_unread"}  # locked
+    db.execute("ROLLBACK")
+    assert told(ways(ASKER)) == ["Short replies."]
+    (tmp_path / "agent-state.db").write_bytes(b"not a database at all, whatever its name says" * 40)
+    assert ways(ASKER) == {"ok": False, "error": "ways_unread"}
+
+
+def test_only_a_persons_own_standing_preferences_are_sent(ways: Ways, kept: Any) -> None:
+    """FALSIFIER: drop any one condition of the program's WHERE."""
+    _db, note = kept
+    note("Lead with the answer.", how="First line.", source="demonstrated")
+    note("lead with the answer.", how="First line.", source="demonstrated")  # takes the first one's place
+    note("From a page.", from_web=True)
+    note("A fact to keep.", kind="memory")
+    got = ways(ASKER)
+    assert [[w[0], *w[2:]] for w in got["ways"]] == [["demonstrated", "lead with the answer.", "First line."]]
+
+
+def test_a_seat_several_people_share_sends_nothing_from_its_spaces(ways: Ways, kept: Any) -> None:
+    _db, note = kept
+    note("Private.", space="person:p1")
+    note("Shared.", space="shared")
+    assert ways(ASKER)["ways"] == []
+
+
+def test_an_address_inside_another_never_crosses(ways: Ways, kept: Any) -> None:
+    _db, note = kept
+    for who in (ASKER, f"b{ASKER}", f"{ASKER}.au"):
+        note(f"Of {who}.", peer_id=who)
+    for who in (ASKER, f"b{ASKER}", f"{ASKER}.au"):
+        assert told(ways(who)) == [f"Of {who}."]
+    assert told(ways("robin")) == told(ways("")) == []
+
+
+@pytest.mark.parametrize("odd", ["o'brien@example.test", '"a b"@example.test', "%@example.test", "' OR '1'='1"])
+def test_an_odd_address_is_only_ever_a_value(ways: Ways, kept: Any, odd: str) -> None:
+    """FALSIFIER: put the address into the statement, or match it with LIKE."""
+    _db, note = kept
+    note("Somebody else's.")
+    assert told(ways(odd)) == []
+    note("Their own.", peer_id=odd)
+    assert told(ways(odd)) == ["Their own."]
+
+
+def test_the_newest_come_first_and_no_more_than_the_seat_itself_shows(ways: Ways, kept: Any) -> None:
+    _db, note = kept
+    for n in range(14):
+        note(f"Note {n}.")
+    cap = importlib.import_module("plugins.hermes-smd-peer-memory.store")._RENDER_CAP
+    assert told(ways(ASKER)) == [f"Note {n}." for n in range(13, 13 - cap, -1)]
 
 
 def test_pages_kept_on_the_seat(

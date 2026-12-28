@@ -17,7 +17,7 @@ from eight.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIMED, HALF, MATTER,
 from eight.tests.plumbing.fake_seat import FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
 
 #: What library.py alone asks for: today's door has no call of the same shape.
-RAW_READS = {"library", "firm_files", "responsible_attorney", "working_notes"}
+RAW_READS = {"library", "firm_files", "responsible_attorney", "working_notes", "person_ways"}
 
 
 @pytest.fixture
@@ -104,7 +104,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "cases": ("connector", "cases"),
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
-    there = "cases responsible_attorney files_meta page_readings library working_notes"
+    there = "cases responsible_attorney files_meta page_readings library working_notes person_ways"
     there += " file_meta make_folder send_file send_version begin_send_file begin_send_version end_upload"
     assert set(scripts.PROGRAMS) == set(there.split())
     asked = set()
@@ -122,6 +122,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         ("program", "'working_notes'"),
         ("connector", "'responsible_attorney'"),
         ("connector", "'files_meta'"),
+        ("connector", "'person_ways'"),
         ("connector", "'file_meta'"),
     }
 

@@ -102,6 +102,11 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
     return {"ok": True, "notes": {n: [state, b.decode("utf-8", "replace")] for n, (state, b) in held.items()}}
 
 
+def person_ways(seat: RealSeat, address: str) -> Answer:
+    """As the agent user, whose database it is: root never opens it."""
+    return seat.connector("person_ways", "/opt/data/agent-state.db", address)
+
+
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:
     got = seat.connector("responsible_attorney", matter_id)
     return {"ok": True, "name": got["responsible_attorney"] or ""} if got["ok"] else got

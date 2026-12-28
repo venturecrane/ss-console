@@ -23,7 +23,7 @@ from bin.lib import work_health_workspace_eight
 
 from eight import coordinator, finish, record, save, supervisor
 from eight.agents import PAGES
-from eight.plumbing import ready_made, take
+from eight.plumbing import ready_made, take, thread
 from eight.plumbing import seat as plumbing_seat
 from eight.record import Record
 from eight.tests.plumbing.fake_seat import AFTER, HALF, ROW, Killed
@@ -85,6 +85,18 @@ def test_an_answer_with_no_document_goes_out_once_through_the_real_door(
     stand.does["worker"] = lambda: stand.back("answer", "The answer is four.")
     assert stand.go() == "filed" and stand.steps() == ["lead", "worker", "checker"]
     assert wire.verbs.count("deliver") == 1 and stand.replies() == ["The answer is four."] and not wire.placed
+
+
+def test_a_request_taken_before_notes_were_laid_out_goes_on_without_them(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its files were laid by the code before this: no ``person.txt``, and every page says "if there is one"."""
+    fixed_once(stand)
+    monkeypatch.setattr(thread, "_person", lambda *_a: None)
+    assert stand.go() == "filed" and stand.steps() == STEPS
+    for page in ("lead", "worker", "checker"):
+        text = " ".join((PAGES / f"{page}.md").read_text().split())
+        assert text.count("person.txt") == 1 and ("if there is one" in text or "If there is a `person.txt`" in text)
 
 
 def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand: Stand) -> None:
