@@ -1,4 +1,5 @@
-"""The mark on a rule a signer stated in their own revision request (2026-12-22).
+"""The mark on a rule the seat recorded itself from a person's own words: a signer's in their request (2026-12-22),
+or any of the client's staff's (``rule_record_stated``). The stored name is older than the second.
 
 When a firm attorney asks for a revision and says, in the same email, how they want every
 document of that kind written, the seat records that sentence as a rule scoped to them and
@@ -56,7 +57,7 @@ class LogUnread(OSError):
 
 
 def result_row(db_path: str | None, run_id: str, result: dict[str, Any]) -> dict[str, Any]:
-    """The run's ``ESTABLISHMENT_RESULT`` row, marked when the rule it installs was stated in a revision. Raises
+    """The run's ``ESTABLISHMENT_RESULT`` row, marked when the rule it installs was recorded from a person's own words. Raises
     :class:`LogUnread` when the log cannot be read to say: no row is written then, rather than a guessed one (an
     unmarked row for a stated rule shows the firm a second line; a marked one for a confirmed rule hides its line).
     The log is the ledger's own WAL database, so a read that fails means the append would too, and each caller

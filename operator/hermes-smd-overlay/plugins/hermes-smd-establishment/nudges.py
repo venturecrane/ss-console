@@ -4,9 +4,10 @@ the rules-by-hand note (``shared.rules_by_hand``, a stopgap)."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
-from shared import rules_by_hand
+from shared import rules_by_hand, stated_rules
 
 #: The tool names, as ``__init__`` registers them (its TOOL_PROPOSE, TOOL_STATUS).
 _PROPOSE = "establish_propose"
@@ -111,10 +112,13 @@ _SCHEDULE_LIMIT_LINE = (
 )
 
 
-def turn_nudges(is_admin: bool, routed: Callable[[], str]) -> list[str]:
+def turn_nudges(is_admin: bool, routed: Callable[[], str], sender: str = "") -> list[str]:
     """The rule notes for one attributed turn: the read-back instructions, or on
-    a ``rules_by_hand`` seat the one note that replaces them."""
+    a ``rules_by_hand`` seat the one note that replaces them, with the standing
+    rules ``sender`` may want gone when there are any."""
     if rules_by_hand.on():
-        return [rules_by_hand.NUDGE]
+        plugin = sys.modules[__name__.rpartition(".")[0]]
+        undo = stated_rules.undo_note(sender, plugin._broker_request)
+        return [rules_by_hand.NUDGE, *([undo] if undo else [])]
     admin_line = [] if is_admin else [_FOR_ADMIN_LINE.format(routed=routed())]
     return [_ESTABLISH_NUDGE, *admin_line, _CLASS_CHOICE_LINE, _SCHEDULE_LIMIT_LINE]

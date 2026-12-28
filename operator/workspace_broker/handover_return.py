@@ -53,6 +53,7 @@ from . import (
     handover_settle,
     handover_tasks,
     litigation_handed,
+    rule_said,
     seat_note,
     smd_owed,
 )
@@ -373,7 +374,8 @@ def deliver(
     finally:
         conn.close()
     handover_settle.vet(ops, lane, papers)
-    seat_note.hold_reply(lane, form)  # refused while the seat's own turn on the email runs
+    seat_note.hold_reply(lane)  # refused, a quiet ending too, while the seat's own turn on the email runs
+    to = rule_said.goes_to(db_path, ops, lane)
     env = _envelope(lane["envelope_json"]) if lane is not None else {}
     filed = handover_tasks.filed(env, proven, papers)
     charged = _chron(handover_chron.task, _tasks(db_path, env), filed)
@@ -393,8 +395,9 @@ def deliver(
             conn.rollback()
             raise Refused("no_such_row", "there is no hand-over row with that id")
         if row["closed_at"] is not None:
+            owes = _rule_reply_unsent(conn, owed_id)
             conn.rollback()
-            return {"ok": True, "delivered": False, "code": "already_delivered"}
+            return {"ok": True, "delivered": False, "code": "already_delivered", **owes}
         if row["taker"] != handover.TAKER_WORKSPACE:
             conn.rollback()
             raise Refused("not_the_workspaces", "the row went back to SMD")
@@ -402,7 +405,9 @@ def deliver(
         # A list the workspace built ends with its request, and code adds what the run counted to its one reply.
         counted = litigation_handed.end(conn, owed_id, now, filed)
         said = handover_tasks.owe(conn, now, row, filed, left)
-        text = "" if form in handover_settle.QUIETS else "\n\n".join(filter(None, (text, counted, said)))
+        # The sentence for a standing rule stated or taken back in the email. On a quiet ending it is the whole reply.
+        ruled = rule_said.add(conn, row, text, to)
+        text = ruled if form in handover_settle.QUIETS else "\n\n".join(filter(None, (text, counted, said, ruled)))
         conn.execute(
             "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
             "VALUES (?,?,?,?,?,?)",
@@ -413,10 +418,20 @@ def deliver(
         if charged:
             on = {**dict(row), "matter_number": charged.get("matter_number") or row["matter_number"]}
             _chron(handover_chron.debit, conn, db_path, on, owed_id, now, chronology, charged["matter_id"] or "")
+        owes = _rule_reply_unsent(conn, owed_id)
         conn.commit()
     finally:
         conn.close()
-    return {"ok": True, "delivered": True}
+    return {"ok": True, "delivered": True, **owes}
+
+
+def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool]:
+    """``reply_owed`` for a quiet ending that still has to say one sentence about a standing rule (:mod:`rule_said`)."""
+    row = conn.execute(
+        "SELECT form, text, reply_sent_at FROM handover_deliveries WHERE owed_id = ?", (owed_id,)
+    ).fetchone()
+    owed = row is not None and row["form"] in handover_settle.QUIETS and row["text"] and not row["reply_sent_at"]
+    return {"reply_owed": True} if owed else {}
 
 
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
@@ -526,6 +541,7 @@ class HandoverLedger:
         if row is None:
             return None
         delivered = row["text"] is not None
+        since = row["reason"] == handover.NO_REPLY and row["form"] not in handover_settle.QUIETS
         return {
             "id": row["id"],
             # Never "held": a held row is replyable on other lanes; a hand-over back with SMD has no reply.
@@ -544,8 +560,9 @@ class HandoverLedger:
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
             # refuses the workspace's, and a reply to another email of the thread does not; the row's opening stands in when that time cannot be read.
-            "updated_at": (row["created_at"] if row["reason"] == handover.NO_REPLY else row["delivered_at"]) or "",
-            "since_request": row["reason"] == handover.NO_REPLY,
+            # A quiet ending that says one sentence about a rule is sent beside the reply that answered.
+            "updated_at": (row["created_at"] if since else row["delivered_at"]) or "",
+            "since_request": since,
         }
 
     def mark_replied(self, owed_id: str, key: str = "reply") -> bool:

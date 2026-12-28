@@ -101,6 +101,7 @@ ACTS_FOR_THE_FIRM = frozenset(
         "establish_propose",
         "establish_stage_document",
         "establish_submit",
+        "establish_undo",
         "operations_request",
         "couples_settings_change",
         "reminder_set",

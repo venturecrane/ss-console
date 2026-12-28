@@ -1,9 +1,9 @@
 /**
- * A rule the seat kept from an attorney's own revision request (2026-12-22).
+ * A rule the seat recorded itself from one of the client's staff's own words.
  *
- * When the attorney who signs a document asks for a revision and says, in that
- * same email, how they want every document of the kind written, the seat keeps
- * that sentence as their rule for the kind
+ * Two routes write it: anyone on the staff tells the Operator how they want
+ * documents written (operator/workspace_broker/rule_record_stated.py), or the
+ * attorney who signs a document says it while asking for work on one
  * (operator/workspace_broker/preference_record.py). Nobody was asked to confirm
  * it, so its two audit rows carry this actor (preference_marker.py `MARK`): the
  * recorder's row renders as the one line below, and the install's row renders
@@ -18,10 +18,9 @@ import type { AuditEntry } from './audit'
 export const STATED_IN_REVISION_ACTOR = 'stated-in-revision'
 
 /** What the firm's feed says for the recorder's row. */
-export const STATED_PREFERENCE_LINE =
-  'Recorded how an attorney asked for their documents to be written'
+export const STATED_PREFERENCE_LINE = 'Recorded how someone here asked for documents to be written'
 
-/** Whether a row is one the seat kept from an attorney's revision request. */
+/** Whether a row is a rule the seat recorded from a person's own words. */
 export function isStatedInRevision(entry: { actor?: string | null }): boolean {
   return entry.actor === STATED_IN_REVISION_ACTOR
 }

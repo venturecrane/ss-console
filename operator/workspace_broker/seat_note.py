@@ -53,7 +53,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import handover, job_intake, smd_owed
+from . import handover, job_intake, rule_said, smd_owed
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +76,7 @@ ANSWERED_REASON_KEY = "handed_reason"
 BOUND_KEY = "opened_at_read_bound"
 #: The closed row's ``closed_why`` when the seat answered the email itself.
 ANSWERED_WHY = "the Operator answered the email itself after the read bound offered it"
-#: The finish's refusal while a turn is open (``handover_return.deliver``; a quiet ending sends nothing, so it
-#: is never held).
+#: The finish's refusal while a turn is open (``handover_return.deliver``), a quiet ending's too (:func:`hold_reply`).
 STILL_OPEN = "seat_turn_open"
 STILL_OPEN_WHY = (
     "the Operator's own turn on this email is still running and its note may not be here yet: code files and"
@@ -249,7 +248,7 @@ def keep(db_path: str | None, request_ref: str, text: str) -> bool:
     """The seat's turn on email ``request_ref`` ended: keep its note (if any; a later text goes after the first)
     on its open workspace row and clear the turn's open mark. True when the row is there, whatever the switch now
     says; False with no such row or a failed write. Never raises."""
-    body = str(text or "").strip()[:TEXT_MAX]
+    body = rule_said.out_of_note(db_path, request_ref, str(text or "").strip())[:TEXT_MAX]
 
     def edit(env: dict[str, Any], _row: Any) -> bool:
         changed = False
@@ -287,13 +286,13 @@ def still_open(envelope: Any, now: datetime | None = None) -> bool:
     return False
 
 
-def hold_reply(row: Any, form: str) -> None:
+def hold_reply(row: Any) -> None:
     """``handover_return.deliver``: refused (:data:`STILL_OPEN`) while a seat turn on one of hand-over ``row``'s
-    emails still runs, since its note may not be on the row yet. A quiet ending sends nothing and is never held."""
+    emails still runs, since its note may not be on the row yet. A quiet ending waits as work does: that turn may still
+    leave a sentence about a standing rule to say."""
     from .handover_return import Refused
-    from .handover_settle import QUIETS
 
-    if form not in QUIETS and row is not None and still_open(job_intake._json(row["envelope_json"])):
+    if row is not None and still_open(job_intake._json(row["envelope_json"])):
         raise Refused(STILL_OPEN, STILL_OPEN_WHY)
 
 

@@ -285,7 +285,7 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   SENDER_ENROLLMENT_CODE_ISSUED:
     "INTERNAL. An invite code sent to a guide seat's administrator, by id and terms. The message itself shows through its sent line. Complete in the audit record.",
   PREFERENCE_PURGED:
-    "INTERNAL. SMD removed rules kept from an attorney's own revision requests, when the firm asked or the attorney left. Kept on the audit record.",
+    "INTERNAL. A rule recorded from a person's own words was removed: they or an administrator took it back by email, or SMD removed it when the firm asked or the attorney left. Kept on the audit record.",
   RULE_RETIRED_BY_SMD:
     'INTERNAL. SMD took out a copy of a firm rule that was stored twice; the rule itself stays, so nothing the firm stated changed. Kept on the audit record.',
   // Record-before-send (2026-10-20), the email twin of SMOKEBALL_WRITE.

@@ -313,10 +313,10 @@ function parseClassEntry(
  * The body, its digest, and every field this module does not own, for one
  * property, or null with the reason pushed onto `errors`.
  *
- * The applier's own rule decides what is a property: a body, standing
- * adjustments, or both, never neither. A malformed `adjustments` value is
- * refused, never dropped, for the applier's reason: these are sentences the firm
- * confirmed and was told were in effect.
+ * The applier's own rule decides what is a property: a body, a list of
+ * adjustments (empty once its last rule is taken back), or both, never neither.
+ * A malformed `adjustments` value is refused, never dropped, for the applier's
+ * reason: these are sentences the firm was told were in effect.
  */
 function parseBodyAndCarried(
   path: string,
@@ -342,7 +342,8 @@ function parseBodyAndCarried(
     stored.sha256 = declared.trim().toLowerCase()
     return stored
   }
-  if ((body !== undefined && typeof body !== 'string') || !hasStandingAdjustments(stored)) {
+  // An empty list is a property whose last rule was taken back: read, and nothing to install.
+  if ((body !== undefined && typeof body !== 'string') || adjustments === undefined) {
     errors.push(`${path}.body: must be a non-empty string`)
     return null
   }

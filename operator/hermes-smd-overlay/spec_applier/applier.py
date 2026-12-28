@@ -354,6 +354,7 @@ def parse_and_verify(
         return [], ["classes must be an object mapping class slug -> properties"]
 
     specs: list[ParsedSpec] = []
+    emptied = False
     for raw_slug, entry in sorted(classes.items()):
         slug = str(raw_slug)
         if not _safe_slug(slug):
@@ -366,12 +367,15 @@ def parse_and_verify(
             raw = entry.get(prop)
             if raw is None:
                 continue  # this class authors nothing for this property
+            if _emptied(raw):
+                emptied = True  # its last rule was taken back: nothing is authored here now
+                continue
             spec, spec_errors = _parse_one(slug, prop, raw, zone)
             errors.extend(spec_errors)
             if spec is not None:
                 specs.append(spec)
 
-    if not specs and not errors:
+    if not specs and not errors and not emptied:
         errors.append("output-classes.json declares no spec bodies")
     if errors:
         # Discard the specs that DID verify. The all-or-nothing rule is enforced
@@ -457,6 +461,13 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
     if errors:
         return (), errors
     return tuple(parsed), []
+
+
+def _emptied(raw: Any) -> bool:
+    """A property that held only rules, the last of them removed (``establish_intake.withdraw``):
+    an empty ``adjustments`` list and no body. Not an error: refusing it would keep the removed
+    rule installed, and refuse every later change to any class with it."""
+    return isinstance(raw, dict) and raw.get("adjustments") == [] and raw.get("body") in (None, "")
 
 
 def _parse_one(

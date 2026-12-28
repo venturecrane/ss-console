@@ -42,6 +42,60 @@ def fold(text: str) -> str:
     return " ".join(text.translate(_CURLY).split()).casefold()
 
 
+#: Where a sentence surely ends: at its own mark, or at a blank line. A single line break may be a mail program's wrap.
+_BREAK = re.compile(r"(?<=[.!?])\s+|\s*\n\s*\n\s*")
+#: What ``rule_record_verbs._plain`` puts where a list item starts: white space to every other reader.
+ITEM = "\x1f"
+#: A line that may be governed by one before it: a list item, marked by the mail program or typed.
+_LISTED = re.compile(
+    rf"[^\S\n]*(?:{ITEM}|(?:[-*\u2022\u00b7\u00a7\u2013\u2014o]|\(?(?:\d{{1,3}}|[a-z])[.)])\s)", re.IGNORECASE
+)
+_POINTS = re.compile(r"\b(?:this|these|those|same)\b", re.IGNORECASE)
+
+
+def _bare(text: str) -> str:
+    return fold(text).rstrip(".!")
+
+
+def _wholes(own: str, part: str) -> list[tuple[int, int]]:
+    """Where the whole sentence (or sentences) around each place that holds ``part`` starts and ends in ``own``; only
+    the places where ``part`` is whole by itself when there are any."""
+    words = r"\s+".join(re.escape(w) for w in part.translate(_CURLY).split())
+    if not words:
+        return []
+    starts = [0, *(m.end() for m in _BREAK.finditer(own))]
+    ends = [*(m.start() for m in _BREAK.finditer(own)), len(own)]
+    found = [
+        (max(a for a in starts if a <= m.start()), min(b for b in ends if b >= m.end()))
+        for m in re.finditer(words, own.translate(_CURLY), re.IGNORECASE)
+    ]
+    return [(a, b) for a, b in found if _bare(own[a:b]) == _bare(part)] or found
+
+
+def clear_sentence(own: str, part: str) -> str:
+    """The whole sentence of the email that holds ``part``, as they wrote it: a quote that leaves words out ("open with
+    the total" of "Never open with the total") cannot turn a rule round. ``""`` when that is not certain: the email does
+    not hold it, a line break inside it may be the person's or their mail program's, an earlier line may govern it (it
+    is in a list, or a line before it ends in a colon: "Please never do these:"), or two different sentences hold it."""
+    found = _wholes(own, part)
+    if not found:
+        return ""
+    a, b = found[0]
+    whole, line = own[a:b].strip(), own.rfind("\n", 0, a) + 1
+    item = ITEM in own[len(own[:line].rstrip()) : line] or _LISTED.match(own, line)
+    governed = item or re.search(r":\s*\n", own[:a]) or whole.endswith(":")
+    return whole if "\n" not in whole and not governed and len({_bare(own[x:y]) for x, y in found}) == 1 else ""
+
+
+def same_sentence(own: str, a: str, b: str) -> bool:
+    """Whether ``a`` and ``b``, two quotes from the email ``own``, are one sentence of it: the same words, or parts of
+    the one whole sentence that holds either."""
+    if _bare(a) == _bare(b):
+        return True
+    of_a, of_b = ([_bare(own[x:y]) for x, y in _wholes(own, quote)] for quote in (a, b))
+    return len(of_a) == 1 and of_a == of_b
+
+
 def _refers_to_before(words: str, mine: str, refers_to: str) -> None:
     before = fold(refers_to)
     if before == mine or before in mine or mine in before:
@@ -104,14 +158,24 @@ def may_not_stand_alone(text: str) -> bool:
     return False
 
 
+def points_elsewhere(quote: str, whole: str) -> bool:
+    """Whether the rule ``quote``, in its whole sentence, may point at something its own words do not hold: either
+    opens with such a word, or "this", "these", "those" or "same" stands anywhere in it."""
+    return may_not_stand_alone(quote) or may_not_stand_alone(whole) or bool(_POINTS.search(whole))
+
+
 __all__ = [
     "NotTheirRule",
     "CONNECTIVES",
+    "ITEM",
     "NOT_IN_EMAIL",
     "POINTING_WORDS",
     "RecordRefused",
+    "clear_sentence",
     "fold",
     "may_not_stand_alone",
+    "points_elsewhere",
     "said",
+    "same_sentence",
     "stated_at",
 ]

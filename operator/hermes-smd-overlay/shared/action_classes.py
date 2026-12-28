@@ -1087,6 +1087,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # the firm can be shown and later acts on, even though it installs nothing.
     # establish_pending reads and is classed as a read.
     "establish_propose": ActionClass.INTERNAL_WRITE,
+    "establish_undo": ActionClass.INTERNAL_WRITE,
     "establish_pending": ActionClass.READ,
     # ss-console#2546. INTERNAL_WRITE on the same argument establish_propose
     # carries: the tool itself writes nothing client-facing and reaches no

@@ -31,3 +31,19 @@ def test_the_endings_that_send_nothing() -> None:
         seat = FakeSeat()
         reply.quiet(seat, ROW, answered_by)
         assert seat.deliveries[ROW]["form"] == form and not seat.replies
+
+
+@pytest.mark.parametrize(
+    ("said", "code"),
+    [("failed", "reply_failed"), ("unknown", "reply_unknown"), ("refused", "the_reply_was_refused"), ("sent", "")],
+)
+def test_a_quiet_endings_one_sentence_that_did_not_go_is_asked_again_or_smds(
+    monkeypatch: pytest.MonkeyPatch, said: str, code: str
+) -> None:
+    """The seat may owe a sentence about a standing rule. FALSIFIER: the answer unread, the sentence was lost."""
+    monkeypatch.setattr(reply.ops, "handover_deliver", lambda *a, **k: {"ok": True, "delivered": True, "reply": said})
+    if not code:
+        return reply.quiet(FakeSeat(), ROW)
+    with pytest.raises(save.Stop) as stopped:
+        reply.quiet(FakeSeat(), ROW)
+    assert stopped.value.code == code

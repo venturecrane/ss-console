@@ -10,18 +10,41 @@ email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
 **On a seat where SMD records rules by hand** (`logic_in_code.rules_by_hand:
-enforce`), a rule one of the firm's administrators (`scope.admins`) writes in an
-email is recorded by the seat itself in that turn, from their own words, through
-these same checks and this same install path (`workspace_broker/rule_record_stated.py`,
-the agent's `rule_record_stated` verb; its audit row is `RULE_RECORDED_BY_SMD`
-with `automatic: true`, recorded by `team@smd.services`). The reply says "Got it,
-we'll do it that way from now on." only once the rule is installed, and a task
-already running for the request reads it before it drafts
-(`runners/jobs/jobs/firm_wording.refresh`). Anyone else's rule is not recorded,
-and the reply says nothing about later work. SMD hears of a stated rule only
-when the write itself failed: then it is owed as `rule_stated_unrecorded`, which
-pages SMD (its detail says why), the firm is told nothing about it, and you
-record it here, from their email; the owed item closes when the rule installs.
+enforce`), a rule anyone on the client's staff (`scope.inbound_allow_from`) writes
+in an email about the client's documents is recorded by the seat itself in that
+turn, from their own words, through these same checks and this same install path
+(`workspace_broker/rule_record_stated.py`, the agent's `rule_record_stated` verb;
+its audit row is `RULE_RECORDED_BY_SMD` with `automatic: true`, recorded by
+`operator:stated-in-revision`). The Operator Agent reads what they
+mean and declares it: which kinds of document, and whose. Code checks only that it
+is allowed (`workspace_broker/rule_reach_said.py`): a kind the email does not name is
+taken only when it is the one kind of all the work in the thread; a rule for one
+attorney's own documents comes from that attorney or an administrator, and the
+roster must have them as a signing attorney. Once it is installed the
+person is told so in one sentence that quotes them and says what it covers, so a
+wrong reading is seen and taken back, on the seat's reply or, when the
+email also asked for work, on the one reply that work gets
+(`workspace_broker/rule_said.py`). A task already running for the request reads the
+rule before it drafts (`runners/jobs/jobs/firm_wording.refresh`).
+
+They take it back the same way, in any words and any email
+(`workspace_broker/rule_undo.py`): their own rules, or anyone's for an
+administrator. The person is told once it is gone.
+
+SMD gets the rest, and the person is promised nothing:
+
+- `rule_stated`: a rule the seat leaves to SMD (not about how a document is
+  written, no single kind, not theirs to state), and one it cannot be certain of
+  from the email: a rule in a list or after a line ending in a colon, a sentence a
+  line break may have cut, one with "this", "these", "those" or "same" in it, or
+  the same words again after a later rule for the same documents. Read the email
+  and record it here.
+- `rule_stated_unrecorded`, which pages: the write failed, or a rule was to be
+  undone and was not (its detail says which, and why). Record or undo it by hand;
+  a rule stated by an administrator before this was built is one the seat cannot
+  remove itself. Its third use: the sentence could not go on the one reply, because
+  the reply went to someone else or the rule store could not be read then. Check
+  the rule, send nothing and close it. The owed item for a rule not recorded closes when the rule installs.
 
 **The rule is his words.** The text you record must appear verbatim in the email
 (spacing, case and curly quotes do not matter), and must say at least 20

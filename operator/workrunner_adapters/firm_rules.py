@@ -127,7 +127,10 @@ def _printed(n: int, typ: str, clauses: list[str], of: str = "") -> list[str]:
     return [f"{n}. [{typ}] {of}".rstrip(), *(f"   {n}{m}. {c}" for m, c in zip(marks, clauses, strict=True))]
 
 
-HEAD = "The firm's recorded rules for this document. Follow every one; cite a rule by its number.\n\n"
+HEAD = (
+    "The firm's recorded rules for this document. Follow every one; cite a rule by its number. "
+    "Where two disagree, one marked as the attorney's own beats one for everyone; otherwise the one stated later wins; they are listed in that order.\n\n"
+)
 
 
 def _stored(raw: bytes | None, reach: str) -> tuple[list[dict[str, Any]], bool]:
@@ -168,11 +171,10 @@ def _find(
     layout, all_layout = _stored(layout_raw, "doc_classes")
     out = _Found(unread=[n for n, whole in (("wording", all_wording), ("layout", all_layout)) if not whole])
     said = {r["rule_id"]: r for r in wording if r.get("rule_id")}
-    for rule in wording:
-        _place(out, "wording", rule, rule, kind, attorney, reader)
-    for rule in layout:
-        of = said.get(rule.get("rule_id"))
-        _place(out, "layout", rule, of if of is not None or not all_wording else {}, kind, attorney, reader)
+    unnamed = None if not all_wording else {}
+    each = [("wording", r, r) for r in wording] + [("layout", r, said.get(r.get("rule_id"), unnamed)) for r in layout]
+    for typ, rule, of in sorted(each, key=lambda e: str((e[2] or {}).get("at") or "")):  # the order they were stated in
+        _place(out, typ, rule, of, kind, attorney, reader)
     return out
 
 
@@ -180,13 +182,16 @@ def _place(
     out: _Found, typ: str, rule: dict[str, Any], of: dict[str, Any] | None, kind: str, attorney: str | None,
     reader: str | None,
 ) -> None:  # fmt: skip
-    """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known. A rule
-    scoped to one attorney says when they stated it (``(stated <date>)``), so the lead can weigh two of theirs."""
+    """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known. Each
+    rule says whether it is the attorney's own and when it was stated, so the lead can weigh two that disagree."""
     clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule.get("text") or "").split())]
     if not any(clauses):
         return
-    if of and of.get("attorney") and of.get("stated_on"):
-        clauses = [*clauses[:-1], f"{clauses[-1]} (stated {of['stated_on']})"]
+    known = of or {}
+    marks = [f"{' '.join(str(known['attorney']).split())}'s own"] if known.get("attorney") else []
+    marks += [f"stated {known['stated_on']}"] if known.get("stated_on") else []
+    if marks:
+        clauses = [*clauses[:-1], f"{clauses[-1]} ({', '.join(marks)})"]
     kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
     here = kind in kinds or (typ == "layout" and not kinds)
     if of is None:
