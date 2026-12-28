@@ -3,6 +3,7 @@
     PYTHONPATH=. python tests/tools/calread_free.py exam --model <model>
     PYTHONPATH=. python tests/tools/calread_free.py ask <job data dir> --readings <file> --model <model>
     PYTHONPATH=. python tests/tools/calread_free.py keep <job data dir> --readings <file> --model <model>
+    PYTHONPATH=. python tests/tools/calread_free.py compare <job data dir> --readings <file> --model <model> --before <checkout>
 
 ``exam`` reads the saved entries (``litigation_calendar_answer_key.json``,
 invented) through ``claude -p`` on SMD's own machine, on the subscription, and
@@ -17,6 +18,9 @@ list's unread entries in ``calendar-asked/`` in the job's data dir:
 writes each answer to ``batch-NNN.json``; ``keep`` checks them as the run does
 and adds them to ``--readings``. Counts only are printed. Never while a list is
 running, when ``--readings`` is the lane's own file. Never run in CI.
+
+``compare`` then says what the saved list would say differently from the code in
+``--before``, a checkout from before the reader (``calread_compare.py``).
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+
+import calread_compare
 
 from jobs.litigation import calread, courtdates
 from jobs.litigation.tools import dump
@@ -142,16 +148,22 @@ def _calendar(data: Path) -> dict[str, list[dict[str, Any]]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("exam", "ask", "keep"))
+    ap.add_argument("what", choices=("exam", "ask", "keep", "compare"))
     ap.add_argument("data", type=Path, nargs="?")
     ap.add_argument("--readings", type=Path)
     ap.add_argument("--model", required=True)
     ap.add_argument("--at-once", type=int, default=6)
+    ap.add_argument("--before", type=Path)
     a = ap.parse_args()
     if a.what == "exam":
         return exam(a.model, a.at_once)
     if a.data is None or a.readings is None:
-        ap.error("ask and keep need a data dir and --readings")
+        ap.error("ask, keep and compare need a data dir and --readings")
+    if a.what == "compare":
+        if a.before is None:
+            ap.error("compare needs --before, a checkout from before the calendar reader")
+        calread_compare.compare(a.data, a.readings, a.model, a.before)
+        return 0
     (ask if a.what == "ask" else keep)(a.data, a.readings, a.model)
     return 0
 
