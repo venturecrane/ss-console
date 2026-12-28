@@ -53,7 +53,7 @@ SYSTEM = """You read entries from a law firm's case calendar and say what each o
 is: the event the entry is, or is about.
 - trial: the trial, any day of it.
 - pretrial: a pretrial, trial readiness or final status conference, a trial call (PTC, TRC, FSC).
-- msc: a settlement conference held by the court.
+- msc: a settlement conference held by the court. Settlement talks between the sides, or with an adjuster, are none.
 - cmc: a case management conference.
 - mediation: a mediation, before trial or not.
 - hearing: anything else a court or arbitrator hears: a motion, demurrer, petition, OSC, ex parte, arbitration, a status, issue or trial setting conference. Jury selection or voir dire entered by itself is one too.
@@ -64,10 +64,11 @@ is: the event the entry is, or is about.
 An entry naming two events is the trial if either is the trial, otherwise the one it leads with. A motion about a trial or a conference is a hearing. Letters inside a company's name are not an event.
 
 itself: is this entry the event, or something about it?
-- true when the entry leads with the event or simply names it (a motion or conference with nothing else is how a hearing is entered). Whatever its note then says leaves it true: a time, a department, a length in days, what to bring, a brief or other paper due on some earlier day, a link to send. A timed entry headed only by the word deadline and then a conference with its department is the conference.
-- false when the entry is something to do or remember about the event: preparing, filing, serving, requesting, a paper that is due, a notice or subpoena, a last day or deadline, a reminder, a count of days or weeks before it, a tentative ruling, an estimated or possible date.
-- When lawtoolbox and all_day are both true, the entry is one of two things. Headed by an event's name and a dash, and then naming an event ("CMC- Initial case management conference", "MSC- Settlement conference (file statement before)"): true, and is is the event named after the dash. Anything else, such as a heading followed by an instruction ("CMC- *File statement") or a motion or hearing with no heading: a deadline counted from the event, so false.
-- For discovery_cutoff and expert_exchange the date is itself the event, so true; false for a reminder of it, a demand for an exchange, or a supplemental exchange.
+- true when the entry starts with the event or simply names it (a motion or conference with nothing else is how a hearing is entered). For an entry a person wrote, what follows the event is a note about that day and never makes it false: a time, a department, a length in days, what to bring, a link to send, a brief or other paper that is due ("Trial - witness list due 3/1" and "CMC - statement due 10 days before" are the trial and the conference). A timed entry headed only by the word deadline and then a conference with its department is the conference.
+- false when the entry is something to do or remember about the event: preparing, filing, serving, requesting, a paper that is due, a last day or deadline, a reminder, an entry that is itself a count of days or weeks to it ("30 days before trial"), a tentative ruling, an estimated or possible date.
+- A notice of a hearing, conference or other event, entered at a set time, is how that event was put on the calendar: true. Sending, serving or filing a notice or subpoena is something to do: false, and so is a notice entered all day.
+- The discovery cutoff and the expert exchange are themselves dates by which something is done, so the entry for that day is true whoever wrote it and however it is put: with a star, as an instruction ("*Exchange expert information"), or under a heading naming another event ("TRIAL- *Exchange expert witness lists"). False for a reminder of it, a demand for an exchange, or a supplemental exchange.
+- When lawtoolbox and all_day are both true, any other entry is one of two things. Headed by an event's name and a dash, and then naming an event ("CMC- Initial case management conference", "MSC- Settlement conference (file statement before)"): true, and is is the event named after the dash. Anything else, such as a heading followed by an instruction ("CMC- *File statement") or a motion or hearing with no heading: a deadline counted from the event, so false.
 
 off: is the event not happening on this entry's day?
 - true when the entry says it is cancelled, vacated, off, off calendar or hidden, or gives another day it goes to ("continued to 5/1", "advanced to 5/1", "now 5/1").

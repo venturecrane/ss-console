@@ -339,5 +339,56 @@
     "day": "2027-02-02",
     "want": "hearing",
     "moved_to": "2027-03-09"
-  }
+  },
+  {
+    "words": "TRIAL- *Exchange expert witness lists & reports",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "expert_exchange"
+  },
+  {
+    "words": "*Exchange expert trial witness information",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "expert_exchange"
+  },
+  {
+    "words": "TRIAL- *Simultaneous exchange of expert info (if demanded)",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "expert_exchange"
+  },
+  { "words": "Expert designation exchange date", "all_day": true, "want": "expert_exchange" },
+  {
+    "words": "TRIAL- *Last day to complete discovery",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": "discovery_cutoff"
+  },
+  {
+    "words": "TRIAL- *Demand exchange of expert info",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": null
+  },
+  {
+    "words": "TRIAL- *Supplemental expert witness list",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": null
+  },
+  {
+    "words": "5 DAY RMDR - *Exchange expert witness lists",
+    "all_day": true,
+    "lawtoolbox": true,
+    "want": null
+  },
+  { "words": "TRIAL- *Exchange exhibit lists", "all_day": true, "lawtoolbox": true, "want": null },
+  { "words": "Notice of Hearing - Motion to Compel, Dept 7", "want": "hearing" },
+  { "words": "NTC OF HRG re Demurrer @ 8:30", "want": "hearing" },
+  { "words": "Notice of CMC, Dept 14 (Zoom)", "want": "cmc" },
+  { "words": "Notice of MSC", "want": "msc" },
+  { "words": "Serve notice of hearing on Sample", "want": null },
+  { "words": "Prepare notice of motion", "want": null },
+  { "words": "Notice of Hearing served", "all_day": true, "want": null }
 ]
