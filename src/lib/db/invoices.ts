@@ -43,18 +43,10 @@ export interface Invoice {
  *   deposit / completion / milestone / assessment — consulting engagements
  *   retainer       — the Operator's monthly subscription cycle invoice,
  *                    mirrored from Stripe (stripe-subscription-handler.ts)
- *   onboarding     — the Operator's one-time onboarding fee (ADR 0063). Older
- *                    rows say `implementation`; both words are the same type
- *                    everywhere (currentInvoiceType)
+ *   onboarding     — the Operator's one-time onboarding fee (ADR 0063).
  */
 export type InvoiceType =
-  | 'deposit'
-  | 'completion'
-  | 'milestone'
-  | 'assessment'
-  | 'retainer'
-  | 'onboarding'
-  | 'implementation'
+  'deposit' | 'completion' | 'milestone' | 'assessment' | 'retainer' | 'onboarding'
 
 /** The types a new invoice can be issued as, with what a client reads as the
  * invoice's title, so every type must carry one. */
@@ -67,19 +59,14 @@ export const INVOICE_TYPES: { value: InvoiceType; label: string }[] = [
   { value: 'onboarding', label: 'Onboarding' },
 ]
 
-/** The word used today for a stored type. */
-function currentInvoiceType(type: unknown): unknown {
-  return type === 'implementation' ? 'onboarding' : type
-}
-
 export function isInvoiceType(value: unknown): value is InvoiceType {
-  return INVOICE_TYPES.some((t) => t.value === currentInvoiceType(value))
+  return INVOICE_TYPES.some((t) => t.value === value)
 }
 
 /** The type in words, for every client and admin surface; never the stored
  * word. A type with no label reads as a plain "Invoice". */
 export function invoiceTypeLabel(type: string): string {
-  return INVOICE_TYPES.find((t) => t.value === currentInvoiceType(type))?.label ?? 'Invoice'
+  return INVOICE_TYPES.find((t) => t.value === type)?.label ?? 'Invoice'
 }
 
 /** The label as an invoice's full title: "Onboarding invoice". */

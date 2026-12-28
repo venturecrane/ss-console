@@ -47,7 +47,7 @@ def ledger(tmp_path):
 
 def test_the_audit_vocabulary_is_the_frozen_set() -> None:
     assert sorted(AUDIT_TYPE.values()) == sorted(
-        f"LITIGATION_JOB_{s}" for s in ("SUBMITTED", "RUNNING", "HELD", "DELIVERED", "FAILED")
+        f"LITIGATION_TASK_{s}" for s in ("SUBMITTED", "RUNNING", "HELD", "DELIVERED", "FAILED")
     )
 
 

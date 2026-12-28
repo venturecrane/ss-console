@@ -80,8 +80,8 @@ def test_the_scan_reads_the_lanes_it_must():
     """FALSIFIER for the scan itself: a reader that finds nothing passes every check below."""
     types = broker_types()
     assert len(types) > 60
-    for t in ("MEDCHRON_JOB_RELEASED", "MEDCHRON_JOB_PROGRESS",
-              "MEDCHRON_UNITS_BACKFILLED", "DRAFTING_JOB_LANE_HELD", "NOTE_JOB_RECORDED"):  # fmt: skip
+    for t in ("MEDCHRON_TASK_RELEASED", "MEDCHRON_TASK_PROGRESS",
+              "MEDCHRON_UNITS_BACKFILLED", "DRAFTING_TASK_KIND_HELD", "NOTE_TASK_RECORDED"):  # fmt: skip
         assert t in types, t
 
 

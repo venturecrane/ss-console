@@ -105,7 +105,7 @@ def test_the_cron_submits_one_job_per_slot_with_the_authored_settings(seat):
     assert env["negotiation_design"] == DESIGN and env["firm_words"] == ["ashton", "price"]
     assert env["monthly_budget_usd"] == 25.0 and env["per_job_cap_usd"] == 8.0
     assert env["seed_saved_before"] == "2026-10-09T14:00:00Z"  # normalized to UTC
-    assert audit_types(db) == ["NEGOTIATION_JOB_SUBMITTED"]
+    assert audit_types(db) == ["NEGOTIATION_TASK_SUBMITTED"]
     again = submit(broker)
     assert again["accepted"] is False and again["job_id"] == out["job_id"]
 
@@ -216,7 +216,7 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
         and status["message"] == NOTICE["text"]
         and status["subject"] == "New offer, matter 200123"
     )
-    assert audit_types(db)[-1] == "NEGOTIATION_JOB_DELIVERED"
+    assert audit_types(db)[-1] == "NEGOTIATION_TASK_DELIVERED"
 
 
 def test_a_notice_with_an_em_dash_is_refused(seat):
@@ -257,7 +257,11 @@ def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
          fields={"reason": "workrunner: taken by the firm's workspace (negotiation)"})  # fmt: skip
     call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"stage": "reading", "cents": 40})
     call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"wake": {"pending": False}})
-    assert audit_types(db)[1:] == ["NEGOTIATION_JOB_LANE_HELD", "NEGOTIATION_JOB_RUNNING", "NEGOTIATION_JOB_PROGRESS"]
+    assert audit_types(db)[1:] == [
+        "NEGOTIATION_TASK_KIND_HELD",
+        "NEGOTIATION_TASK_RUNNING",
+        "NEGOTIATION_TASK_PROGRESS",
+    ]
 
 
 def test_roots_status_carries_the_seats_settings_for_a_run_with_no_job(seat):

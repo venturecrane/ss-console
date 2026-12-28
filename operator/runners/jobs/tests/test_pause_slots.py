@@ -99,7 +99,7 @@ def test_a_slot_due_while_paused_waits_and_is_taken_and_entered_once_after(seat,
     stop(seat.lane, "OK")
     ticks(seat.lane)
     assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
-    assert seat.client.audit_types().count("NEGOTIATION_JOB_LANE_HELD") == 1
+    assert seat.client.audit_types().count("NEGOTIATION_TASK_KIND_HELD") == 1
     seat.take(job)
     with pytest.raises(workspace_take.Already):
         seat.take(job)

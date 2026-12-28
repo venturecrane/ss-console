@@ -103,32 +103,32 @@ def test_unexpected_takes_its_sub_from_the_exception_class(reg):
 
 
 def test_stopped_by_smd_reads_smds_words_after_the_ledgers_structure(reg):
-    rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
-            _row("DRAFTING_JOB_FAILED", 2, job_id=J[1], reason="stopped_by_smd: by captain: hand-drafted it"),
-            _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], request_ref="<b@x>", document_class="k"),
-            _row("DRAFTING_JOB_SUBMITTED", 4, job_id=J[3], request_ref="<b@x>", document_class="k"),
-            _row("DRAFTING_JOB_FAILED", 5, job_id=J[2], reason="stopped_by_smd: by captain: wrong matter"),
-            _row("DRAFTING_JOB_FAILED", 6, job_id=J[3], reason="stopped_by_smd: by captain: hand-drafted it")]  # fmt: skip
+    rows = [_row("DRAFTING_TASK_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
+            _row("DRAFTING_TASK_FAILED", 2, job_id=J[1], reason="stopped_by_smd: by captain: hand-drafted it"),
+            _row("DRAFTING_TASK_SUBMITTED", 3, job_id=J[2], request_ref="<b@x>", document_class="k"),
+            _row("DRAFTING_TASK_SUBMITTED", 4, job_id=J[3], request_ref="<b@x>", document_class="k"),
+            _row("DRAFTING_TASK_FAILED", 5, job_id=J[2], reason="stopped_by_smd: by captain: wrong matter"),
+            _row("DRAFTING_TASK_FAILED", 6, job_id=J[3], reason="stopped_by_smd: by captain: hand-drafted it")]  # fmt: skip
     subs_ = {m.job: m.sub for m in md.Deriver(reg).feed(rows).misses()}
     assert subs_ == {J[1]: "hand_finish", J[2]: "wrong_input", J[3]: "duplicate"}  # structure wins on J3
 
 
 def test_a_retry_after_the_earlier_job_ended_is_not_a_duplicate(reg):
     # review r30 M2: J1 failed before J2 was submitted for the same request, so J2 is a retry.
-    rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
-            _row("DRAFTING_JOB_FAILED", 2, job_id=J[1], reason="audit_unsettled: x"),
-            _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], request_ref="<a@x>", document_class="k"),
-            _row("DRAFTING_JOB_FAILED", 4, job_id=J[2], reason="stopped_by_smd: by sd: stopped so we could hand-draft it")]  # fmt: skip
+    rows = [_row("DRAFTING_TASK_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
+            _row("DRAFTING_TASK_FAILED", 2, job_id=J[1], reason="audit_unsettled: x"),
+            _row("DRAFTING_TASK_SUBMITTED", 3, job_id=J[2], request_ref="<a@x>", document_class="k"),
+            _row("DRAFTING_TASK_FAILED", 4, job_id=J[2], reason="stopped_by_smd: by sd: stopped so we could hand-draft it")]  # fmt: skip
     assert [m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd"] == ["hand_finish"]
 
 
 def test_a_lane_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_job(reg):
-    # DRAFTING_JOB_LANE_HELD: the broker's row for the lane gate's same-state note,
+    # DRAFTING_TASK_KIND_HELD: the broker's row for the lane gate's same-state note,
     # on the ledger the hourly collector reads (review r30 H2; no job table is read).
-    rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], document_class="discovery_response", mode="revise"),
-            _row("DRAFTING_JOB_LANE_HELD", 2, job_id=J[1], state="submitted", document_class="discovery_response",
+    rows = [_row("DRAFTING_TASK_SUBMITTED", 1, job_id=J[1], document_class="discovery_response", mode="revise"),
+            _row("DRAFTING_TASK_KIND_HELD", 2, job_id=J[1], state="submitted", document_class="discovery_response",
                  reason="lane_unproven: document-drafter.revise_discovery_response"),
-            _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], document_class="discovery_set",
+            _row("DRAFTING_TASK_SUBMITTED", 3, job_id=J[2], document_class="discovery_set",
                  reason="lane_unproven: document-drafter.discovery_set")]  # fmt: skip
     (m,) = md.Deriver(reg).feed(rows).misses()  # a reason on any other row is not a hold
     assert (m.job, m.kind, m.event, m.stage, m.code, m.sub) == (
@@ -142,7 +142,7 @@ def test_a_hand_finish_never_counts_toward_separation_and_the_key_never_decides_
     # review r30 H1: a helped miss copies its stop, so it says how a request ended, never why. It is
     # printed but never counted, on every run, and no signature is kept or dropped by a request's causes.
     rows = (_job(1, "list_matter: x") + _job(2, "list_matter: y") + _job(3, "vision: z")
-            + [_row("MEDCHRON_JOB_DELIVERED", 30, job_id=J[1], run={"event": "hand_delivery", "by": "smd", "code": "list_matter"})])  # fmt: skip
+            + [_row("MEDCHRON_TASK_DELIVERED", 30, job_id=J[1], run={"event": "hand_delivery", "by": "smd", "code": "list_matter"})])  # fmt: skip
     misses = md.Deriver(reg).feed(rows).misses()
     for r2_hand in ({"c01"}, {"c02"}):
         reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2], J[3]], hand=r2_hand, hand_done=True)]
@@ -158,8 +158,8 @@ def test_a_hand_finish_never_counts_toward_separation_and_the_key_never_decides_
 
 
 def test_a_request_with_only_a_helped_miss_is_unseen(reg):
-    rows = [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J[1]),
-            _row("MEDCHRON_JOB_DELIVERED", 2, job_id=J[1], run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
+    rows = [_row("MEDCHRON_TASK_SUBMITTED", 1, job_id=J[1]),
+            _row("MEDCHRON_TASK_DELIVERED", 2, job_id=J[1], run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
     reqs = [mh.Request("r1", [J[1]], hand={"c01"})]
     (v,) = [x for x in mh.judge(reqs, mh.signatures(reqs, md.Deriver(reg).feed(rows).misses()))[0] if x.cause == "c01"]
     assert v.verdict == "UNSEEN"

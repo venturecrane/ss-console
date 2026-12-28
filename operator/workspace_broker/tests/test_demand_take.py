@@ -37,11 +37,11 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
     out = _record(broker, job, "submitted", reason=HOLD)  # the release: back to the lane gate's wait
     assert out["job"]["state"] == "submitted"
     assert audit_types(db) == [
-        "DEMAND_JOB_SUBMITTED",
-        "DEMAND_JOB_LANE_HELD",
-        "DEMAND_JOB_RUNNING",
-        "DEMAND_JOB_PROGRESS",
-        "DEMAND_JOB_RELEASED",
+        "DEMAND_TASK_SUBMITTED",
+        "DEMAND_TASK_KIND_HELD",
+        "DEMAND_TASK_RUNNING",
+        "DEMAND_TASK_PROGRESS",
+        "DEMAND_TASK_RELEASED",
     ]
 
 

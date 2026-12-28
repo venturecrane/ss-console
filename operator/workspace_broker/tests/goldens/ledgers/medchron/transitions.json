@@ -4,7 +4,7 @@
       "delivered": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_DELIVERED",
+            "action_type": "MEDCHRON_TASK_DELIVERED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 500,
@@ -802,7 +802,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_FAILED",
+            "action_type": "MEDCHRON_TASK_FAILED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -1087,7 +1087,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_RUNNING",
+            "action_type": "MEDCHRON_TASK_RUNNING",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -1500,7 +1500,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_FAILED",
+            "action_type": "MEDCHRON_TASK_FAILED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -1659,7 +1659,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_HELD",
+            "action_type": "MEDCHRON_TASK_HELD",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -1818,7 +1818,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_RUNNING",
+            "action_type": "MEDCHRON_TASK_RUNNING",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -2105,7 +2105,7 @@
       "delivered": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_DELIVERED",
+            "action_type": "MEDCHRON_TASK_DELIVERED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 500,
@@ -2271,7 +2271,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_FAILED",
+            "action_type": "MEDCHRON_TASK_FAILED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -2430,7 +2430,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_HELD",
+            "action_type": "MEDCHRON_TASK_HELD",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -2589,7 +2589,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_RUNNING",
+            "action_type": "MEDCHRON_TASK_RUNNING",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 0,
@@ -3002,7 +3002,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_FAILED",
+            "action_type": "MEDCHRON_TASK_FAILED",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -3161,7 +3161,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_HELD",
+            "action_type": "MEDCHRON_TASK_HELD",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 100,
@@ -3320,7 +3320,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_RUNNING",
+            "action_type": "MEDCHRON_TASK_RUNNING",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 0,
@@ -3479,7 +3479,7 @@
       "submitted": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_LANE_HELD",
+            "action_type": "MEDCHRON_TASK_KIND_HELD",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 0,

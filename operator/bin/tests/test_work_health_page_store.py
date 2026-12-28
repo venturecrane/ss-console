@@ -58,7 +58,7 @@ def test_a_stored_page_paid_for_again_is_cold() -> None:
 def test_a_repeat_outside_the_lanes_last_three_reading_jobs_is_history() -> None:
     rows = [_row(1, "on", 0, 5, "DEMAND", repeats=1)] + [_row(n, "on", 0, 2, "DEMAND") for n in range(2, 5)]
     assert page_store_items("seat-a", rows, CFG, NOW) == []
-    bare = {"id": "x", "ts": "2026-11-16T15:00:00Z", "action_type": "DEMAND_JOB_DELIVERED",
+    bare = {"id": "x", "ts": "2026-11-16T15:00:00Z", "action_type": "DEMAND_TASK_DELIVERED",
             "metadata": json.dumps({"job_id": "J9", "state": "delivered"})}  # fmt: skip
     assert page_store_items("seat-a", [bare], CFG, NOW) == []
 

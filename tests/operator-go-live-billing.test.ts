@@ -132,20 +132,18 @@ describe('the stand-up fee is an onboarding invoice, born presentable (migration
     await seed(db)
   })
 
-  it.each(['onboarding', 'implementation'])(
-    'an %s invoice is accepted and titled Onboarding',
-    async (type) => {
-      if (!isInvoiceType(type)) throw new Error(`${type} refused`)
-      const invoice = await createInvoice(db, ORG, { entity_id: ENTITY, type, amount: 4000 })
-      expect(invoiceTypeLabel(invoice.type)).toBe('Onboarding')
-      expect(invoiceTitle(invoice.type)).toBe('Onboarding invoice')
-    }
-  )
+  it('an onboarding invoice is accepted and titled Onboarding', async () => {
+    const type = 'onboarding'
+    expect(isInvoiceType(type)).toBe(true)
+    const invoice = await createInvoice(db, ORG, { entity_id: ENTITY, type, amount: 4000 })
+    expect(invoiceTypeLabel(invoice.type)).toBe('Onboarding')
+    expect(invoiceTitle(invoice.type)).toBe('Onboarding invoice')
+  })
 
-  it('the issue form offers onboarding once, never the old word', () => {
+  it('the issue form offers onboarding once, and the old word is refused', () => {
     const labels = INVOICE_TYPES.map((t) => t.label)
     expect(labels.filter((l) => l === 'Onboarding')).toHaveLength(1)
-    expect(INVOICE_TYPES.map((t) => t.value)).not.toContain('implementation')
+    expect(isInvoiceType('implementation')).toBe(false)
   })
 
   it('an unknown type is refused and reads as a plain Invoice', () => {

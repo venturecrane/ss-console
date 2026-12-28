@@ -3,8 +3,8 @@
     {
       "adapterPath": "operator/adapter/audit_log.py",
       "overlayPath": "plugins/hermes-smd-audit/emit.py",
-      "syncNote": "The two files share the audit writer's shape and hash chain, not a list of action types. audit_log.py's ACCEPTED_ACTION_TYPES holds every type the seat can write, plus JOB and TASK names by job_lanes.py's rule; emit.py accepts only the types in plugins/hermes-smd-audit/schemas.py. A type the workspace broker writes goes straight to the hash-chained ledger, so it needs no overlay change: declare it here, in audit-action-vocabulary.json (consoleOnly) and in audit-action-type-producers.json. Metadata keys need no adapter change: audit_log.py stores metadata whole and checks no key. Differences by design: only emit.py builds per-tool metadata, detects a created skill (a successful create only) and tallies AuditWriteError, which it re-raises as is so one loss counts once.",
-      "sha256": "d2f98ba2a1a604df4a57d1c3c274e64ab514a812b4ed3b277fa985c869324d46",
+      "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's own list is plugins/hermes-smd-audit/schemas.py). A new action type therefore changes audit_log.py alone: the workspace broker writes most of them straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow job_lanes.py's rule, under which both the older JOB names and today's TASK names are accepted. New metadata keys in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
+      "sha256": "a66a2e57a28989143da37bf24e12a5b49589231fa7a8248e801814bdd94254f4",
       "overlaySha256": "579673722a977cae724eb202183d3e9c0382b0871f8207450bf5a7c37c27f13c"
     },
     {

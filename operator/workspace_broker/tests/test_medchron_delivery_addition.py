@@ -71,7 +71,7 @@ def test_an_addition_keeps_the_delivery_whole_and_adds_the_files(verbs) -> None:
     assert delivery["additions"] == [ADDITION]
     for col in ("state", "pages", "cents", "documents", "folder_id", "covered_json", "created_at"):
         assert after[col] == before[col], col
-    assert len(_audit(db, "MEDCHRON_JOB_DELIVERED")) == 1  # never a second delivered row
+    assert len(_audit(db, "MEDCHRON_TASK_DELIVERED")) == 1  # never a second delivered row
     (added,) = _audit(db, "MEDCHRON_DELIVERY_ADDED")
     assert [f["file_id"] for f in added["added_files"]] == ["f-ex1", "f-ex2"] and added["added_by"] == "smd:scott"
 

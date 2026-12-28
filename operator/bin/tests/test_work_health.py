@@ -114,7 +114,7 @@ def test_a_job_row_does_not_excuse_a_missing_reply():
     gap this email closes. A job ran, nobody acknowledged the request: item."""
     rows = [
         _inbound(NOW - timedelta(hours=1)),
-        _row("DRAFTING_JOB_SUBMITTED", NOW - timedelta(minutes=59), job_id="J1", matter_number="201208"),
+        _row("DRAFTING_TASK_SUBMITTED", NOW - timedelta(minutes=59), job_id="J1", matter_number="201208"),
     ]
     assert "no_reply" in _kinds(wh.request_items(SEAT, rows, CFG, NOW))
 
@@ -1353,7 +1353,7 @@ def _declined(code: str = "cannot_complete") -> list[dict]:
         _row("REPLY_SENT", at + timedelta(minutes=30), in_reply_to=VID),
         _inbound(at + timedelta(minutes=40), vid=OTHER_VID),
         _row("REPLY_SENT", at + timedelta(minutes=41), in_reply_to=OTHER_VID),
-        _row("DRAFTING_JOB_DELIVERED", at + timedelta(minutes=50), job_id="J9"),
+        _row("DRAFTING_TASK_DELIVERED", at + timedelta(minutes=50), job_id="J9"),
     ]
 
 
@@ -1524,9 +1524,9 @@ def test_a_job_the_workspace_handed_back_waits_again(lane, key):
     assert f"waiting for the work runner in the firm's workspace: {key}" in items[0].what
 
 
-@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+@pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
 def test_the_chronologys_lane_note_is_read_in_either_shape(note):
-    """The lane gate's note is MEDCHRON_JOB_LANE_HELD since 2026-12-07; a job already waiting on the seat
+    """The lane gate's note is MEDCHRON_TASK_KIND_HELD since 2026-12-07; a job already waiting on the seat
     carries the SUBMITTED note written before. FALSIFIER: skip the new row and a waiting chronology reads as
     a queued job past its limit, never as the work runner's or a proof to run."""
     rows = [
@@ -1547,14 +1547,14 @@ def _retaken(at_take: datetime, delivered: bool) -> list[dict]:
     note = f"lane_unproven: {CHRON}"
     rows = [
         _job("MEDCHRON", "SUBMITTED", at_take - timedelta(hours=1), job_id="M5"),
-        _row("MEDCHRON_JOB_LANE_HELD", at_take - timedelta(minutes=50), job_id="M5", state="submitted", reason=note),
-        _row("MEDCHRON_JOB_RUNNING", at_take - timedelta(minutes=40), job_id="M5", state="running", reason=took),
-        _row("MEDCHRON_JOB_RELEASED", at_take - timedelta(minutes=30), job_id="M5", state="submitted",
+        _row("MEDCHRON_TASK_KIND_HELD", at_take - timedelta(minutes=50), job_id="M5", state="submitted", reason=note),
+        _row("MEDCHRON_TASK_RUNNING", at_take - timedelta(minutes=40), job_id="M5", state="running", reason=took),
+        _row("MEDCHRON_TASK_RELEASED", at_take - timedelta(minutes=30), job_id="M5", state="submitted",
              prev_state="running", reason=note),
-        _row("MEDCHRON_JOB_PROGRESS", at_take, job_id="M5", state="running", prev_state="submitted", reason=took),
+        _row("MEDCHRON_TASK_PROGRESS", at_take, job_id="M5", state="running", prev_state="submitted", reason=took),
     ]  # fmt: skip
     if delivered:
-        rows.append(_row("MEDCHRON_JOB_DELIVERED", at_take + timedelta(minutes=30), job_id="M5", state="delivered"))
+        rows.append(_row("MEDCHRON_TASK_DELIVERED", at_take + timedelta(minutes=30), job_id="M5", state="delivered"))
     return rows
 
 
@@ -1575,7 +1575,7 @@ def test_a_chronology_the_workspace_delivered_is_not_a_hand_step():
     assert _kinds(open_lane) == [wh.HAND_HELPED] and "held for SMD's lane proof" in open_lane[0].what
 
 
-@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+@pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
 def test_a_cleared_lane_note_ends_the_hold(note):
     """Sequence D: an old-route chronology noted at its lane gate, the note cleared (reason "", the kind
     proven again), then run. FALSIFIER: look past the clearing and the running job reads as held at the
@@ -1587,7 +1587,7 @@ def test_a_cleared_lane_note_ends_the_hold(note):
             _row(note, started - timedelta(minutes=15), job_id="M6", state="submitted",
                  reason=f"lane_unproven: {CHRON}"),
             _row(note, started - timedelta(minutes=10), job_id="M6", state="submitted", reason=""),
-            _row("MEDCHRON_JOB_RUNNING", started, job_id="M6", state="running", reason=None),
+            _row("MEDCHRON_TASK_RUNNING", started, job_id="M6", state="running", reason=None),
         ]  # fmt: skip
 
     assert wh.job_items(SEAT, rows(NOW - timedelta(minutes=30)), CFG, NOW, revoked=set()) == []

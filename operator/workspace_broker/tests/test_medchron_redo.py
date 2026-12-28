@@ -536,7 +536,7 @@ def test_the_redo_says_who_at_smd_asked_and_never_reads_as_the_attorneys_request
     got = _submit_redo(v, old)
     queued = json.loads((queue / f"{got['job_id']}.json").read_text())
     assert (queued["redo_by"], queued["redo_why"]) == ("Sam SMD", "the new form")
-    rows = [json.loads(m) for m in _audit_rows(db, "MEDCHRON_JOB_SUBMITTED")]
+    rows = [json.loads(m) for m in _audit_rows(db, "MEDCHRON_TASK_SUBMITTED")]
     meta = next(r for r in rows if r.get("job_id") == got["job_id"])
     assert (
         meta["requested_by"] == "SMD (Sam SMD)" and meta["redo_by"] == "Sam SMD" and meta["redo_why"] == "the new form"

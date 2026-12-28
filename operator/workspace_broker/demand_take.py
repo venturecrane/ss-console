@@ -8,7 +8,7 @@ cost while it runs it, and may give it back to wait (``demand_ledger.RELEASE_EDG
 
 Before this the demand ledger audited transitions only, so the lane gate's note wrote no row at all and the
 ops machine's pickup (``ops-machine/finisher/candidates.py``, ``DEMAND``) could not see a demand waiting for
-the workspace. Each of those three acts now gets its own row: never a second DEMAND_JOB_SUBMITTED (the
+the workspace. Each of those three acts now gets its own row: never a second DEMAND_TASK_SUBMITTED (the
 firm's portal would show a second start), and never a row for any other same-state note.
 """
 
@@ -20,10 +20,10 @@ from .demand_ledger import RELEASE_EDGE
 from .lane_take import LANE_HELD, PROGRESS, note_kind
 
 #: The release edge's own row: the workspace handed a demand it took back to the lane gate's wait.
-RELEASED_AUDIT_TYPE = "DEMAND_JOB_RELEASED"
+RELEASED_AUDIT_TYPE = "DEMAND_TASK_RELEASED"
 #: Same-state notes with rows of their own (``lane_take.note_kind``).
-LANE_HELD_AUDIT_TYPE = "DEMAND_JOB_LANE_HELD"
-PROGRESS_AUDIT_TYPE = "DEMAND_JOB_PROGRESS"
+LANE_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
+PROGRESS_AUDIT_TYPE = "DEMAND_TASK_PROGRESS"
 NOTE_AUDIT_TYPES = {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 #: The waiting state a release returns a demand to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]

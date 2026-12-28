@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-LANE_HELD_AUDIT_TYPE = "DRAFTING_JOB_LANE_HELD"
+LANE_HELD_AUDIT_TYPE = "DRAFTING_TASK_KIND_HELD"
 LANE_HOLD_PREFIX = "lane_unproven: "
 
 

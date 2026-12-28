@@ -10,7 +10,7 @@ covered set, pages, cost and bar unchanged) and gains one entry under ``addition
 * The same addition recorded again (a lost answer's repeat) changes nothing; one that names a file the
   delivery or an earlier addition already holds, with other files, is refused.
 * Its audit row is ``MEDCHRON_DELIVERY_ADDED`` (ids, sizes, hashes and names), never a second
-  ``MEDCHRON_JOB_DELIVERED``: the firm's feed and SMD's monitors read that as a delivery.
+  ``MEDCHRON_TASK_DELIVERED``: the firm's feed and SMD's monitors read that as a delivery.
 """
 
 from __future__ import annotations

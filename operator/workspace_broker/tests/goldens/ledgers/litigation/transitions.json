@@ -1365,7 +1365,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_RUNNING",
+            "action_type": "LITIGATION_TASK_RUNNING",
             "matter_ref": null,
             "metadata": {
               "cents": 100,
@@ -1688,7 +1688,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_FAILED",
+            "action_type": "LITIGATION_TASK_FAILED",
             "matter_ref": null,
             "metadata": {
               "cents": 100,
@@ -2452,7 +2452,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_FAILED",
+            "action_type": "LITIGATION_TASK_FAILED",
             "matter_ref": null,
             "metadata": {
               "cents": 100,
@@ -2630,7 +2630,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_HELD",
+            "action_type": "LITIGATION_TASK_HELD",
             "matter_ref": null,
             "metadata": {
               "cents": 100,
@@ -2963,7 +2963,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_RUNNING",
+            "action_type": "LITIGATION_TASK_RUNNING",
             "matter_ref": null,
             "metadata": {
               "cents": 0,
@@ -3137,7 +3137,7 @@
       "delivered": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_DELIVERED",
+            "action_type": "LITIGATION_TASK_DELIVERED",
             "matter_ref": null,
             "metadata": {
               "cents": 500,
@@ -3327,7 +3327,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_FAILED",
+            "action_type": "LITIGATION_TASK_FAILED",
             "matter_ref": null,
             "metadata": {
               "cents": 100,
@@ -3505,7 +3505,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "LITIGATION_JOB_HELD",
+            "action_type": "LITIGATION_TASK_HELD",
             "matter_ref": null,
             "metadata": {
               "cents": 100,

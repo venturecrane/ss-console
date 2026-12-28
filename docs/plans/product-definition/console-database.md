@@ -16,6 +16,18 @@ One release restarts Operators, and it goes with the settings-reader clean-up (`
 | 5      | The Worker stops writing the old columns, once smd-ops has moved past change 4                                                                                                                                                    | no                 |
 | 6      | Drop the old columns and the two views                                                                                                                                                                                            | no                 |
 
+**Changes 5 and 6, as built (2026-12-28).** The Captain said not to wait days between them: the consoles are barely used.
+The order still holds, because migrations run before the Worker deploys: change 6 merges only once change 5's Worker is
+live, never in the same deploy.
+
+- **The last catch-up runs the other way.** The one in 0157 and 0158 copies old over new. After change 5 the new column is
+  the truth, so 0159 fills only an empty new column on a request card, and leaves `fleet_status` alone: there an empty new
+  column means the seat could not say, and the old number beside it is stale.
+- **The way back is rollback file first, then the Worker,** the reverse of the earlier ones: an older Worker writes the old
+  columns.
+- 0159 (change 6) also drops `customer_configs.voice_library_json`. The runtime-summary table went in change 4. The code
+  forgets the old invoice word in change 6, after its migration has turned any last row.
+
 Before change 4 merges: production shows the new columns, and the catch-up count is zero on both tables. Change 4's own migration repeats the catch-up and the count is read again after it, because a Worker put back in between recreates the gap and a request card never repairs itself. The catch-up compares every pair (`new IS NOT old`), never only looks for NULL: a report the old Worker writes leaves a stale value, not an empty one. No decommission runs during
 that release.
 

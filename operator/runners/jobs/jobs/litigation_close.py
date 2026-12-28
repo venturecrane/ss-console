@@ -16,7 +16,7 @@ WHAT IT DOES. One call to the broker's root-only `litigation_job_close`:
   1. the ledger row moves `held -> failed` in one write transaction, its
      `reason` set to the token `closed`, SMD's sentence in `close_reason`, the
      evidence id in `close_ref`; a closed job never moves again (no resume);
-  2. one `LITIGATION_JOB_FAILED` audit row, ids and tokens only:
+  2. one `LITIGATION_TASK_FAILED` audit row, ids and tokens only:
      job_id, state, prev_state, trigger, reason=`closed`, closed_by=`smd`,
      source_ref. Work-health reads the `closed` token as decided work.
 

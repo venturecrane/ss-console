@@ -327,24 +327,24 @@ DECLARED_ACTION_TYPES = frozenset(
         # row per transition, written by the broker under its own uid on the
         # runner daemon's report (operator/workspace_broker/medchron_verbs.py).
         # Counts, cents, ids and the delivery folder; never the envelope.
-        "MEDCHRON_JOB_SUBMITTED",
-        "MEDCHRON_JOB_RUNNING",
-        "MEDCHRON_JOB_HELD",
-        "MEDCHRON_JOB_DELIVERED",
-        "MEDCHRON_JOB_FAILED",
+        "MEDCHRON_TASK_SUBMITTED",
+        "MEDCHRON_TASK_RUNNING",
+        "MEDCHRON_TASK_HELD",
+        "MEDCHRON_TASK_DELIVERED",
+        "MEDCHRON_TASK_FAILED",
         # 2026-10-29: SMD waived pages from the cycle page allowance (root-only
         # medchron_allowance_credit; operator/workspace_broker/medchron_credits.py).
         "MEDCHRON_ALLOWANCE_CREDITED",
         # The firm's workspace handed a chronology back to its lane gate's wait
         # (operator/workspace_broker/medchron_take.py RELEASED_AUDIT_TYPE).
-        "MEDCHRON_JOB_RELEASED",
+        "MEDCHRON_TASK_RELEASED",
         # A note on a chronology the workspace runs: its cost so far, a wait on
         # SMD's approval of pages past the allowance, that approval
         # (operator/workspace_broker/medchron_take.py PROGRESS_AUDIT_TYPE).
-        "MEDCHRON_JOB_PROGRESS",
+        "MEDCHRON_TASK_PROGRESS",
         # The lane gate's same-state note on a waiting chronology, or its clearing
         # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
-        "MEDCHRON_JOB_LANE_HELD",
+        "MEDCHRON_TASK_KIND_HELD",
         # Files SMD added by hand to a delivered chronology (its missing exhibits, 2026-12-10), kept as an
         # addition to the delivery (operator/workspace_broker/medchron_addition.py ADDED_AUDIT_TYPE).
         "MEDCHRON_DELIVERY_ADDED",
@@ -365,29 +365,29 @@ DECLARED_ACTION_TYPES = frozenset(
         "HAND_FILING_NONE",
         # The demand job (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).
-        "DEMAND_JOB_SUBMITTED",
-        "DEMAND_JOB_RUNNING",
-        "DEMAND_JOB_HELD",
-        "DEMAND_JOB_DELIVERED",
-        "DEMAND_JOB_FAILED",
-        "DEMAND_JOB_RESUME_REQUESTED",
+        "DEMAND_TASK_SUBMITTED",
+        "DEMAND_TASK_RUNNING",
+        "DEMAND_TASK_HELD",
+        "DEMAND_TASK_DELIVERED",
+        "DEMAND_TASK_FAILED",
+        "DEMAND_TASK_RESUME_REQUESTED",
         # 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait
         # (workspace_broker/demand_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
         # wait and of progress while the workspace runs it (workspace_broker/demand_take.py).
-        "DEMAND_JOB_RELEASED",
-        "DEMAND_JOB_LANE_HELD",
-        "DEMAND_JOB_PROGRESS",
+        "DEMAND_TASK_RELEASED",
+        "DEMAND_TASK_KIND_HELD",
+        "DEMAND_TASK_PROGRESS",
         # The drafting job (litigation documents in house style), the demand job's
         # shape exactly (operator/workspace_broker/drafting_verbs.py).
-        "DRAFTING_JOB_SUBMITTED",
-        "DRAFTING_JOB_RUNNING",
-        "DRAFTING_JOB_HELD",
-        "DRAFTING_JOB_DELIVERED",
-        "DRAFTING_JOB_FAILED",
-        "DRAFTING_JOB_RESUME_REQUESTED",
-        "DRAFTING_JOB_REQUEST_ADDED",
-        "DRAFTING_JOB_PROGRESS",
-        "DRAFTING_JOB_LANE_HELD",
+        "DRAFTING_TASK_SUBMITTED",
+        "DRAFTING_TASK_RUNNING",
+        "DRAFTING_TASK_HELD",
+        "DRAFTING_TASK_DELIVERED",
+        "DRAFTING_TASK_FAILED",
+        "DRAFTING_TASK_RESUME_REQUESTED",
+        "DRAFTING_TASK_REQUEST_ADDED",
+        "DRAFTING_TASK_PROGRESS",
+        "DRAFTING_TASK_KIND_HELD",
         # "Set up our ...": the drafting lane's second kind of job, on a
         # switched-on seat only (operator/workspace_broker/library_setup_verbs.py).
         "LIBRARY_SETUP_SUBMITTED",
@@ -402,33 +402,33 @@ DECLARED_ACTION_TYPES = frozenset(
         "SENDER_ENROLLMENT_CODE_ISSUED",
         # The litigation status job (the firm's open-matter status workbook),
         # the drafting job's shape (operator/workspace_broker/litigation_verbs.py).
-        "LITIGATION_JOB_SUBMITTED",
-        "LITIGATION_JOB_RUNNING",
-        "LITIGATION_JOB_HELD",
-        "LITIGATION_JOB_DELIVERED",
-        "LITIGATION_JOB_FAILED",
-        "LITIGATION_JOB_RESUME_REQUESTED",
+        "LITIGATION_TASK_SUBMITTED",
+        "LITIGATION_TASK_RUNNING",
+        "LITIGATION_TASK_HELD",
+        "LITIGATION_TASK_DELIVERED",
+        "LITIGATION_TASK_FAILED",
+        "LITIGATION_TASK_RESUME_REQUESTED",
         # 2026-12-12: the firm's workspace handed a litigation job back to its lane gate's wait
         # (workspace_broker/litigation_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
         # wait and of progress while the workspace runs it (workspace_broker/litigation_take.py).
-        "LITIGATION_JOB_RELEASED",
-        "LITIGATION_JOB_LANE_HELD",
-        "LITIGATION_JOB_PROGRESS",
-        "NEGOTIATION_JOB_SUBMITTED",
-        "NEGOTIATION_JOB_RUNNING",
-        "NEGOTIATION_JOB_DELIVERED",
-        "NEGOTIATION_JOB_FAILED",
-        "NEGOTIATION_JOB_RESUME_REQUESTED",
+        "LITIGATION_TASK_RELEASED",
+        "LITIGATION_TASK_KIND_HELD",
+        "LITIGATION_TASK_PROGRESS",
+        "NEGOTIATION_TASK_SUBMITTED",
+        "NEGOTIATION_TASK_RUNNING",
+        "NEGOTIATION_TASK_DELIVERED",
+        "NEGOTIATION_TASK_FAILED",
+        "NEGOTIATION_TASK_RESUME_REQUESTED",
         # 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait
         # (workspace_broker/negotiation_ledger.RELEASE_EDGE); its own row, never a second submission.
-        "NEGOTIATION_JOB_RELEASED",
+        "NEGOTIATION_TASK_RELEASED",
         # 2026-12-08: same-state notes of their own: the lane gate's wait, and progress while the
         # firm's workspace runs it (workspace_broker/negotiation_verbs.note_audit_type).
-        "NEGOTIATION_JOB_LANE_HELD",
-        "NEGOTIATION_JOB_PROGRESS",
+        "NEGOTIATION_TASK_KIND_HELD",
+        "NEGOTIATION_TASK_PROGRESS",
         # An SMD note: root recorded approved words for the Operator to send a
         # firm colleague in her own thread (operator/workspace_broker/note_verbs.py).
-        "NOTE_JOB_RECORDED",
+        "NOTE_TASK_RECORDED",
         # Case-manager casework (docs/specs/operator/case-manager-deadline-work.md):
         # a verified person approved or held a numbered line about the firm's
         # task list, or the Operator closed its own task on the record's evidence.

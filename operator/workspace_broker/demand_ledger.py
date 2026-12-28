@@ -76,7 +76,13 @@ TERMINAL = frozenset({"delivered", "failed"})
 #: resumed job delivered with its failure reason still on the row had the
 #: DELIVER turn tell the firm about refusals the filed document never had.
 REASON_CLEARING = frozenset({"running", "delivered"})
-AUDIT_TYPE = {s: f"DEMAND_JOB_{s.upper()}" for s in STATES}
+AUDIT_TYPE = {
+    "submitted": "DEMAND_TASK_SUBMITTED",
+    "running": "DEMAND_TASK_RUNNING",
+    "held": "DEMAND_TASK_HELD",
+    "delivered": "DEMAND_TASK_DELIVERED",
+    "failed": "DEMAND_TASK_FAILED",
+}
 _ALLOWED_NEXT = {
     "submitted": {"running", "held", "failed"},
     "running": {"held", "delivered", "failed"},

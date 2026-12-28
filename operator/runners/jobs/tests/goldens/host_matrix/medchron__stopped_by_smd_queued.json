@@ -104,7 +104,7 @@
   {
     "audit": [
       {
-        "action_type": "MEDCHRON_JOB_FAILED",
+        "action_type": "MEDCHRON_TASK_FAILED",
         "actor": "workspace-broker",
         "matter_ref": "m-1",
         "metadata": {

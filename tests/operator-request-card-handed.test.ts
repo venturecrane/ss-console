@@ -224,15 +224,15 @@ describe('POST a handed card (0155)', () => {
     const rows = (
       await db
         .prepare(
-          'SELECT kind, job_lane, job_state, status FROM operator_request_cards ORDER BY kind'
+          'SELECT kind, work_kind, task_state, status FROM operator_request_cards ORDER BY kind'
         )
         .all<Record<string, unknown>>()
     ).results
     expect(rows).toEqual([
-      { kind: 'handed', job_lane: 'drafting', job_state: null, status: 'sent' },
-      { kind: 'handed', job_lane: null, job_state: null, status: 'sent' },
-      { kind: 'handed_done', job_lane: 'drafting', job_state: 'delivered', status: 'sent' },
-      { kind: 'handed_waiting', job_lane: null, job_state: null, status: 'sent' },
+      { kind: 'handed', work_kind: 'drafting', task_state: null, status: 'sent' },
+      { kind: 'handed', work_kind: null, task_state: null, status: 'sent' },
+      { kind: 'handed_done', work_kind: 'drafting', task_state: 'delivered', status: 'sent' },
+      { kind: 'handed_waiting', work_kind: null, task_state: null, status: 'sent' },
     ])
     const all = JSON.stringify(
       (await db.prepare('SELECT * FROM operator_request_cards').all()).results

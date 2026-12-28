@@ -27,7 +27,7 @@ repeat waits behind the first call and reads what that call settled.
    SMD stopped must wait until its hand filing is recorded
    (``note_hand_filing``; a check it cannot make refuses). Then one row, with
    the caller's ``origin`` and the confirmed digest, and one
-   ``NOTE_JOB_RECORDED``. A row recorded earlier whose ``origin`` names
+   ``NOTE_TASK_RECORDED``. A row recorded earlier whose ``origin`` names
    another wait is refused (``origin_differs``), nothing sent.
 4. The recorded words and "Thanks," (``delivered_matter.stored``) go through
    the bound reply verb (``reply_binding.reply_verb``), as plain text and as

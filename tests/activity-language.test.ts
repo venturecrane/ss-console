@@ -241,25 +241,25 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     ['RULE_LAPSED', 'A rule request lapsed unanswered'],
     // ss#2614. The five beats of a chronology package, from the reader's side
     // and with no timing promise; the hold names that there is a reason to read.
-    ['MEDCHRON_JOB_SUBMITTED', 'Started a medical chronology package for a matter'],
-    ['MEDCHRON_JOB_RUNNING', 'Is building a medical chronology package'],
-    ['MEDCHRON_JOB_HELD', 'Paused a medical chronology package and surfaced why'],
-    ['MEDCHRON_JOB_DELIVERED', 'Filed a medical chronology package on the matter'],
-    ['MEDCHRON_JOB_FAILED', 'Could not finish a medical chronology package'],
+    ['MEDCHRON_TASK_SUBMITTED', 'Started a medical chronology package for a matter'],
+    ['MEDCHRON_TASK_RUNNING', 'Is building a medical chronology package'],
+    ['MEDCHRON_TASK_HELD', 'Paused a medical chronology package and surfaced why'],
+    ['MEDCHRON_TASK_DELIVERED', 'Filed a medical chronology package on the matter'],
+    ['MEDCHRON_TASK_FAILED', 'Could not finish a medical chronology package'],
     ['REPLY_BINDING', 'Checked whether a reply could answer an earlier email'],
-    ['DEMAND_JOB_SUBMITTED', 'Started a gap audit and draft demand for a matter'],
-    ['DEMAND_JOB_RUNNING', 'Is preparing a gap audit and draft demand'],
-    ['DEMAND_JOB_HELD', 'Paused a gap audit and draft demand and surfaced why'],
-    ['DEMAND_JOB_DELIVERED', 'Filed a gap audit and draft demand on the matter'],
-    ['DEMAND_JOB_FAILED', 'Could not finish a gap audit and draft demand'],
-    ['DEMAND_JOB_RESUME_REQUESTED', 'Was asked to resume a gap audit and draft demand'],
-    ['DRAFTING_JOB_SUBMITTED', 'Started drafting a document for a matter'],
-    ['DRAFTING_JOB_RUNNING', 'Is drafting a document'],
-    ['DRAFTING_JOB_HELD', 'Paused drafting a document and surfaced why'],
-    ['DRAFTING_JOB_DELIVERED', 'Filed a drafted document on the matter'],
-    ['DRAFTING_JOB_FAILED', 'Could not finish drafting a document'],
-    ['DRAFTING_JOB_RESUME_REQUESTED', 'Was asked to resume drafting a document'],
-    ['DRAFTING_JOB_REQUEST_ADDED', 'Was asked to add to a document being drafted'],
+    ['DEMAND_TASK_SUBMITTED', 'Started a gap audit and draft demand for a matter'],
+    ['DEMAND_TASK_RUNNING', 'Is preparing a gap audit and draft demand'],
+    ['DEMAND_TASK_HELD', 'Paused a gap audit and draft demand and surfaced why'],
+    ['DEMAND_TASK_DELIVERED', 'Filed a gap audit and draft demand on the matter'],
+    ['DEMAND_TASK_FAILED', 'Could not finish a gap audit and draft demand'],
+    ['DEMAND_TASK_RESUME_REQUESTED', 'Was asked to resume a gap audit and draft demand'],
+    ['DRAFTING_TASK_SUBMITTED', 'Started drafting a document for a matter'],
+    ['DRAFTING_TASK_RUNNING', 'Is drafting a document'],
+    ['DRAFTING_TASK_HELD', 'Paused drafting a document and surfaced why'],
+    ['DRAFTING_TASK_DELIVERED', 'Filed a drafted document on the matter'],
+    ['DRAFTING_TASK_FAILED', 'Could not finish drafting a document'],
+    ['DRAFTING_TASK_RESUME_REQUESTED', 'Was asked to resume drafting a document'],
+    ['DRAFTING_TASK_REQUEST_ADDED', 'Was asked to add to a document being drafted'],
     [
       'LIBRARY_SETUP_SUBMITTED',
       "Started looking through the firm's own documents for a library file",
@@ -272,18 +272,18 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     ['LIBRARY_SETUP_ACCEPTED', "Made and filed a library file from the firm's own document"],
     ['LIBRARY_SETUP_HELD', 'Paused setting up a library file for SMD to look at'],
     ['LIBRARY_SETUP_FAILED', 'Could not finish setting up a library file'],
-    ['LITIGATION_JOB_SUBMITTED', 'Started a litigation status list'],
-    ['LITIGATION_JOB_RUNNING', 'Is preparing a litigation status list'],
-    ['LITIGATION_JOB_HELD', 'Paused a litigation status list and surfaced why'],
-    ['LITIGATION_JOB_DELIVERED', 'Filed a litigation status list in the firm library'],
-    ['LITIGATION_JOB_FAILED', 'Could not finish a litigation status list'],
-    ['LITIGATION_JOB_RESUME_REQUESTED', 'Was asked to resume a litigation status list'],
-    ['NEGOTIATION_JOB_SUBMITTED', 'Started a check for new offers'],
-    ['NEGOTIATION_JOB_RUNNING', 'Is checking for new offers'],
-    ['NEGOTIATION_JOB_DELIVERED', 'Checked for new offers and kept Negotiation Details current'],
-    ['NEGOTIATION_JOB_FAILED', 'Could not finish a check for new offers'],
-    ['NEGOTIATION_JOB_RESUME_REQUESTED', 'Was asked to resume a check for new offers'],
-    ['NOTE_JOB_RECORDED', 'Was given a note from SMD to send to your team'],
+    ['LITIGATION_TASK_SUBMITTED', 'Started a litigation status list'],
+    ['LITIGATION_TASK_RUNNING', 'Is preparing a litigation status list'],
+    ['LITIGATION_TASK_HELD', 'Paused a litigation status list and surfaced why'],
+    ['LITIGATION_TASK_DELIVERED', 'Filed a litigation status list in the firm library'],
+    ['LITIGATION_TASK_FAILED', 'Could not finish a litigation status list'],
+    ['LITIGATION_TASK_RESUME_REQUESTED', 'Was asked to resume a litigation status list'],
+    ['NEGOTIATION_TASK_SUBMITTED', 'Started a check for new offers'],
+    ['NEGOTIATION_TASK_RUNNING', 'Is checking for new offers'],
+    ['NEGOTIATION_TASK_DELIVERED', 'Checked for new offers and kept Negotiation Details current'],
+    ['NEGOTIATION_TASK_FAILED', 'Could not finish a check for new offers'],
+    ['NEGOTIATION_TASK_RESUME_REQUESTED', 'Was asked to resume a check for new offers'],
+    ['NOTE_TASK_RECORDED', 'Was given a note from SMD to send to your team'],
   ]
 
   for (const [action, copy] of outcomes) {
@@ -419,22 +419,22 @@ describe('RULE_RETIRED_BY_SMD', () => {
 })
 
 describe("a chronology the firm's workspace runs shows the firm one building line (2026-12-07)", () => {
-  // The broker writes the take as MEDCHRON_JOB_RUNNING, every later note on the
+  // The broker writes the take as MEDCHRON_TASK_RUNNING, every later note on the
   // running job (cost so far, the allowance wait, SMD's approval) as
-  // MEDCHRON_JOB_PROGRESS, and a release as MEDCHRON_JOB_RELEASED
+  // MEDCHRON_TASK_PROGRESS, and a release as MEDCHRON_TASK_RELEASED
   // (operator/workspace_broker/medchron_take.py). These are the rows of
   // test_medchron_allowance_overage.py's take-progress-wait-approval sequence.
   it('a whole workspace chronology reads as one start, one building line and the filing', () => {
     // The rows of test_medchron_allowance_overage.py's replay: submitted, the lane gate's note, the
     // take, three cost notes, the allowance wait, the approval, a release, the take again, delivered.
     const rows = [
-      'MEDCHRON_JOB_SUBMITTED',
-      'MEDCHRON_JOB_LANE_HELD',
-      'MEDCHRON_JOB_RUNNING',
-      ...Array<string>(5).fill('MEDCHRON_JOB_PROGRESS'),
-      'MEDCHRON_JOB_RELEASED',
-      'MEDCHRON_JOB_PROGRESS',
-      'MEDCHRON_JOB_DELIVERED',
+      'MEDCHRON_TASK_SUBMITTED',
+      'MEDCHRON_TASK_KIND_HELD',
+      'MEDCHRON_TASK_RUNNING',
+      ...Array<string>(5).fill('MEDCHRON_TASK_PROGRESS'),
+      'MEDCHRON_TASK_RELEASED',
+      'MEDCHRON_TASK_PROGRESS',
+      'MEDCHRON_TASK_DELIVERED',
     ]
     const lines = rows.map((a) => clientSummaryFor(entry(a))).filter((s) => s !== null)
     expect(lines).toEqual([
@@ -445,7 +445,7 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
   })
 
   it('a release shows the firm nothing, never a second start', () => {
-    expect(clientSummaryFor(entry('MEDCHRON_JOB_RELEASED'))).toBeNull()
+    expect(clientSummaryFor(entry('MEDCHRON_TASK_RELEASED'))).toBeNull()
   })
 })
 
