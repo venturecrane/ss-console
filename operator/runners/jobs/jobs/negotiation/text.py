@@ -49,6 +49,7 @@ from ..text_rules import (
 POLICY = matter_policy.NEGOTIATION
 HEAD, TAIL = int(POLICY.head or 0), int(POLICY.tail or 0)
 DEFERRED = str(POLICY.deferred)
+_UNREAD = re.compile(re.escape(DEFERRED).replace(re.escape("{n}"), r"\d+"))
 _IMAGE = re.compile(r"(?i)\.(png|jpe?g|gif|bmp)$")
 
 
@@ -59,6 +60,11 @@ def render_png(pdf_bytes: bytes, page: int, long_side: int = matter_policy.COURT
 #: The scanned pages to transcribe: all of them on a short document, only those
 #: among the first ``HEAD`` and last ``TAIL`` pages on a long one.
 ocr_pages = functools.partial(readable.negotiation_ocr_pages, floor=int(POLICY.floor or 0), head=HEAD, tail=TAIL)
+
+
+def unread(text: str) -> bool:
+    """Whether a page in the text was left untranscribed: what it states is not known."""
+    return bool(_UNREAD.search(text))
 
 
 def pdf_text(data: bytes, ocr: Ocr | None) -> tuple[str, int]:

@@ -1287,6 +1287,9 @@ def test_a_delivered_job_with_a_lane_alert_is_not_called_undelivered():
     late = _row("DELIVERY_PROVEN", at + timedelta(minutes=5), job_id="N1", lane="negotiation")
     (line,) = proof.delivery_proof_items(SEAT, [said, proven, alert, late], CFG, NOW)
     assert line.kind == "job_hand_step" and line.what.endswith("with 2 events left off; matters 1001, 1002.")
+    odd = said | {"metadata": json.dumps(proof.meta(said) | {"detail": left.replace("1001", "26-#1 (Doe & Roe)")})}
+    (line,) = proof.delivery_proof_items(SEAT, [odd], CFG, NOW)  # a firm numbers its matters as it likes
+    assert line.what.endswith("with 2 events left off; matters 26-#1 (Doe & Roe), 1002.")
     mismatch = _row("DELIVERY_PROOF_FAILED", at, job_id="N1", lane="negotiation", code="readback_mismatch", detail="x")
     assert _kinds(proof.delivery_proof_items(SEAT, [said, mismatch], CFG, NOW)) == ["job_failed", "job_hand_step"]
     held = _row("DELIVERY_PROOF_FAILED", at, job_id="N2", lane="negotiation", code="review_held", detail="held")

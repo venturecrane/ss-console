@@ -13,11 +13,12 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * ABOUT ANOTHER MATTER: never entered and never told to the firm on this matter. One hold for the matter and
   run, naming every such document, however many were copied over.
 * ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``), NO ONE CAN TELL WHICH MATTER, or an acceptance
-  refused or conditional: held for SMD, the firm told nothing.
+  refused or conditional: held for SMD, the firm told nothing. KNOWN LIMIT: one email saved to two matters in
+  different runs, or as files whose bytes differ, is entered on both.
 * UNSETTLED (the reads disagree, or a check fails): the document stays NEW and is read again, up to three
   runs (``state.held_key``). After the last, SMD holds it, and the firm gets "not entered" only when two
-  reads call it the other side's and about this matter. One already on the tab, or already announced from
-  this document, is that event read again: nothing is said.
+  reads call it the other side's and about this matter. One on the tab by the one rule (``place.seen``), or
+  already entered or announced from this document, is that event read again: nothing is said.
 * COULD NOT BE READ: its own three tries (``attempts.json`` ``<file>``), then the firm and SMD are told.
 
 SMD HEARS OF EVERY EVENT TWO READS NAMED THAT IS NOT ON A TAB in the run that found it, and once, however
@@ -42,7 +43,7 @@ from typing import Any
 from .. import arrivals
 from . import decide, joint, named as nm, notice as notice_mod, rows as rows_mod
 from . import scan as scan_mod, state as state_mod
-from .place import FIRM_EMAIL, Outcome, Plan, on_tab
+from .place import FIRM_EMAIL, Outcome, seen
 
 GAVE_UP = "the Operator could not read it after three tries"
 NO_TAB = "this file has no Negotiation Details tab"
@@ -51,6 +52,8 @@ UNNAMED_PLAINTIFF = joint.SPLIT
 TWICE = "the same file is saved to two matters and would be entered on both"
 #: The key a kept document carries once SMD was told an event of it, or that it was read under old instructions.
 _SMD, _STALE = "smd:", "smd:stale"
+#: The same for an event the plan entered from it.
+_IN = "in:"
 
 
 @dataclass
@@ -124,6 +127,16 @@ class _Matter:
     def said(self, fid: str, key: str) -> bool:
         """Whether this document's event was already sent, in this run or an earlier one."""
         return any(_same(key, k) for k in (*self.before(fid), *self.sent.get(fid, [])))
+
+    def entered(self, o: Outcome) -> bool:
+        """An earlier run entered ``o`` from this same document and message: the same amount, or ``o`` has none."""
+        for k in self.before(o.file_id):
+            if k.startswith(_IN):
+                message, kind, cents = k.rsplit(":", 3)[1:]
+                alike = (kind == decide.ACCEPTANCE) == (o.kind == decide.ACCEPTANCE)
+                if message == str(o.message) and (cents == str(o.cents) or (o.cents is None and alike)):
+                    return True
+        return False
 
     def tell(self, o: Outcome) -> bool:
         """SMD is told of ``o`` in this run; False when it was already."""
@@ -216,6 +229,7 @@ class _Matter:
         elif o.side == "theirs" and o.kind in rows_mod.NOTICE_KINDS:
             ev = _event(o)
             self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev}, ev)
+        self.sent.setdefault(o.file_id, []).append(_IN + _key(o))
 
 
 def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:
@@ -257,24 +271,30 @@ def _no_tab(o: Outcome) -> Outcome:
 
 
 def _decided(
-    ctx: Context, tabs: list[dict[str, Any]], by_fid: dict[str, dict[str, Any]], docs: dict[str, decide.Doc]
+    pm: _Matter, tabs: list[dict[str, Any]], by_fid: dict[str, dict[str, Any]], docs: dict[str, decide.Doc]
 ) -> tuple[list[Outcome], dict[int, tuple[dict[str, Any], bool]]]:
     """Every event decided, in decide order, and for each one placed the tab it goes on and whether it is
     joint. One tab: every event on it. Several: each event two of the three reads place on a tab (``joint``)
     is decided on that tab's own plan; one they do not agree on is surfaced, never entered."""
-    ordered = sorted(tabs, key=lambda t: int(t.get("plaintiff_index") or 0))
+    ctx, ordered = pm.ctx, sorted(tabs, key=lambda t: int(t.get("plaintiff_index") or 0))
     batch = decide.judge_batch(
         list(docs.values()), {fid: decide.named_from_json(by_fid[fid]["reads"]) for fid in docs}, ctx.firm
     )
     for _doc, j in batch.judged:
-        if j.enter and j.outcome.file_id in ctx.twice:
-            j.enter, o = False, j.outcome
+        o = j.outcome
+        if (j.enter or not o.settled) and pm.entered(o):
+            j.enter, o.status = False, "already_present"
+        elif j.enter and o.file_id in ctx.twice:
+            j.enter = False
             o.status, o.reason, o.channel, o.stop = "surfaced", TWICE, "triage", "two_matters"
     if len(ordered) < 2:
         tab = ordered[0] if ordered else {}
         plan, outs = batch.on(tab)
         outs = [o if ordered else _no_tab(o) for o in outs]
-        return _read_again(outs, [plan]), {id(o): (tab, False) for o in outs}
+        for o in outs:  # one the reads left unsettled, read before from another file: here too by the one rule
+            if o.status == "surfaced" and not o.settled and (seen(plan, o) or (0, "-"))[1] == "":
+                o.status = "already_present"
+        return outs, {id(o): (tab, False) for o in outs}
     routed = {fid: joint.routes(by_fid[fid]["reads"], ordered) for fid in docs}
 
     def route(o: Outcome) -> joint.Route:
@@ -282,28 +302,18 @@ def _decided(
 
     outcomes = [j.outcome for _doc, j in batch.judged if not j.enter]
     where: dict[int, tuple[dict[str, Any], bool]] = {}
-    plans = []
     for tab in ordered:
         # One plan per tab: its own events and the joint ones it holds are placed together, so no two rows of
         # one tab are given the same row.
         pidx = int(tab.get("plaintiff_index") or 0)
-        plan, outs = batch.on(tab, lambda j, pidx=pidx: j.enter and route(j.outcome).pidx == pidx)
-        plans.append(plan)
+        _plan, outs = batch.on(tab, lambda j, pidx=pidx: j.enter and route(j.outcome).pidx == pidx)
         outcomes += outs
         where.update({id(o): (tab, route(o).joint) for o in outs})
     for _doc, j in batch.judged:
         if j.enter and route(j.outcome).pidx is None:
             split = {"status": "surfaced", "reason": UNNAMED_PLAINTIFF, "channel": "triage", "settled": False}
             outcomes.append(replace(j.outcome, **split))
-    return _read_again(outcomes, plans), where
-
-
-def _read_again(outs: list[Outcome], plans: list[Plan]) -> list[Outcome]:
-    """An event the reads left unsettled whose figure is on a tab is that event read again."""
-    for o in outs:
-        if o.status == "surfaced" and not o.settled and any(on_tab(p, o) for p in plans):
-            o.status = "already_present"
-    return outs
+    return outcomes, where
 
 
 def matter_plan(
@@ -320,7 +330,7 @@ def matter_plan(
         pm.counts["events_for_smd"] += len(fresh)
         pm.counts["docs_read_again"] += len(by_fid)
         return {**_finish(pm, rm), "outcomes": []}
-    outcomes, where = _decided(ctx, tabs, by_fid, docs)
+    outcomes, where = _decided(pm, tabs, by_fid, docs)
     listed = {str(f["id"]): f for f in m.files}
     elsewhere: list[tuple[Outcome, str]] = []
     # Oldest saved first, as ``decide.judge_batch`` placed them: a file's rows are written before a later one's.

@@ -4,9 +4,11 @@ real take, plan, writer and broker ledger (``negotiation_ws_kit``). Made-up matt
 
 from __future__ import annotations
 
+import io
 from datetime import datetime, timezone
 from typing import Any
 
+import docx
 import pytest
 from negotiation_ws_kit import M1, Seat, carrier_email, eml, read, said, three
 
@@ -132,6 +134,23 @@ def test_an_unsettled_reading_of_an_event_already_entered_says_nothing(tmp_path,
     assert seat.notices(job) == [] and _alerts(seat) == [] and _held(seat) == []
 
 
+def test_an_event_read_again_from_the_document_that_entered_it_is_never_not_entered(tmp_path, monkeypatch, capsys):
+    """The document stays new for its other event; its first, entered, is then read worse, its payer unsettled."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(f"{OFFER} {ACCEPT}", 5), "2026-10-05T17:00:00Z")
+    good = read(0, OFFER, "offer", 15000)
+    other = read(0, ACCEPT, "acceptance", None)
+    first, _out = _run(seat, capsys, {"o1": [[good, other], [good], [good]]})
+    assert len(seat.sb.writes) == 1 and len(seat.notices(first)) == 1
+    for reads in (
+        [[read(0, OFFER, "offer", 15000, by=who)] for who in ("Sample Mutual", "Dana Driver", "Elsewhere Co")],
+        three(read(0, OFFER, "offer", 15000, to=said("our_firm", "words that are not there"))),
+    ):
+        job, _out = _run(seat, capsys, {"o1": [[*r, other] if n == 0 else r for n, r in enumerate(reads)]})
+        assert len(seat.sb.writes) == 1 and not [x for x in seat.notices(job) if "15,000" in x["text"]]
+        assert not [h for h in _held(seat) if h["kind"] != "acceptance"]  # nor is SMD told it was left off
+
+
 def test_one_file_saved_to_two_matters_that_would_enter_on_both_enters_on_neither(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch, M1, M2)
     for mid in (M1, M2):
@@ -145,6 +164,35 @@ def test_one_file_saved_to_two_matters_that_would_enter_on_both_enters_on_neithe
     code, _out = seat.enter(job, seat.record(job, plan, {"1-o": three(offer), "2-o": three(offer)}), capsys)
     assert code == DONE and seat.sb.writes == [] and seat.notices(job) == []
     assert {h["matter_id"] for h in _held(seat)} == {M1, M2} and _alerts(seat) == ["review_held"]
+
+
+def test_one_offer_in_two_files_each_saved_to_two_matters_enters_on_neither(tmp_path, monkeypatch, capsys):
+    """Holding the email must not let the letter that carries the same offer enter in its place."""
+    seat = _seat(tmp_path, monkeypatch, M1, M2)
+    offer, reads = read(0, OFFER, "offer", 15000), {}
+    for mid in (M1, M2):
+        for n, name in enumerate(("Offer", "Offer again", "Offer once more")):
+            body = carrier_email(f"{OFFER} {'Please call me. ' * n}".strip(), 5)
+            seat.sb.add_file(f"{mid[0]}-{n}", name, body, f"2026-10-0{5 + n}T17:00:00Z", mid=mid)
+            reads[f"{mid[0]}-{n}"] = three(offer)
+    job, _out = _run(seat, capsys, reads)
+    assert seat.sb.writes == [] and seat.notices(job) == [] and _alerts(seat) == ["review_held"]
+    assert {h["file_id"] for h in _held(seat)} == set(reads)
+
+
+def test_an_undated_offer_of_an_amount_already_on_the_tab_is_never_dropped_in_silence(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000))})
+    letter, blob = docx.Document(), io.BytesIO()
+    for line in ("Pat Lawyer", "Your client: Dana Example", OFFER, "Casey Adjuster, Other Mutual"):
+        letter.add_paragraph(line)
+    letter.save(blob)
+    seat.sb.add_file("o2", "Offer letter", blob.getvalue(), "2026-10-06T17:00:00Z", ext=".docx")
+    undated = read(0, OFFER, "offer", 15000, by="Other Mutual", dated="", sender=said("paying_side", "Other Mutual"),
+                   to=said("our_firm", "Pat Lawyer"))  # fmt: skip
+    _run(seat, capsys, {"o2": three(undated)})
+    assert _alerts(seat) == ["review_held"]
 
 
 def test_a_document_no_try_could_read_is_told_to_the_firm_and_to_smd(tmp_path, monkeypatch, capsys):

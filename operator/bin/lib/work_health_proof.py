@@ -196,7 +196,7 @@ class _ProofLedger(NamedTuple):
 
 #: A delivered run's own count of the events it did not enter and their matters
 #: (``jobs/negotiation/offer_check.left_off``). SMD hears of them here and nowhere else, once per event.
-_LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (\d+ events? left off; matters? [\w.,/ -]+)$")
+_LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (\d+ events? left off; matters? .+)$")
 
 #: The code of a chronology ending the broker did not take (``jobs/medchron/unrecorded.py``).
 UNRECORDED = "ending_unrecorded"

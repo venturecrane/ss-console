@@ -122,13 +122,16 @@ def decided(
         return out
 
     out = planned()
-    ctx.twice = _twice(recs, where, out)
-    return planned() if ctx.twice else out
+    while more := _twice(recs, where, out) - ctx.twice:  # another file of the same event may take a held one's place
+        ctx.twice |= more
+        out = planned()
+    return out
 
 
 def _twice(recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str, Any]]) -> frozenset[str]:
     """The files whose same bytes, saved to two matters, would enter an event on both: one event is one
-    matter's, so neither is entered and SMD says which."""
+    matter's, so neither is entered and SMD says which. Only this run's files are compared: a copy that comes
+    to its second matter in a later run is not caught here."""
     entered = {o["file_id"] for mp in out for o in mp["outcomes"] if o["status"] == "enter"}
     matters: dict[str, set[str]] = {}
     for d in recs:

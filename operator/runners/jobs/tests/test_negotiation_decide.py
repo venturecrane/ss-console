@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from jobs.negotiation import decide as d, messages as msgs, named as nm, place
+from jobs.negotiation import decide as d, doc_text, messages as msgs, named as nm, place, text
 
 FIX = Path(__file__).parent / "fixtures" / "negotiation_decide"
 FIRM = d.Firm(
@@ -311,7 +311,7 @@ def test_a_firm_counter_is_a_counter_when_the_tab_holds_their_earlier_offer() ->
     assert o.fields == {
         "demand_amount": "85000",
         "demand_date": "2026-10-19",
-        "note": "Our counter, per 'Counter.eml' email",
+        "note": "Our counter to Sample Mutual, per 'Counter.eml' email",
     }
 
 
@@ -376,9 +376,8 @@ def test_a_date_only_row_of_the_same_day_is_never_guessed_to_be_the_offer_or_not
     o = one(doc("carrier_offer.eml.txt"), three(n(0, OFFER_15, "offer", 15000)), tab(DEMAND, dated))
     assert (o.status, o.row, o.channel) == ("surfaced", 1, "firm_email")
     other = {**dated, "note": "Other Carrier LLC offer (amount to be checked against the letter)"}
-    assert (
-        one(doc("carrier_offer.eml.txt"), three(n(0, OFFER_15, "offer", 15000)), tab(DEMAND, other)).status == "enter"
-    )
+    o = one(doc("carrier_offer.eml.txt"), three(n(0, OFFER_15, "offer", 15000)), tab(DEMAND, other))
+    assert (o.status, o.row) == ("surfaced", 1)
 
 
 DEMAND_LETTER = "Our client demands $100,000 to settle all claims arising from this collision."
@@ -436,7 +435,12 @@ def test_an_acceptance_letter_carries_its_amount_only_when_the_message_prints_it
 
 
 def test_an_acceptance_names_a_demand_only_when_the_letter_dates_it_or_the_tab_holds_one() -> None:
-    later = {"row": 2, "demand_amount": "90000", "demand_date": "2026-10-10", "note": "Our counter, per 'C.eml' email"}
+    later = {
+        "row": 2,
+        "demand_amount": "90000",
+        "demand_date": "2026-10-10",
+        "note": "Our counter to Sample Mutual, per 'C.eml' email",
+    }
     said = three(n(0, ACCEPTS, "acceptance", 100000))
     o = one(doc("carrier_acceptance.eml.txt"), said, tab(DEMAND, OFFER, later))
     assert (o.status, o.answers_date, o.demand_on_tab) == ("enter", None, True)
@@ -650,14 +654,13 @@ def test_a_demand_letter_saved_by_itself_is_nothing_and_the_email_that_sends_it_
     again = sent_letter(LETTER, file_id="c", saved="2026-09-03")
     ours = n(1, DEMAND_LETTER, "demand", 100000, sent_in=0)
     reads = {"a": three(n(0, DEMAND_LETTER, "demand", 100000, **UNSENT)), "b": three(ours), "c": three(ours)}
+    noted = "Our demand to Sample Mutual, per 'Demand.eml' email"
     plan, out = batch([again, mail, alone], reads, tab())
     assert [(o.file_id, o.status, o.stop, o.row) for o in out] == [
         ("a", "not_an_event", d.UNSENT, None), ("b", "enter", "", 0), ("c", "already_present", "", 0)
     ]  # fmt: skip
     # The letter's own figure, inside the attachment; the note names the file it came from.
-    assert plan.args == [
-        {"row": 0, "demand_amount": "100000", "demand_date": "2026-09-01", "note": "Our demand, per 'Demand.eml' email"}
-    ]
+    assert plan.args == [{"row": 0, "demand_amount": "100000", "demand_date": "2026-09-01", "note": noted}]
 
 
 def test_a_demand_sent_on_another_day_is_dated_when_it_was_sent_and_never_makes_a_second_row() -> None:
@@ -666,9 +669,11 @@ def test_a_demand_sent_on_another_day_is_dated_when_it_was_sent_and_never_makes_
     o = one(mail, ours, tab())
     assert o.fields == {
         "demand_amount": "100000", "demand_date": "2026-09-04",
-        "note": "Our demand, letter dated 9/1/26, per 'Demand.eml' email",
+        "note": "Our demand to Sample Mutual, letter dated 9/1/26, per 'Demand.eml' email",
     }  # fmt: skip
-    assert one(mail, ours, tab(DEMAND)).status == "already_present"  # entered earlier by the letter's own date
+    by_name = {**DEMAND, "note": "Our demand to Sample Mutual, per 'Demand.eml' email"}
+    assert one(mail, ours, tab(by_name)).status == "already_present"  # entered earlier by the letter's own date
+    assert one(mail, ours, tab(DEMAND)).status == "surfaced"  # a row that does not say whose it is
     later = sent_letter(LETTER, "Tue, 08 Sep 2026 09:00:00 -0700")
     entered = tab({"row": 0, **o.fields})
     assert one(later, ours, entered).status == "already_present"  # the same letter, sent again
@@ -767,7 +772,7 @@ def test_a_figure_for_an_event_already_on_the_tab_by_date_makes_no_second_row() 
     assert (o.status, o.row, o.channel) == ("surfaced", 0, "triage")
 
 
-def test_the_same_letter_with_no_figure_is_one_event_and_one_to_another_carrier_of_that_day_is_its_own() -> None:
+def test_the_same_letter_with_no_figure_is_one_event_and_one_naming_another_payer_that_day_is_for_smd() -> None:
     first = one(sent_letter(LIMITS_LETTER), three(n(1, LIMITS_SAID, "demand", sent_in=0)), tab())
     held = tab({"row": 0, **first.fields})
     assert (
@@ -775,8 +780,20 @@ def test_the_same_letter_with_no_figure_is_one_event_and_one_to_another_carrier_
     )
     other = sent_letter(LIMITS_LETTER.replace("Sample Mutual", "Own Policy")).text.replace("Dear", "Own Policy\nDear")
     o = one(made(other, "UIM.eml"), three(n(1, LIMITS_SAID, "demand", by="Own Policy", sent_in=0)), held)
-    assert (o.status, o.row) == ("enter", 1)
-    assert o.fields["note"] == "Our demand to Own Policy for the policy limits, no figure stated, per 'UIM.eml' email"
+    assert (o.status, o.row, o.channel) == ("surfaced", 0, "triage")
+
+
+@pytest.mark.parametrize("kind", ["demand", "offer"])
+def test_a_page_left_untranscribed_is_unread_words(kind: str) -> None:
+    """The figure may be on that page, so "no figure stated" is not known to be true."""
+    said = LIMITS_SAID if kind == "demand" else "Sample Mutual hereby tenders its policy limits to your client."
+    page = "\n===== page 4 =====\n" + text.DEFERRED.format(n=4)
+    clean = sent_letter(LIMITS_LETTER) if kind == "demand" else made(CARRIER_MAIL.format(body=said), "T.eml")
+    reads = three(n(1, said, kind, sent_in=0) if kind == "demand" else n(0, said, kind))
+    for more, status in (("", "enter"), (page, "surfaced")):
+        row = {"file_id": "x", "name": clean.name, "ext": clean.ext, "text": clean.text + more, "saved": ""}
+        o = one(doc_text.as_doc(row | {"scan": False, "transcriptions": []}), reads, tab())
+        assert (o.status, o.stop) == (status, "unread_attachment" if more else "")
 
 
 def test_a_read_that_says_no_figure_over_a_sentence_that_states_one_counts_for_nothing() -> None:
@@ -878,7 +895,9 @@ def test_an_offers_amount_may_be_in_another_sentence_and_only_of_its_own_message
     dc = made(LOGO.format(said=f"{s} {OTHERS} The remaining limit is $33,500."), "Offer.pdf")
     offered = n(0, s, "offer", 33500, amount_words="The remaining limit is $33,500.")
     assert one(dc, three(offered), tab(DEMAND)).fields["offer_amount"] == "33500"
-    for words in ("$33,500.", "", "The remaining limit is $33,500 per person.", OTHERS):
+    for words in ("$33,500", "33,500"):
+        assert one(dc, three(replace(offered, amount_words=words)), tab(DEMAND)).status == "enter"
+    for words in ("$20,000", "", "The remaining limit is $33,500 per person.", OTHERS):
         assert one(dc, three(replace(offered, amount_words=words)), tab(DEMAND)).status == "surfaced"
     chain = f"{(FIX / CARRIER).read_text(encoding='utf-8')}\n\nFrom: Ann Adjuster <ann.adjuster@samplemutual.example>\nSent: Friday, October 2, 2026\nTo: Pat Lawyer <pat@firmlaw.example>\nSubject: Claim EX-0001\n\nThe remaining limit is $33,500.\n"
     earlier = n(0, OFFER_15, "offer", 33500, amount_words="The remaining limit is $33,500.")
@@ -942,6 +961,94 @@ def test_the_other_sides_email_and_letter_read_as_two_events_enter_nothing_and_s
     o = one(dc, three(mail, letter), tab(DEMAND))
     assert (o.status, o.stop, o.channel) == ("surfaced", d.ENCLOSED, "triage")
     assert one(dc, three(letter), tab(DEMAND)).status == "enter"  # read as one event, it is entered whole
+
+
+@pytest.mark.parametrize("day", ["2026-10-05", "2026-10-01"])
+def test_the_same_amount_from_another_carrier_is_its_own_event(day: str) -> None:
+    held = {**OFFER, "offer_date": day, "note": "Other Mutual offer; from 'Other.eml' email"}
+    o = one(doc(CARRIER), three(n(0, OFFER_15, "offer", 15000)), tab(DEMAND, held))
+    assert (o.status, o.row) == ("enter", 2)
+    # Read again and not settled, it is not the other carrier's row either; its own carrier's row it is.
+    loose = three(n(0, OFFER_15, "offer", 15000, to=nm.Said(nm.FIRM, "words that are not there")))
+    (o,) = run(doc(CARRIER), loose, tab(DEMAND, held))
+    assert not o.settled and place.seen(place.Plan(tab(DEMAND, held)), o) is None
+    here = place.Plan(tab(DEMAND, OFFER))
+    assert place.seen(here, o) == (1, "")
+    for unknown in ({"date": None}, {"party": ""}):  # what is not known is never taken for the row in silence
+        found = place.seen(here, replace(o, **unknown))
+        assert found and found[0] == 1 and found[1]
+
+
+def test_our_demand_to_a_second_insurer_the_same_day_for_the_same_amount_is_its_own_row() -> None:
+    held = {**DEMAND, "note": "Our demand to Other Mutual, per 'Demand.eml' email"}
+    ours = three(n(1, DEMAND_LETTER, "demand", 100000, sent_in=0))
+    o = one(sent_letter(LETTER), ours, tab(held))
+    assert (o.status, o.row) == ("enter", 1)
+    assert one(sent_letter(LETTER), ours, tab(held, {"row": 1, **o.fields})).status == "already_present"
+
+
+def test_an_offer_paired_with_our_demand_is_known_by_its_party_on_a_later_run() -> None:
+    a, b = sent_letter(LETTER, saved="2026-09-01", file_id="a"), doc(CARRIER, saved="2026-10-05", file_id="b")
+    offers = three(n(0, OFFER_15, "offer", 15000))
+    reads = {"a": three(n(1, DEMAND_LETTER, "demand", 100000, sent_in=0)), "b": offers}
+    plan, _out = batch([a, b], reads, tab())
+    (row,) = [{"row": 0, **{k: v for x in plan.args for k, v in x.items()}}]
+    assert one(doc(CARRIER), offers, tab(row)).status == "already_present"
+
+
+AGAIN = {
+    "acceptance": (TAKES, "Sample Mutual acceptance; accepts our demand; from 'Yes.pdf' letter"),
+    "policy_limits_tender": (
+        "Sample Mutual again tenders its policy limits to your client.",
+        "Sample Mutual policy-limits tender, no figure stated, per 'Tender.pdf' letter",
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", list(AGAIN))
+@pytest.mark.parametrize("amount", [None, 15000])
+def test_an_acceptance_or_a_tender_said_again_on_a_later_day_is_for_smd(kind: str, amount: int | None) -> None:
+    said, note = AGAIN[kind]
+    if amount and kind != "acceptance":
+        said, note = f"{said[:-1]}, $15,000.", note.replace(", no figure stated", "")
+    elif amount:
+        said = "Sample Mutual accepts your demand and will pay $15,000."
+    held = {"row": 1, "offer_date": "2026-10-20", "note": note} | ({"offer_amount": "15000"} if amount else {})
+    dc = made(CARRIER_MAIL.format(body=said), "Again.eml")
+    o = one(dc, three(n(0, said, kind, amount)), tab(DEMAND, held))
+    assert (o.status, o.row, o.channel) == (
+        "surfaced", 1, "firm_email" if amount and kind != "acceptance" else "triage"
+    )  # fmt: skip
+    # Another carrier's of an earlier day is no repeat of it.
+    held["note"] = note.replace("Sample Mutual", "Other Casualty")
+    assert one(dc, three(n(0, said, kind, amount)), tab(DEMAND, held)).status == "enter"
+
+
+def test_one_event_in_two_files_whose_payer_is_named_differently_is_never_two_rows() -> None:
+    said = "Sample Mutual tenders its policy limits to your client for Dana Driver."
+    a = made(CARRIER_MAIL.format(body=said), "A.eml", file_id="a")
+    b = made(CARRIER_MAIL.format(body=said), "B.eml", file_id="b")
+    by = lambda who: three(n(0, said, "policy_limits_tender", by=who))  # noqa: E731 - two short readings
+    _plan, out = batch([a, b], {"a": by("Sample Mutual"), "b": by("Dana Driver")}, tab(DEMAND))
+    assert [o.status for o in out] == ["enter", "surfaced"]
+    # A name only one read gives is no one's: the row does not state it.
+    split = [[n(0, said, "policy_limits_tender", by=w)] for w in ("Sample Mutual", "Dana Driver", "Elsewhere Co")]
+    assert one(a, split, tab(DEMAND)).fields["note"].startswith("Other side policy-limits tender")
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_an_undated_letter_has_the_date_of_the_email_that_encloses_it(ours: bool) -> None:
+    if ours:
+        dc = sent_letter(LETTER.replace("September 1, 2026", ""))
+        o = one(dc, three(n(1, DEMAND_LETTER, "demand", 100000, sent_in=0, dated="-")), tab())
+        assert (o.fields["demand_date"], "letter dated" in o.fields["note"]) == ("2026-09-01", False)
+        return
+    said = "Sample Mutual offers $42,000 to settle."
+    letter = f"SAMPLE MUTUAL\n\nDear Pat Lawyer:\n\nRe: Dana Example, claim EX-0001\n\n{said}\n\nAnn Adjuster"
+    dc = made(f"{CARRIER_MAIL.format(body='See attached.')}\n[ATTACHMENT] L.pdf\n{letter}", "RE.eml")
+    assert one(dc, three(n(1, said, "offer", 42000, dated="-")), tab(DEMAND)).fields["offer_date"] == "2026-10-23"
+    # The same letter saved by itself has no date anyone can state.
+    assert one(made(letter, "L.pdf"), three(n(0, said, "offer", 42000, dated="-")), tab(DEMAND)).status == "surfaced"
 
 
 # -- letters whose letterhead the text does not show ---------------------------------------------------
