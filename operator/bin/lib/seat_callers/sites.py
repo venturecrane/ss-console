@@ -253,9 +253,6 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/templates/skill_helpers.py::writer_factory": {
         "kwargs": lambda c, m: {"writer_cls": lambda sock, slug: {"socket": sock, "slug": slug}},
     },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-jobs/__init__.py::_start_background_job": {
-        "kwargs": lambda c, m: {"args": {"brief": "synthetic brief", "deliver_to": ""}},
-    },
     "operator/hermes-smd-overlay/shared/heartbeat.py::emitter_from_env": {
         "kwargs": lambda c, m: {"audit_db_path_fn": lambda: str(c.tmp / "audit.db")},
     },

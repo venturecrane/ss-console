@@ -85,8 +85,8 @@ class PendingRuleStore:
     confirms it. The spool is transient by design and swept on a 30-minute TTL,
     which is shorter than a partner's lunch. This needs to outlive both, and the
     audit DB is already the one file on this Machine the broker uid owns
-    read-write and the agent uid can only read — the same reasoning that put the
-    job ledger there (``job_ledger.py``): one mount, one uid boundary.
+    read-write and the agent uid can only read — the same reasoning that put
+    the task ledgers there: one mount, one uid boundary.
 
     THE AUDIT LOG IS UNTOUCHED. No verb here writes ``audit_log``; its
     append-only guarantee is the absence of any update or delete verb over that
@@ -102,7 +102,7 @@ class PendingRuleStore:
         self.ensure_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        # Connection discipline copied from JobLedgerWriter deliberately: a
+        # Connection discipline copied from the audit ledger deliberately: a
         # fresh connection per operation, journal_mode=DELETE (keeps the
         # agent-uid mode=ro read seam off the cross-uid -wal/-shm surface), and
         # a busy timeout to serialize concurrent writers.

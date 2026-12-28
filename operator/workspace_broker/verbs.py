@@ -24,7 +24,7 @@ THE FOUR CLASSES.
 ``GATEWAY``    the peer PID is the gateway process. Reserved for verbs that
                must not be reachable from a cron pre_run child or an
                execute_code turn: the generic audit append, both transmit
-               channels, the job control plane, the reviewed-Workspace pair.
+               channels, the reviewed-Workspace pair.
 ``AGENT``      the peer uid is the agent uid (resolved lazily, see
                ``Broker._resolve_agent_uid``; unresolvable stays fail-closed).
                The one-pinned-action_type appenders, the escalation and
@@ -36,8 +36,7 @@ A verb may declare several classes (any-of); the jobs group does, and its
 own ``_gate`` still runs behind this one with the same answer.
 
 Unknown actions are gateway-gated and then refused by name, in the order and
-vocabulary the old fall-through used (``workspace_verbs.unknown_action``,
-``job_verbs.unknown_job_action``).
+vocabulary the old fall-through used (``workspace_verbs.unknown_action``).
 """
 
 from __future__ import annotations
@@ -46,7 +45,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .broker_context import BrokerContext
-from . import audit_verbs, casework_verbs, establish_verbs, job_verbs, send_as_acts, transmit_verbs, workspace_verbs
+from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
 from . import dispatch_read
 from . import (
     demand_verbs,
@@ -165,7 +164,6 @@ def _health(
         "credential_ready": broker.credential_path.is_file(),
         "customer_ready": broker.customer_path.is_file(),
         "audit_ready": broker.ledger is not None,
-        "jobs_ready": broker.job_ledger is not None,
         "supported_ops": broker.operations.supported_operations(),
     }
 
@@ -416,16 +414,6 @@ VERBS: tuple[Verb, ...] = (
     # ...and an administrator's request for a code (the guide's tool): the
     # broker mints it and sends it to that administrator; the turn sees an id.
     Verb("sender_enrollment_issue", _only(GATEWAY), enrollment_verbs.issue_verb),
-    Verb("job_create", _only(GATEWAY), job_verbs.job_create),
-    Verb("job_list_claimable", _only(GATEWAY), job_verbs.job_list_claimable),
-    Verb("job_list", _only(GATEWAY), job_verbs.job_list),
-    Verb("job_read", _only(GATEWAY), job_verbs.job_read),
-    Verb("job_cancel", _only(GATEWAY), job_verbs.job_cancel),
-    Verb("job_claim", _only(GATEWAY), job_verbs.job_claim),
-    Verb("job_heartbeat", _only(GATEWAY), job_verbs.job_heartbeat),
-    Verb("job_record", _only(GATEWAY), job_verbs.job_record),
-    Verb("job_idem_begin", _only(GATEWAY), job_verbs.job_idem_begin),
-    Verb("job_idem_complete", _only(GATEWAY), job_verbs.job_idem_complete),
     Verb("authorize", _only(GATEWAY), workspace_verbs.authorize),
     Verb("execute", _only(GATEWAY), workspace_verbs.execute),
 )
@@ -508,6 +496,4 @@ def dispatch(broker: BrokerContext, request: dict[str, Any], peer_pid: int, peer
         return verb.handler(broker, verb.name, request, peer_pid, peer_uid)
     name = action if isinstance(action, str) else ""
     check_auth(broker, name, _only(GATEWAY), peer_pid, peer_uid)
-    if name.startswith("job_"):
-        return job_verbs.unknown_job_action(broker, name, request, peer_pid, peer_uid)
     return workspace_verbs.unknown_action(broker, name, request, peer_pid, peer_uid)

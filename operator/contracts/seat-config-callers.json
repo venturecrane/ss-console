@@ -525,136 +525,6 @@
       ]
      }
     },
-    "operator/hermes-smd-overlay/shared/job_ledger_client.py::BrokerJobClient._send_once": {
-     "behaviour": {
-      "empty-reply/ascii": "return value:bytearray 7f43c6fdd9c229be connects=1",
-      "fault-after-send/ascii": "return value:bytearray 986314812292f42c connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "return value:bytearray 1854dd538b044ca1 connects=1",
-      "not-ok/ascii": "return value:bytearray 09d0388b10b11a11 connects=1",
-      "ok/ascii": "return value:bytearray b07704f14b64f0e1 connects=1",
-      "ok/non-ascii": "return value:bytearray b07704f14b64f0e1 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "broker_socket.connect(self._socket_path, timeout=self._timeout)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "returns-value-on-empty-reply",
-      "returns-value-on-fault-after-send",
-      "returns-value-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-ascii-escaped"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}",
-        "len": 24
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}",
-        "len": 24
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}",
-        "len": 24
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}",
-        "len": 24
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}",
-        "len": 24
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"caf\\u00e9 na\\u00efve \\u65e5\\u672c \\u00b1\"}",
-        "len": 68
-       }
-      ]
-     }
-    },
-    "operator/hermes-smd-overlay/shared/job_worker_runtime.py::_broker_healthy": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "return false fcbcf165908dd18a connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return false fcbcf165908dd18a connects=1",
-      "ok/ascii": "return false fcbcf165908dd18a connects=1",
-      "ok/non-ascii": "return false fcbcf165908dd18a connects=1",
-      "refused/ascii": "return false fcbcf165908dd18a connects=1"
-     },
-     "calls": [
-      "broker_socket.request(sock_path, {\"action\": \"health\"}, timeout=3.0)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-as-good-on-no-socket",
-      "returns-as-good-on-not-ok",
-      "returns-as-good-on-refused",
-      "wire-other"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\": \"health\"}\n",
-        "len": 21
-       }
-      ]
-     }
-    },
     "operator/hermes-smd-overlay/shared/jobs_client.py::JobsBrokerClient._request": {
      "behaviour": {
       "empty-reply/ascii": "raise JobsBrokerError connects=1",
@@ -5083,7 +4953,7 @@
       "block-malformed-deep": "raise TypeError reads=1",
       "block-missing": "raise TranslateError reads=1",
       "empty": "raise TranslateError reads=1",
-      "good": "return value:list 55231f1def0b1994 reads=2",
+      "good": "return value:list 30bd7cb19831f4be reads=2",
       "missing": "raise TranslateError",
       "not-mapping": "raise TranslateError reads=1",
       "real-0e29268fcb": "return value:list reads=2",
@@ -8916,35 +8786,6 @@
      "status": "executable",
      "tree": "overlay"
     },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-jobs/__init__.py::_start_background_job": {
-     "behaviour": {
-      "both": "raise JobLedgerError connects=retried",
-      "empty": "raise JobLedgerError connects=retried",
-      "padded": "raise JobLedgerError connects=retried",
-      "unset": "raise KeyError",
-      "valid": "raise JobLedgerError connects=retried",
-      "whitespace": "raise JobLedgerError connects=retried"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"raise\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-JobLedgerError-on-both",
-      "raises-JobLedgerError-on-empty",
-      "raises-JobLedgerError-on-padded",
-      "raises-JobLedgerError-on-valid",
-      "raises-JobLedgerError-on-whitespace",
-      "raises-KeyError-on-unset"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "HERMES_PERSONA_SLUG"
-     ],
-     "slug_values": {},
-     "status": "executable",
-     "tree": "overlay"
-    },
     "operator/hermes-smd-overlay/plugins/hermes-smd-research/__init__.py::_breaker": {
      "behaviour": {
       "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
@@ -9180,72 +9021,6 @@
       "SMD_CUSTOMER_SLUG"
      ],
      "slug_values": {},
-     "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/shared/job_worker_runtime.py::_build_cost_breaker": {
-     "behaviour": {
-      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
-      "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
-      "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
-      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "prefers-alternate",
-      "returns-none-on-empty",
-      "returns-none-on-unset",
-      "returns-value-on-both",
-      "returns-value-on-padded",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "empty": null,
-      "unset": null
-     },
-     "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/shared/job_worker_runtime.py::_r2_results_config_from_env": {
-     "behaviour": {
-      "both": "return none 74234e98afe7498f",
-      "empty": "return none 74234e98afe7498f",
-      "padded": "return none 74234e98afe7498f",
-      "unset": "return none 74234e98afe7498f",
-      "valid": "return none 74234e98afe7498f",
-      "whitespace": "return none 74234e98afe7498f"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"after\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": null,
-      "empty": null,
-      "padded": null,
-      "unset": null,
-      "valid": null,
-      "whitespace": null
-     },
      "status": "executable",
      "tree": "overlay"
     },

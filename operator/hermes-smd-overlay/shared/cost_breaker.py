@@ -6,15 +6,14 @@ audit emission through the broker-owned ledger, and thresholds authored in
 ``customer.yaml safety.sticky_stop`` (platform defaults apply when
 unauthored — an integrity control per ADR 0035, not a client entitlement).
 
-Two consumers:
+Three consumers:
 
-* The durable-job segment loop (``shared/job_segment.py``) — the one seam
-  where exact per-segment cents are in hand (Hermes-native
-  ``agent.usage_pricing``). It records spend after every segment and asserts
-  the breaker before firing the next one; a HARD_STOP dead-letters the job
-  to ``needs_review`` (the existing budget-exhaustion pattern).
+* The interactive meter (``shared/interactive_cost_meter.py``) — records each
+  turn's estimated cents at ``post_llm_call``.
+* The sealed reader (``shared/sealed_reader.py``) — asserts the breaker before
+  its model call and records the call's cents after it.
 * The webhook gate (``webhook_gate.py``) — reads the level (read-only) and
-  refuses to wake the agent while HARD_STOP is pinned, so a job-path trip
+  refuses to wake the agent while HARD_STOP is pinned, so a spend trip
   or Captain stop parks inbound work too.
 
 The interactive turn seam has no token counts (the Hermes ``post_llm_call``
@@ -147,10 +146,10 @@ def thresholds_from_config(config: Any) -> StickyStopThresholds:
 class CostBreaker:
     """Per-process handle on the breaker: sync facade over the async machine.
 
-    The job worker and segment loop are synchronous; sticky_stop is async.
+    The callers are synchronous; sticky_stop is async.
     Each call runs on a private event loop. SQLite serializes writers via
     the connection's busy timeout; state is one row per (customer, persona)
-    and the write rate is per-segment, so contention is negligible.
+    and the write rate is about one per turn, so contention is negligible.
     """
 
     def __init__(
@@ -170,7 +169,7 @@ class CostBreaker:
             return asyncio.run(coro)
 
     def record_cost_cents(self, amount_cents: int) -> StickyStopState:
-        """Record segment spend; returns the (possibly transitioned) state."""
+        """Record spend; returns the (possibly transitioned) state."""
         return self._run(
             self._machine.record_cost_cents(
                 customer=self._customer,

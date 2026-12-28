@@ -12,7 +12,6 @@ docstring's limits, so nobody mistakes an unrun probe for a green one.
   audit 5  startup-watchdog-disarmed        (a measurement; 1 GB timing needs --memory 1024)
   audit 6  (first half) folded into gateway-env-and-cmdline: INVOCATION_ID unset
   audit 7  cron-child-interpreter           (the cron pre_run child; MCP stdio child needs a connector)
-  audit 8  no-job-broker-refusals
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ OVERLAY_PLUGIN = "hermes-smd-overlay"
 SITE_PACKAGES = re.compile(r"^/opt/hermes/\.venv/lib/python3\.\d+/site-packages/")
 GATEWAY_CMDLINE = re.compile(r"/hermes -p [a-z0-9][a-z0-9-]* gateway run$")
 WATCHDOG_DISARM = re.compile(r"[Ss]tartup watchdog disarm")
-JOB_BROKER_REFUSED = "job broker refused"
 TIMESTAMP = re.compile(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(?:[.,](\d+))?")
 
 
@@ -183,40 +181,6 @@ def check_cron_store(bundle: dict[str, Any], ex: Expect) -> Verdict:
     return Verdict(name, True, f"{total} job(s) after boot, managed {managed}, none lost or changed, no duplicates")
 
 
-JOB_WORKER_READY = re.compile(r"smd-job-worker: ready \(worker_id=gw-(\d+)\)")
-JOB_WORKER_DIED = "Exception in thread smd-job-worker"
-
-
-def check_job_worker(bundle: dict[str, Any] | None, logs: str) -> Verdict:
-    """The gateway's durable-job worker came up. Its thread can die (an exception in
-    SessionDB() on the first v0.22 open of an empty v2026.9.14 state.db did exactly
-    this, 2026-10-28) while activation, the self-test and every other line stay green.
-
-    The decisive signal is the ready line carrying the GATEWAY's pid. A bare thread
-    traceback is not, because the safety-substrate invariant process also starts a
-    worker thread that dies at its own interpreter shutdown on every image, and the
-    log does not say which process printed it."""
-    name = "job-worker-ready"
-    pid = ((bundle or {}).get("gateway") or {}).get("pid")
-    ready = {int(p) for p in JOB_WORKER_READY.findall(logs)}
-    if pid is None:
-        return Verdict(name, False, "no gateway pid to match the worker against")
-    if int(pid) not in ready:
-        died = " (a smd-job-worker thread raised this boot)" if JOB_WORKER_DIED in logs else ""
-        return Verdict(
-            name, False, f"no 'smd-job-worker: ready' line from the gateway (pid {pid}); saw {sorted(ready)}{died}"
-        )
-    return Verdict(name, True, f"job worker ready in the gateway (worker_id=gw-{pid})")
-
-
-def check_job_broker(logs: str) -> Verdict:
-    name = "no-job-broker-refusals"
-    count = sum(1 for ln in logs.splitlines() if JOB_BROKER_REFUSED in ln)
-    if count:
-        return Verdict(name, False, f"{count} 'job broker refused' line(s) this boot")
-    return Verdict(name, True, "zero 'job broker refused' lines")
-
-
 def checks(bundle: dict[str, Any] | None, logs: str, ex: Expect) -> list[Verdict]:
     volume = [check_cron_store(bundle, ex)] if bundle and bundle.get("cron_before") is not None else []
     return volume + [
@@ -225,6 +189,4 @@ def checks(bundle: dict[str, Any] | None, logs: str, ex: Expect) -> list[Verdict
         check_gateway_env(bundle, ex),
         check_watchdog(bundle, logs, ex),
         check_cron_child(bundle),
-        check_job_worker(bundle, logs),
-        check_job_broker(logs),
     ]

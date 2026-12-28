@@ -16,7 +16,7 @@ matter note, the record stores, an SMD note, and every submit. After the refusal
 request or send the promise, and the promise is sent only with its hand-over written (the broker's
 ``promise_owed``), so the email is never left unanswered.
 
-Not refused: a turn no email opened (a job segment, a cron or wake turn, a call with no session, which is how root
+Not refused: a turn no email opened (a cron or wake turn, a call with no session, which is how root
 and SMD's own tools reach the connector), and every turn on a seat that does not hand requests over.
 
 Cost. ``pre_tool_call`` is in Hermes's fail-closed timeout set (``docs/hook-surface.md``), so nothing slow runs in

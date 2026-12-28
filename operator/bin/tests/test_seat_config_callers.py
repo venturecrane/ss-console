@@ -605,10 +605,12 @@ def test_what_a_site_packs_and_dates_is_the_same_on_another_machine(tmp_path: Pa
 
 
 def test_a_retry_loop_s_wall_clock_count_is_recorded_as_retried() -> None:
-    """The job ledger client retries a refused connect every 0.5 s for 10 s: 21
-    connects idle, 20 under load. The table records that it retried, not how often."""
+    """A client that retries a refused connect every 0.5 s for 10 s made 21
+    connects idle and 20 under load. The table records that it retried, not how often."""
     assert _connects(1) == "1"
     assert _connects(20) == _connects(21) == "retried"
-    run = {"outcome": "raise", "type": "JobLedgerError", "unix_connects": 20}
-    assert _brief(run, False) == _brief({**run, "unix_connects": 21}, False) == "raise JobLedgerError connects=retried"
-    assert _brief({**run, "unix_connects": 1}, False) == "raise JobLedgerError connects=1"
+    run = {"outcome": "raise", "type": "BrokerClientError", "unix_connects": 20}
+    assert (
+        _brief(run, False) == _brief({**run, "unix_connects": 21}, False) == "raise BrokerClientError connects=retried"
+    )
+    assert _brief({**run, "unix_connects": 1}, False) == "raise BrokerClientError connects=1"

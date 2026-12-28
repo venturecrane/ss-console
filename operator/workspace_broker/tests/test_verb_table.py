@@ -48,7 +48,6 @@ def _bare_broker() -> Broker:
     broker.gateway_pid = GATEWAY_PID
     broker.agent_uid = AGENT_UID
     broker.ledger = None
-    broker.job_ledger = None
     broker.establishment = None
     broker.agentmail = None
     broker.msgraph = None
@@ -149,7 +148,6 @@ def test_health_is_the_only_ungated_verb_and_answers_any_peer(tmp_path: Path) ->
         "credential_ready": False,
         "customer_ready": True,
         "audit_ready": False,
-        "jobs_ready": False,
         "supported_ops": ["workspace_noop"],
     }
 
@@ -177,9 +175,6 @@ def test_an_unknown_action_is_gateway_gated_then_refused_by_name() -> None:
         verbs.dispatch(broker, {"action": "audit_update"}, STRANGER_PID, AGENT_UID)
     with pytest.raises(ValueError, match="operation and object payload are required"):
         verbs.dispatch(broker, {"action": "audit_update"}, GATEWAY_PID, AGENT_UID)
-    with pytest.raises(ValueError, match="unsupported job action: job_bogus"):
-        broker.job_ledger = object()
-        verbs.dispatch(broker, {"action": "job_bogus"}, GATEWAY_PID, AGENT_UID)
 
 
 def test_refusal_vocabulary_per_class() -> None:

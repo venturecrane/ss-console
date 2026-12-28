@@ -30,7 +30,6 @@ HEALTHY_LOG = "\n".join(
         "INFO hermes_smd.overlay.activation: SMD overlay ACTIVE + AUDITING on the live gateway: 9 hook type(s) in the "
         "live singleton, trust gate fired on banned 'email_send', audit row written (before=3 after=4) | cost breaker: armed",
         "2026-10-28 03:21:40,100 INFO gateway.run: Startup watchdog disarmed",
-        "2026-10-28 03:21:41,000 INFO shared.job_worker_runtime: smd-job-worker: ready (worker_id=gw-812); sweeping every 15.0s",
     ]
 )
 
@@ -100,7 +99,7 @@ def failed(bundle: dict[str, Any] | None, log: str) -> set[str]:
 def test_a_healthy_boot_passes_every_check() -> None:
     got = verdicts(healthy_bundle(), HEALTHY_LOG)
     assert [c for c, v in got.items() if not v.ok] == [], [v.line() for v in got.values()]
-    assert len(got) == 19
+    assert len(got) == 17
 
 
 def test_the_real_known_good_capture_passes_every_check() -> None:
@@ -111,8 +110,8 @@ def test_the_real_known_good_capture_passes_every_check() -> None:
     # The image's own manifest, not today's: a sub-plugin added later must not fail this capture.
     at_image = tuple(s.strip() for s in judge.REGISTERED.findall(judge.all_logs(bundle, log))[-1][1].split(","))
     good = judge.Expect(hermes_sha="345cd2b057a452236de401d3534b8502a7465e8d", subplugins=at_image)
-    # This image predates the job-worker gateway gate (2026-10-28): its step-8
-    # invariant run started a worker that died on interpreter shutdown. That
+    # This image still ran the background job worker (removed 2026-12-28): its
+    # step-8 invariant run started one that died on interpreter shutdown. That
     # block is tolerated for THIS capture only; the shipped allowlist no longer
     # carries it, which the next test proves.
     got = judge.judge(bundle, log, good, [*ALLOW, PRE_GATE_WORKER_TRACEBACK], 244.0)
@@ -121,14 +120,14 @@ def test_the_real_known_good_capture_passes_every_check() -> None:
 
 PRE_GATE_WORKER_TRACEBACK = judge.AllowRule(
     re.compile(r"Exception in thread smd-job-worker:[\s\S]*RuntimeError: can't register atexit after shutdown"),
-    "rel-4cd01e8e predates the job worker's gateway gate (shared/job_worker_runtime.py)",
+    "rel-4cd01e8e started the background job worker (removed 2026-12-28) outside the gateway",
 )
 
 
 def test_a_job_worker_dying_at_interpreter_shutdown_now_fails_the_boot_log() -> None:
     """The step-8 invariant run used to start a job worker that raised "can't
     register atexit after shutdown" on every boot, and the shipped allowlist
-    tolerated it. The worker is now gateway-only, so the rule is gone: the
+    tolerated it. The worker is gone, and so is the rule: the
     real capture of that traceback fails boot-log-clean."""
     bundle = json.loads((FIXTURES / "harness-rel-4cd01e8e-good.bundle.json").read_text(encoding="utf-8"))
     log = (FIXTURES / "harness-rel-4cd01e8e-good.machine.log").read_text(encoding="utf-8")
@@ -152,7 +151,6 @@ def test_the_v0225_package_manager_boot_fails() -> None:
     got = {v.check: v for v in judge.judge(bundle, log, real, ALLOW, None)}
     assert sorted(c for c, v in got.items() if v.ok) == [
         "hermes-sha-pinned",
-        "no-job-broker-refusals",
         "plugins-enabled-key-written",
     ]
     assert "aiohttp not installed" in got["webhook-adapter-up"].detail
@@ -166,8 +164,7 @@ def test_the_rel_7e968373_shared_import_crash_loop_fails() -> None:
     needs the boot to have happened fails, naming the two signals staging showed."""
     log = (FIXTURES / "harness-rel-7e968373.log").read_text(encoding="utf-8")
     got = verdicts(None, log, ready=None)
-    # A log-only absence check may honestly pass on a dead boot.
-    assert [c for c, v in got.items() if v.ok] == ["no-job-broker-refusals"]
+    assert [c for c, v in got.items() if v.ok] == []
     assert "shared" in got["overlay-packages-importable"].detail
     assert "ACTIVATION FAILED" in got["overlay-activation-complete"].detail
     assert "aiohttp not installed" in got["webhook-adapter-up"].detail
@@ -219,7 +216,6 @@ def test_each_check_fails_on_its_own_signal(mutate: Any, check: str) -> None:
         ("ERROR overlay fan-out: hermes-smd-trust failed to register", "overlay-subplugins-registered"),
         ("audit row written (before=4 after=4)", "broker-accepts-gateway-calls"),
         ("ERROR something unexpected", "boot-log-clean"),
-        ("WARNING job broker refused request: not the gateway", "no-job-broker-refusals"),
     ],
 )
 def test_log_signals_fail_their_check(line: str, check: str) -> None:
@@ -336,15 +332,6 @@ def test_the_collector_refuses_off_the_harness(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(collect, "on_harness", lambda: False)
     assert collect.main() == 2
     assert "refused" in json.loads(capsys.readouterr().out)
-
-
-def test_a_gateway_whose_job_worker_died_fails_job_worker_ready() -> None:
-    """The 2026-10-28 stage-2 signal: the worker thread raised in SessionDB(), so the
-    gateway's pid never logged ready, while every other line stayed green."""
-    log = HEALTHY_LOG.replace("worker_id=gw-812", "worker_id=gw-999") + "\nException in thread smd-job-worker:"
-    got = verdicts(healthy_bundle(), log)
-    assert not got["job-worker-ready"].ok and "raised" in got["job-worker-ready"].detail
-    assert failed(healthy_bundle(), log) == {"job-worker-ready"}
 
 
 def test_the_pilot_fixture_reaches_nobody_and_keeps_its_roster_classes_disjoint() -> None:

@@ -153,22 +153,12 @@ const EXPECTED_VERBS = [
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.
   'help_job_signals',
-  'job_cancel',
-  'job_claim',
-  'job_create',
-  'job_heartbeat',
-  'job_idem_begin',
-  'job_idem_complete',
-  'job_list',
-  'job_list_claimable',
   // Every job's measurements and the limits it ran under, on its lane's row
   // (job_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
   'job_measures_record',
   // A code-sent job's reply sent by the broker for the runner daemon
   // (job_notes.py): a held, failed or waiting drafting job's note. Root only.
   'job_note_send',
-  'job_read',
-  'job_record',
   // A firm's own save of its accepted library file, handed to the root writer
   // by the runner daemon after a job (library_edit_verbs.py). Root only.
   'library_edit_status',
@@ -328,9 +318,10 @@ const AUTH_TOKENS = new Set([
  * may join it. The test below enforces both directions: an entry that no
  * longer needs the exemption fails just as loudly as a new verb that wants
  * one, so the list tracks reality downward instead of quietly becoming a
- * permanent amnesty. Frozen 2026-08-24 at five; `health` left 2026-09-10.
+ * permanent amnesty. Frozen 2026-08-24 at five; `health` left 2026-09-10, and
+ * the last four with their verbs 2026-12-28.
  */
-const UNTESTED_VERBS = new Set(['job_cancel', 'job_heartbeat', 'job_list', 'job_list_claimable'])
+const UNTESTED_VERBS = new Set<string>([])
 
 interface Row {
   name: string

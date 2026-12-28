@@ -55,8 +55,6 @@ GATED: dict[str, str] = {
     "establish_status": "only the firm's Operator admins",
     "establish_submit": "only the firm's Operator admins",
     "operations_request": "no verified sender",
-    # code_execution is unauthored on the hosted template (refused by design).
-    "start_background_job": "code_execution refused",
     # DESTRUCTIVE needs a current-turn approval no scripted turn can give.
     "workspace_gmail_archive": "refused: no authored exposure (fail-closed, ADR 0056) or a floor refuses it",
     "workspace_gmail_modify": "refused: no authored exposure (fail-closed, ADR 0056) or a floor refuses it",
@@ -69,8 +67,6 @@ BROKER_EFFECTS: dict[str, str] = {
     "demand_job_status": "demand_job_status",
     "drafting_allowance": "drafting_allowance",
     "drafting_job_status": "drafting_job_status",
-    "job_cancel": "job_cancel",
-    "job_status": "job_read",
     "litigation_job_status": "litigation_job_status",
     "medchron_allowance": "medchron_allowance",
     "medchron_job_status": "medchron_job_status",

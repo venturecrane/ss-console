@@ -213,7 +213,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [job-worker, webhook-gate, mailbox-keeper-pre-run]
-    note: "test/dev override for the Machine-local sticky_stop state file; defaults to /opt/data/smd/sticky_stop.db (shared/cost_breaker.py). The job worker writes it (record_cost_cents ladder, agent uid); the gate and heartbeat read it read-only (HARD_STOP park + sticky_stop_level field). Read through one reader, operator_connector_sdk/seat_stop.py: the jobs bundle (seat_probes.sticky_level, the hand-over verbs, the lane gate) and the Smokeball connector's write record hold workspace-caused saves and replies while it reads HARD_STOP or cannot be read."
+    note: "test/dev override for the Machine-local sticky_stop state file; defaults to /opt/data/smd/sticky_stop.db (shared/cost_breaker.py). The gateway writes it (record_cost_cents ladder, agent uid); the gate and heartbeat read it read-only (HARD_STOP park + sticky_stop_level field). Read through one reader, operator_connector_sdk/seat_stop.py: the jobs bundle (seat_probes.sticky_level, the hand-over verbs, the lane gate) and the Smokeball connector's write record hold workspace-caused saves and replies while it reads HARD_STOP or cannot be read."
   # ---- ss-console #2003 Q7: the entitlement dial (runtime exposure overrides) ----
   SMD_EXPOSURE_OVERRIDE_DB_PATH:
     discovery: static
@@ -307,7 +307,7 @@ vars:
     discovery: static
     stage: agent
     requirement: optional
-    consumed_by: [audit, bootstrap-cli, jobs]
+    consumed_by: [audit, bootstrap-cli, webhook-router]
     note: Hermes home dir; defaults to /opt/data. Also read by the boot-helper CLI, and by the skipped-cron session sweep (shared/cron_session_sweep.py) to find the seat's profile stores.
   HERMES_ACTIVE_PROFILE:
     discovery: static
@@ -429,24 +429,6 @@ vars:
     requirement: optional
     consumed_by: [voice, audit]
     note: R2 S3 endpoint URL (NOT a credential); voice R2-fallback path + skill_capture
-  R2_ACCESS_KEY_ID:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [voice]
-    note: account-wide R2 key — voice R2-FALLBACK only; stripped from the agent env in bootstrap (OP-P0-2), so absent in practice
-  R2_SECRET_ACCESS_KEY:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [voice]
-    note: paired with R2_ACCESS_KEY_ID; voice R2-fallback only; stripped from the agent env
-  R2_BUCKET_CONFIG:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [voice]
-    note: config-bucket NAME (not a credential); voice R2-fallback path
   R2_SKILL_BODIES_BUCKET:
     discovery: static
     stage: agent
@@ -624,38 +606,6 @@ vars:
     requirement: optional
     consumed_by: [webhook-gate]
     note: "read via _db_path_from_binding('SMD_D1_OBSERVATIONS_BINDING') (webhook_gate.py _observations_db_path): the persona_observations runtime read (ADR 0016); its writer plugin was removed 2026-11-10, so it is unset on every seat"
-
-  # ---- B1 durable task-execution substrate (ADR 0051; consumed_by: jobs) ----
-  HERMES_MODEL:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [jobs]
-    note: Hermes-native active model; start_background_job records it on the job row at intake (worker resolves/validates authoritatively at claim time)
-  HERMES_PERSONA_SLUG:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [jobs]
-    note: advisory persona slug for the job row at intake; worker resolves the authoritative persona
-  SMD_JOB_DEFAULT_BUDGET_CENTS:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [jobs]
-    note: authored default per-job budget (materialized from customer.yaml); conservative fallback applies when unset
-  HERMES_JOB_ID:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [jobs]
-    note: set by the worker around a background segment; read by job_record_sideeffect to scope the idempotency journal. Unset outside a background job (no-op proceed)
-  HERMES_JOB_LEASE_EPOCH:
-    discovery: static
-    stage: agent
-    requirement: optional
-    consumed_by: [jobs]
-    note: set by the worker around a background segment; the lease epoch idempotency writes are fenced on. Unset outside a background job
 
 # Names CONSTRUCTED or INDIRECTED at runtime — no single literal name, so they
 # cannot be a `vars` key. Documented here so a NEW such site is a reviewable

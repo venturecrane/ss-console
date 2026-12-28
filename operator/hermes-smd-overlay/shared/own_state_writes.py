@@ -47,7 +47,6 @@ OWN_STATE_WRITES = frozenset(
         "operator_help_note",  # a hashed offered/helped mark in the seat's help state
         "operator_help_guide_update",  # the order of SMD's tip ids in the seat's help state
         "operator_help_guide_undo",  # the same, put back
-        "job_record_sideeffect",  # a background job's idempotency journal
         "mcp_reference_record",  # the reference connector's own in-process store (a platform probe)
     }
 )
@@ -96,7 +95,6 @@ ACTS_FOR_THE_FIRM = frozenset(
         "litigation_job_submit",
         "medchron_job_submit",
         "records_job_submit",
-        "job_cancel",
         # Rules, settings, reminders and requests the firm asked for.
         "establish_propose",
         "establish_stage_document",

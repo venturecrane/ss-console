@@ -43,6 +43,7 @@ from typing import Any
 from shared import (
     agentmail_broker,
     calendar_inbox,
+    cron_session_sweep,
     inbound,
     inbound_bodies,
     inbound_message,
@@ -1261,6 +1262,13 @@ def register(ctx) -> None:
     # Emails whose turn the last process died in: nothing re-runs them, so their
     # NO REPLY check is brought forward (shared.lost_turns).
     lost_turns.start_thread()
+
+    # The empty sessions every skipped scheduled check leaves are deleted through
+    # Hermes' own prune, gateway process only (shared.cron_session_sweep).
+    try:
+        cron_session_sweep.start_sweeper_thread()
+    except Exception as exc:  # never let the sweep break plugin registration
+        logger.warning("webhook-router: cron session sweep launch failed: %s", exc)
 
     try:
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")
