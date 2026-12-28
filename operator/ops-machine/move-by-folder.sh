@@ -16,7 +16,7 @@ while IFS= read -r -u 3 e; do
   [ -z "$e" ] && continue
   if grep -Fxq -- "$e" "$ledger"; then ok=$((ok+1)); continue; fi
   for try in 1 2 3; do
-    if out=$(/bin/bash "$here/move-to-ops.sh" "$base" "$sub" "$e" 2>&1) && echo "$out" | grep -q '^VERIFIED'; then
+    if out=$(/bin/bash "$here/move-to-ops.sh" "$base" "$sub" "$e" 2>&1) && grep -q '^VERIFIED' <<<"$out"; then
       echo "$e" >> "$ledger"; ok=$((ok+1)); echo "ok   $e"; break
     fi
     [ "$try" = 3 ] && { failed=$((failed+1)); echo "FAIL $e: $(echo "$out" | tail -1)"; }
