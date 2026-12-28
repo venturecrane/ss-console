@@ -63,10 +63,12 @@ def _said(raw: Any, key: str) -> dict[str, Any]:
 
 
 def judged(raw: dict[str, Any]) -> dict[str, Any]:
-    """What a read judges about an event (named.py's shape): who made it and to whom, the matter it is about,
-    whether it is a draft, and, by its kind, the figure stated, what shows a figure was sent, whether an
+    """What a read judges about an event (named.py's shape): the words that state its amount, when its message is
+    dated, who made it and to whom, the matter it is about, whether it is a draft, and, by its kind, the figure stated, what shows a figure was sent, whether an
     acceptance plainly accepts and the date of the demand it answers."""
     out: dict[str, Any] = {k: _said(raw.get(k), key) for k, key in SAID}
+    out["dated"] = raw["dated"][:MAX_BY] if isinstance(raw.get("dated"), str) else ""
+    out["amount_words"] = raw["amount_words"][:MAX_SENTENCE] if isinstance(raw.get("amount_words"), str) else ""
     out["draft"] = raw.get("draft") if isinstance(raw.get("draft"), bool) else None
     if raw["kind"] == "acceptance":
         out["accepts"] = raw.get("accepts") if isinstance(raw.get("accepts"), bool) else None

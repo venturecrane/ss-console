@@ -112,12 +112,29 @@ def decided(
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     ctx = enter_outcomes.Context(state=state, firm=firm, today=view_mod.today(), notified=scan_mod.retrying(state))
     ctx.stale = asks != ASKS
-    out = []
-    for m in v.matters.values():
-        rm = {"docs": [d for d in recs if where.get(d["file_id"]) == m.id]}
-        mine = {fid: doc for fid, doc in docs.items() if where.get(fid) == m.id}
-        out.append(enter_outcomes.matter_plan(ctx, m, v.tabs.get(m.id) or [], rm, mine))
-    return out
+
+    def planned() -> list[dict[str, Any]]:
+        out = []
+        for m in v.matters.values():
+            rm = {"docs": [d for d in recs if where.get(d["file_id"]) == m.id]}
+            mine = {fid: doc for fid, doc in docs.items() if where.get(fid) == m.id}
+            out.append(enter_outcomes.matter_plan(ctx, m, v.tabs.get(m.id) or [], rm, mine))
+        return out
+
+    out = planned()
+    ctx.twice = _twice(recs, where, out)
+    return planned() if ctx.twice else out
+
+
+def _twice(recs: list[dict[str, Any]], where: dict[str, str], out: list[dict[str, Any]]) -> frozenset[str]:
+    """The files whose same bytes, saved to two matters, would enter an event on both: one event is one
+    matter's, so neither is entered and SMD says which."""
+    entered = {o["file_id"] for mp in out for o in mp["outcomes"] if o["status"] == "enter"}
+    matters: dict[str, set[str]] = {}
+    for d in recs:
+        if d["file_id"] in entered:
+            matters.setdefault(str(d["sha256"]), set()).add(where[d["file_id"]])
+    return frozenset(d["file_id"] for d in recs if len(matters.get(str(d.get("sha256")), ())) > 1)
 
 
 def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], scratch: Path) -> dict[str, Any]:

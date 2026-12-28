@@ -11,21 +11,22 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * REAL, SETTLED, NOT ENTERABLE BY THE TAB'S RULES (ten rows full, a tab the firm keeps, the same amount on
   another date): the firm's "not entered, please check the letter" for the other side's, and SMD.
 * ABOUT ANOTHER MATTER: never entered and never told to the firm on this matter. One hold for the matter and
-  run, naming every such document, however many were copied over; SMD hears once.
-* NO ONE CAN TELL WHICH MATTER, or an acceptance refused or conditional: held for SMD, the firm told nothing.
+  run, naming every such document, however many were copied over.
+* ONE FILE THAT WOULD ENTER ON TWO MATTERS (``Context.twice``), NO ONE CAN TELL WHICH MATTER, or an acceptance
+  refused or conditional: held for SMD, the firm told nothing.
 * UNSETTLED (the reads disagree, or a check fails): the document stays NEW and is read again, up to three
   runs (``state.held_key``). After the last, SMD holds it, and the firm gets "not entered" only when two
-  reads call it the other side's and about this matter.
-* COULD NOT BE READ: its own three tries (``attempts.json`` ``<file>``), then the firm is told.
+  reads call it the other side's and about this matter. One already on the tab, or already announced from
+  this document, is that event read again: nothing is said.
+* COULD NOT BE READ: its own three tries (``attempts.json`` ``<file>``), then the firm and SMD are told.
 
-SMD HEARS OF EVERY EVENT TWO READS NAMED THAT IS NOT ON A TAB, in the run that found it, and of every hold:
-both are counted ``events_for_smd``, and the delivered verdict's proof block raises ``review_held``
-(``offer_check.proof``), which pages SMD once for the run. A run never ends as a plain delivery over a real
-event it left off.
+SMD HEARS OF EVERY EVENT TWO READS NAMED THAT IS NOT ON A TAB in the run that found it, and once, however
+often its document is read again (``_Matter.tell``): counted ``events_for_smd``, which the delivered
+verdict's proof block carries to the hourly triage with its matter's number (``offer_check.proof``).
 
-A RECORD READ UNDER OTHER INSTRUCTIONS (``named.ASKS``) decides nothing: the seat and the workspace are
-updated minutes apart, and an old read has no answer to the questions a row now rests on. Its documents stay
-NEW, no try is counted, and nothing is entered or sent; the next slot reads them again.
+A RECORD READ UNDER OTHER INSTRUCTIONS (``named.ASKS``) decides nothing: an old read has no answer to the
+questions a row now rests on. Its documents stay NEW, no try is counted, nothing is entered or sent to the
+firm, and SMD hears once per document; the next slot reads them again.
 
 An event code settles is decided once per document, so a retry never emails the firm twice: the notices a
 document kept new already sent are kept by key (``retrying.json``).
@@ -34,19 +35,22 @@ document kept new already sent are kept by key (``retrying.json``).
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, joint, messages as msgs, named as nm, notice as notice_mod, rows as rows_mod
+from . import decide, joint, named as nm, notice as notice_mod, rows as rows_mod
 from . import scan as scan_mod, state as state_mod
-from .place import FIRM_EMAIL, Outcome
+from .place import FIRM_EMAIL, Outcome, Plan, on_tab
 
 GAVE_UP = "the Operator could not read it after three tries"
 NO_TAB = "this file has no Negotiation Details tab"
 #: Why an event on a matter with more than one plaintiff is surfaced: the reads did not agree on its tab.
 UNNAMED_PLAINTIFF = joint.SPLIT
+TWICE = "the same file is saved to two matters and would be entered on both"
+#: The key a kept document carries once SMD was told an event of it, or that it was read under old instructions.
+_SMD, _STALE = "smd:", "smd:stale"
 
 
 @dataclass
@@ -58,6 +62,8 @@ class Context:
     notified: dict[str, Any] = field(default_factory=dict)
     #: The record's reads answered other instructions than this seat decides on (the module docstring).
     stale: bool = False
+    #: The files whose same bytes would enter on two matters of this run (``enter_plan.decided``).
+    twice: frozenset[str] = frozenset()
 
     @property
     def attempts(self) -> dict[str, int]:
@@ -73,27 +79,20 @@ class Context:
         return [s for s in seen if isinstance(s, dict)] if isinstance(seen, list) else []
 
 
-def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
-    """The event as the firm's notice states it: code's facts when it passed; else what most reads said,
-    the amount marked as not confirmed and the date the making message's own."""
-    if o.side:
-        amount = o.cents / 100 if o.cents is not None else None
-        return {"by": o.party, "kind": o.kind, "amount": amount, "amount_confirmed": True, "date": o.date}
-    named = [n for r in rd["reads"] for n in r if n.get("message") == o.message]
-    kind = Counter(str(n.get("kind")) for n in named).most_common(1)[0][0] if named else "offer"
-    amount = Counter(n.get("amount") for n in named if n.get("amount")).most_common(1)
-    ms = msgs.split(doc.text, doc.ext)
-    sent = ms[o.message].sent if 0 <= o.message < len(ms) else None
-    by = next((str(n.get("by")) for n in named if n.get("by")), "")
-    return {"by": by, "kind": kind, "amount": amount[0][0] if amount else None, "amount_confirmed": False, "date": sent}
+def _event(o: Outcome) -> dict[str, Any]:
+    """The event as the firm's notice states it; one two reads did not settle has its amount marked so."""
+    amount = o.cents / 100 if o.cents is not None else None
+    return {"by": o.party, "kind": o.kind, "amount": amount, "amount_confirmed": o.settled, "date": o.date}
 
 
 def _key(o: Outcome) -> str:
     return f"{o.file_id}:{o.message}:{o.kind or 'figure'}:{o.cents}"
 
 
-def _theirs(ev: dict[str, Any], o: Outcome) -> bool:
-    return o.side == "theirs" or (not o.side and ev["kind"] not in decide.OUR_KINDS)
+def _same(a: str, b: str) -> bool:
+    """Two keys of one event, whatever kind each read called it."""
+    x, y = a.split(":"), b.split(":")
+    return len(x) == len(y) and (x[:-2], x[-1]) == (y[:-2], y[-1])
 
 
 @dataclass
@@ -122,23 +121,34 @@ class _Matter:
     def before(self, fid: str) -> list[str]:
         return list(((self.ctx.notified.get(self.m.id) or {}).get("files") or {}).get(fid) or [])
 
+    def said(self, fid: str, key: str) -> bool:
+        """Whether this document's event was already sent, in this run or an earlier one."""
+        return any(_same(key, k) for k in (*self.before(fid), *self.sent.get(fid, [])))
+
+    def tell(self, o: Outcome) -> bool:
+        """SMD is told of ``o`` in this run; False when it was already."""
+        key = _SMD + _key(o)
+        if self.said(o.file_id, key):
+            return False
+        self.sent.setdefault(o.file_id, []).append(key)
+        return True
+
     def notify(self, fid: str, key: str, spec: dict[str, Any], ev: dict[str, Any] | None = None) -> None:
         """One notice to the firm per event: never for a quiet seed, a key this document already sent, or
         an other-side event ``ev`` the older route already announced from this document (a retry it began)."""
-        if fid in self.m.quiet or key in self.before(fid) or key in self.sent.get(fid, []):
+        if fid in self.m.quiet or self.said(fid, key):
             return
         if ev is not None and any(state_mod.same_offer(ev, False, s) for s in self.ctx.handled(self.m.id, fid)):
             return
         self.sent.setdefault(fid, []).append(key)
         self.notices.append({**spec, "key": key, "matter": self.matter})
 
-    def surface(self, o: Outcome, rd: dict[str, Any], doc: decide.Doc, meta: dict[str, Any]) -> None:
+    def surface(self, o: Outcome, meta: dict[str, Any]) -> None:
         """A final surfacing: the firm's "not entered" notice (an other-side event two reads call real),
         and the hold kept for SMD (and for the hourly triage)."""
-        ev = _event(o, rd, doc)
-        theirs = _theirs(ev, o)
+        ev = _event(o)
         self.counts["events_surfaced"] += 1
-        if o.channel == FIRM_EMAIL and theirs:
+        if o.channel == FIRM_EMAIL and o.side == "theirs":
             rec = {"event": ev, "status": "not_entered", "reason": o.reason}
             text = notice_mod.acceptance(self.matter, meta, ev, rec) if ev["kind"] == decide.ACCEPTANCE else None
             text = text or notice_mod.compose(self.matter, meta, rec)
@@ -146,7 +156,8 @@ class _Matter:
         self.hold(o.file_id, meta["name"], {k: ev[k] for k in ("by", "kind", "amount", "date")}, o)
 
     def hold(self, fid: str, name: str, event: dict[str, Any], o: Outcome, **more: Any) -> None:
-        """One hold for SMD (``held.json``), counted so the run's proof block pages SMD."""
+        """One hold for SMD (``held.json``), counted for the run's proof block unless SMD was told of it."""
+        self.counts["events_for_smd"] += self.tell(o)
         self.held.append(
             {
                 "matter_id": self.m.id,
@@ -161,15 +172,16 @@ class _Matter:
                 **more,
             }
         )
-        self.counts["events_for_smd"] += 1
 
     def elsewhere(self, found: list[tuple[Outcome, str]]) -> None:
         """Every event on this matter about another one: one hold, naming each document once."""
+        found = [(o, name) for o, name in found if self.tell(o)]
         if not found:
             return
         first, name = found[0]
         files = list(dict.fromkeys(o.file_id for o, _ in found))
         self.counts["events_surfaced"] += len(found)
+        self.counts["events_for_smd"] += 1
         event = {"by": "", "kind": nm.ANOTHER, "amount": None, "date": None}
         self.hold(first.file_id, name, event, first, files=files)
 
@@ -202,13 +214,7 @@ class _Matter:
             }
             self.notify(o.file_id, _key(o), {**base, "type": "acceptance", "event": party})
         elif o.side == "theirs" and o.kind in rows_mod.NOTICE_KINDS:
-            ev = {
-                "by": o.party,
-                "kind": o.kind,
-                "amount": o.cents / 100 if o.cents is not None else None,
-                "amount_confirmed": True,
-                "date": o.date,
-            }
+            ev = _event(o)
             self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev}, ev)
 
 
@@ -217,7 +223,7 @@ def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:
     key = state_mod.held_key(fid)
     # Tries counted under older instructions are dropped, never carried on.
     pm.attempts |= {k: None for k in pm.ctx.attempts if state_mod.held_file(k) == fid}
-    surfaced = [o for o in outs if o.status == "surfaced"]
+    surfaced = [o for o in outs if o.status == "surfaced" and (o.settled or not pm.said(fid, _key(o)))]
     unsettled = [o for o in surfaced if not o.settled]
     n = int(pm.ctx.attempts.get(key) or 0) + 1
     if not unsettled or n >= scan_mod.MAX_ATTEMPTS:
@@ -225,7 +231,7 @@ def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:
         return surfaced
     pm.attempts[key] = n
     pm.kept.add(fid)
-    pm.counts["events_for_smd"] += sum(1 for o in unsettled if o.votes >= decide.VOTES)
+    pm.counts["events_for_smd"] += sum(pm.tell(o) for o in unsettled if o.votes >= decide.VOTES)
     return [o for o in surfaced if o.settled]
 
 
@@ -239,10 +245,9 @@ def _failed(pm: _Matter, fid: str, meta: dict[str, Any]) -> None:
     pm.attempts[fid] = None
     rec = {"unread": True, "status": "not_entered", "reason": GAVE_UP}
     text = notice_mod.compose(pm.matter, meta, rec)
-    pm.sent.setdefault(fid, [])
-    pm.notices.append(
-        {"type": "fixed", "status": "not_entered", "text": text, "key": f"{fid}:gave_up", "matter": pm.matter}
-    )
+    pm.notify(fid, f"{fid}:gave_up", {"type": "fixed", "status": "not_entered", "text": text})
+    pm.hold(fid, meta["name"], {"by": "", "kind": "unread", "amount": None, "date": None},
+            Outcome("surfaced", fid, 0, GAVE_UP, kind="unread"))  # fmt: skip
 
 
 def _no_tab(o: Outcome) -> Outcome:
@@ -261,11 +266,15 @@ def _decided(
     batch = decide.judge_batch(
         list(docs.values()), {fid: decide.named_from_json(by_fid[fid]["reads"]) for fid in docs}, ctx.firm
     )
+    for _doc, j in batch.judged:
+        if j.enter and j.outcome.file_id in ctx.twice:
+            j.enter, o = False, j.outcome
+            o.status, o.reason, o.channel, o.stop = "surfaced", TWICE, "triage", "two_matters"
     if len(ordered) < 2:
         tab = ordered[0] if ordered else {}
-        _plan, outs = batch.on(tab)
+        plan, outs = batch.on(tab)
         outs = [o if ordered else _no_tab(o) for o in outs]
-        return outs, {id(o): (tab, False) for o in outs}
+        return _read_again(outs, [plan]), {id(o): (tab, False) for o in outs}
     routed = {fid: joint.routes(by_fid[fid]["reads"], ordered) for fid in docs}
 
     def route(o: Outcome) -> joint.Route:
@@ -273,18 +282,28 @@ def _decided(
 
     outcomes = [j.outcome for _doc, j in batch.judged if not j.enter]
     where: dict[int, tuple[dict[str, Any], bool]] = {}
+    plans = []
     for tab in ordered:
         # One plan per tab: its own events and the joint ones it holds are placed together, so no two rows of
         # one tab are given the same row.
         pidx = int(tab.get("plaintiff_index") or 0)
-        _plan, outs = batch.on(tab, lambda j, pidx=pidx: j.enter and route(j.outcome).pidx == pidx)
+        plan, outs = batch.on(tab, lambda j, pidx=pidx: j.enter and route(j.outcome).pidx == pidx)
+        plans.append(plan)
         outcomes += outs
         where.update({id(o): (tab, route(o).joint) for o in outs})
     for _doc, j in batch.judged:
         if j.enter and route(j.outcome).pidx is None:
-            o = j.outcome
-            outcomes.append(Outcome("surfaced", o.file_id, o.message, UNNAMED_PLAINTIFF, "triage", votes=o.votes))
-    return outcomes, where
+            split = {"status": "surfaced", "reason": UNNAMED_PLAINTIFF, "channel": "triage", "settled": False}
+            outcomes.append(replace(j.outcome, **split))
+    return _read_again(outcomes, plans), where
+
+
+def _read_again(outs: list[Outcome], plans: list[Plan]) -> list[Outcome]:
+    """An event the reads left unsettled whose figure is on a tab is that event read again."""
+    for o in outs:
+        if o.status == "surfaced" and not o.settled and any(on_tab(p, o) for p in plans):
+            o.status = "already_present"
+    return outs
 
 
 def matter_plan(
@@ -296,6 +315,9 @@ def matter_plan(
     by_fid = {d["file_id"]: d for d in rm["docs"]}
     if ctx.stale:
         pm.kept |= set(by_fid)
+        fresh = [fid for fid in by_fid if _STALE not in pm.before(fid)]
+        pm.sent |= {fid: [_STALE] for fid in fresh}
+        pm.counts["events_for_smd"] += len(fresh)
         pm.counts["docs_read_again"] += len(by_fid)
         return {**_finish(pm, rm), "outcomes": []}
     outcomes, where = _decided(ctx, tabs, by_fid, docs)
@@ -318,7 +340,7 @@ def matter_plan(
             if o.stop == nm.ANOTHER:
                 elsewhere.append((o, meta["name"]))
             else:
-                pm.surface(o, by_fid[fid], docs[fid], meta)
+                pm.surface(o, meta)
     pm.elsewhere(elsewhere)
     return {**_finish(pm, rm), "outcomes": [o.to_json() for o in outcomes]}
 

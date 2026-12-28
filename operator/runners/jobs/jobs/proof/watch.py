@@ -172,13 +172,15 @@ def _carried_alerts(d: Any, job_id: str, outcomes: list[Any]) -> None:
     for o in outcomes:
         proof = o.get(PROOF_KEY) if isinstance(o, dict) else None
         codes = proof.get("alerts") if isinstance(proof, dict) else None
+        details = proof.get("alert_details") if isinstance(proof, dict) else None
         unit = str(o.get("unit") or o.get("kind") or "job") if isinstance(o, dict) else "job"
         for code in codes if isinstance(codes, list) else []:
             if code not in gate.CODES:
                 logger.error("%s job %s: %s carries unknown proof alert %r", d.LANE, job_id, unit, code)
             elif code not in raised:
                 raised.add(code)
-                alert(d, job_id, code, f"{unit}: delivered, and its lane raised {code}")
+                said = details.get(code) if isinstance(details, dict) else None
+                alert(d, job_id, code, f"{unit}: delivered, and its lane raised {code}{f': {said}' if said else ''}")
 
 
 def settle(d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:

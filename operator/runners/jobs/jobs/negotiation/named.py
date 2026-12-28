@@ -1,7 +1,7 @@
 """What one read answers for one event, and the version of the instructions it answered. Pure.
 
 A read NAMES the message that makes the event and quotes its sentence, and it judges, from closed sets and
-with the document's own words it went by: who sent that message and to whom, whether it is a draft, whether
+with the document's own words it went by: when the message is dated, who sent that message and to whom, whether it is a draft, whether
 the event is about THIS matter, whether a figure is stated, what shows that a figure of the firm's own was
 sent, and whether an acceptance plainly accepts. What
 the document means is the readers' to say; ``decide`` holds each answer to its set and its quote, needs two
@@ -10,6 +10,7 @@ of the three reads to agree on every one of them, and bounds what follows.
 THE EVENT, as the record carries it (packs/law_ca/negotiation/reads.py writes the same shape):
 
     {"message": 0, "sentence": "...", "kind": "offer", "figure": "stated", "amount": 15000.0, "by": "...",
+     "dated": "October 5, 2026",
      "from": {"who": "paying_side", "words": "..."}, "to": {"who": "our_firm", "words": "..."},
      "about": {"matter": "this_matter", "words": "..."}, "draft": false,
      "sent": {"by": "email", "message": 0, "words": "..."},                   the firm's own figure only
@@ -31,7 +32,7 @@ PAYING, FIRM, CLIENT, ELSE = "paying_side", "our_firm", "our_client", "someone_e
 WHO = frozenset({PAYING, FIRM, CLIENT, ELSE})
 THIS, ANOTHER, UNSURE = "this_matter", "another_matter", "cannot_tell"
 ABOUT = frozenset({THIS, ANOTHER, UNSURE})
-#: Whether the making sentence states a figure; ``limits``: it names the policy limits and no figure.
+#: Whether the event's amount is stated; ``limits``: it is for the policy limits and no amount is.
 STATED, LIMITS, NO_FIGURE = "stated", "policy_limits", "none"
 FIGURE = frozenset({STATED, LIMITS, NO_FIGURE})
 #: What shows the firm's own demand, counter or 998 was sent: the email that carries it; a page of service,
@@ -56,7 +57,12 @@ class Named:
     sentence: str
     kind: str
     amount: float | None = None
+    #: The paying side's name: whoever makes the offer or, for the firm's own figure, whoever it is made to.
     by: str = ""
+    #: The words that state the amount, in the making message or a letter it encloses.
+    amount_words: str = ""
+    #: The words that print the making message's own date.
+    dated: str = ""
     figure: str = ""
     sender: Said = Said()
     to: Said = Said()
@@ -90,7 +96,9 @@ def _event(e: Any) -> Named | None:
         sentence=sentence,
         kind=kind,
         amount=float(amount) if number and amount is not None else None,
+        amount_words=str(e.get("amount_words") or ""),
         by=str(e.get("by") or ""),
+        dated=str(e.get("dated") or ""),
         figure=figure if isinstance(figure, str) else "",
         sender=_said(e.get("from"), "who"),
         to=_said(e.get("to"), "who"),

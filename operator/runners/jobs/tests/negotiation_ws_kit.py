@@ -8,6 +8,7 @@ No client text: every name, address, amount and sentence here is invented.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from email.utils import format_datetime
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ from typing import Any
 from jobs.negotiation import (
     enter_by_workspace as ebw,
     doc_text,
+    messages as msgs,
     plan_by_workspace as pbw,
     scan as scan_mod,
     seat_view,
@@ -77,6 +79,8 @@ class Smokeball:
         #: Each matter's client's own insurer, related to the client's role, and its claim numbers.
         self.own_insurer: dict[str, str] = {}
         self.claims: dict[str, list[str]] = {}
+        #: Each matter's date of loss, on the same layout.
+        self.losses: dict[str, str] = {}
         #: The firm's people, by first and last name.
         self.staff: list[tuple[str, str]] = [("Pat", "Lawyer")]
         #: Raise on this write call (1-based), once.
@@ -117,7 +121,8 @@ class Smokeball:
             return {"value": [{"id": f"i{n}"} for n, _ in enumerate(self.claims.get(parts[1], []))]}
         if parts[0] == "matters" and parts[2] == "layouts":
             number = self.claims[parts[1]][int(parts[3][1:])]
-            return {"values": [{"key": "Matter/Defendants/InsurancePolicy/Claims/Number", "value": number}]}
+            loss = {"key": "Matter/CaseDetails/AccidentDetails/AccidentDate", "value": self.losses.get(parts[1], "")}
+            return {"values": [{"key": "Matter/Defendants/InsurancePolicy/Claims/Number", "value": number}, loss]}
         if parts == ["contacts", "own"]:
             return {"company": {"name": next(iter(self.own_insurer.values()))}}
         if parts[0] == "contacts":
@@ -243,11 +248,11 @@ class Seat:
         assert code == 0, out
         return out
 
-    def text_of(self, fid: str) -> str:
+    def text_of(self, fid: str, ext: str = ".eml") -> str:
         p = self.tmp / "ws" / fid
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(self.sb.blobs[fid])
-        return text_mod.text_of(p, ".eml", None)[0]
+        return text_mod.text_of(p, ext, None)[0]
 
     def record(self, job: str, plan: dict[str, Any], reads: dict[str, list[list[dict[str, Any]]]], failed=()) -> dict:
         """The record the workspace sends: every planned document read (``reads`` by file id: three
@@ -255,6 +260,12 @@ class Seat:
         docs = []
         for d in plan["documents"]:
             fid = d["file_id"]
+            ms = msgs.split(self.text_of(fid, d["ext"]), d["ext"]) if reads.get(fid) and fid not in failed else []
+            for e in (e for one in reads.get(fid, []) for e in one):  # a careful reader's quote of the message's date
+                if isinstance(e, dict) and 0 <= int(e.get("message") or 0) < len(ms):
+                    m = ms[int(e.get("message") or 0)]
+                    printed = re.search(r"[A-Z][a-z]+ \d{1,2}, \d{4}", m.body)
+                    e.setdefault("dated", m.sent or (printed.group(0) if printed else ""))
             if fid in failed:
                 docs.append({"file_id": fid, "failed": "fetch_failed"})
             else:
@@ -310,6 +321,7 @@ def read(
         "sentence": sentence,
         "kind": kind,
         "amount": amount,
+        "amount_words": sentence if amount is not None else "",
         "by": by,
         "from": answers.pop("sender", FIRM if ours else CARRIER),
         "to": CARRIER if ours else FIRM,

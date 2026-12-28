@@ -95,8 +95,8 @@ def _who(who: str, words: str) -> dict[str, str]:
 
 
 def offer(**kw: Any) -> dict[str, Any]:
-    return {"message": 0, "sentence": OFFER_15, "kind": "offer", "figure": "stated", "amount": 15000,
-            "by": "Sample Mutual", "from": _who("paying_side", "Ann Adjuster"), "to": _who("our_firm", "Pat Lawyer"),
+    return {"message": 0, "sentence": OFFER_15, "kind": "offer", "figure": "stated", "amount": 15000, "amount_words": OFFER_15,
+            "by": "Sample Mutual", "dated": "2026-10-05", "from": _who("paying_side", "Ann Adjuster"), "to": _who("our_firm", "Pat Lawyer"),
             "about": {"matter": "this_matter", "words": "Claim EX-0001"}, "draft": False, **kw}  # fmt: skip
 
 
@@ -694,6 +694,16 @@ def test_a_slot_whose_end_write_the_seat_refused_is_held_as_before(tmp_path: Pat
 
 
 # -- what the seat knows reaches the readers, and a seat on an earlier release --------------------------------
+
+
+def test_the_readers_are_shown_only_the_matters_they_read_a_document_of() -> None:
+    from workrunner_adapters import negotiation_sitting
+
+    other = {**PLAN["matters"][0], "matter_id": "m-none"}
+    unread = {**PLAN["matters"][0], "matter_id": "m-unread"}
+    failed = {"file_id": "x", "matter_id": "m-unread", "unreadable": "fetch_failed"}
+    plan = {**PLAN, "matters": [*PLAN["matters"], other, unread], "documents": [*PLAN["documents"], failed]}
+    assert set(negotiation_sitting.about_of(plan)["matters"]) == {MATTER}
 
 
 def test_the_readers_are_shown_the_firm_and_what_is_known_of_each_matter(tmp_path: Path) -> None:
