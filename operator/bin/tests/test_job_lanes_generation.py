@@ -21,6 +21,7 @@ from types import ModuleType
 
 import pytest
 
+from adapter.audit_log import ACCEPTED_ACTION_TYPES, DECLARED_ACTION_TYPES
 from bin.lib import job_lanes, lane_takers, lane_takers_gen, job_lanes_gen as gen
 
 ROOT = gen.repo_root()
@@ -48,6 +49,7 @@ def test_a_hand_edit_to_an_output_fails_the_check(tmp_path: Path, monkeypatch: p
         gen.CONTRACT_REL,
         gen.SHELL_REL,
         gen.TS_REL,
+        gen.VOCABULARY_REL,
         *gen.PYTHON_RELS,
         *lane_takers_gen.PYTHON_RELS,
         lane_takers_gen.TS_REL,
@@ -157,3 +159,52 @@ def test_a_bad_declaration_is_refused(tmp_path: Path, body: str, why: str) -> No
     bad.write_text(_lanes_yaml(body), encoding="utf-8")
     with pytest.raises(ValueError, match=why):
         gen.load(bad)
+
+
+# ---- the Record's action names: one rule, two names -----------------------------
+
+VOCABULARY = json.loads((ROOT / gen.VOCABULARY_REL).read_text(encoding="utf-8"))
+DECLARED = sorted({*VOCABULARY["overlayTypes"], *VOCABULARY["consoleOnly"]} | DECLARED_ACTION_TYPES)
+
+#: Names no list declares: written once and no more, or not written yet. The rule was not made from them.
+UNDECLARED = {
+    "CASEFILE_JOB_SUBMITTED": "CASEFILE_TASK_SUBMITTED",
+    "DRAFTING_JOB_QUEUED": "DRAFTING_TASK_QUEUED",
+    "RECORDS_JOB_REVIEW": "RECORDS_TASK_REVIEW",
+    "LIBRARY_SETUP_JOB_ADDED": "LIBRARY_SETUP_TASK_ADDED",
+    "INVOICES_JOB_LANE_HELD": "INVOICES_TASK_KIND_HELD",
+    "ENTITLEMENT_REVOKED": "PERMISSION_REVOKED",
+}
+
+
+def test_the_renamed_table_is_the_rule_over_every_declared_name() -> None:
+    renamed = VOCABULARY["renamed"]
+    assert renamed == {n: job_lanes.current_action(n) for n in DECLARED if job_lanes.current_action(n) != n}
+    assert set(renamed) == {n for n in DECLARED if "_JOB_" in n}
+    assert not [new for new in renamed.values() if "JOB" in new or "LANE" in new]
+
+
+def test_a_renamed_name_is_one_to_one_and_no_other_action_has_it() -> None:
+    renamed = VOCABULARY["renamed"]
+    assert len(set(renamed.values())) == len(renamed)
+    assert not set(renamed.values()) & set(DECLARED)
+
+
+@pytest.mark.parametrize("old, new", [*VOCABULARY["renamed"].items(), *UNDECLARED.items()])
+def test_either_name_leads_to_both(old: str, new: str) -> None:
+    assert job_lanes.current_action(old) == job_lanes.current_action(new) == new
+    assert job_lanes.both_actions(old) == job_lanes.both_actions(new) == (old, new)
+
+
+@pytest.mark.parametrize(
+    "name", ["REPLY_SENT", "MEDCHRON_DELIVERY_ADDED", "_JOB_", "JOB_HELD", "A_JOB_HELD\n", "a_JOB_b", ""]
+)
+def test_a_name_the_rule_does_not_cover_comes_back_unchanged(name: str) -> None:
+    assert job_lanes.current_action(name) == name
+    assert job_lanes.both_actions(name) == (name,)
+
+
+def test_the_record_accepts_an_action_under_either_name() -> None:
+    assert ACCEPTED_ACTION_TYPES == {n for d in DECLARED_ACTION_TYPES for n in job_lanes.both_actions(d)}
+    assert {"DRAFTING_JOB_LANE_HELD", "DRAFTING_TASK_KIND_HELD"} <= ACCEPTED_ACTION_TYPES
+    assert "INVOICES_TASK_HELD" not in ACCEPTED_ACTION_TYPES  # by the rule, never a pattern that lets any kind in

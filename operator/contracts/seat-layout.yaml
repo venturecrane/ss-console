@@ -255,15 +255,9 @@ paths:
   hermes_playwright:
     # PLAYWRIGHT_BROWSERS_PATH: the image installs the browsers under the Hermes root.
     path: '{hermes_root}/.playwright'
-  legacy_audit_db:
-    # The pre-/run/smd-audit audit db on the volume (entrypoint.sh LEGACY_AUDIT_DB).
-    # Every boot MOVES it to audit_volume_db (entrypoint.sh: mv), so nothing may
-    # read it: it exists only for the move and its refusal.
-    path: '{data}/audit.db'
   audit_volume_db:
     # The live audit db on the volume (entrypoint.sh AUDIT_DB); /run/smd-audit is
-    # its bind for the broker. Measured on smd-staging 2026-11-10: this file exists
-    # and /opt/data/audit.db does not.
+    # its bind for the broker.
     path: '{data}/audit/audit.db'
 
 # Files that must spell a path rather than import it, each with the reason. The
@@ -288,8 +282,6 @@ restated:
 # so a newly restated seat path is a decision, not a drift.
 left_out:
   - path: /opt/data/medchron
-    why: the pre-ADR 0103 jobs tree; tests/jobs-volume-old-path-allowlist.test.ts owns it until the compatibility bind is removed
-  - path: /run/smd-medchron
-    why: the pre-ADR 0103 run dir; same owner and the same end as /opt/data/medchron
+    why: the pre-ADR 0103 jobs tree; tests/jobs-volume-old-path-allowlist.test.ts owns it while the move, the fleet tools and the fences name it
   - path: /opt/data/profiles/operator
     why: a persona's profile home; "operator" is a persona slug from customer.yaml, not a layout fact

@@ -40,27 +40,10 @@
 # simply warns+skips → the connector is unwired this boot (boot-before-token), and
 # wires once the creds land.
 if authored_channel '^backend=mcp:smokeball$'; then
-  SB_PARSE_PY="
-import yaml
-with open('${CUSTOMER_YAML}') as f:
-    c = yaml.safe_load(f) or {}
-sb = {}
-for conn in (c.get('connectors') or {}).values():
-    if isinstance(conn, dict) and str(conn.get('backend', '')) == 'mcp:smokeball':
-        sb = conn
-        break
-print(str(sb.get('environment', 'staging')).strip().lower())
-print(str(sb.get('auth_mode', 'client_credentials')).strip().lower())
-print(str(sb.get('account_id') or '').strip())
-print(str(sb.get('region', 'us')).strip().lower())
-"
-  SB_FIELDS=()
-  while IFS= read -r _line; do SB_FIELDS+=("${_line}"); done \
-    < <(uv run --quiet --with pyyaml python3 -c "${SB_PARSE_PY}")
-  SB_ENV="${SB_FIELDS[0]:-staging}"
-  SB_AUTH_MODE="${SB_FIELDS[1]:-client_credentials}"
-  SB_ACCOUNT_ID="${SB_FIELDS[2]:-}"
-  SB_REGION="${SB_FIELDS[3]:-us}"
+  { read -r SB_ENV; read -r SB_AUTH_MODE; read -r SB_ACCOUNT_ID; read -r SB_REGION; } < <(
+    "$(dirname "${BASH_SOURCE[0]}")/../customer-setting" connector "${CUSTOMER_YAML}" backend=mcp:smokeball \
+      environment=staging auth_mode=client_credentials account_id region=us
+  )
   # The connector's own host table (smokeball_connector/client.py _HOSTS) knows
   # exactly these regions; anything else would fail at first token mint on the
   # seat. Refuse it here, where the authoring error is one line away.

@@ -33,6 +33,7 @@
  * module is the only client-facing renderer of an audit action.
  */
 
+import { currentAction } from '../../operator/job-lanes.generated'
 import type { AuditEntry } from './audit'
 import { CLIENT_TIER_SENTENCE } from './tier-language'
 import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
@@ -42,7 +43,7 @@ export interface ClientActivityCategory {
   key: string
   /** Human label for the filter control. */
   label: string
-  /** Raw action types this bucket absorbs. */
+  /** Actions this bucket absorbs, by the names they have now. */
   actions: readonly string[]
 }
 
@@ -56,12 +57,12 @@ export interface ClientActivityCategory {
  */
 const RETIRED_LANE_LANGUAGE: Readonly<Record<string, (entry: AuditEntry) => string>> =
   Object.freeze({
-    CASEFILE_JOB_SUBMITTED: () => 'Started bringing case files up to date',
-    CASEFILE_JOB_RUNNING: () => 'Is bringing case files up to date',
-    CASEFILE_JOB_HELD: () => 'Paused bringing case files up to date and surfaced why',
-    CASEFILE_JOB_DELIVERED: () => 'Filed a current File Status in each case file',
-    CASEFILE_JOB_FAILED: () => 'Could not finish bringing case files up to date',
-    CASEFILE_JOB_RESUME_REQUESTED: () => 'Was asked to resume bringing case files up to date',
+    CASEFILE_TASK_SUBMITTED: () => 'Started bringing case files up to date',
+    CASEFILE_TASK_RUNNING: () => 'Is bringing case files up to date',
+    CASEFILE_TASK_HELD: () => 'Paused bringing case files up to date and surfaced why',
+    CASEFILE_TASK_DELIVERED: () => 'Filed a current File Status in each case file',
+    CASEFILE_TASK_FAILED: () => 'Could not finish bringing case files up to date',
+    CASEFILE_TASK_RESUME_REQUESTED: () => 'Was asked to resume bringing case files up to date',
     CASEFILE_LINES_PROPOSED: () => 'Sent numbered case file changes for your approval',
     CASEFILE_APPLY_SUBMITTED: () => 'Started making the case file changes you approved',
   })
@@ -114,7 +115,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'ROUTINE_DISABLED',
       'TRUST_PROMOTED',
       'TRUST_DEMOTED',
-      'ENTITLEMENT_CHANGED',
+      'PERMISSION_CHANGED',
       'SCOPE_CHANGED',
       'CONFIG_CHANGE_SUBMITTED',
       'CONFIG_CHANGE_REJECTED',
@@ -135,44 +136,44 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'OPS_REQUEST_CLOSED_BY_SMD',
       'RULE_CLOSED_BY_SMD',
       'RULE_RECORDED_BY_SMD',
-      'MEDCHRON_JOB_SUBMITTED',
-      'MEDCHRON_JOB_RUNNING',
-      'MEDCHRON_JOB_HELD',
-      'MEDCHRON_JOB_DELIVERED',
-      'MEDCHRON_JOB_FAILED',
+      'MEDCHRON_TASK_SUBMITTED',
+      'MEDCHRON_TASK_RUNNING',
+      'MEDCHRON_TASK_HELD',
+      'MEDCHRON_TASK_DELIVERED',
+      'MEDCHRON_TASK_FAILED',
       'REPLY_BINDING',
-      'DEMAND_JOB_SUBMITTED',
-      'DEMAND_JOB_RUNNING',
-      'DEMAND_JOB_HELD',
-      'DEMAND_JOB_DELIVERED',
-      'DEMAND_JOB_FAILED',
-      'DEMAND_JOB_RESUME_REQUESTED',
-      'DRAFTING_JOB_SUBMITTED',
-      'DRAFTING_JOB_RUNNING',
-      'DRAFTING_JOB_HELD',
-      'DRAFTING_JOB_DELIVERED',
-      'DRAFTING_JOB_FAILED',
-      'DRAFTING_JOB_RESUME_REQUESTED',
-      'DRAFTING_JOB_REQUEST_ADDED',
+      'DEMAND_TASK_SUBMITTED',
+      'DEMAND_TASK_RUNNING',
+      'DEMAND_TASK_HELD',
+      'DEMAND_TASK_DELIVERED',
+      'DEMAND_TASK_FAILED',
+      'DEMAND_TASK_RESUME_REQUESTED',
+      'DRAFTING_TASK_SUBMITTED',
+      'DRAFTING_TASK_RUNNING',
+      'DRAFTING_TASK_HELD',
+      'DRAFTING_TASK_DELIVERED',
+      'DRAFTING_TASK_FAILED',
+      'DRAFTING_TASK_RESUME_REQUESTED',
+      'DRAFTING_TASK_REQUEST_ADDED',
       'LIBRARY_SETUP_SUBMITTED',
       'LIBRARY_SETUP_DELIVERED',
       'LIBRARY_SETUP_CHOSEN',
       'LIBRARY_SETUP_ACCEPTED',
       'LIBRARY_SETUP_HELD',
       'LIBRARY_SETUP_FAILED',
-      'LITIGATION_JOB_SUBMITTED',
-      'LITIGATION_JOB_RUNNING',
-      'LITIGATION_JOB_HELD',
-      'LITIGATION_JOB_DELIVERED',
-      'LITIGATION_JOB_FAILED',
-      'LITIGATION_JOB_RESUME_REQUESTED',
+      'LITIGATION_TASK_SUBMITTED',
+      'LITIGATION_TASK_RUNNING',
+      'LITIGATION_TASK_HELD',
+      'LITIGATION_TASK_DELIVERED',
+      'LITIGATION_TASK_FAILED',
+      'LITIGATION_TASK_RESUME_REQUESTED',
       ...Object.keys(RETIRED_LANE_LANGUAGE),
-      'NEGOTIATION_JOB_SUBMITTED',
-      'NEGOTIATION_JOB_RUNNING',
-      'NEGOTIATION_JOB_DELIVERED',
-      'NEGOTIATION_JOB_FAILED',
-      'NEGOTIATION_JOB_RESUME_REQUESTED',
-      'NOTE_JOB_RECORDED',
+      'NEGOTIATION_TASK_SUBMITTED',
+      'NEGOTIATION_TASK_RUNNING',
+      'NEGOTIATION_TASK_DELIVERED',
+      'NEGOTIATION_TASK_FAILED',
+      'NEGOTIATION_TASK_RESUME_REQUESTED',
+      'NOTE_TASK_RECORDED',
       'CASEWORK_APPROVED',
       'CASEWORK_HELD',
       'CASEWORK_CLOSED_BY_RECORD',
@@ -319,15 +320,15 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DECOMMISSION_STEP_COMPLETE: 'INTERNAL. Per-step decommission marker for the compliance trail.',
   DECOMMISSION_STEP_FAILED: 'INTERNAL. Per-step decommission marker for the compliance trail.',
   DECOMMISSION_FINAL: 'INTERNAL. Decommission pipeline boundary, run by us.',
-  DRAFTING_JOB_PROGRESS:
+  DRAFTING_TASK_PROGRESS:
     'INSTRUMENT. A running drafting job moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the job start and finish, already mapped.',
-  MEDCHRON_JOB_RELEASED:
+  MEDCHRON_TASK_RELEASED:
     'INTERNAL. The firm’s workspace handed a chronology it took back to the wait for its kind of job. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
-  NEGOTIATION_JOB_RELEASED:
+  NEGOTIATION_TASK_RELEASED:
     'INTERNAL. The firm’s workspace handed a check for new offers it took back to the wait for its kind of job. The firm sees the check’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
-  NEGOTIATION_JOB_LANE_HELD:
+  NEGOTIATION_TASK_KIND_HELD:
     'INTERNAL. The wait note on a check for new offers that has not started yet. The firm sees the check’s own started line, already mapped.',
-  NEGOTIATION_JOB_PROGRESS:
+  NEGOTIATION_TASK_PROGRESS:
     'INSTRUMENT. A check for new offers the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long check from a stuck one. The firm sees the check start and finish, already mapped.',
   MEDCHRON_COVERAGE_BACKFILLED:
     'INTERNAL. SMD recorded what a chronology delivered before coverage was kept covers. Bookkeeping on our record of the job, not an act on the matter.',
@@ -335,25 +336,25 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. SMD kept an older chronology job’s count of document units. Bookkeeping on our record of the job.',
   MEDCHRON_COVERAGE_RECOMPUTED:
     'INTERNAL. SMD recomputed a delivered chronology’s coverage record. Bookkeeping on our record of the job.',
-  MEDCHRON_JOB_LANE_HELD:
+  MEDCHRON_TASK_KIND_HELD:
     'INSTRUMENT. A waiting chronology is held until its kind of job is proven on the seat (or that hold cleared), recorded so SMD’s miss collector and the work runner’s pickup read it. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
   MEDCHRON_DELIVERY_ADDED:
     'INTERNAL. SMD added files by hand to a chronology already delivered (its missing exhibits), kept on our record of that delivery. The firm sees the job’s own finished line, already mapped; a second "delivered" line here is what this row replaced.',
-  MEDCHRON_JOB_PROGRESS:
+  MEDCHRON_TASK_PROGRESS:
     'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the job’s one "Is building" line and its finished line, already mapped.',
-  DEMAND_JOB_RELEASED:
+  DEMAND_TASK_RELEASED:
     'INTERNAL. The firm’s workspace handed a gap audit and draft demand it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
-  DEMAND_JOB_LANE_HELD:
+  DEMAND_TASK_KIND_HELD:
     'INTERNAL. The wait note on a gap audit and draft demand that has not started yet. The firm sees the job’s own started line, already mapped.',
-  DEMAND_JOB_PROGRESS:
+  DEMAND_TASK_PROGRESS:
     'INSTRUMENT. A gap audit and draft demand the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
-  LITIGATION_JOB_RELEASED:
+  LITIGATION_TASK_RELEASED:
     'INTERNAL. The firm’s workspace handed a litigation status list it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
-  LITIGATION_JOB_LANE_HELD:
+  LITIGATION_TASK_KIND_HELD:
     'INTERNAL. The wait note on a litigation status list that has not started yet. The firm sees the job’s own started line, already mapped.',
-  LITIGATION_JOB_PROGRESS:
+  LITIGATION_TASK_PROGRESS:
     'INSTRUMENT. A litigation status list the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
-  DRAFTING_JOB_LANE_HELD:
+  DRAFTING_TASK_KIND_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }
 
@@ -374,7 +375,7 @@ const withSkill = (base: string) => (entry: AuditEntry) =>
  * Client-language names for the routine autonomy tiers come from the ONE shared
  * map (tier-language.ts): the internal flag-only / prepare-and-route /
  * auto-handle vocabulary stays ours and never renders on a client surface.
- * Applied to the ENTITLEMENT_CHANGED target string, which the ledger stores
+ * Applied to the PERMISSION_CHANGED target string, which the ledger stores
  * in internal vocabulary ("Client verification: prepare-and-route →
  * auto-handle"); any token without a mapping passes through unchanged.
  */
@@ -443,25 +444,25 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   // ss#2614 routine 11. Five lines for a chronology package's life on the
   // seat, in the reader's words: what was asked, that it is under way, that it
   // stopped and why, that it landed on the matter, or that it did not.
-  MEDCHRON_JOB_SUBMITTED: () => 'Started a medical chronology package for a matter',
-  MEDCHRON_JOB_RUNNING: () => 'Is building a medical chronology package',
-  MEDCHRON_JOB_HELD: () => 'Paused a medical chronology package and surfaced why',
-  MEDCHRON_JOB_DELIVERED: () => 'Filed a medical chronology package on the matter',
-  MEDCHRON_JOB_FAILED: () => 'Could not finish a medical chronology package',
+  MEDCHRON_TASK_SUBMITTED: () => 'Started a medical chronology package for a matter',
+  MEDCHRON_TASK_RUNNING: () => 'Is building a medical chronology package',
+  MEDCHRON_TASK_HELD: () => 'Paused a medical chronology package and surfaced why',
+  MEDCHRON_TASK_DELIVERED: () => 'Filed a medical chronology package on the matter',
+  MEDCHRON_TASK_FAILED: () => 'Could not finish a medical chronology package',
   REPLY_BINDING: () => 'Checked whether a reply could answer an earlier email',
-  DEMAND_JOB_SUBMITTED: () => 'Started a gap audit and draft demand for a matter',
-  DEMAND_JOB_RUNNING: () => 'Is preparing a gap audit and draft demand',
-  DEMAND_JOB_HELD: () => 'Paused a gap audit and draft demand and surfaced why',
-  DEMAND_JOB_DELIVERED: () => 'Filed a gap audit and draft demand on the matter',
-  DEMAND_JOB_FAILED: () => 'Could not finish a gap audit and draft demand',
-  DEMAND_JOB_RESUME_REQUESTED: () => 'Was asked to resume a gap audit and draft demand',
-  DRAFTING_JOB_SUBMITTED: () => 'Started drafting a document for a matter',
-  DRAFTING_JOB_RUNNING: () => 'Is drafting a document',
-  DRAFTING_JOB_HELD: () => 'Paused drafting a document and surfaced why',
-  DRAFTING_JOB_DELIVERED: () => 'Filed a drafted document on the matter',
-  DRAFTING_JOB_FAILED: () => 'Could not finish drafting a document',
-  DRAFTING_JOB_RESUME_REQUESTED: () => 'Was asked to resume drafting a document',
-  DRAFTING_JOB_REQUEST_ADDED: () => 'Was asked to add to a document being drafted',
+  DEMAND_TASK_SUBMITTED: () => 'Started a gap audit and draft demand for a matter',
+  DEMAND_TASK_RUNNING: () => 'Is preparing a gap audit and draft demand',
+  DEMAND_TASK_HELD: () => 'Paused a gap audit and draft demand and surfaced why',
+  DEMAND_TASK_DELIVERED: () => 'Filed a gap audit and draft demand on the matter',
+  DEMAND_TASK_FAILED: () => 'Could not finish a gap audit and draft demand',
+  DEMAND_TASK_RESUME_REQUESTED: () => 'Was asked to resume a gap audit and draft demand',
+  DRAFTING_TASK_SUBMITTED: () => 'Started drafting a document for a matter',
+  DRAFTING_TASK_RUNNING: () => 'Is drafting a document',
+  DRAFTING_TASK_HELD: () => 'Paused drafting a document and surfaced why',
+  DRAFTING_TASK_DELIVERED: () => 'Filed a drafted document on the matter',
+  DRAFTING_TASK_FAILED: () => 'Could not finish drafting a document',
+  DRAFTING_TASK_RESUME_REQUESTED: () => 'Was asked to resume drafting a document',
+  DRAFTING_TASK_REQUEST_ADDED: () => 'Was asked to add to a document being drafted',
   // The words are operator/workspace_broker/library_setup_wording.py ACTIVITY's
   // (the Captain reads them there); tests/library-setup-activity.test.ts pins them.
   LIBRARY_SETUP_SUBMITTED: () =>
@@ -472,18 +473,18 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   LIBRARY_SETUP_ACCEPTED: () => "Made and filed a library file from the firm's own document",
   LIBRARY_SETUP_HELD: () => 'Paused setting up a library file for SMD to look at',
   LIBRARY_SETUP_FAILED: () => 'Could not finish setting up a library file',
-  LITIGATION_JOB_SUBMITTED: () => 'Started a litigation status list',
-  LITIGATION_JOB_RUNNING: () => 'Is preparing a litigation status list',
-  LITIGATION_JOB_HELD: () => 'Paused a litigation status list and surfaced why',
-  LITIGATION_JOB_DELIVERED: () => 'Filed a litigation status list in the firm library',
-  LITIGATION_JOB_FAILED: () => 'Could not finish a litigation status list',
-  LITIGATION_JOB_RESUME_REQUESTED: () => 'Was asked to resume a litigation status list',
-  NEGOTIATION_JOB_SUBMITTED: () => 'Started a check for new offers',
-  NEGOTIATION_JOB_RUNNING: () => 'Is checking for new offers',
-  NEGOTIATION_JOB_DELIVERED: () => 'Checked for new offers and kept Negotiation Details current',
-  NEGOTIATION_JOB_FAILED: () => 'Could not finish a check for new offers',
-  NEGOTIATION_JOB_RESUME_REQUESTED: () => 'Was asked to resume a check for new offers',
-  NOTE_JOB_RECORDED: () => 'Was given a note from SMD to send to your team',
+  LITIGATION_TASK_SUBMITTED: () => 'Started a litigation status list',
+  LITIGATION_TASK_RUNNING: () => 'Is preparing a litigation status list',
+  LITIGATION_TASK_HELD: () => 'Paused a litigation status list and surfaced why',
+  LITIGATION_TASK_DELIVERED: () => 'Filed a litigation status list in the firm library',
+  LITIGATION_TASK_FAILED: () => 'Could not finish a litigation status list',
+  LITIGATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a litigation status list',
+  NEGOTIATION_TASK_SUBMITTED: () => 'Started a check for new offers',
+  NEGOTIATION_TASK_RUNNING: () => 'Is checking for new offers',
+  NEGOTIATION_TASK_DELIVERED: () => 'Checked for new offers and kept Negotiation Details current',
+  NEGOTIATION_TASK_FAILED: () => 'Could not finish a check for new offers',
+  NEGOTIATION_TASK_RESUME_REQUESTED: () => 'Was asked to resume a check for new offers',
+  NOTE_TASK_RECORDED: () => 'Was given a note from SMD to send to your team',
   // Case-manager casework. Each line is a fact about the firm's own task list:
   // what a person answered, and what the Operator closed because the record
   // already showed it done.
@@ -512,7 +513,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   ESCALATION_ACKNOWLEDGED: () => 'An escalation was acknowledged',
   AGENT_STOPPED: () => 'Your operator was paused',
   AGENT_RESUMED: () => 'Your operator resumed work',
-  ENTITLEMENT_CHANGED: (e) =>
+  PERMISSION_CHANGED: (e) =>
     e.target
       ? `A routine's autonomy level was changed (${clientTierPhrase(e.target)})`
       : "A routine's autonomy level was changed",
@@ -549,12 +550,22 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   COMPLIANCE_RECORD_EXPORTED: () => 'The Record for a matter was downloaded',
 }
 
-/** Raw action strings with authored client copy. */
+/**
+ * The authored wording for a stored action. This file is keyed by the names
+ * actions have now; an entry keeps the name it was written under, so every
+ * lookup goes through the rule (operator/bin/lib/job_lanes_gen.py).
+ */
+function wordingFor(action: string): SummaryBuilder | undefined {
+  return CLIENT_LANGUAGE[currentAction(action)]
+}
+
+/** Actions with authored client copy, by the names they have now. */
 export const MAPPED_ACTIONS: readonly string[] = Object.keys(CLIENT_LANGUAGE)
 
 /**
- * The action filter to push into the runtime read (SQL-side) so a chatty
- * agent's suppressed noise cannot starve client feeds to emptiness.
+ * The action filter for the chosen categories. It is applied in memory
+ * (`applyAuditFilters` in audit.ts), after the page has read the window's
+ * entries from the seat; nothing is filtered in the seat's own query.
  */
 export function mappedActionsForCategories(categoryKeys: readonly string[]): string[] {
   if (categoryKeys.length === 0) return [...MAPPED_ACTIONS]
@@ -564,7 +575,7 @@ export function mappedActionsForCategories(categoryKeys: readonly string[]): str
 
 /** Client-language summary for one entry, or null when unmapped. */
 export function clientSummaryFor(entry: AuditEntry): string | null {
-  const build = CLIENT_LANGUAGE[entry.action]
+  const build = wordingFor(entry.action)
   return build ? build(entry) || null : null
 }
 
@@ -575,13 +586,13 @@ export function clientSummaryFor(entry: AuditEntry): string | null {
  * RULE_RECORDED_BY_SMD line. The feed drops these rows (AuditLogTable.astro).
  */
 export function isWithheldEntry(entry: AuditEntry): boolean {
-  const build = CLIENT_LANGUAGE[entry.action]
+  const build = wordingFor(entry.action)
   return build !== undefined && build(entry) === ''
 }
 
 /** True when the entry has authored client language. */
 export function isClientVisibleAction(action: string): boolean {
-  return action in CLIENT_LANGUAGE
+  return wordingFor(action) !== undefined
 }
 
 /**
@@ -597,8 +608,8 @@ export function isClientVisibleAction(action: string): boolean {
 export type ActivityDisposition = 'mapped' | 'suppressed' | 'undeclared'
 
 export function activityDisposition(action: string): ActivityDisposition {
-  if (action in CLIENT_LANGUAGE) return 'mapped'
-  if (SUPPRESSED_ACTIONS.has(action)) return 'suppressed'
+  if (wordingFor(action) !== undefined) return 'mapped'
+  if (SUPPRESSED_ACTIONS.has(currentAction(action))) return 'suppressed'
   return 'undeclared'
 }
 

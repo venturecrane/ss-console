@@ -709,13 +709,12 @@ fi
 # the regular-file count before and after into <tree>/volume-epoch.state. These
 # hold the move on every boot and every hour after it: the old name holds
 # nothing (anything there but directories means two trees, which the boot
-# refuses to merge), the tree is a real directory at the new name, both run
-# dirs are bind mounts of THAT tree (same device and inode; the old run dir
-# stays for one release, for jobs held across the move), and the two counts
+# refuses to merge), the tree is a real directory at the new name, the run
+# dir is a bind mount of THAT tree (same device and inode), and the two counts
 # are equal.
 #
 # What makes these able to FAIL: write one file under /opt/data/medchron; boot
-# with the bind loop skipped, or bind a run dir to another directory; edit
+# with the bind skipped, or bind the run dir to another directory; edit
 # files_after in the state file, or remove the file on a seat that authors a
 # lane. operator/templates/tests/test_selftest.py plants each one.
 local _jv_tree="${SEAT_ROOT}${SMD_LAYOUT_JOBS_DATA}"
@@ -723,7 +722,7 @@ local _jv_equal="f=${_jv_tree}/volume-epoch.state; b=\$(sed -n s/^files_before=/
 check "jobs-volume-old-tree-holds-no-files" "[ -z \"\$(find ${SEAT_ROOT}/opt/data/medchron ! -type d 2>/dev/null | head -n 1)\" ]"
 if any_lane_runs; then
 check "jobs-volume-tree-present" "test -d ${_jv_tree} && ! test -L ${_jv_tree}"
-check "jobs-volume-run-dirs-bound" "t=\$(stat -c %d:%i ${_jv_tree}) && for d in ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN} ${SEAT_ROOT}/run/smd-medchron; do mountpoint -q \$d && [ \"\$(stat -c %d:%i \$d)\" = \"\$t\" ] || exit 1; done"
+check "jobs-volume-run-dirs-bound" "d=${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}; mountpoint -q \$d && [ \"\$(stat -c %d:%i \$d)\" = \"\$(stat -c %d:%i ${_jv_tree})\" ]"
 check "jobs-volume-move-counts-equal" "${_jv_equal}"
 else
 # No lane: the tree exists only if an earlier boot moved one, and then its record must still agree.

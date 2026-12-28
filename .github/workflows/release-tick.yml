@@ -18,10 +18,13 @@
 # build-seat-image after a build) start a tick the moment the artifact is
 # published, not when the whole Deploy run ends. A run that advanced a ring
 # (exit 0) starts the next run itself, so the next ring follows in minutes
-# instead of waiting for a cron slot. Every dispatch is skipped when a tick is
-# already waiting (queued or pending), because this lane keeps one running and
-# one pending run and a further dispatch would only replace the pending one,
-# leaving a cancelled run behind. The cron every 5 minutes is the backstop.
+# instead of waiting for a cron slot. Every start goes through
+# scripts/ci-start-workflow.sh, which skips it when a tick is already waiting to
+# begin, because this lane keeps one running and one pending run and a further
+# dispatch would only replace the pending one, leaving a cancelled run behind. A
+# run that has waited longer than any real wait is not waiting (one sat queued
+# from 2026-12-07 and every start was skipped for it). The cron every 5 minutes
+# is the backstop.
 # Deploy's completion no longer starts a run (2026-11-05): with the publish
 # jobs dispatching, that trigger only replaced pending runs and left four
 # cancelled ones behind in one evening.
@@ -142,7 +145,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-      # gh workflow run release-tick.yml (Start the next ring).
+      # scripts/ci-start-workflow.sh (Start the next ring).
       actions: write
     if: >-
       vars.FLEET_RELEASE_ENABLED == 'true' && vars.DEPLOY_ENABLED == 'true' &&
@@ -290,30 +293,19 @@ jobs:
       # A run advances at most one ring. When it advanced one, start the next run
       # now so the next ring does not wait for a cron slot. Never after a dry run,
       # an urgent one-seat run (it exits before writing fleet_rc), or a run that
-      # waited or halted. Skipped when a tick is already queued (see the header).
+      # waited or halted. The script skips it when a tick is already waiting (see the header).
       - name: Start the next ring
         if: steps.tick.outputs.fleet_rc == '0' && env.DRY_RUN == '' && env.SEAT == 'none'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A run waiting on the concurrency lane reports `pending`, a run not yet
-          # picked up reports `queued`; either one already covers this change.
-          waiting=$(
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status queued --json databaseId --jq '.[0].databaseId'
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status pending --json databaseId --jq '.[0].databaseId'
-          )
-          if [ -z "$waiting" ]; then
-            gh workflow run release-tick.yml --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "a tick is already queued"
-          fi
+        run: bash scripts/ci-start-workflow.sh release-tick.yml
 
       # A seat that took a release must have its signed spec compiled against
       # what it now runs, or it reports "spec unverified" until some later push
       # (2026-11-04). Any run that decided a seat dispatches Deploy (deploy.yml),
       # whatever its exit (a halted run may have landed seats before it halted),
       # an urgent one-seat run included; on a dispatch only its spec publisher runs.
-      # Skipped when a Deploy is already waiting: it converges every seat when it runs.
+      # The script skips it when a Deploy is already waiting: that one converges every seat.
       - name: Republish the seat specs
         if: always() && env.DRY_RUN == ''
         env:
@@ -325,15 +317,7 @@ jobs:
             exit 0
           fi
           echo "seats decided: $(sort -u "$FLEET_LANDED_FILE" | tr '\n' ' ')"
-          waiting=$(
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --status queued --json databaseId --jq '.[0].databaseId'
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --status pending --json databaseId --jq '.[0].databaseId'
-          )
-          if [ -z "$waiting" ]; then
-            gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "a Deploy run is already waiting; it republishes the specs"
-          fi
+          bash scripts/ci-start-workflow.sh deploy.yml
 
   # No environment and no secrets: says why a run did nothing.
   disabled:

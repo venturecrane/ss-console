@@ -78,7 +78,8 @@ case "${ACTION}" in
     fi
     # The newest twin of that job, whichever lane ran it.
     # Both run dirs: a seat whose image predates the ADR 0103 volume move has the
-    # old one only, and a moved seat binds one tree at both (the same twin, listed twice).
+    # old one only, and one whose image predates 2026-12-27 binds the one tree at both
+    # (the same twin, listed twice).
     TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${JOB} ${RUN_DIR_BEFORE_R2}/lane-proofs/*/*/${JOB} 2>/dev/null | sort | tail -1")"
     [ -n "${TWIN}" ] || { echo "no proof run of ${JOB} on ${SLUG}" >&2; exit 1; }
     on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${JOB}/data/raw" --exclude "${JOB}/data/*/raw" \

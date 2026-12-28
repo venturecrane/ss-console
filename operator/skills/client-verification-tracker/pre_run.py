@@ -258,27 +258,16 @@ def load_chase_config(customer_yaml_path: str | None = None) -> tuple[ChaseConfi
     that carries the escalator's windows). ``refire_days`` for the internal
     escalation comes from ``escalation.refire_days`` (pack default 3).
 
-    Missing file, missing PyYAML, or an unparseable file -> unauthored config
+    Missing file or an unparseable file -> unauthored config
     (fail-closed) with the pack-default refire window. Config-read failure is the
     unauthored path by design (never a silent cadence)."""
-    path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
-    if not path:
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
-    try:
-        import yaml  # available in the Hermes venv (the overlay's config reader uses it)
-    except ImportError:
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except (OSError, yaml.YAMLError):
-        return ChaseConfig(), _DEFAULT_REFIRE_DAYS
+    data = _H.read_customer_yaml(customer_yaml_path)
     settings = _find_skill_settings(data)
     config = ChaseConfig(
         chase_cadence_days=_pos_int_or_none(settings.get("chase_cadence_days")),
         escalate_after_attempts=_pos_int_or_none(settings.get("escalate_after_attempts")),
     )
-    esc = data.get("escalation") if isinstance(data, dict) else None
+    esc = data.get("escalation")
     refire_days = _pos_int(esc.get("refire_days") if isinstance(esc, dict) else None, _DEFAULT_REFIRE_DAYS)
     return config, refire_days
 
@@ -1085,10 +1074,10 @@ def main() -> int:
     if not customer_slug:
         sys.stderr.write("[pre_run] CUSTOMER_SLUG unset; falling back to wake\n")
         return _blind_wake("customer_slug_unset_fail_open")
-    config, refire_days = load_chase_config()
     today = datetime.now(timezone.utc).date()
     source = SmokeballSubprocessSource(today)
     try:
+        config, refire_days = load_chase_config()
         return asyncio.run(
             run_once(
                 [source],

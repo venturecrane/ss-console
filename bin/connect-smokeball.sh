@@ -130,23 +130,10 @@ fi
 echo "gate: ${APP_NAME} runs ${RUNNING_REF:0:12}, the newest completed release (no image drift) — proceeding" >&2
 
 # Read environment + region from the smokeball connector block (defaults staging/us).
-SB_FIELDS=()
-while IFS= read -r _line; do SB_FIELDS+=("${_line}"); done < <(
-  CUSTOMER_YAML="$CUSTOMER_YAML" uv run --quiet --with pyyaml python3 -c "
-import os, yaml
-with open(os.environ['CUSTOMER_YAML']) as f:
-    c = yaml.safe_load(f) or {}
-sb = {}
-for conn in (c.get('connectors') or {}).values():
-    if isinstance(conn, dict) and str(conn.get('backend', '')) == 'mcp:smokeball':
-        sb = conn
-        break
-print(str(sb.get('environment', 'staging')).strip().lower())
-print(str(sb.get('region', 'us')).strip().lower())
-"
+{ read -r SB_ENV; read -r SB_REGION; } < <(
+  "${REPO_ROOT}/operator/bin/customer-setting" connector "${CUSTOMER_YAML}" backend=mcp:smokeball \
+    environment=staging region=us
 )
-SB_ENV="${SB_FIELDS[0]:-staging}"
-SB_REGION="${SB_FIELDS[1]:-us}"
 [ "$SB_ENV" = "production" ] || SB_ENV="staging"   # normalize anything else to staging
 
 # Auth host by (region, environment) — must match the connector + provider tables.

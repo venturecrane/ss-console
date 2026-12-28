@@ -388,6 +388,14 @@ def _distinct(i: int) -> bytes:
     return docx(p(f"Finished paper number {i} of an invented firm."))
 
 
+def test_the_same_paper_is_the_same_file_whenever_it_is_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _distinct(0)
+    monkeypatch.setattr("time.time", lambda: 1_000_000_000.0)
+    assert _distinct(0) == first
+
+
 def test_a_slot_holds_three_examples_at_the_root(tmp_path: Path) -> None:
     fake = FakeVault()
     vault = _vault(tmp_path, fake)

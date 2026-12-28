@@ -278,10 +278,9 @@ _RUNTIME_KIND_RE = re.compile(r"^[a-z_]{1,32}$")
 def _db_path_from_binding(binding_env: str, *, fallback_env: str | None = None) -> str | None:
     """Resolve a per-customer D1 file path from a binding env var.
 
-    The binding var may carry EITHER a direct filesystem path (e.g.
-    ``/opt/data/audit.db`` — how the live Machine sets it) OR the NAME of
-    another env var that holds the path (the documented indirection). Handle
-    both: a value starting with ``/`` is the path itself; otherwise it is a
+    The binding var may carry EITHER a direct filesystem path (how the live
+    Machine sets it) OR the NAME of another env var that holds the path (the
+    documented indirection). Handle both: a value starting with ``/`` is the path itself; otherwise it is a
     var name to look up. Returns None when nothing resolves (→ honest empty
     page, never a guess)."""
     binding = os.environ.get(binding_env)

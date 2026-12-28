@@ -298,7 +298,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-      # gh workflow run release-tick.yml (Start the release tick).
+      # scripts/ci-start-workflow.sh (Start the release tick).
       actions: write
     steps:
       - name: Checkout
@@ -331,24 +331,13 @@ jobs:
         run: bash scripts/ci-publish-skills.sh
 
       # Start the release tick now, not when every job of this run has ended.
-      # Skipped when a tick is already queued: the concurrency lane keeps one
-      # running and one pending, so a second dispatch would only replace the
-      # pending one and leave a cancelled run behind.
+      # The script skips it when a tick is already waiting to begin: the
+      # concurrency lane keeps one running and one pending, so a second dispatch
+      # would only replace the pending one and leave a cancelled run behind.
       - name: Start the release tick
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A run waiting on the concurrency lane reports `pending`, a run not yet
-          # picked up reports `queued`; either one already covers this change.
-          waiting=$(
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status queued --json databaseId --jq '.[0].databaseId'
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status pending --json databaseId --jq '.[0].databaseId'
-          )
-          if [ -z "$waiting" ]; then
-            gh workflow run release-tick.yml --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "a tick is already queued"
-          fi
+        run: bash scripts/ci-start-workflow.sh release-tick.yml
 
   # The seat image, built on merge (ADR 0096). No laptop: `fleet build` runs here
   # at the merged commit and records the release in D1; release-tick.yml then
@@ -380,7 +369,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-      # gh workflow run release-tick.yml (Start the release tick).
+      # scripts/ci-start-workflow.sh (Start the release tick).
       actions: write
     steps:
       - name: Checkout
@@ -482,25 +471,14 @@ jobs:
           exit "$rc"
 
       # Start the release tick now, not when every job of this run has ended.
-      # Skipped when a tick is already queued: the concurrency lane keeps one
-      # running and one pending, so a second dispatch would only replace the
-      # pending one and leave a cancelled run behind.
+      # The script skips it when a tick is already waiting to begin: the
+      # concurrency lane keeps one running and one pending, so a second dispatch
+      # would only replace the pending one and leave a cancelled run behind.
       - name: Start the release tick
         if: steps.changes.outputs.relevant == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A run waiting on the concurrency lane reports `pending`, a run not yet
-          # picked up reports `queued`; either one already covers this change.
-          waiting=$(
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status queued --json databaseId --jq '.[0].databaseId'
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status pending --json databaseId --jq '.[0].databaseId'
-          )
-          if [ -z "$waiting" ]; then
-            gh workflow run release-tick.yml --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "a tick is already queued"
-          fi
+        run: bash scripts/ci-start-workflow.sh release-tick.yml
 
       - name: No image paths changed
         if: steps.changes.outputs.relevant != 'true'
@@ -530,7 +508,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-      # gh workflow run release-tick.yml (Start the release tick).
+      # scripts/ci-start-workflow.sh (Start the release tick).
       actions: write
     steps:
       - name: Checkout
@@ -589,22 +567,13 @@ jobs:
       # Start the release tick now. Since #3871 an image waits for the jobs bundle
       # built for it, so the tick the image build started finds nothing to do yet;
       # without this the release waited for the next scheduled tick (2026-11-07,
-      # #3871's own release: 3 of its 29 minutes, up to 5). Same guard as the
-      # other publish jobs: skipped while a tick is already queued or pending.
+      # #3871's own release: 3 of its 29 minutes, up to 5). Same script as
+      # the other publish jobs.
       - name: Start the release tick
         if: steps.changes.outputs.relevant == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          waiting=$(
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status queued --json databaseId --jq '.[0].databaseId'
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow release-tick.yml --status pending --json databaseId --jq '.[0].databaseId'
-          )
-          if [ -z "$waiting" ]; then
-            gh workflow run release-tick.yml --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "a tick is already queued"
-          fi
+        run: bash scripts/ci-start-workflow.sh release-tick.yml
 
       - name: No bundle paths changed
         if: steps.changes.outputs.relevant != 'true'

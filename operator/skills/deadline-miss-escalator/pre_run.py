@@ -205,22 +205,10 @@ def load_escalation_config(
 
     Keys, all under the top-level ``escalation:`` block, all optional:
     ``escalation_window_days`` / ``near_days`` / ``notify_days`` /
-    ``refire_days`` / ``ack_snooze_days``. Missing file, missing PyYAML, or an
-    unparseable file → pack defaults (authored content, never a crash and never
+    ``refire_days`` / ``ack_snooze_days``. Missing file or an unparseable
+    file → pack defaults (authored content, never a crash and never
     silent suppression)."""
-    path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
-    if not path:
-        return _PACK_DEFAULT_WINDOWS, _PACK_DEFAULT_FIRE_POLICY
-    try:
-        import yaml  # available in the Hermes venv (the overlay's config reader uses it)
-    except ImportError:
-        return _PACK_DEFAULT_WINDOWS, _PACK_DEFAULT_FIRE_POLICY
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except (OSError, yaml.YAMLError):
-        return _PACK_DEFAULT_WINDOWS, _PACK_DEFAULT_FIRE_POLICY
-    esc = data.get("escalation") if isinstance(data, dict) else None
+    esc = _H.read_customer_yaml(customer_yaml_path).get("escalation")
     if not isinstance(esc, dict):
         return _PACK_DEFAULT_WINDOWS, _PACK_DEFAULT_FIRE_POLICY
     windows = EscalationWindows(
@@ -249,19 +237,7 @@ def load_matter_lookup_budget(customer_yaml_path: str | None = None) -> int:
     forces the degraded path for the runtime rehearsal — a config value, not a
     test sentinel in production code. Missing/invalid → the default.
     """
-    path = customer_yaml_path or os.environ.get("SMD_CUSTOMER_YAML_PATH")
-    if not path:
-        return _DEFAULT_MATTER_LOOKUP_BUDGET
-    try:
-        import yaml
-    except ImportError:
-        return _DEFAULT_MATTER_LOOKUP_BUDGET
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except (OSError, yaml.YAMLError):
-        return _DEFAULT_MATTER_LOOKUP_BUDGET
-    esc = data.get("escalation") if isinstance(data, dict) else None
+    esc = _H.read_customer_yaml(customer_yaml_path).get("escalation")
     if not isinstance(esc, dict):
         return _DEFAULT_MATTER_LOOKUP_BUDGET
     raw = esc.get("matter_lookup_budget")
@@ -1347,10 +1323,10 @@ def main() -> int:
     if not customer_slug:
         sys.stderr.write("[pre_run] CUSTOMER_SLUG unset; falling back to wake\n")
         return _blind_wake("customer_slug_unset_fail_open")
-    windows, fire_policy = load_escalation_config()
     today = datetime.now(timezone.utc).date()
-    source = SmokeballSubprocessSource(windows, today, matter_lookup_budget=load_matter_lookup_budget())
     try:
+        windows, fire_policy = load_escalation_config()
+        source = SmokeballSubprocessSource(windows, today, matter_lookup_budget=load_matter_lookup_budget())
         return asyncio.run(
             run_once(
                 [source],

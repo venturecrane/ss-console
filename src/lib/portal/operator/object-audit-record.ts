@@ -342,6 +342,7 @@ export function parseObjectAuditRows(data: unknown): ObjectAuditRow[] {
     out.push({
       id,
       ts,
+      // As stored, never translated: the row's hash covers this name, and the download carries both.
       actionType,
       actor,
       actorRole: optString(item['actor_role']),

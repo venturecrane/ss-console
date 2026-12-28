@@ -87,6 +87,7 @@ def test_canonical_exists_and_exports_the_shared_set() -> None:
         "writer_factory",
         "warn_observability_failure",
         "load_sibling",
+        "read_customer_yaml",
         "load_customer_yaml",
         "write_dispatch_envelope",
         "canonical_body_sha256",

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# customer-setting <question> <customer.yaml> [words]: what a shell script asks of
+# a client's settings. The questions are the functions of lib/customer_setting.py.
+set -euo pipefail
+OPERATOR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PYTHONPATH="${OPERATOR}"
+exec uv run --quiet --no-project --with pyyaml python3 -m bin.lib.customer_setting "$@"
