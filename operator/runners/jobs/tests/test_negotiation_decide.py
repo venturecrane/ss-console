@@ -1050,8 +1050,9 @@ def test_one_event_in_two_files_whose_payer_is_named_differently_is_never_two_ro
     said = "Sample Mutual tenders its policy limits to your client for Dana Driver."
     a = made(CARRIER_MAIL.format(body=said), "A.eml", file_id="a")
     b = made(CARRIER_MAIL.format(body=said), "B.eml", file_id="b")
-    by = lambda who: three(n(0, said, "policy_limits_tender", by=who))  # noqa: E731 - two short readings
-    _plan, out = batch([a, b], {"a": by("Sample Mutual"), "b": by("Dana Driver")}, tab(DEMAND))
+    names = {"a": "Sample Mutual", "b": "Dana Driver"}
+    reads = {f: three(n(0, said, "policy_limits_tender", by=who)) for f, who in names.items()}
+    _plan, out = batch([a, b], reads, tab(DEMAND))
     assert [o.status for o in out] == ["enter", "surfaced"]
     # A name only one read gives is no one's: the row does not state it.
     split = [[n(0, said, "policy_limits_tender", by=w)] for w in ("Sample Mutual", "Dana Driver", "Elsewhere Co")]
