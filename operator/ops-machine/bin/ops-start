@@ -18,7 +18,10 @@ if [ ! -d "$HOME/dev/engagements/.git" ] || [ ! -x "$HOME/.venvs/tools/bin/pytho
   /opt/ops/bin/ops-bootstrap || { echo "setup failed; see ~/logs/bootstrap.log"; exec bash -l; }
   . "$HOME/.bashrc" 2>/dev/null || true
 fi
-git -C "$HOME/dev/ss-console" pull -q --ff-only 2>/dev/null || true
+# Not while a firm request runs from this checkout: its agents read their pages and code from it.
+# shellcheck source=ops-checkout-lib.sh
+. "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
+requests_running || git -C "$HOME/dev/ss-console" pull -q --ff-only 2>/dev/null || true
 git -C "$HOME/dev/engagements" pull -q --ff-only 2>/dev/null || true
 cd "$HOME/dev/ss-console" || exit 1
 

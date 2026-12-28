@@ -110,7 +110,9 @@ export FLY_API_TOKEN
 # a stalled transfer after a minute, the whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300) and
 # fast-forwarded. When the fetch fails (the network, GitHub), the job runs on the commit it has, logged as
 # such, but only while the last fetch that worked is under a day old: a fetch that fails on every offer
-# becomes a wait, so it is seen. Anything else is never run on: the job waits for SMD
+# becomes a wait, so it is seen. While another request runs from the checkout it is not moved, and this one runs
+# on the commit it has (requests_running, 2026-12-28: a second request's start changed the first one's pages and
+# code). Anything else is never run on: the job waits for SMD
 # (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
 # run's log says which check stopped it.
 stamp() { date -u +%FT%TZ; }
