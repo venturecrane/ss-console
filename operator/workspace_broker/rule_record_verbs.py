@@ -17,12 +17,12 @@ caller says:
 
 * the sender is on this seat's roster (``scope.inbound_allow_from``);
 * the named email is a received message in this mailbox's Inbox, sent by that
-  sender (``msgraph_lookup.received_by_graph_id``: not a draft, not this
-  mailbox's own, no foreign replyTo), and not a forward (an ``FW:``/``Fwd:``
-  subject is refused);
+  sender (``rule_email``, Microsoft 365 or AgentMail: not this mailbox's own,
+  no foreign replyTo), and not a forward (an ``FW:``/``Fwd:`` subject is
+  refused);
 * the audit log records it arriving (an ``INBOUND_RECEIVED`` row for its id);
-* the rule's text appears verbatim in what the sender wrote: Graph's
-  ``uniqueBody`` (``body`` only when Graph gives none), cut at the first
+* the rule's text appears verbatim in what the sender wrote: the provider's
+  copy without the quoted history (``rule_email``), cut at the first
   forwarded-message header, compared with whitespace, case and curly quotes
   folded. It must say something beyond the stock line "this should be a firm
   rule" (:data:`MIN_RULE_CHARS` characters of its own);
@@ -81,7 +81,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import msgraph_lookup, own_rule_verbs, preference_marker, rule_owed_close, rule_record_replace, rule_store_read
+from . import own_rule_verbs, preference_marker, rule_email, rule_owed_close, rule_record_replace, rule_store_read
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
@@ -91,7 +91,6 @@ from .establishment_validation import (
     normalize_rule_text,
     require_address,
 )
-from .msgraph_ops import MsGraphRefused
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
 from .rule_reach import firm_subject
@@ -130,8 +129,6 @@ _FORWARD_SUBJECT = re.compile(r"^\s*(fw|fwd)\s*:", re.IGNORECASE)
 #: "Original Message", an underscore rule, "From: ..."), or a ">" quote line.
 _FORWARD_LINE = re.compile(r"^(?:-{2,}.*forwarded|from:\s|>)", re.IGNORECASE)
 SCOPE = "firm_adjust"
-_GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
-_SOURCE_SELECT = "id,subject,body,uniqueBody"
 
 
 def _plain(body: Any) -> str:
@@ -200,39 +197,21 @@ def _rule_of(raw: Any) -> str:
     return text
 
 
-def _evidence(broker: BrokerContext, sender: str, gid: str) -> tuple[dict[str, str], str]:
+def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict[str, str], str]:
     """Every check on the client's email, fresh from the mailbox, and what he
     wrote in it (his own words). Raises ``RecordRefused``."""
     if not authored_policy(broker.customer_path).allows_reply_to(sender):
         raise NotTheirRule(f"{sender} is not on this seat's roster (scope.inbound_allow_from)")
-    if not _GRAPH_ID.match(gid):
-        raise RecordRefused("message_id must be the email's Graph id (the requests index's vendor_message_id)")
-    ops = broker.msgraph
-    if ops is None or not broker.audit_db_path:
-        raise RecordRefused("this seat has no Graph mailbox and audit log to check the email against")
-    try:
-        found = msgraph_lookup.received_by_graph_id(ops, gid)
-    except MsGraphRefused as exc:
-        raise RecordRefused(str(exc)) from exc
-    if found is None or not found["graph_message_id"]:
-        raise RecordRefused("that email is not in this seat's Inbox as a received message")
+    if not broker.audit_db_path:
+        raise RecordRefused("this seat has no audit log to check the email against")
+    found = rule_email.read(broker, message_id)
     if found["sender"] != sender:
         raise NotTheirRule(f"that email was sent by {found['sender']}, not {sender}")
-    if not _arrived(str(broker.audit_db_path), gid):
+    if not _arrived(str(broker.audit_db_path), message_id):
         raise RecordRefused("the audit log holds no record of that email arriving on this seat")
-    source = msgraph_lookup._read(ops, ops._mail_path("messages", gid) + f"?$select={_SOURCE_SELECT}")
-    if not isinstance(source, dict) or str(source.get("id") or "") != gid:
-        raise RecordRefused("the mailbox answered for a different message than the one named; refusing")
-    subject = str(source.get("subject") or "")
-    if _FORWARD_SUBJECT.match(subject):
+    if _FORWARD_SUBJECT.match(found["email"]["subject"]):
         raise NotTheirRule("that email is a forward; a rule is recorded from the email its author sent")
-    email = {
-        "graph_message_id": gid,
-        "internet_message_id": found["internet_message_id"],
-        "received_at": found["received_at"],
-        "subject": subject,
-    }
-    return email, _own_words(_plain(source.get("uniqueBody")) or _plain(source.get("body")))
+    return found["email"], _own_words(next((t for t in map(_plain, found["bodies"]) if t), ""))
 
 
 def _digest(p: dict[str, Any]) -> str:

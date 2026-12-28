@@ -18,7 +18,7 @@ rule, whoever says them second.
 
 ONLY WHAT IS CERTAIN. A sentence that may be cut off or is in a list, one that points at something else, and one said again after a
 later rule for the same documents (which of the two stands is not code's to guess) go to SMD. So does every rule on a seat
-with no Microsoft mailbox (:func:`may_state`).
+with no mailbox the broker can read, Microsoft 365 or AgentMail (:func:`may_state`).
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
 not one the seat records (not about a document, no one kind, not theirs to state, not certain), so it
@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import preference_purge, preference_record, rule_reach_said, rule_record_verbs, rule_said
+from . import preference_purge, preference_record, rule_email, rule_reach_said, rule_record_verbs, rule_said
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
 from .recipient_policy import authored_policy, normalize_address
@@ -48,20 +48,20 @@ def refused(reason: str, technical: bool = False, to_smd: bool = False) -> dict[
 
 
 def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
-    """The refusal when ``sender`` is not staff this seat takes rules from; else None. A seat with no Microsoft
+    """The refusal when ``sender`` is not staff this seat takes rules from; else None. A seat with no
     mailbox can never check the email, which is how it is set up and no failure: their rule is SMD's by hand."""
     who = normalize_address(sender)
     try:
         policy = authored_policy(broker.customer_path)
-        ours = normalize_address(broker.msgraph.mailbox()) if broker.msgraph is not None else ""
+        ours = rule_email.address(broker)
     except Exception as exc:  # noqa: BLE001 - who is staff cannot be read: nothing was decided
         return refused(f"the seat's staff list cannot be read ({type(exc).__name__})", technical=True)
-    if not policy.allows_reply_to(who) or policy.device_reply_target(who) is not None or who == ours:
+    if not policy.allows_reply_to(who) or policy.device_reply_target(who) is not None or who == normalize_address(ours):
         return refused("the sender is not on the client's staff list (scope.inbound_allow_from)")
-    if broker.msgraph is None:
+    if ours is None:
         # ``no_mailbox``: how the seat is set up, so not even an undo it cannot do pages SMD.
         return {
-            **refused("this seat has no Microsoft mailbox to check the email against", to_smd=True),
+            **refused("this seat has no mailbox to check the email against", to_smd=True),
             "no_mailbox": True,
         }
     return None
