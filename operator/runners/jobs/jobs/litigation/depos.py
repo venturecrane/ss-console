@@ -8,7 +8,8 @@ The firm's markups (2026-12-03):
   as ``calread.py`` read them: the deposition itself, never its prep, notice or
   subpoena, nor one cancelled or moved to another day. The next entry on or
   after today is the Date Set; the latest before today is the Date Taken.
-  Tagged "calendar".
+  Tagged "calendar". Where the Date Set's entry says it moved and gives no new
+  day, the row prints the entry's own words, so it never looks settled.
 * The Discovery Details screen's Depositions tab (``discdetails.py``: Party,
   Deponent, Description, Date, Court Reporter, Notes) gives a Date Set or Date
   Taken the calendar does not have, tagged "Discovery Details"; and a
@@ -188,7 +189,8 @@ def _entries(
             continue
         subject = " ".join(str(e.get("subject") or "").split())
         who = r["who"] or _deponent_text(subject).strip() or subject  # no name was read: its own words
-        out.append(("calendar", who, (day, courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
+        by = courtdates.LTB if e.get("ltb") else courtdates.STAFF
+        out.append(("calendar", who, (day, by, subject if r["moved"] else "")))
     for f in files:
         name = str(f.get("name") or "")
         if f.get("deleted") or _EMAIL.match(name) or str(f.get("ext") or "").lower() in (".msg", ".eml"):
@@ -269,6 +271,7 @@ def _row(p: dict[str, Any], t: str) -> dict[str, Any]:
     ahead, past = (sorted(x for x in cal if x[0] >= t), sorted(x for x in cal if x[0] < t))
     if ahead:
         row["date_set"] = _value(ahead[0][0], TAG_CALENDAR, ahead[0][1])
+        row["deponent"] = ahead[0][2] or row["deponent"]
     if past:
         row["date_taken"] = _value(past[-1][0], TAG_CALENDAR, past[-1][1])
     dates = sorted(d for r in p["screen"] if (d := dd.to_iso(r.get("date"))))
