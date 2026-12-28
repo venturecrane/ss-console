@@ -87,6 +87,7 @@ from zoneinfo import ZoneInfo
 from . import job_measures
 from . import delivery_proof, hold_class, litigation_allowance, litigation_take, page_store_meta, run_meta
 from .broker_context import BrokerContext
+from .drafting_intake import operator_library_number
 from .litigation_intake import (
     DEADLINES_FOLDER_KEY,
     FILE_TO_KEY,
@@ -96,7 +97,6 @@ from .litigation_intake import (
     firm_config,
     initiation_allows,
     monthly_budget_cents,
-    operator_library_number,
     paralegal_roster,
     requested_report,
     wants_discovery12,
