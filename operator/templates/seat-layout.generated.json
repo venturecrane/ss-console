@@ -182,10 +182,6 @@
       "path": "/run/smd-lanes",
       "when": "always"
     },
-    "legacy_audit_db": {
-      "path": "/opt/data/audit.db",
-      "when": "always"
-    },
     "litigation_broker_firm_yaml": {
       "path": "/var/lib/smd-config/litigation-broker-firm.yaml",
       "when": "always"

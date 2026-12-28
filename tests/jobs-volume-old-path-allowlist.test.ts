@@ -1,14 +1,13 @@
 /**
  * ADR 0103 R2: the seat volume's job tree is /opt/data/jobs, bound at
  * /run/smd-jobs. The old names (/opt/data/medchron, /run/smd-medchron) may be
- * written only where the move itself, its one-release compatibility bind, the
- * record-store fence or dated history needs them. Any other tracked file that
+ * written only where the move itself, the fleet tools that may meet a seat not
+ * yet moved, the record-store fence or dated history needs them. Any other tracked file that
  * names one fails here, so a later lane cannot quietly read or write the old
- * tree: on a moved seat that path is either gone or, through the compatibility
- * bind, about to be.
+ * tree: on a moved seat that path is gone.
  *
  * The list is also held the other way: an entry whose file no longer names the
- * old tree fails too, so the list shrinks when the compatibility bind goes and
+ * old tree fails too, so the list shrinks as each need ends and
  * never becomes a standing permission.
  *
  * `medchron` alone is not the old path: it is the chronology lane's name
@@ -29,14 +28,11 @@ const OLD_PATH = 'opt/data/medchron|run/smd-medchron'
 
 /** Why each file may still name the old tree. A trailing slash is a directory. */
 const ALLOWED: Record<string, string> = {
-  'operator/templates/entrypoint-lanes.sh':
-    'the move itself, and the one-release bind at /run/smd-medchron for jobs held across it',
+  'operator/templates/entrypoint-lanes.sh': 'the move itself, and the epoch-1 names it moves from',
   'operator/templates/entrypoint.sh':
     'the boot chown sweep prunes the old name too, so an old tree is never handed to the agent',
-  'operator/templates/seat-checks.sh':
-    'the self-test asserts the old tree holds no file and the compatibility run dir is bound',
-  'operator/templates/tests/test_selftest.py':
-    'plants an old tree and the two run dirs to prove those checks can fail',
+  'operator/templates/seat-checks.sh': 'the self-test asserts the old tree holds no file',
+  'operator/templates/tests/test_selftest.py': 'plants an old tree to prove that check can fail',
   'operator/bin/lib/fleet/remote_busy_probe.py':
     'the busy gate runs from the newest tooling on a seat not yet moved: old run dir when the new one is absent',
   'operator/bin/lib/fleet/remote_quiesce.py':

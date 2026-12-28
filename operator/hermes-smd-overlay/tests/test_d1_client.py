@@ -90,7 +90,7 @@ def test_construction_rejects_invalid_slug(bad_slug):
 
 def test_binding_name_as_direct_path(db_path, monkeypatch):
     """A binding_name that is itself a filesystem path (how the live Machine
-    sets SMD_D1_AUDIT_BINDING=/opt/data/audit.db) is used directly — NOT looked
+    sets SMD_D1_AUDIT_BINDING=/opt/data/audit/audit.db) is used directly — NOT looked
     up as an env var. Regression for #1285 (audit emission never wrote)."""
     monkeypatch.delenv(db_path, raising=False)  # no env var of this name exists
     c = D1Client(binding_name=db_path, customer_slug="acme")  # db_path starts with /
