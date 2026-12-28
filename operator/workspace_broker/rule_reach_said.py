@@ -24,9 +24,9 @@ from . import (
     medchron_ledger,
     msgraph_lookup,
     preference_record,
+    rule_said,
 )
 from .broker_context import BrokerContext
-from .rule_said import wording_rules_store
 from .rule_record_words import NotTheirRule
 
 EVERYONE, SENDER = "everyone", "sender"
@@ -54,6 +54,8 @@ def _of_row(row: Any, own_email: bool) -> set[str]:
 def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
     """What every piece of work the broker's hand-over rows hold for this email's thread makes. A row that ended
     because its email asked for nothing held no work."""
+    if broker.msgraph is None:
+        raise ForSmd("there is no mailbox to read the email's thread in")
     talks = msgraph_lookup.conversation_ids(broker.msgraph, internet_id)
     conn = handover_return._connect(str(broker.audit_db_path))
     try:
@@ -75,12 +77,12 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
 def kinds(broker: BrokerContext, internet_id: str, declared: Any, named: Any) -> list[str]:
     """The kinds the rule covers. Raises :class:`ForSmd` for one that is not known or not theirs to be taken."""
     asked = [str(k) for k in declared] if isinstance(declared, list) else []
-    if set(asked) - set(wording_rules_store.KINDS):
+    if set(asked) - set(rule_said.wording_rules_store.KINDS):
         raise ForSmd("it is for a kind of document the firm's rules are not kept for")
     if asked and set(asked) <= set(named if isinstance(named, list) else []):
-        return wording_rules_store.in_order(asked)
+        return rule_said.wording_rules_store.in_order(asked)
     work = thread_work(broker, internet_id)
-    if len(work) != 1 or not work <= set(wording_rules_store.KINDS) or (asked and set(asked) != work):
+    if len(work) != 1 or not work <= set(rule_said.wording_rules_store.KINDS) or (asked and set(asked) != work):
         raise ForSmd("the email does not name the kind of document, and its thread does not hold that one kind alone")
     return list(work)
 
@@ -105,7 +107,7 @@ def whose(broker: BrokerContext, sender: str, declared: Any) -> str | None:
 def reader(declared: Any) -> str:
     """Whom the documents are written to, or ``""`` for anybody."""
     said = str(declared or "")
-    if said and said not in wording_rules_store.READER_WORDS:
+    if said and said not in rule_said.wording_rules_store.READER_WORDS:
         raise ForSmd("it is for documents written to a reader the firm's rules are not kept for")
     return said
 
