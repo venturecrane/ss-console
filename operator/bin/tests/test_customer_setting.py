@@ -37,7 +37,6 @@ users:
   - {email: staff@example.com, role: staff}
   - {role: administrator}
   - {email: boss@example.com, role: %s}
-  - {email: next@example.com, role: staff}
 """
 
 
@@ -132,7 +131,6 @@ def test_a_connector_answers_by_field(seat: Path) -> None:
 def test_the_administrator_by_either_word_and_nobody_else(seat: Path, role: str) -> None:
     seat.write_text(SEAT % ("shared-cpu-2x", role))
     assert administrator(seat) == ["boss@example.com"]
-    # The awk this replaced gave the address twice when another user came after.
     seat.write_text(SEAT % ("shared-cpu-2x", "staff"))
     assert administrator(seat) == []
 
@@ -146,6 +144,16 @@ def _reauth(seat: Path) -> subprocess.CompletedProcess[str]:
     words = "ADMIN_BASE_URL PORTAL_BASE_URL OAUTH_STATE_SIGNING_KEY MICROSOFT_GRAPH_CLIENT_ID REAUTH_REVIEWER_ID"
     env = {**dict.fromkeys(words.split(), "x"), "REAUTH_CUSTOMER_EMAIL": "", "DRY_RUN": "1"}
     return _bash(seat, "bin/reauth-connector.sh", "a-seat", "microsoft-graph", **env)
+
+
+@pytest.mark.parametrize("roles", [["principal"], ["principal", "staff"], ["staff", "administrator", "principal"]])
+def test_the_re_consent_email_goes_to_exactly_one_address(seat: Path, roles: list[str]) -> None:
+    """Until 2026-12-27 the script's awk gave the address on two lines when another user came after."""
+    people = [f"  - email: person{n}@example.com\n    role: {role}\n" for n, role in enumerate(roles)]
+    seat.write_text("users:\n" + "".join(people))
+    said = _reauth(seat).stdout
+    to = said.partition("Principal email:")[2].partition("Authorize URL:")[0].split()
+    assert to == [f"person{next(n for n, r in enumerate(roles) if r != 'staff')}@example.com"]
 
 
 def _lane(seat: Path, lane: str = "marketing") -> subprocess.CompletedProcess[str]:
