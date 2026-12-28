@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from packs.law_ca.documents.revise import units
 from packs.law_ca.tests import revise_support as docs
 
@@ -49,7 +49,7 @@ def test_a_brief_reads_as_headed_sections_and_a_section_is_found_by_its_words() 
 
 def test_the_last_paragraph_before_the_page_settings_is_read() -> None:
     # The element reader once skipped past a closing tag on meeting <w:pgMar> after it, losing the body's
-    # last paragraph; the chronology's table reader shares it (packs/law_ca/wordxml.py).
+    # last paragraph; the chronology's table reader shares it (records_contract/wordxml.py).
     xml = _xml(docs.brief())
     assert wordxml.runs_text(xml[wordxml.spans(xml, "w:p")[-1].start :]).startswith("/s/ Jane Roe")
 

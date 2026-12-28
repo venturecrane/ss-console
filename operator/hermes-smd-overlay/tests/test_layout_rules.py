@@ -295,6 +295,12 @@ def _doc(*texts: str) -> bytes:
     ).encode()
 
 
+def _compiled(rule_id: str, spec_dir) -> bool:
+    """Does the installed file, read the way the drafting work reads it, hold a compiled clause of the rule?"""
+    rules = ls.read(spec_dir, lr.problems).rules
+    return any(r["rule_id"] == rule_id and r["compiled"] for r in rules)
+
+
 def _h(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
@@ -316,8 +322,8 @@ def test_the_applier_writes_the_compiled_rules_under_the_manifests_digest(tmp_pa
         ("00000002", 0, 1),
     ]
     assert manifest["layouts"][rel]["compiled"] == 1
-    assert lr.compiled_on_seat("00000001", "work_product", tmp_path)
-    assert not lr.compiled_on_seat("00000002", "work_product", tmp_path)
+    assert _compiled("00000001", tmp_path)
+    assert not _compiled("00000002", tmp_path)
     assert rel not in manifest["specs"]  # the spec gate's map is unchanged
 
 
@@ -332,7 +338,7 @@ def test_a_seat_installed_before_compiling_recompiles_on_its_next_poll(tmp_path)
     manifest_path.write_text(json.dumps(manifest))
     (tmp_path / lr.layout_rel_path("work_product")).unlink()
     assert _apply(tmp_path, blob).applied
-    assert lr.compiled_on_seat("00000001", "work_product", tmp_path)
+    assert _compiled("00000001", tmp_path)
 
 
 def test_a_layout_file_no_longer_declared_is_pruned(tmp_path):
@@ -342,7 +348,7 @@ def test_a_layout_file_no_longer_declared_is_pruned(tmp_path):
     assert not (tmp_path / lr.layout_rel_path("work_product")).exists()
 
 
-# ---- the one reader: the letter and the lane ask the same question ---------------------------
+# ---- the one reader ---------------------------
 def _installed(tmp_path):
     assert _apply(tmp_path, _doc("Two blank lines before the court name.")).applied
     return tmp_path / lr.layout_rel_path("work_product"), tmp_path / MANIFEST_NAME
@@ -350,13 +356,13 @@ def _installed(tmp_path):
 
 def test_no_store_at_all_is_not_a_fault(tmp_path):
     assert ls.read(tmp_path).status == ls.NONE
-    assert not lr.compiled_on_seat("00000001", "work_product", tmp_path)
+    assert not _compiled("00000001", tmp_path)
 
 
 def test_a_good_store_reads_ok(tmp_path):
     _installed(tmp_path)
     assert ls.read(tmp_path, lr.problems).status == ls.OK
-    assert lr.compiled_on_seat("00000001", "work_product", tmp_path)
+    assert _compiled("00000001", tmp_path)
 
 
 def _digest_differs(layout, _manifest):
@@ -384,13 +390,12 @@ def _file_lost(layout, _manifest):
 @pytest.mark.parametrize(
     "damage", [_digest_differs, _truncated, _manifest_torn, _manifest_lost, _file_lost]
 )
-def test_a_damaged_store_is_unusable_and_the_letter_agrees(tmp_path, damage):
-    """FAILS ON #3784: compiled_on_seat skipped the digest, so a digest mismatch
-    or a torn manifest told the firm "in effect" while the lane applied nothing."""
+def test_a_damaged_store_is_unusable(tmp_path, damage):
+    """A digest mismatch or a torn manifest reads as no rules, never as a good file."""
     damage(*_installed(tmp_path))
     store = ls.read(tmp_path, lr.problems)
     assert store.status == ls.UNUSABLE and store.reason
-    assert not lr.compiled_on_seat("00000001", "work_product", tmp_path)
+    assert not _compiled("00000001", tmp_path)
 
 
 def test_a_rule_failing_the_validator_makes_the_store_unusable(tmp_path):
@@ -403,11 +408,3 @@ def test_a_rule_failing_the_validator_makes_the_store_unusable(tmp_path):
     doc["layouts"][lr.layout_rel_path("work_product")]["sha256"] = hashlib.sha256(blob).hexdigest()
     manifest.write_text(json.dumps(doc))
     assert ls.read(tmp_path, lr.problems).status == ls.UNUSABLE
-
-
-def test_clause_truth_reads_the_installed_file(tmp_path):
-    _apply(tmp_path, _doc("Never use the word plainly; two blank lines before the court name."))
-    truth = lr.clause_truth("00000001", "work_product", tmp_path)
-    assert [c["text"] for c in truth["compiled"]] == ["two blank lines before the court name."]
-    assert [c["text"] for c in truth["prose"]] == ["Never use the word plainly"]
-    assert lr.clause_truth("00000009", "work_product", tmp_path) is None

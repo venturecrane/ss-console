@@ -258,6 +258,25 @@ class AgentMailOps:
 
     # -- verbs -------------------------------------------------------------
 
+    def received(self, message_id: str) -> tuple[str, dict[str, Any]]:
+        """One message this inbox received: its ``From`` address (a claim until ``shared.sender_auth`` says otherwise)
+        and the message as the vendor holds it. RAISES on any failure, and for one this inbox sent itself."""
+        wanted = str(message_id or "").strip()
+        if not wanted:
+            raise AgentMailRefused("no message id to read")
+        found = self._request(self._path("messages", wanted), "GET", None)
+        sender = normalize_address(found.get("from") or found.get("from_"))
+        if not sender:
+            raise AgentMailRefused("that message names no sender")
+        if sender == normalize_address(self.inbox_id()):
+            raise AgentMailRefused("that message was sent by this inbox itself, not to it")
+        return sender, found
+
+    @staticmethod
+    def reply_targets(found: dict[str, Any]) -> list[str]:
+        """The addresses the message asks replies to go to, if it names any."""
+        return _as_addresses(found.get("reply_to"))
+
     def participants_of(self, message_id: str) -> dict[str, Any]:
         """Who sent this inbox's message, and whom it reached (To and Cc).
 
@@ -265,17 +284,9 @@ class AgentMailOps:
         is vetted by its From not being this seat's own inbox; AgentMail's
         labels are not relied on. RAISES on any failure to look.
         """
-        wanted = str(message_id or "").strip()
-        if not wanted:
-            raise AgentMailRefused("no message id to read participants from")
-        found = self._request(self._path("messages", wanted), "GET", None)
-        sender = normalize_address(found.get("from") or found.get("from_"))
-        if not sender:
-            raise AgentMailRefused("that message names no sender")
-        if sender == normalize_address(self.inbox_id()):
-            raise AgentMailRefused("that message was sent by this inbox itself, not to it")
+        sender, found = self.received(message_id)
         return {
-            "message_id": wanted,
+            "message_id": str(message_id).strip(),
             "sender": sender,
             "to": _as_addresses(found.get("to")),
             "cc": _as_addresses(found.get("cc")),
@@ -288,15 +299,7 @@ class AgentMailOps:
         redeem (sender_enrollment, ADR 0106). Read from the mailbox itself, so
         the broker checks the code arrived in that message from that sender
         rather than taking either from the caller. RAISES on any failure."""
-        wanted = str(message_id or "").strip()
-        if not wanted:
-            raise AgentMailRefused("no message id to read")
-        found = self._request(self._path("messages", wanted), "GET", None)
-        sender = normalize_address(found.get("from") or found.get("from_"))
-        if not sender:
-            raise AgentMailRefused("that message names no sender")
-        if sender == normalize_address(self.inbox_id()):
-            raise AgentMailRefused("that message was sent by this inbox itself, not to it")
+        sender, found = self.received(message_id)
         texts = [found.get(k) for k in ("subject", "text", "extracted_text", "preview", "html")]
         own = found.get("extracted_text")
         return {

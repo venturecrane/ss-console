@@ -149,11 +149,65 @@ def test_a_joint_matter_needs_a_measured_run_per_clients_file(tmp_path) -> None:
     assert bar_findings(home) == []
 
 
-def test_a_file_that_leaves_out_one_measured_entry_is_refused(tmp_path) -> None:
+@pytest.mark.parametrize("out", [{7}, {3, 9, 10}, set(range(15)), set(range(20)) - {4, 11}])
+def test_entries_left_out_are_not_the_bars_to_refuse(tmp_path, out) -> None:
+    """One, three of the twenty ("leave out the psychiatric treatment"), fifteen ("only the last two years"), and all but
+    two that are not side by side. FALSIFIER: count what was left out against the share."""
     home = home_of(tmp_path)
     recipe(home, 1, "", chronology(MEASURED))
-    check(home, row(), staged(tmp_path, chronology([*MEASURED[:7], *MEASURED[8:]])))
-    assert [f["code"] for f in bar_findings(home)] == ["chronology_entry_removed"]
+    left = [x for i, x in enumerate(MEASURED) if i not in out]
+    check(home, row(), staged(tmp_path, chronology(left)))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        entries(20, first=500),
+        entries(5, first=500),
+        entries(3, first=500),
+        entries(1, first=500),
+        [*MEASURED[:3], *entries(6, first=500)],
+    ],
+)
+def test_a_freehand_rewrite_is_refused_however_short_it_is(tmp_path, own) -> None:
+    """The 2026-12-21 failure. FALSIFIER: hold what is new to a share of the run's paragraphs, not of the shorter file's:
+    the five entries written by hand then pass. Let none of the run's own entries be left: the one and the three pass."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology(own)))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_the_measured"]
+
+
+MONTHS = [f"March 2024: Invented Clinic visit {n} follow-up" for n in range(40)]
+
+
+@pytest.mark.parametrize(
+    ("made", "now"),
+    [
+        (entries(1), [x.replace("follow-up", "Follow up") for x in entries(1)]),
+        (entries(2), [x.replace("follow-up", "Follow up") for x in entries(2)]),
+        (entries(3), [*(x.replace("follow-up", "Follow up") for x in entries(3)[:2]), entries(3)[2]]),
+        ([*MONTHS, "Date of birth 03/04/1980"], [*MONTHS, "Date of birth 03/05/1980"]),
+    ],
+)
+def test_entries_corrected_in_place_are_not_new_however_few_there_are(tmp_path, made, now) -> None:
+    """FALSIFIER: count every changed paragraph as new, or hold the dated ones to a half."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(made))
+    check(home, row(), staged(tmp_path, chronology(now)))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize("kept", [20, 90, 120])
+def test_a_part_of_a_measured_run_without_its_later_sections_is_still_the_runs(tmp_path, kept) -> None:
+    """FALSIFIER: ask that it keep half of the run's file."""
+    made = entries(200)
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(made))
+    part = docs.docx("".join(docs.para(docs.run(x)) for x in ["Treatment Timeline", *made[:kept]]))
+    check(home, row(), staged(tmp_path, part))
+    assert bar_findings(home) == []
 
 
 def test_a_chronology_mostly_rewritten_is_not_the_measured_one(tmp_path) -> None:
@@ -203,6 +257,8 @@ def test_a_small_revision_of_a_delivered_chronology_is_exempt_and_a_rewrite_is_n
 
     check(home, r, revised([*MEASURED[:2], MEASURED[2] + " Added: physical therapy.", *MEASURED[3:]]))
     assert bar_findings(home) == []
+    check(home, r, revised(MEASURED[12:]))  # eight of twenty kept, and nothing new
+    assert bar_findings(home) == []
     check(home, r, revised(entries(20, first=300)))
     assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
 
@@ -242,6 +298,73 @@ def test_a_cover_letter_beside_a_measured_chronology_is_left_to_the_ordinary_che
     recipe(home, 1, "", chronology(MEASURED))
     check(home, row(), staged(tmp_path, chronology(MEASURED), LETTER))
     assert bar_findings(home) == []
+
+
+def lines(*said: str) -> bytes:
+    return docs.docx("".join(docs.para(docs.run(x)) for x in said))
+
+
+SIXTY = entries(60)
+EXTRACT = lines("Emergency visits", "Taken from the chronology.", *SIXTY[:10])
+QUOTES_FIVE = lines("Dear Pat", "Key visits:", *SIXTY[:5], "Thank you.")
+QUOTES_TWO = lines("Dear Pat", *SIXTY[:2], "Thank you.", "Ask us anything.", "Bye.")
+
+
+@pytest.mark.parametrize("beside", [EXTRACT, QUOTES_FIVE, QUOTES_TWO])
+@pytest.mark.parametrize("first", [True, False])
+def test_a_part_of_the_run_beside_the_whole_of_it_is_the_checkers(tmp_path, beside, first) -> None:
+    """An extract with its own title, a letter that quotes entries. FALSIFIER: hold each to a run of its own."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    both = (beside, chronology(SIXTY)) if first else (chronology(SIXTY), beside)
+    check(home, row(), staged(tmp_path, *both))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize(
+    ("alone", "code"), [(QUOTES_FIVE, "chronology_not_the_measured"), (QUOTES_TWO, "chronology_not_measured")]
+)
+def test_a_part_with_too_much_of_its_own_is_still_refused_when_nothing_passed(tmp_path, alone, code) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, alone))
+    assert [f["code"] for f in bar_findings(home)] == [code]
+
+
+TIMELINE = "Treatment Timeline"
+SECOND = entries(30, first=300)
+
+
+@pytest.mark.parametrize("head", [TIMELINE, "1. TREATMENT TIMELINE"])
+@pytest.mark.parametrize("own", [SECOND, SECOND[:3], [*SIXTY[:20], *SECOND[:20]], [*SIXTY[:4], *SECOND[:3]]])
+def test_a_second_chronology_with_a_timeline_of_its_own_is_held_beside_one_that_passed(tmp_path, head, own) -> None:
+    """Not in the short form, all of it or part of it written by hand. FALSIFIER: hold the short form alone."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, chronology(SIXTY), lines("Bo Invented", head, *own)))
+    assert [(f["code"], f["file"]) for f in bar_findings(home)] == [
+        ("chronology_not_measured", "Medical Chronology 1.docx")
+    ]
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_a_joint_matter_where_each_clients_run_file_is_handed_back_passes(tmp_path, plain) -> None:
+    """In either order of the runs, the second one in the short form or with its later sections gone."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SECOND))
+    recipe(home, 2, "", chronology(SIXTY))
+    second = lines(TIMELINE, *SECOND) if plain else chronology(SECOND)
+    check(home, row(), staged(tmp_path, chronology(SIXTY), second))
+    assert bar_findings(home) == []
+
+
+def test_a_second_chronology_in_the_short_form_is_held_whatever_passed_beside_it(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, chronology(SIXTY), chronology([*SIXTY[:20], *entries(20, first=300)])))
+    assert [(f["code"], f["file"]) for f in bar_findings(home)] == [
+        ("chronology_not_measured", "Medical Chronology 1.docx")
+    ]
 
 
 def test_a_chronology_row_with_no_measured_chronology_in_its_files_is_refused(tmp_path) -> None:

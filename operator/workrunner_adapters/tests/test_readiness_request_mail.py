@@ -35,7 +35,7 @@ class Seat:
             return {"ok": True, "job_id": JOB, "trigger": "request", "requester": "a@firm.example",
                     "request_ref": "<req-invented@firm.example>", "scope_json": '{"all": true}', "report": None,
                     "file_to_matter_id": "11111111-2222-3333-4444-555555555555", "folder_name": "Status Lists",
-                    "reassign_json": None, "state": "delivered"}  # fmt: skip
+                    "reassign_json": None, "asked_json": "{}", "state": "delivered"}  # fmt: skip
         if op == "request_text":
             return {"ok": True, "text": self.index_text} if self.index_text else {"ok": False, "error": "no_request"}
         if op == "request_mail":

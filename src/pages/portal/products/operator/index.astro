@@ -2,7 +2,7 @@
 import PortalShell from '../../../../layouts/PortalShell.astro'
 import { getPortalClient } from '../../../../lib/portal/session'
 import { resolvePortalOfferings } from '../../../../lib/portal/offerings'
-import { resolveHostedAgentState } from '../../../../lib/portal/hosted-agent-state'
+import { resolveOperatorSetupState } from '../../../../lib/portal/operator-setup-state'
 import { env } from 'cloudflare:workers'
 
 /**
@@ -32,9 +32,9 @@ const offerings = await resolvePortalOfferings(env.DB, client.org_id, client.id)
 
 // A self-serve subscription is one of the client's Operators (ADR 0100). It has
 // no instance slug until SMD names its seat, so its page is the setup surface.
-const selfServeRow = offerings.selfServe
+const boughtOnlineRow = offerings.boughtOnline
   ? await (async () => {
-      const state = await resolveHostedAgentState(env.DB, client.id, user.id)
+      const state = await resolveOperatorSetupState(env.DB, client.id, user.id)
       return {
         slug: 'setup',
         href: '/portal/products/operator/setup',
@@ -56,7 +56,7 @@ const operators = [
     displayName: op.displayName,
     status: op.status,
   })),
-  ...(selfServeRow ? [selfServeRow] : []),
+  ...(boughtOnlineRow ? [boughtOnlineRow] : []),
 ]
 
 // One operator → go straight in; no reason to make the client pick from a list of one.

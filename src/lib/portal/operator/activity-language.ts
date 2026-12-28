@@ -130,6 +130,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'ESTABLISHMENT_RESULT',
       'ACT_PROPOSED',
       'ACT_COMMITTED',
+      'ACT_DECLINED',
       'OPS_REQUEST_RECORDED',
       'OPS_REQUEST_RESOLVED',
       'OPS_REQUEST_LAPSED',
@@ -289,8 +290,10 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   RULE_RETIRED_BY_SMD:
     'INTERNAL. SMD took out a copy of a firm rule that was stored twice; the rule itself stays, so nothing the firm stated changed. Kept on the audit record.',
   // Record-before-send (2026-10-20), the email twin of SMOKEBALL_WRITE.
+  ACT_NOT_DONE:
+    'INTERNAL. An approved act that was started and is known not to have happened; it is open for another yes, and the person was told in the reply. Kept on the audit record.',
   CONFIRM_SEND_INTENT:
-    'INTERNAL. Written before every message the Operator sends, so a send can never happen without a record. The message itself shows on this feed through its sent or failed line; an intent alone is a send in flight, or one SMD is paged to look at. Complete in the audit record and its export.',
+    'INTERNAL. Written before every message the Operator sends and every approved act it runs, so neither can happen without a record. The message or act itself shows on this feed through its own line; an intent alone is one in flight, or one SMD is paged to look at. Complete in the audit record and its export.',
   SMOKEBALL_WRITE:
     'INTERNAL. Every write to the firm’s Smokeball is recorded twice (intent before it is sent, result after), by the Operator or SMD. The act already shows on this feed through its own line, and a raw intent/result pair would show a refused write as a change. Complete in the audit record and its export.',
   MEMORY_RULE_ADDED:
@@ -441,6 +444,7 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   // sentence a client should be able to find later.
   ACT_PROPOSED: () => 'Asked you to confirm something before doing it',
   ACT_COMMITTED: () => 'Did what you confirmed',
+  ACT_DECLINED: () => 'Did not do something because an administrator said no',
   // ss#2614 routine 11. Five lines for a chronology package's life on the
   // seat, in the reader's words: what was asked, that it is under way, that it
   // stopped and why, that it landed on the matter, or that it did not.

@@ -20,7 +20,9 @@ status list, exactly as before. A staff reassignment (``reassign/``) carries
 ``"report": "reassign"`` and ``"reassign"``: who the cases move from, to whom,
 the attorneys, litigation-only and the statuses (``reassign/spec.py``). The
 12-section discovery breakdown (``discovery12/``, paid, billed as it reads)
-carries ``"report": "discovery12"`` and nothing else.
+carries ``"report": "discovery12"`` and nothing else. A status list a person
+asked to have of the court papers alone carries ``"columns": "court"``: what
+they asked for is a value the broker checked, never read from the text here.
 
 Re-validated here (the broker's package is not on the runner's venv): the
 runner refuses an envelope it cannot read the same way the broker refused to
@@ -46,6 +48,7 @@ _SCHEDULED_REF = re.compile(r"^scheduled:\d{4}-\d{2}-\d{2}$")
 _FOLDER = re.compile(r"^[^/\\\x00-\x1f]{1,120}$")
 REPORTS = ("status", "deadlines", "reassign", "discovery12")
 WORKBOOKS = ("deadlines", "statute")
+COURT_COLUMNS = "court"
 
 
 class LitigationJobError(ValueError):
@@ -93,6 +96,8 @@ class LitigationJob:
     reassign: dict[str, Any] | None = None
     #: A people scope (any staff role); None for the other scopes.
     people: People | None = None
+    #: A status list of the complaint, service and answers alone: it neither reads nor shows discovery.
+    court_only: bool = False
 
     @property
     def data(self) -> Path:
@@ -186,6 +191,13 @@ def _report(data: dict[str, Any]) -> tuple[str, tuple[str, ...], dict[str, Any] 
     return "deadlines", tuple(w for w in WORKBOOKS if w in raw), None
 
 
+def _court_only(data: dict[str, Any], report: str) -> bool:
+    columns = data.get("columns")
+    if columns is not None and (columns != COURT_COLUMNS or report != "status"):
+        raise LitigationJobError(f'columns is "{COURT_COLUMNS}", on a status list only')
+    return columns is not None
+
+
 def parse(data: Any, job_dir: Path) -> LitigationJob:
     if not isinstance(data, dict) or data.get("kind") != "litigation":
         raise LitigationJobError("not a litigation job (kind must be 'litigation')")
@@ -236,6 +248,7 @@ def parse(data: Any, job_dir: Path) -> LitigationJob:
         workbooks=workbooks,
         reassign=reassign,
         people=people,
+        court_only=_court_only(data, report),
     )
 
 

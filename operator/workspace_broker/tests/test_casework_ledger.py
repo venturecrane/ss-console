@@ -290,6 +290,44 @@ def test_a_failed_write_is_recorded_and_ends_the_license() -> None:
         _check(_ledger(_raise(), _verdict()), {**_base(), "event": "write_failed"})
 
 
+FIRST, SECOND = "1" * 64, "2" * 64
+
+
+@pytest.mark.parametrize(
+    ("outcome", "why"),
+    [
+        ([{"event": "write_failed", "error": "refused", "landed": False}], None),
+        ([], "already answered"),  # the write is still open
+        ([{"event": "write_failed", "error": "no outcome was reported"}], "already answered"),  # it may have landed
+        ([{"event": "completed", "tool_call_id": "toolu_01"}], "already answered"),
+    ],
+    ids=["failed", "open", "unknown", "made"],
+)
+def test_a_line_is_approved_again_only_after_a_write_known_not_to_have_been_made(outcome, why) -> None:
+    rows = _ledger(_raise(), _verdict(message_ref=FIRST), *({**_base(), **row} for row in outcome))
+    again = _verdict(message_ref=SECOND)
+    if why:
+        with pytest.raises(ValueError, match=why):
+            _check(rows, again)
+        return
+    # A repeat of the first message, or an answer that names none, is not another answer.
+    for repeat in (_verdict(message_ref=FIRST), _verdict()):
+        with pytest.raises(ValueError, match="only another message"):
+            _check(rows, repeat)
+    rows = [*rows, cl.stamp_event({**again, "event": "approved"})]
+    _check(rows, _done())
+    with pytest.raises(ValueError, match="already answered"):
+        _check(rows, _verdict(message_ref="3" * 64))
+
+
+def test_a_failed_write_is_never_recorded_as_landed() -> None:
+    failed = {**_base(), "event": "write_failed", "error": "refused"}
+    rows = _ledger(_raise(), _verdict())
+    _check(rows, {**failed, "landed": False})
+    with pytest.raises(ValueError, match="only as false"):
+        _check(rows, {**failed, "landed": True})
+
+
 # --- the rest ---------------------------------------------------------------
 
 

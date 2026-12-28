@@ -30,7 +30,7 @@ const PAGE_ROOT = resolve('src/pages/portal')
 const TENANT_HELPERS = [
   'getPortalClient',
   'resolveOperatorAccess',
-  'resolveHostedAgentAccess',
+  'resolveOperatorSetupAccess',
   'authorizeAdvancedSettings',
   'validateStateOrReject',
 ] as const

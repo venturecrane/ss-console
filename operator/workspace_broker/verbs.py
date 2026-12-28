@@ -51,6 +51,7 @@ from . import (
     demand_verbs,
     drafting_verbs,
     enrollment_verbs,
+    litigation_moves,
     litigation_verbs,
     medchron_redo_reply,
     medchron_verbs,
@@ -193,15 +194,15 @@ VERBS: tuple[Verb, ...] = (
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),
-    # ADR 0085 establishment (fifteen verbs, one handler, one lock).
+    # ADR 0085 establishment (one handler, one lock).
     Verb("establish_stage_document", _only(AGENT), establish_verbs.establish),
-    Verb("establish_propose", _only(AGENT), establish_verbs.establish),
     Verb("establish_pending", _only(AGENT), establish_verbs.establish),
     Verb("establish_submit", _only(AGENT), establish_verbs.establish),
     Verb("establish_status", _only(AGENT), establish_verbs.establish),
     Verb("act_propose", _only(AGENT), establish_verbs.establish),
+    Verb("act_claim", _only(AGENT), establish_verbs.establish),
     Verb("act_commit", _only(AGENT), establish_verbs.establish),
-    Verb("establish_decline", _only(AGENT), establish_verbs.establish),
+    Verb("act_decline", _only(AGENT), establish_verbs.establish),
     Verb("establish_lapse_notified", _only(AGENT), establish_verbs.establish),
     Verb("establish_notify_claim", _only(AGENT), establish_verbs.establish),
     Verb("establish_notify_release", _only(AGENT), establish_verbs.establish),
@@ -211,16 +212,13 @@ VERBS: tuple[Verb, ...] = (
     # SMD closes an ops request quietly: the requester was already answered
     # elsewhere, so no letter may follow. Root only (a person on the seat).
     Verb("ops_close_by_smd", _only(ROOT), establish_verbs.establish),
-    # SMD ends a stated rule quietly (rules-by-hand stopgap). Root only.
-    Verb("rule_close_by_smd", _only(ROOT), establish_verbs.establish),
     # SMD records a firm rule the client asked for in writing, checked against
-    # the client's own email in the mailbox, and installed through the path a
-    # confirmed yes takes; and reads where it stands. Root only.
+    # the client's own email in the mailbox, and installed; and reads where it
+    # stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
     # A rule one of the client's staff stated in an email, recorded as stated by the seat itself, on the
-    # same checks and path; the rules that person may take back; and one of them taken back. Only where
-    # logic_in_code.rules_by_hand is enforce. Agent only.
+    # same checks and path; the rules that person may take back; and one of them taken back. Agent only.
     Verb("rule_record_stated", _only(AGENT), rule_record_stated.record_verb),
     Verb("rule_undo_list", _only(AGENT), rule_undo.list_verb),
     Verb("rule_stated_undo", _only(AGENT), rule_undo.undo_verb),
@@ -234,16 +232,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("preference_record", _only(ROOT), preference_record.record_verb),
     Verb("preference_purge", _only(ROOT), preference_purge.purge_verb),
     Verb("preference_purge_probe", _only(ROOT), preference_purge.probe_verb),
-    # Which own rules a sent read-back carried, and which one a reply answers.
-    Verb("establish_readback_sent", _only(AGENT), establish_verbs.readback),
-    Verb("establish_readback_for", _only(AGENT), establish_verbs.readback),
-    Verb("establish_readback_owed", _only(AGENT), establish_verbs.readback),
-    Verb("establish_block_seed", _only(ROOT), establish_verbs.readback),
-    Verb("establish_readback_handoff", _only(AGENT), establish_verbs.readback),
-    Verb("establish_reopen_lapsed", _only(AGENT), establish_verbs.readback),
-    Verb("establish_restated", _only(AGENT), establish_verbs.readback),
-    Verb("establish_install_watch", _only(AGENT), establish_verbs.readback),
-    Verb("establish_install_check", _only(AGENT), establish_verbs.readback),
+    # A recorded rule's install run, watched until it says installed.
+    Verb("establish_install_watch", _only(AGENT), establish_verbs.install),
+    Verb("establish_install_check", _only(AGENT), establish_verbs.install),
     # Work SMD owes a person (a help question, a rule not recorded), recorded now.
     Verb("smd_owed_record", _only(AGENT), rule_owed_close.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
@@ -334,6 +325,10 @@ VERBS: tuple[Verb, ...] = (
     Verb("litigation_job_resume", _only(ROOT), litigation_verbs.litigation_dispatch),
     # SMD's close of a held job it finished by hand: root only, no agent tool.
     Verb("litigation_job_close", _only(ROOT), litigation_verbs.litigation_dispatch),
+    # Moving a colleague's cases (litigation_moves.py): what a person asked for, and the yes to the list. The
+    # gateway's tool calls or root.
+    Verb("staff_reassign_submit", GATEWAY_OR_ROOT, litigation_moves.dispatch),
+    Verb("staff_reassign_go", GATEWAY_OR_ROOT, litigation_moves.dispatch),
     # The negotiation watch's request edge (negotiation_verbs.py): scheduled
     # only, so submit is the cron pre_run's agent uid or root, never a turn.
     # Status serves the completion turn a notice's message. Resume has no tool.
@@ -394,6 +389,8 @@ VERBS: tuple[Verb, ...] = (
     # the drafting files delivered for it (thread_recent.py, 2026-11-23): the
     # turn's context, so a reply never contradicts the thread. Gateway-only.
     Verb("thread_recent", _only(GATEWAY), thread_recent.recent_verb),
+    # The text of the one message of ours that email answers, for reading it.
+    Verb("thread_answered", _only(GATEWAY), thread_recent.answered_verb),
     # ADR 0089 staff send-as: propose and decide transmit (the approval email;
     # the send AS a staff member), so they are gateway-only like the channels.
     # The reply notice goes to a fixed recipient about an already-sent draft and
@@ -431,8 +428,8 @@ if len(TABLE) != len(VERBS):
     raise RuntimeError("duplicate verb name in the broker verb table")
 if set(establish_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is establish_verbs.establish}:
     raise RuntimeError("the establishment rows above and establish_verbs.VERBS disagree")
-if set(establish_verbs.READBACK_VERBS) != {v.name for v in VERBS if _base(v.handler) is establish_verbs.readback}:
-    raise RuntimeError("the read-back rows above and establish_verbs.READBACK_VERBS disagree")
+if set(establish_verbs.own_rule_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is establish_verbs.install}:
+    raise RuntimeError("the install-watch rows above and own_rule_verbs.VERBS disagree")
 # The same parity the establishment rows have had since they were added. It was
 # missing here, so a medchron verb could be named in one list and not the other:
 # present in medchron_verbs.VERBS but absent from this table is a verb the
@@ -452,6 +449,8 @@ if set(library_stock_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) 
     raise RuntimeError("the library stock rows above and library_stock_verbs.VERBS disagree")
 if set(litigation_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is litigation_verbs.litigation_dispatch}:
     raise RuntimeError("the litigation rows above and litigation_verbs.VERBS disagree")
+if set(litigation_moves.VERBS) != {v.name for v in VERBS if _base(v.handler) is litigation_moves.dispatch}:
+    raise RuntimeError("the staff reassignment rows above and litigation_moves.VERBS disagree")
 if set(negotiation_verbs.VERBS) != {
     v.name for v in VERBS if _base(v.handler) is negotiation_verbs.negotiation_dispatch
 }:

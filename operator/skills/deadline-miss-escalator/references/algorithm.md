@@ -207,12 +207,13 @@ three extra fields so a plain-word reply can be resolved in code:
 
 A reply is answered by `reply_verdicts` (overlay; it answers every plain-word
 reply and takes this digest path when the thread holds digest rows), which takes no
-arguments from the model. It reads the reply's own words and thread from the
-verified inbound message, parses the numbers in code, finds the raise rows
-whose `thread_ref` is that thread, and writes one `acked` per item behind each
-number through `escalation_event_append`. It returns a code-rendered
-`confirmation_text` the turn sends verbatim. A reply naming no number, or a
-number no row carries, writes nothing and returns a question.
+arguments from the model. It finds the raise rows whose `thread_ref` is the
+verified inbound message's thread, has the message read once for what the person
+said to each numbered line (the overlay's `shared/reply_reader.py`), and writes
+one `acked` per item behind each number they have in hand through
+`escalation_event_append`. It returns a code-rendered `confirmation_text` the turn
+sends verbatim. A line whose answer is unclear is named and left unchanged; a
+reply that could not be read writes nothing and says so.
 
 ## The legacy per-code ack procedure (reply turn)
 

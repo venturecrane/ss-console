@@ -4,7 +4,7 @@
  * (ADR 0067 offering; ADR 0100 moved it under Fleet from /admin/hosted-agent,
  * which 301s).
  *
- * One card per purchase (HostedAgentQueueCard), copy-paste-ready for
+ * One card per purchase (OnboardingQueueCard), copy-paste-ready for
  * customer.yaml authoring from operator/customers/_template/presets/self-serve/. The
  * two admin actions live on the card:
  *
@@ -15,11 +15,11 @@
  *                 boot smoke test pass; the button does not provision.
  */
 import AdminLayout from '../../../../layouts/AdminLayout.astro'
-import HostedAgentQueueCard from '../../../../components/admin/HostedAgentQueueCard.astro'
-import { listHostedAgentQueue } from '../../../../lib/db/hosted-agent-intake'
+import OnboardingQueueCard from '../../../../components/admin/OnboardingQueueCard.astro'
+import { listOnboardingQueue } from '../../../../lib/db/onboarding-intake'
 import { env } from 'cloudflare:workers'
 
-const queue = await listHostedAgentQueue(env.DB)
+const queue = await listOnboardingQueue(env.DB)
 
 const st = Astro.url.searchParams.get('st')
 const banner =
@@ -60,7 +60,7 @@ const openCount = queue.filter((r) => openStatuses.has(r.status)).length
   </p>
 
   <div class="mt-6 flex flex-col gap-6">
-    {queue.map((row) => <HostedAgentQueueCard row={row} />)}
+    {queue.map((row) => <OnboardingQueueCard row={row} />)}
     {
       queue.length === 0 && (
         <p class="text-base text-[color:var(--ss-color-text-secondary)]">No purchases yet.</p>

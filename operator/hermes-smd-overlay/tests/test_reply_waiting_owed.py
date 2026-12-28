@@ -24,7 +24,7 @@ from tests.test_reply import (  # noqa: F401 - relay_mod is a fixture
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import smd_owed  # noqa: E402 - after the operator tree is on the path
-from workspace_broker.tests import test_readback_bindings as broker_kit  # noqa: E402 - the same
+from workspace_broker.tests import broker_kit  # noqa: E402 - the same
 
 LOOK_INTO = "Thanks Greg.\n\nLet me look into that. I'll reply in this thread."
 

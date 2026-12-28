@@ -67,7 +67,7 @@ class ActionClass(str, enum.Enum):
     # that staff member's own emailed approval (ss ADR 0089). No tool maps to it
     # statically: ``evaluate_tool_call`` resolves it when a send carries ``from``.
     # Its only defined posture is ``confirm`` -- the send is PROPOSED here and
-    # transmitted by the broker when the named approver replies ``[draft X] send``.
+    # transmitted by the broker when the named approver's emailed answer is to send it.
     # Deliberately NOT taint-gated: a proposal is a draft, and nothing leaves
     # until that person has read the exact text.
     EXTERNAL_SEND_AS_STAFF = "external_send_as_staff"
@@ -1051,7 +1051,7 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # skills never need a code_execution exposure to run the escalation loop.
     "escalation_append": ActionClass.INTERNAL_WRITE,
     "escalation_state": ActionClass.READ,
-    # Plain-word digest replies (reply_items.py): writes `acked` rows through the
+    # Plain-word digest replies (digest_reply.py): writes `acked` rows through the
     # same broker verb as escalation_append, from the verified reply's thread and
     # words; no model-supplied arguments. Internal state, never client-facing.
     "escalation_reply_ack": ActionClass.INTERNAL_WRITE,
@@ -1083,12 +1083,10 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     "establish_stage_document": ActionClass.INTERNAL_WRITE,
     "establish_submit": ActionClass.INTERNAL_WRITE,
     "establish_status": ActionClass.READ,
-    # ss-console#2529. INTERNAL_WRITE rather than READ: a proposal writes a row
-    # the firm can be shown and later acts on, even though it installs nothing.
-    # establish_pending reads and is classed as a read.
+    # ss-console#2529. INTERNAL_WRITE rather than READ: a stated rule is a row
+    # the firm can be shown, and it changes how its documents are written.
     "establish_propose": ActionClass.INTERNAL_WRITE,
     "establish_undo": ActionClass.INTERNAL_WRITE,
-    "establish_pending": ActionClass.READ,
     # ss-console#2546. INTERNAL_WRITE on the same argument establish_propose
     # carries: the tool itself writes nothing client-facing and reaches no
     # tenant surface, and every seat authors internal_write at draft_for_review
@@ -1180,6 +1178,13 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # inbound, not tool arguments. Status returns states and counts only.
     "litigation_job_submit": ActionClass.INTERNAL_WRITE,
     "litigation_job_status": ActionClass.READ,
+    # Moving a colleague's cases (hermes-smd-lanes/staff_reassign.py, ss-console
+    # litigation_moves.py). The ask queues a job that only makes the list:
+    # INTERNAL_WRITE. The move writes to the firm's cases, tasks and calendar:
+    # COMMITMENT, with a call-payload act shape (shared/act_broker.py) the
+    # broker proposes itself, so only a confirmed yes ever runs it.
+    "staff_reassign": ActionClass.INTERNAL_WRITE,
+    "staff_reassign_move": ActionClass.COMMITMENT,
     # A request for papers from a matter's file (hermes-smd-lanes/records.py,
     # ss-console records_verbs.py). Submit hands the email to the firm's
     # workspace, or records it for SMD; nothing leaves the seat: INTERNAL_WRITE.

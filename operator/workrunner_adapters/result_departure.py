@@ -35,7 +35,9 @@ MIN_WORDS = 8
 REQUEST, THREAD, ALSO = "request.txt", "thread.txt", "also.txt"
 SPLIT = "\n\n---\n\n"
 #: The start of an earlier message a reply quotes below its own words: what follows is not the sender's.
-_QUOTED = re.compile(r"(?im)^\s*(?:on\b[^\n]{0,300}\bwrote:|-{2,}\s*original message|from:\s|sent:\s)")
+_QUOTED = re.compile(
+    r"(?im)^\s*(?:on\b[^\n]{0,300}\bwrote:|-{2,}\s*(?:original|forwarded) message|begin forwarded message:|from:\s|sent:\s)"
+)
 _QUOTES = str.maketrans({c: " " for c in "\"'\u2018\u2019\u201c\u201d\u00ab\u00bb`"})
 _PARAGRAPH = re.compile(r"\n\s*\n")
 #: Words too common to name a section by.

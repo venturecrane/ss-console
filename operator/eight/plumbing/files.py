@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import tempfile
+import zipfile
 from itertools import groupby
 from pathlib import Path
 
@@ -19,21 +20,17 @@ from jobs.matter.store import PageStore  # pyright: ignore[reportMissingImports]
 from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops
-from eight.plumbing.thread import Say, again, fitted, whole
+from eight.plumbing.thread import Say, again, fitted, read_json, whole
 
 FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
+AS_FETCHED = "case-files/as-fetched"  # each Word file as it came: an agent may have changed the one it works from
 OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were read from
 PAGE_STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
 BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
 MOST_PAGES = 400
 FEW_WORDS = 20  # a page with fewer is most often a scan with a printed stamp or header over it
 NO_MATTER = "No matter is set on this request: find it with `cases`, then set it with `matter`."
-
-
-def lost(code: str) -> bool:
-    """Whether a write's answer was lost, so it may have happened all the same."""
-    return code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF
 
 
 def cases(seat: Seat, home: Path, words: str, say: Say) -> bool:
@@ -73,7 +70,7 @@ def set_matter(seat: Seat, home: Path, row: Row, number: str, matter_id: str, sa
         return True
     got = ops.handover_matter(seat, owed_id=row.owed_id, number=number, id=matter_id)
     code = "" if got["ok"] else str(got["error"])
-    if code and lost(code):
+    if code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF:
         now = ops.handover_row(seat, owed_id=row.owed_id)
         on = {now["row"].get("matter_id"), *(t["matter_id"] or "" for t in now["row"]["tasks"])} if now["ok"] else {""}
         code = "" if matter_id in on and "" not in on else code
@@ -90,7 +87,7 @@ def _own(home: Path, row: Row) -> None:
     mark = home / OF_MATTER
     if mark.is_file() and mark.read_text(encoding="utf-8") == row.matter_id:
         return
-    for old in (home / CASE_FILES, home / PAGES):
+    for old in (home / CASE_FILES, home / AS_FETCHED, home / PAGES):
         shutil.rmtree(old, ignore_errors=True)
     (home / LISTING).unlink(missing_ok=True)
     whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
@@ -114,11 +111,7 @@ def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 def _shown(home: Path, fid: str) -> str:
     """``<id> <name>``, the name a fetched file has here: its id first, so two of one name stay two files. It is
     exactly the one today's fetch gives, since the finish names a new version by it."""
-    try:
-        listed = json.loads((home / LISTING).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        listed = []
-    f = next((f for f in listed if str(f.get("id")) == fid), {})
+    f = next((f for f in read_json(home / LISTING, []) if str(f.get("id")) == fid), {})
     name, end = Path(str(f.get("name") or fid)).name, f".{str(f.get('ext') or '').lstrip('.')}".rstrip(".")
     return fitted(f"{fid} {name}{'' if name.lower().endswith(end.lower()) else end}".replace("/", "_"))
 
@@ -145,16 +138,21 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         say("Give the ids of the files, from `list`." if row.matter_id else NO_MATTER)
         return False
     _own(home, row)
-    names, dest = {fid: _shown(home, fid) for fid in ids}, home / CASE_FILES
-    dest.mkdir(parents=True, exist_ok=True)
+    names, dest, aside = {fid: _shown(home, fid) for fid in ids}, home / CASE_FILES, home / AS_FETCHED
+    for folder in (dest, aside):
+        folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as came:  # a fetch cut short leaves no half file to be read
         got = ops.pull_files(seat, matter_id=row.matter_id, files=names, dest=came, partial=True)
         if not got["ok"]:
             return again(say, "The files could not be fetched", got["error"])
         for fid in got["sha256"]:
-            for old in dest.glob(f"{glob.escape(fid)} *"):  # the client may have renamed it since
+            for old in (
+                p for d in (dest, aside) for p in d.glob(f"{glob.escape(fid)} *")
+            ):  # the client may have renamed it since
                 old.unlink()
             first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
+            if zipfile.is_zipfile(Path(came, names[fid])):
+                shutil.copyfile(Path(came, names[fid]), aside / names[fid])
             path = Path(came, names[fid]).rename(dest / names[fid])
             _pages_of(home, path)
             say(str(path))

@@ -286,8 +286,8 @@ def hermes_src() -> str:
 
 
 #: Timer threads a plugin's ``register`` starts that the harness keeps from
-#: running. The establishment plugin's rule-lapse sweeper asks the broker
-#: ``establish_install_check`` and ``establish_pending`` every 30 seconds; in a
+#: running. The establishment plugin's lapse sweeper asks the broker
+#: ``establish_pending`` every 30 seconds; in a
 #: session-long harness it landed inside a drive's broker window and failed
 #: ``test_a_banned_send_is_refused_before_hermes_dispatches_it`` on a request
 #: no tool call made (CI 2026-12-11, #4512, #4546, #4552). Its passes are unit

@@ -28,17 +28,14 @@ CODE DECIDES, NO MODEL. The patterns below are the whole grammar, and
 parity test on the lane's side) or a reason it did not. A guess here would be a
 rule the firm never gave, applied to a filed document.
 
-STDLIB ONLY, deliberately: the lane's parity test loads this file by path, which
-is why :func:`clause_truth` imports the store's reader inside the function.
+STDLIB ONLY, deliberately: the lane's parity test loads this file by path.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-from pathlib import Path
 from typing import Any
 
 #: Schema of ``layout.json``. Bumped together with ``layout_store`` (both copies).
@@ -540,37 +537,6 @@ def layout_rel_path(output_class: str) -> str:
     return f"classes/{output_class}/{LAYOUT_NAME}"
 
 
-def clause_truth(
-    rule_id: str, output_class: str, spec_dir: str | Path | None = None
-) -> dict[str, list[dict[str, Any]]] | None:
-    """``{compiled, prose}`` for ``rule_id`` as the INSTALLED file holds it, read
-    through the reader the lane uses, digest included; ``None`` when the seat has
-    no usable answer. What the lane reads is what the letter may claim, so a torn
-    store and a rule not yet installed both read as "recorded", the safe direction.
-    """
-    from shared import layout_store
-
-    cls = str(output_class or "").strip().lower()
-    if cls not in LAYOUT_RULE_CLASSES or not rule_id:
-        return None
-    root = spec_dir or os.environ.get("SMD_SPEC_DIR") or ""
-    if not root:
-        return None
-    store = layout_store.read(root, problems)
-    if store.status != layout_store.OK:
-        return None
-    for rule in store.rules:
-        if rule.get("rule_id") == rule_id:
-            return {"compiled": rule["compiled"], "prose": rule["prose"]}
-    return None
-
-
-def compiled_on_seat(rule_id: str, output_class: str, spec_dir: str | Path | None = None) -> bool:
-    """True iff the installed, vouched-for file holds a compiled clause of ``rule_id``."""
-    truth = clause_truth(rule_id, output_class, spec_dir)
-    return bool(truth and truth["compiled"])
-
-
 __all__ = [
     "BASE_CLASSES",
     "BASE_OWNS",
@@ -583,11 +549,9 @@ __all__ = [
     "PITCH_PT",
     "RELATIVE_FROM",
     "RELATIVE_STEP",
-    "clause_truth",
     "clauses",
     "compile_adjustments",
     "compile_rule",
-    "compiled_on_seat",
     "layout_rel_path",
     "normalize",
     "problems",

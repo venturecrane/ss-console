@@ -15,16 +15,14 @@ WHERE EACH IS SAID:
 * ``lead_*``, ``item*``, ``question``, ``none_*``, ``not_rostered``,
   ``ambiguous``, ``outside``: the job's reply, rendered from its ledger row by
   ``render`` when the reply is bound and sent in code (``delivered_matter``).
-* ``chosen*`` and the choice's refusals (``refused_no_choice`` on): the choose
-  tool's answer to the administrator's reply naming a document.
+* ``chosen*``, ``kept_part`` and the choice's refusals (``refused_unclear`` on): the
+  choose tool's answer to the administrator's reply, what was set and what was not.
 * ``done_*``, ``changed``, ``unusable``, ``not_a_form``: the reply of the job that made the
   file from the chosen document, rendered like the list's.
 * ``library_*``, ``kind_*``, ``now_*``, ``demand_not_listed``: the reply to "set up the
   document library" (or "refresh" it), one section per kind, rendered by ``render``.
 * ``pointed_*``, ``matter_not_found``, ``point``: a list made from what the
   administrator pointed at (a matter's number or words of a document's name).
-* ``chosen_library`` and its parts, ``refused_which_kind`` on: the choose tool's
-  answer to a reply naming one document per kind.
 * ``edit_not_used``: appended to a drafted document's or a demand's reply when
   the firm's own save of its library file was not used (piece 4), and ONLY
   with ``logic_in_code.library_edit_notice: enforce``, off on every seat.
@@ -80,7 +78,7 @@ SENTENCES: dict[str, str] = {
     "item": "{n}. Matter {matter}, saved {saved}, file {file_id}",
     "item_no_matter": "{n}. Saved {saved}, file {file_id}",
     "question": (
-        "Which one should we use? Reply with its number. The file is made from that document with every "
+        "Which one should we use? The file is made from that document with every "
         "word of the case taken out and its look kept, and nothing changes until you say which."
     ),
     "none_firm": "We looked through the firm's own {many} and found none the firm's {one} file could be made from. Nothing was changed.",
@@ -88,7 +86,9 @@ SENTENCES: dict[str, str] = {
     "not_rostered": "{named} is not one of the attorneys the firm has given us, so we cannot set up a file in that name. Nothing was changed.",
     "ambiguous": "{named} matches more than one of the firm's attorneys. Please reply with the attorney's full name. Nothing was changed.",
     "outside": "Nothing has been sent to anyone outside the firm.",
-    "point": ("To use a document that is not listed, reply with its matter number or its name and we will look again."),
+    "point": (
+        "If you would rather use a document that is not listed, tell us its matter number or its name and we will look again."
+    ),
     # A list made from what the administrator pointed at.
     "pointed_matter_lead": "These are the documents on matter {matter} that the firm's {one} file could be made from, best first:",
     "pointed_name_lead": "These are the documents named as you wrote that the firm's {one} file could be made from, best first:",
@@ -115,35 +115,28 @@ SENTENCES: dict[str, str] = {
     "now_standard": "In use now: our standard format.",
     "demand_not_listed": "Demand letters are already written from the firm's own demand, so they are not on this list.",
     "library_question": (
-        'Reply with one line for each kind you want changed, for example "discovery sets: use 2" or '
-        '"memos: keep the current one". A kind you leave out stays as it is, and nothing changes until you '
-        "say which."
+        "Which of these would you like us to use? A kind you do not mention stays as it is, and nothing "
+        "changes until you say which."
     ),
     # The administrator's choice, answered by the choose tool on a switched-on seat.
     "chosen": "We are making the firm's {one} file from number {n}.",
     "chosen_attorney": "We are making {attorney}'s {one} file from number {n}.",
-    # The choice's refusals: nothing is made.
-    "refused_no_choice": "Please reply with the number of the document to use.",
-    "refused_two": "Your reply names more than one of the documents. Please reply with just one number.",
-    "refused_not_listed": "Your reply names a number that is not on the list. Please reply with one of the numbers shown.",
-    "refused_not_requester": "Only the person who asked to set up these {many} can choose the document.",
-    "refused_no_list": "There is no list of documents in this thread to choose from.",
-    "refused_superseded": "A later request to set up these {many} replaced this list. Please choose from the newest one.",
-    "refused_chosen": "A document was already chosen from this list.",
-    "refused_stale": "This list cannot be chosen from any more. Please ask again to set up these {many}.",
-    "refused_unreadable": "We could not read this thread just now, so nothing was made. Please reply again with the number.",
-    # A reply to the document library's lists: one choice per kind.
-    "refused_which_kind": (
-        "Your reply does not say which kind of document each number is for, so nothing was made. Please put "
-        'each on its own line, for example "memos: use 2".'
-    ),
-    "refused_kind_not_listed": "There is no list of {many} in this thread to choose from, so nothing was made.",
-    "refused_chosen_kind": "A document was already chosen for the firm's {many} from this list, so nothing was made.",
+    # A reply that sets more than one kind, or keeps one.
     "chosen_library": "We are on it: {parts}.",
     "chosen_part": "the {one} file from number {n}",
     "kept_part": "the {many} stay as they are",
-    "pointed_part_matter": "we are looking at matter {matter} for {many}",
-    "pointed_part_name": "we are looking for the {one} you named",
+    # The choice's refusals: nothing is made for the kinds they name.
+    "refused_unclear": (
+        "We could not tell which document to use for {many}, so nothing was changed there. The list is still open."
+    ),
+    "refused_unread": "We could not read your answer, so nothing was changed. The list is still open.",
+    "refused_not_requester": "Only the person who asked to set up these {many} can choose the document.",
+    "refused_no_list": "There is no list of documents in this thread to choose from.",
+    "refused_superseded": "A later request to set up these {many} replaced this list. Please choose from the newest one.",
+    "refused_chosen": "Number {n} was already chosen for {many} from this list, and that stands.",
+    "already_chosen": "Number {n} is already set for {many}, so nothing was changed.",
+    "refused_stale": "This list cannot be chosen from any more. Please ask again to set up these {many}.",
+    "refused_unreadable": "We could not read this thread just now, so nothing was made. Please send your answer again.",
     # The choice's job, told when it ends.
     "done_firm": (
         "The firm's {one} file is now made from the document saved {saved} in matter {matter}, file {file_id}. "
@@ -162,11 +155,11 @@ SENTENCES: dict[str, str] = {
     ),
     "unusable": (
         "We could not make the file from that document without keeping words of its case, so nothing was "
-        "changed. You can reply with another number from the list."
+        "changed. Another document from the list can be used instead."
     ),
     "not_a_form": (
         "We could not make a file from that document because its layout does not give us the places to "
-        "write into, so nothing was changed. You can reply with another number from the list."
+        "write into, so nothing was changed. Another document from the list can be used instead."
     ),
     # A drafted document's reply, when the firm's own save of its library file was
     # not used. Said ONLY with logic_in_code.library_edit_notice: enforce (the
@@ -220,21 +213,17 @@ def ack_pointed(kind: str, matter: str | None, named: bool) -> str:
     return say("ack_pointed_name", **names(kind)) if named else ack(kind)
 
 
-def chosen_library(parts: list[tuple[str, str, Any]]) -> str:
-    """The choose tool's answer to a reply naming a choice per kind: each part is
-    (kind, ``pick`` | ``keep`` | ``matter`` | ``name``, the number or matter)."""
-    said = []
-    for kind, what, value in parts:
-        values = names(kind)
-        if what == "pick":
-            said.append(say("chosen_part", n=value, **values))
-        elif what == "keep":
-            said.append(say("kept_part", **values))
-        elif what == "matter":
-            said.append(say("pointed_part_matter", matter=value, **values))
-        else:
-            said.append(say("pointed_part_name", **values))
+def chosen_library(parts: list[tuple[str, int | None]]) -> str:
+    """The choose tool's answer to a reply that sets more than one kind or keeps one:
+    each part is (kind, the number chosen, or None for the one in use)."""
+    said = [say("chosen_part", n=n, **names(kind)) if n else say("kept_part", **names(kind)) for kind, n in parts]
     return say("chosen_library", parts="; ".join(said))
+
+
+def many(kinds: list[str]) -> str:
+    """The kinds named in a sentence: "memos", "memos and mediation briefs"."""
+    said = [names(kind)["many"] for kind in kinds]
+    return " and ".join([", ".join(said[:-1]), said[-1]] if said[1:] else said)
 
 
 def chosen(kind: str, n: int, attorney: str | None = None) -> str:
@@ -252,15 +241,39 @@ def _saved(iso_day: str) -> str:
     return f"{d.strftime('%B')} {d.day}, {d.year}"
 
 
-def _items(candidates: list[Any]) -> list[str]:
+def _listed(candidates: list[Any]) -> list[tuple[int, str, str, str]]:
+    """Each document the list shows: its number, when it was saved, its matter's number and its file id."""
     out = []
     for n, c in enumerate(candidates, 1):
-        if not isinstance(c, dict) or not c.get("file_id") or not _saved(str(c.get("saved_on") or "")):
-            continue
-        values = {"n": n, "saved": _saved(str(c["saved_on"])), "file_id": str(c["file_id"])}
-        matter = str(c.get("matter_number") or "").strip()
-        out.append(say("item", matter=matter, **values) if matter else say("item_no_matter", **values))
+        saved = _saved(str(c.get("saved_on") or "")) if isinstance(c, dict) and c.get("file_id") else ""
+        if saved:
+            out.append((n, saved, str(c.get("matter_number") or "").strip(), str(c["file_id"])))
     return out
+
+
+def _items(candidates: list[Any]) -> list[str]:
+    return [
+        say("item" if matter else "item_no_matter", n=n, saved=saved, matter=matter, file_id=file_id)
+        for n, saved, matter, file_id in _listed(candidates)
+    ]
+
+
+def asked(kind: str, entry: dict[str, Any], chosen: int | None = None, closed: bool = False) -> dict[str, Any]:
+    """One kind's list as the reply reader is given it (the overlay's ``shared.reply_reader``), in the
+    words its saved replies were measured with, and whether it is ``closed`` or a number was already
+    ``chosen`` from it. The firm never sees it."""
+    listed = _listed(entry.get("candidates") or [])
+    said = [f"{n}. Matter {m}, saved {saved}." if m else f"{n}. Saved {saved}." for n, saved, m, _ in listed]
+    if listed:
+        said.append(f"We recommend {listed[0][0]}.")
+    now = _now(entry["current"]) if "current" in entry else ""
+    text = " ".join([f"{names(kind)['many'].capitalize()}: which should we use?", *said, now]).strip()
+    if closed:
+        text += " Closed."
+    elif chosen:
+        text += f" Already chosen: {chosen}."
+    allowed = [*(str(x[0]) for x in listed), "keep", "point", "unclear", "not_an_answer"]
+    return {"id": kind, "kind": "library_kind", "text": text, "allowed": allowed}
 
 
 def _json_field(row: dict[str, Any], key: str) -> dict[str, Any]:
@@ -417,10 +430,12 @@ __all__ = [
     "ack",
     "ack_library",
     "ack_pointed",
+    "asked",
     "chosen",
     "chosen_library",
     "edit_not_used",
     "edit_notice_on",
+    "many",
     "names",
     "render",
     "say",

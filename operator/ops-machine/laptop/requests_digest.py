@@ -165,6 +165,47 @@ def notes_for(audit, row):
         return []
 
 
+#: The hand-over rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
+#: row names an email by its RFC id or by its mailbox id, by what opened it, so both of the request's are tried
+#: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/job_intake.py ``_holds``).
+HANDED_SQL = (
+    "select o.created_at, o.taker, o.closed_at, o.closed_why, d.delivered_at, d.reply_sent_at, d.text "
+    "from smd_owed o left join handover_deliveries d on d.owed_id = o.id "
+    "where o.reason != '' and (o.request_ref in (:rfc, :mailbox) or o.request_graph_id in (:rfc, :mailbox) "
+    "or exists (select 1 from json_each(o.envelope_json, '$.also') a "
+    "where json_extract(a.value, '$.request_ref') in (:rfc, :mailbox))) order by o.created_at"
+)
+
+
+def handed_for(audit, row):
+    """What became of a request handed to the workspace, one line each. Its reply is recorded with its
+    delivery (handover_deliveries), never in the replies table, so without this every handed request read
+    NONE YET however it ended (2026-12-28). A lookup that could not be made says so: it is not NONE YET."""
+    if audit is None:
+        return ["Reply:   could not look at the hand-overs (no %s)" % AUDIT_DB]
+    # An id the index does not hold matches nothing; an empty one would match every row still missing its own.
+    ids = {"rfc": row["internet_message_id"] or None, "mailbox": row["vendor_message_id"] or None}
+    try:
+        if "smd_owed" not in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
+            return []  # this Operator has never handed anything over
+        found = audit.execute(HANDED_SQL, ids).fetchall()
+    except sqlite3.Error as exc:
+        return ["Reply:   could not look at the hand-overs (%s)" % exc]
+    lines = []
+    for h in found:
+        if h["reply_sent_at"]:
+            lines.append("Reply %s: %s" % (clock(parse_time(h["reply_sent_at"])), clip(h["text"]) or "(sent)"))
+        elif h["delivered_at"]:
+            lines.append("Delivered %s, reply NOT SENT YET" % clock(parse_time(h["delivered_at"])))
+        elif h["closed_at"]:
+            lines.append("Closed %s: %s" % (clock(parse_time(h["closed_at"])), clip(h["closed_why"])))
+        elif h["taker"] == "smd":
+            lines.append("The workspace could not finish it; back with SMD  <-- needs a look")
+        else:
+            lines.append("With the workspace since %s" % clock(parse_time(h["created_at"])))
+    return lines
+
+
 def print_requests(con, start, end, audit=None):
     cols = columns(con, "requests")
     rows = con.execute(
@@ -187,7 +228,10 @@ def print_requests(con, start, end, audit=None):
             at = parse_time(n["reply_sent_at"]) if "reply_sent_at" in n.keys() else None
             when = clock(at) if at else "NOT SENT, state=%s" % n["state"]
             print("   SMD note %s: %s" % (when, clip(n["text"])))
-        if not sent and not first and notes:
+        handed = handed_for(audit, r)
+        for line in handed:
+            print("   " + line)
+        if not sent and not first and (notes or handed):
             continue
         if not sent and not first:
             print("   Reply:   NONE YET")

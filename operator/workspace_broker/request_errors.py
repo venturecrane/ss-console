@@ -54,6 +54,8 @@ _log = logging.getLogger("workspace_broker")
 def error_response_for(exc: BaseException) -> dict:
     """Map an exception raised while handling one request to the reply dict."""
     if isinstance(exc, PROTOCOL_EXCEPTIONS):
-        return {"ok": False, "error": type(exc).__name__, "message": str(exc)}
+        reply = {"ok": False, "error": type(exc).__name__, "message": str(exc)}
+        state = getattr(exc, "state", "")  # where the thing asked about stands (``establishment_lifecycle.ended``)
+        return {**reply, "state": state} if state else reply
     _log.exception("unhandled %s while handling a broker request", type(exc).__name__)
     return {"ok": False, "error": "internal_error", "message": "internal error; see broker log"}

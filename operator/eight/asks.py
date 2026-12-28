@@ -1,7 +1,14 @@
-"""What each agent is told beside its page: how its words must end, and how the work is handed back. The Coordinator
-reads the last lines, so they are written here once, as code reads them."""
+"""What each agent is told beside its page: how its words must end. The Coordinator reads the last lines, so they are
+written here once, as code reads them. The form of the hand-back is on the Worker's page."""
 
 from records_contract import batches, limits
+
+
+def ending(said: str, mark: str) -> str:
+    """What the last line that starts with ``mark`` says after it: our own format, whatever was written around it."""
+    lines = [line.lstrip(" *`.>#_-").rstrip(" *`.") for line in said.splitlines()]
+    return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
+
 
 _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a page range counted as one, and \
 {batches.MAX_BYTES_PER_REPLY // 1048576} MB in all, with at most {limits.MAX_EXTRACT_PAGES} pages cut from one paper. \
@@ -21,24 +28,16 @@ End with one last line, exactly one of:
 LEAD: NO CHANGE (nothing new is asked: a thanks, or something the plan already covers)
 LEAD: PLAN (it does: write the whole plan again, with what is new in it)
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>"""
-WORKER = (
-    """
-Leave the documents in {work}/, your note of where each fact came from in {work}/sources.md, and the hand-back in
-{work}/result.json:
-  {{"form": "new_document", "files": [{{"path": "<full path>", "name": "<name to save it under>", "folder_name": "<folder>", "task": "<its id>"}}], "message": "<the reply>"}}
-A new version of a document already on the matter is "form": "revision" and its file {{"path": "<full path>", "file_id":
-"<its id>", "task": "<its id>"}}, made from the copy `fetch` gave you. A reply with no new document is "form": "answer" and no files.
-`thread` lists the request's tasks: every file and attached paper names the one it is for, where it lists any. What the
-email asks for and you could not make is said in the reply, and named in "left": "<in plain words>". Nothing
-made at all is new_document with no files, never answer. The reply is plain text with no sign-off and names
-every document by the name it is saved under. Code saves and sends it. Papers of the matter's file that the reply is
-to carry go in beside these, "pages" like 3-11,15 or 12-end, or "" for the whole paper:
-  "attach": [{{"file_id": "<its id>", "pages": "<pages>", "task": "<its id>"}}]
-"""
-    + _CAN_GO
-    + """Lasting preferences go in too, five at most:
-  "preferences": [{{"quote": "<the signer's whole sentence, word for word>", "kind": "<the Library's kind>", "about": "<wording or layout>"}}]"""
-)
+WORKER = f"""
+Leave the documents in {{work}}/, your note of where each fact came from in {{work}}/sources.md, and the hand-back, in the
+form your page ends with, in {{work}}/result.json. Code saves and sends it.
+{_CAN_GO}"""
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.
-Change nothing. End with one last line: VERDICT: WRONG if any finding is WRONG, else VERDICT: RIGHT"""
+Change nothing. Start a line with WRONG for a finding that is WRONG and stands, and for nothing else.
+Then the line that opens PREFERENCES RIGHT: as your page says.
+End with one last line, exactly one of these, the first if any finding is WRONG, and nothing after it on that line or below:
+VERDICT: WRONG
+VERDICT: RIGHT"""
+LINE = """You have checked this work, and what you wrote is below: open nothing and check nothing again. Its last line is not
+the one asked for. Going by what you wrote, answer with that one line alone: VERDICT: WRONG or VERDICT: RIGHT"""

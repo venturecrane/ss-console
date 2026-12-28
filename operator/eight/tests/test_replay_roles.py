@@ -103,6 +103,13 @@ def changed_meanwhile(stand: Stand) -> None:
     stand.does["checker"] = lambda: stand.seat.matters[MATTER]["files"][fid].update(data=word("Edited."), version=2)
 
 
+def act_waits(stand: Stand) -> None:
+    """The Operator's note holds an act that waits, and code puts its line under the reply."""
+    note = "Not done: this act waits. The act's line: [act 7K2M9P4Q] make the folder Drafts"
+    stand.seat.rows[ROW]["envelope"] = {"seat_notes": [{"request_ref": "r", "text": note}]}
+    one_new(stand)
+
+
 def there_already(stand: Stand) -> None:
     """A document handed back that the matter holds already: found by its bytes, and never sent."""
     fid = stand.seat.add_file("Plover.docx", word("Words of Plover.docx."))
@@ -122,6 +129,7 @@ SHAPES: dict[Callable[[Stand], None], str] = {
     two_matters: "saves=2 new=2 versions=0 staged=2 run=as_recorded",
     run_made: "saves=1 new=1 versions=0 staged=1 run=as_recorded",
     changed_meanwhile: "saves=1 new=0 versions=1 staged=1",
+    act_waits: "saves=1 new=1 versions=0 staged=1",
     there_already: "saves=0 new=0 versions=0 staged=1",
 }
 

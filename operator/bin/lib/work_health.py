@@ -47,6 +47,9 @@ LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
+#: A staff reassignment's list, waiting for an administrator's yes until the hour its email named, when the broker
+#: closes it (``litigation_asks``). The firm's to answer: not open work, and never stuck.
+ASKED_REASON = "awaiting_go"
 #: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_TASK_RELEASED``).
 IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
@@ -551,6 +554,8 @@ def job_items(
             if reason in _CLOSED_REASONS:
                 # Ended on purpose by a person ("superseded": a relaunch replaced
                 # this attempt): decided work, not open work.
+                continue
+            if state == "HELD" and reason == ASKED_REASON:
                 continue
             out.append(_ended_item(seat, job, name))
         elif state == "DELIVERED":

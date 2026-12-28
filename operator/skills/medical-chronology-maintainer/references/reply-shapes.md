@@ -18,18 +18,28 @@ is the delivery. The broker refuses a held chronology its reply.
   names a person other than the client, so it was left out of this
   chronology. Never the other person's name, never a date of birth.
 
-## REQUEST mode, the firm's questions
+## REQUEST mode, when it cannot start
 
-- **No matter named.** "Which matter is this chronology for? Its number is
-  all that is needed."
+Statements only: what was found, what could not be told, that nothing has
+started, and what it needs to start. The firm is asked nothing.
+
+- **No matter named.** "I couldn't tell which matter this chronology is for, so
+  it has not started. It needs the matter number to start."
 - **Two or more matters fit.** The candidates as prose (number, client,
-  status), then "Which of these is it?"
+  status), then "I couldn't tell which of these it is for, so the chronology has
+  not started. It needs the matter number to start."
+- **No client name on the matter.** "The matter's contacts don't give the
+  client's full name, so the chronology has not started. It needs the client's
+  first and last name to start."
+- **No incident date.** "I found no incident date in <the fields and documents
+  read>, so the chronology has not started. It needs the date of the incident to
+  start."
 
-## Every reply: any question first, then the detail
+## Every reply: what has not started first, then the detail
 
-One reply per request. When a reply carries a question for the requester,
-the question is the first paragraph and everything else follows it. A reply
-with no question leads with what was done.
+One reply per request. When something has not started because it needs a fact
+from the requester, that statement is the first paragraph and everything else
+follows it. Any other reply leads with what was done.
 
 ## UPDATE mode, the request reply
 
@@ -41,8 +51,8 @@ with no question leads with what was done.
   reply says what was submitted and what was left out and why.
 - **Other records the chronology does not cover**, one line after the
   detail, never a question that holds the named records: "Also not yet in
-  the chronology: <file name>, <N> pages. Reply add and I'll put them in a
-  second update."
+  the chronology: <file name>, <N> pages. They can go in a second update
+  if you want them."
 - **Records that were on the matter when the chronology was filed:**
   "These files aren't listed among the records the chronology reviewed, so
   the update will check them against it." Never "missed", never "left out".

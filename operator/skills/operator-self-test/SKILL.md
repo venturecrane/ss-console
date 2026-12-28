@@ -86,7 +86,7 @@ the same one the document library uses).
   authored ops location for document production, and no Operator library
   matter exists yet"), and the reason says what would fix it: an Operator
   admin asks for the document library to be established, and the Operator
-  offers to create the matter for them to confirm with "yes, create it".
+  offers to create the matter once they say to go ahead.
   Never render into a client matter, and never pick a matter yourself. An
   honest FAILED here beats a document filed where nobody chose.
 

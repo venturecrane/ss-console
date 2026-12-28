@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import functools
 import logging
 import os
 import sqlite3
@@ -252,6 +253,31 @@ def build_breaker(
         thresholds=thresholds_from_config(config),
     )
     return CostBreaker(customer=customer, persona=persona, machine=machine)
+
+
+@functools.cache
+def seat_breaker() -> CostBreaker | None:
+    """The Machine-wide breaker for a model call the overlay makes itself, built once.
+
+    None when it cannot be built, and the caller then makes no call: no unmetered nested spend."""
+    from shared.audit_client import audit_client_from_env
+    from shared.customer_config import CustomerConfig
+
+    try:
+        slug = seat_config.slug(on_missing="none", alternate="first")
+        if not slug:
+            logger.error("cost_breaker: no customer slug; the seat breaker is NOT built")
+            return None
+        config = None
+        try:
+            config = CustomerConfig.from_volume()
+        except Exception:  # noqa: BLE001 - defaults still protect
+            logger.warning("cost_breaker: customer.yaml unreadable; breaker defaults")
+        client = audit_client_from_env(customer_slug=slug)
+        return build_breaker(customer=slug, persona="_machine", audit_client=client, config=config)
+    except Exception:  # noqa: BLE001
+        logger.exception("cost_breaker: the seat breaker could not be built")
+        return None
 
 
 class _NoAuditSink:

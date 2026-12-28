@@ -186,7 +186,7 @@ def test_next_row_off_keeps_the_papers_trial_when_an_all_day_mediation_shares_it
     m.pop("court_dates", None)
     m["next_court_date"] = {"date": "2027-03-01", "event": "Jury trial", "source": {"name": "Minute order.pdf"}}
     events = [{"startTime": "2027-03-01T00:00:00", "allDay": True, "subject": "MEDIATION", "isDeleted": False,
-               "ltb": False}]  # fmt: skip
+               "ltb": False, "reading": {"is": "mediation", "itself": True, "off": False, "moved": False, "who": ""}}]  # fmt: skip
     shown = courtdates.shown([m], {str(m["matter_id"]): events}, AS_OF)
     assert not shown[0]["court_dates"]["flag"]
     lay = _lay(dates={"next_row": False})

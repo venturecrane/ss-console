@@ -8,16 +8,16 @@
  * scripts/lib/seat-spec-compile.ts.
  *
  * Usage:
- *   compile-seat-spec.ts lanes --slug <slug>
- *       prints "<lane> <vault key>" for every lane's firm-input manifest, so the
- *       shell can tell which lanes are staged (presence only, never the bytes).
+ *   compile-seat-spec.ts kinds --slug <slug>
+ *       prints "<kind> <vault key>" for every kind of work's firm-input manifest, so the
+ *       shell can tell which kinds are staged (presence only, never the bytes).
  *   compile-seat-spec.ts compile --slug <slug> --out <dir> [--repo <dir>]
  *       [--config <customer.yaml>] [--compiled-from <sha>]
- *       [--image-manifest <f>] [--image-capabilities <f>] [--image-lane-inputs <f>]
+ *       [--image-manifest <f>] [--image-capabilities <f>] [--image-kind-inputs <f>]
  *       [--skills-pointer <f>] [--skills-manifest <f>] [--published <f>]
- *       [--jobs-bundle-pointer <f>] [--jobs-bundle-manifest <f>]
- *       [--jobs-bundle-reported <f>]
- *       [--lane <lane> ...] [--current-spec <f>] [--sign] [--provisioning]
+ *       [--tasks-bundle-pointer <f>] [--tasks-bundle-manifest <f>]
+ *       [--tasks-bundle-reported <f>]
+ *       [--kind <kind> ...] [--current-spec <f>] [--sign] [--provisioning]
  *       writes <dir>/spec.json (the canonical bytes) and, with --sign and
  *       SEAT_SPEC_SIGNING_KEY set, <dir>/pointer.json. A missing input file is
  *       "not available"; an unparseable one is "unreadable". --provisioning
@@ -27,12 +27,12 @@
  *
  * Exit codes (compile): 0 compiled; 10 unchanged (equal to --current-spec but
  * for compiled_from, so republishing would change nothing on the seat);
- * 1 refused for the image (nothing may publish); 3 refused for a lane (the
+ * 1 refused for the image (nothing may publish); 3 refused for a kind of work (the
  * spec may not publish, the customer.yaml may); 2 usage or I/O error.
  * Exit codes (verify): 0 verifies, 1 does not, 2 usage.
  *
  * The signing key is read from the environment and never printed. Firm inputs
- * are neither read nor hashed: the spec names a staged lane's manifest key and
+ * are neither read nor hashed: the spec names a staged kind's manifest key and
  * pins the schema module its inputs are validated against (2026-11-05).
  */
 
@@ -42,7 +42,12 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { LANE_INPUTS, readJobsBundlePaths, readLaneSchemaDigests, sha256Hex } from './lib/seat-spec'
+import {
+  KIND_INPUTS,
+  readTasksBundlePaths,
+  readKindSchemaDigests,
+  sha256Hex,
+} from './lib/seat-spec'
 import {
   compileSpec,
   pointerProblem,
@@ -81,10 +86,10 @@ function readOptional(path: string | undefined): Buffer | undefined {
   return path && existsSync(path) ? readFileSync(path) : undefined
 }
 
-function stagedLanes(values: string[]): string[] {
+function stagedKinds(values: string[]): string[] {
   const out: string[] = []
   for (const v of values) {
-    if (!(v in LANE_INPUTS)) die(2, `--lane ${v}: not a known lane`)
+    if (!(v in KIND_INPUTS)) die(2, `--kind ${v}: not a known kind of work`)
     out.push(v)
   }
   return out
@@ -110,18 +115,18 @@ function inputsFrom(v: Record<string, string | string[] | boolean | undefined>):
     slug,
     compiledFrom,
     customerYaml: readFileSync(cfg),
-    laneProofs: readOptional(join(repo, 'operator', 'customers', slug, 'lane-proofs.yaml')) ?? null,
-    lanes: stagedLanes((v.lane as string[] | undefined) ?? []),
-    laneSchemaDigests: readLaneSchemaDigests(repo),
+    kindProofs: readOptional(join(repo, 'operator', 'customers', slug, 'lane-proofs.yaml')) ?? null,
+    kinds: stagedKinds((v.kind as string[] | undefined) ?? []),
+    kindSchemaDigests: readKindSchemaDigests(repo),
     imageManifest: readJson(str('image-manifest')),
     imageCapabilities: readJson(str('image-capabilities')),
-    imageLaneInputs: readJson(str('image-lane-inputs')),
+    imageKindInputs: readJson(str('image-kind-inputs')),
     skillsPointer: readJson(str('skills-pointer')),
     skillsManifest: readJson(str('skills-manifest')),
-    jobsBundlePointer: readJson(str('jobs-bundle-pointer')),
-    jobsBundleManifest: readJson(str('jobs-bundle-manifest')),
-    jobsBundleReported: readJson(str('jobs-bundle-reported')),
-    jobsBundlePaths: readJobsBundlePaths(repo),
+    tasksBundlePointer: readJson(str('tasks-bundle-pointer')),
+    tasksBundleManifest: readJson(str('tasks-bundle-manifest')),
+    tasksBundleReported: readJson(str('tasks-bundle-reported')),
+    tasksBundlePaths: readTasksBundlePaths(repo),
     published: readOptional(str('published')),
   }
 }
@@ -139,15 +144,15 @@ const COMPILE_OPTIONS = {
   'compiled-from': str,
   'image-manifest': str,
   'image-capabilities': str,
-  'image-lane-inputs': str,
+  'image-kind-inputs': str,
   'skills-pointer': str,
   'skills-manifest': str,
-  'jobs-bundle-pointer': str,
-  'jobs-bundle-manifest': str,
-  'jobs-bundle-reported': str,
+  'tasks-bundle-pointer': str,
+  'tasks-bundle-manifest': str,
+  'tasks-bundle-reported': str,
   published: str,
   'current-spec': str,
-  lane: { type: 'string', multiple: true },
+  kind: { type: 'string', multiple: true },
   sign: { type: 'boolean' },
   provisioning: { type: 'boolean' },
 } as const
@@ -162,10 +167,10 @@ function compile(argv: string[]): number {
     report(result.imageRefusals)
     return 1
   }
-  if (result.laneRefusals.length > 0) {
+  if (result.kindRefusals.length > 0) {
     report([
       'the spec is refused (the customer.yaml is not):',
-      ...result.laneRefusals.map((l) => `  ${l}`),
+      ...result.kindRefusals.map((l) => `  ${l}`),
     ])
     return 3
   }
@@ -213,16 +218,16 @@ function main(argv: string[]): number {
   const [cmd, ...rest] = argv
   if (cmd === 'compile') return compile(rest)
   if (cmd === 'verify') return verifyCmd(rest)
-  if (cmd === 'lanes') {
+  if (cmd === 'kinds') {
     const { values } = parseArgs({ args: rest, options: { slug: { type: 'string' } } })
     const slug = String(values.slug ?? '')
     if (!SLUG_RE.test(slug)) die(2, `--slug ${slug}: not a seat slug`)
-    for (const [lane, { manifest }] of Object.entries(LANE_INPUTS)) {
-      process.stdout.write(`${lane} vaults/${slug}/${manifest}\n`)
+    for (const [kind, { manifest }] of Object.entries(KIND_INPUTS)) {
+      process.stdout.write(`${kind} vaults/${slug}/${manifest}\n`)
     }
     return 0
   }
-  die(2, 'usage: compile-seat-spec.ts lanes|compile|verify ... (see the header)')
+  die(2, 'usage: compile-seat-spec.ts kinds|compile|verify ... (see the header)')
 }
 
 // An exception is an error (exit 2), never a refusal: exit 1 means "the image

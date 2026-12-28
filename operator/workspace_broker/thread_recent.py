@@ -39,6 +39,13 @@ The overlay renders them as the turn's context (``shared/thread_recent.py``).
 File names and times only, never a file's content. The email must be a received
 message in this mailbox's Inbox (``msgraph_lookup.received_by_graph_id``), so
 the gateway reads only a thread a firm email opened.
+
+``thread_answered`` (gateway only, 2026-12-28) answers, behind the same fence and
+the same sender check, ``text``: the whole own text, line breaks kept and quoted
+history off, of the ONE message of ours that email answers. That is the message
+its ``In-Reply-To`` names when this mailbox sent it, else the newest one sent in
+the conversation before it. ``shared/reply_reader.py`` reads a reply against it.
+``dispatch_ref`` is that send's nonce, from its audit row, only when ``In-Reply-To`` names it.
 """
 
 from __future__ import annotations
@@ -53,14 +60,22 @@ from typing import Any
 
 from . import msgraph_lookup
 from .broker_context import BrokerContext
+from .mail_text import html_to_text
+from .mailbox_keeper_classify import strip_quoted
 from .msgraph_ops import SENT_ITEMS_FOLDER, MsGraphRefused
 from .recipient_policy import normalize_address
 
 logger = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("thread_recent",)
+VERBS: tuple[str, ...] = ("thread_recent", "thread_answered")
 MAX_SENT = 5
 PREVIEW_CHARS = 240
+#: The most of an answered message's text ``thread_answered`` gives, cut from the end.
+ANSWERED_CHARS = 20_000
+_SENT_AS = (
+    "SELECT json_extract(metadata, '$.dispatch_ref') FROM audit_log WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
+    " AND json_extract(metadata, '$.vendor_message_id') = ? AND json_extract(metadata, '$.outcome') = 'sent' LIMIT 1"
+)
 WINDOW_DAYS = 14
 MAX_ATTACHMENTS = 10
 MAX_REFS = 50
@@ -324,8 +339,8 @@ def _section(name: str, read: Any) -> tuple[Any, dict[str, str]]:
         return None, {f"{name}_error": type(exc).__name__}
 
 
-def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | None = None) -> dict[str, Any]:
-    """The verb's answer for one received email (``graph_message_id``)."""
+def _turns_email(broker: BrokerContext, request: dict[str, Any]) -> tuple[Any, dict[str, str]] | dict[str, Any]:
+    """The mailbox and the received email a call names (``graph_message_id``), or the refusal."""
     ops = broker.msgraph
     if ops is None:
         return _refusal("this seat has no Graph mailbox")
@@ -338,6 +353,100 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
         return _refusal(str(exc))
     if found is None or not found.get("conversation_id"):
         return _refusal("that email is not in this seat's Inbox as a received message")
+    return ops, found
+
+
+def _in_reply_to(ops: Any, graph_message_id: str) -> str:
+    """The message id the email's own ``In-Reply-To`` header names, or ``""``."""
+    m = msgraph_lookup._read(ops, ops._mail_path("messages", graph_message_id) + "?$select=id,internetMessageHeaders")
+    headers = m.get("internetMessageHeaders")
+    for h in headers if isinstance(headers, list) else []:
+        if isinstance(h, dict) and str(h.get("name") or "").lower() == "in-reply-to":
+            ids = re.findall(r"<[^<>\s]+>", str(h.get("value") or ""))
+            return ids[0] if ids else ""
+    return ""
+
+
+def _sent_to(ops: Any, sender: str, query: str) -> list[dict[str, Any]]:
+    """What this mailbox sent to ``sender`` that ``query`` finds, with its text."""
+    path = (
+        ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
+        + "?$select=id,internetMessageId,sentDateTime,conversationId,toRecipients,ccRecipients,body,uniqueBody"
+        + f"&$top={MAX_SENT}"
+        + query
+    )
+    value = msgraph_lookup._read(ops, path).get("value")
+    return [m for m in (value if isinstance(value, list) else []) if isinstance(m, dict) and sender in _addresses(m)]
+
+
+def _answered(ops: Any, found: dict[str, str], sender: str) -> dict[str, Any] | None:
+    """The message of ours that the email answers."""
+    named = _in_reply_to(ops, found["graph_message_id"])
+    if named:
+        query = "&$filter=" + urllib.parse.quote(f"internetMessageId eq '{msgraph_lookup._quoted(named)}'", safe="")
+        for m in _sent_to(ops, sender, query):
+            if str(m.get("internetMessageId") or "") == named:
+                return {**m, "named": True}
+    if not found.get("received_at"):
+        return None
+    before, conversation = found["received_at"], found["conversation_id"]
+    asked = f"sentDateTime le {before} and conversationId eq '{msgraph_lookup._quoted(conversation)}'"
+    query = "&$orderby=" + urllib.parse.quote("sentDateTime desc", safe="")
+    query += "&$filter=" + urllib.parse.quote(asked, safe="")
+    sent = [
+        m
+        for m in _sent_to(ops, sender, query)
+        if m.get("conversationId") == conversation and "" < str(m.get("sentDateTime") or "") <= before
+    ]
+    return max(sent, key=lambda m: str(m["sentDateTime"]), default=None)
+
+
+def _own_text(m: dict[str, Any]) -> str:
+    """A message's own text by line: Graph's ``uniqueBody``, else its body above the quoted history."""
+
+    def text(body: Any) -> str:
+        content = str(body.get("content") or "") if isinstance(body, dict) else ""
+        html = content and str(body.get("contentType") or "").lower() == "html"
+        return (html_to_text(content) if html else content).strip()
+
+    return (text(m.get("uniqueBody")) or strip_quoted(text(m.get("body"))))[:ANSWERED_CHARS]
+
+
+def _dispatch_ref(broker: BrokerContext, message_id: str) -> str:
+    """The nonce on the audit row of the send that went out as ``message_id``; ``""`` when no row says."""
+    if not broker.audit_db_path:
+        return ""
+    try:
+        conn = sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True, timeout=5)
+        try:
+            row = conn.execute(_SENT_AS, (message_id,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        logger.warning("thread_answered: the send's audit row was not read (%s)", type(exc).__name__)
+        return ""
+    return str(row[0] or "") if row else ""
+
+
+def answered_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """The text of the message of ours that one received email answers; ``""`` when it answers none."""
+    email = _turns_email(broker, request)
+    if isinstance(email, dict):
+        return email
+    ops, found = email
+    m = _answered(ops, found, normalize_address(found.get("sender") or ""))
+    ref = _dispatch_ref(broker, str(m["internetMessageId"])) if m and m.get("named") else ""
+    return {"ok": True, "accepted": True, "text": _own_text(m) if m else "", "dispatch_ref": ref}
+
+
+def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | None = None) -> dict[str, Any]:
+    """The verb's answer for one received email (``graph_message_id``)."""
+    email = _turns_email(broker, request)
+    if isinstance(email, dict):
+        return email
+    ops, found = email
     conversation_id = str(found["conversation_id"])
     sender = normalize_address(found.get("sender") or "")
     moment = now or datetime.now(timezone.utc)
@@ -363,10 +472,12 @@ def recent_verb(
 
 
 __all__ = [
+    "ANSWERED_CHARS",
     "MAX_SENT",
     "PREVIEW_CHARS",
     "VERBS",
     "WINDOW_DAYS",
+    "answered_verb",
     "delivered_for_refs",
     "own_words",
     "recent",

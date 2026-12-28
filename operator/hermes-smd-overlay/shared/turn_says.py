@@ -16,13 +16,10 @@ from __future__ import annotations
 
 import html as html_lib
 import json
-import logging
 import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
-
-logger = logging.getLogger(__name__)
 
 #: A ``say`` that means: no fixed sentence for THIS point (review, 2026-11-19).
 #: It adds no required block and holds nothing by itself: the reply goes out
@@ -48,9 +45,7 @@ class TurnSays:
     reply carrying all of them a refusal whose retry quoted one, so the firm
     heard about one document. Now every sentence is kept, de-duplicated, and the
     expected reply is all of them in call order, one paragraph each
-    (:meth:`get`). A ``slot`` (a hook's sentence rewritten as the turn goes:
-    the establishment plugin's read-back of a person's own rules) is replaced
-    in place rather than added again.
+    (:meth:`get`).
 
     ``"none"`` adds nothing: no block, no hold (``SAY_NONE``). A ``FORBID``
     entry is a phrase the reply must not carry outside a block."""
@@ -59,16 +54,14 @@ class TurnSays:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._says: OrderedDict[tuple[str, str], list[tuple[str, str]]] = OrderedDict()
+        self._says: OrderedDict[tuple[str, str], list[str]] = OrderedDict()
 
-    def note(self, session_id: str, message_id: str, say: str, slot: str = "") -> None:
+    def note(self, session_id: str, message_id: str, say: str) -> None:
         with self._lock:
             key = (session_id, message_id)
             entries = self._says.pop(key, [])
-            if slot and any(s == slot for s, _ in entries):
-                entries = [(s, say if s == slot else said) for s, said in entries]
-            elif not any(said == say for _, said in entries):
-                entries.append((slot, say))
+            if say not in entries:
+                entries.append(say)
             self._says[key] = entries
             while len(self._says) > self._MAX:
                 self._says.popitem(last=False)
@@ -81,70 +74,7 @@ class TurnSays:
             entries = self._says.get((session_id, message_id))
         if not entries:
             return None
-        return tuple(said for _, said in entries if said != SAY_NONE)
-
-
-#: ``(session_id, message_id, say, slot="") -> bool``, set by the reply plugin
-#: at load (``plugins/hermes-smd-reply/relay_checks.note_turn_say``). A HOOK's
-#: sentence (the establishment plugin's read-back, its numbered list, its reply
-#: to a confirmation) has no tool result to carry it, so the hook calls
-#: :func:`note`, which writes the SAME register step 5a reads.
-_NOTE: Callable[..., bool] | None = None
-
-
-#: The longest hook paragraph taken: a read-back of several rules with their reach.
-HOOK_SAY_MAX = 6000
-
-
-def writer_for(register: TurnSays) -> Callable[..., bool]:
-    """The writer the reply plugin publishes for its own ``register``: a hook's
-    required paragraph for one email, ``slot`` replacing an earlier version in
-    place. True when recorded. Never raises."""
-
-    def note_turn_say(session_id: str, message_id: str, say: str, slot: str = "") -> bool:
-        if not (
-            isinstance(session_id, str)
-            and session_id
-            and isinstance(message_id, str)
-            and message_id
-        ):
-            return False
-        if not isinstance(say, str) or not say.strip() or len(say) > HOOK_SAY_MAX:
-            return False
-        try:
-            register.note(session_id, message_id, say.strip(), slot=slot)
-        except Exception:  # noqa: BLE001 - noting never breaks the caller
-            logger.warning("turn_says: noting a hook's fixed sentence failed", exc_info=True)
-            return False
-        return True
-
-    return note_turn_say
-
-
-def publish(note_turn_say: Callable[..., bool]) -> None:
-    """The reply plugin's own writer into its register. The latest load wins."""
-    global _NOTE
-    _NOTE = note_turn_say
-
-
-def published() -> bool:
-    """Has the reply plugin published its register (so :func:`note` can hold)?"""
-    return _NOTE is not None
-
-
-def note(session_id: str, message_id: str, say: str, slot: str = "") -> bool:
-    """Register ``say`` as a required block of the reply to email ``message_id``.
-
-    True when the relay will hold a body without it. With the reply plugin not
-    loaded nothing is recorded and this returns False. Never raises."""
-    writer = _NOTE
-    if writer is None:
-        return False
-    try:
-        return bool(writer(session_id, message_id, say, slot=slot))
-    except Exception:  # noqa: BLE001 - an unregistered sentence costs the check, never the turn
-        logger.warning("turn_says: the relay did not take the sentence", exc_info=True)
-        return False
+        return tuple(said for said in entries if said != SAY_NONE)
 
 
 def norm(text: str) -> str:
@@ -555,9 +485,6 @@ __all__ = [
     "from_html",
     "html_lines",
     "norm",
-    "note",
-    "publish",
-    "published",
     "REFUSAL_LEAD",
     "refusal",
     "send_problem",

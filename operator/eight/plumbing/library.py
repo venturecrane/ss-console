@@ -16,7 +16,7 @@ from typing import Any
 
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
-from eight.plumbing import CUT_OFF, LATER, LIBRARY, NOTHING_SENT, REQUEST_DIR, RULES, UNREACHABLE, Row, Seat, ops
+from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
 
 SETTING, SPECS, ROSTER = "firm_standard_attorney", "specs/", f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"
 WORDING, LAYOUT = (f"{SPECS}classes/work_product/{n}.json" for n in ("wording", "layout"))
@@ -38,7 +38,7 @@ class _NotRead(OSError):
 def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]:
     """The answer, or :class:`_NotRead`; with ``always`` off, a plain refusal by the Operator is given back."""
     code = "" if got["ok"] else str(got["error"])
-    again = code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+    again = later(code)
     if code and (again or always):
         raise _NotRead(f"{what} COULD NOT BE READ ({code}): {'ask again' if again else 'it is not known to be empty'}")
     return got

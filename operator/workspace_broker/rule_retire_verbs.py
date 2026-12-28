@@ -12,7 +12,7 @@
 
 WHY. The firm's stored rules must be exactly what the firm stated. A rule stored
 twice (the same words saved again) could not be
-taken out: ``rule_close`` refuses a committed rule, and a record's ``replaces``
+taken out: a record's ``replaces``
 drops only the same person's same words. Every job then read both.
 
 THE CHECKS, against the installed store (``rule_store_read``), never the caller:

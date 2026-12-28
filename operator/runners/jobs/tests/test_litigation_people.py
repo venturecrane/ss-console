@@ -9,7 +9,6 @@ address and number here is invented."""
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +18,7 @@ from litigation_testkit import M1, M2, STAFF_A, STAFF_B, LitSeat, ScriptedLit, m
 from jobs import arrivals
 from jobs.litigation import book, job as job_mod, people, review
 from jobs.litigation.outcome import LitigationHold
-from jobs.litigation.run import LitigationRun, court_only
+from jobs.litigation.run import LitigationRun
 from jobs.proof import holds
 import datetime as dt
 
@@ -177,13 +176,3 @@ def test_the_deadlines_report_with_a_people_scope_lists_their_matters(tmp_path):
     listing = json.loads((r.data / "pull" / "listing.json").read_text())
     assert sorted(s["id"] for s in listing["stubs"]) == sorted(WORLD)
     assert listing["people"] == [{"name": "Alpha Example", "ids": [STAFF_A]}]
-
-
-# ---- the two-email sequence -----------------------------------------------------------------------
-def test_the_follow_up_alone_is_not_a_court_only_request_the_first_email_is():
-    """The columns came in the first email, "every litigated file I'm tagged on"
-    in the second. The skill submits from the email that states the columns."""
-    rx = [re.compile(r"interrogator")]
-    first = "Complaint filed, sent out for service, each defendant served, not served, answered or no answer."
-    assert court_only("request", first, rx) is True
-    assert court_only("request", "Every litigated file I'm tagged on.", rx) is False

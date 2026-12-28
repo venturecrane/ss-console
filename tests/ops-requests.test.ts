@@ -106,6 +106,58 @@ r.commit(); a.commit()`)
     expect(got.stdout).not.toContain('about another email')
   })
 
+  it('shows what became of each request handed to the workspace, by either id a row names it with', () => {
+    // The tables are the broker's own statements, read from its source, and each row names its email the way
+    // the broker does. The first version of this test invented both, and passed while the tool found nothing.
+    const asks = ['answered', 'saved', 'ended', 'open', 'returned', 'added', 'mailbox', 'unhanded']
+    seed(`${SCHEMA}
+import ast, json
+def const(name, src):
+    for n in ast.parse(open(os.path.join('operator', 'workspace_broker', src)).read()).body:
+        if isinstance(n, ast.Assign) and n.targets[0].id == name: return ast.literal_eval(n.value)
+a.execute(const('CREATE_SQL', 'smd_owed.py'))
+for statement in const('COLUMNS', 'handover.py').values(): a.execute(statement)
+a.execute(const('CREATE_SQL', 'handover_return.py'))
+for n, who in enumerate(${JSON.stringify(asks)}):
+    r.execute("insert into requests values (?,?,?,?,'Ask',null,null,?,null,'Please.',null)", ('graph-%d' % n, '<%d@firm.example>' % n, ${noon('2026-12-28')} + n * 60, who + '@firm.example', 't%d' % n))
+def owed(id, ref, graph='', closed=None, why=None, taker='workspace', reason='request', env=None):
+    a.execute("insert into smd_owed (id, created_at, kind, request_ref, request_graph_id, closed_at, closed_why, taker, reason, envelope_json) values (?,'2026-12-28T19:33:00Z','job_request',?,?,?,?,?,?,?)", (id, ref, graph, closed, why, taker, reason, env))
+def delivered(id, at, sent, text):
+    a.execute("insert into handover_deliveries (owed_id, delivered_at, form, files_json, text, reply_sent_at) values (?,?,'message','[]',?,?)", (id, at, text, sent))
+owed('O0', '<0@firm.example>', 'graph-0', '2026-12-28T20:14:00Z', 'delivered', env=json.dumps({'also': [{'request_ref': '<5@firm.example>'}]}))
+delivered('O0', '2026-12-28T20:13:00Z', '2026-12-28T20:14:00Z', 'The four papers are saved.')
+owed('O1', '<1@firm.example>', closed='2026-12-28T20:15:00Z', why='delivered')
+delivered('O1', '2026-12-28T20:15:00Z', None, 'Not out yet.')
+owed('O2', '<2@firm.example>', closed='2026-12-28T20:20:00Z', why='withdrawn by the sender')
+owed('O3', '<3@firm.example>')
+owed('O4', '<4@firm.example>', taker='smd')
+owed('O6', 'graph-6')
+owed('O7', '<7@firm.example>', reason='')
+r.commit(); a.commit()`)
+    const got = run('2026-12-28')
+    expect(got.status, got.stderr).toBe(0)
+    const of = (who: string) =>
+      got.stdout.split(`from ${who}@firm.example`)[1].split('\n\n')[0].split('\n').slice(3)
+    expect(of('answered')).toEqual(['   Reply 1:14 PM: The four papers are saved.'])
+    expect(of('added')).toEqual(['   Reply 1:14 PM: The four papers are saved.'])
+    expect(of('saved')).toEqual(['   Delivered 1:15 PM, reply NOT SENT YET'])
+    expect(of('ended')).toEqual(['   Closed 1:20 PM: withdrawn by the sender'])
+    expect(of('open')).toEqual(['   With the workspace since 12:33 PM'])
+    expect(of('mailbox')).toEqual(['   With the workspace since 12:33 PM'])
+    expect(of('returned')[0]).toContain('back with SMD')
+    expect(of('unhanded')).toEqual(['   Reply:   NONE YET'])
+  })
+
+  it('says it could not look at the hand-overs, never NONE YET, when the lookup fails', () => {
+    seed(`${SCHEMA}
+a.execute("create table smd_owed (id text)")
+r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Ask',null,null,null,null,'Please.',null)", (${noon('2026-12-28')},))
+r.commit(); a.commit()`)
+    const got = run('2026-12-28')
+    expect(got.stdout).toContain('could not look at the hand-overs')
+    expect(got.stdout).not.toContain('NONE YET')
+  })
+
   it('reads the casefile lane table the A&P seat still holds instead of naming it NOT READ', () => {
     seed(`${SCHEMA}
 a.execute("create table casefile_jobs (id text, state text, cents integer, created_at text, updated_at text)")

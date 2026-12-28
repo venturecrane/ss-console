@@ -720,71 +720,6 @@
       ]
      }
     },
-    "operator/hermes-smd-overlay/shared/readback_send.py::_request": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-not-ok",
-      "wire-utf8"
-     ],
-     "status": "executable",
-     "tree": "overlay",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"verb\": \"ping\", \"n\": 1}\n",
-        "len": 25
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"verb\": \"note\", \"text\": \"café naïve 日本 ±\"}\n",
-        "len": 51
-       }
-      ]
-     }
-    },
     "operator/hermes-smd-overlay/shared/smd_owed.py::_request": {
      "behaviour": {
       "empty-reply/ascii": "raise JSONDecodeError connects=1",
@@ -1952,71 +1887,6 @@
        {
         "bytes": "{\"verb\":\"note\",\"text\":\"café naïve 日本 ±\"}\n",
         "len": 48
-       }
-      ]
-     }
-    },
-    "operator/workspace_broker/sender_block.py::main": {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "return value:int 4e07408562bedb8b connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "return value:int d4735e3a265e16ee connects=1",
-      "ok/ascii": "return value:int 5feceb66ffc86f38 connects=1",
-      "ok/non-ascii": "return value:int 5feceb66ffc86f38 connects=1",
-      "refused/ascii": "return value:int 4e07408562bedb8b connects=1"
-     },
-     "calls": [
-      "broker_socket.request(args.socket, request, timeout=300.0, separators=(\",\", \":\"))"
-     ],
-     "kind": "function",
-     "modes": [
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "returns-value-on-no-socket",
-      "returns-value-on-not-ok",
-      "returns-value-on-refused",
-      "wire-other"
-     ],
-     "status": "executable",
-     "tree": "broker",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"action\":\"establish_block_seed\",\"senders\":[\"principal@example.com\"],\"limit\":50}\n",
-        "len": 81
        }
       ]
      }
@@ -8089,13 +7959,13 @@
     },
     "operator/workspace_broker/participant_fence.py::seat_facts": {
      "behaviour": {
-      "block-malformed": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
-      "block-malformed-deep": "return value:SeatFacts 571eb5ca1a7aec8b reads=1",
-      "block-missing": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
-      "empty": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
-      "good": "return value:SeatFacts da6d130f5e8bee62 reads=1",
+      "block-malformed": "return value:SeatFacts 911c14aea2bb9647 reads=1",
+      "block-malformed-deep": "return value:SeatFacts 4d49f230b0fe8877 reads=1",
+      "block-missing": "return value:SeatFacts 911c14aea2bb9647 reads=1",
+      "empty": "return value:SeatFacts 911c14aea2bb9647 reads=1",
+      "good": "return value:SeatFacts 2901612506c1e7c6 reads=1",
       "missing": "raise FileNotFoundError reads=1",
-      "not-mapping": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
+      "not-mapping": "return value:SeatFacts 911c14aea2bb9647 reads=1",
       "real-0e29268fcb": "return value:SeatFacts reads=1",
       "real-5c81ccbc83": "return value:SeatFacts reads=1",
       "real-7380b64d88": "return value:SeatFacts reads=1",
@@ -8163,7 +8033,6 @@
       "scope.note_recipients",
       "scope.note_recipients.[]",
       "scope.outbound_roster",
-      "scope.rule_requests_to",
       "scope.staff_send_as",
       "scope.staff_send_as.[]",
       "scope.staff_send_as.[].address",
@@ -8786,41 +8655,6 @@
      "status": "executable",
      "tree": "overlay"
     },
-    "operator/hermes-smd-overlay/plugins/hermes-smd-research/__init__.py::_breaker": {
-     "behaviour": {
-      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
-      "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
-      "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
-      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "prefers-alternate",
-      "returns-none-on-empty",
-      "returns-none-on-unset",
-      "returns-value-on-both",
-      "returns-value-on-padded",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG",
-      "SMD_CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "empty": null,
-      "unset": null
-     },
-     "status": "executable",
-     "tree": "overlay"
-    },
     "operator/hermes-smd-overlay/shared/admin_possession.py::_customer_slug": {
      "behaviour": {
       "both": "return value:str c050305c1eda4d11",
@@ -8917,6 +8751,41 @@
       "SMD_CUSTOMER_SLUG"
      ],
      "slug_values": {},
+     "status": "executable",
+     "tree": "overlay"
+    },
+    "operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker": {
+     "behaviour": {
+      "both": "return value:CostBreaker 7ac731685ff88535 reads=1",
+      "empty": "return none 74234e98afe7498f",
+      "padded": "return value:CostBreaker f8cc71fb661571a8 reads=1",
+      "unset": "return none 74234e98afe7498f",
+      "valid": "return value:CostBreaker 10b190aaa080e0dd reads=1",
+      "whitespace": "return value:CostBreaker 7a5e6398b19dcf15 reads=1"
+     },
+     "calls": [
+      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "fails-open-on-whitespace",
+      "keeps-padding",
+      "prefers-alternate",
+      "returns-none-on-empty",
+      "returns-none-on-unset",
+      "returns-value-on-both",
+      "returns-value-on-padded",
+      "returns-value-on-valid",
+      "returns-value-on-whitespace"
+     ],
+     "slug_names_read": [
+      "CUSTOMER_SLUG",
+      "SMD_CUSTOMER_SLUG"
+     ],
+     "slug_values": {
+      "empty": null,
+      "unset": null
+     },
      "status": "executable",
      "tree": "overlay"
     },
@@ -9021,36 +8890,6 @@
       "SMD_CUSTOMER_SLUG"
      ],
      "slug_values": {},
-     "status": "executable",
-     "tree": "overlay"
-    },
-    "operator/hermes-smd-overlay/shared/rule_dispatch.py::_page_unread_rule": {
-     "behaviour": {
-      "both": "return none 74234e98afe7498f",
-      "empty": "return none 74234e98afe7498f",
-      "padded": "return none 74234e98afe7498f",
-      "unset": "return none 74234e98afe7498f",
-      "valid": "return none 74234e98afe7498f",
-      "whitespace": "return none 74234e98afe7498f"
-     },
-     "calls": [
-      "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
-     ],
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": null,
-      "empty": null,
-      "padded": null,
-      "unset": null,
-      "valid": null,
-      "whitespace": null
-     },
      "status": "executable",
      "tree": "overlay"
     },
@@ -9381,12 +9220,12 @@
     },
     "operator/skills/deadline-miss-escalator/pre_run.py::main": {
      "behaviour": {
-      "both": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
+      "both": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
       "empty": "return value:int 8360aa8e3de9488e reads=1 connects=1 stdout=029dfab1ea7e4993",
-      "padded": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
+      "padded": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
       "unset": "return value:int 8360aa8e3de9488e reads=1 connects=1 stdout=029dfab1ea7e4993",
-      "valid": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
-      "whitespace": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20"
+      "valid": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
+      "whitespace": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20"
      },
      "calls": [
       "os.environ.get(\"CUSTOMER_SLUG\")"

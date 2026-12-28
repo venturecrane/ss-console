@@ -54,7 +54,7 @@ class _RecordingCtx:
 _PLUGINS = {
     "hermes-smd-workspace": 18,
     "hermes-smd-peer-memory": 1,
-    "hermes-smd-lanes": 17,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
+    "hermes-smd-lanes": 19,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, moving a colleague's cases' two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
 }
 
 
@@ -90,7 +90,8 @@ def test_every_registered_tool_is_function_shaped(plugin_name, expected_count, r
         params = schema["parameters"]
         assert isinstance(params, dict), f"{name}: parameters is not a dict"
         props = params.get("properties")
-        assert props, f"{name}: parameters.properties is empty"
+        # The one tool here that takes nothing: a choice is read from the email, never from the agent.
+        assert props or name == "library_setup_choose", f"{name}: parameters.properties is empty"
         # Description must live inside the schema (get_definitions does not
         # spread entry.description into the model-facing function dict).
         assert schema.get("description"), f"{name}: schema carries no description"

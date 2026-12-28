@@ -24,7 +24,7 @@ These two tools close the gap without widening any entitlement:
 
 * ``escalation_reply_ack`` — a plain-word reply to a numbered deadline digest
   ("got it on 1"), resolved to its raise rows by thread and number in code
-  (``reply_items.py``); takes no model arguments at all.
+  (``digest_reply.py``); takes no model arguments at all.
 
 All three are mapped in ``shared/action_classes.py`` (``internal_write`` /
 ``read``) — an unmapped tool is REFUSED by design, which is exactly how the
@@ -48,7 +48,7 @@ from shared.audit_contract import sender_key
 from shared.customer_config import CustomerConfig
 from shared.tool_registration import register_wrapped_tool
 
-from . import casework, reply_items
+from . import casework, digest_reply
 
 logger = logging.getLogger(__name__)
 
@@ -669,11 +669,11 @@ def _escalation_state(args: dict[str, Any], **_: Any) -> str:
 
 
 def _escalation_reply_ack(args: dict[str, Any], **kwargs: Any) -> str:
-    """Plain-word digest replies (``reply_items``). ``args`` is ignored by
+    """Plain-word digest replies (``digest_reply``). ``args`` is ignored by
     design: the schema is empty and every input is injected here from the
     runtime session, the verified origin and the ledger, never from the model.
     The lambdas late-bind so the broker and config seams stay patchable."""
-    return reply_items.escalation_reply_ack(
+    return digest_reply.escalation_reply_ack(
         session_id=_resolved_session(kwargs),
         load_config=lambda: CustomerConfig.from_volume(),
         verified_acker=lambda session_id: _verified_acker(session_id),
@@ -726,8 +726,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         _escalation_state,
     ),
     "escalation_reply_ack": (
-        reply_items.DESCRIPTION,
-        reply_items.SCHEMA,
+        digest_reply.DESCRIPTION,
+        digest_reply.SCHEMA,
         _escalation_reply_ack,
     ),
     "reply_verdicts": (casework.REPLY_DESCRIPTION, casework.EMPTY_SCHEMA, _reply_verdicts),

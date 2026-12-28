@@ -41,7 +41,7 @@
         "ready_made": [
           {
             "name": "recipe",
-            "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. A chronology is handed back only from its file: correct an entry in place, keep every entry, and change at most a tenth of it.",
+            "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. A chronology is handed back only from its file: correct an entry in place, leave out only the entries the request asks to leave out, and add at most a tenth of it as new entries.",
             "start": [
               "{python}",
               "-m",

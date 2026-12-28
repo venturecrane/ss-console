@@ -204,10 +204,10 @@ What changes is who carries it. The person no longer does. The message does.
   line with no owner are quieted and told why; a replier with no authored name
   closes nothing. The at_stake refusal on `close` stands untouched: it guards
   the Operator's own evidence-based closes, and `complete` is a person's word.
-- **Ambiguity is asked, not guessed**, and only about the unclear part: "Not done
-  with 1", "I'll close 1 after the FSC" close nothing and come back as "Is 1
-  (...) done, or still open?"; the clear numbers in the same reply are still
-  acted on. A bare "done" closes a one-line digest and asks on a longer one.
+- **Ambiguity is said, not guessed**, and only about the unclear part: "Not done
+  with 1", "I'll close 1 after the FSC" close nothing and come back as "1
+  (...) isn't marked done, so it stays open"; the clear numbers in the same reply are still
+  acted on. A bare "done" closes a one-line digest and on a longer one the reply says it can't tell which lines.
 - Existing codes in flight keep working during the change (a reply quoting an
   `ACK-` code still resolves), so no message already sent becomes unanswerable.
 

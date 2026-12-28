@@ -20,9 +20,9 @@ signer's own, and keeps it:
   the signer the workspace laid the row's files for: anybody else's sentence, a paralegal's, a staff
   signer's (staff carry no email) or an attorney's on another attorney's document, is not recorded;
 * the sentence is checked against the mailbox the way SMD's own recorder checks one
-  (``rule_record_verbs.preview``): a message the requester sent into this Inbox, logged arriving, not
-  a forward, the words verbatim in what they wrote (quoted history off), saying
-  :data:`rule_record_verbs.MIN_RULE_CHARS` characters of its own, at most :data:`MAX_CHARS`; each
+  (``rule_record_verbs.preview``): a message the requester sent into this Inbox, logged arriving, the
+  words verbatim in what they wrote (quoted history off; ``quote`` is one text or a list of pieces in the order
+  they stand, joined), at most :data:`MAX_CHARS` characters; each
   message of theirs in the thread up to the claim is tried, the request first;
 * the kind is one the root's store can hold (``shared.wording_rules_store.KINDS``, the one list the
   root intake and the applier check; the seat image copies that file into the broker), and ``about``
@@ -73,9 +73,9 @@ from . import (
     rule_store_read,
 )
 from .broker_context import BrokerContext
-from .establishment_validation import EstablishmentValidationError, normalize_rule_text
+from .establishment_validation import EstablishmentValidationError
 from .rule_reach import canon_subject
-from .rule_record_words import NotTheirRule, RecordRefused, may_not_stand_alone
+from .rule_record_words import NotTheirRule, RecordRefused
 
 VERB = "preference_record"
 #: Who committed it, as every recorder's commit needs an address; the rule's own mark is ``APPLIED_AS``.
@@ -226,7 +226,7 @@ def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, ki
         if kind not in json.loads(r["reach_json"])["doc_kinds"]:
             continue
         _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
-        if not rule_record_words.same_sentence(own, text, r["words"]):
+        if not rule_record_words.same_rule(own, text, r["words"]):
             continue
         if store.presence(r["rule_id"]) == rule_store_read.PRESENT:
             return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": r["rule_id"]}
@@ -236,8 +236,8 @@ def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, ki
     return None
 
 
-def _checked(request: dict[str, Any]) -> tuple[str, str, str, str, str]:
-    """(owed id, the sentence, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
+def _checked(request: dict[str, Any]) -> tuple[str, str, str, str]:
+    """(owed id, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
     store cannot hold, or an ``about`` that is neither wording nor layout, before anything is read or written."""
     owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
     if not _ULID.match(owed) or not _KIND.match(kind) or not signer:
@@ -247,13 +247,7 @@ def _checked(request: dict[str, Any]) -> tuple[str, str, str, str, str]:
     about = request.get("about") or "wording"
     if about not in ABOUT:
         raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")
-    try:
-        text = rule_record_verbs._rule_of(request.get("quote"))
-    except (RecordRefused, EstablishmentValidationError) as exc:
-        raise NotTheirRule(str(exc)) from exc
-    if len(normalize_rule_text(request.get("quote"))) > MAX_CHARS:
-        raise NotTheirRule(f"the sentence is longer than {MAX_CHARS} characters")
-    return owed, text, kind, signer, ABOUT[str(about)]
+    return owed, kind, signer, ABOUT[str(about)]
 
 
 def _preview(broker: BrokerContext, sender: str, ids: list[str], quote: Any, subject: dict[str, Any]) -> dict[str, Any]:
@@ -270,7 +264,7 @@ def _preview(broker: BrokerContext, sender: str, ids: list[str], quote: Any, sub
 
 def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     """Keep the sentence, or say why not. Raises ``RecordRefused`` (``NotTheirRule``: not theirs to keep)."""
-    owed, text, kind, signer, prop = _checked(request)
+    owed, kind, signer, prop = _checked(request)
     sender, ids = _theirs(broker, _row(str(broker.audit_db_path or ""), owed))
     attorney = attorney_by_email(sender)
     if attorney is None:
@@ -278,14 +272,16 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if fold(attorney) != fold(signer):
         raise NotTheirRule("the requester is not the attorney who signs this document")
     subject = {"output_class": OUTPUT_CLASS, "property": prop, "doc_kinds": [kind], "attorney": attorney}
-    again = _already(broker, sender, text, subject) or _the_seats(broker, sender, ids, text, kind)
+    p = _preview(broker, sender, ids, request.get("quote"), subject)
+    if len(p["text"]) > MAX_CHARS:
+        raise NotTheirRule(f"the rule is longer than {MAX_CHARS} characters")
+    again = _already(broker, sender, p["text"], subject) or _the_seats(broker, sender, ids, p["text"], kind)
     if again is not None:
         return again
     if len(held(broker, attorney, kind)) >= PER_ATTORNEY_KIND:
         raise NotTheirRule(f"{PER_ATTORNEY_KIND} rules are already kept this way for this attorney and kind")
-    p = _preview(broker, sender, ids, request.get("quote"), subject)
-    if may_not_stand_alone(p["text"]) or p["replacing"]:
-        raise NotTheirRule("the sentence points at another one, or would replace a rule")
+    if p["replacing"]:
+        raise NotTheirRule("the sentence would replace a rule")
     if rule_record_verbs._ceiling(broker, p, folds=False)["after"] > PROPERTY_CAP:
         raise NotTheirRule(f"the firm's rules for this property are at {PROPERTY_CAP}; none are added this way")
     out = rule_record_verbs._record(broker, p, stated_in_revision=True)

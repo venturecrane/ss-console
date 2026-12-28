@@ -3,15 +3,19 @@
 
 Reads the job's ``shown.json`` (what it printed), and its ``final.json`` and
 ``calendar.json`` (the papers' and the calendar's dates), with "today" frozen
-to the job's own as-of day from ``book-printout.json``. The court dates are
-merged again (``courtdates.shown``), so a change to the merge shows here too;
-a case whose final values carry no papers' date (a discovery job's) keeps the
-dates it printed. ``--layout`` is a YAML file holding the ``printout`` map
-(alone, or under a ``printout`` key, as in ``litigation-firm.yaml``); absent
+to the job's own as-of day from ``book-printout.json``. The court dates and the
+depositions are worked out again from what each calendar entry was read as
+(``calread.py``) when ``--readings`` names a file of readings and
+``--read-model`` the model that made them. A matter with an entry not in it
+says its calendar was not all read; without them every date is as printed, and so is a case whose final values
+carry no papers' date (a discovery job's). ``--layout`` is a YAML file holding
+the ``printout`` map (alone, or under a ``printout`` key, as in ``litigation-firm.yaml``); absent
 means the default recipe.
 
 Prints counts only, never a case's text: rows per section, the court-date
-events that printed twice before and once now, and the read-back result.
+events that printed twice before and once now, the calendar dates the list
+gained and lost against what it printed, the entries that say they moved to a
+day that could not be read as a date, and the read-back result.
 """
 
 from __future__ import annotations
@@ -23,7 +27,17 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import book, courtdates, layout as layout_mod, printout
+from . import (
+    book,
+    calread,
+    courtdates,
+    depos,
+    discdetails,
+    inventory,
+    layout as layout_mod,
+    printout,
+    upcoming,
+)
 from .layout import DEFAULT, Layout
 from .printpage import court_rows, dates_in, event_of
 from .upcomingpage import depo_rows, disc_rows
@@ -73,8 +87,37 @@ def remerged(
             continue
         base = {**m, "next_court_date": papers[mid]}
         base.pop("court_dates", None)
-        base["matter_flags"] = [f for f in m.get("matter_flags") or [] if not str(f).startswith(courtdates.DISAGREE)]
+        ours = (courtdates.DISAGREE, courtdates.CAL_UNREAD, courtdates.CAL_PARTLY)
+        base["matter_flags"] = [f for f in m.get("matter_flags") or [] if not str(f).startswith(ours)]
         out.append(courtdates.shown([base], cal, today)[0])
+    return out
+
+
+def redeposed(data: Path, shown: list[dict[str, Any]], cal: Any, today: dt.date) -> list[dict[str, Any]]:
+    """``shown`` with each case's depositions worked out again from the read
+    calendar and the job's saved screens and file lists."""
+    details = _json(data, discdetails.DETAILS_NAME) or {}
+    out = []
+    for m in shown:
+        mid = str(m.get("matter_id"))
+        if "depositions" in m:
+            try:
+                files = inventory.files_of(data, mid)
+            except FileNotFoundError:
+                files = []
+            m = {**m, "depositions": upcoming.deposed(m, cal.get(mid), details.get(mid), files, today)}
+        out.append(m)
+    return out
+
+
+def calendar_dates(ms: list[dict[str, Any]]) -> set[tuple[str, str, str]]:
+    """``(matter, what, date)`` for every date the list takes from the calendar."""
+    out = set()
+    for m in ms:
+        mid = str(m.get("matter_id"))
+        out |= {(mid, label, r["date"]) for label, r in (m.get("court_dates") or {}).get("rows") or []}
+        for r in (m.get("depositions") or {}).get("rows") or []:
+            out |= {(mid, f, r[f]["date"]) for f in depos.FIELDS if r[f].get("tag") == depos.TAG_CALENDAR}
     return out
 
 
@@ -108,14 +151,27 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="python -m jobs.litigation.printout")
     ap.add_argument("data", type=Path, help="the job's data dir")
     ap.add_argument("--layout", type=Path, default=None, help="a YAML file holding the printout recipe")
+    ap.add_argument("--readings", type=Path, default=None, help="what each calendar entry was read as")
+    ap.add_argument("--read-model", default=None, help="the model the readings were made with (models.read)")
     ap.add_argument("--out", type=Path, required=True, help="where to write the PDF")
     args = ap.parse_args(argv)
+    if bool(args.readings) != bool(args.read_model):
+        ap.error("--readings and --read-model go together")
     lay = load_layout(args.layout)
     shown = _json(args.data, "shown.json")
     if not isinstance(shown, list):
         raise SystemExit(f"{args.data}: no shown.json")
     today = as_of(args.data)
-    now = remerged(shown, _json(args.data, "final.json"), _json(args.data, courtdates.CALENDAR_NAME), today)
+    now, cal = shown, _json(args.data, courtdates.CALENDAR_NAME)
+    if args.readings and isinstance(cal, dict):
+        read = calread.attach(cal, calread.load(args.readings), args.read_model)
+        now = redeposed(args.data, remerged(shown, _json(args.data, "final.json"), read, today), read, today)
+        whole = sum(courtdates.how_read(es)[0] for es in read.values())
+        print(f"calendars_read: {whole} of {len(cal)}\nmoved_to_no_date: {calread.undated(read)}")
+        was, new = calendar_dates(shown), calendar_dates(now)
+        print(f"calendar_dates_gained: {len(new - was)}\ncalendar_dates_lost: {len(was - new)}")
+    else:
+        print("calendars_read: none, every date is as printed")
     stats = printout.build(now, args.out, today, layout=lay)
     problems = printout.check(args.out, now, lay)
     leaks = printout.scan(args.out)

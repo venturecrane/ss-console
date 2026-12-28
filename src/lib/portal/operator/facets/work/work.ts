@@ -18,7 +18,7 @@
  *     paraphrase, no invented copy (Captain reset 2026-07-14: accurate read-only
  *     depiction only; graduation requests and a permanent-rules block are out).
  *
- *   - GRIDLESS mode (no grid — smd, Hosted Agent, any pre-grid seat, or a null
+ *   - GRIDLESS mode (no grid — smd, bought online, any pre-grid seat, or a null
  *     config): the honest degradation, the exact skills + initiation inventory
  *     the Skills page renders today, reused via resolveOperatorSkills. No invented
  *     tiers, no empty grid scaffolding.
