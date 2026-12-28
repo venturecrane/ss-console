@@ -23,7 +23,7 @@ its near-neighbors?
   outranks every drafting class; a demand is never this skill).
 - "Add a note to file that the client called." / "Put a memo on the matter in
   Smokeball." → an ordinary note or general request. A note in the record is
-  never a drafted memo document and never a paid job.
+  never a drafted memo document and never a paid task.
 - "Send the mediation brief to the mediator as me." → nothing is sent: this
   skill never sends outside the firm, and send-as never carries work product.
 - "What should we ask for at mediation?" → no skill. Settlement authority and

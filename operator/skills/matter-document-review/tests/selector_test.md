@@ -14,7 +14,7 @@ Asserts Hermes' skill selector picks `matter-document-review` when an attorney a
 
 > "What's the status of the Reyes matter?" → `matter-status-responder` (state, not document content).
 
-> "Draft the demand letter." → no skill drafts work product; if routed here, this skill **declines and surfaces** (the content ceiling), it does not draft.
+> "Draft the demand letter." → no skill drafts work product; if routed here, this skill **declines and surfaces** (the content limit), it does not draft.
 
 ## Result
 

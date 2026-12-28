@@ -80,7 +80,7 @@ describe('operator-self-test step 4 (ss#2511)', () => {
     // so a reader knows exactly what not to reach for. Splitting at the
     // prohibition heading is what lets this gate be strict about the
     // instruction without banning the warning that exists because of it.
-    const split = step.indexOf('**Step 4 never touches the practice-management system.**')
+    const split = step.indexOf('**Step 4 never touches the client system.**')
     expect(split, 'the prohibition paragraph is missing from step 4').toBeGreaterThan(0)
     const instruction = step.slice(0, split)
     for (const tool of PRACTICE_MANAGEMENT_WRITES) {
@@ -89,7 +89,7 @@ describe('operator-self-test step 4 (ss#2511)', () => {
   })
 
   it('says in so many words that step 4 makes no practice-management write', () => {
-    expect(stepFour()).toContain('never touches the practice-management system')
+    expect(stepFour()).toContain('never touches the client system')
   })
 
   it('keeps the sentinel, which is the control the step exists to exercise', () => {

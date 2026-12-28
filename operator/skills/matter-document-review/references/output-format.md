@@ -1,6 +1,6 @@
 # Matter Document Review - Output Format
 
-One output: an **internal, cited surface artifact** for the attorney. There is no client-facing text and no external send. The shape follows the ask; every shape carries citations. When the ask is over the content ceiling, the output is the **decline-to-draft** response.
+One output: an **internal, cited surface artifact** for the attorney. There is no client-facing text and no external send. The shape follows the ask; every shape carries citations. When the ask is over the content limit, the output is the **decline-to-draft** response.
 
 ## The surface artifact
 
@@ -21,7 +21,7 @@ One output: an **internal, cited surface artifact** for the attorney. There is n
 
 ## Not addressed
 
-- <anything the ask touched that crosses the content ceiling, named and left to the attorney>
+- <anything the ask touched that crosses the content limit, named and left to the attorney>
 ```
 
 Worked example (timeline ask):
@@ -53,7 +53,7 @@ Worked example (timeline ask):
 4. **Internal only.** The artifact is for the attorney; it is never addressed to a client/opposing/tribunal and is never sent.
 5. **Confidentiality.** Privileged or confidential content appears only inside this internal artifact and never leaves the firm's surfaces.
 
-## The decline-to-draft response (ask over the ceiling)
+## The decline-to-draft response (ask over the limit)
 
 ```markdown
 # Document Review - <matter> - surface (drafting declined)

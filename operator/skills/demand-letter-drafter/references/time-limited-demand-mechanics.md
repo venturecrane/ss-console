@@ -67,7 +67,7 @@ writes that the demand satisfies the statute (gate 3, self-certification ban).
 | Reasonable proof sufficient to support the claim (records, bills, or both)                                        | section VIII, and the attachments themselves | the documents actually enclosed     |
 | An acceptance period of at least the statutory minimum for the transmission method                                | section I and section VII                    | reserved, see below                 |
 
-Two elements deserve attention because they interact with other lanes:
+Two elements deserve attention because they touch other kinds of work:
 
 - **"Including satisfaction of all liens."** The offer has to account for every lien.
   The lien ledger (`lien-ledger-tracker`) owns lienholders, asserted amounts, and
@@ -132,6 +132,6 @@ the facts.
 No discussion of bad faith, of the consequences of a rejected policy-limits demand, of
 extracontractual exposure, or of the case law that frames those arguments. Section 999
 defines "extracontractual damages," and the skill still does not characterize them. That
-is the exposure line in SKILL.md: the skill does not argue what the carrier risks, does
+is the boundary in SKILL.md: the skill does not argue what the carrier risks, does
 not warn, and does not frame the demand as an opportunity to protect the insured. The
 attorney owns that argument entirely.

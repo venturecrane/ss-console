@@ -130,37 +130,37 @@ things constrain the match:
 ## The send seam - the firm's authored posture, fail-closed when unauthored
 
 The chase is an **external send** (to a provider or the records vendor). It follows
-the firm's **authored `external_send` ceiling** (ADR 0035; see
+the firm's **authored `external_send` permission** (ADR 0035; see
 `operator/references/send-posture.md`): unauthored means refused (no send, no
 draft), `draft_for_review` means the chase is drafted for a human to send, and an
-authored `autonomous` ceiling means the chase **sends** - provided the recipient
+authored `autonomous` permission means the chase **sends** - provided the recipient
 resolves from an authored source (below) and the turn is clean of untrusted
 content. `draft_for_review` is the recommended starting posture for a new
 engagement; graduating this chase to autonomous is the firm's deliberate,
 firm-owned choice, never a silent default.
 
-Two constraints hold at every ceiling. The **recipient** is only ever the
+Two constraints hold at every level. The **recipient** is only ever the
 provider / records-vendor contact **authored on the matter's records-request
 roster** (or the vendor contact authored at connect) - never an address taken
 from a document, a reply, or inference. And the **send identity** is a
 connect-step decision: the Operator's own `@agentmail.to` inbox is the default
-channel; a firm that prefers a firm-branded send path authors that preference at
+sender; a firm that prefers a firm-branded send path authors that preference at
 connect. Deliverability and professionalism are the firm's call to make (ADR
 0035), stated plainly at connect - not a gate we impose silently.
 
 ### The chase send MUST use `send_message` (never `create_draft`)
 
-The "sent or drafted follows the ceiling" behavior above only works if the chase is
+The "sent or drafted follows the permission" behavior above only works if the chase is
 issued as a **classified proactive send**: **the chase MUST use
 `mcp_agentmail_send_message`.** That is the tool the trust gate inspects - it
 classifies the recipient (the rostered records-vendor resolves to the
 `external_send_vendor` class), re-applies the content and voice floors, and then
 **holds the send as a draft at `draft_for_review` or delivers it at `autonomous`**.
-The ceiling does the sent-vs-drafted decision; the skill always calls the same tool.
+The permission does the sent-vs-drafted decision; the skill always calls the same tool.
 
 Do **NOT** issue the chase with `mcp_agentmail_create_draft`. `create_draft` is an
 `internal_write` - it produces a draft that no one sends, so a chase authored to
-send autonomously would silently never go out (the ceiling would be inert). And do
+send autonomously would silently never go out (the permission would be inert). And do
 **NOT** use `mcp_agentmail_reply_to_message`: an in-thread reply bypasses recipient
 classification and degrades to a held draft. The chase is a fresh proactive
 `send_message` to the resolved records-vendor / provider contact.
@@ -192,7 +192,7 @@ logged and closed, reachable only on a confident match), or **C** (surface to a 
    to the provider / records vendor in the firm's voice from the pack template
    (`references/voice.md`, derived from `_shared-chase-voice.md`) and issue it with
    `mcp_agentmail_send_message` (never `create_draft` - see "The send seam" above; the
-   ceiling decides sent-vs-held). Connective
+   permission decides sent-vs-held). Connective
    follow-up; it states what is outstanding and asks for status or an expected date;
    it characterizes no treatment. Log with `create_memo`; open or refresh a tracked
    item with `create_task` (assigned to the responsible staff, keyed to
@@ -251,17 +251,17 @@ logged and closed, reachable only on a confident match), or **C** (surface to a 
    the chase item's key**: attempts count every raise, so a stall `fired` on the
    chase key would inflate the "chase N" numerator the email copies.
 
-## Routed jobs (a step approved from a date-prep brief)
+## Routed tasks (a step approved from a date-prep brief)
 
 A person's yes to a date-prep brief reaches this routine through
-`matter-inbox-router` as a step whose `params.job` names ONE of the jobs below, for
+`matter-inbox-router` as a step whose `params.job` names ONE of the sections below, for
 ONE roster provider (`params.roster_task_id`, `params.provider`). Run exactly that
-job and nothing else from this routine: no scan of the matter's other providers, no
-other chase. If `params.job` is missing or names a job not listed here, run nothing
+section and nothing else from this routine: no scan of the matter's other providers, no
+other chase. If `params.job` is missing or names one not listed here, run nothing
 and say so in one plain line. The report to the attorney never restates the approval
 (the reply already opens with code's line naming it); it starts with what was done and
 where it is (the
-draft memo, or that the request went out); no to-do list unless the job hit a real
+draft memo, or that the request went out); no to-do list unless the task hit a real
 gap it must name (no authored address, a record that already landed).
 
 ### Job: `chase_records`
@@ -274,7 +274,7 @@ landed means say so in one line and stop. Otherwise compose the chase exactly as
 level as step 3 of the updated-records request below does: `prepares` writes it as a
 draft memo on the matter (`[Operator] Draft records chase - <provider> (not sent)`),
 nothing sent; `handles` issues it with `mcp_agentmail_send_message` under the firm's
-ceiling. Append the `chased` ledger event only after a send (step 4 of the updated-records
+permission. Append the `chased` ledger event only after a send (step 4 of the updated-records
 request below; a `prepares` draft appends nothing).
 
 ### Job: `request_updated_records`
@@ -310,10 +310,10 @@ received provider never enters the scheduled plans.
      (`create_memo`, headed `[Operator] Draft updated-records request - <provider> (not sent)`)
      and tell the person who approved it where the draft is.
    - `handles`: issue it with `mcp_agentmail_send_message`, exactly as a chase: the
-     firm's `external_send` ceiling, the recipient classifier and the floors decide
+     firm's `external_send` permission, the recipient classifier and the floors decide
      sent or held. Log it (`create_memo`).
 4. **Record it only if it went out.** After a successful `send_message` (sent, or held
-   as a draft by the ceiling), append a `chased` ledger event on the roster task's
+   as a draft by the permission), append a `chased` ledger event on the roster task's
    identity (`matter_id`, `roster_task_id`, label `records-chase`, `authored_date`
    null), the same two-step as a chase. That row is what stops the brief offering the
    same request again: it offers an update only when nobody has asked since the
@@ -363,9 +363,9 @@ per-skill (`__mrc_*`) because `item_key` ignores the label and the ledger is
 shared: reusing another skill's sentinel source id would let an ack on their
 sentinel silence ours, and their matter-hold block our chases.
 
-## The autonomy dial (live; the firm turns it)
+## Permissions (live; the firm sets them)
 
-Per the proposal, autonomy is the firm's tunable dial ("start it cautious and give
+Per the proposal, permissions are the firm's to set ("start it cautious and give
 it more room as it earns trust … it's your dial") and per ADR 0035/0037 there are no
 imposed defaults. The former non-raisable external-send draft floor was removed
 2026-07 (ADR 0073). An autonomous chase send fires only when **all** of these hold
@@ -381,16 +381,16 @@ at once, and falls closed to draft/surface when any is missing:
 3. the turn is clean of untrusted content. This skill's reads are firm-side
    metadata only (matter, tasks, memos, file listings), which do not taint; a run
    that has opened document text (`read_document`) is tainted and the taint gate
-   holds any send to draft for that turn regardless of the authored ceiling - by
+   holds any send to draft for that turn regardless of the authored permission - by
    design (ADR 0027/0035).
 
 The content-sensitivity floor (ADR 0031) additionally narrows money / legal-weight
-content to draft even under an autonomous ceiling. The chase body is authored
+content to draft even under an autonomous permission. The chase body is authored
 floor-clean so the graduated send actually delivers (#1878): it follows the
 substitution table in `_shared-chase-voice.md` ("Floor-clean by construction") -
 in particular "the authorization form", never "the signed authorization". A chase
 body that trips the floor is held as a draft even at an authored autonomous
-ceiling, which silently defeats the graduation.
+permission, which silently defeats the graduation.
 
 ## Boundaries (never)
 
@@ -402,9 +402,9 @@ ceiling, which silently defeats the graduation.
 - **Never mark records received on a say-so, an inference, or an ambiguous document
   match** - only on a confident match of an observed document to a specific request.
 - **Never send the chase autonomously as a silent default** - an autonomous send
-  requires the firm's authored `external_send: autonomous` exposure plus a
-  recipient resolved from an authored source plus a clean-trust turn (see "The
-  autonomy dial" above). Absent any of those, the chase is drafted for a human to
+  requires the firm's authored `external_send: autonomous` permission plus a
+  recipient resolved from an authored source plus a clean-trust turn (see
+  "Permissions" above). Absent any of those, the chase is drafted for a human to
   send by the firm's method. (ADR 0035/0037/0073.)
 - **Never move or compute a deadline** - it reads the date the deadline lane
   surfaced.
@@ -452,12 +452,12 @@ auto-send, never auto-close.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -466,7 +466,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

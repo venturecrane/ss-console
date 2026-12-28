@@ -226,14 +226,14 @@ describe('matter-inbox-router: the document drafting class', () => {
     // "memo" ask, "put a memo on the matter" would queue a paid drafting job.
     for (const text of [bullet(), flat(read(RUBRIC))]) {
       expect(text).toContain('**A memo here is a drafted memo DOCUMENT**')
-      expect(text).toContain('is NOT this class and is never a paid job')
+      expect(text).toContain('is NOT this class and is never a paid task')
       expect(text).toContain('"add a note to file"')
       expect(text).toContain('"put a memo on the matter in Smokeball"')
     }
     expect(flat(classTable(read(ROUTER)))).toContain(
       'a drafted memo document (never a note in the record)'
     )
-    expect(flat(read(SKILL))).toContain('never a paid job')
+    expect(flat(read(SKILL))).toContain('never a paid task')
   })
 
   it('is named as outranking in-turn drafting in the attorney and send-as bullets', () => {
@@ -272,9 +272,8 @@ describe('matter-inbox-router: the document drafting class', () => {
     expect(skill).toContain('`{{CLIENT}}`')
     expect(skill).toContain('caption')
     expect(skill).toContain('never ask the firm to narrow, split or change its request')
-    // The runner records `<code>: <sentence>`; the firm hears the sentence only.
-    expect(skill).toContain('Relay only the sentence AFTER the first `: `')
-    expect(skill).toContain('never the code')
+    // 2026-12-27: no held drafting reply can be bound, so the page words none.
+    expect(skill).not.toContain('Relay only the sentence AFTER')
   })
 })
 

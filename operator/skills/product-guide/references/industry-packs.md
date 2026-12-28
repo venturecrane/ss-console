@@ -5,7 +5,7 @@ This document says, for each industry SMD has mapped, what the Operator takes on
 ## The rule in every industry
 
 - The Operator does the connective work and brings the judgment to the people who hold it.
-- Licensed and professional judgment stays with the client's licensed people. Those never move to the Operator. That line is written into every seat's limits.
+- Licensed and professional judgment stays with the client's licensed people. Those never move to the Operator. That line is written into every seat's permissions.
 - It never moves money.
 - Every action it takes is logged where the client can see it.
 - Where accuracy depends on reading the client's documents and matching its rules, SMD validates it on the client's real work first. Until accuracy is proven, the Operator surfaces what it found and asks, rather than acting on its own. It earns more autonomy as it proves accurate.
@@ -21,7 +21,7 @@ This document says, for each industry SMD has mapped, what the Operator takes on
 
 - What it takes on: it works inside the firm's practice-management platform and carries an engagement from onboarding to filed, so nothing stalls on a missing document or a deadline.
 - The line: it coordinates the engagement. It never gives tax advice and never decides what gets filed. It never takes a tax position, never reads a treatment or a deduction off a document, and never decides whether, when or on which form a return must be filed. It tracks the dates the firm entered and surfaces standard due dates as they approach.
-- Taxpayer information: the Operator works inside the firm's tax-return disclosure consents under section 7216 of the tax code. The firm holds the consents, and the seat's limits enforce them. SMD works through the firm's section 7216 posture with it at setup, including any client consent its configuration requires.
+- Taxpayer information: the Operator works inside the firm's tax-return disclosure consents under section 7216 of the tax code. The firm holds the consents, and the seat's permissions enforce them. SMD works through the firm's section 7216 posture with it at setup, including any client consent its configuration requires.
 
 ## Dental
 
@@ -46,7 +46,7 @@ This document says, for each industry SMD has mapped, what the Operator takes on
 ## Medical spa
 
 - What it takes on: the patient-journey work, in writing: leads, consults, the good-faith-exam gate, the provider's pre- and post-care, memberships and reactivation.
-- The line: it gives no medical advice and never clears anyone for treatment. It enforces the medical director's rule that the good-faith exam is on record before a treatment, and never substitutes for the exam. Anything that could be an adverse reaction goes to the provider through a channel the spa monitors in real time, and the client is directed to the spa's urgent contact, or to 911 for severe symptoms. SMD signs the agreement that health information requires before it touches a record.
+- The line: it gives no medical advice and never clears anyone for treatment. It enforces the medical director's rule that the good-faith exam is on record before a treatment, and never substitutes for the exam. Anything that could be an adverse reaction goes to the provider through a communication channel the spa monitors in real time, and the client is directed to the spa's urgent contact, or to 911 for severe symptoms. SMD signs the agreement that health information requires before it touches a record.
 
 ## Mortgage
 

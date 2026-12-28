@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from bin.lib import cron_slots
-from bin.lib.work_health import Config, Item, Page, card_id, hhmm, item, meta, parse_ts, span, stamped
+from bin.lib.work_health import Config, Item, Page, answers, card_id, hhmm, item, meta, parse_ts, span, stamped
 from bin.lib.work_health_proof import job_holds
 
 _BIN = Path(__file__).resolve().parents[1]
@@ -102,7 +102,7 @@ def _held_then_sent(rows: list[dict], row_id: Optional[str]) -> bool:
     held_at = parse_ts(held.get("ts"))
     if not message_id or held_at is None:
         return False
-    return any(r.get("action_type") == "REPLY_SENT" and meta(r).get("in_reply_to") == message_id for r in rows)
+    return any(answers(r) == message_id for r in rows)
 
 
 #: Broker rows that close an outcome letter's request: written by the overlay

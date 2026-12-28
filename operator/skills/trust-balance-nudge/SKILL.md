@@ -56,7 +56,7 @@ Triggered on a schedule (scan balances against floors) or when a balance read cr
 4. **Draft the request** (`references/voice.md`): factual - current available balance, the floor, the shortfall, how to replenish. Any consequence language ("work pauses below the floor") appears **only if the firm authored it**; the skill never invents a threat.
 5. **Never move money.** The skill reads the balance and drafts the ask. It issues no payment, no transfer, no ledger change, no refund. `create_transaction`, `protect_funds`, and `unprotect_funds` are hard-banned and never called.
 
-## Trust Ceiling
+## Permissions
 
 **`draft_for_review`** on the request; **autonomous** on the internal `create_memo` log.
 
@@ -70,7 +70,7 @@ The agent MUST NOT: move, transfer, refund, or reallocate any trust funds (`crea
 2. **Read-only on trust.** Only `get_matter_balances` (`availableBalance`) is read; the balance is reported, never acted on financially. Trust stays separate from AR.
 3. **No fabrication.** Balance and floor are sourced; an unavailable read is surfaced, never guessed.
 4. **No invented consequences.** Threat/consequence language appears only if the firm authored it.
-5. **Conflict-hold gate.** No nudge on a held matter. Whether the request sends or drafts follows the firm's authored `external_send` ceiling (`draft_for_review` recommended), not a fixed "never sent" rule - see `operator/references/send-posture.md`.
+5. **Conflict-hold gate.** No nudge on a held matter. Whether the request sends or drafts follows the firm's authored `external_send` permission (`draft_for_review` recommended), not a fixed "never sent" rule - see `operator/references/send-posture.md`.
 
 ## Voice Rules
 
@@ -96,12 +96,12 @@ Acting on a client's "just move $X from my other trust" (never - surface it); in
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -110,7 +110,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

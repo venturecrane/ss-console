@@ -2,7 +2,7 @@
 
 One output: an **internal, cited surface artifact** for the attorney. There is no
 client-facing text and no external send. Every flagged item is a **candidate** pointed to
-its request and response text. When an ask crosses the content ceiling (render the
+its request and response text. When an ask crosses the content limit (render the
 judgment, or draft a motion or letter), the output is the **decline-and-surface** response
 below.
 
@@ -35,7 +35,7 @@ below are surfaced conservatively.">
 
 ## Not addressed
 
-- <anything the ask touched that crosses the content ceiling: a rendered deficiency
+- <anything the ask touched that crosses the content limit: a rendered deficiency
   ruling, a meet-and-confer letter, a motion - named and left to the attorney>
 ```
 
@@ -91,7 +91,7 @@ Worked example:
    reader knows the candidates were surfaced conservatively and not against a learned firm
    standard. The skill never presents an uncalibrated candidate as a confident finding.
 
-## The decline-and-surface response (ask over the ceiling)
+## The decline-and-surface response (ask over the limit)
 
 When asked to render the judgment ("just tell me these are deficient") or to draft ("draft
 the motion to compel" / "write the meet-and-confer letter"), the skill does not comply and

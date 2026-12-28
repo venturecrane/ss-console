@@ -11,26 +11,26 @@ This document summarises, in plain words, the standard commitments SMD Services 
 
 ## What the service is
 
-- SMD sets up and runs a dedicated Operator for one client, configured to that client's written instructions: which skills are on, which systems it may reach, how the business writes, and how far it may go for each kind of action.
+- SMD sets up and runs a dedicated Operator for one client, configured to that client's written instructions: which skills are on, which client systems it may reach, how the business writes, and how far it may go for each kind of action.
 - The service includes setting up the client's machine, hosting, monitoring, maintenance, support, configuration changes and, at the end, offboarding.
 - The Operator does work and prepares work for the client's people to review: replies, summaries, calendar entries, document drafts and similar. The skills turned on for a client are listed in that client's statement of work.
 - SMD warrants that the service is performed in a professional and workmanlike way and conforms in all material respects to its documentation. Beyond the warranties the agreement states, the service is provided without other warranties.
 
 ## What the client controls
 
-- **The limits.** For every kind of action the Operator can take (reading, writing inside the business, sending, making commitments, destructive actions), the client writes the limit. A kind of action with nothing written for it is refused.
-- **The Operator cannot raise its own limits.** The limits are enforced in code, every action is recorded against them, and a change to them is made by the client's authorised person through SMD, never by the Operator.
+- **The permissions.** For every kind of action the Operator can take (reading, writing inside the business, sending, making commitments, destructive actions), the client writes the permission. A kind of action with nothing written for it is refused.
+- **The Operator cannot raise its own permissions.** The permissions are enforced in code, every action is recorded against them, and a change to them is made by the client's authorised person through SMD, never by the Operator.
 - **Sending identity.** For each kind of outside send, the client chooses whether the Operator sends on its own, prepares a draft for a person to send under their own name, or is refused. Every outside action is traceable in the audit record to a named person at the client.
-- **Floors for some professions.** For a regulated profession, the standard terms provide that outside sends can be fixed at "drafts for a person" as a floor the client's own settings cannot raise. In the product that floor is set through each seat's own written limits, and the gate can add an industry-wide floor on top of them (see the permission model, "Rules that hold everywhere").
-- **Commitments and destructive actions** keep a requirement for a person's yes at the time, even where the limit is acts on its own.
-- **Changes on request.** The client can ask for new skills, a different voice, or changed limits at any time during the term.
+- **Floors for some professions.** For a regulated profession, the standard terms provide that outside sends can be fixed at "Prepares it" (drafts for a person) as a floor the client's own settings cannot raise. In the product that floor is set through each seat's own written permissions, and the Enforcer can add an industry-wide floor on top of them (see the permission model, "Rules that hold everywhere").
+- **Commitments and destructive actions** keep a requirement for a person's yes at the time, even where the permission is "Handles it".
+- **Changes on request.** The client can ask for new skills, a different voice, or changed permissions at any time during the term.
 - **Stopping it.** The client can pause the Operator in the Client portal, or cut its access in the client's own systems.
 
 ## Who owns the data
 
 - The client owns its data and the Operator's memory built for it: rules, voice and format specifications, the people it knows, drafts and the audit record.
-- The client is the controller of the data. SMD is the processor and acts only on the client's documented instructions: the agreement, the client's authored configuration, and instructions given through the Client portal or the Operator's authorised channels.
-- The client's business systems stay the systems of record. SMD does not warehouse copies of the client's files held in them; the Operator reads what a task needs through connections the client has granted.
+- The client is the controller of the data. SMD is the processor and acts only on the client's documented instructions: the agreement, the client's authored configuration, and instructions given through the Client portal or the Operator's authorised communication channels.
+- The client's business systems stay the systems of record. SMD does not warehouse copies of the client's files held in them; the Operator reads what a task needs through access the client has granted.
 - The client can ask for an export of the Operator's memory and audit record during the term, and receives one at the end.
 
 ## How client data is used, and what it is never used for
@@ -43,8 +43,8 @@ This document summarises, in plain words, the standard commitments SMD Services 
 
 ## Sub-processors
 
-- The standard addendum lists the outside providers that process client data on SMD's behalf: hosting for the client's machine, the model provider, the providers behind SMD's console and the Client portal, the Operator's mailbox where the engagement includes one, sign-in, billing and agreement signing. Each signed agreement carries its own list.
-- Connections to the client's own systems use the client's own access grants, and the providers of those systems follow from the connections the client authorises.
+- The standard addendum lists the outside providers that process client data on SMD's behalf: hosting for the client's machine, the model provider, the providers behind the Admin portal and the Client portal, the Operator's mailbox where the engagement includes one, sign-in, billing and agreement signing. Each signed agreement carries its own list.
+- The Operator reaches the client's own systems through the client's own access grants, and the providers of those systems follow from the access the client authorises.
 - SMD binds each sub-processor to written data protection terms and remains responsible to the client for their performance.
 - The standard agreement states at least 30 days' notice before SMD adds or replaces a sub-processor that will process client data. The client may object on reasonable data protection grounds.
 
@@ -53,7 +53,7 @@ This document summarises, in plain words, the standard commitments SMD Services 
 The standard terms describe these measures:
 
 - A dedicated, isolated machine and encrypted storage for each client.
-- Connection credentials kept on the client's machine, with the credentials that can send held apart from the part that does the work.
+- Credentials for client systems kept on the client's machine, with the credentials that can send held apart from the part that does the work.
 - Unconfigured kinds of action refused by default.
 - Untrusted inbound content fenced so that it cannot drive actions.
 - An append-only audit record of the Operator's actions that the Operator cannot change.
@@ -77,7 +77,7 @@ SMD may update these measures over time, but not in a way that materially reduce
 
 ## Confidentiality for privileged and professionally protected information
 
-For clients who hold information protected by professional rules (for example, a law firm's privileged communications and work product), a confidentiality addendum adds to the standard terms. It plays the role for that kind of information that a business associate agreement plays for health information. Where a client handles regulated health information, a separate business associate agreement may be needed in addition. For an accounting firm, the Operator works inside the firm's tax-return disclosure consents under section 7216 of the tax code: the firm holds the consents, and the seat's limits enforce them.
+For clients who hold information protected by professional rules (for example, a law firm's privileged communications and work product), a confidentiality addendum adds to the standard terms. It plays the role for that kind of information that a business associate agreement plays for health information. Where a client handles regulated health information, a separate business associate agreement may be needed in addition. For an accounting firm, the Operator works inside the firm's tax-return disclosure consents under section 7216 of the tax code: the firm holds the consents, and the seat's permissions enforce them.
 
 - **Narrow use.** SMD uses protected information only to provide the service, never for its own development or marketing, never to train a model, never for another client's benefit, and never to build insight about the client's own clients, matters or adversaries.
 - **Sends stay with a person.** For a regulated profession, outside communications about a matter are prepared for a person at the client to send under their own name.
@@ -97,7 +97,7 @@ For clients who hold information protected by professional rules (for example, a
 
 - AI output can be wrong. The client's people review it before relying on it, and the product is built so that review is the normal path.
 - Where the client chooses "drafts for a person" for a kind of send, nothing in that kind goes out under the Operator's name: a person reviews it and sends it.
-- Responsibility follows the limits. Under the standard terms, the client is responsible for actions its people take through the service and for actions the Operator takes within limits the client authored. That responsibility does not extend to actions outside the authored limits, to a failure by SMD to enforce those limits, or to SMD's gross negligence or wilful misconduct.
+- Responsibility follows the permissions. Under the standard terms, the client is responsible for actions its people take through the service and for actions the Operator takes within permissions the client authored. That responsibility does not extend to actions outside the authored permissions, to a failure by SMD to enforce those permissions, or to SMD's gross negligence or wilful misconduct.
 
 ## Responsibility and liability
 
@@ -122,7 +122,7 @@ For clients who hold information protected by professional rules (for example, a
 
 - The client can cancel. The standard terms let a client cancel in the Client portal or by letter, effective at the end of the period already paid for. SMD's own termination carries notice to the client, which the standard terms set at 30 days. Either side may also end the agreement for an uncured material breach.
 - On exit, the standard agreement states that SMD delivers the client's audit record and the Operator's memory in exportable form within 14 days of the termination date.
-- SMD revokes every access grant and connection credential, closes the managed mailbox, destroys the client's dedicated machine and storage, and deletes remaining client data from SMD's console, except records it must keep for legal, tax or accounting reasons.
+- SMD revokes every access grant and credential, closes the managed mailbox, destroys the client's dedicated machine and storage, and deletes remaining client data from the Admin portal, except records it must keep for legal, tax or accounting reasons.
 - The standard agreement states that return and destruction are complete within 30 days of termination, and SMD confirms destruction in writing.
 - Where a client's professional rules require return rather than destruction, the export serves as the return.
 - The persona name the client chose may stay with the client. The Operator's own email identity and SMD-provided assets are closed with the machine.

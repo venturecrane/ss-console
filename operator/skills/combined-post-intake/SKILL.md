@@ -440,7 +440,7 @@ filing is refused anyway.
 
 **Every dollar figure in the reply comes from a read of the firm's record made
 after the write, never from a write tool's return and never from the page.**
-The mail channel holds a reply whose figure it cannot trace to such a read, so
+The mail code holds a reply whose figure it cannot trace to such a read, so
 a figure quoted from `add_medicals_row` or `stage_vendor_invoice` does not
 reach the sender at all.
 
@@ -669,13 +669,13 @@ reply does not name a matter number, do not file; ask again for the number.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel: no section numbers, no rule citations. No em
+Email carries no citations: no section numbers, no rule citations. No em
 dashes anywhere; use commas, colons, or periods. Refer to a matter only by a
 `matter_number` a resolve returned this turn; if none came back, write "matter
 number unavailable" rather than supplying one. Never name a matter by its case
 caption, and never put a client's date of birth or claim number in the reply.
 
-If the mail channel refuses the reply, redraft once keeping every line's facts
+If the reply is refused, redraft once keeping every line's facts
 and stripping only the flagged content class. If refused twice, send the minimal
 note: which page ranges were filed on which matter numbers, how many letters are
 waiting on her, and that nothing else was filed.

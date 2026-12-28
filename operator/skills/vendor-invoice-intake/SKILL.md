@@ -210,7 +210,7 @@ entry you staged (its `id` is the stage's `expense_id`). The figure is that
 row's `price` (the stage writes quantity 1), written as dollars, e.g. `$96.25`.
 **Every dollar figure
 in the reply comes from that read, never from the invoice text and never from
-the stage's return.** The mail channel holds a reply whose figure it cannot
+the stage's return.** The mail code holds a reply whose figure it cannot
 trace to a read of the firm's own record, so a reply written from memory does
 not reach the sender at all.
 
@@ -220,7 +220,7 @@ is not in the read, say so on that line and state no figure.
 ### 6. Reply once to the sender
 
 Reply by creating a draft (`create_draft`) addressed ONLY to the sender, in the
-same thread. The reply channel sends it to a rostered sender. One reply per
+same thread. The reply code sends it to a rostered sender. One reply per
 message, one line per invoice, no preamble:
 
 - `Staged: <vendor> invoice <number>, $<amount> per the entry staged on matter <matterNumber>. Unfinalized for your review.`
@@ -251,13 +251,13 @@ worked shapes.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel: no section numbers, no rule citations. No em
+Email carries no citations: no section numbers, no rule citations. No em
 dashes anywhere; use commas, colons, or periods. Refer to a matter only by the
 `matterNumber` a read returned this turn; if none came back, write "matter
 number unavailable" rather than supplying one. Never refer to a matter by its
 case caption in the reply.
 
-If the mail channel refuses the reply, redraft once keeping every line's facts
+If the reply is refused, redraft once keeping every line's facts
 and stripping only the flagged content class. If refused twice, send the
 minimal note: which invoices were staged on which matter numbers, which were
 flagged, and that the figures are on the entries in Smokeball.

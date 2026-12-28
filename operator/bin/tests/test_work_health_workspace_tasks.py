@@ -5,6 +5,7 @@ work-health.py --machines): nothing a held job leaves for a person sits unseen (
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -113,6 +114,59 @@ def test_the_listing_command_names_files_and_times_only(tmp_path: Path) -> None:
         {"name": f"pending-20261214T150000-{ROW}.md", "mtime": 1700000000, "answered": False},
         {"name": "task-20261214T080000-44.md", "mtime": 1700000000, "answered": True},
     ]
+
+
+def _listed(home: Path, tmp_path: Path) -> dict[str, bool]:
+    """The listing command run for real on a scratch home: {task file: whether it reads as over}."""
+    stat = tmp_path / "bin" / "stat"
+    stat.parent.mkdir(exist_ok=True)
+    stat.write_text("#!/bin/sh\necho 1700000000\n")
+    stat.chmod(0o755)
+    env = {"HOME": str(home), "PATH": f"{stat.parent}:/usr/bin:/bin"}
+    done = subprocess.run(["bash", "-c", tasks.LIST], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - the module's own command in a scratch home
+    return {t["name"]: t["answered"] for t in tasks.parse(done.stdout) or []}
+
+
+def test_a_waiting_task_whose_row_was_settled_after_it_is_over(tmp_path: Path) -> None:
+    """FALSIFIER: a task left for a person outlived its row's delivery and was listed for ever. Over: the row was
+    delivered, or closed another way, after the task was left. Not over: no such mark, a claim that only says the
+    run ended (that ending is what leaves the task), or a task left after the row was settled."""
+    home = tmp_path / "home"
+    (home / "inbox").mkdir(parents=True)
+    want = {}
+
+    def task(row: str, mark: str | None, marked: int, over: bool, tail: str = "") -> None:
+        name = f"pending-20261215T150000-{row}{tail}.md"
+        (home / "inbox" / name).write_text("x")
+        os.utime(home / "inbox" / name, (1000, 1000))
+        (home / "workrunner" / row).mkdir(parents=True)
+        if mark:
+            (home / "workrunner" / row / mark).write_text("x")
+            os.utime(home / "workrunner" / row / mark, (marked, marked))
+        want[name] = over
+
+    task("01AAAAAAAAAAAAAAAAAAAAAAAA", ".DELIVERED", 2000, True)
+    task("01BBBBBBBBBBBBBBBBBBBBBBBB", "closed.json", 2000, True)
+    task("01CCCCCCCCCCCCCCCCCCCCCCCC", ".DELIVERED", 2000, True, tail="-person")
+    task("01DDDDDDDDDDDDDDDDDDDDDDDD", None, 0, False)
+    task("01EEEEEEEEEEEEEEEEEEEEEEEE", ".DELIVERED", 500, False, tail="-person")
+    task("01FFFFFFFFFFFFFFFFFFFFFFFF", "hand-work.task", 2000, False)
+    claims = home / "finisher" / "claims"
+    claims.mkdir(parents=True)
+    (claims / "01FFFFFFFFFFFFFFFFFFFFFFFF.json").write_text('{"state": "done", "reason": "could_not:x"}')
+    assert _listed(home, tmp_path) == want
+
+
+def test_a_waiting_task_of_a_row_smd_closed_is_not_a_miss(tmp_path: Path) -> None:
+    repo, other = _repo(tmp_path), "01JJJJJJJJJJJJJJJJJJJJJJJJ"
+    (repo / "operator" / "contracts").mkdir()
+    (repo / "operator" / "contracts" / "work-health-closed.yaml").write_text(
+        f"closed:\n- {{seat: example-firm, job: {ROW}, reason: answered by hand}}\n"
+        f"- {{seat: other-firm, job: {other}, reason: answered by hand}}\n"
+    )
+    listing = "".join(f"TASK {_at(3)} - pending-20261214T150000-{r}.md\n" for r in (ROW, other)) + "LISTED\n"
+    (it,) = tasks.items(repo, NOW, tmp_path / "c.json", _runner(listing))[0]
+    assert other in it.key  # closed on another seat only: this one still waits
 
 
 def test_a_new_document_delivered_with_no_voice_kept_is_a_miss_for_a_day(tmp_path: Path) -> None:
