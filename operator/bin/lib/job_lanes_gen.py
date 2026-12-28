@@ -346,6 +346,8 @@ NEW_ACTION = r"^([A-Z0-9_]+?)_TASK_([A-Z0-9_]+)$"
 
 def current_action(name: str) -> str:
     """The name an action has now. A name the rule does not cover comes back unchanged."""
+    if name.startswith("ENTITLEMENT_"):
+        return name.replace("ENTITLEMENT_", "PERMISSION_", 1)
     old = re.fullmatch(OLD_ACTION, name)
     if old is None:
         return name
@@ -356,6 +358,8 @@ def current_action(name: str) -> str:
 def both_actions(name: str) -> tuple[str, ...]:
     """Every name an entry of this action may be stored under: the older one first, the current one last."""
     now = current_action(name)
+    if now.startswith("PERMISSION_"):
+        return (now.replace("PERMISSION_", "ENTITLEMENT_", 1), now)
     new = re.fullmatch(NEW_ACTION, now)
     if new is None:
         return (now,)
@@ -372,6 +376,7 @@ def _actions_python() -> str:
 _ACTIONS_TS = f"""
 /** The name an action has now. A name the rule does not cover comes back unchanged. */
 export function currentAction(name: string): string {{
+  if (name.startsWith('ENTITLEMENT_')) return name.replace('ENTITLEMENT_', 'PERMISSION_')
   const old = /{OLD_ACTION}/.exec(name)
   if (old === null) return name
   const [, kind, rest] = old
@@ -381,6 +386,7 @@ export function currentAction(name: string): string {{
 /** Every name an entry of this action may be stored under: the older one first, the current one last. */
 export function bothActions(name: string): readonly string[] {{
   const now = currentAction(name)
+  if (now.startsWith('PERMISSION_')) return [now.replace('PERMISSION_', 'ENTITLEMENT_'), now]
   const parts = /{NEW_ACTION}/.exec(now)
   if (parts === null) return [now]
   const [, kind, rest] = parts

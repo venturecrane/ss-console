@@ -183,6 +183,8 @@ NEW_ACTION = r"^([A-Z0-9_]+?)_TASK_([A-Z0-9_]+)$"
 
 def current_action(name: str) -> str:
     """The name an action has now. A name the rule does not cover comes back unchanged."""
+    if name.startswith("ENTITLEMENT_"):
+        return name.replace("ENTITLEMENT_", "PERMISSION_", 1)
     old = re.fullmatch(OLD_ACTION, name)
     if old is None:
         return name
@@ -193,6 +195,8 @@ def current_action(name: str) -> str:
 def both_actions(name: str) -> tuple[str, ...]:
     """Every name an entry of this action may be stored under: the older one first, the current one last."""
     now = current_action(name)
+    if now.startswith("PERMISSION_"):
+        return (now.replace("PERMISSION_", "ENTITLEMENT_", 1), now)
     new = re.fullmatch(NEW_ACTION, now)
     if new is None:
         return (now,)

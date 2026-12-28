@@ -38,6 +38,7 @@ const UNDECLARED: Record<string, string> = {
   RECORDS_JOB_REVIEW: 'RECORDS_TASK_REVIEW',
   LIBRARY_SETUP_JOB_ADDED: 'LIBRARY_SETUP_TASK_ADDED',
   INVOICES_JOB_LANE_HELD: 'INVOICES_TASK_KIND_HELD',
+  ENTITLEMENT_REVOKED: 'PERMISSION_REVOKED',
 }
 const PAIRS = [...Object.entries(renamed), ...Object.entries(UNDECLARED)]
 
@@ -124,6 +125,12 @@ describe('the action filter', () => {
       expect(found).toEqual(rows.slice(0, 2))
     }
   )
+
+  it('an old ?action=ENTITLEMENT_CHANGED address still shows only the permission changes', () => {
+    const changed = entry('PERMISSION_CHANGED', 4)
+    const found = buildAuditListPage([...rows, changed], query('action=ENTITLEMENT_CHANGED')).rows
+    expect(found).toEqual([changed])
+  })
 
   it('still drops a name no list declares', () => {
     expect(query('action=INVOICES_TASK_DELIVERED').actions).toEqual([])
