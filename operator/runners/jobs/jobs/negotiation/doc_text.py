@@ -169,7 +169,7 @@ def as_doc(d: dict[str, Any]) -> decide.Doc:
         d["text"],
         saved=d["saved"],
         transcriptions=tuple(d["transcriptions"]),
-        unread=bool(d["scan"]) and not d["transcriptions"],
+        unread=text_mod.unread(d["text"]) or (bool(d["scan"]) and not d["transcriptions"]),
     )
 
 

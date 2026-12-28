@@ -40,6 +40,9 @@ by, and one rule holds them:
 
     Anything else is unsettled: read again on the next runs, never entered (``enter_outcomes``).
 
+KNOWN LIMIT: an email forwarded inside the firm and the letter under it, read as two events, are not held as one
+(``_enclosed`` looks at the document's own top email).
+
 The kind is the one two reads agree on: code takes none from a word pattern or from the rows on the tab.
 Placement on the tab is ``place``. This runs on the seat, on the bytes the
 seat itself fetched again; the workspace's record carries only what the readers answered.
@@ -216,9 +219,13 @@ def quoted_date(words: str) -> str | None:
     return next(iter(found)) if len(found) == 1 else None if found else msgs.parse_date(words)
 
 
-def _own_date(n: Named, doc: Doc, m: msgs.Message) -> tuple[str | None, str]:
-    """(the making message's own date, "") from the words the read quotes for it, or (None, why not)."""
+def _own_date(n: Named, doc: Doc, ms: list[msgs.Message]) -> tuple[str | None, str]:
+    """(the making message's own date, "") from the words the read quotes for it, or (None, why not). A letter
+    said to print none has the date of the email that encloses it."""
+    m = ms[n.message] if 0 <= n.message < len(ms) else msgs.Message(n.message, "", "", "", None, "")
     if not n.dated.strip():
+        if m.form == msgs.ATTACHMENT and ms[0].form == msgs.EMAIL and ms[0].sent:
+            return ms[0].sent, ""
         return None, "the read quotes no date of the message's own"
     date = quoted_date(n.dated) if _printed(n.dated, doc, m) else None
     if date is None:
@@ -258,7 +265,7 @@ def _sending(n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> tuple[st
         if _dates(n.sent.words):
             date = quoted_date(n.sent.words)
             return date, "" if date else "the words the read rests the sending on print more than one date"
-        return _own_date(n, doc, ms[n.message])
+        return _own_date(n, doc, ms)
     m = ms[at]
     if m.is_letter:
         return None, "the read names no email that sent the firm's figure"
@@ -296,7 +303,7 @@ def _amount_wrong(n: Named, cents: int | None, doc: Doc, ms: list[msgs.Message])
         return f"the amount {checks.fmt_cents(cents)} is not in the words the read quotes for it"
     m, said = ms[n.message], squash(n.amount_words)
     where = [m] + [x for x in ms if m.form == msgs.EMAIL and x.form == msgs.ATTACHMENT]
-    held = len(said) >= MIN_QUOTE and any(said in squash(x.body) for x in where)
+    held = any(said in squash(x.body) and cents in sentence_cents(x.body) for x in where)
     return "" if held and _printed(n.amount_words, doc, m) else "the words quoted for the amount are not in its message"
 
 
@@ -338,7 +345,7 @@ def check(r: int, n: Named, doc: Doc, ms: list[msgs.Message], firm: Firm) -> Che
         cents = cents if n.figure == nm.STATED else None
         if n.figure != nm.STATED and (doc.unread or any(x.unread for x in ms)):
             return Checked(r, n, cls, cents, stop="unread_attachment")
-    date, why = _sending(n, doc, ms, firm) if side == "ours" else _own_date(n, doc, m)
+    date, why = _sending(n, doc, ms, firm) if side == "ours" else _own_date(n, doc, ms)
     if why or not date:
         return no(why or "the message shows no date of its own")
     agrees = (side, date, _kind(n, side), "" if accepts else n.figure)
@@ -359,9 +366,12 @@ def _voted(cs: Sequence[Checked], said: Any) -> Any:
 
 
 def _party(cs: Sequence[Checked], doc: Doc, m: msgs.Message) -> str:
-    """The name most of the agreeing reads give the paying side, when the document prints it; else ""."""
-    said = Counter(c.named.by.strip() for c in cs if _printed(c.named.by, doc, m))
-    return said.most_common(1)[0][0] if said else ""
+    """The paying side's name when the document prints it and two reads give it, one longer than the other or
+    not; else ""."""
+    said = [c for c in cs if _printed(c.named.by, doc, m)]
+    agreed = [c.named.by.strip() for c in said
+              if _reads([x for x in said if place.same_party(x.named.by, c.named.by)]) >= VOTES]  # fmt: skip
+    return Counter(agreed).most_common(1)[0][0] if agreed else ""
 
 
 def _answers(c: Checked, doc: Doc, m: msgs.Message) -> str | None:
@@ -378,10 +388,9 @@ def _told(cs: Sequence[Checked], doc: Doc, ms: list[msgs.Message], settled: bool
     m = ms[n.message] if 0 <= n.message < len(ms) else msgs.Message(n.message, "", "", "", None, "")
     kind = Counter(x.named.kind for x in cs).most_common(1)[0][0]
     ours = kind in OUR_KINDS or (kind in EITHER and n.sender.value == nm.FIRM)
-    dates = Counter(d for d in (_own_date(x.named, doc, m)[0] for x in cs) if d)
     return Outcome(
         "", doc.file_id, n.message, side="ours" if ours else "theirs", kind=kind, cents=c.cents,
-        date=m.sent or next((d for d, _ in dates.most_common(1)), None), party=_party(cs, doc, m),
+        date=m.sent or _voted(cs, lambda x: _own_date(x.named, doc, ms)[0]), party=_party(cs, doc, m),
         figure=n.figure, votes=_reads(cs), settled=settled,
     )  # fmt: skip
 
@@ -393,7 +402,7 @@ def _entered(cs: list[Checked], doc: Doc, ms: list[msgs.Message]) -> Judged:
     if o.kind == ACCEPTANCE:
         o.answers_date = _voted(cs, lambda c: _answers(c, doc, m))
     elif o.side == "ours":
-        printed = _voted(cs, lambda c: _own_date(c.named, doc, m)[0])
+        printed = _voted(cs, lambda c: _own_date(c.named, doc, ms)[0] if c.named.dated.strip() else None)
         o.letter_date = printed if printed != o.date else None
     return Judged(o, enter=True, several=len(sentence_cents(n.sentence) | sentence_cents(n.amount_words)) > 1)
 
