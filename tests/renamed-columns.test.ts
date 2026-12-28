@@ -18,10 +18,10 @@ import {
 import { env as testEnv } from 'cloudflare:workers'
 
 import { ORG_ID } from '../src/lib/constants'
+import { WORK_KINDS } from '../src/lib/operator/customer-yaml/sections-capabilities'
 import {
   CARD_KINDS,
-  JOB_LANES,
-  JOB_STATES,
+  TASK_STATES,
   recordCard,
   type RequestCard,
 } from '../src/lib/operator/request-card'
@@ -306,26 +306,31 @@ describe('the writers fill the new columns', () => {
     refused: 0,
     failed: 0,
     couldNot: null,
-    job: null,
-    lane: null,
+    task: null,
+    unproven: null,
     handover: null,
     textWithheld: false,
     ...over,
   })
 
-  it('every kind of card, with and without a task, a lane and queued work', async () => {
-    const jobs: RequestCard['job'][] = [null]
-    for (const lane of JOB_LANES) {
-      for (const state of JOB_STATES) {
-        jobs.push({ lane, state, reason: null, id: null, kind: null })
-        jobs.push({ lane, state, reason: null, id: null, kind: 'skill.kind' })
+  it('every kind of card, with and without a task, an unproven kind and queued work', async () => {
+    const tasks: RequestCard['task'][] = [null]
+    for (const workKind of WORK_KINDS) {
+      for (const state of TASK_STATES) {
+        tasks.push({ workKind, state, reason: null, id: null, taskKind: null })
+        tasks.push({ workKind, state, reason: null, id: null, taskKind: 'skill.kind' })
       }
     }
-    const lanes: RequestCard['lane'][] = [
+    const unprovenKinds: RequestCard['unproven'][] = [
       null,
-      { key: 'x'.repeat(105), jobLane: JOB_LANES[0], heldJob: null, why: 'never_proven' } as never,
+      {
+        taskKind: 'x'.repeat(105),
+        workKind: WORK_KINDS[0],
+        heldTask: null,
+        why: 'never_proven',
+      },
     ]
-    const submits = JOB_LANES.map((lane) => `${lane}_job_submit`)
+    const submits = WORK_KINDS.map((kind) => `${kind}_job_submit`)
     const expected: Record<string, unknown>[] = []
     const record = async (over: Partial<RequestCard>, stored: Record<string, unknown>) => {
       const cardKey = `k${String(expected.length).padStart(5, '0')}`
@@ -333,22 +338,22 @@ describe('the writers fill the new columns', () => {
       expected.push({ card_key: cardKey, ...stored })
     }
     for (const kind of CARD_KINDS)
-      for (const job of jobs)
-        for (const lane of lanes)
+      for (const task of tasks)
+        for (const unproven of unprovenKinds)
           for (const tools of [[], submits])
             await record(
-              { kind, job, lane, tools },
+              { kind, task, unproven, tools },
               {
-                work_kind: job?.lane ?? lane?.jobLane ?? null,
-                task_state: job?.state ?? null,
-                task_kind: lane?.key ?? job?.kind ?? null,
-                tasks_queued: tools.length ? [...JOB_LANES].sort().join(',') : '',
+                work_kind: task?.workKind ?? unproven?.workKind ?? null,
+                task_state: task?.state ?? null,
+                task_kind: unproven?.taskKind ?? task?.taskKind ?? null,
+                tasks_queued: tools.length ? [...WORK_KINDS].sort().join(',') : '',
               }
             )
-    for (const lane of [null, ...JOB_LANES]) {
-      const handover = { reason: 'any', lane, added: false, claimed: true } as never
+    for (const workKind of [null, ...WORK_KINDS]) {
+      const handover = { reason: 'any', workKind, added: false, claimed: true } as never
       const rest = { task_state: null, task_kind: null, tasks_queued: '' }
-      await record({ kind: 'handed', handover }, { work_kind: lane, ...rest })
+      await record({ kind: 'handed', handover }, { work_kind: workKind, ...rest })
     }
 
     const { results } = await db

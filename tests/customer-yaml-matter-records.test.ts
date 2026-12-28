@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import {
-  JOB_LANES,
+  WORK_KIND_SKILL,
   authoredWorkKinds,
 } from '../src/lib/operator/customer-yaml/sections-capabilities'
 
@@ -53,7 +53,7 @@ function seatWith(skills: string[], delivery?: Doc): Doc {
 
 describe('a records seat authors its recipients and its SMD review', () => {
   it('the records lane is authored by the matter-records skill', () => {
-    expect(JOB_LANES.records).toBe('matter-records')
+    expect(WORK_KIND_SKILL.records).toBe('matter-records')
   })
 
   it.each(SEATS)('%s', (slug) => {
