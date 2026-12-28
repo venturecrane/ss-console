@@ -6,7 +6,7 @@
  * it's something that I can actually consume"). The top of the email answers
  * three questions in plain words: who asked, what happened, what you need to do.
  * Then their words and the Operator's words (2026-10-27). Everything an agent
- * needs (tool names, job ids, card keys) sits under DETAILS at the bottom. Times
+ * needs (tool names, task ids, card keys) sits under DETAILS at the bottom. Times
  * are Arizona time.
  *
  * ADR 0052 s5: the text here exists in the email and nowhere else; nothing in
@@ -16,8 +16,8 @@
 import { LANE_EMAIL_LABEL } from './job-lanes.generated'
 import { nothingTakes } from './lane-takers.generated'
 import {
-  jobsQueued,
-  LANE_WHY,
+  tasksQueued,
+  UNPROVEN_WHY,
   type ActionClassName,
   type CouldNotCode,
   type RequestCard,
@@ -65,8 +65,8 @@ function couldNotLines(card: RequestCard): string[] {
 const KIND_WORDS: Readonly<Record<string, string>> = LANE_EMAIL_LABEL
 
 function kindWords(card: RequestCard): string {
-  const lane = card.job?.lane
-  return lane ? (KIND_WORDS[lane] ?? lane) : 'job'
+  const kind = card.task?.workKind
+  return kind ? (KIND_WORDS[kind] ?? kind) : 'task'
 }
 
 /** The subject's first words: the outcome, so a cut-off subject still says it. */
@@ -79,7 +79,7 @@ function cardHeadline(card: RequestCard): string {
     case 'no_reply':
       return `NO REPLY after ${card.minutes}m`
     case 'job_done':
-      return `${kindWords(card)} ${card.job?.state ?? 'ended'}`
+      return `${kindWords(card)} ${card.task?.state ?? 'ended'}`
     case 'lane_unproven':
       return newKindHeadline(card)
     case 'held_reply':
@@ -89,7 +89,7 @@ function cardHeadline(card: RequestCard): string {
   }
 }
 
-/** The words of a card about a job waiting on a lane SMD closed (its proof revoked), or that nothing takes. */
+/** The words of a card about a task waiting on a kind SMD closed (its proof revoked), or that nothing takes. */
 interface ClosedWords {
   head: string
   happened: string
@@ -98,60 +98,62 @@ interface ClosedWords {
 }
 
 /**
- * A queued job nothing takes (2026-12-27): no workspace takes its kind off the
+ * A queued task nothing takes (2026-12-27): no workspace takes its kind off the
  * seat and the seat has no run for it (`lane-takers.generated.ts`, from the
  * workspace's switched-on kinds and the seat's own commands). It never starts,
  * so the card says it needs a hand finish, whatever the seat's file says of the
- * kind: neither a proof run nor the work runner is coming.
+ * kind: neither a proof run nor the workspace is coming.
  */
 function handFinishWords(card: RequestCard): ClosedWords | null {
-  const lane = card.lane
-  if (card.kind !== 'lane_unproven' || !lane?.heldJob || !nothingTakes(lane.key)) return null
+  const unproven = card.unproven
+  if (card.kind !== 'lane_unproven' || !unproven?.heldTask || !nothingTakes(unproven.taskKind))
+    return null
   const cause =
-    lane.why === 'unreadable'
+    unproven.why === 'unreadable'
       ? "The seat's switch file could not be read, so this request was not handed to the workspace."
       : 'The request was queued on the seat and was not handed to the workspace.'
   return {
-    head: `Job needs a hand finish: ${lane.key}`,
-    happened: 'They asked for a kind of job that nothing takes once it is queued on the seat.',
-    todo: 'Give this email to an agent to finish the job by hand. It will not start by itself.',
+    head: `Task needs a hand finish: ${unproven.taskKind}`,
+    happened: 'They asked for a kind of task that nothing takes once it is queued on the seat.',
+    todo: 'Give this email to an agent to finish the task by hand. It will not start by itself.',
     tail: [
       cause,
-      "Nothing on the seat or in the firm's workspace takes this queued job, and repairing the switch file does not release it.",
-      'Runbook: docs/runbooks/operator/lane-proof.md, "A job nothing takes".',
+      "Nothing on the seat or in the firm's workspace takes this queued task, and repairing the switch file does not release it.",
+      'Runbook: docs/runbooks/operator/lane-proof.md, "A task nothing takes".',
     ],
   }
 }
 
 /**
- * A job waiting on a lane whose proof SMD REVOKED on purpose (2026-12-07). The
+ * A task waiting on a kind whose proof SMD REVOKED on purpose (2026-12-07). The
  * revocation says who takes the kind now (`taken_by: workrunner`, explicit data,
- * never read from its why): then the card is the work runner's. Without it the
+ * never read from its why): then the card is the workspace's. Without it the
  * kind is closed on this seat and the card says so. Neither suggests the proof
  * run (re-opening a closed kind is a decision, not a command to paste), and
- * neither calls the kind new. Null for any other card. A job nothing takes is
+ * neither calls the kind new. Null for any other card. A task nothing takes is
  * `handFinishWords` whatever its revocation says.
  */
 function closedWords(card: RequestCard): ClosedWords | null {
   const handFinish = handFinishWords(card)
   if (handFinish) return handFinish
-  const lane = card.lane
-  if (card.kind !== 'lane_unproven' || lane?.why !== 'revoked' || !lane.heldJob) return null
-  if (lane.revokedTakenBy === 'workrunner') {
+  const unproven = card.unproven
+  if (card.kind !== 'lane_unproven' || unproven?.why !== 'revoked' || !unproven.heldTask)
+    return null
+  if (unproven.revokedTakenBy === 'workrunner') {
     return {
-      head: `Job waiting for the work runner: ${lane.key}`,
+      head: `Task waiting for the firm's workspace: ${unproven.taskKind}`,
       happened:
-        "They asked for a kind of job the firm's workspace takes. The job is waiting for the work runner.",
+        "They asked for a kind of task the firm's workspace takes. The task is waiting for it.",
       todo: 'Nothing yet. If it is still waiting after 30 minutes, give this email to an agent.',
       tail: [
-        "The firm's workspace takes it: the work runner picks it up from the seat and replies in the thread.",
-        `If it is still waiting after 30 minutes, check the work runner: ${WORK_RUNNER_PAGE}.`,
+        "The firm's workspace takes it: the Document Deliverables System there picks it up from the seat and replies in the thread.",
+        `If it is still waiting after 30 minutes, check the workspace: ${WORKSPACE_PAGE}.`,
       ],
     }
   }
   return {
-    head: `Job waiting: this kind is closed on this seat: ${lane.key}`,
-    happened: 'They asked for a kind of job that is closed on this seat. The job is waiting.',
+    head: `Task waiting: this kind is closed on this seat: ${unproven.taskKind}`,
+    happened: 'They asked for a kind of task that is closed on this seat. The task is waiting.',
     todo: 'Give this email to an agent.',
     tail: [
       'Nothing on the seat takes this kind while it is closed. Re-opening it is a decision for SMD.',
@@ -163,13 +165,13 @@ function closedWords(card: RequestCard): ClosedWords | null {
 function newKindHeadline(card: RequestCard): string {
   const closed = closedWords(card)
   if (closed) return closed.head
-  return card.lane?.heldJob
-    ? `NEW KIND OF ASK, job waiting: ${card.lane.key}`
-    : `NEW KIND OF ASK, first use: ${card.lane?.key ?? 'unknown'}`
+  return card.unproven?.heldTask
+    ? `NEW KIND OF ASK, task waiting: ${card.unproven.taskKind}`
+    : `NEW KIND OF ASK, first use: ${card.unproven?.taskKind ?? 'unknown'}`
 }
 
-/** Where to look when a job the workspace takes is still waiting. */
-const WORK_RUNNER_PAGE =
+/** Where to look when a task the workspace takes is still waiting. */
+const WORKSPACE_PAGE =
   'docs/handbook/ops-machine.md, "Document requests the workspace finishes by itself"'
 
 /** "Chris Price" when the firm authored a name, else the address. */
@@ -217,7 +219,7 @@ function whatHappened(card: RequestCard): string {
     case 'no_reply':
       return `Nothing has answered them after ${minutes(card.minutes)}.`
     case 'job_done': {
-      const state = card.job?.state
+      const state = card.task?.state
       if (state === 'delivered') return `The ${kindWords(card)} was delivered.`
       if (state === 'held') return `The ${kindWords(card)} is held and has not been delivered.`
       return `The ${kindWords(card)} failed and has not been delivered.`
@@ -243,87 +245,88 @@ function whatToDo(card: RequestCard): string {
     case 'no_reply':
       return 'Someone needs to answer them. Give this email to an agent now.'
     case 'job_done':
-      return card.job?.state === 'delivered'
+      return card.task?.state === 'delivered'
         ? 'Nothing.'
         : 'Give this email to an agent to find out why, and decide what they are told.'
     case 'lane_unproven':
       return (
         closedWords(card)?.todo ??
-        (card.lane?.heldJob
-          ? 'Nothing yet. An agent tests this kind of job, then you accept or decline it.'
+        (card.unproven?.heldTask
+          ? 'Nothing yet. An agent tests this kind of task, then you accept or decline it.'
           : "Nothing yet. An agent checks the Operator's answer.")
       )
     case 'held_reply':
-      return 'Read what they wrote. If it answers the hold, give this email to an agent to resume the job.'
+      return 'Read what they wrote. If it answers the hold, give this email to an agent to resume the task.'
   }
 }
 
 /**
  * What a held_reply card asks of SMD. The Operator has already answered the
- * requester in plain words and cannot act on a held job (no email talks a seat
+ * requester in plain words and cannot act on a held task (no email talks a seat
  * past a hold); the person reading this email is the one who records the
  * decision on the seat.
  */
 function heldReplyLines(card: RequestCard): string[] {
-  const job = card.job
-  const reason = job?.reason ? ` (${job.reason})` : ''
-  const id = job?.id ? ` ${job.id}` : ''
+  const task = card.task
+  const reason = task?.reason ? ` (${task.reason})` : ''
+  const id = task?.id ? ` ${task.id}` : ''
   return [
     `Written: ${phoenixTime(card.eventAt)} (${card.minutes} min after the request it answers)`,
-    `Job: ${job?.lane ?? 'unknown'}${id} is HELD${reason}.`,
-    'The requester wrote again in the thread of a request whose job is held. If the hold',
+    `Task: ${task?.workKind ?? 'unknown'}${id} is HELD${reason}.`,
+    'The requester wrote again in the thread of a request whose task is held. If the hold',
     "was the firm's question, their words above are its answer: read them, record the",
-    'decision on the seat, and resume the job. The Operator has acknowledged the message',
-    'and will not act on it; nothing goes to the requester until the job delivers.',
+    'decision on the seat, and resume the task. The Operator has acknowledged the message',
+    'and will not act on it; nothing goes to the requester until the task delivers.',
   ]
 }
 
-const UNPROVEN_WHY_TEXT: Record<(typeof LANE_WHY)[number], string> = {
+const UNPROVEN_WHY_TEXT: Record<(typeof UNPROVEN_WHY)[number], string> = {
   never_proven: 'it has never been proven on this seat',
   revoked: 'its proof was revoked',
-  unreadable: "the seat could not read its proven-lane record (see the seat's lane-proof status)",
+  unreadable:
+    "the seat could not read its record of proven kinds (see the seat's lane-proof status)",
 }
 
-/** What happened on a never-proven lane's card, as it always read. */
+/** What happened on a never-proven kind's card, as it always read. */
 function neverDone(card: RequestCard): string {
-  return card.lane?.heldJob
-    ? 'They asked for a kind of job this seat has never done. The job is waiting.'
+  return card.unproven?.heldTask
+    ? 'They asked for a kind of task this seat has never done. The task is waiting.'
     : 'They asked for something this seat has never done. The Operator answered it directly.'
 }
 
-function taskLine(card: RequestCard, lane: NonNullable<RequestCard['lane']>): string {
-  return `Job: ${lane.heldJob} (${lane.key}), matter ${card.matter ?? 'not named on the card'}.`
+function taskLine(card: RequestCard, unproven: NonNullable<RequestCard['unproven']>): string {
+  return `Task: ${unproven.heldTask} (${unproven.taskKind}), matter ${card.matter ?? 'not named on the card'}.`
 }
 
-/** A revoked lane's job: the job, when and why the route closed, who takes it or not. */
+/** A revoked kind's task: the task, when and why the route closed, who takes it or not. */
 function closedLines(card: RequestCard, closed: ClosedWords): string[] {
-  const lane = card.lane
-  if (!lane) return []
-  const when = lane.revokedAt ? ` on ${lane.revokedAt.slice(0, 10)}` : ''
-  const why = lane.revokedWhy ? ` ("${lane.revokedWhy}")` : ''
+  const unproven = card.unproven
+  if (!unproven) return []
+  const when = unproven.revokedAt ? ` on ${unproven.revokedAt.slice(0, 10)}` : ''
+  const why = unproven.revokedWhy ? ` ("${unproven.revokedWhy}")` : ''
   return [
-    taskLine(card, lane),
+    taskLine(card, unproven),
     `The seat's older route for this kind was closed${when}${why}.`,
     ...closed.tail,
   ]
 }
 
 function newKindLines(slug: string, card: RequestCard): string[] {
-  const lane = card.lane
-  if (!lane) return []
+  const unproven = card.unproven
+  if (!unproven) return []
   const handFinish = handFinishWords(card)
   if (handFinish) {
     // Never the revocation's own why: it may still say the workspace takes the kind.
     return [
-      taskLine(card, lane),
+      taskLine(card, unproven),
       ...handFinish.tail,
-      `When it is finished, withdraw the queued job: operator/bin/lane-proof.sh ${slug} withdraw ${lane.jobLane ?? '<lane>'} ${lane.heldJob} --by <you> --why "<reason>"`,
+      `When it is finished, withdraw the queued task: operator/bin/lane-proof.sh ${slug} withdraw ${unproven.workKind ?? '<kind>'} ${unproven.heldTask} --by <you> --why "<reason>"`,
     ]
   }
   const closed = closedWords(card)
   if (closed) return closedLines(card, closed)
-  const head = `Lane: ${lane.key} is not proven on this seat: ${UNPROVEN_WHY_TEXT[lane.why]}.`
-  if (!lane.heldJob) {
+  const head = `Kind: ${unproven.taskKind} is not proven on this seat: ${UNPROVEN_WHY_TEXT[unproven.why]}.`
+  if (!unproven.heldTask) {
     return [
       head,
       'An in-turn ask: the Operator answered it in the turn (nothing is held). Read that answer',
@@ -333,9 +336,9 @@ function newKindLines(slug: string, card: RequestCard): string[] {
   }
   return [
     head,
-    `The ${lane.jobLane} job ${lane.heldJob} is QUEUED and will not run until the lane is proven.`,
+    `The ${unproven.workKind} task ${unproven.heldTask} is QUEUED and will not run until the kind is proven.`,
     'The requester has the acknowledgement the Operator already sent; nothing more goes out.',
-    `Prove it: operator/bin/lane-proof.sh ${slug} dry-run ${lane.heldJob} --wait 3600`,
+    `Prove it: operator/bin/lane-proof.sh ${slug} dry-run ${unproven.heldTask} --wait 3600`,
     'Runbook: docs/runbooks/operator/lane-proof.md',
   ]
 }
@@ -349,13 +352,13 @@ function outcomeLines(card: RequestCard): string[] {
     case 'no_reply':
       return [
         `NO REPLY: nothing has answered this request after ${card.minutes} min (checked ${at}).`,
-        'No reply went out, no queued job claims it, and the seat is not holding a reply for it.',
+        'No reply went out, no queued task claims it, and the seat is not holding a reply for it.',
       ]
     case 'job_done': {
-      const job = card.job
-      const reason = job?.reason ? ` (${job.reason})` : ''
+      const task = card.task
+      const reason = task?.reason ? ` (${task.reason})` : ''
       return [
-        `Job: ${job?.lane ?? 'unknown'} ${job?.state ?? 'ended'}${reason} at ${at}, ${card.minutes} min after the request`,
+        `Task: ${task?.workKind ?? 'unknown'} ${task?.state ?? 'ended'}${reason} at ${at}, ${card.minutes} min after the request`,
       ]
     }
     case 'lane_unproven':
@@ -443,7 +446,7 @@ const ACTION_GROUPS: { heading: string; classes: readonly ActionClassName[] }[] 
 
 /** What the Operator did, grouped by what each tool can do; [] when nothing ran. */
 function actionLines(card: RequestCard): string[] {
-  const queued = jobsQueued(card.tools)
+  const queued = tasksQueued(card.tools)
   const lines: string[] = []
   if (card.actions) {
     for (const group of ACTION_GROUPS) {
@@ -458,7 +461,7 @@ function actionLines(card: RequestCard): string[] {
   } else if (card.tools.length > 0) {
     lines.push(`Tools run (${card.tools.length}): ${card.tools.join(', ')}`)
   }
-  if (queued) lines.push(`Started a job: ${queued.split(',').join(', ')}`)
+  if (queued) lines.push(`Started a task: ${queued.split(',').join(', ')}`)
   return lines
 }
 
@@ -539,7 +542,7 @@ export function cardText(slug: string, card: RequestCard): string {
     `WHAT HAPPENED: ${whatHappened(card)}`,
     `WHAT YOU NEED TO DO: ${whatToDo(card)}`,
     '',
-    // A held_reply card is about a LATER message on a held job, not the ask.
+    // A held_reply card is about a LATER message on a held task, not the ask.
     card.kind === 'held_reply' ? 'WHAT THEY WROTE' : 'WHAT THEY ASKED',
     `  Subject: ${card.subject.length > 0 ? card.subject : '(no subject)'}`,
   ]
