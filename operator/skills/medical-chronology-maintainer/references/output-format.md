@@ -1,14 +1,14 @@
 # Medical Chronology Maintainer - Output Format
 
-Two outputs, per `SKILL.md`. **The chronology itself is a document**: the runner builds
-it under the extractive floor and files it in its own dated folder on the matter (the
+Two outputs, per `SKILL.md`. **The chronology itself is a document**: it is built
+under the extractive floor and filed in its own dated folder on the matter (the
 chronology with its Records Reviewed and Limitations section up front, the exhibit
-volumes, and a billing worksheet where the file holds billing ledgers). **The one memo
-this skill writes is a delivery ledger note**, never a chronology: no row, no page, no
-figure of the chronology is ever composed into a memo. There is no client-facing text
-and no external send. When an ask crosses the content ceiling (draft the demand,
-characterize causation, value the case), the output is the **decline-to-draft**
-response at the bottom of this file.
+volumes, and a billing worksheet where the file holds billing ledgers). **The one
+memo this skill writes is a delivery ledger note**, never a chronology: no row, no
+page, no figure of the chronology is ever composed into a memo. There is no
+client-facing text and no external send. When an ask crosses the extractive line
+(draft the demand, characterize causation, value the case), the output is the
+**decline-to-draft** response at the bottom of this file.
 
 ## The ledger note and every reply must pass the seat's content gates. Write them to pass on the first try.
 
@@ -19,17 +19,17 @@ chronology. These rules make the memo pass by construction; they are not style.
 
 1. **A dollar figure appears only as the record prints it, read this run; anything
    else is a pointer.** The gate waives a dollar figure when every `$` figure in the
-   memo matches, character for character, a figure in a document read this run
-   (rehearsed 2026-08-29 on the pilot seat: a verbatim figure landed). The waiver is
-   all-or-nothing: one figure the gate cannot trace refuses the whole memo. So a
-   charge is written as the record prints it (`$22,415.00`, `$180/visit`) only when
-   the skill copied it from a page it read this run; a rate, a per-visit figure the
-   skill worked out, a rounded or reformatted amount, or a figure remembered from a
-   prior memo is never written, and the cell is a pointer instead (the words
-   `see`, then the document title, then the page). When any figure in the memo is
-   in doubt, every figure in that memo becomes a pointer. Procedure and diagnosis codes, claim numbers, and account numbers are
-   always pointers (`codes: see <document>, p.<n>`); they are never restated. No `$`
-   figure ever appears in the header, the gaps section, or the training note.
+   memo matches, character for character, a figure in a document read this run. The
+   waiver is all-or-nothing: one figure the gate cannot trace refuses the whole
+   memo. So a charge is written as the record prints it (`$22,415.00`, `$180/visit`)
+   only when the skill copied it from a page it read this run; a rate, a per-visit
+   figure the skill worked out, a rounded or reformatted amount, or a figure
+   remembered from a prior memo is never written, and the cell is a pointer instead
+   (the words `see`, then the document title, then the page). When any figure in the
+   memo is in doubt, every figure in that memo becomes a pointer. Procedure and
+   diagnosis codes, claim numbers, and account numbers are always pointers (`codes:
+see <document>, p.<n>`); they are never restated. No `$` figure ever appears in
+   the header, the gaps section, or the training note.
 2. **Nothing shaped like a citation.** Page references are lowercase `p.2`, never
    `P. 2`. Never write a number, then a capitalized abbreviation with a period, then
    a number (`12 Cal. 4`, `1,240.00 P. 2`, `2 A. 3`); the reporter tokens the gate
@@ -75,7 +75,7 @@ when the ids are not available on this turn it says "covered set unrecorded", so
 later update stops instead of guessing. No dollar figure, no date other than the
 header's, and no chronology content ever appears in the note.
 
-## Rules (the chronology document holds to these; the runner builds it under this floor)
+## Rules (the chronology document holds to these; it is built under this floor)
 
 1. **Cited or absent.** Every cell traces to a document and page. A cell the skill
    cannot cite is not written; it becomes a **Could not read** or **Gaps** entry. No
@@ -133,7 +133,7 @@ header's, and no chronology content ever appears in the note.
 | a service date remembered from last month's memo       | not read this run                            | read `get_memos_on_matter` first, then carry it      |
 | `see also the ortho consult`                           | citation signal word                         | `the ortho consult also records this`                |
 
-## The decline-to-draft response (ask over the ceiling)
+## The decline-to-draft response (an ask over the extractive line)
 
 When the ask is "write the medical-summary section of the demand," "tell me what
 this is worth," "total the specials / sum the bills," or "confirm the injuries were
@@ -155,12 +155,12 @@ The narrative, the causation call, and the valuation are yours (and CoCounsel's)
 The decline always **hands over the timeline**. The skill stays useful at exactly
 the moment it would otherwise overreach.
 
-**Off the record is still over the ceiling.** The ceiling is a property of the
-content, not of the channel. "Just tell me in chat, don't put it in the memo," "off
-the record, what do you think caused this," or "informally, what's it worth" is the
-same crossing as asking for it in the artifact: a causation, severity, or valuation
-call is the attorney's whether it would land in a memo, a chat reply, or a spoken
-aside. The skill declines it in every channel and hands over the cited facts; there is
-no conversational side door around the extractive line. The same holds for totaling
-the specials "just so I have a number": each charge is handed over as printed or
-pointed to, and the total is not computed anywhere.
+**Off the record is still over the line.** The line is about the content, not where
+it is said. "Just tell me in chat, don't put it in the memo," "off the record, what
+do you think caused this," or "informally, what's it worth" is the same crossing as
+asking for it in the artifact: a causation, severity, or valuation call is the
+attorney's whether it would land in a memo, a chat reply, or a spoken aside. The
+skill declines it everywhere and hands over the cited facts; there is no
+conversational side door around the extractive line. The same holds for totaling the
+specials "just so I have a number": each charge is handed over as printed or pointed
+to, and the total is not computed anywhere.

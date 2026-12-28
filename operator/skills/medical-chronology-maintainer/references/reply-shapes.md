@@ -12,17 +12,11 @@ sends the firm nothing: no reply, no question, no word that it stopped. SMD
 was paged when it stopped and finishes it, and the next message the firm gets
 is the delivery. The broker refuses a held chronology its reply.
 
-- **`rerouted_to_update`** (a RUN on a matter that already holds a delivered
-  chronology), the one held wake: resubmit it on the same turn as the UPDATE
-  and send nothing. The UPDATE's delivery is the reply.
 - **A record that names someone other than the client** never stops a
-  chronology and is never asked about: the runner leaves it out by rule, and
-  the delivered package's Records Reviewed section names the file, saying it
+  chronology and is never asked about: it is left out by rule, and the
+  delivered package's Records Reviewed section names the file, saying it
   names a person other than the client, so it was left out of this
   chronology. Never the other person's name, never a date of birth.
-
-The broker enforces every held wording above: `reply_bind` returns it as
-`held_wording`, and the send refuses any other words and quotes the text.
 
 ## REQUEST mode, the firm's questions
 

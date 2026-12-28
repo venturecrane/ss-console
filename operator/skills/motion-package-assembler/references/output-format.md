@@ -72,7 +72,7 @@ confirm. Not computed here.
 ## Tentative-ruling check - scheduled (a human check, not a court read)
 
 A reminder is scheduled for <the court day before the hearing> for a person to check the
-department's tentative-ruling posting. The posting channel for this venue is the
+department's tentative-ruling posting. The posting place for this venue is the
 attorney's to confirm. No tentative ruling is asserted; a reminder to check is not a
 ruling.
 
@@ -80,7 +80,7 @@ ruling.
 
 <any missing drafting component; any ambiguous component pairing under an unconfirmed
 file-naming convention; an unconfirmed department format; a missing reserved hearing date;
-an unknown tentative-ruling posting channel - listed, never guessed or filled.>
+an unknown tentative-ruling posting place - listed, never guessed or filled.>
 
 ## File note (create_memo)
 
@@ -123,7 +123,7 @@ component, format, hearing date, or tentative ruling was fabricated to fill the 
    and department a human reserved; it never invents, chooses, or reserves one. A missing
    reservation is a gap, not a fabricated date.
 5. **The tentative-ruling watch is a scheduled human check.** The skill never asserts a
-   ruling it has not observed and never invents the posting channel.
+   ruling it has not observed and never invents the posting place.
 6. **No legal filing deadline is computed or calendared** - the deadline lane owns the
    clock; the skill records only the hearing date.
 7. **The drafting-tool routing is config**, read at connect; never hardcoded.

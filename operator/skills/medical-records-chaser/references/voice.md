@@ -4,7 +4,7 @@ Derived from `operator/verticals/law-firm/addons/pi/references/_shared-chase-voi
 (the pack's canonical chase voice). Fix the shared voice there first; this file adds
 only what is specific to a records chase. One outbound draft, one recipient type:
 the provider or records vendor. Whether it sends or is held for review follows the
-firm's authored ceiling (see SKILL.md "The send seam").
+firm's authored permission (see SKILL.md "The send seam").
 
 ## Floor-clean by construction (#1878)
 

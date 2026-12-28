@@ -135,16 +135,16 @@ So:
 ## The tentative-ruling watch fails closed (READ THIS)
 
 Many California departments post a **tentative ruling** shortly before the hearing, and
-the procedure and posting channel are **per-department** (a court website, a phone line,
+the procedure and posting place are **per-department** (a court website, a phone line,
 a specific department page). The connector surface has **no court API and no
-tentative-ruling feed**, and the posting channel for A&P's venues is not yet known. So
+tentative-ruling feed**, and the posting place for the firm's venues is not yet known. So
 the skill never asserts a tentative ruling it cannot observe and never invents a posting
 URL or procedure. It fails closed:
 
 - **The watch is a scheduled human check, not an autonomous read.** The skill schedules a
   reminder (a Smokeball calendar event with a reminder, or a near-term confirm-by task)
   for a person to check the department's tentative-ruling posting on the day it posts,
-  and it states in the reminder that the posting channel is the attorney's to confirm for
+  and it states in the reminder that the posting place is the attorney's to confirm for
   this venue.
 - **It never states a tentative ruling as fact** unless one has been observed and supplied
   to it. A reminder to check is not a ruling. If a tentative ruling is later provided or
@@ -227,7 +227,7 @@ checklist and marks each item for the attorney to confirm; it never silently sel
    not supplied, surface the hearing as a gap.
 5. **Schedule the tentative-ruling check** - schedule a human reminder to check the
    department's tentative-ruling posting before the hearing (`create_event` +
-   `create_event_reminder`, or a near-term `create_task`), noting the posting channel is
+   `create_event_reminder`, or a near-term `create_task`), noting the posting place is
    the attorney's to confirm for this venue. Never assert a ruling.
 6. **Stage + log** - return the assembled package as a **draft staged for the attorney to
    finalize and file**, with the component checklist, the format-confirm prompts, the
@@ -246,17 +246,17 @@ Smokeball write (`create_task`, `create_event`, `create_memo`, and any gated
 `list_events`, `get_memos_on_matter`, `get_files_on_matter`). If the confirming read does
 not show it, surface the failure; never assert an unconfirmed write.
 
-## The autonomy dial (not a hard "never")
+## Permissions (not a hard "never")
 
-Per ADR 0035 there are no imposed defaults; autonomy is the firm's tunable dial. This
+Per ADR 0035 there are no imposed defaults; permissions are the firm's to set. This
 skill produces an internal staged artifact and internal calendar/task/log writes; it has
 **no external send** and does not file or serve. Its cautious authored posture is
 `draft_for_review`: the package is staged for the attorney, and the gated document writes
 (placing a cover or a component into the matter) are surfaced for confirm. The firm can
-raise the internal-write autonomy per the entitlement model
+raise the internal-write permission
 (`customer.yaml` `entitlements`) as it chooses. The no-drafting floor, the
 no-invented-format rule, the no-invented-hearing-date rule, and the tentative-ruling
-fail-closed rule are **not** dial positions; they hold at every autonomy level.
+fail-closed rule are **not** permissions to raise; they hold at every level.
 
 ## Boundaries (never)
 
@@ -272,7 +272,7 @@ fail-closed rule are **not** dial positions; they hold at every autonomy level.
 - **Never invent, choose, or reserve a hearing date** - the reserved date and department
   are attorney-supplied; the skill records them, it does not pick or reserve them.
 - **Never assert a tentative ruling** it has not observed - the watch is a scheduled human
-  check, not a court read; never invent the posting channel.
+  check, not a court read; never invent the posting place.
 - **Never compute or calendar a legal filing deadline** - the moving/opposition/reply
   deadlines belong to the deadline lane; the skill records the hearing date only.
 - **Never file or serve, and never treat a guessed file-naming convention as a confirmed
@@ -293,7 +293,7 @@ summary-judgment motion - rule 3.1112, rule 3.1110, rule 3.1113, rule 3.1345, ru
 attorney confirms the department format, finalizes, and files; the deadline lane owns the
 filing deadline; a human checks the tentative ruling before the hearing), and _when to
 bring the attorney in_ (a drafting component is missing; the department format is
-unconfirmed; no reserved hearing date was supplied; the tentative-ruling posting channel
+unconfirmed; no reserved hearing date was supplied; the tentative-ruling posting place
 for the venue is unknown). It teaches the process; it never advises on the motion, never
 drafts, and never characterizes its merits. See
 `operator/verticals/law-firm/addons/pi/references/_shared-training-output.md`.
@@ -314,7 +314,7 @@ Surface to the matter's assigned staff - resolution, fallback, and fail-closed f
 component (notice, points and authorities, declaration, separate statement) is missing or
 cannot be located with confidence; a component pairing is ambiguous under an unconfirmed
 file-naming convention; the department format is not yet confirmed for the venue; no
-reserved hearing date and department were supplied; the tentative-ruling posting channel
+reserved hearing date and department were supplied; the tentative-ruling posting place
 for the venue is unknown; or a Smokeball write cannot be confirmed by a read. Fail closed:
 surface the gap and stop; never draft a component, never assert an invented format, never
 invent a hearing date, and never assert an unobserved tentative ruling to make the package
@@ -322,12 +322,12 @@ look complete.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -336,7 +336,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

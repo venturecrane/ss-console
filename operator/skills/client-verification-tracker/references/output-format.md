@@ -61,7 +61,7 @@ unanswered chase on a ceiling of 3 reads `nudge 3 of 3`.
 **Cadence:** authored `chase_cadence_days` = <days>; last chase <date from ledger>, so this one is due
 **Decision:** cadence due, attempt ceiling not reached - chase the signer via `send_message` (never `reply_to_message`).
 
-## Reminder (proactive send to the signer per voice.md / verification-request.md - subject to the authored exposure)
+## Reminder (proactive send to the signer per voice.md / verification-request.md - subject to the authored permission)
 
 > <short, warm reminder to the signer - points to where to complete and return it;
 > floor-clean per #1878: "complete and return" not "sign", "due date" not
@@ -167,7 +167,7 @@ When the wake line gives the matter a `facts_digest`, the note's last line is
 
 ## Rules
 
-1. **Only Shapes A and B contain outbound drafts** (blockquotes, drafted for review; sending follows the firm's authored ceiling).
+1. **Only Shapes A and B contain outbound drafts** (blockquotes, drafted for review; sending follows the firm's authored permission).
 2. **The skill never decides whether a response needs verification** - it acts on the
    attorney's flag; objections-only responses are excluded (the attorney signs those).
 3. **Shape C is reachable ONLY on a confident document match** - the firm's file-naming

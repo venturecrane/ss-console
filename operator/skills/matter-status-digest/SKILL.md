@@ -70,7 +70,7 @@ Per `references/algorithm.md`, assemble the digest:
 5. **Held** - matters on conflict-hold surfaced in their own section (need human clearance, not a status line).
 6. **Write the digest** to the firm's internal notes surface per `references/output-format.md`. Internal only.
 
-## Trust Ceiling
+## Permissions
 
 **Assemble + surface autonomous; internal-only; `draft_for_review` if ever delivered externally.**
 
@@ -106,12 +106,12 @@ Recommending what a quiet matter needs (flag only); reading a stage label direct
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -120,7 +120,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

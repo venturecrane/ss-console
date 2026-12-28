@@ -310,8 +310,10 @@ def test_the_guide_answers_how_to_ask_for_a_draft_from_its_own_section(hg):
     the guide's own section on a seat that drafts."""
     body = hg.read_guide((_REAL_HELP.parent,), drafts=True)
     section = body.split(hg.DRAFT_SECTION, 1)[1].split("###", 1)[0]
-    assert "one document per email" in section
-    assert "Several related sets of the same kind of" in section
+    assert "one document per email" not in section
+    assert "One email can ask for different documents on the same matter" in " ".join(
+        section.split()
+    )
     assert "reply in that draft's own email thread" in section
     assert "state it as a rule in one line" in section
     assert "matter number in the subject or the first" in body

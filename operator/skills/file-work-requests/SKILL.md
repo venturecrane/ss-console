@@ -455,13 +455,13 @@ filed, not sent, and their tasks stay open until she says they went out.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel: no section numbers, no rule citations. No em
+Email carries no citations: no section numbers, no rule citations. No em
 dashes anywhere; use commas, colons, or periods. Refer to a matter only by its
 `matter_number` from step 1, never by its case caption, and never put a client's
 date of birth, Social Security number, driver license number or claim number in the reply,
 except the claim number inside the ready-to-send ledger email's subject (step 2g).
 
-If the mail channel refuses the reply, redraft once keeping every line's facts
+If the reply is refused, redraft once keeping every line's facts
 and stripping only the flagged content class. If refused twice, send the minimal
 note: which files were filed on which matter number, how many facilities were
 entered, and how many items are waiting on her.

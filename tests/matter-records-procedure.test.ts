@@ -82,7 +82,7 @@ describe('matter records procedure (router)', () => {
     )
     const skill = readFileSync(RECORDS, 'utf8')
     expect(skill).toMatch(
-      /\*\*Finding which files those are is the job's work, never the turn's\.\*\*/
+      /\*\*Finding which files those are is the workspace's work, never the turn's\.\*\*/
     )
   })
 

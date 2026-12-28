@@ -1,7 +1,7 @@
 # Engagement Letter Chaser - Nudge Voice
 
 The nudge is a short, warm, low-pressure reminder. Client-facing; whether it sends
-or is held for review follows the firm's authored ceiling (SKILL.md, safety
+or is held for review follows the firm's authored permission (SKILL.md, safety
 invariant 4).
 
 ## Floor-clean by construction (READ THIS - #1878)
