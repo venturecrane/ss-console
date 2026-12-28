@@ -515,7 +515,7 @@ EXPECTED_HERMES_SHA="${BOOT_SMOKE_EXPECTED_HERMES_SHA:-}"
 if [ -z "${EXPECTED_HERMES_SHA}" ] && [ -f "${DOCKERFILE_FOR_PIN}" ]; then
   EXPECTED_HERMES_SHA="$(grep -m1 -E '^ARG HERMES_UPSTREAM_SHA=' "${DOCKERFILE_FOR_PIN}" | cut -d= -f2 | tr -d '"[:space:]')"
 fi
-printf '%s' "${EXPECTED_HERMES_SHA}" | grep -qE '^[0-9a-f]{40}$' \
+grep -qE '^[0-9a-f]{40}$' <<<"${EXPECTED_HERMES_SHA}" \
   || fail "hermes-sha-matches-pin — could not read a 40-hex ARG HERMES_UPSTREAM_SHA from ${DOCKERFILE_FOR_PIN} (or BOOT_SMOKE_EXPECTED_HERMES_SHA)"
 
 # The lane expectation source over ssh: the PRIVATE engagements checkout, where
@@ -563,7 +563,7 @@ lane_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
   local out
   out="$(running_lanes)" || return 0
-  printf '%s\n' "${out}" | grep -qxF "$1"
+  grep -qxF "$1" <<<"${out}"
 }
 any_lane_runs() {
   [ -f "${CUSTOMER_YAML}" ] || return 0
@@ -585,7 +585,7 @@ from shared import capabilities, seat_config
 doc = seat_config.load(sys.argv[1], encoding="utf-8", on_missing="raise")
 print(*capabilities.enabled_skills(doc), sep="\n")' "${CUSTOMER_YAML}")" \
     || fail "lane-skill-enabled — could not read the enabled skills from ${CUSTOMER_YAML} (reason above)"
-  printf '%s\n' "${on}" | grep -qxF "${skill}"
+  grep -qxF "${skill}" <<<"${on}"
 }
 
 # shellcheck source=../templates/seat-checks.sh

@@ -60,6 +60,26 @@ describe('structural: gates no longer grep the raw yaml', () => {
     ).toEqual([])
   })
 
+  it('no pipefail script pipes a writer into grep -q', () => {
+    // grep -q exits at its first match; the writer can then die on the closed
+    // pipe, pipefail fails the pipeline, and a match reads as no match.
+    const tracked = execFileSync(
+      'git',
+      ['grep', '-l', '-E', '^set -[a-z]*o pipefail', '--', 'operator/bin', 'operator/templates'],
+      { encoding: 'utf8' }
+    )
+    const files = tracked.split('\n').filter((f) => f && !f.includes('/tests/'))
+    expect(files).toContain('operator/bin/provision-customer.sh')
+    const offenders = files.flatMap((f) =>
+      readFileSync(f, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${f}:${i + 1}` }))
+        .filter(({ line }) => !/^\s*#/.test(line) && /\|\s*grep\s+-[a-zA-Z]*q/.test(line))
+        .map(({ at }) => at)
+    )
+    expect(offenders, 'use `grep -q PATTERN <<<"$value"`').toEqual([])
+  })
+
   it('the authored-channel-facts block exists and all five gates consume it', () => {
     expect(src).toContain('# >>> authored-channel-facts')
     expect(src).toContain('# <<< authored-channel-facts')

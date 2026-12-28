@@ -289,8 +289,8 @@ r2_cp() {
     aws s3 cp "$@" --endpoint-url "${R2_ENDPOINT_URL}" --only-show-errors
 }
 r2_has() {
-  AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY}" \
-    aws s3 ls "$1" --endpoint-url "${R2_ENDPOINT_URL}" 2>/dev/null | grep -q .
+  [ -n "$(AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY}" \
+    aws s3 ls "$1" --endpoint-url "${R2_ENDPOINT_URL}" 2>/dev/null)" ]
 }
 if [ -f "${MEDCHRON_FIRM_YAML}" ]; then
   [ -f "${MEDCHRON_CONTROLS_DIR}/controls.json" ] \
@@ -407,9 +407,9 @@ if [ -n "${CF_API_TOKEN:-}" ] && [ -n "${CF_ACCOUNT_ID:-}" ]; then
     -H "Authorization: Bearer ${CF_API_TOKEN}" \
     -H "Content-Type: application/json" \
     -d "{\"name\":\"${R2_SKILL_BODIES_BUCKET}\"}" 2>&1 || true)
-  if echo "${CF_BUCKET_RESPONSE}" | grep -q '"success":true'; then
+  if grep -q '"success":true' <<<"${CF_BUCKET_RESPONSE}"; then
     log "R2 bucket created: ${R2_SKILL_BODIES_BUCKET}"
-  elif echo "${CF_BUCKET_RESPONSE}" | grep -q '"code":10004'; then
+  elif grep -q '"code":10004' <<<"${CF_BUCKET_RESPONSE}"; then
     # Cloudflare error 10004 = bucket already exists. Idempotent re-run is fine.
     log "R2 bucket ${R2_SKILL_BODIES_BUCKET} already exists; skipping create"
   else
@@ -762,8 +762,9 @@ stage_secret_from_env CLIO_TOKENS_ENC_B64    "${CLIO_TOKENS_ENC_B64:-}"    "base
 _AUTHORED_CHANNELS="$("${BIN_DIR}/customer-setting" channels "${CUSTOMER_YAML}")"
 authored_channel() {
   # authored_channel <ERE> — true iff a REAL connector field matches. Gates test
-  # this derived list, never the raw yaml.
-  printf '%s\n' "${_AUTHORED_CHANNELS}" | grep -qE "$1"
+  # this derived list, never the raw yaml. Not `printf | grep -q`: under pipefail
+  # grep's early exit can fail the printf, and a match then reads as no match.
+  grep -qE "$1" <<<"${_AUTHORED_CHANNELS}"
 }
 # <<< authored-channel-facts
 
@@ -1099,7 +1100,7 @@ fi
 # fail loudly rather than leave a staged-but-unapplied secret to surprise a
 # later boot/restart. This is the backstop for the "atomic" claim above.
 log "Verifying no secrets remain staged after deploy..."
-if fly secrets list -a "${APP_NAME}" 2>/dev/null | grep -qw Staged; then
+if grep -qw Staged <<<"$(fly secrets list -a "${APP_NAME}" 2>/dev/null)"; then
   die "secrets remain STAGED after fly deploy (not applied to the running image). Inspect: fly secrets list -a ${APP_NAME}"
 fi
 log "All staged secrets applied by the deploy."

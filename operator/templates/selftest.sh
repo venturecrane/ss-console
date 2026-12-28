@@ -347,7 +347,7 @@ read_running_lanes() {
 }
 lane_runs() {
   [ "${RUNNING_READ}" = 1 ] || return 0
-  printf '%s\n' "${RUNNING_LANES}" | grep -qxF "$1"
+  grep -qxF "$1" <<<"${RUNNING_LANES}"
 }
 any_lane_runs() {
   [ "${RUNNING_READ}" = 1 ] || return 0
@@ -355,7 +355,7 @@ any_lane_runs() {
 }
 lane_authored() {
   [ "${ENABLED_READ}" = 1 ] || return 0
-  printf '%s\n' "${ENABLED_SKILLS}" | grep -qxF "$(lane_skill "$1")" || return 1
+  grep -qxF "$(lane_skill "$1")" <<<"${ENABLED_SKILLS}" || return 1
   case "$1" in medchron|demand|drafting|litigation|marketing) ! lane_inputs_absent "$1" ;; *) return 0 ;; esac
 }
 
