@@ -11,7 +11,7 @@
  *
  * A reply line says what the request queued (`QUEUED medchron`, `queued
  * none`, or `queued ?` for a card recorded before migration 0134). Read that,
- * not job_lane: job_lane fills only when a job ENDS.
+ * not work_kind: work_kind fills only when a job ENDS.
  *
  * A reply line that says `NOT FULFILLED (<code>)` (migration 0146) is a
  * reply that told the person the Operator could not do what they asked, with
@@ -54,19 +54,19 @@ export interface CardRow {
   replies: number
   refused: number
   failed: number
-  job_lane: string | null
-  job_state: string | null
+  work_kind: string | null
+  task_state: string | null
   status: string
   /** 1: deliberately not emailed (0147, src/lib/operator/request-card-quiet.ts). */
   email_skipped?: number
   attempts: number
-  /** The lane a lane_unproven card names (migration 0125); absent before it. */
-  lane_key?: string | null
+  /** The kind a lane_unproven card names (migration 0125); absent before it. */
+  task_kind?: string | null
   /**
    * The job lanes the request's turn queued (migration 0134): '' none, NULL
    * recorded before 0134 (unknown, never "none").
    */
-  jobs_queued?: string | null
+  tasks_queued?: string | null
   /**
    * The reply told the person the Operator could not do what they asked
    * (migration 0146): a closed code, NULL for an answer or a card before 0146.
@@ -120,8 +120,8 @@ export function requestIdOf(cardKey: string): string {
 
 /** What a reply card's turn queued; unknown is said, never shown as none. */
 export function queuedLabel(row: CardRow): string {
-  if (row.jobs_queued === null || row.jobs_queued === undefined) return 'queued ?'
-  return row.jobs_queued === '' ? 'queued none' : `QUEUED ${row.jobs_queued}`
+  if (row.tasks_queued === null || row.tasks_queued === undefined) return 'queued ?'
+  return row.tasks_queued === '' ? 'queued none' : `QUEUED ${row.tasks_queued}`
 }
 
 /** ", NOT FULFILLED (cannot_find)" for a reply that declined; '' otherwise. */
@@ -135,19 +135,19 @@ function outcome(row: CardRow): string {
   }
   if (row.kind === 'no_reply') return `NO REPLY after ${row.minutes}m`
   if (row.kind === 'lane_unproven') {
-    return `NEW KIND ${row.lane_key ?? '?'} ${row.job_lane ? 'job waiting' : 'first use'}`
+    return `NEW KIND ${row.task_kind ?? '?'} ${row.work_kind ? 'job waiting' : 'first use'}`
   }
   if (row.kind === 'held_reply') {
-    return `REQUESTER WROTE on held ${row.job_lane ?? 'job'} job at +${row.minutes}m`
+    return `REQUESTER WROTE on held ${row.work_kind ?? 'job'} job at +${row.minutes}m`
   }
   if (row.kind === 'followup') return `later reply sent at +${row.minutes}m${fulfilledLabel(row)}`
   // A request handed to the firm's workspace (migration 0155).
   if (row.kind === 'handed') return `handed to the workspace at +${row.minutes}m`
   if (row.kind === 'handed_waiting') return `NO REPLY after ${row.minutes}m, workspace not started`
   if (row.kind === 'handed_done') {
-    return `workspace ${row.job_state === 'failed' ? 'could not' : 'ended'} at +${row.minutes}m`
+    return `workspace ${row.task_state === 'failed' ? 'could not' : 'ended'} at +${row.minutes}m`
   }
-  return `${row.job_lane ?? 'job'} ${row.job_state ?? 'ended'} at +${row.minutes}m`
+  return `${row.work_kind ?? 'job'} ${row.task_state ?? 'ended'} at +${row.minutes}m`
 }
 
 export function renderLine(row: CardRow): string {
@@ -247,8 +247,8 @@ export async function readCards(args: RequestsArgs, nowMs: number): Promise<Card
   const result = await db
     .prepare(
       `SELECT customer_slug, card_key, kind, received_at, event_at, minutes, tools_count,
-              replies, refused, failed, job_lane, job_state, status, attempts, lane_key,
-              jobs_queued, could_not, email_skipped
+              replies, refused, failed, work_kind, task_state, status, attempts, task_kind,
+              tasks_queued, could_not, email_skipped
          FROM operator_request_cards
         WHERE received_at >= ?${seatFilter}
         ORDER BY received_at DESC, customer_slug, kind

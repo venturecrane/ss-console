@@ -1,5 +1,5 @@
 /**
- * hosted_agent_intake helpers (ADR 0067, migration 0087).
+ * operator_onboarding_intake helpers (ADR 0067, migrations 0087 and 0158).
  *
  * One row per Hosted Agent purchase. The row is simultaneously the
  * customer's onboarding questionnaire store and the Captain's concierge
@@ -20,7 +20,7 @@ export interface HostedAgentIntakeRow {
   entity_id: string
   subscription_id: string
   status: 'awaiting_intake' | 'intake_submitted' | 'provisioning' | 'live' | 'cancelled'
-  agent_name: string | null
+  operator_name: string | null
   use_cases: string | null
   telegram_handle: string | null
   timezone: string | null
@@ -29,16 +29,16 @@ export interface HostedAgentIntakeRow {
   anthropic_key_status: 'pending' | 'received'
   customer_slug: string | null
   /** Captain-authored go-live channel details; rendered verbatim on the live view. */
-  channel_details: string | null
+  communication_channel_details: string | null
   submitted_at: string | null
   created_at: string
   updated_at: string
 }
 
 const COLUMNS =
-  'id, org_id, entity_id, subscription_id, status, agent_name, use_cases, telegram_handle, ' +
+  'id, org_id, entity_id, subscription_id, status, operator_name, use_cases, telegram_handle, ' +
   'timezone, allowed_senders_json, spend_limit_confirmed, anthropic_key_status, customer_slug, ' +
-  'channel_details, submitted_at, created_at, updated_at'
+  'communication_channel_details, submitted_at, created_at, updated_at'
 
 export async function createHostedAgentIntake(
   db: D1Database,
@@ -47,7 +47,7 @@ export async function createHostedAgentIntake(
   const id = crypto.randomUUID()
   await db
     .prepare(
-      `INSERT INTO hosted_agent_intake (id, org_id, entity_id, subscription_id) VALUES (?, ?, ?, ?)`
+      `INSERT INTO operator_onboarding_intake (id, org_id, entity_id, subscription_id) VALUES (?, ?, ?, ?)`
     )
     .bind(id, row.orgId, row.entityId, row.subscriptionId)
     .run()
@@ -60,7 +60,7 @@ export async function getIntakeByEntity(
 ): Promise<HostedAgentIntakeRow | null> {
   const row = await db
     .prepare(
-      `SELECT ${COLUMNS} FROM hosted_agent_intake WHERE entity_id = ? ORDER BY created_at DESC LIMIT 1`
+      `SELECT ${COLUMNS} FROM operator_onboarding_intake WHERE entity_id = ? ORDER BY created_at DESC LIMIT 1`
     )
     .bind(entityId)
     .first<HostedAgentIntakeRow>()
@@ -72,7 +72,7 @@ export async function getIntakeById(
   id: string
 ): Promise<HostedAgentIntakeRow | null> {
   const row = await db
-    .prepare(`SELECT ${COLUMNS} FROM hosted_agent_intake WHERE id = ?`)
+    .prepare(`SELECT ${COLUMNS} FROM operator_onboarding_intake WHERE id = ?`)
     .bind(id)
     .first<HostedAgentIntakeRow>()
   return row ?? null
@@ -96,8 +96,8 @@ export async function submitHostedAgentIntake(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE hosted_agent_intake
-          SET agent_name = ?, use_cases = ?, telegram_handle = ?, timezone = ?,
+      `UPDATE operator_onboarding_intake
+          SET operator_name = ?, use_cases = ?, telegram_handle = ?, timezone = ?,
               allowed_senders_json = ?, spend_limit_confirmed = ?,
               status = 'intake_submitted', submitted_at = datetime('now'),
               updated_at = datetime('now')
@@ -123,7 +123,7 @@ export async function setIntakeCustomerSlug(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE hosted_agent_intake SET customer_slug = ?, updated_at = datetime('now') WHERE id = ?`
+      `UPDATE operator_onboarding_intake SET customer_slug = ?, updated_at = datetime('now') WHERE id = ?`
     )
     .bind(customerSlug, id)
     .run()
@@ -135,7 +135,9 @@ export async function setIntakeStatus(
   status: HostedAgentIntakeRow['status']
 ): Promise<void> {
   await db
-    .prepare(`UPDATE hosted_agent_intake SET status = ?, updated_at = datetime('now') WHERE id = ?`)
+    .prepare(
+      `UPDATE operator_onboarding_intake SET status = ?, updated_at = datetime('now') WHERE id = ?`
+    )
     .bind(status, id)
     .run()
 }
@@ -147,7 +149,7 @@ export async function setIntakeKeyStatus(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE hosted_agent_intake SET anthropic_key_status = ?, updated_at = datetime('now') WHERE id = ?`
+      `UPDATE operator_onboarding_intake SET anthropic_key_status = ?, updated_at = datetime('now') WHERE id = ?`
     )
     .bind(keyStatus, id)
     .run()
@@ -163,12 +165,12 @@ export interface HostedAgentQueueRow extends HostedAgentIntakeRow {
 export async function listHostedAgentQueue(db: D1Database): Promise<HostedAgentQueueRow[]> {
   const result = await db
     .prepare(
-      `SELECT i.id, i.org_id, i.entity_id, i.subscription_id, i.status, i.agent_name,
+      `SELECT i.id, i.org_id, i.entity_id, i.subscription_id, i.status, i.operator_name,
               i.use_cases, i.telegram_handle, i.timezone, i.allowed_senders_json,
               i.spend_limit_confirmed, i.anthropic_key_status, i.customer_slug,
               i.submitted_at, i.created_at, i.updated_at,
               e.name AS entity_name, s.status AS subscription_status, s.settings_json
-         FROM hosted_agent_intake i
+         FROM operator_onboarding_intake i
          JOIN entities e ON e.id = i.entity_id
          JOIN subscriptions s ON s.id = i.subscription_id
         ORDER BY CASE i.status

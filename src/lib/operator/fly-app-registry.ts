@@ -25,7 +25,7 @@
  * changing. But it is also SILENT: a seat that exists everywhere else and is
  * merely absent from this map does not error anywhere a human looks — the
  * runtime read throws and `readMachineRuntime` collapses it to an honest-empty
- * result. `readLiveOverrides` reports `unconfigured` (it returned a bare null
+ * result. `readLiveLevels` reports `unconfigured` (it returned a bare null
  * until ss#2314) and the console renders the authored config. "No live data"
  * and "we forgot to add the slug" still look identical from HERE — the status
  * distinguishes a missing transport from a failed read, not a missing transport

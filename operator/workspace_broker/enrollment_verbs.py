@@ -31,7 +31,7 @@ from typing import Any
 
 from .broker_context import BrokerContext
 from .recipient_policy import authored_policy, normalize_address, sender_key
-from . import sender_enrollment as se
+from . import seat_config, sender_enrollment as se
 
 VERBS: tuple[str, ...] = ("sender_enrollment_redeem", "sender_enrollment_issue")
 AUDIT_TYPE = "SENDER_ENROLLMENT_ATTEMPT"
@@ -90,9 +90,7 @@ def _audit(broker: BrokerContext, meta: dict[str, Any]) -> str:
 
 def _admins(customer_path: Any) -> frozenset[str]:
     try:
-        import yaml
-
-        data = yaml.safe_load(customer_path.read_text(encoding="utf-8")) or {}
+        data = seat_config.load(customer_path, encoding="utf-8", on_missing="raise") or {}
         scope = data.get("scope") or {}
         return frozenset(normalize_address(a) for a in scope.get("admins") or [] if normalize_address(a))
     except Exception:  # noqa: BLE001 - an unreadable admin list names nobody
@@ -266,9 +264,7 @@ def _kind(broker: BrokerContext, claimed: Any, source: dict[str, Any], name: str
 
 def _role(customer_path: Any) -> str:
     try:
-        import yaml
-
-        data = yaml.safe_load(customer_path.read_text(encoding="utf-8")) or {}
+        data = seat_config.load(customer_path, encoding="utf-8", on_missing="raise") or {}
         seat = data.get("seat") or {}
         return str(seat.get("role") or "")
     except Exception:  # noqa: BLE001 - an unreadable config is no guide seat

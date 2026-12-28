@@ -292,7 +292,7 @@ export const CONSOLE_ACTION_TYPES = [
   'CONNECTOR_RECONSENT_REQUESTED',
   'OUTPUT_SPEC_AUTHORED',
   'OUTPUT_SPEC_REJECTED',
-  // Synthesized by activity-read from operator_entitlement_changes (0097).
+  // Synthesized by activity-read from operator_permission_changes (0097, 0158).
   // Was rendered and categorized but absent from BOTH validation lists, so
   // ?action=ENTITLEMENT_CHANGED silently no-opped to "show everything"
   // (#2122 read-side survey, defect 1). Console-plane: no Machine producer.

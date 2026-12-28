@@ -10,7 +10,7 @@
  * rather than guessed. That default is correct and this guard does not touch
  * it. The problem is that the rejection is SILENT — a runtime read for an
  * unlisted slug throws and collapses to an honest-empty result, and
- * `readLiveOverrides` reports `unconfigured` (a bare null until ss#2314) so the
+ * `readLiveLevels` reports `unconfigured` (a bare null until ss#2314) so the
  * console renders the authored config. A seat that was simply never added to
  * the map is still indistinguishable from a seat with no read transport
  * configured, which is why this guard exists rather than a richer status.

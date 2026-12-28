@@ -46,9 +46,6 @@ HEALTHCHECKS_API = "https://healthchecks.io/api/v3"
 #: Back-compat name: the tables step 09 empties for the slug.
 CONSOLE_SEAT_TABLES: tuple[str, ...] = SEAT_PROJECTION_TABLES
 
-#: Manifest key prefixes the CLI report and older tests read.
-_SHORT = {"operator_runtime_summary": "runtime_summary"}
-
 _OPEN_STATES_SQL = " AND state NOT IN (" + ", ".join(f"'{s}'" for s in TERMINAL_OBLIGATION_STATES) + ")"
 
 
@@ -210,8 +207,7 @@ class HealthchecksAndFleetStatusCleanup:
             "client_obligations_exported": exported,
             "client_obligations_remaining": _count(self.d1, OBLIGATIONS_TABLE, customer_slug),
         }
-        for table, obs in observed.items():
-            key = _SHORT.get(table, table)
+        for key, obs in observed.items():
             manifest[f"{key}_rows_deleted"] = obs["rows_deleted"]
             manifest[f"{key}_rows_remaining"] = obs["rows_remaining"]
             manifest[f"{key}_row_deleted"] = obs["rows_remaining"] == 0

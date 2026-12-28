@@ -72,7 +72,7 @@ pilot into a single row — one seat's green masked the other's death.
 `fleet_status` is re-keyed on `customer_slug` (migration 0093) so seats
 sharing an entity can never mask each other again. `operator_runtime_summary`
 shares the old entity-keyed defect but is receiver-only with no pusher; it is
-named here and gets the same re-key if a pusher is ever built.
+named here. Nothing was ever built to push to it, and migration 0158 dropped it.
 
 ## Rejected alternatives
 

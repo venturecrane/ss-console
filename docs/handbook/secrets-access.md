@@ -17,8 +17,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/tests/seat-probe-env-leak.test.ts
   - label: operator/bin/rotate-machine-credential.sh
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/rotate-machine-credential.sh
-  - label: src/lib/portal/operator/entitlement-change.ts
-    href: https://github.com/venturecrane/ss-console/blob/main/src/lib/portal/operator/entitlement-change.ts
+  - label: src/lib/portal/operator/permission-change.ts
+    href: https://github.com/venturecrane/ss-console/blob/main/src/lib/portal/operator/permission-change.ts
   - label: ADR 0010 (per-customer OAuth token storage)
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0010-per-customer-oauth-token-storage.md
   - label: ADR 0106 (invite-code enrollment for guide seats)

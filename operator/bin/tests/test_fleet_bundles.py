@@ -111,9 +111,6 @@ class World:
 
 # -- which seats ----------------------------------------------------------------------
 def _repo_with(tmp_path: Path, seats: dict[str, str | None]) -> Path:
-    shared = tmp_path / "operator/hermes-smd-overlay/shared"
-    shared.mkdir(parents=True)
-    (shared / "capabilities.py").symlink_to(REPO / bundles.CAPABILITIES)
     for seat, text in seats.items():
         d = tmp_path / "operator/customers" / seat
         d.mkdir(parents=True)

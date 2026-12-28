@@ -1,8 +1,8 @@
-"""The drafting lane's own copies of two demand intake helpers
-(drafting_intake.py) behave exactly like demand's, case for case.
+"""The firm's library matter number, read in one place (drafting_intake.py),
+and the drafting lane's own copy of demand's Graph id lookup, case for case.
 
-The copies exist so a change to the live demand lane cannot move the drafting
-contract silently. These tests drive both implementations through the same
+That copy exists so a change to the live demand lane cannot move the drafting
+contract silently. The tests drive both implementations through the same
 inputs; a divergence fails here and is then decided on purpose (change the
 copy, or update this test to state the new difference).
 """
@@ -25,14 +25,15 @@ LIBRARY_CASES = {
     "missing": "scope: {}\n",
     "not_a_string": "self_initiation:\n  document_library:\n    operator_matter:\n      number: 42\n",
     "unparseable": "self_initiation: [\n",
+    "empty": "",
 }
 
 
 @pytest.mark.parametrize("case", sorted(LIBRARY_CASES))
-def test_operator_library_number_matches_demand(tmp_path, case) -> None:
+def test_only_an_authored_library_number_is_read(tmp_path, case) -> None:
     path = tmp_path / "customer.yaml"
     path.write_text(LIBRARY_CASES[case])
-    assert drafting_intake.operator_library_number(path) == demand_verbs.operator_library_number(path)
+    assert drafting_intake.operator_library_number(path) == ("OPS-LIB" if case == "authored" else None)
     assert drafting_intake.operator_library_number(tmp_path / "absent.yaml") is None
 
 

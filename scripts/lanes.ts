@@ -29,7 +29,7 @@
  *   open      the last ending is held, or no ending has been carded yet
  *
  * KINDS (2026-12-01). A job ending may carry the request kind its seat named
- * (`document-drafter.discovery_response`), stored in lane_key. Under a lane
+ * (`document-drafter.discovery_response`), stored in task_kind. Under a lane
  * with at least one such ending, one indented line per kind counts the same
  * outcomes, by the kind on each request's LATEST ending in that lane, plus
  * "kind not recorded" for the rest. `first` is still judged per request and
@@ -93,10 +93,10 @@ const CardSchema = z.object({
   kind: z.string(),
   received_at: z.string(),
   event_at: z.string(),
-  job_lane: nullableText,
-  job_state: nullableText,
-  lane_key: nullableText,
-  jobs_queued: nullableText,
+  work_kind: nullableText,
+  task_state: nullableText,
+  task_kind: nullableText,
+  tasks_queued: nullableText,
   could_not: nullableText,
 })
 export type Card = z.infer<typeof CardSchema>
@@ -134,14 +134,14 @@ export interface Request {
   id: string
   replied: boolean
   couldNot: boolean
-  /** jobs_queued was '' on the reply and no job ended: answered in the turn. */
+  /** tasks_queued was '' on the reply and no job ended: answered in the turn. */
   answeredNoJob: boolean
   outcomes: Map<string, Outcome>
   /** Per lane: the kind on the latest ending, null when it carries none or there is none. */
   kinds: Map<string, string | null>
   /** Lanes where at least one ending of this request carries a kind. */
   kindSeen: Set<string>
-  /** lane_unproven lane_key values this request raised. */
+  /** lane_unproven task_kind values this request raised. */
   unproven: string[]
 }
 
@@ -159,9 +159,9 @@ export function attemptOf(cardKey: string): number {
 export function outcomeOf(endings: readonly Card[]): Outcome {
   if (endings.length === 0) return 'open'
   const last = latestEnding(endings)
-  if (!last || last.job_state === 'held') return 'open'
-  if (last.job_state === 'failed') return 'failed'
-  if (last.job_state !== 'delivered') return 'open'
+  if (!last || last.task_state === 'held') return 'open'
+  if (last.task_state === 'failed') return 'failed'
+  if (last.task_state !== 'delivered') return 'open'
   return endings.length === 1 && attemptOf(last.card_key) === 1 ? 'first' : 'after'
 }
 
@@ -179,8 +179,8 @@ const ENDING_KINDS = new Set(['job_done', 'handed_done'])
 function lanesOf(queued: string | null | undefined, ends: Card[], cards: Card[]): Set<string> {
   const lanes = new Set<string>()
   for (const l of (queued ?? '').split(',')) if (l.trim()) lanes.add(l.trim())
-  for (const e of ends) if (e.job_lane) lanes.add(e.job_lane)
-  for (const c of cards) if (c.kind === 'handed' && c.job_lane) lanes.add(c.job_lane)
+  for (const e of ends) if (e.work_kind) lanes.add(e.work_kind)
+  for (const c of cards) if (c.kind === 'handed' && c.work_kind) lanes.add(c.work_kind)
   return lanes
 }
 
@@ -189,17 +189,17 @@ function toRequest(slug: string, id: string, cards: Card[]): Request | null {
   const replies = cards
     .filter((c) => c.kind === 'replied')
     .sort((a, b) => a.event_at.localeCompare(b.event_at))
-  const ends = cards.filter((c) => ENDING_KINDS.has(c.kind) && c.job_state)
-  const queued = replies[0]?.jobs_queued
+  const ends = cards.filter((c) => ENDING_KINDS.has(c.kind) && c.task_state)
+  const queued = replies[0]?.tasks_queued
   const lanes = lanesOf(queued, ends, cards)
   const outcomes = new Map<string, Outcome>()
   const kinds = new Map<string, string | null>()
   const kindSeen = new Set<string>()
   for (const lane of lanes) {
-    const mine = ends.filter((e) => e.job_lane === lane)
+    const mine = ends.filter((e) => e.work_kind === lane)
     outcomes.set(lane, outcomeOf(mine))
-    kinds.set(lane, latestEnding(mine)?.lane_key ?? null)
-    if (mine.some((e) => e.lane_key)) kindSeen.add(lane)
+    kinds.set(lane, latestEnding(mine)?.task_kind ?? null)
+    if (mine.some((e) => e.task_kind)) kindSeen.add(lane)
   }
   return {
     slug,
@@ -211,8 +211,8 @@ function toRequest(slug: string, id: string, cards: Card[]): Request | null {
     kinds,
     kindSeen,
     unproven: cards
-      .filter((c) => c.kind === 'lane_unproven' && c.lane_key)
-      .map((c) => c.lane_key ?? ''),
+      .filter((c) => c.kind === 'lane_unproven' && c.task_kind)
+      .map((c) => c.task_kind ?? ''),
   }
 }
 
@@ -279,7 +279,7 @@ export interface SeatReport {
   lanes: LaneRow[]
 }
 
-/** lane_key is `<skill>[.<kind>]`; the lane is the one whose skill it names. */
+/** task_kind is `<skill>[.<kind>]`; the lane is the one whose skill it names. */
 export function laneOfKey(laneKey: string, lanes: readonly Lane[]): string | null {
   const skill = laneKey.split('.')[0]
   return lanes.find((l) => l.skill === skill)?.key ?? null
@@ -496,8 +496,8 @@ export async function readRows(sinceIso: string): Promise<Rows> {
   })
   const cards = await db
     .prepare(
-      `SELECT customer_slug, card_key, kind, received_at, event_at, job_lane, job_state,
-              lane_key, jobs_queued, could_not
+      `SELECT customer_slug, card_key, kind, received_at, event_at, work_kind, task_state,
+              task_kind, tasks_queued, could_not
          FROM operator_request_cards WHERE received_at >= ? LIMIT ${ROW_LIMIT}`
     )
     .bind(sinceIso)

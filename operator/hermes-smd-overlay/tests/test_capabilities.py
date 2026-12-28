@@ -83,6 +83,15 @@ def test_every_lane_skill_is_a_shipped_skill() -> None:
         assert (OPERATOR / "skills" / skill / "SKILL.md").is_file(), skill
 
 
+def _cli(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 - the module under test, with this test's own arguments
+        [sys.executable, "-m", "shared.capabilities", *args],
+        cwd=OVERLAY,
+        capture_output=True,
+        text=True,
+    )
+
+
 def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     import yaml
 
@@ -90,28 +99,16 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(_doc("smd-note", connectors={"P": {"backend": "mcp:smokeball"}}))
     )
-    script = OVERLAY / "shared" / "capabilities.py"
-    lanes = subprocess.run(
-        [sys.executable, "-I", str(script), "lanes", str(path)], capture_output=True, text=True
-    )  # noqa: S603 - the module under test, by path
+    lanes = _cli("lanes", str(path))
     assert lanes.returncode == 0 and lanes.stdout.split() == ["note"]
-    yes = subprocess.run([sys.executable, "-I", str(script), "connector", "smokeball", str(path)])  # noqa: S603 - the module under test, by path
-    assert yes.returncode == 0
+    assert _cli("connector", "smokeball", str(path)).returncode == 0
     (tmp_path / "bare.yaml").write_text("personas: []\n")
-    no = subprocess.run(
-        [sys.executable, "-I", str(script), "connector", "smokeball", str(tmp_path / "bare.yaml")]
-    )  # noqa: S603 - the module under test, by path
-    assert no.returncode == 1
+    assert _cli("connector", "smokeball", str(tmp_path / "bare.yaml")).returncode == 1
 
 
 def test_an_unreadable_config_is_cannot_evaluate_never_no_lanes(tmp_path: Path) -> None:
     """Exit 3, nothing on stdout: boot then starts every lane and the self-test runs every check."""
-    script = OVERLAY / "shared" / "capabilities.py"
-    out = subprocess.run(  # noqa: S603 - the module under test, by path
-        [sys.executable, "-I", str(script), "lanes", str(tmp_path / "missing.yaml")],
-        capture_output=True,
-        text=True,
-    )
+    out = _cli("lanes", str(tmp_path / "missing.yaml"))
     assert out.returncode == 3 and out.stdout == "" and "cannot read" in out.stderr
 
 

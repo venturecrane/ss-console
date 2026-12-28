@@ -39,9 +39,9 @@
 SMD_MARKETING_INPUTS="${CONFIG_DIR}/marketing"
 _marketing_rc=0
 ${SMD_LAYOUT_HERMES_PYTHON3} -I - "${LIVE_CUSTOMER_YAML}" <<'PY' 2>/dev/null || _marketing_rc=$?
-import sys, yaml
-with open(sys.argv[1], encoding="utf-8") as fh:
-    cfg = yaml.safe_load(fh) or {}
+import sys
+from shared import seat_config
+cfg = seat_config.load(sys.argv[1], encoding="utf-8", on_missing="raise") or {}
 sys.exit(0 if (cfg.get("seat") or {}).get("role") == "marketing" else 3)
 PY
 if [ "${_marketing_rc}" = 3 ]; then

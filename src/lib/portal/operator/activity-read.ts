@@ -25,7 +25,7 @@ import { isRecord } from '../../api/helpers'
 import { readMachineRuntime, type RuntimeReadActor } from '../../operator/runtime-read'
 import { isClientVisibleAction } from './activity-language'
 import { listPauseEvents } from './pause-control'
-import { listEntitlementChanges } from './entitlement-change'
+import { listPermissionChanges } from './permission-change'
 import { listPortalActionEvents, type PortalActionEventRow } from './action-events'
 import {
   createMachineRuntimeTransport,
@@ -73,7 +73,7 @@ export async function loadActivityPage(
   // rows do not depend on the Machine read path, so they render even when
   // runtime read is not configured.
   const pauseRows = await loadPauseEventEntries(deps.db, customerSlug)
-  const entitlementRows = await loadEntitlementChangeEntries(deps.db, customerSlug)
+  const entitlementRows = await loadPermissionChangeEntries(deps.db, customerSlug)
   const loginRows = await loadLoginEventEntries(deps.db, deps.entityId)
   const actionRows = await loadActionEventEntries(deps.db, deps.entityId, customerSlug)
   const consoleRows = [...pauseRows, ...entitlementRows, ...loginRows, ...actionRows]
@@ -212,17 +212,17 @@ async function loadPauseEventEntries(db: D1Database, customerSlug: string): Prom
 }
 
 /**
- * Map operator_entitlement_changes into AuditEntry shape (#2003 Q7 — "every
+ * Map operator_permission_changes into AuditEntry shape (#2003 Q7 — "every
  * change is logged with who made it and when"). ENTITLEMENT_CHANGED carries
  * authored client copy in activity-language.ts; the routine and tier movement
  * ride the target field.
  */
-async function loadEntitlementChangeEntries(
+async function loadPermissionChangeEntries(
   db: D1Database,
   customerSlug: string
 ): Promise<AuditEntry[]> {
   try {
-    const events = await listEntitlementChanges(db, customerSlug)
+    const events = await listPermissionChanges(db, customerSlug)
     return events.map((e) => ({
       id: `entitlement:${e.id}`,
       ts: e.created_at,

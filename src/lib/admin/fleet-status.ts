@@ -61,7 +61,7 @@ export interface FleetStatusRow {
   /** Scheduler self-check verdict (WP-2): 1 healthy / 0 broken / NULL unreported. */
   scheduler_ok: number | null
   /** Enabled scheduled-job count the gate could read this beat; NULL unreported. */
-  scheduler_job_count: number | null
+  scheduler_routine_count: number | null
   /** Max seconds any enabled job is past its next_run_at; NULL unreported. */
   scheduler_max_overdue_seconds: number | null
   /** Per-MCP-server health map JSON (ADR 0080); NULL = not reported this beat. */
@@ -110,7 +110,7 @@ export async function listFleetStatus(db: D1Database): Promise<FleetStatusRow[]>
       `SELECT entity_id, customer_slug, last_heartbeat_ts, last_audit_ts, last_skill_ts,
               process_uptime_seconds, version, heartbeat_status, sticky_stop_level,
               sticky_stop_reason, sticky_stop_condition,
-              scheduler_ok, scheduler_job_count, scheduler_max_overdue_seconds,
+              scheduler_ok, scheduler_routine_count, scheduler_max_overdue_seconds,
               connectors_json, connector_check_ok, cron_containment,
               audit_write_failures,
               gateway_loop_ok, gateway_loop_age_seconds,

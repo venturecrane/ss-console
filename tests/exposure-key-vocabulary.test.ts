@@ -43,8 +43,8 @@ import {
 } from '../src/lib/operator/entitlement-compiler'
 import {
   applyTierChange,
-  listEntitlementChanges,
-} from '../src/lib/portal/operator/entitlement-change'
+  listPermissionChanges,
+} from '../src/lib/portal/operator/permission-change'
 
 const migrationsDir = path.resolve(__dirname, '../migrations')
 const AP = resolve('operator/customers/ashton-price')
@@ -150,7 +150,7 @@ describe('(b) an override under an unknown key is refused, never silently ignore
     expect(result.rejections.map((r) => r.message).join(' ')).toContain(TYPO_KEY)
   })
 
-  it('a gate 200 whose applied echo does not match the request records nothing', async () => {
+  it('a gate 200 whose applied echo does not match the request is never listed as made', async () => {
     const db: D1Database = createTestD1()
     await runMigrations(db, { files: discoverNumericMigrations(migrationsDir) })
 
@@ -187,8 +187,8 @@ describe('(b) an override under an unknown key is refused, never silently ignore
       }
     )
 
-    expect(outcome.kind).toBe('failed')
-    expect(await listEntitlementChanges(db, 'ashton-price')).toHaveLength(0)
+    expect(outcome.kind).toBe('unknown')
+    expect(await listPermissionChanges(db, 'ashton-price')).toHaveLength(0)
   })
 })
 

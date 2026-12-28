@@ -51,10 +51,11 @@ from typing import Any
 
 import yaml
 
+from shared import seat_config
+
 
 def _load_yaml(path: Path) -> dict[str, Any]:
-    with path.open(encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    data = seat_config.load(path, encoding="utf-8", on_missing="raise") or {}
     if not isinstance(data, dict):
         raise SystemExit(f"FATAL: {path} is not a YAML mapping")
     return data

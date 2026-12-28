@@ -24,7 +24,7 @@ function senders(json: string | null): string {
 }
 
 const fields: Array<{ label: string; value: string }> = [
-  { label: 'Agent name', value: row.agent_name ?? 'not submitted' },
+  { label: 'Agent name', value: row.operator_name ?? 'not submitted' },
   { label: 'Telegram', value: row.telegram_handle ?? 'none' },
   { label: 'Timezone', value: row.timezone ?? 'not submitted' },
   { label: 'Allowed senders', value: senders(row.allowed_senders_json) || 'not submitted' },
@@ -97,7 +97,7 @@ const showActivate = row.customer_slug && row.status !== 'live' && row.status !=
         <label class="flex flex-col font-mono text-label uppercase tracking-[0.14em] font-bold">
           Go-live email: channel details (authored per customer, rendered verbatim)
           <textarea
-            name="channel_details"
+            name="communication_channel_details"
             required
             rows="4"
             class="mt-1 border-[3px] border-[color:var(--ss-color-text-primary)] px-3 py-2 font-body text-base normal-case"

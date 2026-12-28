@@ -179,8 +179,8 @@ class Console:
         week = (datetime.now(timezone.utc) - timedelta(days=9)).strftime("%Y-%m-%d")
         self.status = {str(row["customer_slug"]): row for row in d1.execute(paused_wh.STATUS_SQL)}
         for row in d1.execute(
-            "SELECT customer_slug, job_lane, lane_key, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
-            f"WHERE kind = 'lane_unproven' AND job_lane IS NOT NULL AND event_at >= '{week}'"
+            "SELECT customer_slug, work_kind, task_kind, event_at FROM operator_request_cards "  # noqa: S608 - since is a strftime date, not input
+            f"WHERE kind = 'lane_unproven' AND work_kind IS NOT NULL AND event_at >= '{week}'"
         ):
             self.lane_holds.setdefault(str(row["customer_slug"]), []).append(row)
         for row in d1.execute(
