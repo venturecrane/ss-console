@@ -7,30 +7,13 @@ although both dates sat on the matter's Smokeball calendar, entered by
 LawToolBox. The deadlines report already reads that calendar with no model
 (``deadlines/pull.py``); the status list never did.
 
-What this adds, $0 and read-only: every calendar entry on each listed matter
-(``GET /events?MatterId=``, the only call that proves a matter link), sorted
-into the dates an attorney asks about: trial, pretrial conference, settlement
-conference, mediation, case management conference, other hearings, the discovery cutoff
-and the expert exchange. Each shown date names its source.
-
-The rules, each from what the calendar actually holds:
-
-* A deleted entry, a HIDDEN one, one marked OFF or cancelled, and a reminder
-  are never a date.
-* An ALL-DAY LawToolBox entry is a rule-computed deadline ("Request phone
-  appearance at MSC", "Hold summary judgment hearing"), never the event
-  itself, except the two rule dates that ARE the event (the discovery cutoff
-  and the expert exchange) and an entry headed by the event's kind ("TRIAL-
-  Trial date"). Otherwise the set event is the timed entry.
-* A staff entry worded as a deadline ("LD to submit trial dates", "MSJ
-  opposition due") is not the event either, unless a hearing word comes
-  first: "Hearing on Motion to Compel (file reply 5 court days before)" is the
-  hearing with its note, and words in a motion's own name ("Motion for Leave
-  to File") are never an instruction.
-* A hearing is named by the word "hearing" (hrg, OSC, ex parte) or by what is
-  heard: a motion, a demurrer, an MSJ, a petition, a status conference
-  (2026-11-02: a timed motion hearing on the calendar read as no court date,
-  and the list flagged the papers' date as missing from it).
+What this adds: every calendar entry on each listed matter
+(``GET /events?MatterId=``, the only call that proves a matter link; read-only,
+$0), sorted into the dates an attorney asks about: trial, pretrial conference,
+settlement conference, mediation, case management conference, other hearings,
+the discovery cutoff and the expert exchange. What an entry IS, a model reads
+from its words, once (``calread.py``); this module does the dates. Each shown
+date names its source.
 
 The merge never touches the stored values: ``shown`` returns copies whose
 "Next court date" is the earliest upcoming court date from either source, and
@@ -44,7 +27,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -71,172 +53,22 @@ LABEL = dict(KINDS)
 COURT = ("trial", "pretrial", "msc", "hearing", "cmc")
 DISAGREE = "Check: the court papers give a court date the calendar does not have"
 
-_SKIP = re.compile(
-    r"^\W*(HIDDEN|OFF\b|CANCEL)|\b(RMDR|REMINDERS?|REMIND|vacated|cancell?ed|possible latest|approx|suggested)\b"
-    # Staff reminders about an event, never the event (2026-10-30, the calendar
-    # read on 230 cases): "TWO MONTHS BEFORE TRIAL", "M&C ... Prior to MSC",
-    # "L/D to Req Remote Appearance at MSC", "Check Tentative CMC Ruling".
-    # ("N days before" and "prior to" are ``_BEFORE``: after a hearing word
-    # they are its note, not a reminder.)
-    # A tentative ruling posts the day before the hearing it precedes, and is
-    # never that hearing (2026-11-02: "Tentative CMC ruling" printed the CMC a
-    # day early): "Tentative ruling - CMC", "CMC tentative ruling".
-    r"|\bcheck\s+tentative\b|\btentatives?\b.{0,40}\brulings?\b|\brulings?\b.{0,40}\btentative"
-    r"|^\W*(\d+/\d+\W*)?L/D\b"
-    # The old trial date going away, never a date (2026-12-03): "Trial
-    # continued to 4/5". "Continued Jury Trial" is a trial day and stays.
-    r"|\btrial\s+(is\s+|was\s+|has\s+been\s+)?continued\b",
-    re.I,
-)
-_CUTOFF = re.compile(r"discovery\s+cut-?\s?off", re.I)
-_EXPERT = re.compile(r"exchange\s+(of\s+)?expert|expert\s+(witness\s+)?(exchange|designation|disclosure)", re.I)
-#: "*Demand expert exchange" is the deadline to DEMAND one; "Exchange expert
-#: info after demand" is the exchange itself.
-_EXPERT_NOT = re.compile(r"^\W*demand\b|\b(supplement\w*|rebut\w*)\b", re.I)
-_DEADLINE = re.compile(
-    r"\bdeadline\b|\b(LD|DL)\b|\b(file|serve|submit|request|object|deposit|pay|prepare|make|give|"
-    r"stipulat\w*|statement|brief|notice)\b"
-    # The papers due around a motion, never its hearing (2026-11-02): "MSJ
-    # Opposition due", "Reply to MTC due", "Last day to hear MSJ", "Motion cut-off".
-    r"|\b(due|opp(osition|o)?|reply|last\s+day)\b|\bcut-?\s?off\b",
-    re.I,
-)
-#: A staff reminder about an event (2026-10-30): "TWO MONTHS BEFORE TRIAL",
-#: "L/D M&C w/Def Counsel Prior to MSC".
-_BEFORE = re.compile(r"\b(months?|weeks?|days?)\s+before\b|\bprior\s+to\b", re.I)
-#: A motion's own name carries deadline words that are not an instruction:
-#: "Motion for Leave to File", "Notice of Motion", "OSC re Failure to File
-#: Proof of Service", "Motion to Compel Responses to Requests for Production".
-#: Masked before the deadline test.
-_TITLE = re.compile(
-    r"\b(leave|failure)\s+to\s+(file|serve)\b|\bnotice\s+of\s+(motion|hearing)\b|\brequests?\s+for\s+\w+",
-    re.I,
-)
-#: The words that name a hearing itself. An entry that names one BEFORE any
-#: deadline word is that hearing; the deadline words after it are its note
-#: ("Hearing on Motion to Compel (file reply 5 court days before)").
-_HEARING_WORD = re.compile(r"\bhearing\b|\bhrg\b|\bOSC\b|order\s+to\s+show\s+cause|\bex[\s-]+parte\b", re.I)
-#: A court-set hearing named by what is heard, with no "hearing" word: a timed
-#: "11/10 - Example. Motion to Compel dept 47", "MSJ", "Demurrer". The deadline
-#: and reminder rules run first, so "File motion to compel" never reaches it.
-_HEARD = r"|\b(motions?|mtn|mot)\b|\bdemurrers?\b|\b(MSJ|MSA|MTC|MJOP)\b|\bpetition\b|status\s+conf"
-#: The pretrial conference, its own kind and a court date (2026-12-03, the
-#: firm's spec): "Pre-Trial Conference", "Pretrial Hearing", "Trial Readiness
-#: (Conference)", "Readiness Conference", "Trial Call", "Final Status
-#: (Conference)". They
-#: printed as the trial. A trial day's own notes ("Trial confirmed", "Continued
-#: Jury Trial", "Trial Day 2") are not one of these phrases and stay the trial;
-#: a pretrial mediation is the mediation.
-_PRETRIAL = (
-    r"^(?!.*mediat).*?(\bpre-?\s?trial\s+(conf(erence)?|hearing)\b|\btrial\W*(readiness|rdns|rdy)\b"
-    r"|\breadiness\s+conf(erence)?\b|\btrial\W*call\b|\bfinal\s+status\b)"
-)
-#: The pretrial conference spelled short ("PTC", "TRC", "FSC", which read as
-#: no court date at all), counted only as the lead word of an event with
-#: nothing after it but a time, a department or a note: never in a name ("Depo
-#: of TRC Construction", "IME at FSC Medical", "Zoom w/ FSC Insurance").
-_SHORT = re.compile(
-    r"^\W*(PTC|TRC|FSC)\b(?=\W*$|\s*(\d|@|at\s+\d|d(ept|epartment)?\.?\s*\d|dept\b|department\b|hearing\b|conf|re\b))",
-    re.I,
-)
-#: Each rule's place is its precedence when one heading names two events.
-_RULES = (
-    ("hearing", re.compile(r"trial\s+setting|\bTSC\b|issue\s+conf", re.I)),
-    ("msc", re.compile(r"\bMSC\b|mandatory\s+settlement|settlement\s+conf", re.I)),
-    ("cmc", re.compile(r"\bCMC\b|case\s+management", re.I)),
-    # Before the hearing words: "Final Status Conference" is the pretrial
-    # conference, not a status conference.
-    ("pretrial", re.compile(_PRETRIAL, re.I)),
-    # Before trial and mediation (2026-11-02): "Hearing re Motion to Continue
-    # Trial" is a hearing, and "Post-Mediation Status Conference" a court date.
-    ("hearing", re.compile(_HEARING_WORD.pattern + _HEARD + r"|arbitration", re.I)),
-    ("mediation", re.compile(r"mediat", re.I)),
-    ("trial", re.compile(r"\btrial\b", re.I)),
-)
-_SHORT_AT = 3  # the short spellings rank with the pretrial phrases
-#: An entry's note breaks: the event comes first ("Jury Trial - Dept 5",
-#: "Trial Day 2 (Trial Call)", "Jury Trial; FSC 2/1"), and a later part is read
-#: only when no earlier one names an event ("11/10 - Example. PTC dept 47").
-_NOTE_BREAK = re.compile(r"\(|\)|;|\.\s|\s-+\s|\s\u2013\s")
-#: Two events in one heading ("PTC & Jury Trial", "FSC/Trial", "Trial
-#: Readiness / Jury Trial", "Conf w/ judge"). A slash between digits is a date.
-_JOINED = re.compile(r"&|(?<!\d)/(?!\d)|\band\b|\bw/|,", re.I)
-#: LawToolBox writes some SET events as all-day entries headed by the event's
-#: kind: "TRIAL- Trial date", "**MSC- Mandatory Settlement Conference (MSC)",
-#: "CMC- Initial case management conference". Its rule deadlines carry the same
-#: kind as a lead-in to an instruction ("INITIAL CMC- *Pay CCP 631(b) jury fee"),
-#: which the star and the deadline words keep out.
-_LTB_EVENT = re.compile(r"^\W*(TRIAL|MSC|CMC|MEDIATION|HEARING)\s*-\s*(?!\*)", re.I)
-_LTB_KIND = {"TRIAL": "trial", "MSC": "msc", "CMC": "cmc", "MEDIATION": "mediation", "HEARING": "hearing"}
-
 
 def _ltb(e: dict[str, Any]) -> bool:
     return bool(e.get("ltb")) or "LawToolBox" in (e.get("additionalData") or {})
 
 
+def event(e: dict[str, Any]) -> dict[str, Any]:
+    """What happens on the entry's day, as it was read (``calread.py``): ``{}``
+    for a deleted entry, a task or paper about an event, or one taken off or moved."""
+    r = e.get("reading")
+    return r if r and r["itself"] and not r["off"] and not e.get("isDeleted") else {}
+
+
 def kind(e: dict[str, Any]) -> str | None:
-    """The date kind one calendar entry is, or None when it is not one."""
-    subj = str(e.get("subject") or "").strip()
-    if e.get("isDeleted") or not subj or _SKIP.search(subj) or _instruction(subj, _BEFORE):
-        return None
-    if _CUTOFF.search(subj):
-        return "discovery_cutoff"
-    if _EXPERT.search(subj) and not _EXPERT_NOT.search(subj):
-        return "expert_exchange"
-    if _instruction(subj):
-        return None
-    if e.get("allDay") and _ltb(e) and not _LTB_EVENT.search(subj):
-        return None
-    return _lead_kind(subj, _ltb(e))
-
-
-def _lead_kind(subj: str, ltb: bool) -> str | None:
-    """The kind of the entry's lead event (2026-12-03: a word anywhere in the
-    subject decided it, so "Jury trial (trial readiness 9am)" was a hearing and
-    "Pre-Trial Conference" the trial). A LawToolBox entry's heading ("TRIAL-
-    ...") wins, except that a pretrial conference under a TRIAL- heading is
-    the pretrial conference ("TRIAL- Trial Readiness Conference": the firm's
-    list never prints one as the trial). Otherwise the first note part that
-    names an event decides (a staff "Trial-call" is the trial call)."""
-    head = _LTB_EVENT.match(subj) if ltb else None
-    if head:
-        k = _LTB_KIND[head.group(1).upper()]
-        return "pretrial" if k == "trial" and _first_kind(subj[head.end() :]) == "pretrial" else k
-    return _first_kind(subj)
-
-
-def _first_kind(subj: str) -> str | None:
-    """The kind of the first note part that names an event."""
-    for part in _NOTE_BREAK.split(subj):
-        k = _heading_kind(part)
-        if k is not None:
-            return k
-    return None
-
-
-def _heading_kind(heading: str) -> str | None:
-    """One heading's kind. Two events in it give the trial when either is the
-    trial (a lost hearing costs less than a lost trial date), else the one
-    whose rule comes first."""
-    found: list[tuple[int, str]] = []
-    for event in _JOINED.split(heading):
-        if _SHORT.search(event):
-            found.append((_SHORT_AT, "pretrial"))
-        found += [(i, k) for i, (k, rx) in enumerate(_RULES) if rx.search(event)][:1]
-    if not found:
-        return None
-    return "trial" if any(k == "trial" for _, k in found) else min(found)[1]
-
-
-def _instruction(subj: str, words: re.Pattern[str] = _DEADLINE) -> bool:
-    """The entry is a deadline, task or reminder: one of ``words``, outside a
-    motion's own name, that no hearing word comes before."""
-    text = _TITLE.sub(" ", subj)
-    d = words.search(text)
-    if d is None:
-        return False
-    h = _HEARING_WORD.search(text)
-    return h is None or h.start() > d.start()
+    """The date kind one read entry is, or None when it is not one."""
+    k = event(e).get("is")
+    return k if k in LABEL else None
 
 
 def _day(e: dict[str, Any]) -> dt.date | None:
@@ -299,44 +131,14 @@ def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str
 def _dates_on(events: list[dict[str, Any]]) -> set[str]:
     """The days the calendar holds a court date or mediation on (a rule
     deadline on the same day is not agreement)."""
-    return {
-        d.isoformat()
-        for e in events
-        if (kind(e) in (*COURT, "mediation") or _headed_event(e) or _timed_named(e)) and (d := _day(e)) is not None
-    }
-
-
-#: The words that make an entry naming a court date a task about it: the
-#: paper due, filed or served before it, or a staff last-day.
-_TASK = re.compile(r"\b(due|file[ds]?|filing|serve[ds]?|service)\b|\bL/?D\b", re.I)
-
-
-def _timed_named(e: dict[str, Any]) -> bool:
-    """A timed entry that names a court date, with no due, file, serve or
-    last-day word, is that court date on that day. The deadline words that keep
-    it out of ``kind`` ("CMC Statement", "DEADLINE - CMC DEPT 28") do not make
-    a set time a deadline (2026-11-02: two false "calendar does not have it"
-    flags). It counts only as agreement with the papers; the picker never
-    takes it."""
-    subj = str(e.get("subject") or "")
-    if e.get("isDeleted") or not _time(e) or _SKIP.search(subj) or _TASK.search(subj):
-        return False
-    return any(k in COURT and rx.search(subj) for k, rx in _RULES)
-
-
-def _headed_event(e: dict[str, Any]) -> bool:
-    """A LawToolBox entry headed by its event's kind ("**CMC- Additional case
-    management conference (Need to serve ... and file POS before)") is that
-    event on that day, though its note carries deadline words that keep it out
-    of ``kind`` (2026-10-30: a false "calendar does not have it" flag)."""
-    subj = str(e.get("subject") or "")
-    return _ltb(e) and not e.get("isDeleted") and not _SKIP.search(subj) and bool(_LTB_EVENT.search(subj))
+    return {d.isoformat() for e in events if kind(e) in (*COURT, "mediation") and (d := _day(e)) is not None}
 
 
 def merge(m: dict[str, Any], events: list[dict[str, Any]] | None, today: dt.date) -> dict[str, Any]:
     """One matter's court dates from both sources:
-    ``{next, papers, calendar, rows, flag, read}``. ``events`` None means the
-    calendar was not read for this matter (the papers' value stands alone)."""
+    ``{next, papers, calendar, rows, flag, read}``. ``events`` carry their
+    readings; None means the calendar was not read for this matter, or an entry
+    on it was not (the papers' value stands alone)."""
     papers = m.get("next_court_date") if isinstance(m.get("next_court_date"), dict) else {}
     pd = str((papers or {}).get("date") or "")
     p_up = bool(pd) and pd >= today.isoformat()
@@ -404,7 +206,7 @@ def _disagree_text(got: dict[str, Any]) -> str:
 def pull(seat: Any, matter_ids: list[str], data: Path, log: Callable[[str], None]) -> dict[str, list[dict[str, Any]]]:
     """Every calendar entry on each matter, read-only and resumable: a matter
     already in ``data/calendar.json`` is not read again. A matter whose read
-    raised is left out (its papers' value stands, and ``unread`` counts it)."""
+    raised is left out (its papers' value stands)."""
     from ..arrivals import getter, paged
 
     path = data / CALENDAR_NAME
@@ -435,7 +237,3 @@ def pull(seat: Any, matter_ids: list[str], data: Path, log: Callable[[str], None
             log(f"[calendar] {i}/{len(matter_ids)} matters read")
     dump(path, have)
     return have
-
-
-def unread(calendar: dict[str, Any], matter_ids: list[str]) -> int:
-    return sum(1 for mid in matter_ids if mid not in calendar)

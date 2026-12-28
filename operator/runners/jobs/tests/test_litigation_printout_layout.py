@@ -295,7 +295,7 @@ def test_the_replay_merges_the_calendar_again_on_the_jobs_own_day():
     shown = _case("merged")["shown"]
     finals = [{"matter_id": "m1", "next_court_date": {"date": None, "event": None, "source": None}}]
     cal = {"m1": [{"startTime": "2026-12-01T09:00:00", "allDay": False, "subject": "CMC", "isDeleted": False,
-                   "ltb": False}]}  # fmt: skip
+                   "ltb": False, "reading": {"is": "cmc", "itself": True, "off": False, "who": ""}}]}  # fmt: skip
     now = printreplay.remerged(shown, finals, cal, AS_OF)
     assert [r[1] for r in printout.court_rows(_matter(now, "1001"))] == ["2026-12-01", "2026-12-01"]
     assert _matter(now, "1003") == _matter(shown, "1003")

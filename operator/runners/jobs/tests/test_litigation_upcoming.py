@@ -18,6 +18,7 @@ import pytest
 from jobs.litigation import courtdates, courtdays, dd_owner, depos, discdetails as dd, discsets, notinfile, respdue
 from jobs.litigation import upcoming, vocab
 from jobs.arrivals import ArrivalsError
+from litigation_testkit import read_as
 
 TODAY = dt.date(2026, 10, 7)
 CASE = "Gamma Example v. Delta Example"
@@ -305,18 +306,17 @@ def test_a_proof_naming_every_method_is_computed():
 
 
 # ---- depositions, one row per deponent ---------------------------------------------------------------
-def ev(subject: str, day: str, **kw) -> dict:
-    return {"subject": subject, "startTime": f"{day}T09:00:00", "allDay": False, "isDeleted": False, "ltb": False, **kw}
+def ev(who: str, day: str, itself: bool = True, **kw) -> dict:
+    return {"subject": f"Depo of {who}", "startTime": f"{day}T09:00:00", "allDay": False, "isDeleted": False,
+            "ltb": False, "reading": read_as("deposition", itself=itself, who=who), **kw}  # fmt: skip
 
 
 EVENTS = [
-    ev("Depo of Plaintiff Gamma", "2026-09-10"),
-    ev("Notice of depo of Plaintiff Gamma", "2026-09-20"),  # not the deposition
-    ev("Depo prep with Gamma", "2026-09-25"),  # not the deposition
-    ev("Deposition of Delta Example (PMQ)", "2026-10-20", ltb=True),
-    ev("Depo subpoena - Delta Example", "2026-10-10"),  # not the deposition
-    ev("Depo of Delta Example", "2026-10-15", isDeleted=True),  # taken off the calendar
-    ev("Depo of Dr. Foxtrot", "2026-10-12"),  # a witness
+    ev("Plaintiff Gamma", "2026-09-10"),
+    ev("Plaintiff Gamma", "2026-09-20", itself=False),  # its notice
+    ev("Delta Example", "2026-10-20", ltb=True),
+    ev("Dr. Foxtrot", "2026-10-12"),  # a witness
+    {**ev("", "2026-10-13"), "subject": "MSC", "reading": read_as("msc")},
 ]
 FILES = [
     {"name": "Gamma Depo Transcript.pdf", "ext": ".pdf", "created": "2026-09-30T10:00:00", "modified": "2026-09-30T10:00:00"},
@@ -361,11 +361,11 @@ def test_the_screen_names_the_deponent_and_its_transcript_note_wins():
 def test_an_entry_naming_only_a_side_joins_that_sides_one_deponent():
     # "Deposition - Zoom" names no one and no side: no row claims it.
     events = [
-        ev("Depo of Plaintiff", "2026-09-01"),
-        ev("Deposition of PMQ", "2026-11-01"),
-        ev("Deposition - Zoom", "2026-11-09"),
+        ev("Plaintiff", "2026-09-01"),
+        ev("PMQ", "2026-11-01"),
+        ev("", "2026-11-09"),
     ]
-    got = _people(depos.depositions(matter(), [*events, ev("Depo of Gamma", "2026-11-05")], None, [], TODAY))
+    got = _people(depos.depositions(matter(), [*events, ev("Gamma", "2026-11-05")], None, [], TODAY))
     assert got["Gamma"][1:3] == (("2026-11-05", "calendar"), ("2026-09-01", "calendar"))
     assert got["PMQ"][0] == "defendant"  # no named defendant deponent: its own row, as written
     assert set(got) == {"Gamma", "PMQ"}
@@ -378,8 +378,8 @@ def test_nothing_read_is_no_rows():
 
 def test_side_of_reads_who_is_deposed():
     assert depos.side_of("Gamma / Delta depo", depos.names(matter())) is None
-    assert depos.side_of("Depo of Gamma re Delta", depos.names(matter())) == "plaintiff"
-    assert depos.side_of("Depo of Plaintiff, noticed by Defendant", depos.names(matter())) == "plaintiff"
+    assert depos.side_of("Gamma", depos.names(matter())) == "plaintiff"
+    assert depos.side_of("PMQ", depos.names(matter())) == "defendants"
 
 
 # ---- the shown list carries all three -----------------------------------------------------------------

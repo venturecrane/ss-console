@@ -7,34 +7,40 @@ import copy
 import datetime as dt
 from pathlib import Path
 
+import pytest
+
 from jobs.litigation import courtdates as cd, printout
+from litigation_testkit import read_as
 
 TODAY = dt.date(2026, 10, 29)
 
 
-def ev(start: str, subject: str, *, all_day: bool = False, ltb: bool = False, deleted: bool = False) -> dict:
-    return {"startTime": start, "allDay": all_day, "subject": subject, "isDeleted": deleted, "ltb": ltb}
+def ev(
+    start: str, subject: str, reads: dict | None, *, all_day: bool = False, ltb: bool = False, deleted: bool = False
+) -> dict:
+    return {"startTime": start, "allDay": all_day, "subject": subject, "isDeleted": deleted, "ltb": ltb,
+            "reading": reads}  # fmt: skip
 
 
+NOT_ITSELF = {"itself": False}
 #: Shaped on a real calendar: LawToolBox enters the set events timed and its
 #: rule deadlines all-day; staff enter mediations and reminders by hand.
 CAL = [
-    ev("2027-02-09T08:30:00", "2/9 - Example. Trial Day 1 dept 47", ltb=True),
-    ev("2027-01-04T09:30:00", "1/4 - Example. MSC dept 59", ltb=True),
-    ev("2026-11-17T13:00:00", "MEDIATION EXAMPLE"),
-    ev("2026-10-29T13:30:00", "MEDIATION EXAMPLE", deleted=True),
-    ev("2027-01-11T00:00:00", "MOTION/DISCOVERY CUT-OFF", all_day=True, ltb=True),
-    ev("2026-12-11T00:00:00", "30 DAY RMDR - MOTION/DISCOVERY CUT-OFF", all_day=True, ltb=True),
-    ev("2026-12-21T00:00:00", "*Exchange expert info after demand", all_day=True, ltb=True),
-    ev("2026-11-25T00:00:00", "*Demand expert exchange & disclosure - BY HAND", all_day=True, ltb=True),
-    ev("2027-01-08T00:00:00", "Hold summary judgment hearing ", all_day=True, ltb=True),
-    ev("2026-12-22T00:00:00", "Request phone appearance at MSC (MSC dept 59)", all_day=True, ltb=True),
-    ev("2027-01-08T07:30:00", "1/8 - 1 MONTH REMINDER. Example. TRIAL STARTS 2/9"),
-    ev("2026-12-09T00:00:00", "HIDDEN *Possible latest file/serve papers", all_day=True, ltb=True),
-    ev("2026-11-05T10:00:00", "OFF - 11/5 Example - hearing"),
-    ev("2026-11-03T00:00:00", "11/3 - Deadline. Example. LD to Submit MSC and Trial Dates", all_day=True),
-    ev("2025-04-11T08:30:00", "4/11 - Example. CMC"),
-]
+    ev("2027-02-09T08:30:00", "2/9 - Example. Trial Day 1 dept 47", read_as("trial"), ltb=True),
+    ev("2027-01-04T09:30:00", "1/4 - Example. MSC dept 59", read_as("msc"), ltb=True),
+    ev("2026-11-17T13:00:00", "MEDIATION EXAMPLE", read_as("mediation")),
+    ev("2026-10-29T13:30:00", "MEDIATION EXAMPLE", read_as("mediation"), deleted=True),
+    ev("2027-01-11T00:00:00", "MOTION/DISCOVERY CUT-OFF", read_as("discovery_cutoff"), all_day=True, ltb=True),
+    ev("2026-12-11T00:00:00", "30 DAY RMDR - DISCOVERY CUT-OFF", read_as("discovery_cutoff", **NOT_ITSELF),
+       all_day=True, ltb=True),
+    ev("2026-12-21T00:00:00", "*Exchange expert info after demand", read_as("expert_exchange"), all_day=True, ltb=True),
+    ev("2027-01-08T07:30:00", "1/8 - 1 MONTH REMINDER. TRIAL STARTS 2/9", read_as("trial", **NOT_ITSELF)),
+    ev("2026-11-05T10:00:00", "OFF - 11/5 Example - hearing", read_as("hearing", off=True)),
+    ev("2026-12-01T00:00:00", "File MSC statement", read_as("msc", **NOT_ITSELF), all_day=True, ltb=True),
+    ev("2026-11-06T10:00:00", "Depo of Gamma Example", read_as("deposition", who="Gamma Example")),
+    ev("2026-11-07T10:00:00", "Lunch", read_as(None)),
+    ev("2025-04-11T08:30:00", "4/11 - Example. CMC", read_as("cmc")),
+]  # fmt: skip
 
 
 def test_each_kind_is_the_set_event_never_a_rule_deadline_reminder_or_deleted_entry():
@@ -49,66 +55,34 @@ def test_each_kind_is_the_set_event_never_a_rule_deadline_reminder_or_deleted_en
     assert got["trial"]["source"] == cd.LTB and got["mediation"]["source"] == cd.STAFF
 
 
-def test_a_timed_hearing_outranks_an_all_day_task_of_the_same_kind():
-    """2026-10-30 review: an all-day staff task about the CMC printed as the
-    next court date two weeks before the hearing itself."""
+def test_a_timed_entry_outranks_an_all_day_one_of_its_kind():
     cal = [
-        ev("2026-11-03T00:00:00", "Register for Remote Appearance to CMC", all_day=True),
-        ev("2026-11-17T10:00:00", "CMC"),
-        ev("2027-09-21T00:00:00", "TRIAL- Trial Date", all_day=True, ltb=True),
-        ev("2027-09-21T08:30:00", "TRIAL"),
+        ev("2026-11-03T00:00:00", "CMC", read_as("cmc"), all_day=True),
+        ev("2026-11-17T10:00:00", "CMC", read_as("cmc")),
+        ev("2027-09-21T00:00:00", "TRIAL- Trial Date", read_as("trial"), all_day=True, ltb=True),
     ]
     got = cd.upcoming(cal, TODAY)
     assert (got["cmc"]["date"], got["cmc"]["time"]) == ("2026-11-17", "10:00 AM")
-    assert (got["trial"]["date"], got["trial"]["time"]) == ("2027-09-21", "8:30 AM")
     assert cd.merge({}, cal, TODAY)["next"]["date"] == "2026-11-17"
-    # an all-day entry still stands when its kind has no timed one
-    assert cd.upcoming([ev("2027-01-11T00:00:00", "TRIAL- Trial date", all_day=True, ltb=True)], TODAY)["trial"]
+    assert got["trial"]["date"] == "2027-09-21"  # an all-day entry stands when its kind has no timed one
 
 
-def test_a_lawtoolbox_entry_headed_by_its_kind_agrees_with_the_papers_despite_its_deadline_note():
-    """2026-10-30 review: the calendar held the CMC as an all-day LawToolBox
-    entry whose note says to serve and file before it; the papers' date was
-    flagged as missing from the calendar."""
-    cal = [ev("2027-05-21T00:00:00", "**CMC- Additional CMC (Need to serve defendants and file POS before)",
-              all_day=True, ltb=True)]  # fmt: skip
-    papers = {"date": "2027-05-21", "event": "Case management conference", "source": {"name": "order.pdf"}}
-    assert cd.merge({"next_court_date": papers}, cal, TODAY)["flag"] == ""
+@pytest.mark.parametrize("kind", cd.SAME_DAY)
+def test_a_kind_a_case_holds_many_of_yields_only_to_a_timed_one_on_its_own_day(kind: str):
+    early = ev("2027-02-01T00:00:00", "x", read_as(kind), all_day=True)
+    later, same = (ev(f"2027-{d}T09:00:00", "x", read_as(kind)) for d in ("03-01", "02-01"))
+    assert cd.upcoming([early, later], TODAY)[kind]["date"] == "2027-02-01"
+    assert cd.upcoming([early, same], TODAY)[kind]["time"] == "9:00 AM"
 
 
-def test_a_staff_reminder_about_an_event_is_not_the_event():
-    for subj in (
-        "2/8-EXAMPLE. THREE MONTHS BEFORE TRIAL",
-        "3/8-EXAMPLE. ONE WEEK BEFORE MSC",
-        "L/D M&C w/Def Counsel Prior to MSC",
-        "L/D to Req (1) Remote Appearance at MSC",
-        "Check Tentative CMC Ruling 2 pm",
-    ):
-        assert cd.kind(ev("2027-02-08T14:00:00", subj)) is None, subj
-    assert cd.kind(ev("2027-02-05T09:00:00", "CMC")) == "cmc"
-
-
-def test_the_rules_that_exclude():
-    assert cd.kind(ev("2027-01-08T00:00:00", "Hold summary judgment hearing", all_day=True, ltb=True)) is None
-    assert cd.kind(ev("2027-01-08T09:00:00", "Hearing on motion to compel")) == "hearing"
-    assert cd.kind(ev("2026-11-25T00:00:00", "File unanimous stipulation to mediation", all_day=True, ltb=True)) is None
-    assert cd.kind(ev("2026-11-25T00:00:00", "Trial setting conference", all_day=False)) == "hearing"
-    assert cd.kind(ev("2026-11-25T10:00:00", "CMC", deleted=True)) is None
-    assert cd.kind(ev("2026-11-25T10:00:00", "VACATED - CMC")) is None
-
-
-def test_a_lawtoolbox_all_day_entry_headed_by_its_kind_is_the_event_itself():
-    assert cd.kind(ev("2027-01-11T00:00:00", "TRIAL- Trial date", all_day=True, ltb=True)) == "trial"
-    assert (
-        cd.kind(ev("2027-08-30T00:00:00", "**MSC- Mandatory Settlement Conference (MSC)", all_day=True, ltb=True))
-        == "msc"
-    )
-    assert (
-        cd.kind(ev("2027-05-26T00:00:00", "CMC- Initial case management conference", all_day=True, ltb=True)) == "cmc"
-    )
-    assert cd.kind(ev("2027-05-26T00:00:00", "INITIAL CMC- *Pay CCP 631(b) jury fee", all_day=True, ltb=True)) is None
-    assert cd.kind(ev("2026-11-19T00:00:00", "BINDING ARBITRATION", all_day=True)) == "hearing"
-    assert cd.kind(ev("2026-11-16T00:00:00", "File Arb Docs w/Arbitrator", all_day=True)) is None
+def test_every_court_kind_is_a_next_court_date_and_the_rows_print_in_the_firms_order():
+    days = {"hearing": "03-20", "mediation": "03-01", "cmc": "03-04", "msc": "03-03", "trial": "04-01",
+            "pretrial": "03-02"}  # fmt: skip
+    got = cd.merge({}, [ev(f"2027-{d}T09:00:00", k, read_as(k)) for k, d in days.items()], TODAY)
+    assert got["next"]["date"] == "2027-03-02"  # the pretrial conference; a mediation is not the court's date
+    assert [label for label, _r in got["rows"]] == [
+        "Trial", "Pre-trial", "Settlement conference", "Case management conference", "Mediation", "Hearing",
+    ]  # fmt: skip
 
 
 def test_the_next_court_date_comes_from_the_calendar_when_the_papers_have_none():
@@ -363,7 +337,7 @@ def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(
     from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
     from openpyxl import load_workbook
 
-    from jobs.litigation import manifest
+    from jobs.litigation import calread, manifest
     from jobs.litigation.run import PRINTOUT_ROLE, LitigationRun
 
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
@@ -386,6 +360,8 @@ def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(
     )
     v = r.run()
     assert v.verdict == "delivered", v.reason
+    kept = (tmp_path / "state" / calread.NAME).read_text()
+    assert '"trial"' in kept and "dept 9" not in kept
     pdf = next(f for f in v.files if f["role"] == PRINTOUT_ROLE)
     assert pdf["name"] == printout.path_for(r._out()).name and pdf["sha256"]
     assert "2027-03-01" in "\n".join(printout.text_of(printout.path_for(r._out())))
@@ -409,26 +385,11 @@ def test_the_cover_says_when_the_case_values_were_read_never_only_todays_date(tm
     assert "Litigation status, court dates, as of 2026-10-29" in " ".join(" ".join(printout.text_of(out)).split())
 
 
-def _cmc_on_papers(day: str) -> dict:
-    return {"matter_id": "m1", "next_court_date": {"date": day, "event": "CMC", "source": {"name": "x.pdf"}}}
-
-
-def test_a_timed_entry_naming_the_papers_court_date_is_agreement_not_a_flag():
-    # 2026-11-02: two cases flagged "the calendar does not have it" though the
-    # calendar held a timed entry for that court date on that day.
-    for start, subject in (
-        ("2026-12-30T10:30:00", "CMC Statement"),
-        ("2026-12-30T13:30:00", "DEADLINE - CMC DEPT 28"),
-    ):
-        assert cd.merge(_cmc_on_papers("2026-12-30"), [ev(start, subject)], TODAY)["flag"] == "", subject
-
-
-def test_a_paper_due_before_the_court_date_is_still_no_agreement():
-    for e in (
-        ev("2026-12-30T07:30:00", "MSC STATEMENTS DUE"),
-        ev("2026-12-30T09:00:00", "Deadline - File CMC Statement"),
-        ev("2026-12-30T00:00:00", "CMC Statement", all_day=True),
-        ev("2026-12-30T10:30:00", "CMC Statement", deleted=True),
-        ev("2026-12-30T10:30:00", "L/D CMC Statement"),
-    ):
-        assert cd.merge(_cmc_on_papers("2026-12-30"), [e], TODAY)["flag"] == cd.DISAGREE, e["subject"]
+@pytest.mark.parametrize("reads,agrees", [
+    (read_as("cmc"), True), (read_as("mediation"), True), (read_as("cmc", itself=False), False),
+    (read_as("cmc", off=True), False), (read_as("discovery_cutoff"), False), (read_as(None), False),
+])  # fmt: skip
+def test_only_a_court_event_on_the_papers_day_is_agreement(reads: dict, agrees: bool):
+    papers = {"date": "2026-12-30", "event": "CMC", "source": {"name": "x.pdf"}}
+    got = cd.merge({"next_court_date": papers}, [ev("2026-12-30T10:30:00", "x", reads)], TODAY)
+    assert got["flag"] == ("" if agrees else cd.DISAGREE)

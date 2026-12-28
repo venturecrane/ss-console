@@ -26,6 +26,12 @@ STAFF_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 STAFF_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 
+def read_as(is_: str | None, *, itself: bool = True, off: bool = False, who: str = "") -> dict[str, Any]:
+    """A calendar entry's reading, as ``calread.attach`` puts it on the entry;
+    None: about nothing the list prints."""
+    return {"is": is_ or "none", "itself": itself, "off": off, "who": who}
+
+
 def firm_data(**over: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
         "firm": {"slug": "example", "display_name": "Example & Example, LLP"},
@@ -304,7 +310,10 @@ class ScriptedLit:
         never_finish: bool = False,
         resolve_hits: bool = False,
         update_fn: Any = None,
+        calendar_fn: Any = lambda _words: read_as("trial"),
     ) -> None:
+        #: The calendar reader's answer for one entry's words (``calread``).
+        self.calendar_fn = calendar_fn
         self.resolve_hits = resolve_hits
         #: An update read copies the CURRENT VALUES it is handed, then applies
         #: ``update_fn(values)`` (identity by default), as a model told to
@@ -337,6 +346,11 @@ class ScriptedLit:
         )
         if "Transcribe every word" in json.dumps(params["messages"]):
             return SimpleNamespace(content=[{"type": "text", "text": "OCR TEXT"}], stop_reason="end_turn", usage=usage)
+        if "law firm's case calendar" in system:
+            asked = [json.loads(line) for line in first_text(params).splitlines()]
+            rows = [{"n": a["n"], **self.calendar_fn(a["words"])} for a in asked]
+            text = json.dumps({"entries": rows})
+            return SimpleNamespace(content=[{"type": "text", "text": text}], stop_reason="end_turn", usage=usage)
         turn = len(params["messages"])
         if self.never_finish or turn == 1:
             use = {

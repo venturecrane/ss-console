@@ -101,6 +101,13 @@ def _gate_rows(
             r[f] = gate(r[f], today, f in ahead, unsourced)
 
 
+def deposed(m: dict[str, Any], events: Any, details: Any, files: Any, today: dt.date) -> dict[str, Any]:
+    """The matter's depositions (``depos.py``), every date passed through ``gate``."""
+    got = depos.depositions(m, events, details, files, today)
+    _gate_rows(got["rows"], depos.FIELDS, ("date_set",), today)
+    return got
+
+
 def add(
     shown: list[dict[str, Any]],
     calendar: dict[str, list[dict[str, Any]]] | None,
@@ -117,17 +124,21 @@ def add(
         m["discovery"] = discsets.discovery(m, mine, files, text_of)
         _gate_rows(m["discovery"]["rows"], ("served", "due", "responses_served"), ("due",), today)
         events = calendar.get(mid) if calendar is not None else None
-        m["depositions"] = depos.depositions(m, events, mine, files, today)
-        _gate_rows(m["depositions"]["rows"], depos.FIELDS, ("date_set",), today)
+        m["depositions"] = deposed(m, events, mine, files, today)
         m["defendant_dates"] = defendant_dates(m)
         _gate_rows(m["defendant_dates"], DEFENDANT_FIELDS, (), today, unsourced=True)
     return shown
 
 
-def for_run(run: Any, shown: list[dict[str, Any]], seat: Any) -> list[dict[str, Any]]:
-    """``add`` from a litigation run's own reads (``bookstages``, ``discovery12``):
-    the calendar ``courtdates.pull`` already saved, and the screens read now."""
+def for_run(
+    run: Any, ms: list[dict[str, Any]], seat: Any, calendar: dict[str, list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """The matters as a litigation run shows them (``bookstages``,
+    ``discovery12``): the court dates merged, then ``add`` from its own reads:
+    the read calendar (``calread.calendar``), and the screens read now."""
     from . import courtdates, inventory
+
+    shown = courtdates.shown(ms, calendar, run.today)
 
     def files_of(mid: str) -> list[dict[str, Any]]:
         try:
@@ -136,9 +147,8 @@ def for_run(run: Any, shown: list[dict[str, Any]], seat: Any) -> list[dict[str, 
             return []
 
     ids = [str(m["matter_id"]) for m in shown]
-    cal = courtdates.pull(seat, ids, run.data, run.log)  # already on disk: nothing is read again
     # A court-dates-only list shows no discovery: its screens are not read, so
     # a screen read failing cannot fail it.
     court_only = getattr(run, "_court_only", lambda: False)()
     details = {} if court_only else discdetails.pull(seat, ids, run.data, run.log)
-    return add(shown, cal, details, files_of, run._text_of, run.today)
+    return add(shown, calendar, details, files_of, run._text_of, run.today)
