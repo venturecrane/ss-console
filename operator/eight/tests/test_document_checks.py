@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import Row
+from eight.plumbing import Row, files
 from eight.reply import with_acts
-from eight.tests.plumbing.fake_seat import ROW, Killed
+from eight.tests.plumbing.fake_seat import MATTER, ROW, Killed
 from eight.tests.stand import Stand, stand
 from eight.tests.test_strip import word
 
@@ -332,8 +332,7 @@ def test_the_fetched_copy_itself_is_not_taken_back(stand: Stand) -> None:
 
 
 def test_the_clients_copy_is_beside_the_work_after_the_fix_when_the_checker_read_the_fetched_one(stand: Stand) -> None:
-    """The first check read the changed fetched copy, which has nothing to be beside. FALSIFIER: compare after the fix
-    with what the Checker read alone, and the client's own paragraph is gone with nobody told."""
+    """FALSIFIER: compare after the fix with what the Checker read alone, and the paragraph gone is not said again."""
     fid, theirs = stand.seat.add_file("Theirs.docx", paper(CAPTION, BODY, LAST)), (CAPTION, LAST)
 
     def edits_it() -> None:
@@ -350,6 +349,32 @@ def test_the_clients_copy_is_beside_the_work_after_the_fix_when_the_checker_read
     stand.does["worker"], stand.does["fix refused"] = edits_it, own_copy
     assert stand.go() == "filed" and "beside the client's own copy (" in listed(stand)
     assert f"LEFT OUT, body 2: {BODY}" in listed(stand)
+
+
+def test_the_clients_copy_is_the_one_that_came_whatever_was_done_to_it_here(stand: Stand) -> None:
+    """The Worker changes the fetched copy, then hands back a copy of that. FALSIFIER: compare with the one it changed,
+    and the two are the same."""
+    fid = stand.seat.add_file("Theirs.docx", paper(CAPTION, BODY, LAST))
+
+    def works() -> None:
+        at = stand.fetch(fid)
+        at.write_bytes(paper(CAPTION, LAST))
+        path = Path(stand.work())
+        path.write_bytes(at.read_bytes())
+        stand.back("revision", "It is changed.", {"path": str(path), "file_id": fid})
+
+    stand.does["worker"] = works
+    assert stand.go() == "filed" and "beside the client's own copy (" in listed(stand)
+    assert f"LEFT OUT, body 2: {BODY}" in listed(stand) and "What code lists for you" in stand.given("checker")
+
+
+def test_the_copy_that_came_is_the_clients_newest_one(stand: Stand) -> None:
+    fid = stand.seat.add_file("Theirs.docx", paper(CAPTION, BODY))
+    stand.fetch(fid)
+    stand.seat.matters[MATTER]["files"][fid]["data"] = paper(CAPTION, BODY, LAST)
+    at = stand.fetch(fid)
+    (kept,) = (stand.row_home / files.AS_FETCHED).iterdir()
+    assert kept.name == at.name and kept.read_bytes() == at.read_bytes() == paper(CAPTION, BODY, LAST)
 
 
 def test_an_earlier_try_of_the_same_run_is_not_said_to_be_missing(stand: Stand) -> None:

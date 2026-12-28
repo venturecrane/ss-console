@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import tempfile
+import zipfile
 from itertools import groupby
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from eight.plumbing.thread import Say, again, fitted, read_json, whole
 
 FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
+AS_FETCHED = "case-files/as-fetched"  # each Word file as it came: an agent may have changed the one it works from
 OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were read from
 PAGE_STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
 BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
@@ -85,7 +87,7 @@ def _own(home: Path, row: Row) -> None:
     mark = home / OF_MATTER
     if mark.is_file() and mark.read_text(encoding="utf-8") == row.matter_id:
         return
-    for old in (home / CASE_FILES, home / PAGES):
+    for old in (home / CASE_FILES, home / AS_FETCHED, home / PAGES):
         shutil.rmtree(old, ignore_errors=True)
     (home / LISTING).unlink(missing_ok=True)
     whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
@@ -136,16 +138,21 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         say("Give the ids of the files, from `list`." if row.matter_id else NO_MATTER)
         return False
     _own(home, row)
-    names, dest = {fid: _shown(home, fid) for fid in ids}, home / CASE_FILES
-    dest.mkdir(parents=True, exist_ok=True)
+    names, dest, aside = {fid: _shown(home, fid) for fid in ids}, home / CASE_FILES, home / AS_FETCHED
+    for folder in (dest, aside):
+        folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as came:  # a fetch cut short leaves no half file to be read
         got = ops.pull_files(seat, matter_id=row.matter_id, files=names, dest=came, partial=True)
         if not got["ok"]:
             return again(say, "The files could not be fetched", got["error"])
         for fid in got["sha256"]:
-            for old in dest.glob(f"{glob.escape(fid)} *"):  # the client may have renamed it since
+            for old in (
+                p for d in (dest, aside) for p in d.glob(f"{glob.escape(fid)} *")
+            ):  # the client may have renamed it since
                 old.unlink()
             first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
+            if zipfile.is_zipfile(Path(came, names[fid])):
+                shutil.copyfile(Path(came, names[fid]), aside / names[fid])
             path = Path(came, names[fid]).rename(dest / names[fid])
             _pages_of(home, path)
             say(str(path))

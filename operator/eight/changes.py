@@ -3,7 +3,6 @@ client's own copy, or after a fix beside the copy the Checker read; and each tot
 
 import json
 import re
-import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -36,17 +35,17 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
     read = read_json(kept, {})  # after a fix: what the Checker has judged is not put to it again
     left = dict(enumerate(read.get("files", [])))
     made = [p for name in ready_made.declared(settings) for p in rec.home.glob(f"{name}/*/filed/*.docx") if not read]
-    # The fetched copy itself, handed back, was compared with nothing: the client's words are looked at after the fix.
+    # Handed back as the fetched copy itself, it is put beside the client's own words again after the fix.
     again = {Path(was["path"]).resolve() for was in left.values()}
-    theirs = [p for p in (rec.home / CASE_FILES).glob("*") if zipfile.is_zipfile(p)]
-    theirs = [p for p in theirs if not read or p.resolve() in again]
+    theirs = list((rec.home / files.AS_FETCHED).glob("*"))
+    theirs = [p for p in theirs if not read or (rec.home / CASE_FILES / p.name).resolve() in again]
     spare = set(made)
     for f in _handed(rec):
         path, fid = Path(f["path"]), str(f.get("file_id") or "")
         runs = made_from(now := path.read_bytes(), made)
         spare -= {p for c, p in runs if p == runs[0][1] or c.kept * 2 >= c.was}  # an earlier try of the same run too
         near = [p for c, p in made_from(now, theirs) if c.came * 2 >= max(c.was, c.now)]  # not a caption alone
-        own = [p for p in theirs if p == files.fetched(rec.home, fid)] or near
+        own = [p for p in theirs if fid and p.name.startswith(f"{fid} ")] or near
         same = [n for n, was in left.items() if was["path"] == f["path"] or fid and was.get("file_id") == fid]
         beside = [("what the ready-made run made", p) for _c, p in runs[:1]]
         beside += [("the client's own copy", p) for p in own]

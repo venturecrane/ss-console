@@ -8,8 +8,9 @@ freehand, and nothing in the check measured it: it was filed with 41% of sampled
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
 row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file made from a finished run's file: it keeps
 half of that file, or half of it is that file's. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
-file of the second sort (a part of a run: an extract, a letter that quotes entries) is held only when no other file on
-the request passed: beside one that did, the Checker judges it from the list code gives. A
+file with the timeline's own heading in it (:func:`_stands`) is a chronology too, in the short form or not. One without it (an
+extract, a letter that quotes entries) is held only when no other file on the request passed: beside one that did, the
+Checker judges it from the list code gives. A
 new version of a live chronology whose new paragraphs are at most :data:`SHARE` of the shorter of the two
 is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
 
@@ -57,6 +58,7 @@ CHRONOLOGY_KIND = "medical_chronology"
 #: The share of the paragraphs handed back that may be new, corrected entries apart; a revision of a delivered chronology within it
 #: is a correction, not a new chronology.
 SHARE = 0.10
+TIMELINE = short_form._key("Treatment Timeline")
 SAY = {
     NOT_MEASURED: "The chronology must come from the measured run: start it with your ready-made run tool, and hand back "
     "its file, correcting entries only in place. One written another way is not saved.",
@@ -150,12 +152,17 @@ def _best(f: Staged, measured: list[Run]) -> tuple[Run, wc.Compared] | None:
     return max(((r, wc.compared(r.data, f.data)) for r in measured), key=lambda x: (x[1].kept, x[1].came), default=None)
 
 
+def _stands(data: bytes) -> bool:
+    """Whether a Word file is a chronology of its own: in the short form, or under a heading of the timeline's name."""
+    return short(data) or any(short_form._key(p.text) == TIMELINE for p in wc.paragraphs(data) or [])
+
+
 def _timeline(data: bytes) -> set[tuple[str, int]]:
     """Which paragraphs of a short form are its timeline's entries: those from that heading to the next section's."""
     heads, out, inside = {short_form._key(h) for h, _ in short_form.SECTIONS}, set[tuple[str, int]](), False
     for p in wc.paragraphs(data) or []:
         if (key := short_form._key(p.text)) in heads:
-            inside = key == short_form._key("Treatment Timeline")
+            inside = key == TIMELINE
         elif inside and p.text.strip():
             out.add((p.part, p.n))
     return out
@@ -204,12 +211,14 @@ def check(
         best = _best(f, done)
         # A chronology by its shape, or a file made from a run's, a part of it too; any other Word file
         # (a cover letter beside the chronology) is left to the ordinary checks.
-        if short(f.data) or (on_row and best is not None and best[1].made_from):
-            held.append((not short(f.data), -(best[1].kept if best else 0), len(held), f))
+        # One with a timeline of its own is held too where the task is the chronology's, whoever wrote it.
+        theirs = kinds.get(f.task, CHRONOLOGY_KIND) == CHRONOLOGY_KIND and _stands(f.data)
+        if short(f.data) or (on_row and (theirs or best is not None and best[1].made_from)):
+            held.append((not _stands(f.data), -(best[1].kept if best else 0), len(held), f))
     lost: list[dict[str, Any]] = []  # of those only part of a run: findings when nothing else passed
     used: set[str] = set()
     bases: dict[str, bytes] = {}
-    for part, _kept, _n, f in sorted(held):  # the short form takes its run first, then what keeps the most of one
+    for part, _kept, _n, f in sorted(held):  # one of its own takes its run first, then what keeps the most of one
         found = lost if part else out
         best = _best(f, [r for r in measured if r.folder not in used])
         if best is None:

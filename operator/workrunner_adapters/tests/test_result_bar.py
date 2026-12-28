@@ -331,6 +331,33 @@ def test_a_part_with_too_much_of_its_own_is_still_refused_when_nothing_passed(tm
     assert [f["code"] for f in bar_findings(home)] == [code]
 
 
+TIMELINE = "Treatment Timeline"
+SECOND = entries(30, first=300)
+
+
+@pytest.mark.parametrize("head", [TIMELINE, "1. TREATMENT TIMELINE"])
+@pytest.mark.parametrize("own", [SECOND, SECOND[:3], [*SIXTY[:20], *SECOND[:20]], [*SIXTY[:4], *SECOND[:3]]])
+def test_a_second_chronology_with_a_timeline_of_its_own_is_held_beside_one_that_passed(tmp_path, head, own) -> None:
+    """Not in the short form, all of it or part of it written by hand. FALSIFIER: hold the short form alone."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SIXTY))
+    check(home, row(), staged(tmp_path, chronology(SIXTY), lines("Bo Invented", head, *own)))
+    assert [(f["code"], f["file"]) for f in bar_findings(home)] == [
+        ("chronology_not_measured", "Medical Chronology 1.docx")
+    ]
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_a_joint_matter_where_each_clients_run_file_is_handed_back_passes(tmp_path, plain) -> None:
+    """In either order of the runs, the second one in the short form or with its later sections gone."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(SECOND))
+    recipe(home, 2, "", chronology(SIXTY))
+    second = lines(TIMELINE, *SECOND) if plain else chronology(SECOND)
+    check(home, row(), staged(tmp_path, chronology(SIXTY), second))
+    assert bar_findings(home) == []
+
+
 def test_a_second_chronology_in_the_short_form_is_held_whatever_passed_beside_it(tmp_path) -> None:
     home = home_of(tmp_path)
     recipe(home, 1, "", chronology(SIXTY))
