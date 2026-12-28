@@ -27,9 +27,10 @@ Dollar limits keep their amounts. `refused` stays. "Surfaces it" waits until the
    today. The settings files do not change.
 2. **Prove nothing moved.** For all eight Operators, compare what the old and new files allow, with and without a change
    the client saved (`exposure_override`). Any difference stops the work.
-3. **Change the files, one Operator at a time:** `ap-staging`, then `ashton-price-marketing`, then `ashton-price`, only
-   with no task running. The five paused Operators change on file and read the new names when brought back. A merge
-   publishes a file at once, so the publish is refused unless that seat runs a release that knows the new names.
+3. **Change the files, one Operator at a time:** `ap-staging`, then `ashton-price`, only with no task running. A merge
+   publishes a file at once, and the publish is refused unless that seat runs a release that knows the new names. So a
+   paused Operator, and `ashton-price-marketing` while it has no machine of its own, changes when it is brought up on a
+   current release. The rewrite was run on copies of all eight files on 2026-12-27: no setting changes in any.
 4. **Files accept only the new names,** once every Operator reads them. Stored client changes keep their meaning. The
    translation and the names inside the programs go with the code names, the last step in `alignment.md`.
 
