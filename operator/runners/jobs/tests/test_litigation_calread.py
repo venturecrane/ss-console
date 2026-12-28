@@ -201,7 +201,9 @@ def test_the_deponent_is_kept_as_its_place_in_the_entry(tmp_path: Path):
     ("now 5/1 at 9am", "5/1 at 9am", "2027-04-01", "2027-05-01"), ("to the 5th of April", "5th of April", "2027-03-05", "2027-04-05"),
     ("to April 5 2027", "April 5 2027", "2027-03-05", "2027-04-05"), ("to 5 April", "5 April", "2027-03-05", "2027-04-05"),
     ("to 2027-04-05", "2027-04-05", "2027-03-05", "2027-04-05"), ("to 4/5-4/9", "4/5-4/9", "2027-03-05", "2027-04-05"),
-    ("to 2/29", "2/29", "2028-02-01", "2028-02-29"),
+    ("to 2/29", "2/29", "2028-02-01", "2028-02-29"), ("Trial continued to 1/5", "1/5", "2026-12-10", "2027-01-05"),
+    ("Trial continued to 9/9", "9/9", "2027-02-01", "2027-09-09"), ("Trial moved up to 6/2", "6/2", "2027-09-09", "2027-06-02"),
+    ("Trial continued to 1/5/26", "1/5/26", "2026-12-10", "2026-01-05"), ("to Jan 5", "Jan 5", "2026-12-10", "2027-01-05"),
     ("moved to spring", "spring", "2027-03-01", None), ("vacated", "", "2027-03-01", None),
 ])  # fmt: skip
 def test_an_entry_that_moved_counts_on_the_day_it_states(tmp_path: Path, words: str, to: str, day: str, counts_on: Any):

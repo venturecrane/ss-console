@@ -27,6 +27,7 @@ the court papers (``courtdates.py``) and who a deponent is (``depos.py``).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -216,11 +217,12 @@ def _said(e: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
     entry says it goes to, "" for none, and ``off`` is then only taken off.
     ``to`` stays only where it is not a date."""
     who, to = (words(e)[slice(*r[part])] if r.get(part) else "" for part in ("who", "to"))
-    own = str(e.get("startTime") or "")[:10]
-    day = _date(to, own[:4]) or ""
+    own = discdetails.to_iso(e.get("startTime")) or ""
+    day = _date(to, own) or ""
     return {**r, "who": who, "off": r["off"] and not day, "to": "" if day else to, "day": "" if day == own else day}
 
 
+HALF_YEAR = 183  # days
 _MONTH = r"(?P<m{0}>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 #: A date as an entry writes it, anywhere in the words ("Mon 4/5 at 9", "4-5-27", "March 3rd", "5th of April").
 _DATE = re.compile(
@@ -232,15 +234,24 @@ _DATE = re.compile(
 )
 
 
-def _date(said: str, year: str) -> str | None:
-    """The first date in ``said``, in ISO form; ``year`` stands in for one not written."""
+def _date(said: str, own: str) -> str | None:
+    """The first date in ``said``, in ISO form. A year not written is that of
+    ``own``, the entry's day, or the next one when that would fall more than
+    about six months before it ("continued to 1/5", on 12/10)."""
     hit = _DATE.search(said)
     if hit is None:
         return None
     if hit["iso"]:
         return discdetails.to_iso(hit["iso"])
     m, d, y = next((hit[f"m{i}"], hit[f"d{i}"], hit[f"y{i}"]) for i in "123" if hit[f"d{i}"])
-    return discdetails.to_iso(f"{m[:3]} {d}, {y or year}" if m.isalpha() else f"{m}/{d}/{y or year}")
+
+    def on(year: str) -> str | None:
+        return discdetails.to_iso(f"{m[:3]} {d}, {year}" if m.isalpha() else f"{m}/{d}/{year}")
+
+    day = on(y or own[:4])
+    if y or not day or (dt.date.fromisoformat(own) - dt.date.fromisoformat(day)).days <= HALF_YEAR:
+        return day
+    return on(str(int(own[:4]) + 1))
 
 
 def undated(calendar: dict[str, list[dict[str, Any]]]) -> int:
