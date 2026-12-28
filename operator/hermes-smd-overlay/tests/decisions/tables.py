@@ -451,6 +451,8 @@ SELECTION: tuple[str, ...] = (
     "tests/test_voice_gate_spec_regime.py",
     "tests/test_voice_live_gate.py",
     "tests/test_web_derived_trust.py",
+    "tests/test_staff_reassign_agreed_act.py",
+    "tests/test_staff_reassign_tools.py",
 )
 
 #: Branch directions no input can take, each with why: (decision, the source

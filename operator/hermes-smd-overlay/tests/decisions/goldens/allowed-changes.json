@@ -904,6 +904,8 @@
   "existing/test_reply_waiting_owed": ["<file>"],
   "existing/test_firm_captions": ["<file>"],
   "existing/test_handover_row_matter": ["<file>"],
+  "existing/test_staff_reassign_agreed_act": ["<file>"],
+  "existing/test_staff_reassign_tools": ["<file>"],
   "existing/test_job_reply_sent_by_seat": [
     "tests/test_job_reply_sent_by_seat.py::test_a_redo_wakes_draft_is_replaced_by_the_brokers_words",
     "tests/test_job_reply_sent_by_seat.py::test_the_models_own_words_are_never_sent_the_brokers_are.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
