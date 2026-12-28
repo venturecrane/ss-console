@@ -97,6 +97,7 @@ ACTS_FOR_THE_FIRM = frozenset(
         "medchron_job_submit",
         "records_job_submit",
         "staff_reassign",
+        "staff_reassign_move",
         "job_cancel",
         # Rules, settings, reminders and requests the firm asked for.
         "establish_propose",
