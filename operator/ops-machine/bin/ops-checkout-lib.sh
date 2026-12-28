@@ -20,14 +20,15 @@
 # bin/ops-triage, so a detached HEAD on main's history there is triage's, with nothing of its own to lose.
 # The runner does not set it: a workspace's checkout runs a job only from main. When the fetch fails (the network, GitHub) it answers 0 on the commit the
 # checkout has, noting "fetch failed, running on <commit>", but only while the last fetch that worked is
-# under a day old. It records a good fetch itself (smd-workrunner-fetched in the git directory, touched
-# after one; the name is kept from when only the runner had it): git rewrites FETCH_HEAD on a fetch that
+# under a day old. It records that itself (smd-workrunner-fetched in the git directory, touched
+# when a good fetch has left the checkout at main, so not while it is held for a running request; the name is kept from when only the runner had it): git rewrites FETCH_HEAD on a fetch that
 # fails too, so its age says nothing about the last one that worked.
 # Anything else answers 1 with CHECKOUT_WHY saying which check stopped it, and the checkout is not touched.
 # While a firm request runs from the checkout (requests_running), it is not moved either: the agents of that
 # request read their pages and code from it until they end, so a request that starts beside another runs on
 # the commit both can use (noted in CHECKOUT_LOG), answer 0, and the next move comes when none runs. Looked at
-# after the fetch, which can take minutes, right before the move.
+# after the fetch, which can take minutes, right before the move. Never for more than a day: a run that holds its
+# lock that long is hung, and the checkout moves, so a hung run cannot keep a workspace on old code.
 # What a caller does then is its own: the runner makes the job wait for SMD, the tick runs on it as it is.
 
 checkout_stamp() { date -u +%FT%TZ; }
@@ -87,10 +88,10 @@ checkout_to_main() {
   git -C "$CHECKOUT_REPO" diff --quiet HEAD 2>>"$CHECKOUT_ERR" \
     || { checkout_stuck "checkout has changes to tracked files"; return 1; }
   if fetch_origin; then
-    touch "$(fetched_mark)"
     on_mains_history || { checkout_stuck "${what} has commits origin/main does not"; return 1; }
-    if requests_running; then
+    if requests_running && fetched_within_a_day; then
       echo "$(checkout_stamp) not moved: a request runs from this checkout, running on $(checkout_head)" >> "$CHECKOUT_LOG"
+      return 0
     elif [ -n "$detached" ]; then
       git -C "$CHECKOUT_REPO" checkout -q --detach origin/main >>"$CHECKOUT_ERR" 2>&1 \
         || { checkout_stuck "detached HEAD could not be moved to origin/main"; return 1; }
@@ -98,6 +99,7 @@ checkout_to_main() {
       git -C "$CHECKOUT_REPO" merge --ff-only -q origin/main >>"$CHECKOUT_ERR" 2>&1 \
         || { checkout_stuck "main could not be fast-forwarded to origin/main"; return 1; }
     fi
+    touch "$(fetched_mark)"
   else
     fetched_within_a_day || { checkout_stuck "fetch failed, and no fetch has worked for a day"; return 1; }
     on_mains_history || { checkout_stuck "fetch failed, and ${what} has commits origin/main does not"; return 1; }

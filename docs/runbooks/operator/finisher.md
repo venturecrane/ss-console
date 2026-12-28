@@ -892,7 +892,8 @@ Before the driver starts, `bin/ops-workrunner-run`:
   request's agents read their pages and code from there until they end
   (`requests_running` in the helper, which `bin/ops-monitor` and `bin/ops-start`
   ask too). The log says `not moved: a request runs from this checkout`, and the
-  checkout moves the next time none runs. When the fetch fails (the network,
+  checkout moves the next time none runs, or once it has not moved for a day (a
+  run that long is hung). When the fetch fails (the network,
   GitHub), the task runs on the commit it has and the log says
   `fetch failed, running on <commit>`, but only while a fetch worked within the
   last day (`.git/smd-workrunner-fetched`, touched after each good fetch; git

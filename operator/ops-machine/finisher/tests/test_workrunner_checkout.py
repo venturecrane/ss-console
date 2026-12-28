@@ -113,6 +113,7 @@ def _behind_with_a_lock(tmp_path: Path, lock: str) -> tuple[Path, Path, str, str
     at = root / "home" / lock
     at.parent.mkdir(parents=True)
     at.touch()
+    (repo / ".git" / "smd-workrunner-fetched").touch()  # it was at main a moment ago
     return root, repo, _git(repo, "rev-parse", "HEAD"), newer, at
 
 
@@ -128,6 +129,21 @@ def test_a_request_that_starts_beside_a_running_one_leaves_its_code_where_it_is(
         assert "not moved: a request runs from this checkout" in _log(root)
     assert _ran(root)[0] == "held"  # the first request ended; its lock file is still there
     assert _git(repo, "rev-parse", "HEAD") == newer
+
+
+def test_a_hung_run_cannot_keep_the_workspace_on_old_code(tmp_path: Path) -> None:
+    """Its lock is held for good. Requests that start beside it do not renew the day. FALSIFIER: hold the checkout for
+    as long as any lock is held, or count a good fetch as the checkout having moved."""
+    root, repo, older, newer, at = _behind_with_a_lock(tmp_path, RUNNING[0])
+    mark = repo / ".git" / "smd-workrunner-fetched"
+    with at.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        for hours, commit in ((23, older), (25, newer)):
+            then = time.time() - hours * 3600
+            os.utime(mark, (then, then))
+            assert _ran(root)[0] == "held"
+            assert _git(repo, "rev-parse", "HEAD") == commit
+            assert (mark.stat().st_mtime > then + 3600) == (commit == newer)
 
 
 def test_a_checkout_that_may_not_be_run_on_still_waits_while_a_request_runs(tmp_path: Path) -> None:
