@@ -1,7 +1,8 @@
 """Overlay client for the chronology-package job seam (routine 11, ss#2614).
 
-A thin transport over the capability broker's Unix socket for the five
-``medchron_*`` verbs the broker exposes (ss-console ``operator/workspace_broker/medchron_verbs.py``).
+A thin transport
+over the capability broker's Unix socket for the five ``medchron_*`` verbs
+the broker exposes (ss-console ``operator/workspace_broker/medchron_verbs.py``).
 The broker gates each verb by peer identity (submit: the gateway PID or root;
 status and allowance: gateway, agent uid, or root; list: agent uid or root;
 record: root only), so an ``execute_code`` child reaching the socket directly

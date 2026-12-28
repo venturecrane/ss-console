@@ -19,7 +19,7 @@ related-adr: 0050-operator-task-execution-framework.md, 0037-operator-thesis.md,
 The substrate was built and never ran a client's work. Its toolset was off every persona's menu, and a read-only count on the client Operator that day found no row in either of its tables. The code is removed: the broker's `job_ledger.py` and `job_verbs.py` with their ten `job_*` verbs, the `hermes-smd-jobs` plugin with its four tools, the worker thread, and the `jobs` runtime read.
 
 - **What stands of it.** Tenets 4 (lease fencing) and 5 (cost enforced before the spend) live on in the work runner, as ADR 0108 records.
-- **What moved.** The removed plugin also started the sweep of empty scheduled-check sessions (`shared/cron_session_sweep.py`). The `hermes-smd-webhook-router` plugin starts it now.
+- **What moved.** The removed plugin also started the sweep of empty scheduled-check sessions (`shared/cron_session_sweep.py`). `shared/gateway_threads.py`, called by the `hermes-smd-webhook-router` plugin, starts it now.
 - **The tables.** A seat that already holds `jobs` and `idempotency_keys` keeps them, empty. Nothing creates, reads or drops them. Dropping them is a separate act on each seat (`docs/plans/product-definition/seat-stores.md`).
 - **Names that only look alike** and are not part of this: `operator/runners/jobs`, the `<kind>_jobs` tables, and the heartbeat's `jobs_running` and `jobs_queued`, which count the document runner's queues.
 
