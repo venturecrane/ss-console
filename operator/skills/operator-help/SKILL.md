@@ -79,7 +79,7 @@ lists the requests this seat invites. For each one it gives `what`, `example`,
 `admin_only` and `sender_may_ask` (already decided from the roster and the
 firm's administrators; you never re-judge it). Its `voice` section says which
 kinds of writing have a learned voice. Its `identity` and `connections`
-sections say what the seat is and which systems it declares.
+sections say what the seat is and which client systems it declares.
 
 If the tool does not answer, or a section comes back `read: false`, you still
 answer from the guide, but you offer **no** specific trained request and make
@@ -112,7 +112,7 @@ follow-up. Prose, no headings, no tables. Plain sentences.
    whether to prompt it like Claude: yes, as specific as they like.
 2. **How it works.** It already has the client file, so there is no uploading
    and no pointing it at documents. Give it the matter number and what you
-   want. Name the file's home system only as the seat facts declare it.
+   want. Name the file's client system only as the seat facts declare it.
 3. **Trained work compared with one-off work.** For trained work, a one-line
    request is enough: list the requests from the `help` section whose
    `sender_may_ask` is true, each worded like its `example`, matter numbers as
@@ -155,7 +155,7 @@ then note `help_given`: the follow-up answers them.
 
 Compose the reply by creating a draft (`create_draft`) addressed **only** to
 the sender, in the same thread, the way the Operator answers any colleague. The
-reply channel delivers it. One reply, nobody copied.
+reply code delivers it. One reply, nobody copied.
 
 Then call `operator_help_note` with `kind: "help_given"`. It records, against the
 person the platform resolved for this turn, that they have been helped, so the
@@ -170,7 +170,7 @@ to SMD has already been rendered and is sent by the platform, so you compose
 and send nothing about it. In review mode you reply to nobody and send nothing.
 
 1. Call `operator_help_signals` with `scope: "review"`. It returns counts only:
-   requests and repeat asks, held and failed jobs by lane and hold class, the
+   requests and repeat asks, held and failed tasks by lane and hold class, the
    struggles noted, and per struggle kind its `occurrences`, `senders`, the
    `tips` that answer it and whether it is `actionable` (at least 3 times from
    at least 2 people in 7 days). It also returns `promotable` (actionable kinds
@@ -239,7 +239,7 @@ claiming a learned voice the seat facts do not report.
 
 - The reply's offered requests are exactly the `help` entries with
   `sender_may_ask: true`, worded like their examples, with [number] for matters.
-- No request, job or file was created this turn.
+- No request, task or file was created this turn.
 - `operator_help_note` was called with `help_given` after the reply.
 - The reply names no internal mechanic, carries no em dash, and promises no
   time.

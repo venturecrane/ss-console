@@ -43,7 +43,7 @@ It reads one field set on the matter itself and reports the unfiled ones.
 
 ## What the pre-run does (all of it)
 
-`pre_run.py` runs on the cron row and does the whole job in code (execution
+`pre_run.py` runs on the cron row and does the whole task in code (execution
 class N, ADR 0050):
 
 1. Reads the firm's Open and Pending matters (leads excluded), and for each

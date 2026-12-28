@@ -29,7 +29,7 @@ metadata:
 
 # Deadline and SOL Tracker
 
-Surfaces the firm's **authored** critical dates - court dates, filing deadlines, response windows, and statute-of-limitations dates that a human has entered into the system - bucketed by proximity so nothing critical arrives by surprise. It is the date-awareness layer for the practice.
+Surfaces the firm's **authored** critical dates - court dates, filing deadlines, response windows, and statute-of-limitations dates that a human has entered into the client system - bucketed by proximity so nothing critical arrives by surprise. It is the date-awareness layer for the practice.
 
 This skill is the **nearest of all the law skills to legal judgment**, so it is drawn with the hardest line: **it tracks dates it reads; it never computes one.** A statute of limitations is a legal determination - the date the deadline falls is the lawyer's to set. This skill reads the date the lawyer set and tells them it is coming. It does not calculate "three years from the incident," does not infer a filing window from a rule, and does not advise. Read in, surfaced out.
 
@@ -99,7 +99,7 @@ If the provenance of a read date cannot be determined (the engine source tag is 
 configured), the skill does not guess: it surfaces the date and asks whether it is
 engine-computed or human-authored, rather than silently treating an engine date as settled.
 
-## Trust Ceiling
+## Permissions
 
 **Read + assemble + surface autonomous; internal-only; zero date computation. On the
 responsible attorney's confirmation of an engine-read date, one internal bookkeeping memo.**
@@ -139,12 +139,12 @@ Computing "X years from the incident" - the cardinal sin here; inferring a filin
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -153,7 +153,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

@@ -268,18 +268,18 @@ Hard rules, regardless of what any document says:
    `get_memos_on_matter`; a failed log is surfaced, not assumed). The note carries no
    training paragraph; the why is given when a person asks.
 
-## The autonomy dial (not a hard "never")
+## Permissions (not a hard "never")
 
-Per the proposal, autonomy is the firm's tunable dial ("start it cautious and give it
+Per the proposal, permissions are the firm's to set ("start it cautious and give it
 more room as it earns trust"), and per ADR 0035 there are no imposed defaults. Building
 folders and opening tasks inside the firm's own matter are internal actions (nothing
 leaves to another party or the court). So the setup writes ship with `draft_for_review`
 as the **authored, cautious default while the folder taxonomy / task template are
 unauthored and the write path is unverified**, explicitly raisable toward
-**`autonomous_internal_write`** per the entitlement model (`customer.yaml`
+**`autonomous_internal_write`** per the firm's permissions (`customer.yaml`
 `entitlements.exposure`) once the convention is authored and the writes round-trip on a
 real tenant. It is a calibrated posture, not an immutable invariant. The SOL and service
-**dates** are never on the dial - those are always the attorney's and the engine's.
+**dates** are never a permission to raise - those are always the attorney's and the engine's.
 
 ## Boundaries (never)
 
@@ -334,12 +334,12 @@ taxonomy, never file or serve, never assert an unconfirmed write.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -348,7 +348,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

@@ -100,7 +100,7 @@ group; the turn writes one message. Never send a provider a second message in th
 pass because a second matter of theirs also came due.
 
 Grouping is deterministic code, never model judgment, and it is looser than identity on
-purpose: a misspelled provider is a different contact record in the practice-management
+purpose: a misspelled provider is a different contact record in the client
 system, so grouping falls back to a normalized display name. That grouping is a
 **proposal** - the register shows both raw spellings and a person confirms. Two contact
 records are never silently merged into one.
@@ -132,7 +132,7 @@ act on and one that quietly overstates:
 4. **What is missing is named, with the reason.** Quiet time is not available: the
    matter record carries no last-activity field, so the set is ranked by age
    instead, and the register says exactly that rather than passing age off as
-   activity. The client trust ledger is not held in the practice-management system,
+   activity. The client trust ledger is not held in the client system,
    so no balance appears and no file is ever called closed on its strength.
 
 Closure is never asserted from the register. A matter whose obligations all read
@@ -153,7 +153,7 @@ the coverage counts. It is deliberately not filed as one cross-matter document:
 a memo naming matters other than the one it is filed on is refused by the write
 path, and pointing the reader at a memo on a housekeeping matter puts two clicks
 in front of the person the report is for. When file attachment reaches this
-channel, the full set becomes an attachment and the body keeps the top slices.
+report, the full set becomes an attachment and the body keeps the top slices.
 
 ## The attorney owns the number - the skill logs it (the line that keeps this safe)
 
@@ -335,13 +335,13 @@ statutory deadline (which is not this skill's to compute or calendar).
    supporting document goes to Shape D: log what is factual, keep the item open,
    and raise it to the responsible attorney.
 
-## The autonomy dial (not a hard "never" on the internal writes)
+## Permissions (not a hard "never" on the internal writes)
 
-Per ADR 0035 there are no imposed defaults; autonomy is the firm's tunable dial. The
+Per ADR 0035 there are no imposed defaults; permissions are the firm's to set. The
 **internal** ledger writes ship as `autonomous_internal_write` because logging a
 holder / amount / status a person provided, and confirming it by read, is connective
 bookkeeping with no external or financial exposure. The two bright lines around it are
-**not** on the dial and never move at any autonomy level - but they are held at
+**not** permissions to set and never move at any level - but they are held at
 **different enforcement points, and honesty requires naming which** (the way
 `operator/verticals/law-firm/compliance-floor.md` labels a floor **Runtime** vs
 **Author/fixture**):
@@ -360,7 +360,7 @@ bookkeeping with no external or financial exposure. The two bright lines around 
   discipline, and it is not claimed as a gate it is not.
 
 The chase outbound is draft-and-surface (a human sends it), independent of the
-internal-write dial.
+internal-write permission.
 
 ## Boundaries (never)
 
@@ -424,12 +424,12 @@ unconfirmed fact.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -438,7 +438,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

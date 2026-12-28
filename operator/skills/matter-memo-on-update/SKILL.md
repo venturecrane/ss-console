@@ -51,7 +51,7 @@ This skill uses only three connector calls and your own reasoning. In order:
 2. `mcp_smokeball_get_staff` - **once**, to resolve `userId` to a name.
 3. `mcp_smokeball_create_memo` - **once**, the write.
 
-**You MUST NOT** use `execute_code`, `write_file`, a `memory` tool, `get_matter`, `auth_status`, `search_staff`, or any retry of the above. They are unnecessary, and several are not entitled to this persona - reaching for them wastes the turn and can trip the connector's failure breaker, which would block the memo write. Convert the `.NET ticks` timestamp arithmetically in your own reasoning; do not run code for it.
+**You MUST NOT** use `execute_code`, `write_file`, a `memory` tool, `get_matter`, `auth_status`, `search_staff`, or any retry of the above. They are unnecessary, and this persona has no permission for several of them - reaching for them wastes the turn and can trip the connector's failure breaker, which would block the memo write. Convert the `.NET ticks` timestamp arithmetically in your own reasoning; do not run code for it.
 
 > **Why "exactly these, no retries":** the connector's client opens a circuit breaker after 3 consecutive tool errors and then blocks ALL further calls - including your `create_memo` write - for ~60s. A single tolerated `get_staff` 404 is fine; hammering it, or probing extra read tools, is what trips the breaker. Keep the call count minimal and never retry a failed read.
 
@@ -122,12 +122,12 @@ op-mmou:6f6a...:638609300000000000
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -136,7 +136,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

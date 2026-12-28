@@ -1,6 +1,6 @@
 /**
- * Every hold class has fixed wording in the skill that answers it, and no held
- * reply can send the firm back to resubmit or to SMD (2026-10-13).
+ * No hold is worded to the firm by a skill, and no reply can send the firm back
+ * to resubmit or to SMD (2026-10-13; silent on every hold since 2026-12-27).
  *
  * The A&P Operator emailed the firm, on a litigation job held at its gates
  * (our own seed data), "did not complete ... tell me whether to resubmit the
@@ -8,22 +8,26 @@
  * counts only and the skill said "surface and ask", so the model improvised.
  * The runner now classifies every hold into a closed, firm-safe token
  * (`operator/runners/jobs/jobs/proof/holds.py`) the wake carries as
- * `Hold class: <token>.`, and the skills map each token to fixed wording.
+ * `Hold class: <token>.`.
  *
  * A string gate on the skill bodies, because the seat reads SKILL.md at turn
  * time and acts on what it says. Pinned:
- *   1. The token set is read from holds.py, so a class added there without
- *      wording in the skill that can receive it goes red.
- *   2. Every our-side class says nothing is needed from the firm and that SMD
- *      is finishing (or removing) it; the follow-up is stated, not improvised.
- *   3. The firm's questions ask one specific thing.
- *   4. The phrases that sent the firm back are absent everywhere.
+ *   1. The token set is read from holds.py, so a class added there and listed
+ *      for neither lane goes red.
+ *   2. Neither skill's held step carries a sentence for the firm.
+ *   3. The phrases that sent the firm back are absent everywhere.
  *
  * 2026-10-24 (the Captain): the CHRONOLOGY lane tells the firm about a
  * chronology only when it is delivered. A held chronology sends nothing, so its
  * hold classes carry no wording at all; the chronology block below pins that
- * instead (the held step sends nothing, the one held wake resubmits as an
- * update, and no shape asks the firm whose a record is).
+ * instead (the held step sends nothing and no shape asks the firm whose a
+ * record is).
+ *
+ * 2026-12-27: the LITIGATION page is silent on a hold too. The broker has
+ * refused a held litigation reply since 2026-11-06
+ * (`workspace_broker/job_lanes.py` SILENT_STOP_JOB_KINDS), so its wording left
+ * the page, and `rerouted_to_update`, written by nothing any more, left the
+ * chronology's.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -55,10 +59,6 @@ const SKILLS = {
       '../operator/skills/litigation-status/references/reply-shapes.md'
     ),
     // The litigation lane can produce only these (holds._LITIGATION + the default).
-    // staff_unresolved: the staff reassignment (2026-10-15) names someone the
-    // firm's staff list cannot settle; the firm's one question.
-    // requester_unresolved (2026-10-24): "my cases" from an address no staff
-    // record in Smokeball carries; the firm's one ask, whose files to list.
     classes: ['smd_finishing', 'nothing_in_scope', 'staff_unresolved', 'requester_unresolved'],
   },
 } as const
@@ -89,15 +89,6 @@ function heldSection(body: string): string {
   return flat(end > -1 ? rest.slice(0, end) : rest)
 }
 
-/** The quoted sentence a class bullet carries, e.g. `smd_finishing` ...: "...". */
-function wording(section: string, cls: string): string {
-  const at = section.indexOf(`\`${cls}\``)
-  expect(at, `${cls} must be named in the held step`).toBeGreaterThan(-1)
-  const m = section.slice(at).match(/"([^"]+)"/)
-  expect(m, `${cls} must carry its fixed wording in quotes`).not.toBeNull()
-  return m![1]
-}
-
 describe('hold classes: the closed set', () => {
   it('reads every member of holds.CLASSES and resolves each to its token', () => {
     // Not vacuous: the frozenset was found and is non-empty.
@@ -113,7 +104,7 @@ describe('hold classes: the closed set', () => {
     expect(new Set(declared)).toEqual(new Set(CLASSES))
   })
 
-  it('every token is worded by litigation or silenced by the chronology delivered-only rule', () => {
+  it('every token belongs to a lane whose page is silent on a hold', () => {
     const covered = new Set<string>([
       ...Object.values(SKILLS).flatMap((s) => [...s.classes]),
       ...CHRONOLOGY.classes,
@@ -123,43 +114,21 @@ describe('hold classes: the closed set', () => {
 })
 
 for (const [name, cfg] of Object.entries(SKILLS)) {
-  describe(`${name}: every hold class has fixed wording`, () => {
+  describe(`${name}: a hold is never worded to the firm`, () => {
     const body = read(cfg.skill)
-    const held = heldSection(body)
     const shapes = flat(read(cfg.shapes))
 
-    it("words a hold by the wake's Hold class line, never by the reason", () => {
-      expect(held).toContain("worded by the wake's `Hold class:` line, never by the job's")
-      expect(held).toMatch(/Never quote, paraphrase or summarize the reason/)
-      expect(held).toMatch(
-        /The same token comes back as `hold_class` on the job from `(medchron|litigation)_job_status`/
-      )
-      expect(held).toMatch(/a class not listed here, is `smd_finishing`/)
+    it('the held step sends nothing and carries no firm wording', () => {
+      const held = heldSection(body)
+      expect(held).toContain('nothing is sent')
+      expect(held).not.toMatch(/"[^"]{20,}"/)
+      expect(flat(body)).toContain('The firm hears only on `delivered`')
     })
 
     for (const cls of cfg.classes) {
-      it(`${cls}: fixed wording in the skill, mirrored in reply-shapes`, () => {
-        const w = wording(held, cls)
-        expect(shapes, `${cls} must be mirrored in ${cfg.shapes}`).toContain(flat(w))
-        expect(w).not.toMatch(/—/)
-        if (cls === 'staff_unresolved' || cls === 'requester_unresolved') {
-          // The firm's question: exactly one, specific.
-          expect((w.match(/\?/g) ?? []).length).toBe(1)
-          expect(w).toMatch(/all that is needed/)
-        } else {
-          expect(w).toContain('Nothing is needed from you')
-        }
-        if (cls === 'smd_finishing') {
-          expect(w).toContain("I'm finishing it")
-          expect(w).toMatch(
-            /the next message you get about this (list|chronology) will be the filed/
-          )
-          expect(w).toMatch(/not filed yet/)
-        }
-        // Never in a firm-facing sentence: a gate, a code, a limit, a route back.
-        expect(w).not.toMatch(
-          /\b(gate|gates|cap|budget|allowance|seed|stage|reason|resubmit|narrow|split)\b/i
-        )
+      it(`${cls}: named in neither the skill nor reply-shapes`, () => {
+        expect(body).not.toContain(cls)
+        expect(shapes).not.toContain(cls)
       })
     }
   })
@@ -178,10 +147,11 @@ describe('chronology: the firm hears only on delivery (2026-10-24)', () => {
     expect(flat(body)).toContain('The firm hears only on `delivered`.')
   })
 
-  it('the one held wake, rerouted_to_update, resubmits as the update and replies to no one', () => {
-    expect(held).toContain('`rerouted_to_update`')
-    expect(held).toMatch(/Resubmit it on this turn as the UPDATE/)
-    expect(held).toMatch(/end the turn without a reply/)
+  it('names no hold class: nothing on a held wake is work for the turn', () => {
+    for (const cls of CHRONOLOGY.classes) {
+      expect(body).not.toContain(`\`${cls}\``)
+      expect(shapes).not.toContain(`\`${cls}\``)
+    }
   })
 
   it('no shape asks the firm whose a record is, and the record is disclosed instead', () => {

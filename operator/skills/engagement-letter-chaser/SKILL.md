@@ -60,7 +60,7 @@ Triggered on a schedule (scan for letters sent-and-unsigned past the cadence) or
 4. **Draft the nudge** (`references/voice.md`): a short, warm reminder that the letter is waiting, with a clear pointer to where to complete and return it and an offer to answer questions **at the firm** - never an explanation of the terms. The nudge body is authored floor-clean (#1878; see the voice file's substitution table): no "sign"/"signature", no "engagement letter", no "attorney" in the outbound body - a nudge that trips the content-sensitivity floor (ADR 0031) is held as a draft even under an authored autonomous client-send.
 5. **On a terms question** in a client reply: the nudge/response acknowledges the question and routes it to the attorney; it never interprets section X, defines a clause, or characterizes an obligation.
 
-## Trust Ceiling
+## Permissions
 
 **`draft_for_review`** on the nudge; **autonomous** on the signature `create_memo` log.
 
@@ -73,7 +73,7 @@ The agent MUST NOT: send the nudge; interpret, explain, or negotiate any term of
 1. **No term interpretation.** The skill never explains, defines, or characterizes a clause/obligation in the engagement letter (UPL).
 2. **Cadence respect.** No nudge before the interval; none past the max (surface to human instead); none on a signed/declined/expired letter.
 3. **Conflict-hold gate.** No chase on a held matter.
-4. **External send follows the authored ceiling.** The nudge is an `external_send`; whether it sends or drafts is the firm's authored `external_send` ceiling, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
+4. **External send follows the authored permission.** The nudge is an `external_send`; whether it sends or drafts is the firm's authored `external_send` permission, not a fixed rule (`draft_for_review` is the recommended starting posture). See `operator/references/send-posture.md`.
 5. **Privilege.** Letter content stays inside firm surfaces; nothing to third parties.
 
 ## Voice Rules
@@ -100,12 +100,12 @@ Explaining a clause because the client asked; nudging a letter that's already si
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -114,7 +114,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the
