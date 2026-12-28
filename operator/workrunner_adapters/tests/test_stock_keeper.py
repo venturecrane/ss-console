@@ -328,8 +328,9 @@ def test_a_file_older_than_the_record_with_no_known_owner_is_never_stocked(
     assert _state(world)["counts"]["before_record_owner_unknown"] >= len(old)
 
 
+@pytest.mark.parametrize("delivered", ["MEDCHRON_JOB_DELIVERED", "MEDCHRON_TASK_DELIVERED"])
 def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_not(
-    world: W.World, monkeypatch: pytest.MonkeyPatch
+    world: W.World, monkeypatch: pytest.MonkeyPatch, delivered: str
 ) -> None:
     """FALSIFIER: a person's re-save of the Operator's draft under their own name was the firm's (its bytes then
     counted as a firm digest). Both orders: bytes the Operator wrote first are ours; bytes the firm had first are
@@ -347,9 +348,10 @@ def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_
         _write("r3", "2026-07-02T00:00:00Z", "POST", "/matters/M05/documents/files", "CP2"),
         _write("r4", "2026-07-02T00:00:01Z", "PUT", "/matters/M05/documents/files/CP2/content", "CP2", W.sha(theirs)),
     ])  # fmt: skip
-    # a lane that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too
+    # a lane that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too, under
+    # either name the Record has for a delivery
     world.record([("m1", "2026-08-01T00:00:00Z", "", {"files": [{"name": "x", "sha256": W.sha(chron)}]})],
-                 "MEDCHRON_JOB_DELIVERED")  # fmt: skip
+                 delivered)  # fmt: skip
     assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok"
     assert _verdict(world, "mediation_brief", "RS1")["ours_code"] == "operator_bytes"
     assert _verdict(world, "mediation_brief", "RS2")["ours_code"] == "operator_bytes"
