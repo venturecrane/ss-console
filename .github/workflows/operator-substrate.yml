@@ -59,10 +59,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  substrate:
+  # The substrate suites run as two jobs at the same time since 2026-12-27 (one
+  # job had grown to 18 minutes, 13 of them pytest): `substrate-checks` is
+  # everything but the pytest suites, `substrate-tests` is those suites in three
+  # parts. `substrate`, below them, is the REQUIRED check and reads both. The
+  # steps both jobs need are written once here and repeated by YAML alias, so the
+  # suites run in the environment they always had.
+  substrate-checks:
+    name: substrate checks
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The detect step diffs base...head; both need to be in the clone.
@@ -72,20 +81,23 @@ jobs:
       # changed. Fails closed: no base sha (push to main) or a diff error both
       # mean "run everything". Every later step is gated on this output, and
       # the job itself always completes, which is what makes it requirable.
-      - name: Detect substrate-relevant changes
+      - &detect
+        name: Detect substrate-relevant changes
         id: changes
         run: >-
           python3 operator/bin/substrate-paths-changed.py
           --base "${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}"
           --head "${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}"
 
-      - name: Set up Python
+      - &python
+        name: Set up Python
         if: steps.changes.outputs.relevant == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '>=3.11'
 
-      - name: Install pytest
+      - &pytest-packages
+        name: Install pytest
         if: steps.changes.outputs.relevant == 'true'
         # PyYAML is needed by the workspace-broker tests (the broker reads
         # authored customer.yaml to validate impersonation subject + send-as).
@@ -114,7 +126,8 @@ jobs:
       # installed as packages so imports resolve the way they will once the
       # seat image installs it too. The sys.path shims stay until that
       # reprovision-proven follow-up.
-      - name: Install the operator tree as packages
+      - &operator-tree
+        name: Install the operator tree as packages
         if: steps.changes.outputs.relevant == 'true'
         run: python3 -m pip install --quiet -e ./operator
 
@@ -132,7 +145,8 @@ jobs:
       # library package goes in too: the workspace route chooses a job's
       # examples and attorney through it (workrunner_adapters/library_choice.py),
       # as the workspace's jobs venv has it; the parts it uses are stdlib only.
-      - name: Install the overlay's shared package (the filters the gateway runs)
+      - &overlay-shared
+        name: Install the overlay's shared package (the filters the gateway runs)
         if: steps.changes.outputs.relevant == 'true'
         run: python3 -m pip install --quiet --no-deps -e ./operator/hermes-smd-overlay ./operator/connectors/_contract ./operator/connectors/_sdk
 
@@ -165,7 +179,8 @@ jobs:
       # Set up early: the requirements install check just below uses it, and
       # it runs before the long test steps so a pin set that cannot install
       # fails the job in its first minutes, not after them.
-      - name: Set up uv (connector venvs)
+      - &uv
+        name: Set up uv (connector venvs)
         if: steps.changes.outputs.relevant == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
@@ -213,35 +228,6 @@ jobs:
           pyright --outputjson > /tmp/pyright.json || true
           python3 bin/pyright-ratchet.py /tmp/pyright.json
 
-      # httpx, lxml, pydantic and mcp, pinned to the seat's versions in
-      # requirements/jobs.txt and requirements/connector-smokeball.txt: the
-      # seat-config caller capture (bin/tests/test_seat_config_callers.py)
-      # imports every customer.yaml reader to run it, and seven of them (the
-      # Smokeball connector's records/vendor-invoice/resolution-mode readers,
-      # the jobs runner's records lane, and templates/lane-memory-caps-probe.py
-      # by a function-level import) need these. Without them six were recorded
-      # "not-executable" and the seventh raised ModuleNotFoundError instead of
-      # running; the pin keeps their recorded behaviour from moving with a
-      # library release. Installed AFTER the pyright step: the pyright baseline
-      # was taken without them, and an installed lxml turns 14 unresolved
-      # imports into "etree is unknown import symbol" errors, a change in the
-      # environment, not in the code.
-      - name: Install the caller capture's packages
-        if: steps.changes.outputs.relevant == 'true'
-        run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
-
-      # The connector SDK: the workspace route chooses a job's attorney and
-      # examples through its library package (workrunner_adapters/
-      # library_choice.py), and the pack holds each document to the falling
-      # order in library/pick.py, as the workspace's jobs venv has them
-      # (ops-machine/bin/ops-jobs-venv). Its package imports the MCP server
-      # base, whose pinned mcp and pydantic the step above installs; after the
-      # pyright step, as those are, so the pyright baseline's environment does
-      # not move. --no-deps: its dependencies are those pins.
-      - name: Install the connector SDK (the library rule both drafting routes take)
-        if: steps.changes.outputs.relevant == 'true'
-        run: python3 -m pip install --quiet --no-deps -e ./operator/connectors/_sdk
-
       # shellcheck never ran anywhere before 2026-09-10; five `shellcheck
       # disable` directives sat in workflow run: blocks, which no linter reads.
       # The generated env-array file is excluded (no shebang by design).
@@ -273,51 +259,18 @@ jobs:
           done
           exit $fail
 
-      - name: Run pytest suites (adapter + evidence + invariants + bin + skills + templates + migrations + workrunner)
-        if: steps.changes.outputs.relevant == 'true'
-        working-directory: operator
-        # #1688: full-directory invocation, replacing the prior hand-named
-        # bin/tests list. That list's exclusion rationale ("some of bin/tests
-        # needs substrate deps not installed here") went stale after pyyaml
-        # joined the install step: five suites — including the skill-frontmatter
-        # gate and the seat-timezone regression test — ran nowhere in CI, and
-        # skills/, templates/tests, and operator/tests ran nowhere at all.
-        # Everything below passes in a bare pytest+pyyaml venv (validated
-        # 2026-07-04, 636 tests). connectors/ stays out: it runs in its own
-        # per-connector venv conformance step further down.
-        # bin/tests/test_ci_coverage_conformance.py asserts this invocation
-        # covers every test_*.py under operator/ (connectors excepted).
-        # Four at a time (--numprocesses, spelled with `=` so the conformance
-        # test's argument parse reads no stray "4" as a directory); the pass
-        # and skip counts equal the serial run's.
-        # GOLDENS_BASE: the base the golden readers (golden_diff.reviewed) tell
-        # this change's allowed entries from inherited ones by. It is the
-        # `goldens` job's base, computed the same way: in a merge group the
-        # queue parent, not origin/main, or an entry of a PR ahead in the group
-        # would excuse this PR's unreviewed change. A push to main has neither
-        # sha, falls back to HEAD, and honours no entry (strict).
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: |
-          set -euo pipefail
-          GOLDENS_BASE="$(git merge-base "${BASE_SHA:-HEAD}" HEAD)"
-          export GOLDENS_BASE
-          echo "golden readers' base: $GOLDENS_BASE"
-          python3 -m pytest adapter/tests adapter/evidence/tests safety_substrate/tests bin/tests rehearsal/tests workspace_broker/tests workrunner/tests workrunner_adapters/tests packs/law_ca/tests packs/general/tests eight/tests ops-machine/finisher/tests templates/tests templates/drafting/tests tests skills -q -rs --numprocesses=4
-
       # (The SEC-32 "fetch the overlay at its pin and hash the runtime twins" step
       # that stood here until 2026-10-22 is gone with the pin: the overlay is
       # operator/hermes-smd-overlay in this tree, and the hermetic vitest gate
       # tests/operator-overlay-pairs.test.ts hashes both twins in place.)
 
-      # Author-built MCP connector conformance. The bare pytest env above
-      # deliberately installs only pytest+pyyaml; the connector conformance suite
-      # spawns a real stdio MCP server and speaks the protocol, so it needs the
-      # `mcp` SDK and the connector itself installed. We build each connector's
-      # OWN venv here — exactly as operator/templates/Dockerfile does — so CI
-      # tests the real shipped artifact (the venv + `<name>-mcp` console-script),
-      # not a source-tree import. Per-connector venv = the same isolation the
-      # image gets.
+      # Author-built MCP connector conformance. This job's Python has neither the
+      # `mcp` SDK nor a connector; the conformance suite spawns a real stdio MCP
+      # server and speaks the protocol, so it needs both. We build each
+      # connector's OWN venv here, exactly as operator/templates/Dockerfile does,
+      # so CI tests the real shipped artifact (the venv + `<name>-mcp`
+      # console-script), not a source-tree import. Per-connector venv = the same
+      # isolation the image gets.
       - name: Author-built connector conformance
         if: steps.changes.outputs.relevant == 'true'
         working-directory: operator/connectors
@@ -351,12 +304,129 @@ jobs:
             PATH="$venv/bin:$PATH" "$venv/bin/python" -m pytest "${cdir}tests" -q -rs
           done
 
-      - name: No substrate paths changed
+      - &skip
+        name: No substrate paths changed
         if: steps.changes.outputs.relevant != 'true'
         run: >-
           echo "No file under .github/operator-substrate-paths.txt changed;
           the substrate suites did not need to run. This job still reports so
           the required check is satisfied."
+
+  # The pytest suites, in three parts by directory. Balanced on the pytest step
+  # of run 52207864201 (2026-12-28 UTC, 764 s at four workers): about 288, 243
+  # and 233 s; workrunner_adapters/tests alone is 285. A new test directory goes
+  # in the lightest part and in operator/pytest.ini; the conformance test fails
+  # when it is in neither or in two.
+  substrate-tests:
+    name: substrate tests ${{ matrix.part }} of 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      # A failing part must not cancel the others: its own failures are worth
+      # reading in the same run. `substrate` fails either way.
+      fail-fast: false
+      matrix:
+        include:
+          - part: 1
+            suites: workrunner_adapters/tests workrunner/tests ops-machine/finisher/tests
+          - part: 2
+            suites: skills eight/tests templates/tests tests
+          - part: 3
+            suites: >-
+              workspace_broker/tests bin/tests templates/drafting/tests packs/law_ca/tests packs/general/tests
+              adapter/tests adapter/evidence/tests safety_substrate/tests rehearsal/tests
+    steps:
+      - *checkout
+      - *detect
+      - *python
+      - *pytest-packages
+      - *operator-tree
+      - *overlay-shared
+      # Some suites build a venv the way the workspace does, and skip without uv.
+      - *uv
+
+      # httpx, lxml, pydantic and mcp, pinned to the seat's versions in
+      # requirements/jobs.txt and requirements/connector-smokeball.txt: the
+      # seat-config caller capture (bin/tests/test_seat_config_callers.py)
+      # imports every customer.yaml reader to run it, and seven of them (the
+      # Smokeball connector's records/vendor-invoice/resolution-mode readers,
+      # the jobs runner's records lane, and templates/lane-memory-caps-probe.py
+      # by a function-level import) need these. Without them six were recorded
+      # "not-executable" and the seventh raised ModuleNotFoundError instead of
+      # running; the pin keeps their recorded behaviour from moving with a
+      # library release. Here and not in `substrate-checks`: the pyright baseline
+      # was taken without them, and an installed lxml turns 14 unresolved
+      # imports into "etree is unknown import symbol" errors, a change in the
+      # environment, not in the code.
+      - name: Install the caller capture's packages
+        if: steps.changes.outputs.relevant == 'true'
+        run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
+
+      # The connector SDK: the workspace route chooses a job's attorney and
+      # examples through its library package (workrunner_adapters/
+      # library_choice.py), and the pack holds each document to the falling
+      # order in library/pick.py, as the workspace's jobs venv has them
+      # (ops-machine/bin/ops-jobs-venv). Its package imports the MCP server
+      # base, whose pinned mcp and pydantic the step above installs.
+      # --no-deps: its dependencies are those pins.
+      - name: Install the connector SDK (the library rule both drafting routes take)
+        if: steps.changes.outputs.relevant == 'true'
+        run: python3 -m pip install --quiet --no-deps -e ./operator/connectors/_sdk
+
+      - name: Run pytest suites
+        if: steps.changes.outputs.relevant == 'true'
+        working-directory: operator
+        # #1688: full-directory invocation, replacing the prior hand-named
+        # bin/tests list. That list's exclusion rationale ("some of bin/tests
+        # needs substrate deps not installed here") went stale after pyyaml
+        # joined the install step: five suites — including the skill-frontmatter
+        # gate and the seat-timezone regression test — ran nowhere in CI, and
+        # skills/, templates/tests, and operator/tests ran nowhere at all.
+        # connectors/ stays out: it runs in its own per-connector venv
+        # conformance step in `substrate-checks`. The parts' directories are the
+        # matrix above; bin/tests/test_ci_coverage_conformance.py asserts they
+        # hold every test_*.py under operator/ (connectors excepted) exactly
+        # once. Four at a time; the pass and skip counts equal the serial run's.
+        # GOLDENS_BASE: the base the golden readers (golden_diff.reviewed) tell
+        # this change's allowed entries from inherited ones by. It is the
+        # `goldens` job's base, computed the same way: in a merge group the
+        # queue parent, not origin/main, or an entry of a PR ahead in the group
+        # would excuse this PR's unreviewed change. A push to main has neither
+        # sha, falls back to HEAD, and honours no entry (strict).
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          SUITES: ${{ matrix.suites }}
+        run: |
+          set -euo pipefail
+          GOLDENS_BASE="$(git merge-base "${BASE_SHA:-HEAD}" HEAD)"
+          export GOLDENS_BASE
+          echo "golden readers' base: $GOLDENS_BASE"
+          read -ra suites <<< "$SUITES"
+          [ "${#suites[@]}" -gt 0 ] || { echo "::error::this part names no suite"; exit 1; }
+          python3 -m pytest "${suites[@]}" -q -rs --numprocesses=4
+
+      - *skip
+
+  # The REQUIRED check `substrate`: green only when the checks and every test
+  # part succeeded, read as `runner` reads its halves. A part that found no
+  # substrate path changed still succeeds (its skip step), so an unrelated PR is
+  # green here too.
+  substrate:
+    needs: [substrate-checks, substrate-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The checks and every test part succeeded
+        env:
+          CHECKS: ${{ needs.substrate-checks.result }}
+          TESTS: ${{ needs.substrate-tests.result }}
+        run: |
+          echo "substrate checks: ${CHECKS:-<none>}; test parts: ${TESTS:-<none>}"
+          if [ "${CHECKS:-}" != "success" ] || [ "${TESTS:-}" != "success" ]; then
+            echo "::error::a substrate job did not succeed; see substrate checks (${CHECKS:-no result}) and the substrate tests parts (${TESTS:-no result})"
+            exit 1
+          fi
 
   # The jobs runner's suite (ss#2613), its own job since 2026-11-04 so it runs
   # in parallel with `substrate` instead of after it. The runner is installed
@@ -406,7 +476,7 @@ jobs:
       - name: jobs runner tests (own venv)
         if: steps.changes.outputs.relevant == 'true'
         working-directory: operator
-        # GOLDENS_BASE: as in `substrate`'s pytest step (the `goldens` job's base).
+        # GOLDENS_BASE: as in `substrate-tests`' pytest step (the `goldens` job's base).
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HALF: ${{ matrix.half }}
