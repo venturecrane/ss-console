@@ -2,8 +2,9 @@
  * Migrations 0156 and 0157, and the writers, which name only the new columns.
  *
  * The faults this guards: a value lost or changed in the copy from an old column
- * to its new one, and a writer that still needs an old column, which would refuse
- * every card and heartbeat the moment the old columns are dropped.
+ * to its new one, and a writer that stores a value under the wrong column. The
+ * writers run on the whole schema, where 0159 has dropped the old columns, so one
+ * that still named an old column would be refused.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -276,7 +277,7 @@ describe('migration 0157', () => {
   })
 })
 
-describe('the writers fill the new columns and leave the old ones alone', () => {
+describe('the writers fill the new columns', () => {
   beforeEach(async () => {
     db = createTestD1()
     await runMigrations(db, { files: ALL })
@@ -357,12 +358,6 @@ describe('the writers fill the new columns and leave the old ones alone', () => 
       )
       .all()
     expect(results).toEqual(expected)
-    for (const [old] of await pairsOf('operator_request_cards')) {
-      const row = await db
-        .prepare(`SELECT COUNT(${old}) AS filled FROM operator_request_cards`)
-        .first<{ filled: number }>()
-      expect(row!.filled, old).toBe(0)
-    }
   })
 
   it('every heartbeat: counts, zeroes, a field missing, and back to nothing', async () => {
@@ -378,11 +373,6 @@ describe('the writers fill the new columns and leave the old ones alone', () => 
       { jobs_running: 1, jobs_queued: 1, scheduler_job_count: 1 },
       {},
     ]
-    // A number no beat sends, so a write to an old column would show.
-    await oldStatusUpsert(SLUG, 41, 42)
-    const old = () =>
-      db.prepare('SELECT scheduler_job_count, jobs_running, jobs_queued FROM fleet_status').first()
-    const untouched = await old()
     const stored: unknown[] = []
     for (const counts of beats) {
       const request = new Request('http://test.local/api/internal/heartbeat', {
@@ -392,7 +382,6 @@ describe('the writers fill the new columns and leave the old ones alone', () => 
       })
       const res = await heartbeat({ request, params: {}, locals: {} } as never)
       expect(res.status).toBe(200)
-      expect(await old()).toEqual(untouched)
       stored.push(
         await db
           .prepare('SELECT tasks_running, tasks_queued, scheduler_routine_count FROM fleet_status')
