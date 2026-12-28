@@ -11,7 +11,7 @@ import json
 import secrets
 from typing import Any
 
-from . import act_call_payloads
+from . import act_call_payloads, medchron_ledger
 from .establishment_constants import (
     ACT_COMMITTED_ACTION_TYPE,
     ACT_CONFIG_KEYS,
@@ -27,7 +27,6 @@ from .establishment_validation import (
     _bounded_str,
     _hash_text,
     _require_display_name,
-    _require_proposal_id,
     _require_text,
     act_readback_text,
     normalize_rule_text,
@@ -374,27 +373,35 @@ class ActProposals(ProposalLifecycle):
         }
 
     def act_decline(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Close an open act somebody said no to, so nobody is asked about it again. Who may answer is the seat's
-        check, as it is for a yes. ``declined`` is false when it had already ended."""
+        """End a held act a Named Administrator said no to, once. A rule, an operations request and an act already
+        done, declined or lapsed are refused by ``claim_proposal``'s own words."""
         pending = self._require_pending()
-        proposal_id = _require_proposal_id(request.get("proposal_id"))
+        row = self.claim_proposal(request, "act")
         declined_by = require_address(request.get("declined_by"), "declined_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
-        declined = pending.decline_act(proposal_id, declined_by)
-        if declined:
-            self.ledger.append(
-                {
-                    "action_type": ACT_DECLINED_ACTION_TYPE,
-                    "actor": "operator",
-                    "actor_role": "agent",
-                    "metadata": json.dumps(
-                        {"proposal_id": proposal_id, "declined_by": declined_by, "source_ref": source_ref},
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
-                }
+        path = self._store.customer_path
+        if declined_by not in ((path and medchron_ledger.admins_from_customer_yaml(path)) or ()):
+            raise EstablishmentValidationError(
+                f"only a Named Administrator can decline act {row['proposal_id']}; nothing was changed"
             )
-        return {"ok": True, "proposal_id": proposal_id, "declined": declined}
+        if not pending.decline_act(row["proposal_id"], declined_by):
+            raise EstablishmentValidationError(f"act {row['proposal_id']} already ended; nothing was changed")
+        metadata = {
+            "proposal_id": row["proposal_id"],
+            "tool": row["subject"].get("tool"),
+            "instructed_by": row["instructed_by"],
+            "declined_by": declined_by,
+            "declined_message_id": source_ref,
+        }
+        self.ledger.append(
+            {
+                "action_type": ACT_DECLINED_ACTION_TYPE,
+                "actor": "operator",
+                "actor_role": "agent",
+                "metadata": json.dumps(metadata, sort_keys=True, separators=(",", ":")),
+            }
+        )
+        return {"ok": True, "proposal_id": row["proposal_id"]}
 
     def act_commit(self, request: dict[str, Any]) -> dict[str, Any]:
         """Record that a proposed act was performed. Consumes the row exactly once.

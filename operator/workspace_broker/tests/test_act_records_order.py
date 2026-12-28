@@ -239,10 +239,11 @@ def test_a_custodian_id_that_is_not_a_directory_token_is_refused(cid) -> None:
 
 
 def test_a_no_closes_the_act_once_and_it_can_no_longer_be_committed(tmp_path):
-    broker = _broker(tmp_path, SEAT)
+    broker = _broker(tmp_path, f"scope:\n  admins:\n    - {ADMIN}\n{SEAT}")
     pid = _propose(broker)["proposal_id"]
     no = {"action": "act_decline", "proposal_id": pid, "declined_by": ADMIN, "source_ref": "msg-2"}
-    assert _call(broker, **no)["declined"] is True
-    assert _call(broker, **no)["declined"] is False
+    assert _call(broker, **no)["ok"] is True
+    with pytest.raises(EstablishmentValidationError):
+        _call(broker, **no)
     with pytest.raises(EstablishmentValidationError):
         _commit(broker, pid)

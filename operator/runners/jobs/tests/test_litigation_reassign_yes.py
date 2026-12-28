@@ -318,7 +318,7 @@ def test_a_yes_said_twice_queues_one_move(firm: Firm) -> None:
 
 def test_a_no_closes_it_and_moves_nothing(firm: Firm) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
-    assert firm.no(email)["declined"] is True
+    assert firm.no(email)["ok"] is True
     row = firm.job(firm.first)
     assert row["state"] == "failed" and row["close_reason"] == litigation_asks.ENDED["declined"]
     late = firm.call("staff_reassign_go", requester=ADMIN, message_ref=firm.mail(ADMIN), request_text="Yes",
