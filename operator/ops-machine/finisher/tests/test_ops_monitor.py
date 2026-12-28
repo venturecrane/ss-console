@@ -378,3 +378,69 @@ def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only(
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words
     assert any(fnmatchcase("fly ssh console -a hermes-x", d) for d in deny)
+
+
+STUCK = "workrunner_adapters.stuck_word --seat-app hermes-x"
+ON = {"eight": "standalone", "model": "model-x", "stuck_word": True}
+
+
+def _ended(env: dict, how: str = "person:still_wrong", ago: float = 60) -> None:
+    out = Path(env["HOME"]) / "outbox" / f"task-monitor-20261215T000000-{ROW}.md"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(f"MONITOR {ROW} {how} at=20261215T010000Z\n")
+    os.utime(out, (time.time() - ago, time.time() - ago))
+
+
+def _words(t: Path, want: int) -> bool:
+    """Whether the word's program was started that many times, once what a tick left running has had its time."""
+    for _ in range(40 if want else 10):
+        if want and _lines(t / "py").count(STUCK) >= want:
+            break
+        time.sleep(0.05)
+    return _lines(t / "py").count(STUCK) == want
+
+
+def test_the_word_to_a_stuck_person_is_looked_at_with_no_new_request_waiting(tmp_path: Path) -> None:
+    """FALSIFIER: put it after the script's early end."""
+    env = _env(tmp_path, monitor=ON)
+    _ended(env)
+    _tick(env)
+    assert _words(tmp_path, 1) and _looks(tmp_path) == 0
+
+
+@pytest.mark.parametrize("word", [None, False, "yes"])
+def test_the_word_is_not_started_where_it_is_not_on(tmp_path: Path, word: object) -> None:
+    on = {k: v for k, v in ON.items() if k != "stuck_word"} | ({} if word is None else {"stuck_word": word})
+    env = _env(tmp_path, monitor=on)
+    _ended(env)
+    _tick(env)
+    assert _words(tmp_path, 0)
+
+
+def test_the_word_is_not_started_with_nobody_to_tell(tmp_path: Path) -> None:
+    """FALSIFIER: start it on every tick, and its lock (bin/ops-job) meets every look of the idle stop."""
+    env = _env(tmp_path, monitor=ON)
+    _tick(env)
+    _ended(env, how="filed")
+    _tick(env)
+    _ended(env, ago=3 * 3600)
+    _tick(env)
+    _ended(env)
+    settled = Path(env["HOME"]) / "state" / "monitor" / "eight" / ROW / "stuck-word"
+    settled.parent.mkdir(parents=True)
+    settled.write_text("sent\n")
+    _tick(env)
+    assert _words(tmp_path, 0)
+
+
+def test_the_word_neither_delays_nor_fails_the_tick_nor_holds_its_lock(tmp_path: Path) -> None:
+    env = _env(tmp_path, monitor=ON)
+    slow = f'#!/bin/sh\necho "$2 $3 $4" >> {tmp_path}/py\ncase "$2" in *stuck_word) sleep 4; exit 1;; esac\n'
+    _exe(tmp_path / "bin" / "python", slow)
+    _ended(env)
+    _request(env)
+    began = time.monotonic()
+    _tick(env)
+    _tick(env)  # the first tick's word still runs: this tick is not shut out
+    assert time.monotonic() - began < 4 and _looks(tmp_path) == 2
+    assert _lines(tmp_path / "pages") == [] and _words(tmp_path, 2)
