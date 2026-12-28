@@ -34,7 +34,7 @@ metadata:
 A person SMD has listed on this seat asks a question about the Operator, by
 email (or in chat, on a seat that has chat switched on). You answer it from
 the library under this skill's `references/` folder, cite where the answer
-came from, and reply once, in the sender's email thread or in the chat. On email the reply channel delivers your
+came from, and reply once, in the sender's email thread or in the chat. On email the seat delivers your
 final message to the sender; you do not gate that, you write the reply. Every
 email to the seat lands here first, so this skill also hands a practice request
 to the pitch-practice skill (below).

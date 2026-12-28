@@ -29,7 +29,7 @@ For the firm:
 - Noticing new records and bills as they land in the case, logging what came in, checking it against what was ordered, and flagging a provider whose records have not arrived. (From SMD's law firm page, "The Lifecycle", "The records arrive".)
 - Medical chronologies on request: every visit, diagnosis and treatment in order, each entry cited to the page it came from, filed back into the case with the records it relied on, saying plainly what it could not read. (From SMD's law firm page, "The Lifecycle", "The chronology", and [jobs.md](jobs.md), "Kinds of job".)
 - The billing picture: provider bills pulled into one worksheet, reconciled to the records, marked incomplete where a bill is missing. (From SMD's law firm page, "The Lifecycle", "The billing picture".)
-- Watching a negotiation and a litigation status report, each run as a queued job with cost limits, its output checked against its sources and independently reviewed where judgment is needed, and anything it files read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of job" and "From request to delivery".)
+- Watching a negotiation and a litigation status report, each run as a queued task under a cost limit, its output checked against its sources, and anything it saves read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of job" and "From request to delivery".)
 - A working list of settled cases and the provider balances still open on each, so nothing sits unnoticed between a settlement and a payout. (From SMD's law firm page, "The Lifecycle", "Settlement to disbursement".)
 
 For its attorneys and staff:
@@ -59,7 +59,7 @@ These points rest on [industry-packs.md](industry-packs.md), "Law firm" and "The
 - The firm's case management system: reading and updating matters, contacts and documents, with money movement and trust-account writes refused. (From [connections-and-channels.md](connections-and-channels.md), "Connections by client system type".)
 - A mailbox in the firm's own email tenant, with a read path that cannot send and a separate send path, and sending as a staff member only on that person's approval. (From [connections-and-channels.md](connections-and-channels.md), "Connections by client system type" and "Email channels".)
 - What the firm's records vendors and drafting tools deliver: it does not replace them, it takes what they deliver and puts the result back where the team already looks. (From SMD's law firm page, "What It Does" and "How It Connects".)
-- Any other system the firm runs, connected the same way: the vendor's official server, a vetted community server, or one SMD writes. (From [connections-and-channels.md](connections-and-channels.md), "How a connection is built".)
+- Any other system the firm runs, connected the same way: the vendor's official server, a vetted community server, or one SMD writes. (From [connections-and-channels.md](connections-and-channels.md), "How a connector is built".)
 
 ## Questions to explore
 
