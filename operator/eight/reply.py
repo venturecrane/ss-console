@@ -3,11 +3,23 @@ Never two: the record is on the disk before the seat has it, every later try giv
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import Seat, ops
+from eight.plumbing import Row, Seat, ops, thread
 from eight.save import SENT, Stop, asked, keep, load
+
+
+#: An act that waits, in the Operator's note: its tag, by which the go-ahead is matched, and what it is.
+ACT = re.compile(rf"^\s*{thread.NOT_DONE}(.*?)(\[act [^\]]+\])(.*)$", re.M)
+
+
+def with_acts(message: str, row: Row) -> str:
+    """The reply with the line of each act that waits, once, where its tag is not in it already."""
+    for before, tag, after in ACT.findall(thread._notes(row)):
+        message += "" if tag in message else f"\n\n{tag}{after}" if after.strip() else f"\n\n{before.strip()} {tag}"
+    return message
 
 
 def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:

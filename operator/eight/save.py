@@ -23,7 +23,7 @@ from jobs.filing import full_name
 from jobs.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, UNREACHABLE, Seat, ops
+from eight.plumbing import NOTHING_SENT, Seat, later, ops
 
 Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
@@ -50,8 +50,7 @@ def asked(got: Answer) -> Answer:
     if got["ok"]:
         return got
     code = str(got["error"])
-    now = code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
-    raise Stop(f"seat_error_{code}" if now else f"save_refused_{code}")
+    raise Stop(f"seat_error_{code}" if later(code) else f"save_refused_{code}")
 
 
 def keep(path: Path, held: Answer | bytes) -> None:

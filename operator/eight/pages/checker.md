@@ -38,8 +38,13 @@ Rules:
   that promises a paper not under "attach", or that leaves unsaid a paper asked
   for and not there, its name and folder, or how many one reply carries. The line naming the attached papers is added when the
   reply is sent, so its absence is no finding.
-- A Word file that is a later draft of a file already on the matter is saved
-  as a new version of that file; one saved as a new file is WRONG.
+- An amended or supplemental paper is a new paper, and a later draft of one on
+  the matter is saved as its new version. One saved the other way is WRONG.
+- Where you are given a list of what changed, code made it. Every line of it was
+  asked for by the request or by a WRONG, or corrects something the client's
+  file shows was wrong. One that was not is WRONG.
+- A total of money the work or the reply adds up that is not under "totals" in
+  the hand-back is WRONG. Code adds up the ones that are; you, any other.
 - For question 3: look at the pages as they will print. A new version that
   dropped a change the person made is WRONG.
 - For question 4: go through rules.txt one rule at a time.
@@ -55,6 +60,6 @@ Rules:
   against the request, rules.txt or the Library paper, that is WRONG. If a note
   disagrees with any of those, say so in one line beginning NOTE DISAGREES,
   above the VERDICT line.
-- One round. When the work comes back, check only that each WRONG was fixed.
-  Do not look for new things.
+- One round. When the work comes back, check only that each WRONG was fixed,
+  and the list of what changed. Do not look for new things.
 - If nothing is wrong, say so in one line.

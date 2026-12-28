@@ -9,16 +9,18 @@ from __future__ import annotations
 import json
 import shutil
 import time
+from collections.abc import Callable
 from email.utils import parseaddr
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from jobs.attorneys import roster
 from records_contract import first_copy
+from workrunner_adapters import result_sweep as sweep
 
-from eight import attach, drafts, reply, save, strip
-from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, PAUSED, STAGED, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, library, ops, ready_made, seat, thread
+from eight import attach, reply, save, strip
+from eight.plumbing import PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
 
@@ -30,11 +32,15 @@ FORMS = ("new_document", "revision", "answer")
 
 def not_yet(code: str) -> bool:
     """A code asked again on: the seat out of reach, a send not seen or a reply not out yet, a person holding it."""
-    return code.startswith(("seat_error_", "reply_")) or code == HELD or _later(code)
+    return code.startswith(("seat_error_", "reply_")) or code == HELD or later(code)
 
 
-def _later(code: str) -> bool:
-    return code in NOTHING_SENT or code.partition(":")[0] in UNREACHABLE | CUT_OFF | LATER
+def _told(do: Callable[[], object]) -> str:
+    try:
+        do()
+    except Stop as why:
+        return why.code
+    return "ok"
 
 
 class Route:
@@ -58,10 +64,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
     def open_seat(rec: Record) -> Any:
         return seat.open_seat(rec.place.seat_app, rec.place.repo, rec.home)
 
-    @staticmethod
-    def agent_settings(repo: Path) -> Path:
-        return repo / "operator" / "eight" / "settings.json"
-
     def _row(self) -> Row:
         row = thread.still_ours(self.seat, self.rec.home)
         if isinstance(row, Row):
@@ -71,16 +73,12 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             return row
         if row == "held_by_person":
             raise Stop(HELD)
-        if _later(row):
+        if later(row):
             raise Stop(f"seat_error_{row}")
         raise Stop(f"handover_row_{'not_the_workspaces' if row == 'not_here' else row}")
 
     def ours(self) -> str:
-        try:
-            self._row()
-        except Stop as why:
-            return why.code
-        return "ok"
+        return _told(self._row)
 
     def lay(self, step: str) -> str:
         """Before every Lead's step, never again for one whose run was started: a later email would pass for one read."""
@@ -103,13 +101,9 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def quiet(self, answered_by: str = "") -> str:
         """``ok`` once the request is closed with no reply: it asks for nothing, or ``answered_by`` answered it."""
-        try:
-            if save.began(self.rec.home):
-                raise Stop("filed_needs_reply")
-            reply.quiet(self.seat, self.rec.row, answered_by)
-        except Stop as why:
-            return why.code
-        return "ok"
+        if save.began(self.rec.home):
+            return "filed_needs_reply"
+        return _told(partial(reply.quiet, self.seat, self.rec.row, answered_by))
 
     # -- the finish ----------------------------------------------------------------------------------------------------
 
@@ -135,11 +129,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def nothing_made(self) -> bool:
         """The Worker's own word that it could not make the document: a hand-back with no files that is no answer."""
-        try:
-            result = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
-        return isinstance(result, dict) and result.get("form") != "answer" and not result.get("files")
+        result = self.rec.result()
+        return bool(result) and result.get("form") != "answer" and not result.get("files")
 
     def _saved(self) -> dict[str, Any]:
         """The reply's record, every file it names saved and read back."""
@@ -181,11 +172,9 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def _readied(self, row: Row) -> dict[str, Any]:
         """The plan of what is saved and said, its documents stripped, accepted and set aside; else what is wrong."""
-        try:
-            result = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8"))
-            form, message, given = result["form"], str(result.get("message") or "").strip(), result.get("files") or []
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            raise Stop("result_unreadable") from None
+        if "form" not in (result := self.rec.result()):
+            raise Stop("result_unreadable")
+        form, message, given = result["form"], str(result.get("message") or "").strip(), result.get("files") or []
         wrong, left = [] if message else ["the reply is empty."], str(result.get("left") or "").strip()
         wrong += [f"the reply {strip.SAY['ssn']}"] if strip.has_ssn(f"{message}\n{left}") else []
         if form not in FORMS or bool(given) == (form == "answer"):
@@ -194,6 +183,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         shutil.rmtree(held, ignore_errors=True)
         on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
         out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
+        wrong += self._totals(result.get("totals"), message)
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
         if wrong:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
@@ -210,7 +200,20 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
         accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
-        return {"form": form, "message": message, "files": out, "accepted": accepted}
+        return {"form": form, "message": reply.with_acts(message, row), "files": out, "accepted": accepted}
+
+    def _totals(self, listed: Any, message: str) -> list[str]:
+        """What is wrong with each total the Worker lists: code adds its parts and looks for it where it is said to be."""
+        out = []
+        for t in listed or []:
+            at = t if isinstance(t, dict) else {"total": t}
+            paper = self.rec.work / str(at.get("where"))
+            words = message if "reply" in str(at.get("where")).lower() else ""
+            if paper.is_file():
+                words = sweep.text_of(paper.read_bytes()) or None  # no Word file: its parts alone are added up
+            if no := sweep.total_wrong(at.get("total"), at.get("parts"), words):
+                out.append(f"the total {at.get('total')} in {paper.name}: {no}.")
+        return out
 
     def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
@@ -233,9 +236,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
-        if not fid and (of := drafts.revises(self.rec.home, name)):
-            wrong.append(f"{name} is a later draft of {of[1]}, which is on the matter: `fetch` {of[0]}, put this work in "
-                         "that copy, and hand it back with that file_id, as a revision.")  # fmt: skip
         data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
@@ -258,8 +258,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def _preferences(self) -> None:
         """The signer's own lasting sentences, given to the seat, which checks that each is theirs. Five at most."""
-        listed = json.loads((self.rec.work / "result.json").read_text(encoding="utf-8")).get("preferences") or []
-        if not listed:
+        if not (listed := self.rec.result().get("preferences")):
             return
         asker = thread._after(self.rec.home)["requester"]
         text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]

@@ -130,10 +130,17 @@ limit. Everything else is the four pages of instructions.
 Before it saves, code also asks the system's own two stops: a full Social
 Security number in the work or the reply, and what a ready-made run asks of the
 work made with it: its measured accuracy, or that its files are handed back
-unchanged. What they refuse goes back to the Worker once, then to SMD, and to
+unchanged. It adds up each total the Worker lists from its parts and looks for it
+in the document or the reply. What they refuse goes back to the Worker once, then to SMD, and to
 SMD at once where the run itself stopped. Work the Worker could not make goes to
 SMD at once. A lasting preference the signer stated is handed back with the work and, once the reply
 has gone, given to the seat, which keeps it only if it is their own sentence.
+
+Code lists and the Checker judges: every paragraph of a Word file left out,
+changed or added, beside the ready-made run's file, the client's own copy and,
+after a fix, the copy the Checker read. Whether a document is a new paper or a
+new version of one is the Worker's word, and the Checker's to judge. The line of
+each act that waits for a go-ahead is put under the reply by code.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
@@ -147,6 +154,7 @@ readies the work: `strip.py` takes hidden data out, `save.py` saves once and
 `reply.py` replies once or closes a request that needs no reply. What they ask
 of the client's system goes through `plumbing/`. The agents' one tool is
 `tool.py`, and `settings.json` denies them any other way to the seat.
+`changes.py` lists what changed for the Checker.
 `record.py` keeps the record, and as a command lists where every request stands.
 
 A workspace's `monitor.eight` (ops-machine/workspaces.json) says `standalone`

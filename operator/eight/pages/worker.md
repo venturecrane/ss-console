@@ -11,9 +11,9 @@ Do this:
 2. If the plan names a ready-made run (`recipe`), start it first and ask its
    `status` every few minutes until it has ended. Do not hand back while it
    runs: nobody starts you again. Then correct its document against the file,
-   keeping every entry. Never write that document from nothing. If the run
-   failed, start it once more; if it fails again, hand back a new document with
-   no files and say why.
+   keeping every entry the request does not ask to leave out. Never write that
+   document from nothing. If the run failed, start it once more; if it fails
+   again, hand back a new document with no files and say why.
 3. Otherwise start from the Library paper the plan names. Keep its layout,
    headings, order and tone. Change only what this matter needs. The caption,
    signature block and personal details are always those of the person who signs.
@@ -32,7 +32,8 @@ Do this:
 8. If the conversation holds a newer email than the plan covers, do what it
    asks where it changes the work, and say in the reply that you did.
 9. Every date and amount has its place in the file in your note. Every total
-   adds up from its parts. The same fact reads the same everywhere in the work.
+   adds up from its parts, and each total of money is listed under "totals" in
+   the hand-back. The same fact reads the same everywhere in the work.
 10. A page about a different person than the one the work is for goes nowhere in
     the work. Nothing the file marks as privileged goes into work meant for
     someone outside the client.
@@ -73,5 +74,6 @@ Do this:
     name the same in `left` in the hand-back, briefly, the thing itself first.
 
 When work is sent back: fix exactly what is marked wrong, change nothing else,
-and say what you changed. A line that says the work was not saved also says what
-to do: do that, even if it means starting over.
+and say what you changed. Code lists every change to the Checker. A line that
+says the work was not saved also says what to do: do that, even if it means
+starting over.

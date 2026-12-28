@@ -35,13 +35,13 @@ def test_a_run_not_settled_counts_whole_and_a_settled_one_at_what_it_cost(home: 
     two = cost.reserve(home, "lead", 0.5)
     assert two and two.usd == 25 and cost.left(home) == 25
     assert {p.name for p in (home / cost.RUNS).glob("*.given")} == {"lead-1.given", "lead-2.given"}
-    cost.settle(one.result, 10)
+    one.result.write_text('{"total_cost_usd": 10}')
     assert cost.spent(home) == 35 and cost.left(home) == 65
 
 
 def test_a_number_with_a_result_is_never_given_out_again(home: Path) -> None:
     (home / cost.RUNS).mkdir()
-    cost.settle(home / cost.RUNS / "lead-7.json", 1)
+    (home / cost.RUNS / "lead-7.json").write_text('{"total_cost_usd": 1}')
     got = cost.reserve(home, "lead", 0.5)
     assert got and got.result.name == "lead-8.json"
 

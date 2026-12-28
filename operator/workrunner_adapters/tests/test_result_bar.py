@@ -149,11 +149,34 @@ def test_a_joint_matter_needs_a_measured_run_per_clients_file(tmp_path) -> None:
     assert bar_findings(home) == []
 
 
-def test_a_file_that_leaves_out_one_measured_entry_is_refused(tmp_path) -> None:
+@pytest.mark.parametrize("out", [{7}, {3, 9, 10}, set(range(15)), set(range(20)) - {4, 11}])
+def test_entries_left_out_are_not_the_bars_to_refuse(tmp_path, out) -> None:
+    """One, three of the twenty ("leave out the psychiatric treatment"), fifteen ("only the last two years"), and all but
+    two that are not side by side. FALSIFIER: count what was left out against the share."""
     home = home_of(tmp_path)
     recipe(home, 1, "", chronology(MEASURED))
-    check(home, row(), staged(tmp_path, chronology([*MEASURED[:7], *MEASURED[8:]])))
-    assert [f["code"] for f in bar_findings(home)] == ["chronology_entry_removed"]
+    left = [x for i, x in enumerate(MEASURED) if i not in out]
+    check(home, row(), staged(tmp_path, chronology(left)))
+    assert bar_findings(home) == []
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        entries(20, first=500),
+        entries(5, first=500),
+        entries(3, first=500),
+        entries(1, first=500),
+        [*MEASURED[:3], *entries(6, first=500)],
+    ],
+)
+def test_a_freehand_rewrite_is_refused_however_short_it_is(tmp_path, own) -> None:
+    """The 2026-12-21 failure. FALSIFIER: hold what is new to a share of the run's paragraphs, not of the shorter file's:
+    the five entries written by hand then pass. Let the dated paragraphs all be new: the one and the three pass."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology(own)))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_the_measured"]
 
 
 def test_a_chronology_mostly_rewritten_is_not_the_measured_one(tmp_path) -> None:
@@ -202,6 +225,8 @@ def test_a_small_revision_of_a_delivered_chronology_is_exempt_and_a_rewrite_is_n
                 "message": "Revised Medical Chronology.docx."}  # fmt: skip
 
     check(home, r, revised([*MEASURED[:2], MEASURED[2] + " Added: physical therapy.", *MEASURED[3:]]))
+    assert bar_findings(home) == []
+    check(home, r, revised(MEASURED[12:]))  # eight of twenty kept, and nothing new
     assert bar_findings(home) == []
     check(home, r, revised(entries(20, first=300)))
     assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]

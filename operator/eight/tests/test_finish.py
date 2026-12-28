@@ -425,14 +425,25 @@ def imports(path: Path) -> list[str]:
 
 
 def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
-    """FALSIFIER: import anything of workrunner_adapters or packs, in any module, at the top or inside a function."""
+    """But for the one reader of a Word file's paragraphs and amounts, which is there and nowhere else. FALSIFIER: import
+    anything more of workrunner_adapters or packs, in any module, at the top or inside a function."""
     root = Path(str(save.__file__)).parent
     code = [p for p in root.rglob("*.py") if root / "tests" not in p.parents]
     assert len(code) > 15
-    old = ("workrunner_adapters.", "packs.")
-    assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
+    old, reader = ("workrunner_adapters.", "packs."), "workrunner_adapters.result_sweep"
+    assert {
+        str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old) and n != reader])
+    } == {}
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
-    assert ours == {"eight", "jobs", "records_contract", "httpx", "operator_connector_sdk", "pypdf"}
+    assert ours == {
+        "eight",
+        "jobs",
+        "records_contract",
+        "httpx",
+        "operator_connector_sdk",
+        "pypdf",
+        "workrunner_adapters",
+    }
 
 
 def test_the_codes_asked_again_and_the_ones_that_end_it() -> None:

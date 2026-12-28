@@ -2,7 +2,7 @@
 
 Each is an entry of ``eight.ready_made`` in workspaces.json:
 
-  name, describe    what the Lead reads to choose it
+  name, describe    what the Lead reads to choose it. A Word file it makes lies in <name>/<run>/filed/ (changes.py)
   start             the program, a list of words, run in ``operator/`` on its own until it ends: exit 0, it did its work
   status            optional: a command that says where it stands. It is asked only when nothing is running
   accept            optional: a command that judges what is about to be saved, asked on EVERY save and reply, whatever
@@ -134,10 +134,10 @@ def _launch(home: Path, entry: dict[str, Any], name: str, words: list[str], lock
             errors: int = subprocess.DEVNULL) -> None:  # fmt: skip
     run = home / FOLDER / name
     whole(run.with_suffix(".run"), json.dumps({"name": str(entry["name"]), "words": words, "at": time.time()}))
-    env = _env(settings) | {"OPS_SIDE_RUN": f"{home.name} {name}"}
     cmd = ["/bin/sh", "-c", RUN, str(run.with_suffix(".end")), *_filled(entry["start"], home, settings, words)]
     with run.with_suffix(".out").open("w", encoding="utf-8") as out:
-        subprocess.Popen(cmd, cwd=_at(settings), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=errors,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
+        at = _there(settings, OPS_SIDE_RUN=f"{home.name} {name}")
+        subprocess.Popen(cmd, **at, stdin=subprocess.DEVNULL, stdout=out, stderr=errors,  # noqa: S603 - the settings' own command; the agent's words go to it as arguments, never into the shell's text
                          pass_fds=(lock,), start_new_session=True)  # fmt: skip
 
 
@@ -211,13 +211,9 @@ def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[
     return out
 
 
-def _at(settings: dict[str, Any]) -> Path:
-    return Path(settings["repo"]) / "operator"
-
-
-def _env(settings: dict[str, Any]) -> dict[str, str]:
-    at = _at(settings)
-    return {**os.environ, "PYTHONPATH": f"{at}:{at / 'runners' / 'jobs'}"}
+def _there(settings: dict[str, Any], **more: str) -> dict[str, Any]:
+    at = Path(settings["repo"]) / "operator"
+    return {"cwd": at, "env": {**os.environ, "PYTHONPATH": f"{at}:{at / 'runners' / 'jobs'}", **more}}
 
 
 def _filled(cmd: list[str], home: Path, settings: dict[str, Any], words: list[str] | None = None) -> list[str]:
@@ -233,7 +229,7 @@ def _ask(cmd: list[str], home: Path, settings: dict[str, Any], given: str = "") 
     """A command run to its end. One that cannot be, or takes too long, answers with an exit no command here uses."""
     argv = _filled(cmd, home, settings)
     try:
-        return subprocess.run(argv, cwd=_at(settings), env=_env(settings), input=given, capture_output=True,  # noqa: S603 - the settings' own command, no shell
+        return subprocess.run(argv, **_there(settings), input=given, capture_output=True,  # noqa: S603 - the settings' own command, no shell
                               text=True, errors="replace", timeout=ASK_S, check=False)  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return subprocess.CompletedProcess(argv, -1, "", "")

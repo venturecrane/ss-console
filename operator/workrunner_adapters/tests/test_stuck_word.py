@@ -190,6 +190,7 @@ def test_a_request_finished_open_again_or_being_worked_on_gets_nothing(stuck: Do
     [
         ("lead", "NOTHING ASKED"),
         ("lead", "ALREADY ANSWERED m-9"),
+        ("lead", "ALREADY ANSWERED m-9\nThat was this morning."),
         ("lead", "MATTER NOT FOUND"),
         ("lead again", "ALREADY ANSWERED"),
     ],
@@ -199,7 +200,7 @@ def test_a_request_the_lead_found_nothing_to_do_on_gets_nothing(stuck: Door, whi
     rec = stuck.stand.rec
     rec.save(said={**rec.state["said"], which: f"Read it.\nLEAD: {end}"})
     assert stuck.tick() == 0 and stuck.asked == [] and mark(stuck.stand) == ""
-    rec.save(said={**rec.state["said"], which: "Read it.\nLEAD: PLAN"})
+    rec.save(said={**rec.state["said"], which: "Read it.\nLEAD: PLAN (two steps)"})
     assert stuck.tick() == 1
 
 

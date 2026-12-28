@@ -19,7 +19,7 @@ from jobs.matter.store import PageStore  # pyright: ignore[reportMissingImports]
 from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops
-from eight.plumbing.thread import Say, again, fitted, whole
+from eight.plumbing.thread import Say, again, fitted, read_json, whole
 
 FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
@@ -29,11 +29,6 @@ BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so
 MOST_PAGES = 400
 FEW_WORDS = 20  # a page with fewer is most often a scan with a printed stamp or header over it
 NO_MATTER = "No matter is set on this request: find it with `cases`, then set it with `matter`."
-
-
-def lost(code: str) -> bool:
-    """Whether a write's answer was lost, so it may have happened all the same."""
-    return code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF
 
 
 def cases(seat: Seat, home: Path, words: str, say: Say) -> bool:
@@ -73,7 +68,7 @@ def set_matter(seat: Seat, home: Path, row: Row, number: str, matter_id: str, sa
         return True
     got = ops.handover_matter(seat, owed_id=row.owed_id, number=number, id=matter_id)
     code = "" if got["ok"] else str(got["error"])
-    if code and lost(code):
+    if code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF:
         now = ops.handover_row(seat, owed_id=row.owed_id)
         on = {now["row"].get("matter_id"), *(t["matter_id"] or "" for t in now["row"]["tasks"])} if now["ok"] else {""}
         code = "" if matter_id in on and "" not in on else code
@@ -114,11 +109,7 @@ def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 def _shown(home: Path, fid: str) -> str:
     """``<id> <name>``, the name a fetched file has here: its id first, so two of one name stay two files. It is
     exactly the one today's fetch gives, since the finish names a new version by it."""
-    try:
-        listed = json.loads((home / LISTING).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        listed = []
-    f = next((f for f in listed if str(f.get("id")) == fid), {})
+    f = next((f for f in read_json(home / LISTING, []) if str(f.get("id")) == fid), {})
     name, end = Path(str(f.get("name") or fid)).name, f".{str(f.get('ext') or '').lstrip('.')}".rstrip(".")
     return fitted(f"{fid} {name}{'' if name.lower().endswith(end.lower()) else end}".replace("/", "_"))
 

@@ -29,6 +29,7 @@ from jobs.workspace_seat import WorkspaceSeat
 from eight.plumbing import OPS, reads
 from eight.plumbing.reads import SeatUnreachable
 from eight.plumbing.scripts import PROGRAMS
+from eight.plumbing.thread import ROW_ID
 
 Answer = dict[str, Any]
 MARK, WAIT_S = "@@SEAT@@", 900
@@ -38,7 +39,6 @@ PUT_S = 120.0  # each read or write of a large file's put may wait this long
 RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
-ROW_ID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
 #: More than this never goes in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
 MOST_BYTES = 25 * 1024 * 1024

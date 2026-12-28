@@ -11,13 +11,14 @@ A scheduled run (take.py ``--routine``) has none of these: its program is starte
 from __future__ import annotations
 
 import argparse
+import re
 import time
 import traceback
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from eight import agents, finish
+from eight import agents, changes, finish
 from eight.asks import AGAIN, CHECKER, LEAD, WORKER
 from eight.finish import Route
 from eight.plumbing import PAUSED, Seat, ready_made, take
@@ -43,12 +44,14 @@ def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str])
     return "\n".join(parts)
 
 
-def last_line(said: str) -> str:
-    return said.strip().splitlines()[-1].strip(" *`.")
+def ending(said: str, mark: str) -> str:
+    """What the last line that starts with ``mark`` says after it: our own format, whatever was written around it."""
+    lines = [line.strip(" *`.") for line in said.splitlines()]
+    return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
 
 
 def wrong(said: str) -> bool:
-    return last_line(said) != "VERDICT: RIGHT"
+    return not re.match(r"RIGHT\b", ending(said, "VERDICT:")) or bool(re.search(r"^[ *`]*WRONG\b", said, re.M))
 
 
 class Coordinator:
@@ -96,8 +99,8 @@ class Coordinator:
     def work(self) -> str:
         """The request taken to its end; how it ended, for its task."""
         plan = self.lead("lead", LEAD, "The conversation could not be read.")
-        if (ending := last_line(plan)).startswith("LEAD: ") and ending != "LEAD: PLAN":
-            return self.nothing_to_do(ending.removeprefix("LEAD: "))
+        if (end := ending(plan, "LEAD:")) and not end.startswith("PLAN"):
+            return self.nothing_to_do(end)
         if not self.rec.state.get("again"):
             self.make(plan)
             if (code := self.finish(plan)) not in (finish.NEW_EMAIL, finish.ANSWERED):
@@ -105,9 +108,9 @@ class Coordinator:
             self.rec.save(again=True)  # before the thread is marked read: a kill never finishes the old work unread
         unread = "The client wrote again and the conversation could not be read."
         new = self.lead("lead again", AGAIN, unread, ("Your earlier plan", plan))
-        if (ending := last_line(new)).startswith("LEAD: ALREADY ANSWERED"):
-            return self.nothing_to_do(ending.removeprefix("LEAD: "))
-        if not ending.startswith("LEAD: NO CHANGE"):
+        if (end := ending(new, "LEAD:")).startswith("ALREADY ANSWERED"):
+            return self.nothing_to_do(end)
+        if not end.startswith("NO CHANGE"):
             self.make(plan := new, " again")
         return self.filed(self.finish(plan))
 
@@ -121,15 +124,18 @@ class Coordinator:
         """The plan's work, checked, and fixed once."""
         self.rec.work.mkdir(parents=True, exist_ok=True)
         self.step("worker" + again, "worker.md", WORKER, ("The Lead's plan", plan))
-        found = self.step("checker" + again, "checker.md", CHECKER, ("The Lead's plan", plan))
+        new = changes.listed(self.rec, self.route.settings, "worker" + again)
+        found = self.step("checker" + again, "checker.md", CHECKER, ("The Lead's plan", plan), *new)
         if wrong(found):
             self.fix(plan, found, again)
 
     def fix(self, plan: str, found: str, again: str) -> None:
         lead = ("The Lead's plan", plan)
+        changes.keep_read(self.rec, "fix" + again)
         fixed = self.step("fix" + again, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
-        back = ("The work came back. Check only that each WRONG here was fixed", found)
-        left = self.step("confirm" + again, "checker.md", CHECKER, lead, back, ("What the Worker changed", fixed))
+        back = ("The work came back. Check only that each WRONG here was fixed, and the list of what changed", found)
+        new = changes.listed(self.rec, self.route.settings, "fix" + again)
+        left = self.step("confirm" + again, "checker.md", CHECKER, lead, back, ("What the Worker changed", fixed), *new)
         if wrong(left):
             raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's one fix.")
 
@@ -149,11 +155,11 @@ class Coordinator:
             return "filed"
         raise ForSmd(code, "The work is done, but saving it or replying did not finish.")
 
-    def nothing_to_do(self, ending: str) -> str:
-        if ending == "NOTHING ASKED":
+    def nothing_to_do(self, end: str) -> str:
+        if end.startswith("NOTHING ASKED"):
             code, how = self.settled(self.route.quiet), "closed:nothing_asked"
-        elif ending.startswith("ALREADY ANSWERED"):
-            sent = ending.removeprefix("ALREADY ANSWERED").strip()
+        elif end.startswith("ALREADY ANSWERED"):
+            sent = " ".join(end.removeprefix("ALREADY ANSWERED").strip(": ").split()[:1]).strip("*`.,")
             code = self.settled(partial(self.route.quiet, sent)) if sent else "answered_by_missing"
             how = "closed:already_answered"
         else:

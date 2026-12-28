@@ -36,9 +36,13 @@ to carry go in beside these, "pages" like 3-11,15 or 12-end, or "" for the whole
   "attach": [{{"file_id": "<its id>", "pages": "<pages>", "task": "<its id>"}}]
 """
     + _CAN_GO
-    + """Lasting preferences go in too, five at most:
+    + """Every total of money the work adds up goes in too, once for each place it is printed, with its parts. A part taken off
+has a minus:
+  "totals": [{{"where": "<the document's full path, or reply>", "total": "$1,200.00", "parts": ["$1,500.00", "-$300.00"]}}]
+Lasting preferences go in too, five at most:
   "preferences": [{{"quote": "<the signer's whole sentence, word for word>", "kind": "<the Library's kind>", "about": "<wording or layout>"}}]"""
 )
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.
-Change nothing. End with one last line: VERDICT: WRONG if any finding is WRONG, else VERDICT: RIGHT"""
+Change nothing. Start a line with WRONG for a finding that is WRONG and stands, and for nothing else.
+End with one last line: VERDICT: WRONG if any finding is WRONG, else VERDICT: RIGHT"""

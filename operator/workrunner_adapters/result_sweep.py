@@ -15,6 +15,7 @@ short forms that follow.
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import itertools
 import re
 import zipfile
@@ -127,6 +128,47 @@ def text_of(data: bytes) -> str:
     return "\n".join(p.text for p in paragraphs(data) or [])
 
 
+# -- one file beside another -------------------------------------------------------------------------------
+
+
+@dataclass
+class Compared:
+    """One Word file beside the one it was made from, a paragraph at a time, by the words a reader sees."""
+
+    kept: int
+    was: int  # how many paragraphs each has
+    now: int
+    left_out: list[Paragraph] = field(default_factory=list)
+    changed: list[tuple[Paragraph, Paragraph]] = field(default_factory=list)  # as it was, as it is
+    added: list[Paragraph] = field(default_factory=list)
+
+    def lines(self) -> list[str]:
+        """Each difference with its words, for a reader to judge."""
+        out = [f"LEFT OUT, {p.part} {p.n}: {_said(p)}" for p in self.left_out]
+        out += [f"CHANGED, {now.part} {now.n}: {_said(was)}\n  NOW: {_said(now)}" for was, now in self.changed]
+        return out + [f"ADDED, {p.part} {p.n}: {_said(p)}" for p in self.added]
+
+
+def _said(p: Paragraph) -> str:
+    return " ".join(p.text.split())
+
+
+def compared(base: bytes, now: bytes) -> Compared:
+    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none."""
+    was, new = ([p for p in paragraphs(data) or [] if _said(p)] for data in (base, now))
+    keys = [[(p.part, _said(p).lower()) for p in paras] for paras in (was, new)]
+    out = Compared(0, len(was), len(new))
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, *keys, autojunk=False).get_opcodes():
+        if tag == "equal":
+            out.kept += i2 - i1
+            continue
+        both = min(i2 - i1, j2 - j1)
+        out.changed += zip(was[i1 : i1 + both], new[j1 : j1 + both], strict=True)
+        out.left_out += was[i1 + both : i2]
+        out.added += new[j1 + both : j2]
+    return out
+
+
 # -- readers ---------------------------------------------------------------------------------------------
 
 
@@ -162,6 +204,26 @@ def cents(text: str) -> set[int]:
     out = values.amounts_in(text)
     out |= {int(m.group(1).replace(",", "")) * 100 for m in re.finditer(r"\$\s?(\d[\d,]*)(?![\d.,]*\d)", text)}
     return out | {c for m in _IN_WORDS.finditer(text) if (c := _in_words(m.group(1))) is not None}
+
+
+def total_wrong(total: object, parts: object, text: str | None) -> str:
+    """What is wrong with a total of money: its parts do not come to it, or ``text``, the words of the document it is in
+    (None: not a file code reads), does not print it; "" when it holds. A part with a minus or in brackets is taken off."""
+    said, worked = values.cents_of(total), [_signed(p) for p in parts] if isinstance(parts, list) else []
+    if said is None or not worked or None in worked:
+        return "give the total and each of its parts as one amount of money"
+    if (come := sum(p for p in worked if p is not None)) != said:
+        return f"its parts come to ${come / 100:,.2f}"
+    whole = {str(said // 100)} if said % 100 == 0 else set()  # a table's own column prints no $
+    return "" if text is None or said in cents(text) or whole & numbers(text) else "it is not printed there"
+
+
+def _signed(part: object) -> int | None:
+    if not isinstance(part, str):
+        return values.cents_of(part)
+    bare = part.strip().strip("()").lstrip("-\u2013\u2212 ")
+    amount = values.cents_of(bare)
+    return amount if amount is None or part.strip()[:1] not in tuple("(-\u2013\u2212") else -amount
 
 
 def _bare(text: str) -> str:
@@ -262,5 +324,5 @@ def sweep(where: dict[str, Any], paras: list[Paragraph], src: Sources, *, amount
     return findings, notes
 
 
-__all__ = ["PARTS", "Paragraph", "Sources", "cents", "dates", "firm_today", "names", "numbers", "paragraphs",
-           "sweep", "text_of"]  # fmt: skip
+__all__ = ["PARTS", "Compared", "Paragraph", "Sources", "cents", "compared", "dates", "firm_today", "names", "numbers", "paragraphs",
+           "sweep", "text_of", "total_wrong"]  # fmt: skip

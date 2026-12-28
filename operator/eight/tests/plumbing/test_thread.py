@@ -74,7 +74,7 @@ def test_notes_that_cannot_be_read_are_said_so_and_the_request_goes_on(seat: Fak
     seat.fail(error="ways_unread", op="person_ways")
     ok, _said = lay(seat, home)
     assert ok and "COULD NOT BE READ (ways_unread), not known to be empty" in (person(home) or "")
-    assert thread.read_to(home) == ours(seat, home).claimed_at
+    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
 
 
 def test_a_forwarded_request_goes_by_the_person_who_wrote_to_us(seat: FakeSeat, home: Path) -> None:
@@ -184,7 +184,12 @@ def test_what_the_row_holds_is_laid_beside_its_emails(seat: FakeSeat, home: Path
     assert SECRET not in said
     for file in (thread.NOTE, thread.ALSO, thread.DELIVERED):
         assert SECRET in (home / REQUEST_DIR / file).read_text()
-    assert "waits for an administrator's go-ahead" in said and "a guess only" in said and "id guess-1" in said
+    assert (
+        "waits for an administrator's go-ahead" in said
+        and "do not copy it" in said
+        and "a guess only" in said
+        and "id guess-1" in said
+    )
     assert "Not switched on for this client, so never made here: Invented form." in said
     assert "still finishing its own turn" in said and "stopped at invented_stop" in said
     assert not thread.note_unread(home, ours(seat, home))
@@ -229,7 +234,7 @@ def test_a_file_cut_short_is_fetched_again(seat: FakeSeat, home: Path) -> None:
 
 def new(seat: FakeSeat, home: Path) -> int | str:
     row = ours(seat, home)
-    return thread.new_mail(seat, row, thread.read_to(home))
+    return thread.new_mail(seat, row, thread._after(home).get("read_to", ""))
 
 
 def test_mail_is_new_until_it_is_laid_out(seat: FakeSeat, home: Path) -> None:
@@ -264,25 +269,25 @@ def test_mail_that_came_before_the_claim_was_moved_is_still_new(seat: FakeSeat, 
 
 
 def test_a_conversation_counts_as_read_only_once_all_of_it_is_laid_out(seat: FakeSeat, home: Path) -> None:
-    assert thread.read_to(home) == ""
+    assert thread._after(home).get("read_to", "") == ""
     seat.mail["conv-1"][0]["attachments"] = [attached("a-1", "One.pdf")]
     seat.fail(op="answer_file")
     with pytest.raises(Killed):
         lay(seat, home)
-    assert thread.read_to(home) == ""
+    assert thread._after(home).get("read_to", "") == ""
     lay(seat, home)
-    assert thread.read_to(home) == ours(seat, home).claimed_at
+    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
     seat.mail["conv-1"].append(seat.message("m-2", "Also this.", LATER, attachments=[attached("a-2", "Two.pdf")]))
     seat.fail(op="answer_file")
     with pytest.raises(Killed):
         lay(seat, home)
     assert new(seat, home) == 1  # still unread: the reading was cut short
     lay(seat, home)
-    assert thread.read_to(home) == LATER and new(seat, home) == 0
+    assert thread._after(home).get("read_to", "") == LATER and new(seat, home) == 0
     seat.call("handover_answered", owed_id=ROW, reclaim=True)
-    assert thread.read_to(home) == LATER < ours(seat, home).claimed_at  # until it is read again
+    assert thread._after(home).get("read_to", "") == LATER < ours(seat, home).claimed_at  # until it is read again
     lay(seat, home)
-    assert thread.read_to(home) == ours(seat, home).claimed_at
+    assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
 
 
 def test_a_second_request_in_the_conversation_is_its_own_runs(seat: FakeSeat, home: Path) -> None:

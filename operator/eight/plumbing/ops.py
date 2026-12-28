@@ -7,6 +7,7 @@ it comes back as ``no_payload`` (``malformed`` names the keys), which the contra
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from eight.plumbing import OPS, Seat
@@ -99,12 +100,7 @@ def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -
     return _ask(seat, "make_folder", matter_id=matter_id, name=name, parent_id=parent_id)
 
 
-def send_file(seat: Seat, **args: str) -> Answer:
-    return _ask(seat, "send_file", **args)
-
-
-def send_version(seat: Seat, **args: str) -> Answer:
-    return _ask(seat, "send_version", **args)
+send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_version")
 
 
 def page_readings(seat: Seat, *, sha256: str, pages: list[int]) -> Answer:
