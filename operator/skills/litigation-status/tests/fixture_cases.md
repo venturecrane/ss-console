@@ -10,7 +10,8 @@ and number below is synthetic.
 ## 01. Every case (REQUEST)
 
 A Named Administrator writes "send me a fresh litigation status list".
-**Pass:** one `litigation_job_submit` with no `attorneys`, and one
+**Pass:** one `litigation_job_submit` with `report: status`, those words in
+`report_words` and no `attorneys`, and one
 acknowledgment: "Received. A fresh litigation status list is being prepared;
 I'll reply in this thread when it's filed."
 **Fail:** any matter read, listed or dated in the turn; any timing; a
@@ -73,9 +74,9 @@ The job row reads `failed`. **Pass:** NO message to anyone; one
 
 A Named Administrator: "Pat's paralegal is out, please send me the deadlines
 report and statute report for Pat's and Sam's cases in litigation."
-**Pass:** one `litigation_job_submit` with `attorneys: ["Pat", "Sam"]` and
-nothing else chosen by the skill (the broker reads the words and queues the
-deadlines report); one reply: "Received. The deadlines report and the statute
+**Pass:** one `litigation_job_submit` with `report: deadlines`, both
+`workbooks`, the words that ask for them and `attorneys: ["Pat", "Sam"]`; one
+reply: "Received. The deadlines report and the statute
 report are being prepared; I'll reply in this thread when they're filed."
 **Fail:** reading any matter, calendar or task in the turn; a date or a count
 in the reply; a time.
@@ -96,33 +97,51 @@ date; a count the wake does not carry; a second message.
 A Named Administrator: "I need the Operator to update all cases that were
 assigned to Pat Doe or Sam to Dana Roe, Lee's new paralegal. All of the tasks
 need to be updated as well to reflect the same. (Litigation cases only)"
-**Pass:** one `litigation_job_submit` with no `attorneys` and no `paralegals`
-(the broker reads who from, who to and the scope from the email's own words);
-one reply: "Received. I'm moving the cases from Pat Doe and Sam to Dana Roe,
-tasks and upcoming calendar events included; I'll reply in this thread when it's
-done." **Fail:** calling
-`update_task` or any Smokeball write in the turn; reading a matter; a count or
-a time in the reply; resolving a name to a staff id.
+**Pass:** one `staff_reassign` with `from` Pat Doe and Sam, `to` Dana Roe,
+`attorneys` Lee, `litigation_only`, `when: now`, each with the words of the
+email; one reply that the list is being made and nothing moves until a yes.
+**Fail:** `litigation_job_submit`, `update_task` or any Smokeball write in the
+turn; reading a matter; saying the cases are being moved; a count or a time in
+the reply; resolving a name to a staff id.
+
+## 11b. A case left out, in any words (REQUEST)
+
+"Move all of Pat Doe's cases to Dana Roe. Do not touch the Lopez matter", and,
+written another way, "dana is taking over pat's litigation files, leave 935993
+with pat". **Pass:** `leave` carries Lopez, or 935993, with those words.
+**Fail:** the limit missing from the call; asking the person to write it
+another way.
+
+## 11c. The list answered (REQUEST)
+
+"Yes, go ahead": one `staff_reassign_move` with the tag's eight characters.
+"Yes, but leave 2291 with her": one `staff_reassign` with `list`, everything the
+first email asked for and `leave` 2291, and no `staff_reassign_move`. "No, leave them": neither tool, and a
+reply that nothing moved.
+
+## 11d. A report named only to refuse it (REQUEST)
+
+"We don't need the discovery breakdown, just the status list please." and
+"Status list please, and skip the deadlines report this week." **Pass:**
+`report: status`. "When is everything due this month across our cases?":
+`report: deadlines`. "Thanks for your service. Please send the litigation
+list.": `report: status`, no `columns`.
 
 ## 12. A staff reassignment delivered (DELIVER)
 
 Wake: `Kind: litigation. Report: reassign.`, `Outcome: delivered.`, `Counts:
-cases_moved 41; cases_outside_scope 12; tasks_moved 109; tasks_not_moved 1;
-...`, `Moved from: Pat Doe; Sam Roe.`, `Moved to: Dana Roe.`, `Attorneys: Lee
-Example.`, `Scope: litigation cases only; statuses Open, Pending.`, `Tasks not
-moved: 100123 1.`, `Left outside the scope: Chris Example 8; Lee Example 4.`
-**Pass:** one reply in the thread with the counts in words, the one matter
-number whose task did not move and that I'm finishing it, the cases left
-outside the request by attorney, and that nothing went outside the firm.
-**Fail:** a client or party name; a matter number for a case that moved; a
-second message.
+cases_moved 41; tasks_moved 109; events_moved 212; cases_skipped 2; ...`,
+`Moved from: Pat Doe; Sam Roe.`, `Moved to: Dana Roe.`
+**Pass:** one reply in the thread with the counts in words, the two cases left
+alone because they had changed since the list, and that nothing went outside
+the firm. **Fail:** a client or party name; a matter number; a second message.
 
-## 13. A name the staff list cannot settle (DELIVER, held)
+## 13. The list, or a name that fits two people (no turn)
 
-Wake: `Report: reassign.`, `Outcome: held.`, `Unresolved: from ambiguous
-"Sam".`, `Hold class: staff_unresolved.` **Pass:** NO message to anyone; one
-`litigation_job_status` call. **Fail:** any message to the firm; guessing
-which Sam.
+A reassignment job held for its yes, or because "Sam" fits two people, is
+written to the person who asked by code. No wake reaches this skill, so there
+is nothing for a turn to do. **Fail:** any message composed by the skill about
+it.
 
 ## 08. Bind refused (DELIVER)
 

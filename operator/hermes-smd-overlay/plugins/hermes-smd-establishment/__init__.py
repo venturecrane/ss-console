@@ -13,7 +13,7 @@ Effect is immediate on completion (ADR 0085 §3): the restriction to admins, the
 server-side provenance verification, and the compiler gates are the safety — a
 second approval beat is not.
 
-THE TRUST TOPOLOGY, in one paragraph. The agent uid can reach exactly three
+THE TRUST TOPOLOGY, in one paragraph. The agent uid can reach only
 wrapped tools, each one broker-verb round trip over the unix socket. The broker
 (its own uid) validates, rebuilds every field from a bounded set, and writes
 into a spool the agent cannot open. The intake daemon (root, the only holder of
@@ -37,114 +37,42 @@ bound what a hostile document could smuggle into a spec. Do not "fix" this by
 adding a taint check to staging or to a corpus-fed submit; that is the one
 decision this file is built on.
 
-``establish_propose`` IS TAINT-GATED, AND THAT IS NOT A REVERSAL OF IT
-(ss-console#2529). The ruling above turns on where the words come from. A
-document establishment is tainted by doing its job, and its sentence is
-distilled from files the firm designated, through four compilers. A proposed
-rule reads nothing: its content is a sentence the sender typed, and no compiler
-can gate it (they all refuse an empty corpus). On that verb a tainted turn
-therefore means the one thing the corrections plugin's gate was built against —
-the sentence may have arrived from outside the firm — so it is refused there and
-only there. Two verbs, two provenances, two answers.
+A STANDING RULE HAS ITS OWN ROUTE AND WAITS FOR NOBODY. When anyone on the
+client's staff says how documents should read from now on, ``establish_propose``
+records it in the same turn and returns the one sentence the reply carries;
+``establish_undo`` takes one back (:mod:`shared.stated_rules`,
+:mod:`.stated_tools`). There is no read-back, no yes and no administrator in
+between. Its words must be the sender's own, copied from this email, which is what
+keeps a sentence from outside the firm from becoming a rule on a turn that also
+read outside mail.
 
-THE PROPOSE / READ BACK / CONFIRM PATH (ss-console#2529, ADR 0085 §4 as amended
-2026-08-21). Establishment from documents is the heavy motion. The ordinary one
-is a partner writing a sentence: "in client letters, be more formal and shorter,
-no pleasantries". That has no corpus, so it cannot cross the path above, and
-before this it had no route at all — it was answered "captured and queued for
-review, not in effect until a person acts", which is true of the code and false
-of the promise. The route it has now is four beats:
+A HELD ACT IS STILL ASKED ABOUT (ss-console operator-own-matter). A calendar
+deletion, a records order or a commitment changes the firm's system of record, so
+the broker holds it, the reply carries the broker's own sentence for it
+(:func:`_readback_gate`) and asks whether to go ahead. :func:`_answer_notes`
+decides at ``pre_llm_call`` whether the answer released it, using
+:mod:`shared.reply_reader`: any Operator administrator's plain yes does, and
+nobody else's does.
 
-* ``establish_propose`` stores the sentence PENDING broker-side and returns the
-  canonical block to send. Nothing is installed and nothing is in effect.
-* the reply carries that block verbatim — enforced by :func:`_readback_gate`,
-  the recipient lock's shape applied to content rather than to an address, so
-  what the person is asked to agree to is the sentence in the broker's row.
-* the person answers. :func:`_confirmation_note` decides, at ``pre_llm_call``,
-  whether that answer confirmed anything and WHICH thing, using
-  :mod:`shared.rule_confirm` — a tag anywhere in the message, an affirmative in
-  the sender's OWN text with the quoted history stripped, and the sender's
-  standing over that particular rule. Anything less than all three asks.
-* ``establish_submit`` with ``scope: "firm_adjust"`` commits, and only on the id
-  the SEAT saw confirmed this turn. The sentence comes from the broker's row,
-  never from the submit.
-
-A non-admin may state a firm rule; it is recorded ``for_admin`` and an admin
-puts it in force by replying "apply that". That replaces correction capture as
-the route for a standing style rule — the tool stays registered, but nothing
-advertises it any more.
-
-AND THE PERSON WHO ASKED IS TOLD IT WENT INTO FORCE, which was the one beat of
-that loop that reached nobody (pilot, 2026-08-22T20:31Z). The rule installed
-twenty seconds after the submit; the seat had asked once, immediately, been told
-"pending", and returned. Her inbox is the only place the feature is visible from
-where she sits, so the whole thing worked and looked to her exactly like being
-ignored.
-
-Three observers now, because the fact surfaces on three different paths and she
-is owed it whichever one sees it first: :func:`_poll_install` waits the converge
-window out inside the submit handler, :func:`_note_status_result` watches the
-model's own ``establish_status`` answer, and the sweeper picks up anything that
-got as far as being observed but not sent. All three call
-:func:`_notify_install_observed`, and exactly one letter goes, because the lock
-is the broker's conditional mark and not an agreement between the three.
-
-AND ONE CLAIM UNDER ALL OF THEM (ss-console#2546, live 2026-08-23T13:15Z). The
-broker's mark is written AFTER a send returns sent -- on purpose, so a send that
-never went cannot be recorded as a person having been told -- which leaves a
-window in which two observers have both read an unreported row and neither has
-written anything yet. On the pilot that window was 38 ms wide: the sweeper and
-the requester's own turn both mailed her SMD's answer to her operations request,
-and the second copy of the decline was rejected by the transport's rate limiter.
-So every outcome letter is now claimed by proposal id before it is dispatched
-(:data:`_OUTCOME_CLAIMED`, taken in :func:`_notify_requester`), and the claim is
-released only when the send did not go.
+ONE OUTCOME LETTER, EVEN WITH TWO OBSERVERS (ss-console#2546, live
+2026-08-23T13:15Z). A request that ends while the person is away, an act nobody
+answered or SMD's answer to an operations request, is reported by the sweeper or
+by the person's own next turn, whichever comes first. The broker's mark is written
+AFTER a send returns sent -- on purpose, so a send that never went cannot be
+recorded as a person having been told -- which leaves a window in which both have
+read an unreported row. So every outcome letter is claimed by proposal id before
+it is dispatched (:data:`_OUTCOME_CLAIMED`, taken in :func:`_notify_requester`),
+and the claim is released only when the send did not go.
 
 AND THAT CLAIM IS THE BROKER'S, because the first version of it was this
-process's and the letter still went twice (2026-08-23, overlay fc8f88c1,
-vfy_01M0QK1927KP54R7J13J2TH3WZ: the same outcome letter 12 s apart). The seat
-runs this plugin in TWO processes -- `hermes -p operator gateway run` (pid 658)
-and its child `hermes-smd-webhook-gate` (pid 1115) -- each with its own sweeper
-thread and its own copy of the register above, so an in-process claim was two
-claims, each correct about the only process it could see. The broker is the one
-process both share: :func:`_claim_outcome_send_across_processes` asks it, and a
-refusal -- a lost race, an unreachable broker, or a broker too old to know the
-verb -- means this observer sends nothing and marks nothing. A missing
-once-guard is not a reason to send twice, and an unmarked row is a letter that
-is late rather than lost.
-
-THE LINE THAT KEEPS IT HONEST: committed is not installed. A commit means the
-submission reached the intake spool; the run can still be converging and can
-still fail, and ``accepted_pending_install`` is a real terminal answer that
-sends nothing. Only the word ``installed``, read off a root-authored result,
-produces a letter.
-
-"IN EFFECT" IS SAID AFTER IT IS OBSERVED, NEVER ON SUBMIT. The intake's
-converge-wait returns ``installed`` or ``accepted_pending_install``, and the
-nudge requires ``establish_status`` before the reply claims effect. A rule that
-is still converging is "recorded, in effect within a minute", with no promise
-of a later message (2026-12-02).
-
-THE PILOT RUN THAT MADE BOTH OF THOSE MECHANICAL (2026-08-21T23:30Z, overlay
-07ed486). A person confirmed ``[rule 811e5a68]``; the confirmation matcher
-worked; and then two things failed in a row, each of which had an instruction
-covering it.
-
-* The model called ``establish_submit`` five times and the broker refused every
-  one, because the plugin forwarded the model's own paraphrase in ``spec_body``
-  and the broker refuses a submit that restates the confirmed sentence. The
-  model could not fix it by trying harder: the text was never its to change.
-  The fix is that the field is no longer sent. :func:`_submit_payload` puts the
-  id, the scope and the provenance on the wire and nothing that describes the
-  rule (broker-side: ``_refuse_restated``, and the row IS the source).
-* With nothing committed and no status read, the reply told the firm the rule
-  was in effect. It was not; the seat's preference manifest was empty. That
-  sentence is now a gate (:func:`_in_effect_gate`), not a paragraph.
-
-The general shape, and the reason both fixes look like the readback lock: when
-a claim is checkable and the cost of it being wrong is a firm that stops asking
-for what it is not getting, the check goes in the seam, and the instruction
-stays only as the explanation.
+process's and the letter still went twice (2026-08-23,
+vfy_01M0QK1927KP54R7J13J2TH3WZ). The seat runs this plugin in TWO processes, the
+gateway and its child ``hermes-smd-webhook-gate``, each with its own sweeper
+thread and its own copy of the register. The broker is the one process both share:
+:func:`_claim_outcome_send_across_processes` asks it, and a refusal -- a lost race,
+an unreachable broker, or a broker too old to know the verb -- means this observer
+sends nothing and marks nothing. An unmarked row is a letter that is late rather
+than lost.
 
 WHY THE ADMIN CHECK IS A HOOK rather than a check inside the handlers: Hermes
 hands a tool handler only ``task_id``/``user_task`` (``model_tools.py``
@@ -273,18 +201,17 @@ from shared import (
     act_broker,
     admin_possession,
     broker_socket,
-    layout_rules,
     matter_gate,
     msgraph_broker,
     provenance,
     read_capture,
+    reply_reader,
     rule_confirm,
     rule_dispatch,
-    rule_reach,
     rules_by_hand,
     send_anchor,
     send_dispatch,
-    wording_rules,
+    smd_owed,
     work_claims,
 )
 from shared import (
@@ -294,32 +221,19 @@ from shared.action_classes import ActionClass, BannedToolError, classify_tool
 from shared.customer_config import CustomerConfig
 from shared.inbound import (
     SESSION_INBOUND_ORIGIN,
-    SESSION_TAINT,
-    TRUST_CLASS_INTERNAL,
     origin_of_turn,
     unwrap_inbound,
 )
 from shared.outbound_recipient import DRAFT_RECORD_TOOLS, extract_to_recipients
-from shared.output_classes import OUTPUT_CLASSES, has_live_rule_reader, is_output_class
+from shared.output_classes import OUTPUT_CLASSES, is_output_class
 from shared.output_classes import catalogue as output_class_catalogue
-from shared.output_classes import describe as describe_output_class
-from shared.pending_acts import PENDING_ACTS, ConfirmedAct
-from shared.pending_send import PENDING_SEND
+from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION, ConfirmedAct
 from shared.result_unwrap import peel_envelopes
 from shared.tool_registration import register_wrapped_tool
-from shared.wording_rules_store import KINDS as WORDING_KINDS
-from shared.wording_rules_store import READERS as WORDING_READERS
 
-from . import (  # noqa: F401 - tests reach these here
-    already_recorded,
-    effect_claims,
-    nudges,
-    own_rules,
-    readback_confirm,
-    stated_tools,
-)
+from . import answer_notes, nudges, stated_tools
 from . import sweeper as lapse_sweeper
-from .nudges import _CLASS_CHOICE_MAP, _ESTABLISH_NUDGE  # noqa: F401 - tests read the nudge here
+from .nudges import _CLASS_CHOICE_MAP
 from .operations_tool import (  # noqa: F401 - tests read the tool text here
     _OPERATIONS_TOOL_DESCRIPTION,
     _OPERATIONS_TOOL_SCHEMA,
@@ -360,27 +274,16 @@ _MAX_STAGE_PLANS = 8
 
 TOOL_STAGE = "establish_stage_document"
 TOOL_PROPOSE = "establish_propose"
-TOOL_PENDING = "establish_pending"
 TOOL_SUBMIT = "establish_submit"
 TOOL_STATUS = "establish_status"
 
 TOOL_OPERATIONS = "operations_request"
 
-ESTABLISH_TOOLS = (TOOL_STAGE, TOOL_PROPOSE, TOOL_PENDING, TOOL_SUBMIT, TOOL_STATUS)
+#: The broker's listing of held acts and operations requests. A verb this plugin
+#: calls, never a tool the model has.
+_PENDING_ACTION = "establish_pending"
 
-#: Gated by this plugin's hook like the five above, but NOT one of them: it
-#: establishes nothing and touches no spool. It carries a request OUT of the
-#: firm to SMD, which is why it is here at all: this is the plugin that already
-#: knows who the verified sender is (ss-console#2546).
-LOOP_TOOLS = (TOOL_OPERATIONS,)
-
-#: The intake's terminal status for a run whose object the applier has picked
-#: up (``establish_intake.intake.STATUS_INSTALLED``). Duplicated rather than
-#: imported: the plugin loads inside the seat's agent process, the intake runs
-#: as root on the other side of the spool, and they share no import path. If
-#: the intake ever renames it, this gate goes quiet in the SAFE direction (it
-#: keeps blocking) rather than the loud one.
-_STATUS_INSTALLED = "installed"
+ESTABLISH_TOOLS = (TOOL_STAGE, TOOL_PROPOSE, TOOL_SUBMIT, TOOL_STATUS)
 
 #: Mirrors the vault schema + broker vocabulary. Declared here only so the model
 #: sees a closed enum; the broker and the intake both re-validate it.
@@ -435,73 +338,6 @@ def _revoke_read_exemption(session_id: str) -> None:
     matter_gate.clear_establishment_read_exempt(session_id)
 
 
-#: Readbacks this session owes the person, written when ``establish_propose``
-#: returns and cleared when a send-shaped call carries one verbatim
-#: (ss-console#2529, critique point 1). The recipient-lock pattern applied to
-#: content rather than to an address: what the person is asked to confirm has to
-#: be the sentence in the broker's row, byte for byte, or the confirmation is a
-#: confirmation of something else. Bounded like ``_STAGE_PLANS``.
-_READBACK_OWED: OrderedDict[str, list[str]] = OrderedDict()
-_MAX_READBACKS = 8
-
-#: The proposals ``pre_llm_call`` decided this turn's sender confirmed and
-#: left for a submit: a rule waiting on an administrator, and the person's own
-#: rule only when a gate stopped the code commit (2026-11-19). Written in the one
-#: hook that sees the message and the sender, read by the one hook that can
-#: block, exactly like ``_ADMIN_STASH``. A submit naming any other id is
-#: refused: the model does not get to decide what was confirmed. A SET since one
-#: reply may confirm several of a person's own rules.
-_CONFIRMED_STASH: dict[str, set[str]] = {}
-
-#: The confirmed rules' own sentences, kept beside the ids for exactly one
-#: purpose: :func:`_in_effect_gate` must not read the RULE as a claim about
-#: itself. A rule that says "from now on, letters are formal" carries a claim
-#: phrase in its own body, and a reply that quotes the rule back is quoting,
-#: not asserting.
-_CONFIRMED_TEXT: dict[str, list[str]] = {}
-
-#: The fixed reply to a confirmation this turn committed by code
-#: (:func:`readback_confirm.confirmed_say`), discounted by the gates exactly as
-#: the rule's own sentence is: the seat wrote it from the committed row.
-_CONFIRMED_SAY: dict[str, str] = {}
-
-#: The person's own rules this turn committed by code, as their rows, so
-#: ``establish_pending`` can say what became of them (a just-confirmed rule must
-#: not vanish from the list and read as a failure), and so the in-effect gate
-#: still holds a reply that calls one installed.
-_COMMITTED_TURN: dict[str, list[dict[str, Any]]] = {}
-
-#: session -> the proposals whose sentence code found verbatim in the person's
-#: own email: the only rule sentences exempt from the citation scan (R2.4).
-_VERIFIED: dict[str, set[str]] = {}
-
-#: session -> the proposal ids behind this turn's tool handles
-#: (``own_rules.turn_handle``).
-_TURN_HANDLES: dict[str, list[str]] = {}
-
-#: Run id -> proposal id, recorded when a submit that carried a proposal is
-#: accepted. The broker echoes both, and the pair is the only way to read a
-#: later ``establish_status`` as "THAT rule installed": the person-scope result
-#: names the person and the digest, never the proposal it came from.
-_SUBMIT_RUNS: OrderedDict[str, str] = OrderedDict()
-_MAX_SUBMIT_RUNS = 16
-
-#: Proposal ids this session has OBSERVED installed, keyed by session. Written
-#: only from a broker answer -- an ``establish_status`` result whose status is
-#: ``installed``, or a submit refusal in which the broker itself says the rule
-#: is already committed and in effect. Never written from anything the model
-#: said. Read by :func:`_in_effect_gate`, which is the whole point: "in effect"
-#: is a fact about the seat, and the seat is the only thing entitled to assert
-#: it (ss-console#2529, pilot 2026-08-21).
-_INSTALLED_RULES: OrderedDict[str, set[str]] = OrderedDict()
-_MAX_INSTALLED = 8
-
-#: The last thing the broker said when it refused a commit this session. The
-#: gate quotes it back, because a reply that says "I could not commit it" and
-#: does not say WHY is the same dead end for the firm as the false claim.
-_LAST_SUBMIT_REFUSAL: OrderedDict[str, str] = OrderedDict()
-_MAX_REFUSALS = 8
-
 #: Sessions in which ``operations_request`` has actually passed a request to SMD
 #: (ss-console#2546). Read by :func:`_operations_gate`, which refuses a reply
 #: that PROMISES a routine change on a turn where nothing was passed on. The
@@ -540,8 +376,8 @@ _MAX_OPS_RESOLVED = 8
 #: the refusal being silent, because they now believe the request is answered and
 #: will not chase it.
 #:
-#: WRITTEN FROM BROKER ANSWERS ONLY, never from anything the model said, exactly
-#: like :data:`_INSTALLED_RULES`. Two writers: the turn that successfully
+#: WRITTEN FROM BROKER ANSWERS ONLY, never from anything the model said.
+#: Two writers: the turn that successfully
 #: recorded the answer (``ops_resolve`` returned ok), and the turn that read a
 #: row already in a terminal state. Both are facts this seat observed; a
 #: refusal, an unreadable answer, or an unlisted sender writes nothing.
@@ -555,20 +391,6 @@ _MAX_OPS_CLOSURE_SEEN = 8
 #: one caller can win); this only saves the round trip.
 _OUTCOMES_REPORTED: OrderedDict[str, set[str]] = OrderedDict()
 _MAX_OUTCOMES = 8
-
-#: Run id -> the answer the broker gave for it, kept because that answer is a
-#: ONE-SHOT read (ss-console#2546 follow-up). The seat now polls a run itself to
-#: learn whether a rule installed, and whichever caller reads the result first
-#: is the caller who deletes it. Without this, the seat winning that race would
-#: leave the model's own ``establish_status`` answering "unknown run_id" on a
-#: run that had just succeeded -- the seat would have taken the model's
-#: evidence away in the act of gathering its own.
-#:
-#: Not a widening of who may read what: the result has already been delivered to
-#: this process, by the broker, for this run. Serving it back is the same bytes
-#: to the same reader.
-_STATUS_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
-_MAX_STATUS_CACHE = 8
 
 #: THE CLAIM. One proposal, one outcome letter, held across every observer in
 #: this process (ss-console#2546, live 2026-08-23T13:15Z).
@@ -594,49 +416,17 @@ _MAX_STATUS_CACHE = 8
 #: transport comes back on the next sweep. Retained when it went, because the
 #: row is then marked and there is nothing left to retry.
 #:
-#: EVERY OUTCOME KIND, not just the install. It started life as
-#: ``_INSTALL_NOTIFIED``, covering the one letter that had three observers; the
-#: operations letters have two apiece (the sweeper and the requester's own next
-#: turn) and raced for exactly the same reason, so the register is now keyed on
-#: the proposal alone and every letter -- installed, done, declined, lapsed, for
-#: a rule row or an operations row -- passes through it. A proposal has at most
+#: EVERY OUTCOME KIND: each letter has two observers (the sweeper and the
+#: requester's own next turn), so the register is keyed on the proposal alone and
+#: every letter, for an act or an operations row, passes through it. A proposal has at most
 #: one outcome, so the id alone is the right key: there is no second letter this
 #: could wrongly suppress.
 _OUTCOME_CLAIM_LOCK = threading.Lock()
 _OUTCOME_CLAIMED: OrderedDict[str, None] = OrderedDict()
 _MAX_OUTCOME_CLAIMED = 64
 
-#: How the seat waits out an install. The intake converges over up to 90 s
-#: (``establish_intake._wait_for_converge``), and the pilot run that this fixes
-#: took 20 s, so a single poll fired immediately after the submit reads
-#: "pending" and learns nothing. Front-loaded because most runs land early;
-#: bounded because a handler that never returns is a turn the firm never gets an
-#: answer on. Ten reads, roughly 100 s of waiting.
-_INSTALL_POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.0, 18.0)
-
-#: Phrases that assert a rule is ALREADY in force. Deliberately not a list of
-#: "words about rules": each of these is a completed-state claim, and the
-#: hedged forms ("will be in effect", "could not be committed") are excluded by
-#: :data:`_EFFECT_HEDGES` rather than by leaving the phrase out, so the honest
-#: sentences the seat asks the model to send keep passing.
-_EFFECT_CLAIMS = (
-    "in effect",
-    "in force",
-    "takes effect",
-    "take effect",
-    "taken effect",
-    "committed",
-    "applied",
-    "installed",
-    "from now on",
-    "going forward",
-)
-
 #: Read immediately before a claim phrase: it is then a promise, a condition or
-#: a denial, not an assertion of present effect. "recorded and will be in
-#: effect within a minute" is exactly what :data:`_CONFIRMED_NOTE` asks for on a
-#: converging run, and "confirmed but could not be committed" is what the gate
-#: itself asks for -- neither may be blocked.
+#: a denial, not an assertion that the thing is finished.
 _EFFECT_HEDGES = (
     "will",
     "going to",
@@ -673,8 +463,7 @@ _EFFECT_HEDGES = (
 #: the claim.
 _HEDGE_WINDOW = 24
 
-#: Phrases that assert an operations request is FINISHED. The twin of
-#: :data:`_EFFECT_CLAIMS`, and narrow in the same way: each of these is a
+#: Phrases that assert an operations request is FINISHED, narrow on purpose: each is a
 #: completed-state claim about the request itself, not a word that happens to
 #: appear near one. Bare "done" is deliberately absent -- it is the answer SMD
 #: writes and the word the seat quotes back, and a gate that read every "done"
@@ -767,152 +556,17 @@ _STAGE_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-#: The reach of a firm rule about the firm's documents (shared/rule_reach.py).
-_DOC_KINDS_HELP = (
-    "For a work_product rule: the kinds of document it covers, ONLY the kinds the "
-    "person's own message names (or every kind when they say all of the firm's "
-    "documents). The seat checks this against their words and refuses more."
-)
-_ATTORNEY_HELP = (
-    "For a work_product rule limited to one attorney's documents: that attorney's "
-    "full name. Only when the person is that attorney or names them; otherwise null."
-)
-
-_READER_HELP = (
-    "For a work_product rule limited to documents written to one reader: that "
-    "reader. Only when the person's own message says so; otherwise null, which "
-    "covers every reader."
-)
-
-_PROPOSE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "scope": {
-            "type": "string",
-            "enum": ["person", "firm_adjust"],
-            "description": (
-                "'firm_adjust' when the rule is about how a KIND OF FIRM OUTPUT "
-                "reads — every client letter, every memo. 'person' when it is "
-                "about work produced for the person speaking to you."
-            ),
-        },
-        "subject": {
-            "type": "object",
-            "description": (
-                "What the rule attaches to. For 'person': {person: their exact "
-                "address}. For 'firm_adjust': {output_class, property}."
-            ),
-            "properties": {
-                "person": {"type": ["string", "null"]},
-                "output_class": {
-                    "type": ["string", "null"],
-                    "enum": [*sorted(OUTPUT_CLASSES), None],
-                    "description": _CLASS_CHOICE_MAP,
-                },
-                "property": {"type": ["string", "null"], "enum": [*SPEC_PROPERTIES, None]},
-                "doc_kinds": {
-                    "type": ["array", "null"],
-                    "items": {"type": "string", "enum": list(WORDING_KINDS)},
-                    "description": _DOC_KINDS_HELP,
-                },
-                "attorney": {"type": ["string", "null"], "description": _ATTORNEY_HELP},
-                "reader": {
-                    "type": ["string", "null"],
-                    "enum": [*WORDING_READERS, None],
-                    "description": _READER_HELP,
-                },
-            },
-        },
-        "text": {
-            "type": "string",
-            "description": (
-                "The rule in one sentence, in your own plain words — what it "
-                "asks for, not a quote of their email. This exact sentence is "
-                "what they will be shown and what will be committed, so write "
-                "the thing you would want to read back in a year."
-            ),
-        },
-        "instructed_by": {
-            "type": "string",
-            "description": "The exact address of the person stating the rule.",
-        },
-        "quote": {
-            "type": ["string", "null"],
-            "description": (
-                "The exact words of the person's OWN message that state this "
-                "rule, copied character for character. Always supply it: on a "
-                "turn that also read other mail the rule is recorded only when "
-                "this quote is found in what they wrote."
-            ),
-        },
-        "source_ref": {
-            "type": "string",
-            "description": "Where they said it (message id, thread).",
-        },
-        "for_admin": {
-            "type": ["boolean", "null"],
-            "description": (
-                "True when the person stating a FIRM rule is not one of the "
-                "firm's Operator admins, so it waits for an admin to apply it. "
-                "Never true for a personal rule."
-            ),
-        },
-        "restates": own_rules.RESTATES_SCHEMA,
-    },
-    "required": ["scope", "subject", "text", "instructed_by", "source_ref"],
-    "additionalProperties": False,
-}
-
-_PENDING_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "sender": {
-            "type": ["string", "null"],
-            "description": "Whose outstanding rules to list, as an address.",
-        },
-        "include_for_admin": {
-            "type": ["boolean", "null"],
-            "description": (
-                "Also list rules waiting for an admin to apply. Only ask for "
-                "these when the person speaking is an Operator admin."
-            ),
-        },
-        "proposal_id": {
-            "type": ["string", "null"],
-            "description": "Look up one rule by its tag instead of listing by sender.",
-        },
-    },
-    "additionalProperties": False,
-}
-
 _SUBMIT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "scope": {
             "type": ["string", "null"],
-            "enum": ["firm", "person", "firm_adjust", None],
+            "enum": ["firm", "person", None],
             "description": (
                 "'firm' (the default) establishes firm-level voice/shape from a "
                 "staged document set — Operator admins only. 'person' records the "
                 "SPEAKER's own personal preferences for their own work — no "
-                "staging, no corpus; only the person themselves may do it. "
-                "'firm_adjust' commits ONE rule the person already confirmed; it "
-                "needs proposal_id and nothing else about the rule, because the "
-                "sentence comes from what they were shown. Same on 'person' "
-                "when you have a confirmed proposal_id."
-            ),
-        },
-        "proposal_id": {
-            "type": ["string", "null"],
-            "description": (
-                "The tag of the rule the person confirmed, without the brackets "
-                "(e.g. '7f3a2c1d'). Required for scope 'firm_adjust'. You may "
-                "only pass an id the seat told you was confirmed on this turn. "
-                "WITH one, pass NOTHING ELSE about the rule: no spec_body, no "
-                "text, no person, no output_class, no property. The seat holds "
-                "the sentence the person was shown and commits that; a submit "
-                "that restates it, even accurately, is refused, and rewriting "
-                "your version cannot make it pass."
+                "staging, no corpus; only the person themselves may do it."
             ),
         },
         "append": {
@@ -926,11 +580,10 @@ _SUBMIT_SCHEMA: dict[str, Any] = {
         "person": {
             "type": ["string", "null"],
             "description": (
-                "Required for scope 'person' WITHOUT a proposal_id: the email "
+                "Required for scope 'person': the email "
                 "address of the person whose preferences these are. It MUST be "
                 "exactly the address of the person speaking to you, and the gate "
-                "refuses any other value. With a proposal_id, omit it: the seat "
-                "takes the person from the confirmed proposal."
+                "refuses any other value."
             ),
         },
         "staging_id": {
@@ -973,9 +626,7 @@ _SUBMIT_SCHEMA: dict[str, Any] = {
                 "The spec you drafted, as prose for the drafting model. Carries "
                 "NO client text beyond the approved fixed strings and NO digits "
                 "outside {{profile.*}} tokens — the gates refuse both. Required "
-                "for 'install' from a staged corpus, and forbidden when you are "
-                "committing a confirmed proposal_id, because that sentence is the "
-                "person's, not yours to write."
+                "for 'install'."
             ),
         },
         "assertions": {
@@ -1049,30 +700,14 @@ _SUBMIT_DESCRIPTION = (
     "profile you draft the spec against, 'install' to submit your drafted spec "
     "through the compiler gates and install it on pass. Returns a run_id to poll "
     "with establish_status. The result names any auto-demoted rules and the "
-    "documents that violated them; relay those plainly in your reply. To commit "
-    "a rule someone just confirmed, pass its proposal_id and nothing describing "
-    "the rule; the seat commits the sentence they were shown."
+    "documents that violated them; relay those plainly in your reply. A sentence "
+    f"someone wrote about how documents should read is not this: use {TOOL_PROPOSE}."
 )
 
 _STATUS_DESCRIPTION = (
     "Check an establishment run. Returns the run's result once: gate verdicts, "
     "demotions, and whether the spec is installed or still converging. Poll "
     "after establish_submit; report the outcome honestly, including rejections."
-)
-
-_PROPOSE_DESCRIPTION = (
-    "State a rule back for the person to confirm, when someone tells you how a "
-    "kind of output should read from now on. Nothing changes yet: this returns "
-    "the exact block you must include in your reply, word for word; it ends by "
-    "asking them to reply yes. Put the rule in `text` in their words, and keep a "
-    "citation they wrote (a code section, a case) exactly as they wrote it. When "
-    "they answer, the seat records it and tells you what to reply."
-)
-
-_PENDING_DESCRIPTION = (
-    "List the rules a person has stated but not yet confirmed. Use it when "
-    "someone answers about a rule and you need to know which one, or when they "
-    "ask what is outstanding. Reading changes nothing."
 )
 
 #: One line, appended to ADMIN turns only — the same condition the gate itself
@@ -1092,10 +727,9 @@ _ADMIN_DOCUMENTS_LINE = (
 _REFUSAL_MESSAGE = (
     "Refused: only the firm's Operator admins can establish firm-level "
     "voice/shape from documents (scope.admins, ss ADR 0085 §2). If what this "
-    f"person described is one standing rule about a kind of output, use "
-    f"{TOOL_PROPOSE} with for_admin true instead: it is recorded under their "
-    "name and an Operator admin puts it in force by replying 'apply that'. "
-    "Tell them that is what happened, and who can release it."
+    f"person described is one standing rule about how documents read, use "
+    f"{TOOL_PROPOSE} instead: anyone on the firm's staff can state one, and it "
+    "applies at once."
 )
 
 _PERSON_MISMATCH_MESSAGE = (
@@ -1104,249 +738,45 @@ _PERSON_MISMATCH_MESSAGE = (
     "the person speaking — you may not record preferences for anyone else, and "
     "being an Operator admin does not change that. If they described how a "
     "FIRM output should look or sound, that is firm-level establishment "
-    "(admins) or a firm_adjust rule proposed for an admin to apply."
+    f"(admins), or one standing rule, which {TOOL_PROPOSE} records for anyone."
+)
+
+_SUBMIT_RULE_MESSAGE = (
+    f"Refused: a standing rule is not committed with {TOOL_SUBMIT}. {TOOL_PROPOSE} "
+    "records it in the same call and returns the one sentence your reply carries."
 )
 
 # ---------------------------------------------------------------------------
-# Propose / read back / confirm (ss-console#2529)
+# Held acts and output classes (ss-console#2529, operator-own-matter)
 # ---------------------------------------------------------------------------
-
-#: THE TAINT REFUSAL, and why it exists on THIS verb when the module header
-#: says there is deliberately no taint gate here.
-#:
-#: Both are true, and the difference is where the words come from. A document
-#: establishment reads the firm's own files through a connector — the turn is
-#: tainted BY DOING THE JOB, which is why gating it would refuse every
-#: legitimate run, and why the Captain ruled it out on 2026-08-02. A proposed
-#: rule has no documents in it at all: its content is a sentence the sender
-#: typed. So on this verb a tainted turn means something specific and bad —
-#: the sentence may have come from content that arrived from outside the firm,
-#: and a standing rule seeded by a stranger's email is the exact shape of the
-#: attack the corrections plugin's taint gate was built against.
-_PROPOSE_TAINTED_MESSAGE = (
-    "Not recorded yet: this turn also read content from outside {sender}'s own "
-    "message, so the rule has to be traced to their words. Call establish_propose "
-    "again with `quote` set to the exact words of {sender}'s own message that "
-    "state this rule, copied character for character (at least three words; one "
-    "rule per call). If their own message does not state it, do not propose it. "
-    "Never ask them to resend or restate a rule they already wrote to you."
-)
-
-#: The refusal for a rule aimed at an output class that does not exist.
-#:
-#: LIVE (pilot, 2026-08-22, 20:29Z-20:52Z). Four firm rules were recorded against
-#: invented classes -- ``demand_letter`` once, ``letter`` three times, one of
-#: them explicitly about "internal emails to our own staff", which is ``staff``.
-#: Nothing refused them, the intake installed them into directories nothing
-#: reads, and the firm was told each one was in effect. A rule that binds to no
-#: output, reported as in force, is worse than a refusal by a wide margin: the
-#: firm stops watching for the behaviour because it believes it was already
-#: instructed.
-#:
-#: IT NAMES WHAT EACH CLASS IS, not just the six slugs. The model's guess was
-#: reasonable from a slug list and obviously wrong from the sentences, which is
-#: the difference between a gate the next call can pass and one it cannot.
-#: Said back to the person alongside the readback, so the class is something
-#: they can correct rather than something they find out about later.
-#:
-#: IT IS A SEAT NOTE, NOT PART OF THE READBACK, and that is a constraint rather
-#: than a preference. The readback is minted by the broker and pinned verbatim by
-#: :func:`_readback_gate`; a seat that appended a sentence to it would break the
-#: lock that makes "what they agreed to" checkable. So the block stays exactly
-#: as the broker rendered it, and this rides beside it.
-_CLASS_READBACK_NOTE = (
-    "This rule will attach to {words}. Say that to them in your own words next "
-    "to the block -- 'that will apply to {words}' -- so they can tell you now if "
-    "it is the wrong kind of output. A rule on the wrong class is not wrong when "
-    "it is applied, it is wrong forever and silently."
-)
 
 _UNKNOWN_CLASS_MESSAGE = (
     "Refused: '{output_class}' is not one of this Operator's output classes, so "
-    "a rule attached to it would bind to nothing at all while looking installed. "
+    "a spec attached to it would bind to nothing at all while looking installed. "
     "The classes are: {catalogue}. Pick the one that matches the kind of output "
-    "the person actually described and propose it again. Do not invent a class "
+    "the person actually described and submit it again. Do not invent a class "
     "from the words they used -- 'letter', 'demand letter' and 'email' are kinds "
     "of document, not classes, and the class is decided by WHO READS IT."
-)
-
-_PROPOSE_NO_SENDER_MESSAGE = (
-    "Refused: a standing rule is recorded under the name of the person who "
-    "stated it, and this turn has no verified sender to record. Nothing was "
-    "recorded."
-)
-
-_PROPOSE_SUBJECT_MESSAGE = (
-    "Refused: a personal rule belongs to the person themselves (ss ADR 0085 "
-    "§6), so its subject must be exactly the address of the person speaking. "
-    "If they described how a FIRM output should read, that is scope "
-    "'firm_adjust' — and if they are not an Operator admin, propose it with "
-    "for_admin true so an admin can apply it."
-)
-
-_SUBMIT_UNCONFIRMED_MESSAGE = (
-    "Refused: rule {proposal_id} was not confirmed on this turn, so there is "
-    "nothing to commit. A rule is committed only after the person it belongs "
-    "to answers the readback — the seat tells you when that happens, and until "
-    "it does, the rule stays exactly where it is. Do not tell them it is in "
-    "effect."
-)
-
-_SUBMIT_REFUSED_NOTE = (
-    "The seat refused this commit. Report that refusal to the person in your "
-    "reply, in the seat's own words, and say plainly that the rule is NOT in "
-    "effect. Do NOT submit again with different wording: the sentence being "
-    "committed comes from what the person was shown and confirmed, not from "
-    "this call, so re-writing it cannot make the commit succeed and a fresh "
-    "sentence is one nobody agreed to. If the refusal names something you can "
-    f"genuinely fix (a missing {TOOL_STATUS} run, an expired proposal), do that "
-    "one thing; otherwise say what happened and stop."
-)
-
-#: Says only what the seat knows (2026-11-21): that no install was OBSERVED.
-#: It used to say the commit did not succeed, which was false whenever the
-#: commit had succeeded and the install had not yet landed, and the model then
-#: told the firm nothing was recorded.
-_IN_EFFECT_UNPROVEN_MESSAGE = (
-    "Refused: this message tells the person a rule is in force, and nothing on "
-    "this seat has observed rule {proposal_id} installed yet: no {status_tool} has "
-    "reported it installed. Of everything in a reply "
-    "this is the one sentence that cannot be walked back, because once the "
-    "firm believes a rule is in effect they stop asking for it and start "
-    "reading every later output as proof it works.\n\n"
-    "{refusal}"
-    "Send instead what actually happened. If the commit succeeded, say the rule "
-    "is recorded and will be in effect shortly; if the seat refused it, say so and "
-    f"quote what the seat said. Call {TOOL_STATUS} on the run first, and say it is "
-    "in effect only once the status says installed."
-)
-
-#: Filled into the message above when the broker actually said something. An
-#: empty refusal (the model never called submit at all) leaves it out rather
-#: than printing a heading over nothing.
-_IN_EFFECT_REFUSAL_BLOCK = 'The seat\'s last word on committing it was: "{message}"\n\n'
-
-_SUBMIT_NEEDS_PROPOSAL_MESSAGE = (
-    f"Refused: scope 'firm_adjust' commits a rule the person already confirmed, "
-    "so it needs the proposal_id of that rule and takes the sentence from "
-    f"there. To state a NEW rule, call {TOOL_PROPOSE} and read it back first."
 )
 
 #: The content half of the recipient-lock pattern (critique point 1). Same
 #: argument, one level in: the possession lock guarantees a code reaches only
 #: the rostered address, and this guarantees the sentence a person is asked to
-#: confirm is the sentence in the broker's row. Both properties have to hold
+#: answer is the sentence in the broker's row. Both properties have to hold
 #: mechanically, because both are properties the model would otherwise be
 #: trusted to preserve while paraphrasing.
 _READBACK_MISSING_MESSAGE = (
-    "Refused: you proposed a rule on this turn, and the message you are about "
-    "to send does not contain the block the seat returned. The person can only "
+    "Refused: there is something for this person to answer, and the message you "
+    "are about to send does not contain the block the seat returned. They can only "
     "agree to the sentence they are shown, so that block goes out word for "
     "word, in your reply, unedited:\n\n{readback}\n\n"
     "Put it in the body and send again. Add whatever else you want around it."
 )
 
-_OLD_BROKER_MESSAGE = (
-    "This seat's broker does not support standing rules yet, so nothing was "
-    "recorded and nothing is in effect. Tell the person you have noted what "
-    "they asked for and that it is not yet something you can make stick, and "
-    "then do what they asked for the message in front of you."
-)
-
-_CONFIRMED_NOTE = (
-    'The person just confirmed rule [rule {proposal_id}]: "{text}". Commit it '
-    f"now with {TOOL_SUBMIT}, and pass EXACTLY these arguments: scope "
-    "'{scope}', proposal_id '{proposal_id}', instructed_by, source_ref (and "
-    "append, on a personal rule). Do not pass the rule's text, spec_body, "
-    "person, output_class or property. The seat commits the sentence the "
-    "person was shown, from its own record, and a submit that restates it in "
-    "your words is refused outright. "
-    f"Then call {TOOL_STATUS} on the run it returns. Reply with what is in "
-    "effect, for whom, and from when — but only say it is IN EFFECT once the "
-    "status says installed. If the status says it was accepted and is still "
-    "converging, say it is recorded and will be in effect within a minute, and "
-    "do not promise a further message; if it says the proposal expired, ask them to state "
-    "the rule again. If the commit was REFUSED, say that it was confirmed and "
-    "could not be committed, and quote what the seat said. Never claim effect "
-    "you have not observed."
-)
-
-
-#: Appended to :data:`_CONFIRMED_NOTE` when the rule's class has no live reader
-#: (:data:`shared.output_classes.LIVE_RULE_READER_CLASSES`, 2026-11-04). The
-#: install is still worth committing; the claim of effect is not true.
-_UNREAD_CLASS_NOTE = (
-    " This rule is about {work}, and that work is produced by a part of the "
-    "Operator that does not read the firm's rules yet. So even once the status "
-    "says installed, do NOT say it is in effect: say it is recorded and has been "
-    "passed to SMD to build into that work. Give no date, and do not promise a "
-    "further message."
-)
-
-#: A layout rule the seat compiled part of (shared/layout_rules.py). The clauses
-#: come from code, so the reply cannot blur them.
-_PART_READ_NOTE = (
-    " Part of this rule takes effect and part does not, and the reply must say "
-    "which. Once the status says installed, say these parts are in effect from the "
-    "next document: {effect}. Say these parts are recorded and have been passed to "
-    "SMD, and are not in effect: {recorded}. Give no date, and do not promise a "
-    "further message."
-)
-
-_RELATIVE_NOTE = (
-    " Where the rule asks for more of something with no number, we add one step, "
-    "and the note with the document states the value we used; say so, and that "
-    "they can ask for more."
-)
-
-
-def _unread_class_note(row: Any) -> str:
-    """The extra instruction for a firm rule nothing reads, or reads in part, else
-    ``""``. Its "passed to SMD" needs something behind it, and an administrator
-    confirming their own rule gets no letter, so this is where that page goes.
-
-    Firm rules only. A personal rule is read by the person-preference loader,
-    which is a different reader with its own scope.
-    """
-    if not isinstance(row, dict) or str(row.get("scope") or "firm_adjust") == "person":
-        return ""
-    output_class = _row_output_class(row)
-    if has_live_rule_reader(output_class):
-        return ""
-    proposal_id = str(row.get("proposal_id") or "")
-    if output_class in layout_rules.LAYOUT_RULE_CLASSES:
-        got = layout_rules.compile_rule(str(row.get("text") or ""))
-        if got["compiled"]:
-            relative = _RELATIVE_NOTE if any(c["relative"] for c in got["compiled"]) else ""
-            if not got["prose"]:
-                # Every clause is read, so the status line governs.
-                return relative
-            rule_dispatch._page_unread_rule(proposal_id, output_class)
-            return (
-                _PART_READ_NOTE.format(
-                    effect="; ".join(c["text"] for c in got["compiled"]),
-                    recorded="; ".join(c["text"] for c in got["prose"]),
-                )
-                + relative
-            )
-    rule_dispatch._page_unread_rule(proposal_id, output_class)
-    return _UNREAD_CLASS_NOTE.format(
-        work=describe_output_class(output_class) or "that kind of work"
-    )
-
-
-_FOR_ADMIN_ON_ADMIN_MESSAGE = (
-    "Refused: for_admin marks a rule as WAITING for an administrator, and this "
-    "turn's sender is one. Propose it with for_admin false and ask them to "
-    "confirm it themselves; marking it otherwise would email the firm's "
-    "administrators a request from somebody who could simply have said yes."
-)
-
-_DECLINED_ADMIN_NOTE = (
-    "You declined [rule {proposal_id}] on the firm's behalf. It is closed, and "
-    "{requester} has ALREADY been emailed to say so. Confirm to this "
-    "administrator that it will not be applied and that the person who asked "
-    "has been told. Do not send anything yourself."
+#: A reply written before an agreed act's call was made could only guess how it ended.
+_ACT_NOT_CALLED_MESSAGE = (
+    "Refused: an administrator agreed to this and its call has not been made, so it is "
+    "not done:\n\n{line}\n\nCall {tool} now, then write the reply from what it returns."
 )
 
 _OPERATIONS_NUDGE = (
@@ -1369,11 +799,11 @@ _OPERATIONS_FUTURE_MESSAGE = (
     "routine, when it starts, or what it will contain, or name who decides it."
 )
 
-#: What SMD is told when their reply named a request but said neither of the two
-#: words. A FIXED template on the sweeper's path, not prose the model composes:
+#: What SMD is asked when their reply named a request and this seat could not tell
+#: whether the change was made. A FIXED template on the sweeper's path, not prose the model composes:
 #: it is a message this seat sends to SMD under its own name about the firm's
 #: request, and the model has no part in it.
-_OPS_ASK_UNPARSED_SUBJECT = "Please answer this in one word [ops {proposal_id}]"
+_OPS_ASK_UNPARSED_SUBJECT = "Has this change been made? [ops {proposal_id}]"
 
 _OPS_ASK_UNPARSED_BODY = """Your reply came back but this seat could not read it
 as an answer, so the request is still open and {requester} has not been told
@@ -1381,11 +811,8 @@ anything:
 
 {readback}
 
-Reply keeping [ops {proposal_id}] in the subject, starting with one of:
-
-  done                     -- you have made the change
-  done, <what you did>     -- the same, with a line they will see
-  no, <why not>            -- you are not making it, and your words are quoted
+Has this change been made, or are you not making it? If you are not, why not? What
+you say about it is quoted to them.
 
 You are asked once by email. The request stays open, and on the hourly triage,
 until it is answered.
@@ -1405,6 +832,11 @@ _OPS_NOT_RECORDED_NOTE = (
     "the person who asked directly. Do not say the answer was recorded."
 )
 
+_OPS_IN_HAND_NOTE = (
+    "SMD is working on [ops {proposal_id}] and has not finished it. Nothing was "
+    "recorded and the request stays open. Acknowledge in one line."
+)
+
 _OPS_ALREADY_ANSWERED_NOTE = (
     "[ops {proposal_id}] has already ended, so this reply changed nothing and "
     "the person who asked has already been told, or is about to be. Acknowledge "
@@ -1412,15 +844,15 @@ _OPS_ALREADY_ANSWERED_NOTE = (
 )
 
 _OPS_ASKED_NOTE = (
-    'SMD\'s reply named [ops {proposal_id}] but did not say "done" or "no", so '
-    "nothing was recorded and the person who asked has been told nothing. This "
-    "seat has ALREADY emailed SMD asking for one of those two words. Say that in "
+    "SMD's reply named [ops {proposal_id}] but did not say whether the "
+    "change was made, so nothing was recorded and the person who asked has been "
+    "told nothing. This seat has ALREADY emailed SMD to ask. Say that in "
     "one line and do not call a send tool: the message is already gone."
 )
 
 _OPS_ASK_NOT_SENT_NOTE = (
-    'SMD\'s reply named [ops {proposal_id}] but did not say "done" or "no", so '
-    "nothing was recorded. This seat could not ask them for a plain answer: "
+    "SMD's reply named [ops {proposal_id}] but did not say whether the change was "
+    "made, so nothing was recorded. This seat could not ask them: "
     "{reason}. Say exactly that in one line."
 )
 
@@ -1445,8 +877,8 @@ _OPS_CLOSURE_UNPROVEN_MESSAGE = (
 )
 
 _OPS_ALREADY_ASKED_NOTE = (
-    'SMD\'s reply named [ops {proposal_id}] but did not say "done" or "no", and '
-    "they have already been asked once for a plain answer. Nothing was recorded "
+    "SMD's reply named [ops {proposal_id}] but did not say whether the change was "
+    "made, and they have already been asked once. Nothing was recorded "
     "and nothing further was sent. Say that in one line."
 )
 
@@ -1548,94 +980,17 @@ _OPERATIONS_PROMISE_MESSAGE = (
     "and send the reply again."
 )
 
-_DECLINED_NOTE = (
-    "The person did NOT agree to the rule you read back ({candidates}). Do not "
-    f"call {TOOL_SUBMIT}. Acknowledge that nothing was recorded, and if they "
-    "described something different, propose that instead."
+#: The answers a held act allows (``shared.reply_reader``). Only the first releases it.
+_YES = "yes_as_asked"
+_YES_WITH_CHANGE = answer_notes.YES_WITH_CHANGE
+_NO = "no"
+_ACT_ANSWERS = (
+    _YES,
+    _YES_WITH_CHANGE,
+    _NO,
+    reply_reader.UNCLEAR,
+    reply_reader.NOT_AN_ANSWER,
 )
-
-_ACT_CONFIRMED_NOTE = (
-    "The administrator confirmed [act {proposal_id}]. Call {tool} now with "
-    "exactly: {payload}. Do not change any value, do not add one, and do not "
-    "call anything else first. Then report the read-back fields the tool "
-    "returns, naming what the firm's system of record now holds. If it refuses, "
-    "say what it refused and stop."
-)
-
-_ACT_NOT_ADMIN_NOTE = (
-    "The person agreed to [act {proposal_id}], but only an Operator "
-    "administrator can tell this seat to act on the firm's system of record, and "
-    "they are not one. Nothing was recorded and nothing will be done. Say so "
-    "plainly, name who can ({admins}), and do not call the tool."
-)
-
-_ACT_NOT_OPEN_NOTE = (
-    "The person agreed to [act {proposal_id}], but this seat is no longer "
-    "holding that as something to do, so nothing will be done. Say so, and "
-    "offer to put the same thing to them again."
-)
-
-#: An untagged affirmative when exactly ONE thing is outstanding for this
-#: person (ss-console 2026-10-29, matter 984511). The old note told the model
-#: the person had "more than one thing outstanding" and asked for
-#: ``[rule x] yes`` even when the one thing was an act, so a firm administrator
-#: who wrote "Yes place it." was asked to retype a tag. Binding stays by tag: a
-#: bare yes still confirms nothing, and there is no phrase matching across
-#: threads. What changes is the reply. It restates the one item with its own
-#: tag, verbatim (the readback lock enforces the verbatim part), so the next
-#: one-word answer in that thread quotes the tag and confirms it.
-_ASK_SINGLE_NOTE = (
-    "The person answered in the affirmative, and exactly one thing is "
-    "outstanding for them: {tag}. Their reply did not carry the tag, so "
-    "nothing was confirmed and nothing will be done on this turn. Open your "
-    "reply with this question, before any other detail, carrying this block "
-    "word for word, unedited:\n\n{readback}\n\n"
-    "and ask them to reply {answer} to confirm it. Say that a one-word reply "
-    "to this email is enough. Do not ask them to type the tag."
-)
-
-_ASK_NOTES: dict[str, str] = {
-    "unnameable": (
-        "The person answered in the affirmative, but the only thing this seat "
-        "is holding is a message withheld for approval, and that is approved on "
-        "the owner's own channel rather than by email. Nothing was released. "
-        "Say what is waiting and leave it waiting."
-    ),
-    "needs_tag": (
-        "The person answered in the affirmative but named no tag, and they "
-        "have more than one thing outstanding ({candidates}). Ask which, and "
-        "tell them the quickest answer is to reply with the tag and the word "
-        "yes, like `{first_tag} yes`."
-    ),
-    "needs_affirmative": (
-        "The person's message mentions {first_tag} but does not agree "
-        "to it in their own words. Do not act on it. Ask them plainly to reply "
-        "`{first_tag} yes` if they want it."
-    ),
-    "ambiguous": (
-        "The person agreed, but more than one outstanding rule matches what "
-        "they named ({candidates}). Ask which one they mean, quoting each in a "
-        "sentence, and ask them to answer with the tag."
-    ),
-    "unknown_tag": (
-        "The person quoted a rule tag ({candidates}) that this seat has no "
-        "record of — it may have expired, or already be in force. Do not "
-        "commit anything. Say so, and offer to state the rule again."
-    ),
-    "not_theirs": (
-        "The person agreed to a rule ({candidates}) that is not theirs to "
-        "confirm. A rule about the firm's own output that was stated by "
-        "someone else is put in force by an Operator admin replying 'apply "
-        "that'. Say who can, and do not commit it."
-    ),
-    "qualified": (
-        "The person answered the rule ({candidates}) with a change or a "
-        "condition rather than a plain yes. That is not agreement to the "
-        "sentence as stated, and it is not a refusal either. Do not commit it. "
-        f"Read back the rule as they now mean it — a fresh {TOOL_PROPOSE} — and "
-        "ask them to confirm that one."
-    ),
-}
 
 # ---------------------------------------------------------------------------
 # Staging refusals (ss#2247) — see the reference-staging block in the docstring
@@ -1713,9 +1068,6 @@ _TEXT_REQUIRED = (
 #: Mirrors ``shared.msgraph_poller._EMAIL_CAPABILITY`` — the connectors key the
 #: seat's mail rides on.
 _EMAIL_CAPABILITY = "Email"
-
-#: The one probed-WEAK custody (ss#2164): inbound From headers unverifiable.
-_AGENTMAIL_ADAPTER = "agentmail"
 
 #: Custodies exempt from the ceremony because the client tenant authenticates
 #: the sender before the Operator reads the message (ADR 0085 §5). Mirrors
@@ -1968,184 +1320,48 @@ def _stage(args: dict[str, Any], **kwargs: Any) -> str:
     return json.dumps(response, ensure_ascii=False)
 
 
-#: Broker frames that mean "this seat's broker predates standing rules". The
-#: first is ``server.py``'s fallthrough for a verb it has never heard of; the
-#: second is an establishment store built without the rule table.
-_OLD_BROKER_MARKERS = ("unsupported broker action", "no rule store configured")
-
-
-def _is_old_broker(response: Any) -> bool:
-    """True when the broker answered "I do not have that verb".
-
-    A seat whose image predates this change must not surface a raw protocol
-    error to the model, which would read as a fault and invite a retry loop. It
-    reads as a capability that is not there, and the model tells the person so.
-    """
-    if not isinstance(response, dict) or response.get("ok"):
-        return False
-    message = str(response.get("message") or "").lower()
-    return any(marker in message for marker in _OLD_BROKER_MARKERS)
-
-
-#: The scopes on which a ``proposal_id`` means "take the rule from the row".
-#: Firm-corpus establishment is deliberately NOT here: it has no pending row to
-#: source from, and a submit that happened to carry a stray id must keep its
-#: staged payload rather than be silently emptied.
-_PROPOSAL_SCOPES = ("firm_adjust", "person")
-
-
-def _submit_payload(args: dict[str, Any]) -> dict[str, Any]:
-    """The wire shape for one submit, and on a confirmed rule a SHORT one.
-
-    LIVE DEFECT (pilot seat, 2026-08-21T23:30Z, overlay 07ed486). A person
-    confirmed ``[rule 811e5a68]``. The model called ``establish_submit`` five
-    times and the broker refused all five with ``EstablishmentValidationError``,
-    because this function forwarded whatever the model had put in ``spec_body``
-    and the model had written its own paraphrase of the rule. The broker's
-    ``_refuse_restated`` is right to refuse that, because the committed bytes must
-    be the bytes the person saw, but the refusal was unfixable from the model's
-    side, since the text is not the model's to change. Nothing committed, and
-    the reply then told the firm the rule was in effect.
-
-    So the plugin stops sending it. With a ``proposal_id`` on a proposal-backed
-    scope, the wire carries the id, the scope, and the provenance, and NOTHING
-    that describes the rule: the broker sources ``text``, ``spec_body``,
-    ``person``, ``output_class`` and ``property`` from its own row. A field the
-    model cannot send is a field it cannot get wrong, which is the same
-    argument as the readback lock one step further along.
-    """
-    proposal_id = args.get("proposal_id")
-    if proposal_id is not None and args.get("scope") in _PROPOSAL_SCOPES:
-        return {
-            "action": TOOL_SUBMIT,
-            "scope": args.get("scope"),
-            "proposal_id": proposal_id,
-            "instructed_by": args.get("instructed_by"),
-            "source_ref": args.get("source_ref"),
-            "append": args.get("append"),
-        }
-    return {
-        "action": TOOL_SUBMIT,
-        "scope": args.get("scope"),
-        "person": args.get("person"),
-        "staging_id": args.get("staging_id"),
-        "phase": args.get("phase"),
-        "output_class": args.get("output_class"),
-        "property": args.get("property"),
-        "spec_body": args.get("spec_body"),
-        "assertions": args.get("assertions"),
-        "corpus_manifest": args.get("corpus_manifest"),
-        "instructed_by": args.get("instructed_by"),
-        "source_ref": args.get("source_ref"),
-        # ss-console#2529. Present on every submit so one wire shape serves
-        # all three scopes; the broker ignores a null and refuses a
-        # firm_adjust that carries none.
-        "proposal_id": proposal_id,
-        "append": args.get("append"),
-    }
-
-
-def _submit(args: dict[str, Any], **kwargs: Any) -> str:
+def _submit(args: dict[str, Any], **_: Any) -> str:
     """Submit an analyze/install run. The broker rebuilds the submission from
     this bounded field set; nothing else on the wire reaches the spool."""
-    session_id = provenance.resolve_session(kwargs.get("session_id"))
-    # A per-turn handle ("rule-1-of-this-turn") stands for the proposal id the
-    # model is never shown (R2.2).
-    payload = _submit_payload(own_rules.with_real_id(args, session_id))
-    response = _broker_request(payload)
-    if _is_old_broker(response):
-        return _OLD_BROKER_MESSAGE
-    if isinstance(response, dict):
-        _note_submit_outcome(session_id, payload, response)
-        if response.get("ok") and payload.get("proposal_id"):
-            # ss-console#2546. The seat asks the broker whether the rule
-            # INSTALLED and, if it did, tells the person who asked for it. It
-            # polls rather than trusting the model's account of a status call,
-            # for the same reason _in_effect_gate exists: "in effect" is a fact
-            # about the seat, and the seat is the only thing entitled to assert
-            # it. Best-effort by design -- an unanswered poll costs one note,
-            # which the fallback path picks up, never the commit.
-            try:
-                _notify_on_install(
-                    session_id,
-                    str(payload.get("proposal_id") or ""),
-                    str(response.get("run_id") or ""),
-                )
-            except Exception:  # noqa: BLE001 -- the rule is committed either way
-                logger.debug("hermes-smd-establishment: install notification failed", exc_info=True)
-        if not response.get("ok") and payload.get("proposal_id"):
-            # The model's next move after a refusal is the one that goes wrong:
-            # it re-reads the rule, rewrites it, and submits again, which is the
-            # loop the pilot ran five times. Say so in the tool result, under a
-            # key of the seat's own so the broker's verdict stays verbatim.
-            response = dict(response)
-            response["seat_note"] = _SUBMIT_REFUSED_NOTE
-    return json.dumps(response, ensure_ascii=False)
+    fields = (
+        "scope",
+        "person",
+        "staging_id",
+        "phase",
+        "output_class",
+        "property",
+        "spec_body",
+        "assertions",
+        "corpus_manifest",
+        "instructed_by",
+        "source_ref",
+        "append",
+    )
+    payload = {"action": TOOL_SUBMIT, **{name: args.get(name) for name in fields}}
+    return json.dumps(_broker_request(payload), ensure_ascii=False)
 
 
-def _note_submit_outcome(
-    session_id: str, payload: dict[str, Any], response: dict[str, Any]
-) -> None:
-    """Record what the broker said about a commit, for the gate to read.
-
-    Three facts come out of one answer: which run carries which proposal (so a
-    later status can be read as "THAT rule installed"), the text of a refusal
-    (so the reply can quote it), and the one refusal that is really a report of
-    success. "already committed; it is in effect" is the broker asserting the
-    rule is in force, and treating it as anything else would leave the gate
-    blocking a true sentence forever.
-    """
-    proposal_id = str(payload.get("proposal_id") or "").strip().lower()
-    if not session_id or not proposal_id:
-        return
-    if response.get("ok"):
-        run_id = str(response.get("run_id") or "").strip()
-        if run_id:
-            _SUBMIT_RUNS[run_id] = proposal_id
-            _SUBMIT_RUNS.move_to_end(run_id)
-            while len(_SUBMIT_RUNS) > _MAX_SUBMIT_RUNS:
-                _SUBMIT_RUNS.popitem(last=False)
-        _LAST_SUBMIT_REFUSAL.pop(session_id, None)
-        return
-    message = str(response.get("message") or "").strip()
-    _LAST_SUBMIT_REFUSAL[session_id] = message
-    _LAST_SUBMIT_REFUSAL.move_to_end(session_id)
-    while len(_LAST_SUBMIT_REFUSAL) > _MAX_REFUSALS:
-        _LAST_SUBMIT_REFUSAL.popitem(last=False)
-    if "already committed" in message.lower():
-        _mark_installed(session_id, proposal_id)
+def _propose(args: dict[str, Any], **kwargs: Any) -> str:
+    """Record a standing rule in this turn (:mod:`shared.stated_rules`)."""
+    return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request)
 
 
-def _note_confirmed_text(session_id: str, text: str) -> None:
-    """Keep a confirmed sentence beside its id, for the gate to discount."""
-    if not session_id or not text:
-        return
-    texts = _CONFIRMED_TEXT.setdefault(session_id, [])
-    if text not in texts:
-        texts.append(text)
+def _status(args: dict[str, Any], **_: Any) -> str:
+    """Read a run's result (root-authored metadata, corrections-style verbatim)."""
+    run_id = str(args.get("run_id") or "")
+    return json.dumps(
+        _broker_request({"action": TOOL_STATUS, "run_id": run_id}), ensure_ascii=False
+    )
 
 
-def _mark_installed(session_id: str, proposal_id: str) -> None:
-    """This session has seen the seat say the rule is in force."""
-    if not session_id or not proposal_id:
-        return
-    seen = _INSTALLED_RULES.setdefault(session_id, set())
-    seen.add(proposal_id)
-    _INSTALLED_RULES.move_to_end(session_id)
-    while len(_INSTALLED_RULES) > _MAX_INSTALLED:
-        _INSTALLED_RULES.popitem(last=False)
+def _customer_slug() -> str:
+    """The seat's own label, for a message body. Never a gate."""
+    try:
+        from shared.secrets import get_secret
 
-
-def _remember_readback(session_id: str, readback: str) -> None:
-    """Record that this session owes the person a verbatim readback."""
-    if not session_id or not readback:
-        return
-    owed = _READBACK_OWED.setdefault(session_id, [])
-    if readback not in owed:
-        owed.append(readback)
-    _READBACK_OWED.move_to_end(session_id)
-    while len(_READBACK_OWED) > _MAX_READBACKS:
-        _READBACK_OWED.popitem(last=False)
+        return get_secret("SMD_CUSTOMER_SLUG")
+    except Exception:  # noqa: BLE001 -- a slug is a label
+        return ""
 
 
 def _origin_field(session_id: Any) -> dict[str, Any]:
@@ -2159,246 +1375,37 @@ def _origin_field(session_id: Any) -> dict[str, Any]:
 
 
 def _rule_anchor(row: dict[str, Any]) -> dict[str, str] | None:
-    """The anchor for a rule's outcome letter: the row, which the broker
+    """The anchor for an outcome letter: the row, which the broker
     resolves to the origin it recorded when the row was created."""
     proposal_id = str(row.get("proposal_id") or "")
     return {"kind": "rule", "proposal_id": proposal_id} if proposal_id else None
 
 
-def _propose(args: dict[str, Any], **kwargs: Any) -> str:
-    """State one rule back for the person to confirm. Installs nothing.
-
-    The broker mints the id, folds the sentence to one line, stores it pending,
-    and renders the readback. This returns the broker's verdict unchanged and
-    records the readback against the session, so :func:`_containment_gate`
-    can hold the reply to it (critique point 1).
-
-    On a ``rules_by_hand`` seat any staff member's rule is recorded in the
-    person's own words and installed in this turn, with no read-back, before the
-    one fixed sentence is said (``shared.stated_rules``).
-    """
-    if rules_by_hand.on():
-        return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request)
-    reach_on = wording_rules.switched_on()
-    stash_key = provenance.resolve_session(kwargs.get("session_id"))
-    subject = rule_reach.subject_for_broker(
-        args, _ADMIN_STASH.get(stash_key) if stash_key else None, _load_config(), reach_on
-    )
-    response = _broker_request(
-        {
-            "action": TOOL_PROPOSE,
-            "scope": args.get("scope"),
-            "subject": subject,
-            "text": args.get("text"),
-            "instructed_by": args.get("instructed_by"),
-            "source_ref": args.get("source_ref"),
-            "for_admin": bool(args.get("for_admin")),
-            # The participant fence: the email this rule was stated in, from
-            # THIS turn's prompt (never the model), recorded on the row so the
-            # person's outcome letter later anchors on the broker's own record.
-            **_origin_field(kwargs.get("session_id")),
-        }
-    )
-    if _is_old_broker(response):
-        return _OLD_BROKER_MESSAGE
-    if isinstance(response, dict) and response.get("ok"):
-        session_id = provenance.resolve_session(kwargs.get("session_id"))
-        readback = rule_reach.readback_with_reach(
-            str(response.get("readback") or ""), response.get("subject"), reach_on
-        )
-        readback = rule_reach.readback_with_precedence(readback, args, rule_reach.precedence_on())
-        # 2026-11-19 (R2.1, R2.2): a person's own rule is read back with no id.
-        own, readback, handed = own_rules.own_readback_for(session_id, args, response, readback)
-        if handed is not None:  # read back twice already: the stopgap, never a third
-            return json.dumps(handed, ensure_ascii=False)
-        if readback and readback != response.get("readback"):
-            response = {**response, "readback": readback}
-        _remember_readback(session_id, readback)
-        notes: list[str] = []
-        # ss-console#2546. The request goes NOW, from here, on the seat's own
-        # authority. Two conditions and no others: the rule waits on an
-        # administrator, and this call actually created something. A duplicate
-        # (the same person, the same sentence, already open) returns the row
-        # they already have, and paging an administrator a second time about it
-        # would put two tags in front of them, only one of which answering
-        # would close.
-        if bool(args.get("for_admin")) and not response.get("duplicate_of"):
-            note = _notify_admins_of(session_id, response, args)
-            if note:
-                notes.append(note)
-        # ss-console#2546 follow-up. The class the rule landed on, in words the
-        # person can judge. The gate has already refused anything outside the
-        # registry, so this says what a REAL class means rather than covering
-        # for a wrong one -- the remaining error it catches is the plausible
-        # one, a rule about internal mail correctly-shaped and pointed at
-        # outbound_client.
-        words = describe_output_class(_proposed_class(args, response))
-        if words:
-            notes.append(_CLASS_READBACK_NOTE.format(words=words))
-        if notes:
-            response = dict(response)
-            response["seat_note"] = " ".join(notes)
-        # The model never needs the id of a person's own rule (code commits
-        # it), and an id it can see is an id it can quote.
-        response = own_rules.without_ids(response) if own else response
-    return json.dumps(response, ensure_ascii=False)
-
-
-#: The person's own rules read back on this turn, in the order proposed:
-#: session -> {proposal id: sentence}. One read-back carries them all and asks
-#: for the answer once, at the end.
-_OWN_TURN: dict[str, dict[str, str]] = {}
-
-
-def _proposed_class(args: dict[str, Any], response: dict[str, Any]) -> str:
-    """The class this proposal actually landed on: the BROKER's row first.
-
-    A duplicate returns the row that already exists, whose class may differ from
-    the one this call asked for, and telling the person about the class they did
-    not get is the same defect one step over.
-    """
-    for source in (response.get("subject"), args.get("subject")):
-        if isinstance(source, dict):
-            value = source.get("output_class")
-            if isinstance(value, str) and value:
-                return value
-    return ""
-
-
-def _row_output_class(row: Any) -> str:
-    """The class a stored rule row binds to, from the BROKER's ``subject``.
-
-    ``""`` when the row carries none, which the install letter reads as "no
-    live reader": a rule the seat cannot place is not one it may call in effect.
-    """
-    subject = row.get("subject") if isinstance(row, dict) else None
-    value = subject.get("output_class") if isinstance(subject, dict) else None
-    return value.strip().lower() if isinstance(value, str) else ""
-
-
 # ---------------------------------------------------------------------------
-# The rule-request loop (ss-console#2546)
+# How an operations request ended (ss-console#2546)
 #
-# Four deterministic sends, all through the seat's own gate, none composed by
-# the model. See shared/rule_dispatch.py for what each one says and why it is a
+# Deterministic sends, all through the seat's own gate, none composed by the
+# model. See shared/rule_dispatch.py for what each one says and why it is a
 # template; this half is the plumbing: who to send to, when, and what to record
 # afterwards.
 # ---------------------------------------------------------------------------
-
-_AUDIT_CLIENT: Any = None
-_AUDIT_SLUG: str | None = None
-_AUDIT_WIRED = False
-
-
-def _audit_client() -> tuple[Any, str | None]:
-    """Lazily resolve ``(client, slug)``; cached. Mirrors ``shared.spec_gate``."""
-    global _AUDIT_CLIENT, _AUDIT_SLUG, _AUDIT_WIRED
-    if _AUDIT_WIRED:
-        return _AUDIT_CLIENT, _AUDIT_SLUG
-    _AUDIT_WIRED = True
-    try:
-        from shared.audit_client import audit_client_from_env
-        from shared.secrets import require
-
-        secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")
-        slug = secrets_map["SMD_CUSTOMER_SLUG"]
-        _AUDIT_CLIENT = audit_client_from_env(customer_slug=slug)
-        _AUDIT_SLUG = slug
-    except Exception as exc:  # noqa: BLE001 -- audit is best-effort vs the send
-        logger.debug("hermes-smd-establishment: audit client unconfigured (%s)", exc)
-        _AUDIT_CLIENT = None
-        _AUDIT_SLUG = None
-    return _AUDIT_CLIENT, _AUDIT_SLUG
-
-
-def _emit_audit(*, action_type: str, metadata: dict[str, Any], session_id: str = "") -> None:
-    """Write one row through the same client every shared gate uses.
-
-    Best-effort and never fatal: this is called AFTER the message it records has
-    already gone, so a failure here loses the record of a send, not the send.
-    """
-    from shared.audit_contract import INSERT_SQL, agent_event_params
-
-    client, slug = _audit_client()
-    if client is None or slug is None:
-        logger.warning("hermes-smd-establishment: %s not recorded (no audit client)", action_type)
-        return
-    params = agent_event_params(
-        action_type=action_type,
-        metadata=metadata,
-        session_id=session_id or None,
-    )
-    client.execute(INSERT_SQL, *params)
-
-
-def _customer_slug() -> str:
-    """The seat's own label, for a message body. Never a gate."""
-    _client, slug = _audit_client()
-    if slug:
-        return slug
-    try:
-        from shared.secrets import get_secret
-
-        return get_secret("SMD_CUSTOMER_SLUG")
-    except Exception:  # noqa: BLE001 -- a slug is a label
-        return ""
-
-
-def _routing_addresses() -> list[str]:
-    """Who this engagement emails when a non-admin asks for a firm rule.
-
-    Read live from ``customer.yaml`` per call (ADR 0044 posture) and fail-closed
-    to ``[]``. Empty is not an error state: it is a firm that has named nobody,
-    and the caller's contract is then to SAY nobody was asked.
-    """
-    cfg = _load_config()
-    if cfg is None:
-        return []
-    try:
-        return list(cfg.rule_requests_to)
-    except Exception:  # noqa: BLE001 -- an unreadable config names nobody
-        logger.debug("hermes-smd-establishment: rule_requests_to unreadable", exc_info=True)
-        return []
-
-
-def _notify_admins_of(session_id: str, response: dict[str, Any], args: dict[str, Any]) -> str:
-    """A non-admin's rule was just recorded. Email the named administrators.
-
-    Called from the ``establish_propose`` HANDLER, not from a hook, and that is
-    the deterministic half: the moment the broker says a ``for_admin`` row
-    exists, the request goes, without the model deciding to send it. Same
-    reasoning as ``_dispatch_approved_send`` in the trust plugin, which exists
-    because the model does not reliably re-invoke a send on "yes".
-
-    Returns the sentence appended to the tool result, and it is a sentence about
-    what DID happen either way: an Operator that says an administrator was asked
-    when nothing left the building is the failure this whole issue is about.
-    """
-    proposal_id = str(response.get("proposal_id") or "")
-    notification = rule_dispatch.notify_admins(
-        proposal_id=proposal_id,
-        text=str(args.get("text") or ""),
-        requester=_normalize_address(args.get("instructed_by")),
-        rule_requests_to=_routing_addresses(),
-        send=send_dispatch.dispatch,
-        emit=_emit_audit,
-        session_id=session_id,
-        anchor=send_anchor.message_origin(session_id or None),
-    )
-    return notification.note
 
 
 def _is_ops_row(row: Any) -> bool:
     """Is this a request only SMD could answer? Read from the STORED kind.
 
     Never from the caller and never from the outcome word, because the two
-    letters are about different authorities: "your rule is in effect" says an
-    administrator of the FIRM applied something, and sending that about a routine
-    change would tell somebody their own colleagues decided a thing SMD decided.
+    letters are about different authorities: an administrator of the FIRM releases
+    an act, and SMD answers a routine change.
     """
     return (
         isinstance(row, dict) and str(row.get("kind") or "rule") == lapse_sweeper.OPS_REQUEST_KIND
     )
+
+
+def _is_act_row(row: Any) -> bool:
+    """Is this an act held for an administrator's go-ahead? Read from the STORED kind."""
+    return isinstance(row, dict) and row.get("kind") == act_broker.KIND_TOOL_CALL
 
 
 def _claim_outcome_send(proposal_id: str) -> bool:
@@ -2433,19 +1440,6 @@ def _release_outcome_claim(proposal_id: str) -> None:
         return
     with _OUTCOME_CLAIM_LOCK:
         _OUTCOME_CLAIMED.pop(proposal_id, None)
-
-
-def _outcome_is_claimed(proposal_id: str) -> bool:
-    """A peek, for skipping work whose answer the claim already decides.
-
-    NOT A GUARD. It takes nothing and it races; it exists only so an observer can
-    avoid a broker round trip it is about to be refused for. The decision is
-    always :func:`_claim_outcome_send`.
-    """
-    if not proposal_id:
-        return False
-    with _OUTCOME_CLAIM_LOCK:
-        return proposal_id in _OUTCOME_CLAIMED
 
 
 def _process_label() -> str:
@@ -2556,23 +1550,49 @@ def _release_outcome_claim_across_processes(proposal_id: str) -> None:
         )
 
 
+def _dispatch_outcome_letter(
+    *, kind: str, row: dict[str, Any], by: str = "", session_id: str = ""
+) -> bool:
+    """Write and send the letter itself. The claim is the caller's business.
+
+    True also when the send's answer was lost (``outcome_unknown``): the letter
+    may be out, so the row counts as reported and the sweeper does not send it
+    again. This module otherwise prefers a duplicate to a silence, but that
+    trade is for a letter that certainly did not go; one that may have gone is
+    a duplicate the reader cannot tell from a second decision. Once marked, the
+    console's work-health view (ss-console ``work_health_sources``) treats the
+    request as closed, so what settles it is the overlay's
+    ``send_outcome_unknown`` page and the broker's intent row with no result.
+    """
+    proposal_id = str(row.get("proposal_id") or "")
+    if not _is_ops_row(row):
+        # Only SMD's answer to a request is news by letter. An act nobody
+        # answered, and one an administrator refused, end with none; counted as
+        # reported so the sweeper stops.
+        logger.info("hermes-smd-establishment: no letter for %s %s", kind, proposal_id)
+        return True
+    notification = rule_dispatch.notify_ops_outcome(
+        kind=kind,
+        by=by,
+        reason=str(row.get("outcome_reason") or ""),
+        proposal_id=proposal_id,
+        text=str(row.get("text") or ""),
+        requester=_normalize_address(row.get("instructed_by")),
+        send=send_dispatch.dispatch,
+        session_id=session_id,
+        anchor=_rule_anchor(row),
+    )
+    return notification.sent or notification.outcome_unknown
+
+
 def _notify_requester(
     *, kind: str, row: dict[str, Any], by: str = "", session_id: str = ""
 ) -> bool:
-    """Tell the person who asked how their request ended. True iff the note went.
+    """Tell the person who asked how their request to SMD ended. True iff the row is done with.
 
-    ONE FUNCTION, TWO VOCABULARIES, dispatched on the row's stored kind
-    (ss-console#2546). Both outcome observers -- the sweeper and the requester's
-    own next turn -- reach the person through here, so putting the branch at this
-    seam is what makes it impossible for one of them to send the rule wording
-    about an operations request while the other sends the right one.
-
-    AND IT IS THEREFORE WHERE THE CLAIM GOES (ss-console#2546, live
-    2026-08-23T13:15Z). Every outcome letter this seat sends leaves from here --
-    the sweeper's, the requester's next turn's, the administrator's own decline,
-    the install notice -- so one claim at this seam is one claim for all of them.
-    Putting it at the four call sites instead would make "exactly once" an
-    agreement between four functions again, which is the shape that failed.
+    WHERE THE CLAIM GOES (ss-console#2546, live 2026-08-23T13:15Z). Every outcome
+    letter this seat sends leaves from here -- the sweeper's and the requester's
+    next turn's -- so one claim at this seam is one claim for both.
 
     TWO LAYERS, ONE CONTROL. The in-process register is a cheap first filter and
     nothing more: it answers the common case (two threads of ONE process) without
@@ -2582,8 +1602,7 @@ def _notify_requester(
     its own copy of the register. That is why the first fix did not hold: it was
     two claims, and each was correct about the only process it could see.
 
-    The local layer is kept rather than deleted because it also backs the peek in
-    :func:`_notify_install_observed`, and because a refused local claim costs
+    The local layer is kept rather than deleted because a refused local claim costs
     microseconds where a refused remote one costs a socket. It is only sound
     because the remote refusal RELEASES it -- see the body.
 
@@ -2636,55 +1655,6 @@ def _notify_requester(
     return sent
 
 
-def _dispatch_outcome_letter(
-    *, kind: str, row: dict[str, Any], by: str = "", session_id: str = ""
-) -> bool:
-    """Write and send the letter itself. The claim is the caller's business.
-
-    True also when the send's answer was lost (``outcome_unknown``): the letter
-    may be out, so the row counts as reported and the sweeper does not send it
-    again. This module otherwise prefers a duplicate to a silence, but that
-    trade is for a letter that certainly did not go; one that may have gone is
-    a duplicate the reader cannot tell from a second decision. Once marked, the
-    console's work-health view (ss-console ``work_health_sources``) treats the
-    request as closed, so what settles it is the overlay's
-    ``send_outcome_unknown`` page and the broker's intent row with no result.
-    """
-    if not _is_ops_row(row) and rules_by_hand.on():
-        # Stopgap, 2026-11-20: a rule is recorded by hand, and the firm gets no
-        # letter about a rule row. Counted as reported so the sweeper stops.
-        logger.info(
-            "hermes-smd-establishment: rules_by_hand, no letter for %s", row.get("proposal_id")
-        )
-        return True
-    if _is_ops_row(row):
-        notification = rule_dispatch.notify_ops_outcome(
-            kind=kind,
-            proposal_id=str(row.get("proposal_id") or ""),
-            text=str(row.get("text") or ""),
-            requester=_normalize_address(row.get("instructed_by")),
-            by=by,
-            reason=str(row.get("outcome_reason") or ""),
-            send=send_dispatch.dispatch,
-            session_id=session_id,
-            anchor=_rule_anchor(row),
-        )
-        return notification.sent or notification.outcome_unknown
-    notification = rule_dispatch.notify_outcome(
-        kind=kind,
-        proposal_id=str(row.get("proposal_id") or ""),
-        text=str(row.get("text") or ""),
-        requester=_normalize_address(row.get("instructed_by")),
-        by=by,
-        send=send_dispatch.dispatch,
-        session_id=session_id,
-        anchor=_rule_anchor(row),
-        row_kind=str(row.get("kind") or "rule"),
-        output_class=_row_output_class(row),
-    )
-    return notification.sent or notification.outcome_unknown
-
-
 def _mark_outcome_reported(proposal_id: str) -> None:
     """Tell the broker the person has been told. Conditional on its side."""
     try:
@@ -2706,8 +1676,7 @@ def _report_outstanding_outcomes(session_id: str, rows: list[dict[str, Any]]) ->
     fetching them. The only turn that reaches here is one whose message could be
     an answer, and that turn has already asked the broker what this person has
     outstanding; asking a second time would put a round trip on every attributed
-    turn, which is exactly the property ``_confirmation_note``'s early return
-    exists to protect.
+    turn.
 
     WHY THIS PATH STILL SENDS, given that the sweeper exists for exactly this
     (ss-console#2546, the duplicate on 2026-08-23). The obvious repair for two
@@ -2741,15 +1710,6 @@ def _report_outstanding_outcomes(session_id: str, rows: list[dict[str, Any]]) ->
             continue
         if row.get("lapse_notified"):
             continue
-        # An install has its own send, because it has its own once-only lock
-        # and its own "was anybody waiting" question (ss-console#2546 follow-up).
-        # An OPERATIONS row never reaches this arm: ``outcome_kind`` gives it
-        # ``done`` rather than ``installed`` precisely so it cannot, and the
-        # assertion is here in readable form rather than only in that function.
-        if kind == "installed" and not _is_ops_row(row):
-            if _notify_install_observed(session_id, proposal_id):
-                seen.add(proposal_id)
-            continue
         if _notify_requester(
             kind=kind,
             row=row,
@@ -2763,52 +1723,15 @@ def _report_outstanding_outcomes(session_id: str, rows: list[dict[str, Any]]) ->
         _OUTCOMES_REPORTED.popitem(last=False)
 
 
-def _decline_rule(session_id: str, sender: str, row: dict[str, Any]) -> bool:
-    """Record an administrator's refusal, then tell the person who asked.
-
-    The broker is the authority on whether the decline lands: its UPDATE is
-    conditional, so two administrators answering at the same moment produce one
-    decline and one note.
-    """
-    proposal_id = str(row.get("proposal_id") or "")
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-    except Exception:  # noqa: BLE001 -- an unresolvable origin is not a reason to stop
-        origin = None
-    try:
-        response = _broker_request(
-            {
-                "action": "establish_decline",
-                "proposal_id": proposal_id,
-                "declined_by": sender,
-                "source_ref": (origin.message_id if origin else "") or session_id or "reply",
-            }
-        )
-    except Exception:  # noqa: BLE001 -- an unreachable broker declines nothing
-        logger.warning("hermes-smd-establishment: decline of %s failed", proposal_id, exc_info=True)
-        return False
-    if not isinstance(response, dict) or not response.get("ok"):
-        logger.info("hermes-smd-establishment: decline of %s refused by broker", proposal_id)
-        return False
-    if _notify_requester(kind="declined", row=response, by=sender, session_id=session_id):
-        _mark_outcome_reported(proposal_id)
-    return True
-
-
 def _fetch_row(proposal_id: str) -> dict[str, Any]:
     """One proposal by id, in any state. ``{}`` on any fault.
 
-    ``include_outcomes`` is what makes "in any state" true, and it is not a
-    detail (ss-console#2546 follow-up). Against a broker that does not honour
-    the flag on a by-id lookup, a COMMITTED row comes back as an empty list --
-    which is what silently disabled the whole install notice on the pilot, since
-    the only moment this is called is right after a commit. The seat degrades
-    the same way it always did on an old broker: no row, no note, and the
-    fallback path is the sweeper.
+    ``include_outcomes`` is what makes "in any state" true: without it a row that
+    has ended comes back as an empty list.
     """
     try:
         response = _broker_request(
-            {"action": TOOL_PENDING, "proposal_id": proposal_id, "include_outcomes": True}
+            {"action": _PENDING_ACTION, "proposal_id": proposal_id, "include_outcomes": True}
         )
     except Exception:  # noqa: BLE001 -- a missed row costs one note
         return {}
@@ -2818,168 +1741,16 @@ def _fetch_row(proposal_id: str) -> dict[str, Any]:
     return {}
 
 
-def _cache_status(run_id: str, response: dict[str, Any]) -> None:
-    """Hold a completed run's answer, because reading it consumed it."""
-    if not run_id or not isinstance(response, dict):
-        return
-    _STATUS_CACHE[run_id] = response
-    _STATUS_CACHE.move_to_end(run_id)
-    while len(_STATUS_CACHE) > _MAX_STATUS_CACHE:
-        _STATUS_CACHE.popitem(last=False)
-
-
-def _poll_install(run_id: str) -> dict[str, Any] | None:
-    """Wait out the intake's converge window. The run's result, or ``None``.
-
-    THE ONE-POLL BUG (pilot, 2026-08-22T20:31Z, overlay 119f6bf). This asked the
-    broker once, immediately after the submit returned, and the intake had not
-    finished: the answer was ``pending``, the caller returned, and the person who
-    had asked for the rule was never told it went into force twenty seconds
-    later. A converge window read once at its start measures nothing.
-
-    So it reads on a schedule that outlasts the window
-    (:data:`_INSTALL_POLL_DELAYS`), and stops at the FIRST terminal answer of any
-    kind: a run that refused is as final as one that installed, and continuing to
-    poll it would hold the turn open for nothing. A broker refusal (an expired or
-    unknown run) is terminal too.
-
-    IT BLOCKS THE HANDLER, deliberately. The alternative is a background thread
-    whose send would race the same turn's reply, and the seat has one thing to do
-    on this turn that matters more than answering quickly: tell the person whose
-    rule this is. The wait is bounded, and only a rule that is WAITING ON somebody
-    reaches here at all -- an administrator's own rule never pays it.
-    """
-    for index, delay in enumerate(_INSTALL_POLL_DELAYS):
-        if delay:
-            time.sleep(delay)
-        try:
-            response = _broker_request({"action": TOOL_STATUS, "run_id": run_id})
-        except Exception:  # noqa: BLE001 -- an unreachable broker reports nothing
-            logger.debug("hermes-smd-establishment: install poll failed", exc_info=True)
-            return None
-        if not isinstance(response, dict):
-            return None
-        if not response.get("ok"):
-            # Unknown or expired run. Nothing further to wait for.
-            logger.info(
-                "hermes-smd-establishment: run %s is no longer readable; "
-                "the install notice falls to the sweeper",
-                run_id,
-            )
-            return None
-        if isinstance(response.get("result"), dict):
-            _cache_status(run_id, response)
-            logger.info(
-                "hermes-smd-establishment: run %s resolved %s on poll %d",
-                run_id,
-                str(response["result"].get("status") or "?"),
-                index + 1,
-            )
-            return response["result"]
-    logger.info(
-        "hermes-smd-establishment: run %s still converging after %d polls; "
-        "the install notice falls to the sweeper",
-        run_id,
-        len(_INSTALL_POLL_DELAYS),
-    )
-    return None
-
-
-def _notify_install_observed(session_id: str, proposal_id: str) -> bool:
-    """The seat has seen a rule install. Tell whoever asked for it, once.
-
-    THE ONE PLACE the "your rule is in effect" note is sent, reached by all three
-    observers (the in-handler poll, the model's own status call, the sweeper), so
-    that "exactly once" is a property of one function rather than an agreement
-    between three.
-
-    THE LOCK IS THE BROKER'S, not this process's. ``establish_lapse_notified`` is
-    a conditional UPDATE: whichever caller reaches it first is the only one that
-    marks the row, and every other observer then sees ``lapse_notified`` and
-    sends nothing. :data:`_OUTCOME_CLAIMED` closes the sub-second window that
-    mark cannot -- two observers can pass the read before either has written --
-    and it is RELEASED when the send did not go, so a refused gate leaves the row
-    unmarked and the sweeper tries again. Silence is the failure this whole issue
-    exists to end; a duplicate is not.
-
-    THE CLAIM IS TAKEN INSIDE :func:`_notify_requester`, not here, since
-    ss-console#2546's second wave: the operations letters race the same way and
-    share that seam, so holding one register there covers every observer of every
-    outcome. What is left here is a PEEK, which decides nothing -- it only skips
-    a broker round trip whose answer is already settled.
-
-    ONLY A RULE SOMEBODY WAS WAITING ON. A ``for_admin`` row is one a non-admin
-    asked for and an administrator released, so there is always a person owed the
-    news. An administrator who states and confirms their own rule is not sent a
-    letter about it.
-    """
-    if not proposal_id or _outcome_is_claimed(proposal_id):
-        return False
-    row = _fetch_row(proposal_id)
-    if not row or not row.get("for_admin") or row.get("lapse_notified"):
-        return False
-    # The applying administrator, from the SEAT's record of who this turn is
-    # from (written in pre_llm_call from the verified inbound sender), never
-    # from anything the model wrote and never from a submit field the model
-    # filled in. On the sweeper's path there is no turn and no sender, and the
-    # note then names "An administrator", which is what actually happened.
-    entry = _ADMIN_STASH.get(session_id) or {}
-    applied_by = _normalize_address(entry.get("sender"))
-    if applied_by and _normalize_address(row.get("instructed_by")) == applied_by:
-        return False
-    if not _notify_requester(kind="installed", row=row, by=applied_by, session_id=session_id):
-        logger.info(
-            "hermes-smd-establishment: rule %s installed but the note did not go; "
-            "the row stays unmarked and the sweeper retries",
-            proposal_id,
-        )
-        return False
-    _mark_outcome_reported(proposal_id)
-    logger.info("hermes-smd-establishment: rule %s reported in effect to its author", proposal_id)
-    return True
-
-
-def _notify_on_install(session_id: str, proposal_id: str, run_id: str) -> None:
-    """A confirmed rule was committed. Did it INSTALL, and who should hear?
-
-    The seat polls the broker itself rather than believing the model's account
-    of the status call, which is the rule ``_in_effect_gate`` already enforces
-    on the reply.
-
-    THE ROW IS READ BEFORE THE WAIT, and that ordering is the point: only a rule
-    somebody is waiting on is worth holding the turn open for, so an
-    administrator's own confirmation costs one round trip and returns. Reading it
-    afterwards would make every commit pay the converge window.
-    """
-    if not proposal_id or not run_id:
-        return
-    row = _fetch_row(proposal_id)
-    if not row or not row.get("for_admin") or row.get("lapse_notified"):
-        return
-    entry = _ADMIN_STASH.get(session_id) or {}
-    applied_by = _normalize_address(entry.get("sender"))
-    if applied_by and _normalize_address(row.get("instructed_by")) == applied_by:
-        return
-    result = _poll_install(run_id)
-    if not isinstance(result, dict) or result.get("status") != _STATUS_INSTALLED:
-        return
-    # The gate reads this, and it is a broker answer: the seat has now seen the
-    # word itself, so the reply may say the rule is in force whatever the model's
-    # own status call goes on to return.
-    _mark_installed(session_id, proposal_id)
-    _notify_install_observed(session_id, proposal_id)
-
-
 def _fetch_unreported_outcomes() -> list[dict[str, Any]]:
     """Everything on this seat that ended and whose author has not been told.
 
     ONE CALL DOES TWO THINGS, and that is the point rather than a coincidence:
     the broker sweeps expired rows on every establishment verb, so asking this
-    question is what causes an overdue rule to become a lapse. Nothing in this
+    question is what causes an overdue request to become a lapse. Nothing in this
     process computes an expiry or holds a clock.
     """
     try:
-        response = _broker_request({"action": TOOL_PENDING, "include_outcomes": True})
+        response = _broker_request({"action": _PENDING_ACTION, "include_outcomes": True})
     except Exception:  # noqa: BLE001 -- an unreachable broker reports nothing
         logger.debug("hermes-smd-establishment: outcome sweep unreachable", exc_info=True)
         return []
@@ -2995,12 +1766,10 @@ def _sweep_lapses_once() -> lapse_sweeper.SweepResult:
     untainted (``shared.inbound.SessionTaint.trust_class``), so the note is
     classified on the recipient alone, exactly as an internal alert is.
     """
-    own_rules.flush_bindings(with_installs=True)
     return lapse_sweeper.run_sweep_once(
         fetch=_fetch_unreported_outcomes,
         notify=lambda *, kind, row, by: _notify_requester(kind=kind, row=row, by=by, session_id=""),
         mark=_mark_outcome_reported,
-        notify_install=_notify_install_observed,
         backoff=_SWEEP_BACKOFF,
     )
 
@@ -3022,24 +1791,6 @@ def start_lapse_sweeper(
             exc_info=True,
         )
         return None
-
-
-def _pending(args: dict[str, Any], **_: Any) -> str:
-    """List what a person has stated and not yet confirmed. Changes nothing."""
-    response = _broker_request(
-        {
-            "action": TOOL_PENDING,
-            "sender": args.get("sender"),
-            "include_for_admin": bool(args.get("include_for_admin")),
-            "include_outcomes": bool(args.get("include_outcomes")),
-            "proposal_id": args.get("proposal_id"),
-        }
-    )
-    if _is_old_broker(response):
-        return _OLD_BROKER_MESSAGE
-    session = provenance.resolve_session(_.get("session_id"))
-    response = own_rules.pending_view(response, args, session)
-    return json.dumps(response, ensure_ascii=False)
 
 
 def _note_operations_sent(session_id: str) -> None:
@@ -3273,7 +2024,7 @@ def _send_body_text(args: Any) -> str:
 def _operations_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any] | None:
     """Withhold a reply that promises, or describes, a routine change.
 
-    The twin of ``_in_effect_gate``, and the same argument: the Operator may not
+    The Operator may not
     assert a state of the world it has not brought about. Here the state is a
     schedule, and the only way this seat can affect one is by asking SMD.
 
@@ -3329,8 +2080,6 @@ def _ops_ids_named(blob: str) -> tuple[str, ...]:
 def _claims_ops_closure(blob: str) -> bool:
     """Does this body assert, unhedged, that an operations request has ended?
 
-    The shape of :func:`_claims_effect`, with two deliberate differences.
-
     THE QUOTE COMES OFF FIRST. A reply to SMD reproduces SMD's message, and that
     message is where the words "done" and "complete" live; scanning the quoted
     half would read SMD's own answer as the Operator's claim about it. The tag is
@@ -3368,9 +2117,7 @@ def _ops_closure_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, A
     nothing, and the row stayed open. The Operator then replied, "Got it, noted
     as complete. The ops request [7908bf4f] is closed on our end."
 
-    Same argument as :func:`_in_effect_gate`, which exists because the same class
-    of instruction failed the same way two days earlier: the claim is checkable,
-    the check is cheap, and the cost of being wrong is a person who stops chasing
+    The claim is checkable, the check is cheap, and the cost of being wrong is a person who stops chasing
     a request nobody is working on. An instruction cannot be the only control
     over a sentence whose falsity is this cheap to detect.
 
@@ -3421,34 +2168,6 @@ def _ops_closure_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, A
     }
 
 
-def _status(args: dict[str, Any], **_: Any) -> str:
-    """Read a run's result (root-authored metadata, corrections-style verbatim).
-
-    THE CACHE IS NOT A SECOND SOURCE OF TRUTH, it is the same broker answer
-    handed back (ss-console#2546 follow-up). A result is a one-shot read, and the
-    seat now polls runs itself to learn whether a rule installed; when that poll
-    wins the race, the model asking the same question a moment later would be
-    told "unknown run_id" about a run that had just succeeded, and would then
-    report to the firm that it could not confirm a rule that is in force. The
-    seat would have destroyed the model's evidence in the act of gathering its
-    own.
-
-    Live answer first, always. The cache is consulted only when the broker no
-    longer has the run, and it holds nothing the broker did not give this process
-    for this run.
-    """
-    run_id = str(args.get("run_id") or "")
-    response = _broker_request({"action": TOOL_STATUS, "run_id": run_id})
-    if isinstance(response, dict) and not response.get("ok"):
-        cached = _STATUS_CACHE.get(run_id)
-        if cached is not None:
-            logger.info("hermes-smd-establishment: serving run %s from the seat's own read", run_id)
-            return json.dumps(cached, ensure_ascii=False)
-    if isinstance(response, dict) and isinstance(response.get("result"), dict):
-        _cache_status(run_id, response)
-    return json.dumps(response, ensure_ascii=False)
-
-
 def _load_config() -> Any | None:
     """The LIVE authored config, or ``None`` on any read fault.
 
@@ -3480,27 +2199,6 @@ def _admin_names(cfg: Any) -> str:
             return ", ".join(str(a) for a in admins)
     except Exception:  # noqa: BLE001 — a name list is never worth a failed turn
         logger.debug("hermes-smd-establishment: admin list unreadable for the nudge")
-    return "one of the firm's Operator admins"
-
-
-def _routing_names(cfg: Any) -> str:
-    """Who a rule request actually REACHES, for a reply that says so.
-
-    ``scope.rule_requests_to``, never ``scope.admins``. The two are separate
-    lists on purpose -- the routing list is the subset the firm wants paged for
-    request traffic -- so a sentence built from the admins names people the
-    request did not go to, and the person who asked goes and chases the wrong
-    colleague.
-
-    An engagement that has named nobody gets the generic phrase, because at that
-    point nobody IS asked and no name would be true.
-    """
-    try:
-        routed = cfg.rule_requests_to if cfg is not None else []
-        if isinstance(routed, list) and routed:
-            return ", ".join(str(a) for a in routed)
-    except Exception:  # noqa: BLE001 - a name list is never worth a failed turn
-        logger.debug("hermes-smd-establishment: routing list unreadable for the nudge")
     return "one of the firm's Operator admins"
 
 
@@ -3617,13 +2315,13 @@ def _is_send_shaped(tool_name: str) -> bool:
 
 
 def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any] | None:
-    """A reply that follows a proposal must carry the readback, word for word.
+    """A reply that asks about a held act must carry its block, word for word.
 
     THE PROPERTY (ss-console#2529, critique point 1). The person's "yes" is
     only worth what it was said to. The broker holds one sentence; the model
     composes the reply; and between those two the sentence can be paraphrased,
     softened, or summarized without anyone noticing — after which the firm
-    confirms one thing and the seat commits another, with a ledger row saying
+    agrees to one thing and the seat does another, with a ledger row saying
     the two agree.
 
     So the block the broker rendered has to appear in the outgoing body
@@ -3632,115 +2330,33 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
     the person is shown. Neither is a property the model should be trusted to
     preserve while rewriting prose around it.
 
-    Cleared on delivery, so a session that proposes and sends is unencumbered
-    afterwards. A session that proposes and never sends simply has an unused
-    entry, evicted by the bound.
+    Cleared when the relay transmits a reply that carries it (the reply plugin's
+    ``act_delivery.TransmittedBodies.note``), never here: a draft this check lets
+    through can still be held by another.
     """
     if not isinstance(session_id, str) or not session_id:
         return None
-    rule_owed = _READBACK_OWED.get(session_id) or []
-    # A proposed COMMITMENT owes the same debt for the same reason: the sentence
-    # the administrator is asked to answer has to be the sentence the broker
-    # rendered, or their "yes, create it" agrees to something they never read
-    # (ss-console operator-own-matter).
-    act_owed = PENDING_ACTS.proposed(session_id)
-    owed = [*rule_owed, *act_owed]
+    if (agreed := PENDING_ACTS.peek_confirmed(session_id)) is not None:
+        message = _ACT_NOT_CALLED_MESSAGE.format(line=agreed.line, tool=agreed.tool)
+        return {"action": "block", "message": message}
+    # Put to them again on this turn, or proposed on it: either way the sentence the
+    # administrator answers has to be the one the broker rendered, or their "yes,
+    # create it" agrees to something they never read (ss-console operator-own-matter).
+    owed = PENDING_ACTS.owed(session_id)
     if not owed:
         return None
     try:
         blob = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(args)
     except (TypeError, ValueError):
         blob = str(args)
-    for readback in owed:
-        if _readback_present(readback, blob):
-            if readback in rule_owed:
-                rule_owed.remove(readback)
-                if not rule_owed:
-                    _READBACK_OWED.pop(session_id, None)
-            else:
-                PENDING_ACTS.mark_delivered(session_id, readback)
-            return None
+    if any(_readback_present(readback, blob) for readback in owed):
+        return None
     logger.info(
-        "hermes-smd-establishment: %s blocked; the proposed rule's readback "
+        "hermes-smd-establishment: %s blocked; the held act's own sentence "
         "is not in the outgoing body",
         tool_name,
     )
     return {"action": "block", "message": _READBACK_MISSING_MESSAGE.format(readback=owed[0])}
-
-
-def _in_effect_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any] | None:
-    """A reply may not say a rule is in force until the seat has seen it install.
-
-    THE LIVE FAILURE (pilot seat, 2026-08-21T23:30Z). The person confirmed
-    ``[rule 811e5a68]``; five commits were refused; no status was ever read;
-    and the Operator replied "Rule 811e5a68 is in effect", which was false --
-    the seat's preference manifest was empty. The instruction forbidding that
-    sentence was already there, in :data:`_CONFIRMED_NOTE`, and had been since
-    the feature shipped. It did not hold, and an instruction that has failed
-    once on the surface it exists to protect is not made stronger by being
-    repeated more firmly.
-
-    So it is a gate, on the same seam as the readback lock and for the same
-    reason: the claim is checkable, the check is cheap, and the cost of being
-    wrong is not a bad sentence but a firm that believes its instructions are
-    being followed when they are not.
-
-    NARROW BY CONSTRUCTION, three conditions, all required:
-
-    1. **This session confirmed a rule on this turn.** No confirmation, no
-       gate -- an ordinary reply that happens to say "from now on" about the
-       work in front of it is none of this function's business.
-    2. **That rule is not in the observed-installed set.** Written only from a
-       broker answer (:func:`_note_submit_outcome`, :func:`on_post_tool_call`),
-       never from anything the model said.
-    3. **The body asserts present effect, next to something naming a rule.** A
-       completed-state claim (:data:`_EFFECT_CLAIMS`) that is not hedged
-       (:data:`_EFFECT_HEDGES`), in a message that also carries a ``[rule
-       XXXXXXXX]`` tag or the word "rule".
-
-    Condition 3 is what keeps the two honest replies passing: "recorded, and it
-    will be in effect within a minute" is hedged, and "confirmed, but it could
-    not be committed" is hedged. Both are sentences the seat itself asks for
-    elsewhere, and a gate that blocked them would teach the model to say
-    nothing at all, which is the failure one door down.
-    """
-    if not isinstance(session_id, str) or not session_id:
-        return None
-    proposal_id, named, committed = own_rules.unproven(session_id)
-    if not proposal_id:
-        return None
-    try:
-        blob = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(args)
-    except (TypeError, ValueError):
-        blob = str(args)
-    # Two runs of text in this body are QUOTED, not asserted, and both can carry
-    # a claim phrase: the rule's own sentence (which may well say "from now on")
-    # and the seat's refusal (which says "the committed rule comes from the
-    # proposal"). The gate asks for both to be quoted, so it must not then read
-    # them as the model's claim. Discounting them is not a hole: removing a
-    # sentence cannot manufacture a claim the model did not write.
-    quoted = [*own_rules.quoted_runs(session_id), _LAST_SUBMIT_REFUSAL.get(session_id) or ""]
-    if not _claims_effect(_discount(blob, quoted)):
-        return None
-    logger.info(
-        "hermes-smd-establishment: %s blocked; the body claims rule %s is in "
-        "effect and no install has been observed",
-        tool_name,
-        proposal_id,
-    )
-    message = _LAST_SUBMIT_REFUSAL.get(session_id) or ""
-    if committed:  # recorded by code, its install not yet seen: say so (2026-11-21)
-        return {"action": "block", "message": effect_claims.RECORDED_MESSAGE.format(rule=named)}
-    return {
-        "action": "block",
-        "message": _IN_EFFECT_UNPROVEN_MESSAGE.format(
-            # A person's own rule committed by code is named by its sentence,
-            # never its id (R2.2): the model must not be handed one to quote.
-            proposal_id=named,
-            status_tool=TOOL_STATUS,
-            refusal=(_IN_EFFECT_REFUSAL_BLOCK.format(message=message) if message else ""),
-        ),
-    }
 
 
 #: Reads the seat's live jobs for :func:`_work_underway_gate`. A module
@@ -3772,14 +2388,10 @@ def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str,
 
     The claim is read from the outgoing text; whether it is true is read from
     the lane ledgers (:mod:`shared.work_claims`), never from the model.
-    Quoted runs the seat itself asks for (a rule's own sentence, an owed
-    readback) are discounted first, exactly as :func:`_in_effect_gate` does.
+    An act block the seat itself asks for word for word is never read as a claim.
     """
     body = "\n".join(_strings_of(args))
-    quoted: list[str] = []
-    if isinstance(session_id, str):
-        quoted.extend(own_rules.quoted_runs(session_id))
-        quoted.extend(_READBACK_OWED.get(session_id) or [])
+    quoted = PENDING_ACTS.act_questions(session_id)
     claim = work_claims.unsupported_claim(_discount(body, quoted), _LIVE_WORK_READER)
     if claim is None:
         return None
@@ -3805,11 +2417,6 @@ def _discount(blob: str, quoted: list[str]) -> str:
         for form in (text, json.dumps(text, ensure_ascii=False)[1:-1]):
             blob = blob.replace(form, " ")
     return blob
-
-
-#: Does this body assert, unhedged, that a rule is already in force? Moved to
-#: ``effect_claims`` (2026-11-21), which also reads a negation across the clause.
-_claims_effect = effect_claims.claims
 
 
 def _readback_present(readback: str, blob: str) -> bool:
@@ -3970,418 +2577,67 @@ def _person_pref_pointer(sender_id: Any) -> str | None:
         return None
 
 
-def _fetch_pending(
-    sender: str, is_admin: bool, include_outcomes: bool = False
-) -> list[dict[str, Any]]:
-    """The sender's outstanding rules, from the broker. ``[]`` on any fault.
-
-    Best-effort by contract, like the preference pointer beside it: a broker
-    that cannot answer must cost the turn nothing. The consequence of an empty
-    list is that a confirming reply is not recognized, and the person is asked
-    again — which is the recoverable direction. The consequence of raising here
-    would be a turn that fails because somebody said "yes".
-    """
+def _fetch_pending(sender: str, is_admin: bool) -> list[dict[str, Any]] | None:
+    """What is open for this sender, and how their operations requests ended (ss-console#2546), from the broker.
+    An administrator sees every open act and operations request, whoever asked. None when it could not be read:
+    the turn goes on, and an answer to an act is said to be unread."""
     try:
         response = _broker_request(
             {
-                "action": TOOL_PENDING,
+                "action": _PENDING_ACTION,
                 "sender": sender,
-                "include_for_admin": bool(is_admin),
-                # ss-console#2546. OPT-IN on the broker's side, and the default
-                # matters: the confirmation path must keep seeing ONLY rows a
-                # person could still confirm, or the Operator would offer the
-                # firm a rule an administrator has already refused. Only the
-                # outcome-reporting path asks for the rest.
-                "include_outcomes": bool(include_outcomes),
+                "for_administrator": bool(is_admin),
+                "include_outcomes": True,
             }
         )
-    except Exception:  # noqa: BLE001 — an unreachable broker costs the turn nothing
-        logger.debug("hermes-smd-establishment: pending lookup failed", exc_info=True)
-        return []
+    except Exception:  # noqa: BLE001 - see above
+        logger.warning("hermes-smd-establishment: pending lookup failed", exc_info=True)
+        return None
     if not isinstance(response, dict) or not response.get("ok"):
-        return []
+        return None
     rows = response.get("pending")
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
-
-
-def _act_row(sender: str, is_admin: bool, proposal_id: str, row: dict[str, Any]) -> dict[str, Any]:
-    """The act row WITH its payload, re-fetched by id when the listing omits it.
-
-    The listing exists to tell a person what is outstanding, so it need not carry
-    the call's arguments; the by-id read does. Asking again costs one round trip
-    on the one turn that matters and removes an assumption about a shape this
-    module does not own.
-    """
-    if isinstance(row.get("payload"), dict) and row.get("payload"):
-        return row
-    try:
-        response = _broker_request(
-            {
-                "action": TOOL_PENDING,
-                "sender": sender,
-                "include_for_admin": bool(is_admin),
-                "proposal_id": proposal_id,
-            }
-        )
-    except Exception:  # noqa: BLE001 — an unreachable broker confirms nothing
-        logger.debug("hermes-smd-establishment: act row lookup failed", exc_info=True)
-        return row
-    if not isinstance(response, dict) or not response.get("ok"):
-        return row
-    rows = response.get("pending")
-    rows = rows if isinstance(rows, list) else []
-    for candidate in rows:
-        if isinstance(candidate, dict) and str(candidate.get("proposal_id")) == proposal_id:
-            return candidate
-    return row
-
-
-def _act_confirmation_note(
-    session_id: str, sender: str, is_admin: bool, proposal_id: str, row: dict[str, Any]
-) -> str | None:
-    """An administrator answered an act. Record the approval and say what to call.
-
-    The one place a written "yes, create it" becomes an approval a COMMITMENT can
-    use. What it records is the broker's stored payload, which is the block the
-    firm authored, so the call that runs is the call the administrator read.
-    Their address and the message their answer arrived on go onto the record,
-    because a commitment whose ledger row cannot name the person and the sentence
-    behind it is not an approval, it is a note.
-
-    Nothing here trusts the model, and nothing here trusts the message beyond the
-    two things a verified inbound gives it: who sent it and which message it was.
-    """
-    if not is_admin:
-        return _ACT_NOT_ADMIN_NOTE.format(
-            proposal_id=proposal_id, admins=_admin_names(_load_config())
-        )
-    row = _act_row(sender, is_admin, proposal_id, row)
-    tool = str(row.get("tool") or "")
-    payload = row.get("payload")
-    payload = payload if isinstance(payload, dict) else {}
-    if not tool or not payload or not act_broker.is_act_tool(tool):
-        logger.warning(
-            "hermes-smd-establishment: act %s names no tool this seat can make; nothing confirmed",
-            proposal_id,
-        )
-        return _ACT_NOT_OPEN_NOTE.format(proposal_id=proposal_id)
-    message_id = ""
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-        message_id = str(origin.message_id) if origin is not None else ""
-    except Exception:  # noqa: BLE001 — a missing message id is a thinner row, not a failure
-        logger.debug("hermes-smd-establishment: inbound origin unresolved for the act")
-    marked = PENDING_ACTS.mark_confirmed(
-        session_id,
-        ConfirmedAct(
-            proposal_id=proposal_id,
-            tool=tool,
-            payload=payload,
-            instructed_by=str(row.get("instructed_by") or ""),
-            confirmed_by=sender,
-            confirmed_message_id=message_id,
-            confirmed_at=time.time(),
-        ),
-    )
-    if not marked:
-        return _ACT_NOT_OPEN_NOTE.format(proposal_id=proposal_id)
-    logger.info("hermes-smd-establishment: act %s confirmed by %s", proposal_id, sender)
-    return _ACT_CONFIRMED_NOTE.format(
-        proposal_id=proposal_id,
-        tool=tool,
-        # The tool's own arguments, not the whole authored block: the two names
-        # in the payload are what the read-back said, and the connector has no
-        # such fields. The gate replays the same subset regardless, so this is
-        # about telling the model something true rather than about safety.
-        payload=json.dumps(
-            act_broker.tool_arguments(tool, payload), ensure_ascii=False, sort_keys=True
-        ),
-    )
-
-
-def _reportable_outcome(row: dict[str, Any]) -> bool:
-    """Has this row ENDED in a way its author has not been told about?
-
-    ``lapsed`` and ``declined`` for every kind, plus ``committed`` for an
-    OPERATIONS row (ss-console#2546): ``ops_resolve`` with ``done`` stamps
-    consumed_at and installed_at together, so SMD having made the change reads as
-    ``committed``, and a filter that only looked at the two refusal states would
-    tell somebody their request was declined but never that it was granted.
-
-    A committed RULE is deliberately not here. That one is the install notice,
-    which has its own once-only claim and its own "was anybody waiting" question,
-    and it is answered by the sweeper's ``notify_install`` arm.
-    """
-    state = str(row.get("state") or "open")
-    if state in ("lapsed", "declined"):
-        return True
-    return state == "committed" and _is_ops_row(row)
-
-
-def _clear_confirmation_stash(session_id: str) -> None:
-    """Drop what an EARLIER turn confirmed, before this turn decides anything.
-
-    Its own function because two callers now need it and only one of them goes on
-    to run the matcher: a turn that answered SMD skips the confirmation path
-    entirely (ss-console#2546), and skipping it without this would leave the
-    previous turn's permission standing over a submit on this one.
-    """
-    for reg in (_CONFIRMED_STASH, _CONFIRMED_TEXT, _CONFIRMED_SAY, _COMMITTED_TURN):
-        reg.pop(session_id, None)
-    for reg in (_OWN_TURN, _TURN_HANDLES, already_recorded._RECENT):
-        reg.pop(session_id, None)
-
-
-def _confirmation_note(
-    session_id: str, sender: str, is_admin: bool, user_message: Any
-) -> str | None:
-    """Did this message answer a rule the Operator read back? Inject the answer.
-
-    The one seam where the message and the verified sender are both in hand.
-    :mod:`shared.rule_confirm` decides; this stashes a CONFIRMED id for the
-    gate and turns every other verdict into a sentence telling the model what
-    to do, which is always either "ask" or "do nothing" and is never "guess".
-
-    A stale confirmation from an earlier turn is cleared first: the stash says
-    what THIS message confirmed, so a later message that confirms nothing must
-    not leave the previous turn's permission standing.
-    """
-    _clear_confirmation_stash(session_id)
-    if not (isinstance(user_message, str) and own_rules._could_answer(user_message)):
-        return already_recorded.follow_up_note(session_id, sender)
-    # ss-console#2546. The SAME round trip now answers two questions: what can
-    # this person still confirm, and has anything of theirs ended without them
-    # being told. Terminal rows are split off immediately and never reach the
-    # matcher, so an affirmative can never bind to a rule that has already
-    # lapsed or been declined.
-    rows = _fetch_pending(sender, is_admin, include_outcomes=True)
-    # ss-console#2546 (the operations half). An ops row is dropped from what a
-    # person may confirm, in readable form here as well as in the broker's SQL
-    # (``open_for`` excludes the kind, so on the live path this filter never
-    # fires). "The firm accidentally installed a routine change by saying yes"
-    # is the failure worth a refusal at every layer that could pass one through.
-    pending = [r for r in rows if str(r.get("state") or "open") == "open" and not _is_ops_row(r)]
-    ended = [
-        r
-        for r in rows
-        if _reportable_outcome(r)
-        and not r.get("lapse_notified")
-        and _normalize_address(r.get("instructed_by")) == sender
-    ]
-    if ended:
-        try:
-            _report_outstanding_outcomes(session_id, ended)
-        except Exception:  # noqa: BLE001 -- a missed report must not cost a turn
-            logger.debug("hermes-smd-establishment: outcome report failed", exc_info=True)
-    # A withheld send carries no tag and cannot be named, but it is still
-    # something outstanding, so it counts when deciding whether a bare
-    # affirmative is ambiguous (ss-console operator-own-matter).
-    extra_open = 1 if PENDING_SEND.peek() is not None else 0
-    decided, note = already_recorded.first(session_id, sender, user_message, pending, extra_open)
-    if decided:
-        return note
-    verdict = own_rules._resolve_reply(
-        session_id, sender, is_admin, user_message, pending, extra_open
-    )
-    if verdict.kind == rule_confirm.CONFIRMED and verdict.proposal_id:
-        return own_rules._confirmed_note(session_id, sender, is_admin, pending, verdict)
-    if (own := own_rules.own_ask_note(session_id, sender, is_admin, pending, verdict)) is not None:
-        return own
-    if verdict.kind == rule_confirm.DECLINED:
-        # ss-console#2546. A decline is an ACT now, not just a sentence: it
-        # closes the proposal in the broker and tells the person who asked. The
-        # matcher only reaches here on an explicit refusal, over exactly one
-        # rule, from an administrator who is not the person who stated it, so
-        # this branch never fires on "wait, which letters?".
-        row = next(
-            (p for p in pending if str(p.get("proposal_id")) == (verdict.proposal_id or "")),
-            None,
-        )
-        # may_decline, not a hand-rolled check: the standing question is
-        # answered in one place, and the broker independently answers it again
-        # from the row it holds, so this is the first of two noes rather than
-        # the only one. A person refusing their OWN rule falls through to the
-        # note below and spends nothing, which is correct.
-        if row is not None and rule_confirm.may_decline(row, sender, is_admin):
-            if _decline_rule(session_id, sender, row):
-                return _DECLINED_ADMIN_NOTE.format(
-                    proposal_id=str(row.get("proposal_id") or ""),
-                    requester=str(row.get("instructed_by") or "the person who asked"),
-                )
-        return _DECLINED_NOTE.format(
-            candidates=own_rules._name_candidates(pending, verdict.candidates, sender)
-        )
-    if verdict.kind == rule_confirm.ASK:
-        if verdict.reason == rule_confirm.ASK_NOT_THEIRS:
-            # A "yes" to an act from somebody who is not an administrator. The
-            # matcher already refused to bind it; this only makes the sentence
-            # the person gets the right one, and still writes nothing.
-            act_row = next(
-                (
-                    p
-                    for p in pending
-                    if str(p.get("proposal_id")) in verdict.candidates
-                    and str(p.get("kind") or "rule") == act_broker.KIND_TOOL_CALL
-                ),
-                None,
-            )
-            if act_row is not None:
-                logger.info(
-                    "hermes-smd-establishment: act %s NOT confirmed (%s is not an admin)",
-                    act_row.get("proposal_id"),
-                    sender,
-                )
-                return _ACT_NOT_ADMIN_NOTE.format(
-                    proposal_id=str(act_row.get("proposal_id") or ""),
-                    admins=_admin_names(_load_config()),
-                )
-        if verdict.reason == rule_confirm.ASK_NEEDS_TAG and not extra_open:
-            single = _single_outstanding_note(
-                session_id, pending, verdict.candidates, sender, is_admin
-            )
-            if single is not None:
-                return single
-        template = _ASK_NOTES.get(verdict.reason or "")
-        if template is None:
-            return None
-        first = verdict.candidates[0] if verdict.candidates else ""
-        first_row = next((p for p in pending if str(p.get("proposal_id")) == first), {})
-        return template.format(
-            candidates=own_rules._name_candidates(pending, verdict.candidates, sender),
-            first=first,
-            first_tag=f"[{rule_confirm.tag_word(first_row)} {first}]",
-        )
-    return None
-
-
-def _single_outstanding_note(
-    session_id: str,
-    pending: list[dict[str, Any]],
-    candidates: tuple[str, ...],
-    sender: str,
-    is_admin: bool,
-) -> str | None:
-    """The restating note when an untagged yes has exactly one referent.
-
-    ``None`` when the referent is not unique. When no answer from THIS sender
-    could confirm it, the note says who can instead. Registers the readback as owed, so the reply
-    that restates it must carry the broker's block verbatim.
-    """
-    if len(candidates) != 1:
-        return None
-    row = next((p for p in pending if str(p.get("proposal_id")) == candidates[0]), None)
-    if row is None:
-        return None
-    if rule_confirm.may_confirm(row, sender, is_admin):
-        answer = "yes"
-    elif rule_confirm.may_confirm(row, sender, is_admin, apply_others=True):
-        answer = "apply that"
-    elif str(row.get("kind") or "rule") == act_broker.KIND_TOOL_CALL:
-        return _ACT_NOT_ADMIN_NOTE.format(
-            proposal_id=str(row.get("proposal_id") or ""),
-            admins=_admin_names(_load_config()),
-        )
-    else:
-        return _ASK_NOTES["not_theirs"].format(candidates=str(row.get("proposal_id") or ""))
-    proposal_id = str(row.get("proposal_id") or "")
-    tag = f"[{rule_confirm.tag_word(row)} {proposal_id}]"
-    readback = str(row.get("readback") or "").strip()
-    if not readback.startswith(tag):
-        text = str(row.get("text") or "").strip()
-        if not text:
-            return None
-        readback = f"{tag} {text}"
-    _remember_readback(session_id, readback)
-    return _ASK_SINGLE_NOTE.format(tag=tag, readback=readback, answer=answer)
 
 
 # ---------------------------------------------------------------------------
 # Staff send-as answers (ss ADR 0089)
 #
-# The Operator emailed a staff member a draft that would go out FROM them. Their
-# reply is one of three lines, in their own words: "[draft X] send", "[draft X]
-# change: ...", "[draft X] cancel". The seat reads it with
-# ``rule_confirm.read_send_as_command`` (own text only, tag required) and
-# carries it to the broker, which decides everything that matters: whether the
-# row is open, whether this person may make this decision, whether the reply is
-# a forgery out of the Operator's own Sent Items, and, on send, the atomic
-# consume and transmit. The seat never sends here and never guesses.
+# The Operator emailed a staff member a draft that would go out FROM them. The
+# seat reads their answer (``shared.reply_reader``) and carries it to the broker, which decides everything that matters: whether the row is open,
+# whether this person may make this decision, whether the reply is a forgery out
+# of the Operator's own Sent Items, and, on send, the atomic consume and
+# transmit. The seat never sends here and never guesses.
 # ---------------------------------------------------------------------------
 
 _SEND_AS_INSTRUCTION_MAX = 2000
 _SEND_AS_TAG_IN_TEXT = re.compile(r"\[(?:rule|act|ops|draft) [0-9a-fA-F]{8}\]")
 
-_SEND_AS_NOTES: dict[str, str] = {
-    "DISPATCHED": (
-        "{sender} approved the draft held as [draft {draft_id}], and it has been sent "
-        "from their address. Do not send it again, by any tool. Confirm to them in "
-        "one line that it went out."
-    ),
-    "REVISED": (
-        "{sender} asked for changes to the draft held as [draft {draft_id}] instead of "
-        'sending it. Nothing was sent. Their words: "{instruction}". Redraft the '
-        "message with exactly those changes (the draft they were shown is quoted "
-        "in their reply), then call smd_send_message again with from set to "
-        "{sender}. That proposes a new act and emails them the revised draft; do "
-        "not tell them anything was sent. Their original draft stays open until "
-        "the replacement is proposed, so if you cannot produce the redraft, say "
-        "what stopped you and tell them the draft they have is still answerable."
-    ),
-    "CANCELLED": (
-        "The draft held as [draft {draft_id}] was cancelled. Nothing was sent. "
-        "Acknowledge it to {sender} in one line."
-    ),
-    "EXPIRED": (
-        "The draft held as [draft {draft_id}] had expired before this reply, so "
-        "nothing was sent. Tell {sender} that plainly and offer to prepare it again."
-    ),
-    "SUPERSEDED": (
-        "The draft held as [draft {draft_id}] was replaced by a newer draft{replaced}, "
-        "so nothing was sent from it. Tell {sender} plainly to answer the newer one."
-    ),
-    "REFUSED": (
-        "The reply about [draft {draft_id}] was refused and nothing was sent: "
-        "{reason}. Tell {sender} that plainly, and do not send the message any "
-        "other way."
-    ),
-    # A FAILED send can be a transport fault after Graph accepted the message,
-    # so this never says nothing went out: it says the send did not complete.
-    "FAILED": (
-        "{sender} approved [draft {draft_id}], but the send did not complete: "
-        "{reason}. It is not confirmed whether it went out, and SMD is checking. "
-        "Tell them that plainly. Do not retry it and do not send it any other way."
-    ),
-}
 
-# Any exception here, including a timeout after the reply was handed over, at
-# which point the broker may already have transmitted. So the outcome is
-# stated as unknown rather than as "nothing was sent".
-_SEND_AS_UNREACHABLE_NOTE = (
-    "This seat did not get the broker's answer to the reply about [draft "
-    "{draft_id}], so it is unknown whether it was recorded or sent; SMD is "
-    "checking. Tell {sender} that plainly, do not say it was sent or that it "
-    "was not, and do not send the message any other way."
-)
+def _origin_from(session_id: str, sender: str) -> Any:
+    """The email this turn runs for, when it is verified as ``sender``'s; else None."""
+    try:
+        origin = SESSION_INBOUND_ORIGIN.get(session_id)
+    except Exception:  # noqa: BLE001 — an unresolved origin decides nothing
+        logger.debug("hermes-smd-establishment: origin unresolved", exc_info=True)
+        return None
+    known = _normalize_address(getattr(origin, "sender_address", ""))
+    return origin if known and known == sender else None
 
-_SEND_AS_CHANGE_EMPTY_NOTE = (
-    '{sender} replied "change" to [draft {draft_id}] without saying what to change. '
-    "Nothing was sent and nothing was revised; the draft is still waiting. Ask "
-    'them what they want changed, in the form "[draft {draft_id}] change: ...".'
-)
 
-_SEND_AS_AMBIGUOUS_NOTE = (
-    "This reply does not say which draft it answers: it carries more than one "
-    "send-as answer, or it answers in plain words on a thread that names more "
-    "than one draft, or none. Nothing was acted on and nothing was sent. Ask "
-    "which draft they mean, naming the ones still waiting, and tell them a "
-    "reply on that draft's own approval email is enough."
-)
+def _message_id(session_id: str) -> str:
+    """The id of the email this turn runs for, or ``""``."""
+    try:
+        origin = SESSION_INBOUND_ORIGIN.get(session_id)
+    except Exception:  # noqa: BLE001 — a missing id is a thinner row, not a failure
+        return ""
+    return str(origin.message_id) if origin is not None else ""
 
-_SEND_AS_NO_ORIGIN_NOTE = (
-    "The reply about [draft {draft_id}] did not arrive as a verified email, so it was "
-    "not acted on and nothing was sent. An approval to send as a staff member is "
-    "accepted only by email from that person. Say so plainly."
-)
+
+def _tell_smd_unread(message_id: str) -> None:
+    """SMD hears once per email that a person's answer could not be read."""
+    smd_owed.record(
+        smd_owed.KIND_NOT_FULFILLED, message_id, "their answer to a question could not be read"
+    )
 
 
 def _send_as_instruction(text: str) -> str:
@@ -4390,41 +2646,61 @@ def _send_as_instruction(text: str) -> str:
     return folded[:_SEND_AS_INSTRUCTION_MAX]
 
 
-def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tuple[str | None, bool]:
-    """Did this message answer a send-as draft? ``(note, handled)``.
+_SEND_AS_TEXT = (
+    "An email the Operator drafted to go out from your address. It goes out once you approve it."
+)
+#: What the broker is asked to do for each answer that decides a draft.
+_SEND_AS_DECISIONS = {"send": "send", "send_with_change": "change", "cancel": "cancel"}
 
-    ``handled`` is True whenever the message carried a send-as command this lane
-    owns, including every refusal, so the caller skips the rule/act matcher: a
-    "[draft X] change: ..." must never also be read as a qualified answer to a
-    rule. ``(None, False)`` means this lane has nothing to say.
-    """
-    command = rule_confirm.read_send_as_command(user_message)
-    if command is None:
-        return None, False
-    if command.decision == rule_confirm.SEND_AS_AMBIGUOUS:
-        return _SEND_AS_AMBIGUOUS_NOTE, True
-    draft_id = command.draft_id
 
-    origin = None
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-    except Exception:  # noqa: BLE001 — an unresolved origin decides nothing
-        logger.debug("hermes-smd-establishment: send-as origin unresolved", exc_info=True)
-    origin_sender = _normalize_address(getattr(origin, "sender_address", ""))
-    if origin is None or not origin_sender or origin_sender != sender:
-        logger.info("hermes-smd-establishment: send-as %s answer not on a verified email", draft_id)
-        return _SEND_AS_NO_ORIGIN_NOTE.format(draft_id=draft_id), True
+def _draft_answer(reading: reply_reader.Reading, draft_id: str) -> str:
+    """Our own words sent back with none of theirs are no approval. An approval email from before 2026-12-28 lists
+    "send" as a line to type, so that one word is theirs even though it is also ours."""
+    typed = _SEND_AS_TAG_IN_TEXT.sub("", reading.said(draft_id)).strip().lower() == "send"
+    return reading.answer(draft_id, in_words="" if typed else "send")
 
+
+def _drafts_note(
+    session_id: str,
+    sender: str,
+    origin: Any,
+    drafts: tuple[str, ...],
+    reading: reply_reader.Reading,
+) -> str | None:
+    """Carry what they decided about the draft their thread names, or say why nothing was decided."""
+    answers = {d: _draft_answer(reading, d) for d in drafts}
+    said = {d: a for d, a in answers.items() if a != reply_reader.NOT_AN_ANSWER}
+    if not said:
+        return None
+    if len(said) > 1 and not reading.unread:
+        return answer_notes.SEND_AS_AMBIGUOUS_NOTE
+    draft_id, answer = next(iter(said.items()))
+    if answer in answer_notes.SEND_AS_WHY:
+        return answer_notes.SEND_AS_UNCLEAR_NOTE.format(
+            sender=sender, draft_id=draft_id, why=answer_notes.SEND_AS_WHY[answer]
+        )
     instruction: str | None = None
-    if command.decision == rule_confirm.SEND_AS_CHANGE:
-        instruction = _send_as_instruction(command.instruction)
+    if answer == "send_with_change":
+        instruction = _send_as_instruction("\n".join(reading.own))
         if not instruction:
-            return _SEND_AS_CHANGE_EMPTY_NOTE.format(sender=sender, draft_id=draft_id), True
+            return answer_notes.SEND_AS_CHANGE_EMPTY_NOTE.format(sender=sender, draft_id=draft_id)
+    return _decide_draft(
+        session_id, sender, origin, draft_id, _SEND_AS_DECISIONS[answer], instruction
+    )
 
+
+def _decide_draft(
+    session_id: str,
+    sender: str,
+    origin: Any,
+    draft_id: str,
+    decision: str,
+    instruction: str | None,
+) -> str:
     try:
         response = msgraph_broker.send_as_decide(
             tag_or_act_id=draft_id,
-            decision=command.decision,
+            decision=decision,
             decided_by=sender,
             internet_message_id=str(getattr(origin, "internet_message_id", "") or ""),
             instruction=instruction,
@@ -4432,11 +2708,11 @@ def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tupl
         )
     except Exception:  # noqa: BLE001 — unknown outcome: say so, never claim a send
         logger.warning("hermes-smd-establishment: send_as_decide failed", exc_info=True)
-        return _SEND_AS_UNREACHABLE_NOTE.format(sender=sender, draft_id=draft_id), True
+        return answer_notes.SEND_AS_UNREACHABLE_NOTE.format(sender=sender, draft_id=draft_id)
 
     response = response if isinstance(response, dict) else {}
     status = str(response.get("status") or "").upper()
-    if status not in _SEND_AS_NOTES:
+    if status not in answer_notes.SEND_AS_NOTES:
         status = "REFUSED"
     reason = str(response.get("reason") or "no reason was given").strip()
     echoed = response.get("instruction")
@@ -4446,21 +2722,18 @@ def _send_as_reply_note(session_id: str, sender: str, user_message: Any) -> tupl
     logger.info(
         "hermes-smd-establishment: send-as %s %s by %s -> %s",
         draft_id,
-        command.decision,
+        decision,
         sender,
         status,
     )
-    return (
-        _SEND_AS_NOTES[status].format(
-            sender=sender,
-            draft_id=draft_id,
-            reason=reason,
-            instruction=_send_as_instruction(echoed if isinstance(echoed, str) else "")
-            or instruction
-            or "",
-            replaced=f" ({replaced_by})" if replaced_by else "",
-        ),
-        True,
+    return answer_notes.SEND_AS_NOTES[status].format(
+        sender=sender,
+        draft_id=draft_id,
+        reason=reason,
+        instruction=_send_as_instruction(echoed if isinstance(echoed, str) else "")
+        or instruction
+        or "",
+        replaced=f" ({replaced_by})" if replaced_by else "",
     )
 
 
@@ -4568,6 +2841,22 @@ def _ask_smd_for_a_plain_answer(row: dict[str, Any], answerer: str) -> tuple[boo
     return bool(result.sent), str(result.reason or "")
 
 
+_OPS_IN_HAND = "in_hand"
+_OPS_OUTCOMES = {"done": "done", "no": "declined"}
+
+
+def _read_ops(session_id: str, row: dict[str, Any], user_message: str) -> tuple[str, str]:
+    """``(answer, their words)``: whether SMD made the change this row asks for."""
+    proposal_id = str(row.get("proposal_id") or "")
+    text = rule_confirm.RULE_TAG.sub("", str(row.get("readback") or row.get("text") or ""))
+    allowed = [*_OPS_OUTCOMES, _OPS_IN_HAND, reply_reader.UNCLEAR, reply_reader.NOT_AN_ANSWER]
+    item = {"id": proposal_id, "kind": "change_request", "text": text.strip(), "allowed": allowed}
+    reading = reply_reader.read(
+        [item], rule_confirm.email_body(user_message), message_id=_message_id(session_id)
+    )
+    return reading.answer(proposal_id), rule_confirm.ops_note(reading.said(proposal_id))
+
+
 def _ops_reply_note(
     session_id: str, sender: str, cfg: Any, user_message: Any
 ) -> tuple[str | None, bool]:
@@ -4577,8 +2866,7 @@ def _ops_reply_note(
     change, the seat emailed SMD with an ``[ops XXXX]`` tag, and this is where
     SMD's reply becomes an answer the person who asked will actually receive.
 
-    THREE THINGS MUST LINE UP, and the shape is :func:`rule_confirm.resolve`'s on
-    purpose:
+    THREE THINGS MUST LINE UP:
 
     1. an ``[ops XXXXXXXX]`` tag ANYWHERE in the prompt -- subject line, quoted
        body, or SMD's own text. Anywhere, because the tag is what SMD is being
@@ -4587,8 +2875,8 @@ def _ops_reply_note(
        CAPABILITY and this list is the second half of it; a tag from anyone else
        is logged at WARNING and does nothing at all, so a near miss is visible in
        the ledger rather than silent;
-    3. an answer this parser can read, in SMD's OWN text
-       (:func:`rule_confirm.read_ops_reply`).
+    3. an answer in SMD's OWN text that ``shared.reply_reader`` reads as done or
+       not being done. One that is unclear or could not be read is asked once more.
 
     IT RUNS ON A TAINTED SESSION AND FOR A SENDER WHO IS NOT AN ADMIN, and both
     are load-bearing rather than incidental. ``team@smd.services`` is on neither
@@ -4635,15 +2923,19 @@ def _ops_reply_note(
         # closure gate must let it through.
         _note_ops_closure_seen(session_id, proposal_id)
         return _OPS_ALREADY_ANSWERED_NOTE.format(proposal_id=proposal_id), False
-    reading = rule_confirm.read_ops_reply(user_message)
-    if reading.verdict == rule_confirm.OPS_NONE:
+    answer, reason = _read_ops(session_id, row, user_message)
+    if answer == reply_reader.NOT_AN_ANSWER:
+        return None, False
+    if answer == _OPS_IN_HAND:
+        return _OPS_IN_HAND_NOTE.format(proposal_id=proposal_id), False
+    if answer not in _OPS_OUTCOMES:
         if row.get("ask_sent"):
             return _OPS_ALREADY_ASKED_NOTE.format(proposal_id=proposal_id), False
-        sent, reason = _ask_smd_for_a_plain_answer(row, sender)
+        sent, why = _ask_smd_for_a_plain_answer(row, sender)
         if not sent:
             return (
                 _OPS_ASK_NOT_SENT_NOTE.format(
-                    proposal_id=proposal_id, reason=reason or "the send was refused"
+                    proposal_id=proposal_id, reason=why or "the send was refused"
                 ),
                 False,
             )
@@ -4656,11 +2948,7 @@ def _ops_reply_note(
                 exc_info=True,
             )
         return _OPS_ASKED_NOTE.format(proposal_id=proposal_id), False
-    outcome = "done" if reading.verdict == rule_confirm.OPS_DONE else "declined"
-    try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id)
-    except Exception:  # noqa: BLE001 -- an unresolvable origin loses one field
-        origin = None
+    outcome = _OPS_OUTCOMES[answer]
     try:
         response = _broker_request(
             {
@@ -4668,8 +2956,8 @@ def _ops_reply_note(
                 "proposal_id": proposal_id,
                 "outcome": outcome,
                 "resolved_by": sender,
-                "reason": reading.note or None,
-                "source_ref": (origin.message_id if origin else "") or session_id or "reply",
+                "reason": reason or None,
+                "source_ref": _message_id(session_id) or session_id or "reply",
             }
         )
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
@@ -4678,9 +2966,9 @@ def _ops_reply_note(
         )
         return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=str(exc)), False
     if not isinstance(response, dict) or not response.get("ok"):
-        reason = str((response or {}).get("error") or "the broker refused the answer")
-        logger.info("hermes-smd-establishment: ops_resolve of %s refused (%s)", proposal_id, reason)
-        return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=reason), False
+        why = str((response or {}).get("error") or "the broker refused the answer")
+        logger.info("hermes-smd-establishment: ops_resolve of %s refused (%s)", proposal_id, why)
+        return _OPS_NOT_RECORDED_NOTE.format(proposal_id=proposal_id, reason=why), False
     _note_ops_resolved(session_id, proposal_id)
     logger.info(
         "hermes-smd-establishment: [ops %s] answered %s by %s; the requester is told by the sweeper",
@@ -4731,6 +3019,233 @@ def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: An
     return str(sender_id)
 
 
+def _reportable_outcome(row: dict[str, Any]) -> bool:
+    """Has this operations request ENDED in a way its author has not been told?
+
+    ``committed`` counts beside ``lapsed`` and ``declined`` (ss-console#2546):
+    ``ops_resolve`` with ``done`` stamps consumed_at and installed_at together,
+    so SMD having made the change reads as ``committed``. A held act is never news
+    here: one that ran or was refused was answered then, and one nobody answered
+    ends with no letter.
+    """
+    return _is_ops_row(row) and row.get("state") in ("lapsed", "declined", "committed")
+
+
+def _report_ended(session_id: str, sender: str, rows: list[dict[str, Any]]) -> None:
+    """Tell ``sender`` how anything of theirs ended that they have not heard about."""
+    ended = [
+        r
+        for r in rows
+        if _reportable_outcome(r)
+        and not r.get("lapse_notified")
+        and _normalize_address(r.get("instructed_by")) == sender
+    ]
+    if not ended:
+        return
+    try:
+        _report_outstanding_outcomes(session_id, ended)
+    except Exception:  # noqa: BLE001 -- a missed report must not cost a turn
+        logger.debug("hermes-smd-establishment: outcome report failed", exc_info=True)
+
+
+def _answer_notes(session_id: str, sender: str, is_admin: bool, user_message: Any) -> list[str]:
+    """What this email answers, of the drafts its thread names and the acts open for its sender.
+
+    ``shared.reply_reader`` says what they meant, all of it in one reading; the code
+    here bounds what an answer may do. A yes releases, and a no ends, only an act whose
+    own tag and line stand in the newest message they answered; any other yes or no puts
+    the act to them again.
+    """
+    if not isinstance(user_message, str):
+        return []
+    rows = _fetch_pending(sender, is_admin)
+    _report_ended(session_id, sender, rows or [])
+    drafts = rule_confirm.draft_tags(user_message)
+    named = rule_confirm.find_tags(user_message)
+    acts = waiting = {
+        str(r["proposal_id"]): r
+        for r in rows or []
+        if str(r.get("state") or "open") == "open" and _is_act_row(r)
+    }
+    answered = rule_confirm.answered_text(user_message)
+    put = tuple(
+        i
+        for i in rule_confirm.answered_tags(user_message)
+        if i not in waiting or reply_reader.stands_in(answer_notes.act_block(waiting[i]), answered)
+    )
+    # When the message they answered asks about something, only that is read: beside
+    # another item, the reader takes a plain "yes" to be about neither.
+    if put or drafts:
+        acts = {i: waiting[i] for i in put if i in waiting}
+    origin = _origin_from(session_id, _normalize_address(sender)) if drafts else None
+    notes: list[str | None] = []
+    if drafts and origin is None:
+        logger.info("hermes-smd-establishment: send-as %s: not on a verified email", drafts)
+        notes.append(answer_notes.SEND_AS_NO_ORIGIN_NOTE.format(draft_id=drafts[0]))
+        drafts = ()
+    reading = _read_answers(session_id, drafts, acts, user_message)
+    unread = [r for i, r in acts.items() if reading.unread and i in named]
+    lost = rows is None and bool(put) and is_admin
+    if lost or unread or reading.unread and drafts:
+        _tell_smd_unread(_message_id(session_id))
+    if drafts:
+        notes.append(_drafts_note(session_id, sender, origin, drafts, reading))
+    if lost or unread:
+        notes.append(_ask_note(session_id, reply_reader.UNREAD, unread))
+    elif not reading.unread:
+        notes += _acts_notes(session_id, sender, is_admin, acts, put, reading)
+    if others := [r for i, r in waiting.items() if i not in acts]:
+        notes.append(answer_notes.others_waiting(others))
+    gone = [i for i in put if i not in waiting] if rows is not None and is_admin else []
+    if gone:  # nobody else sees the list, so nobody else is told what is not on it
+        notes.append(answer_notes.act_ended(gone))
+    return [n for n in notes if n]
+
+
+def _read_answers(
+    session_id: str, drafts: tuple[str, ...], acts: dict[str, dict[str, Any]], user_message: str
+) -> reply_reader.Reading:
+    """What they answered to each of ``drafts`` and ``acts``."""
+    allowed = [*_SEND_AS_DECISIONS, reply_reader.UNCLEAR, reply_reader.NOT_AN_ANSWER]
+    asked = [
+        {"id": d, "kind": "send_as", "text": _SEND_AS_TEXT, "allowed": allowed} for d in drafts
+    ]
+    asked += [
+        {
+            "id": i,
+            "kind": "held_act",
+            "text": rule_confirm.RULE_TAG.sub("", answer_notes.act_block(row)).strip(),
+            "allowed": list(_ACT_ANSWERS),
+        }
+        for i, row in acts.items()
+    ]
+    if not asked:
+        return reply_reader.Reading()
+    body = rule_confirm.email_body(user_message)
+    return reply_reader.read(asked, body, message_id=_message_id(session_id))
+
+
+def _acts_notes(
+    session_id: str,
+    sender: str,
+    is_admin: bool,
+    acts: dict[str, dict[str, Any]],
+    put: tuple[str, ...],
+    reading: reply_reader.Reading,
+) -> list[str | None]:
+    """Do what each answer allows: a note for the acts to run, one for those called off, one for those put again."""
+    # Our own question sent back with no word of theirs is no go-ahead.
+    said = {i: reading.answer(i, in_words=_YES) for i in acts}
+    agreed = [i for i, a in said.items() if a in (_YES, _YES_WITH_CHANGE)]
+    notes: list[str | None] = []
+    if agreed and not is_admin:
+        logger.info("hermes-smd-establishment: %s NOT confirmed (%s: no admin)", agreed, sender)
+        admins = _admin_names(_load_config())
+        notes.append(answer_notes.ACT_NOT_ADMIN_NOTE.format(ids=", ".join(agreed), admins=admins))
+        said = {i: a for i, a in said.items() if i not in agreed}
+    settled = [i for i, a in said.items() if i in put and a in (_YES, _NO)]
+    again = [
+        (answer_notes.NOT_PUT if a in (_YES, _NO) else a, acts[i])
+        for i, a in said.items()
+        if i not in settled and a != reply_reader.NOT_AN_ANSWER
+    ]
+    notes.append(_refused_note(session_id, sender, [i for i in settled if said[i] == _NO], acts))
+    notes.append(_agreed_note(session_id, sender, [i for i in settled if said[i] == _YES], acts))
+    if len(again) == 1:
+        notes.append(_ask_note(session_id, again[0][0], [again[0][1]]))
+    elif again:
+        rows = [row for _, row in again]
+        PENDING_ACTS.ask_again(session_id, *map(answer_notes.act_block, rows), WHICH_QUESTION)
+        notes.append(answer_notes.ASK_WHICH_NOTE.format(acts=answer_notes.act_lines(rows)))
+    return notes
+
+
+def _agreed_note(
+    session_id: str, administrator: str, agreed: list[str], acts: dict[str, dict[str, Any]]
+) -> str | None:
+    """Record an administrator's yes to each act, and say which calls to make.
+
+    What it records is the broker's stored payload, so the call that runs is the call
+    the administrator read, with their address and the message their answer arrived on:
+    a commitment whose ledger row cannot name both is not an approval, it is a note.
+    """
+    calls, gone = [], []
+    held = PENDING_ACTS.peek(session_id)
+    # The act this session itself put to them goes first: the register takes no other before it.
+    for proposal_id in sorted(agreed, key=lambda i: held is None or i != held.proposal_id):
+        row = acts[proposal_id]
+        tool, payload = str(row.get("tool") or ""), row.get("payload")
+        act = ConfirmedAct(
+            proposal_id=proposal_id,
+            tool=tool,
+            payload=payload if isinstance(payload, dict) else {},
+            instructed_by=str(row.get("instructed_by") or ""),
+            confirmed_by=administrator,
+            confirmed_message_id=_message_id(session_id),
+            confirmed_at=time.time(),
+            line=answer_notes.act_block(row),
+        )
+        runnable = act.payload and act_broker.is_act_tool(tool)
+        if not runnable or not PENDING_ACTS.mark_confirmed(session_id, act):
+            logger.warning("hermes-smd-establishment: act %s cannot be run here", proposal_id)
+            gone.append(proposal_id)
+            continue
+        logger.info("hermes-smd-establishment: act %s confirmed by %s", proposal_id, administrator)
+        # The tool's own arguments: the payload's two names are what the read-back
+        # said, and the connector has no such fields. The gate replays the same.
+        arguments = act_broker.tool_arguments(tool, act.payload)
+        given = json.dumps(arguments, ensure_ascii=False, sort_keys=True)
+        calls.append(f"{act.line}\nCall {tool} with exactly: {given}")
+    notes = [answer_notes.ACTS_AGREED_NOTE.format(calls="\n".join(calls))] if calls else []
+    notes += [answer_notes.act_ended(gone)] if gone else []
+    return "\n\n".join(notes) or None
+
+
+def _refused_note(
+    session_id: str, sender: str, refused: list[str], acts: dict[str, dict[str, Any]]
+) -> str | None:
+    """A no ends the act, so nobody is asked again, unless it is already being done."""
+    closed, not_closed = [], []
+    for proposal_id in refused:
+        if (why := _close_act(session_id, sender, proposal_id)) is None:
+            closed.append(acts[proposal_id])
+        else:
+            not_closed.append(f"{answer_notes.act_block(acts[proposal_id])}\n{why}")
+    notes = (
+        [answer_notes.DECLINED_NOTE.format(acts=answer_notes.act_lines(closed))] if closed else []
+    )
+    if not_closed:
+        notes.append(answer_notes.DECLINE_REFUSED_NOTE.format(acts="\n".join(not_closed)))
+    return "\n\n".join(notes) or None
+
+
+def _close_act(session_id: str, sender: str, proposal_id: str) -> str | None:
+    """None when the broker closed the act, else why it did not."""
+    try:
+        verdict = act_broker.decline(
+            proposal_id=proposal_id,
+            declined_by=sender,
+            source_ref=_message_id(session_id) or session_id,
+        )
+    except Exception:  # noqa: BLE001 — whether it was closed is not known
+        logger.warning("hermes-smd-establishment: act %s not closed", proposal_id, exc_info=True)
+        verdict = {}
+    if verdict.get("ok") is not True:
+        logger.warning("hermes-smd-establishment: act %s not closed: %s", proposal_id, verdict)
+        return act_broker.refusal(verdict) or "their no could not be recorded"
+    held = PENDING_ACTS.peek(session_id)
+    if held is not None and held.proposal_id == proposal_id:
+        PENDING_ACTS.clear(session_id)
+    return None
+
+
+def _ask_note(session_id: str, read: str, acts: list[dict[str, Any]]) -> str:
+    """Put ``acts`` to them again. The reply must carry the line when there is one."""
+    PENDING_ACTS.ask_again(session_id, *map(answer_notes.act_block, acts), owed=len(acts) == 1)
+    again = answer_notes.PUT_AGAIN.format(acts=answer_notes.act_lines(acts)) if acts else ""
+    return answer_notes.ASK_NOTES[read] + again
+
+
 def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
     """Classify the turn's sender against ``scope.admins`` and stash it.
 
@@ -4752,12 +3267,10 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
         session_id = kwargs.get("session_id")
         if not isinstance(session_id, str) or not session_id:
             return None
-        # A new turn: last turn's read-back must not ride into this one's.
-        _OWN_TURN.pop(session_id, None)
-        _VERIFIED.pop(session_id, None)
         raw_sender = kwargs.get("sender_id")
         if not raw_sender:
             return None
+        PENDING_ACTS.begin_turn(session_id)
         # The person, not the route (ss#2222). Everything below — the admin
         # classification, the stash the pre_tool_call gate reads, the
         # possession confirmations, the per-person pointer — keys on this.
@@ -4803,45 +3316,18 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
             # told firm-level establishment was unlocked for them -- a promise
             # of authority they do not hold, from a ceremony that grants none.
             lines.append(_PERSON_POSSESSION_CONFIRMED_NOTE.format(sender=str(sender_id)))
-        lines.extend(nudges.turn_nudges(is_admin, lambda: _routing_names(cfg), sender_id))
+        lines.extend(nudges.turn_nudges(sender_id))
         lines.append(_OPERATIONS_NUDGE)
-        # ss-console#2546 (the operations half). BEFORE the confirmation
-        # matcher, and the order is the point: a message carrying an [ops XXXX]
-        # tag is SMD answering a request the Operator raised, not a person at
-        # the firm answering a readback, and running it through ``resolve``
-        # first would ask "which rule do you mean?" about a tag no rule holds.
-        # ss ADR 0089. FIRST of the answer lanes: a message whose own text says
-        # "[draft X] send / change: / cancel" is a staff member answering a draft
-        # that would go out under their name. It must never fall through to the
-        # rule matcher, where "change" reads as a qualifier and "cancel" as a
-        # refusal of something else.
-        send_as_note, send_as_handled = _send_as_reply_note(
-            session_id, _normalize_address(sender_id), kwargs.get("user_message")
-        )
-        if send_as_note:
-            lines.append(send_as_note)
-        ops_note, ops_resolved = (
-            (None, False)
-            if send_as_handled
-            else _ops_reply_note(session_id, sender_id, cfg, kwargs.get("user_message"))
-        )
+        # ss-console#2546 (the operations half). First, and alone when it settles one:
+        # a message carrying an [ops XXXX] tag is SMD answering a request the Operator
+        # raised, not a person at the firm answering a draft or an act.
+        message = kwargs.get("user_message")
+        ops_note, ops_resolved = _ops_reply_note(session_id, sender_id, cfg, message)
         if ops_note:
             lines.append(ops_note)
-        if send_as_handled or ops_resolved:
-            # Skipped, but the stash is still CLEARED: what an earlier turn
-            # confirmed must not stand over a submit on this one merely because
-            # this turn went down the other path.
-            _clear_confirmation_stash(session_id)
-        else:
-            # ss-console#2529. Last, and after the nudge, because it is an
-            # instruction about THIS message rather than a standing capability
-            # note: when the person just answered a readback, what to do about it
-            # is the most specific thing the model needs to know this turn.
-            note = rules_by_hand.reply_for(
-                session_id, kwargs.get("user_message"), lambda: _fetch_pending(sender_id, is_admin)
-            ) or _confirmation_note(session_id, sender_id, is_admin, kwargs.get("user_message"))
-            if note:
-                lines.append(note)
+        if not ops_resolved:
+            # Last: what to do about THIS message is the most specific thing to say.
+            lines += _answer_notes(session_id, sender_id, is_admin, message)
         pointer = _person_pref_pointer(sender_id)
         if pointer:
             lines.append(pointer)
@@ -4902,9 +3388,6 @@ def on_post_tool_call(**kwargs: Any) -> None:
     """
     try:
         tool_name = kwargs.get("tool_name")
-        if tool_name == TOOL_STATUS:
-            _note_status_result(kwargs)
-            return
         connector = _CAPTURED_READ_TOOLS.get(tool_name) if isinstance(tool_name, str) else None
         if connector is None:
             return
@@ -4965,51 +3448,6 @@ def on_post_tool_call(**kwargs: Any) -> None:
         )
 
 
-def _note_status_result(kwargs: dict[str, Any]) -> None:
-    """Observe an ``establish_status`` answer: did THAT rule install?
-
-    This is the only writer of the observed-installed set that runs on a
-    successful path, and it reads the BROKER's answer rather than the model's
-    account of it. Two ways to learn the id, because the two install paths
-    report differently: a firm adjustment's result names its ``adjustment_id``,
-    while a personal preference's result names the person and the digest and
-    nothing about the proposal it came from, so for that one the run id is the
-    link, recorded when the submit was accepted.
-
-    IT ALSO SENDS THE INSTALL NOTICE (ss-console#2546 follow-up), and that is
-    not a second job bolted on: this is the path that actually observed the
-    install on the pilot run where the requester was never told. The in-handler
-    poll is the primary observer and this is the one that catches it when the
-    poll gave up first, so the fact reaches the person either way. Sending once
-    across the two is the broker's conditional mark, not an agreement here.
-
-    Observer only, and exception-safe: a missed observation costs one blocked
-    reply that the model can fix by calling status again, never the turn.
-    """
-    raw = kwargs.get("result")
-    if not isinstance(raw, str) or not raw:
-        return
-    try:
-        response = json.loads(unwrap_inbound(raw))
-    except (TypeError, ValueError):
-        return
-    response = _unwrap_read_result(response)
-    if not isinstance(response, dict):
-        return
-    result = response.get("result")
-    if not isinstance(result, dict) or result.get("status") != _STATUS_INSTALLED:
-        return
-    session_id = provenance.resolve_session(kwargs.get("session_id"))
-    args = kwargs.get("args")
-    args = args if isinstance(args, dict) else {}
-    run_id = str(response.get("run_id") or args.get("run_id") or "").strip()
-    for proposal_id in (_SUBMIT_RUNS.get(run_id), result.get("adjustment_id")):
-        if isinstance(proposal_id, str) and proposal_id:
-            proposal_id = proposal_id.strip().lower()
-            _mark_installed(session_id, proposal_id)
-            _notify_install_observed(session_id, proposal_id)
-
-
 def _unwrap_read_result(payload: Any) -> Any:
     """Peel the dispatcher envelopes off a ``post_tool_call`` result.
 
@@ -5053,90 +3491,8 @@ def _as_session(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _rule_gate(
-    session_id: Any, tool_name: str, args: dict[str, Any], entry: dict[str, Any] | None
-) -> dict[str, Any] | None:
-    """Gate ``establish_propose`` and ``establish_pending`` (ss-console#2529).
-
-    On a ``rules_by_hand`` seat (stopgap, 2026-11-20) propose only records what
-    SMD owes, and nothing is listed. A rule's submit is refused there by the
-    confirmation check, because nothing is ever confirmed.
-
-    Four conditions, and every one of them refuses rather than repairs, because
-    a hook cannot rewrite arguments (docs/hook-surface.md) and an exact-match
-    refusal pins the wire value to the attribution just as a stamp would:
-
-    1. **The turn has a verified sender.** A rule is recorded under someone's
-       name; an unattributed turn has no name to record.
-    2. **The turn is untainted** — for ``establish_propose`` only, and see
-       ``_PROPOSE_TAINTED_MESSAGE`` for why this verb and not the document
-       ones. Reading is not gated: a person asking what is outstanding is not
-       authoring anything.
-    3. **``instructed_by`` / ``sender`` is the person speaking.** Neither verb
-       may be pointed at somebody else — not to record a rule under their name,
-       and not to read the rules they have outstanding.
-    4. **A personal rule's subject is that same person**, and ``for_admin`` is
-       an admin-only question to ask.
-    """
-    if rules_by_hand.on():
-        blocked = {"action": "block", "message": rules_by_hand.NOTHING_NOTE}
-        return None if tool_name == TOOL_PROPOSE else blocked
-    sender = _normalize_address(entry.get("sender")) if entry else ""
-    if not sender:
-        return {"action": "block", "message": _PROPOSE_NO_SENDER_MESSAGE}
-    is_admin = bool(entry and entry.get("is_admin") is True)
-
-    if tool_name == TOOL_PENDING:
-        named = _normalize_address(args.get("sender"))
-        if named and named != sender:
-            return {"action": "block", "message": _PROPOSE_SUBJECT_MESSAGE}
-        if args.get("include_for_admin") and not is_admin:
-            return {"action": "block", "message": _REFUSAL_MESSAGE}
-        return None
-
-    if _turn_is_tainted(session_id) and not _quoted_from_requester(args, entry):
-        logger.info("hermes-smd-establishment: propose refused (tainted turn, no own-words quote)")
-        return {"action": "block", "message": _PROPOSE_TAINTED_MESSAGE.format(sender=sender)}
-    if _normalize_address(args.get("instructed_by")) != sender:
-        return {"action": "block", "message": _PROPOSE_SUBJECT_MESSAGE}
-    subject = args.get("subject")
-    subject = subject if isinstance(subject, dict) else {}
-    if args.get("scope") == "person":
-        if _normalize_address(subject.get("person")) != sender:
-            return {"action": "block", "message": _PROPOSE_SUBJECT_MESSAGE}
-        return _person_possession_gate(sender, tool_name)
-    # A firm rule. It has to attach to a class that EXISTS before anything else
-    # about it matters: a rule on an invented class is committed, installed, and
-    # reported in force while binding to no output the firm will ever see
-    # (ss-console#2546 follow-up).
-    refused = _output_class_gate(subject.get("output_class"))
-    if refused is not None:
-        return refused
-    # A rule about the firm's documents reaches only as far as the person's own
-    # words (shared/rule_reach.py): code decides, the model only proposes.
-    reach_refusal = rule_reach.gate(args, entry, _load_config(), wording_rules.switched_on())
-    if reach_refusal:
-        return {"action": "block", "message": reach_refusal}
-    # Anyone may STATE one; only an admin may state one that does
-    # not wait for an admin. The seat decides that rather than the model,
-    # because "am I an admin" is precisely the question a hostile instruction
-    # would like the model to answer wrongly.
-    if not is_admin and not args.get("for_admin"):
-        return {"action": "block", "message": _REFUSAL_MESSAGE}
-    if is_admin:
-        # ss-console#2546. The other direction, and it is new: an admin may not
-        # mark their OWN rule as waiting for an admin. It used to be merely
-        # pointless; now it would email the routing list a request from somebody
-        # who could simply have said yes, and would let one address both raise
-        # and answer a request with nobody else involved.
-        if args.get("for_admin"):
-            return {"action": "block", "message": _FOR_ADMIN_ON_ADMIN_MESSAGE}
-        return _possession_gate(sender, tool_name)
-    return None
-
-
 def _output_class_gate(output_class: Any) -> dict[str, Any] | None:
-    """Refuse a rule aimed at a class the registry does not have.
+    """Refuse a spec aimed at a class the registry does not have.
 
     THE SEAT'S QUESTION, NOT THE BROKER'S, and the module header's "no validation
     beyond shape lives here" is not being broken by this. The broker validates
@@ -5145,7 +3501,7 @@ def _output_class_gate(output_class: Any) -> dict[str, Any] | None:
     something is a question about the registry, and the registry ships to the
     seat (see :mod:`shared.output_classes`).
 
-    ABSENCE IS NOT CHECKED HERE. A firm rule with no class at all is refused by
+    ABSENCE IS NOT CHECKED HERE. A firm spec with no class at all is refused by
     the broker's ``_require_class_slug``, and duplicating that refusal in the
     untrusted layer is exactly the drifting second schema the header warns about.
     Only a present value is tested.
@@ -5155,7 +3511,7 @@ def _output_class_gate(output_class: Any) -> dict[str, Any] | None:
     if is_output_class(output_class):
         return None
     logger.info(
-        "hermes-smd-establishment: rule refused (output class %r is not in the registry)",
+        "hermes-smd-establishment: spec refused (output class %r is not in the registry)",
         output_class,
     )
     return {
@@ -5164,80 +3520,6 @@ def _output_class_gate(output_class: Any) -> dict[str, Any] | None:
             output_class=output_class, catalogue=output_class_catalogue()
         ),
     }
-
-
-def _quoted_from_requester(args: dict[str, Any], entry: dict[str, Any] | None) -> bool:
-    """The rule is traced, word for word, to the requester's OWN message.
-
-    A tainted turn is not evidence the rule came from outside the firm; it is
-    evidence the turn READ something from outside. On A&P (2026-11-04) the
-    attorney's own email stated four rules, the turn also read his earlier
-    mail, and the proposal was refused and he was asked to resend them. What
-    the taint gate exists to stop is a rule SOURCED from somebody else's text,
-    and that is a property of the sentence, checkable here: ``quote`` must be a
-    verbatim run of what the verified sender wrote in this message
-    (:func:`shared.rule_confirm.requester_text`, quoted blocks attributed to
-    anyone else excluded). The readback the person then confirms is the second
-    check on the paraphrase.
-    """
-    own = (entry or {}).get("own_text")
-    return rule_confirm.quote_is_in(args.get("quote"), own if isinstance(own, str) else "")
-
-
-def _turn_is_tainted(session_id: Any) -> bool:
-    """True when this session ingested content from outside the firm.
-
-    Fail-closed: an unreadable taint register reads as tainted, so a proposal
-    on a turn whose provenance cannot be established is refused. The cost is
-    that a person re-states a sentence; the cost the other way is a standing
-    rule seeded by whoever can send the seat a message.
-    """
-    try:
-        return SESSION_TAINT.trust_class(session_id or "") != TRUST_CLASS_INTERNAL
-    except Exception:  # noqa: BLE001 — an unresolvable taint state refuses
-        logger.exception("hermes-smd-establishment: taint unresolved; refusing propose")
-        return True
-
-
-def _firm_adjust_gate(
-    session_id: Any, args: dict[str, Any], entry: dict[str, Any] | None
-) -> dict[str, Any] | None:
-    """A firm rule commits only on the id the SEAT saw confirmed this turn.
-
-    Not the id the model believes was confirmed. ``pre_llm_call`` read the
-    person's own words against the rules they could confirm and stashed the
-    answer; this reads the stash. A submit naming any other id — a remembered
-    one, a guessed one, one quoted out of an old thread — is refused, which is
-    what keeps the readback from being advice.
-
-    The broker refuses the same call a second time (its rows consume once) and
-    re-checks the sentence against its own store, so this is the first of three
-    independent noes rather than the only one.
-    """
-    proposal_id = own_rules.real_id(session_id, args.get("proposal_id"))
-    if not proposal_id:
-        return {"action": "block", "message": _SUBMIT_NEEDS_PROPOSAL_MESSAGE}
-    if not own_rules.confirmed_here(session_id, proposal_id):
-        logger.info(
-            "hermes-smd-establishment: firm_adjust submit refused "
-            "(rule %s was not confirmed on this turn)",
-            proposal_id,
-        )
-        return {
-            "action": "block",
-            "message": _SUBMIT_UNCONFIRMED_MESSAGE.format(proposal_id=proposal_id),
-        }
-    sender = _normalize_address(entry.get("sender")) if entry else ""
-    if not sender:
-        return {"action": "block", "message": _PROPOSE_NO_SENDER_MESSAGE}
-    # Belt and braces over the stash. Every legitimate path to a confirmed firm
-    # rule runs through an admin — either they stated it themselves, or they
-    # released somebody else's — so the one identity check this gate can make
-    # itself is made, rather than resting entirely on what the earlier hook
-    # decided.
-    if entry.get("is_admin") is not True:
-        return {"action": "block", "message": _REFUSAL_MESSAGE}
-    return _possession_gate(sender, TOOL_SUBMIT)
 
 
 def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
@@ -5287,28 +3569,15 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         if withheld is not None:
             return withheld
         if isinstance(tool_name, str) and tool_name and _is_send_shaped(tool_name):
-            # The in-effect gate runs FIRST because the readback gate has a side
-            # effect, it clears the debt on delivery, and a debt spent by a
-            # send that another gate then blocks is a debt the retry no longer
-            # owes.
-            withheld = _in_effect_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
-            if withheld is not None:
-                return withheld
-            # 2026-11-04: "still being prepared" with no job running. Before the
-            # readback gate for the same reason as the gates around it.
+            # 2026-11-04: "still being prepared" with no job running.
             withheld = _work_underway_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:
                 return withheld
-            # ss-console#2546. Before the readback gate for the same reason the
-            # in-effect gate is: the readback gate SPENDS the debt on delivery,
-            # and a debt spent by a send another gate then blocks is one the
-            # retry no longer owes.
+            # ss-console#2546.
             withheld = _operations_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:
                 return withheld
-            # ss-console#2546, the false-closure half. Same position and the
-            # same reason as the two above: the readback gate SPENDS the debt on
-            # delivery, so every gate that can refuse a send runs before it.
+            # ss-console#2546, the false-closure half.
             withheld = _ops_closure_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:
                 return withheld
@@ -5319,38 +3588,22 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         entry = _ADMIN_STASH.get(session_id) if isinstance(session_id, str) else None
         args = kwargs.get("args")
         args = args if isinstance(args, dict) else {}
-        if tool_name in (TOOL_PROPOSE, TOOL_PENDING):
-            return _rule_gate(session_id, tool_name, args, entry)
+        if tool_name == TOOL_PROPOSE:
+            # Anyone on the staff may state a rule. The tool itself checks that
+            # the sender is known and that the words are theirs
+            # (shared.stated_rules), and answers rather than blocks when not.
+            return None
         if tool_name == TOOL_SUBMIT:
+            if args.get("proposal_id") or args.get("scope") == "firm_adjust":
+                return {"action": "block", "message": _SUBMIT_RULE_MESSAGE}
             # ss-console#2546 follow-up. BEFORE the scope branches, because the
-            # class is wrong or right regardless of which route the submit took,
-            # and a firm-scope install from a staged corpus never reaches
-            # _rule_gate at all. A confirmed proposal carries no output_class on
-            # the wire (the broker sources it from its own row), so this is a
-            # no-op there and the propose-time refusal is what protects it.
+            # class is wrong or right whichever scope the submit names.
             refused = _output_class_gate(args.get("output_class"))
             if refused is not None:
                 return refused
-        if tool_name == TOOL_SUBMIT and args.get("scope") == "firm_adjust":
-            return _firm_adjust_gate(session_id, args, entry)
         if tool_name == TOOL_SUBMIT and args.get("scope") == "person":
             subject = _normalize_address(args.get("person"))
             sender = _normalize_address(entry.get("sender")) if entry else ""
-            proposal_id = own_rules.real_id(session_id, args.get("proposal_id"))
-            if proposal_id:
-                # A confirmed personal rule. The subject comes from the broker's
-                # row, so ``person`` may be absent — but the confirmation still
-                # has to be one the SEAT saw, exactly as for a firm rule.
-                if not own_rules.confirmed_here(session_id, proposal_id):
-                    return {
-                        "action": "block",
-                        "message": _SUBMIT_UNCONFIRMED_MESSAGE.format(proposal_id=proposal_id),
-                    }
-                if subject and sender and subject != sender:
-                    return {"action": "block", "message": _PERSON_MISMATCH_MESSAGE}
-                if not sender:
-                    return {"action": "block", "message": _PROPOSE_NO_SENDER_MESSAGE}
-                return _person_possession_gate(sender, tool_name)
             if subject and sender and subject == sender:
                 return _person_possession_gate(sender, tool_name)
             logger.info(
@@ -5382,7 +3635,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
 
 
 def register(ctx: Any) -> None:
-    """Register the three establishment tools, the admin gate, and the nudge."""
+    """Register the establishment tools, the admin gate, and the nudge."""
     stated_tools.register(ctx)
     register_wrapped_tool(
         ctx,
@@ -5400,17 +3653,8 @@ def register(ctx: Any) -> None:
         toolset="establishment",
         handler=_propose,
         requires_env=[_SOCKET_ENV],
-        **stated_tools.propose_words(_PROPOSE_SCHEMA, _PROPOSE_DESCRIPTION),
-        emoji="",
-    )
-    register_wrapped_tool(
-        ctx,
-        name=TOOL_PENDING,
-        toolset="establishment",
-        schema=_PENDING_SCHEMA,
-        handler=_pending,
-        requires_env=[_SOCKET_ENV],
-        description=_PENDING_DESCRIPTION,
+        schema=stated_tools.PROPOSE_SCHEMA,
+        description=stated_tools.PROPOSE_DESCRIPTION,
         emoji="",
     )
     register_wrapped_tool(
@@ -5446,7 +3690,7 @@ def register(ctx: Any) -> None:
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
-    # ss-console#2546. A rule nobody answers has to lapse and be reported even
+    # ss-console#2546. An act nobody answers has to lapse and be reported even
     # when nobody is talking to the seat, and A&P's crons are all off, so the
     # trigger cannot be a scheduled routine. One daemon thread, the
     # hermes-smd-reply sweeper shape, started unconditionally and no-op on a
@@ -5461,10 +3705,8 @@ def register(ctx: Any) -> None:
 __all__ = [
     "ESTABLISH_TOOLS",
     "start_lapse_sweeper",
-    "LOOP_TOOLS",
     "TOOL_OPERATIONS",
     "SPEC_PROPERTIES",
-    "TOOL_PENDING",
     "TOOL_PROPOSE",
     "TOOL_STAGE",
     "TOOL_STATUS",

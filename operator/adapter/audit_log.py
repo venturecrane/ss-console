@@ -321,6 +321,8 @@ DECLARED_ACTION_TYPES = frozenset(
         # committed after that act succeeded, naming the confirmer.
         "ACT_PROPOSED",
         "ACT_COMMITTED",
+        "ACT_DECLINED",
+        "ACT_NOT_DONE",
         # ss#2614 routine 11: a chronology-package job's life on the seat, one
         # row per transition, written by the broker under its own uid on the
         # runner daemon's report (operator/workspace_broker/medchron_verbs.py).

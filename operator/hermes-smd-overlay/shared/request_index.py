@@ -33,12 +33,14 @@ through the logging integration, so a persistently broken index is not silent.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
 import sqlite3
 import time
 from email.utils import parseaddr
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +119,8 @@ _ADDED_COLUMNS = (
     ("turn_lost_at", "REAL"),
     # ... and when its turn last ended (hermes-smd-reply turn_over).
     ("turn_ended_at", "REAL"),
+    # 2026-12-28: what shared.reply_reader read in it. Item ids, answers and line numbers, never words.
+    ("readings", "TEXT"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -377,6 +381,28 @@ def read_delivery(delivery: str, *, path: str | None = None) -> str | None:
             "SELECT delivery_sender FROM requests WHERE delivery=?", (delivery,)
         ).fetchone()
         return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def reading(vendor_message_id: str, key: str, found: Any = None, *, path: str | None = None) -> Any:
+    """What was read in this message under ``key``, or None. ``found`` is stored and
+    returned when nothing is: the first reading stands, so two readers of one message never disagree. Raises what the file raises."""
+    conn = _connect(path or db_path())
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT readings FROM requests WHERE vendor_message_id=?", (vendor_message_id,)
+            ).fetchone()
+            kept = json.loads(row[0]) if row and row[0] else {}
+            if key not in kept and found is not None:
+                kept[key] = found
+                conn.execute(
+                    "UPDATE requests SET readings=? WHERE vendor_message_id=?",
+                    (json.dumps(kept), vendor_message_id),
+                )
+            return kept.get(key)
     finally:
         conn.close()
 
@@ -700,6 +726,7 @@ __all__ = [
     "read_request",
     "read_requests",
     "read_thread",
+    "reading",
     "record_inbound",
     "record_reply_opening",
     "reply_opening",

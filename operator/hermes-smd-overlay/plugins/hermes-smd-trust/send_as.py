@@ -90,8 +90,8 @@ _BROKER_DOWN = (
 _PROPOSED = (
     "Held for approval, not sent. The full draft was emailed to {name} "
     "({address}) for approval as {tag}. It goes out from {address} only when "
-    '{name} replies "{tag} send"; they can also reply "{tag} change: ..." or '
-    '"{tag} cancel". Do not send it again. Tell the person it is waiting on '
+    "{name} agrees by replying to it, and they can ask for a change or stop it the "
+    "same way. Do not send it again. Tell the person it is waiting on "
     "{name}'s approval, and end the turn."
 )
 

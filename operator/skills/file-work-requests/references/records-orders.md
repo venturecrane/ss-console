@@ -70,23 +70,24 @@ it>"}`, plus `zip` only if she gave one. When she gives a facility its own
   uses the firm's authored standing fee and returns it as
   `pre_approved_custodian_fee_shown` (e.g. "$100.00"); write that figure in the
   line exactly as shown, so she can change it. If the tool refuses because no
-  fee is authored and she named none, ask her for the amount.
+  fee is authored and she named none, say so: `Not ordered: the firm has no
+standing limit on the custodian's fee, and your email names none.`
 
 Read the result by `status`:
 
-| status                 | what to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`                | call `place_records_order(order=<order>)` with the order unchanged. The seat withholds it and hands back the `[act ...]` line; put that line in the reply character for character. When `picked` is not empty, the reply OPENS with one line per pick (see below), then the line.                                                                                                                                                                                         |
-| `needs_choice`         | open with one line per `picked` entry (see below), then ask, one line per open item. A facility: `Needs a word from you: which <facility>? The records vendor lists <name, address>; <name, address>. Or is it a new custodian? Then send its address.` List at most three candidates, in the order returned. Never write a directory id: the reply gate holds it. The authorization: `Which file is the signed HIPAA authorization: <name> (<date>) or <name> (<date>)?` |
-| `missing_client_facts` | `Not ordered: the client's contact in Smokeball is missing <the names listed>. Once it is filled in, send the request again.`                                                                                                                                                                                                                                                                                                                                             |
-| `not_connected`        | `Not ordered: the records vendor is not connected on this seat yet.`                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `refused`              | `Not ordered: <reason in plain words>.`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| status                 | what to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`                | call `place_records_order(order=<order>)` with the order unchanged. The seat withholds it and hands back the `[act ...]` line; put that line in the reply character for character. When `picked` is not empty, the reply OPENS with one line per pick (see below), then the line.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `needs_choice`         | open with one line per `picked` entry (see below), then say what could not be told, one line per open item, and ask nothing. A facility: `Not ordered yet: I couldn't tell which <facility> you mean. The records vendor lists <name, address>; <name, address>. I can also order from one it does not list, at the address you have for it.` With no candidates: `Not ordered yet: the records vendor does not list <facility>. I can order from it at the address you have for it.` List at most three candidates, in the order returned. Never write a directory id: the reply gate holds it. The authorization: `Not ordered yet: I couldn't tell which file is the signed HIPAA authorization. The matter has <name> (<date>) and <name> (<date>).` |
+| `missing_client_facts` | `Not ordered: the client's contact in Smokeball is missing <the names listed>. Once it is filled in I can place the order; just ask.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `not_connected`        | `Not ordered: the records vendor is not connected on this seat yet.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `refused`              | `Not ordered: <reason in plain words>.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 A `picked` line, one per entry, in her words and the listing's: `For <facility>
-I used <picked>, <address> (<why>). If you meant another, say which.` Never
+I used <picked>, <address> (<why>).` Never
 write `picked_ids` in a reply; they are only for the next prepare.
 
-When she answers a `needs_choice` question, prepare again with what she chose:
+When she answers a `needs_choice` reply, prepare again with what she chose:
 the facility's `custodian_id` from the candidates she picked, or
 `new_custodian: true` with the `address` she gave, or `hipaa_file_id`. Every
 facility in the earlier result's `picked_ids` she did not change goes back with
@@ -97,8 +98,8 @@ and replaces the pick.
 - **Her words are a pick.** A number, a name, a city or an address that fits
   exactly ONE candidate is her choice ("the hospital in Springfield" picks the
   Springfield hospital when only one candidate is a hospital in Springfield).
-  Ask again only when her words fit more than one candidate or none, and then
-  say which words fit which candidates. Never answer a pick with "your reply
+  Only when her words fit more than one candidate or none is it still open, and
+  then say which words fit which candidates. Never answer a pick with "your reply
   did not choose" (2026-10-14: she named the hospital and its city and was
   asked again).
 - **Match a number through the list she answered,** quoted under her reply, by
@@ -143,18 +144,18 @@ Read the result:
 - `would_order`: what will be ordered, one line per custodian with its record
   types and dates. Always show it, even when nothing is ready, so she sees what
   the audit turns into.
-- `question`: at most ONE question, already written. Ask it as written, once, at
-  the end. Never turn it into a list and never add questions of your own.
+- `question`: what the file could not settle, already written as one statement.
+  Say it as written, once, at the end. Never turn it into a list or a question.
 - an order with `missing_client_facts`: say the file need plainly, then the
   list. For example: `<client>'s Smokeball contact has no Social Security
-number, which <vendor_name> requires; once it is on the contact, reply "order
-the missing records" again.`
+number, which <vendor_name> requires. Once it is on the contact I can order the
+missing records; just ask.`
 - `rows_not_orderable`: do not recite them. The gap audit already lists them for
   the firm (a question to the client, a payer's paper, a lien, a confirmation).
 
 To act on her answer, do not prepare from the gap audit again: call
 `prepare_records_order` with `facilities` for the ones she settled (the `custodian_id` she picked, or `new_custodian: true` with the
-address she sent), exactly as in "When she answers a `needs_choice` question".
+address she sent), exactly as in "When she answers a `needs_choice` reply".
 
 ## Turn 2: her yes
 

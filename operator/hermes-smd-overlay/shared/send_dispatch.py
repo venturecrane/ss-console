@@ -167,7 +167,7 @@ def dispatch(
     a call site that never decided them fails in tests rather than on a seat
     (ss-console participant fence, 2026-10-07). ``anchor`` is the request this
     message answers (``shared.send_anchor``); ``lane`` is the authored key the
-    calling code path owns (``rule_dispatch``, ``escalation``,
+    calling code path owns (``escalation``,
     ``skill:<name>``). The broker allows a firm person only when they were on
     the anchor or the lane names them; SMD and outside recipients are unchanged.
 

@@ -32,7 +32,7 @@ from typing import Any
 
 from ... import proof_mode
 from ...llm import Item, Result
-from .. import courtdates, defstatus, deliver, gates, inventory, layout, manifest, passes, printout
+from .. import calread, defstatus, deliver, gates, inventory, layout, manifest, passes, printout
 from ..outcome import LitigationFailed, LitigationHold, Verdict
 from ..run import STAGES, LitigationRun
 from ..tools import dump
@@ -472,10 +472,10 @@ class Discovery12Run(LitigationRun):
             seat = self.seat
         except Exception:  # noqa: BLE001 - no seat (an offline replay): the papers' dates stand alone
             seat = None
-        cal = courtdates.pull(seat, [str(m["matter_id"]) for m in out], self.data, self.log)
+        cal = calread.calendar(self, seat, [str(m["matter_id"]) for m in out])
         from ..upcoming import for_run  # the Upcoming Dates values, as the status list shows them
 
-        return for_run(self, courtdates.shown(out, cal, self.today), seat)
+        return for_run(self, out, seat, cal)
 
     def _completed(self) -> list[dict[str, Any]]:
         """final.json completed from the status list's own values (``complete.py``),

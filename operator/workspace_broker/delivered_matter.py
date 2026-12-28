@@ -91,8 +91,7 @@ SENTENCES: dict[str, dict[str, str]] = {
             "reserved to the attorney and are marked in the draft."
         ),
         "order": (
-            "Want me to order the records this list says are missing? Reply yes and I'll prepare the orders for "
-            "your OK."
+            "Want me to order the records this list says are missing? I'll prepare the orders for your OK first."
         ),
         "coverage_client": (
             "No demand was drafted for matter {number}: the file cannot carry a demand yet. The coverage report "

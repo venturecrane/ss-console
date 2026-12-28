@@ -35,8 +35,8 @@ from shared.pending_acts import PENDING_ACTS
 from shared.pending_send import PENDING_SEND
 from shared.trust_decision import ACTION_CLASS_BANNED
 
+from . import agreed_act, send_as, voice_gate
 from . import enforce as _wall
-from . import send_as, voice_gate
 
 if TYPE_CHECKING:
     from .enforce import EnforcementDecision
@@ -644,13 +644,13 @@ def release(
 ) -> dict | None:
     """The last disposition: an allowed call proceeds, spending a replayed
     send's or a confirmed act's single-use approval now that it cleared every
-    gate (the act's record survives for post_tool_call); anything else refuses."""
+    gate; anything else refuses."""
     if decision.allowed:
         if call["is_send"] and call["approved_replay"]:
             replayed = PENDING_SEND.take_for_send(tool_name, call["send_recips"])
             if replayed is not None:
                 send_anchor.note_replay(replayed.anchor, replayed.lane, replayed.recipients)
         if call["is_commitment"] and call["confirmed_act"] is not None:
-            PENDING_ACTS.take_in_flight(session_id, tool_name)
+            return agreed_act.start(session_id, call["confirmed_act"])
         return None
     return {"action": "block", "message": f"Refused: {decision.reason}"}

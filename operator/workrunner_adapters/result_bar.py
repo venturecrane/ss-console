@@ -6,10 +6,13 @@ wrong) is measured by the chronology's own ``measure`` step, which only the reci
 freehand, and nothing in the check measured it: it was filed with 41% of sampled key facts missing.
 
 WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
-row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file that keeps half the paragraphs of
-a finished run's file. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
-new version of a live chronology whose changed, added and removed paragraphs are at most :data:`SHARE` of the live
-file's is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
+row with a medical chronology among its tasks (row_home ``row_kind`` of each) also a Word file made from a finished run's file: it keeps
+half of that file, or half of it is that file's. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
+file with the timeline's own heading in it (:func:`_stands`) is a chronology too, in the short form or not. One without it (an
+extract, a letter that quotes entries) is held only when no other file on the request passed: beside one that did, the
+Checker judges it from the list code gives. A
+new version of a live chronology whose new paragraphs are at most :data:`SHARE` of the shorter of the two
+is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
 
 WHAT A CHRONOLOGY TASK DELIVERS. The result must hold a chronology that passes (a file matching a MET run, or such a
 correction) whenever it files anything for that task (a PDF, a letter alone, a revision that rewrote it), is a ``new_document``
@@ -20,23 +23,22 @@ file and no chronology in it (which client is meant, or that it could not be don
 WHAT PASSES. Each such file is the filed Word file of one finished recipe run (its ending ``done <path>``,
 ``recipe/recipe-<n>/filed/``) whose delivery record (``recipe/recipe-<n>/record.json``, chron_delivery
 ``record_of``) has a ``bar`` entry for every client and each ``met`` true, none ``checked_by_smd`` (a person's
-clearance is not a measurement). The file keeps that run's paragraphs, compared paragraph for paragraph (the same
-words as result_check's paragraph diff, result_sweep ``paragraphs``): the lead's corrections, changed and added
-paragraphs, at most :data:`SHARE` of the run's, go through result_check's sweep of changed paragraphs with the run's
-file as their base; a paragraph of the run's file left out is refused. One run per file: a joint matter needs one
-finished, measured run per client's file.
+clearance is not a measurement). The file is held to that run's, paragraph by paragraph (word_compare ``compared``):
+what is new in it, which nobody measured, is at most :data:`SHARE` of the shorter of the two, and at least one of the
+run's own timeline entries is still there. A paragraph is new when it was added, or shares little with the one it
+replaced: an entry corrected in place is not. What was left out is never refused here: whether the request asked for it is the Checker's to
+judge, from the list code gives it. One run per file: a joint matter needs one finished, measured run per client's file.
 
 FINDINGS. ``chronology_not_measured`` (no measured run left for the file; the lead cannot fix it when no recipe run
 is running and the recipe has failed again after the one retry the brief gives it, or a run on the row ended cleared
-or not met), ``chronology_not_the_measured`` (the file is not a measured run's output, or changes more than
-:data:`SHARE` of it), ``chronology_entry_removed`` (a paragraph of the run's file left out). Skipped under ``replay``
-(a past document has no run). In a rehearsal (row_recipe ``refused``) each is a note: the recipe never runs there.
+or not met), ``chronology_not_the_measured`` (the file is not a measured run's output, or more than :data:`SHARE`
+of it is new). Skipped under ``replay`` (a past document has no run). In a rehearsal (row_recipe ``refused``)
+each is a note: the recipe never runs there.
 No name, matter or document is typed in anywhere here.
 """
 
 from __future__ import annotations
 
-import difflib
 import json
 import sys
 from dataclasses import dataclass
@@ -46,27 +48,22 @@ from typing import Any, Protocol
 
 from eight.plumbing.cost import by_task
 from packs.law_ca.chronology import short_form
-from workrunner_adapters import result_sweep as rs
+from records_contract import word_compare as wc
 from workrunner_adapters.result_drafts import word
 from workrunner_adapters.row_home import File, chronology_record, row_kind
 
-NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED = (
-    "chronology_not_measured",
-    "chronology_not_the_measured",
-    "chronology_entry_removed",
-)
-CODES = (NOT_MEASURED, NOT_THE_MEASURED, ENTRY_REMOVED)
+NOT_MEASURED, NOT_THE_MEASURED = CODES = ("chronology_not_measured", "chronology_not_the_measured")
 #: The kind a medical chronology row is (row_home ``LANE_KINDS``, chron_layout ``LIBRARY_KIND``).
 CHRONOLOGY_KIND = "medical_chronology"
-#: The share of a measured file's paragraphs a lead may change or add; a revision of a delivered chronology within it
+#: The share of the paragraphs handed back that may be new, corrected entries apart; a revision of a delivered chronology within it
 #: is a correction, not a new chronology.
 SHARE = 0.10
+TIMELINE = short_form._key("Treatment Timeline")
 SAY = {
     NOT_MEASURED: "The chronology must come from the measured run: start it with your ready-made run tool, and hand back "
     "its file, correcting entries only in place. One written another way is not saved.",
-    NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections, at most a tenth of "
-    "its paragraphs changed or added; a chronology written another way is not measured.",
-    ENTRY_REMOVED: "Keep every paragraph of the recipe's file: correct an entry in place, never leave one out.",
+    NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections in place, at most a "
+    "tenth of its paragraphs new; a chronology written another way is not measured.",
 }
 
 
@@ -86,29 +83,6 @@ class Run:
     folder: str
     data: bytes
     met: bool
-
-
-def _flat_paras(data: bytes | None) -> list[str]:
-    """The file's paragraphs a reader sees, in order, by their words: the empty ones are layout."""
-    return [
-        f"{p.part}|{words}" for p in rs.paragraphs(data or b"") or [] if (words := " ".join(p.text.split()).lower())
-    ]
-
-
-def _diff(base: list[str], now: list[str]) -> tuple[int, int, int]:
-    """(paragraphs of ``base`` kept as they are, paragraphs of ``now`` changed or added, paragraphs of ``base`` left
-    out)."""
-    kept = changed = removed = 0
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, now, autojunk=False).get_opcodes():
-        if tag == "equal":
-            kept += i2 - i1
-        elif tag == "replace":
-            changed, removed = changed + (j2 - j1), removed + max(0, (i2 - i1) - (j2 - j1))
-        elif tag == "insert":
-            changed += j2 - j1
-        else:
-            removed += i2 - i1
-    return kept, changed, removed
 
 
 def _text(path: Path) -> str:
@@ -173,19 +147,40 @@ def short(data: bytes | None) -> bool:
     return data is not None and not short_form.problems(data)
 
 
-def _best(f: Staged, measured: list[Run]) -> tuple[Run, int, int, int] | None:
-    """The run the file keeps most paragraphs of, with (kept, changed or added, left out); None with no run."""
-    now = _flat_paras(f.data)
-    return max(((r, *_diff(_flat_paras(r.data), now)) for r in measured), key=lambda x: x[1], default=None)
+def _best(f: Staged, measured: list[Run]) -> tuple[Run, wc.Compared] | None:
+    """The run the file keeps most of, then the one it corrects most of; None with no run."""
+    return max(((r, wc.compared(r.data, f.data)) for r in measured), key=lambda x: (x[1].kept, x[1].came), default=None)
+
+
+def _stands(data: bytes) -> bool:
+    """Whether a Word file is a chronology of its own: in the short form, or under a heading of the timeline's name."""
+    return short(data) or any(short_form._key(p.text) == TIMELINE for p in wc.paragraphs(data) or [])
+
+
+def _timeline(data: bytes) -> set[tuple[str, int]]:
+    """Which paragraphs of a short form are its timeline's entries: those from that heading to the next section's."""
+    heads, out, inside = {short_form._key(h) for h, _ in short_form.SECTIONS}, set[tuple[str, int]](), False
+    for p in wc.paragraphs(data) or []:
+        if (key := short_form._key(p.text)) in heads:
+            inside = key == TIMELINE
+        elif inside and p.text.strip():
+            out.add((p.part, p.n))
+    return out
+
+
+def _made_from(got: wc.Compared, base: bytes) -> bool:
+    """Whether what is new in the file, which nobody measured, is at most :data:`SHARE` of it, and it is not a few entries
+    of its own under the headings of ``base``, which alone would make that share."""
+    entries = _timeline(base)
+    own = not got.new or not entries or bool(entries - {(p.part, p.n) for p in got.gone})
+    return got.kept > 0 and got.new <= SHARE * min(got.was, got.now) and own
 
 
 def _small_revision(f: Staged) -> bool:
-    """A new version of a live chronology changing at most :data:`SHARE` of its paragraphs: a correction."""
+    """A new version of a live chronology with at most :data:`SHARE` of it new: a correction."""
     if not (f.file_id and f.base is not None and (short(f.base) or short(f.data))):
         return False
-    base = _flat_paras(f.base)
-    _, changed, removed = _diff(base, _flat_paras(f.data))
-    return changed + removed <= SHARE * max(len(base), 1)
+    return _made_from(wc.compared(f.base, f.data), f.base)
 
 
 def _in_reply(message: str) -> bool:
@@ -208,33 +203,35 @@ def check(
     done = runs(home)
     measured = [r for r in done if r.met]
     out: list[dict[str, Any]] = []
-    passed, held = False, []
+    passed, held = False, list[tuple[bool, int, int, Staged]]()
     for f in (f for f in files if word(f.name)):
         if _small_revision(f):
             passed = True
             continue
         best = _best(f, done)
-        # A chronology by its shape, or a file made from a run's (half its paragraphs kept); any other Word file
+        # A chronology by its shape, or a file made from a run's, a part of it too; any other Word file
         # (a cover letter beside the chronology) is left to the ordinary checks.
-        if short(f.data) or (on_row and best is not None and best[1] * 2 >= len(_flat_paras(best[0].data))):
-            held.append(f)
+        # One with a timeline of its own is held too where the task is the chronology's, whoever wrote it.
+        theirs = kinds.get(f.task, CHRONOLOGY_KIND) == CHRONOLOGY_KIND and _stands(f.data)
+        if short(f.data) or (on_row and (theirs or best is not None and best[1].made_from)):
+            held.append((not _stands(f.data), -(best[1].kept if best else 0), len(held), f))
+    lost: list[dict[str, Any]] = []  # of those only part of a run: findings when nothing else passed
     used: set[str] = set()
     bases: dict[str, bytes] = {}
-    for f in held:
+    for part, _kept, _n, f in sorted(held):  # one of its own takes its run first, then what keeps the most of one
+        found = lost if part else out
         best = _best(f, [r for r in measured if r.folder not in used])
         if best is None:
-            out.append({"code": NOT_MEASURED, "file": f.name})
+            found.append({"code": NOT_MEASURED, "file": f.name})
             continue
-        run, kept, changed, removed = best
-        if not kept or changed > SHARE * max(len(_flat_paras(run.data)), 1):
-            out.append({"code": NOT_THE_MEASURED, "file": f.name})
+        run, got = best
+        if not _made_from(got, run.data):
+            found.append({"code": NOT_THE_MEASURED, "file": f.name})
             continue
         used.add(run.folder)
-        if removed:
-            out.append({"code": ENTRY_REMOVED, "file": f.name, "reference": run.folder})
-            continue
         bases[f.src] = run.data
         passed = True
+    out += [] if passed else lost
     # A chronology task's work delivers a measured chronology: any result that files something for it (a PDF, a letter
     # alone, a revision that rewrote it), a new_document with nothing, or a reply carrying one in its text. An
     # answer with no file (which client, or that it could not be finished) delivers none and passes, and so does
@@ -282,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-__all__ = ["CODES", "ENTRY_REMOVED", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "main", "runs", "short"]
+__all__ = ["CODES", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "main", "runs", "short"]
 
 if __name__ == "__main__":
     raise SystemExit(main())

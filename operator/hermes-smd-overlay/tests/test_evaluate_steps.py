@@ -288,10 +288,10 @@ def test_release(monkeypatch) -> None:
     spent: list = []
     monkeypatch.setattr(PENDING_SEND, "take_for_send", lambda t, r: replayed)
     monkeypatch.setattr(send_anchor, "note_replay", lambda *a: noted.append(a))
-    monkeypatch.setattr(PENDING_ACTS, "take_in_flight", lambda s, t: spent.append((s, t)))
-    call = _call(approved_replay=True, is_commitment=True, confirmed_act=object())
+    monkeypatch.setattr(steps.agreed_act, "start", lambda s, act: spent.append((s, act)))
+    call = _call(approved_replay=True, is_commitment=True, confirmed_act="the act")
     assert steps.release(SEND, SID, call, _decision()) is None
-    assert noted == [("a", "l", ("pat@client.example",))] and spent == [(SID, SEND)]
+    assert noted == [("a", "l", ("pat@client.example",))] and spent == [(SID, "the act")]
     refused = steps.release(SEND, SID, call, _decision(allowed=False, reason="drafted"))
     assert refused == {"action": "block", "message": "Refused: drafted"} and len(spent) == 1
 

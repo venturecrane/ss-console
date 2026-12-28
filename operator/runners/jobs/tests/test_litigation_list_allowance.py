@@ -264,6 +264,7 @@ def _submit(verbs: Any, n: int) -> str:
         "message_ref": f"<list-{n}@firm.example>",
         "request_text": "Send me a fresh litigation status list.",
         "scope": {"all": True},
+        "asked": {"report": "status", "report_words": "litigation status list"},
     }
     out = verbs.handle("litigation_job_submit", {"envelope": env}, 0)
     assert out["accepted"], out
@@ -311,6 +312,7 @@ def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch)
         "message_ref": "<quoted@firm.example>",
         "request_text": "Send me a fresh litigation status list.",
         "scope": {"all": True},
+        "asked": {"report": "status", "report_words": "litigation status list"},
     }
     out = verbs.handle(
         "litigation_job_submit", {"envelope": env, "over_allowance_ref": "vfy_01M5ABCDEFGHJKMNPQRSTVWXYZ"}, 0

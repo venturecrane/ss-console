@@ -124,29 +124,70 @@ def peel_envelopes(payload: Any) -> Any:
     return payload
 
 
-def parse_tool_result(result: Any) -> Any:
-    """The tool's own answer from a raw ``post_tool_call`` result, or ``None``.
-
-    Strips the inbound fence, parses a JSON object, and peels the dispatcher
-    envelopes. A dict passes straight to the peel. Anything that is not a JSON
-    object after the fence comes off (prose, a list, unparseable text) is
-    ``None``: there is nothing structured to read, and a caller must not invent
-    a verdict from it.
-    """
+def _json_object(result: Any) -> dict | None:
+    """The result as the object it is or holds as JSON, fence off and envelopes on, or ``None``."""
     if isinstance(result, dict):
-        return peel_envelopes(result)
-    if not isinstance(result, str) or not result:
-        return None
-    text = unwrap_inbound(result).strip()
+        return result
+    text = unwrap_inbound(result).strip() if isinstance(result, str) else ""
     if not text.startswith("{"):
         return None
     try:
         parsed = json.loads(text)
     except (TypeError, ValueError):
         return None
-    if not isinstance(parsed, dict):
-        return None
-    return peel_envelopes(parsed)
+    return parsed if isinstance(parsed, dict) else None
 
 
-__all__ = ["parse_tool_result", "peel_envelopes", "unwrap_inbound"]
+def parse_tool_result(result: Any) -> Any:
+    """The tool's own answer from a raw ``post_tool_call`` result, or ``None``.
+
+    Strips the inbound fence, parses a JSON object, and peels the dispatcher
+    envelopes. Anything that is not a JSON object after the fence comes off
+    (prose, a list, unparseable text) is ``None``: there is nothing structured
+    to read, and a caller must not invent a verdict from it.
+    """
+    outer = _json_object(result)
+    return None if outer is None else peel_envelopes(outer)
+
+
+def read_tool_result(result: Any) -> tuple[dict, tuple[str, str | None] | None]:
+    """The tool's own answer (``{}`` for none) and the failure it or its envelope reports, or None (:func:`error_shape`).
+
+    The envelope is read first: one that itself reports failure is a failure whatever is inside it."""
+    outer = _json_object(result) or {}
+    inner = peel_envelopes(outer)
+    inner = inner if isinstance(inner, dict) else {}
+    return inner, error_shape(outer) or error_shape(inner)
+
+
+def error_shape(parsed: dict) -> tuple[str, str | None] | None:
+    """``("error", error_type)`` when ``parsed`` carries a recognized error
+    shape, else ``None``. The v2 rules, unchanged."""
+
+    def _error_type(default: str | None) -> str | None:
+        for key in ("error_type", "code", "type"):
+            val = parsed.get(key)
+            if isinstance(val, str) and val:
+                return val
+        return default
+
+    if parsed.get("error"):
+        err = parsed["error"]
+        return ("error", _error_type(err if isinstance(err, str) and err else None))
+    if parsed.get("is_error") is True or parsed.get("isError") is True:
+        return ("error", _error_type(None))
+    status = parsed.get("status")
+    if isinstance(status, str) and status.lower() in ("error", "failure", "failed"):
+        return ("error", _error_type(status))
+    if parsed.get("ok") is False or parsed.get("success") is False:
+        return ("error", _error_type(None))
+    return None
+
+
+__all__ = [
+    "error_shape",
+    "parse_tool_result",
+    "peel_envelopes",
+    "read_tool_result",
+    "unwrap_inbound",
+]

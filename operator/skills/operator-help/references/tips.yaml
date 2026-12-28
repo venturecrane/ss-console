@@ -9,14 +9,13 @@ tips:
   - id: held_identity_check
     when: held_identity_check
     text: >-
-      When I stop to ask which document, client or matter you mean, a one-line
-      answer in the same thread is all I need, and I pick up from there.
+      When I cannot tell which document, client or matter you mean, I stop and
+      say what I could not tell. Once you answer, I pick up from there.
   - id: repeat_ask
     when: repeat_ask
     text: >-
-      If you have asked for the same thing more than once and it is not what you
-      wanted, tell me in a line what was wrong with the last one and I will
-      redo it that way.
+      If what I sent is not what you wanted, I can redo it. I work from what was
+      wrong with the last one, so the next one is not the same again.
   - id: vague_request
     when: vague_request
     text: >-
@@ -35,8 +34,8 @@ tips:
   - id: wants_changes
     when: wants_changes
     text: >-
-      To change a draft, reply in the same thread with what to change and ask
-      for a corrected version.
+      I can change a draft after I send it. A reply to the draft shows me which
+      one you mean, and the corrected version comes back in the same thread.
   - id: not_trained_yet
     when: not_trained_yet
     text: >-

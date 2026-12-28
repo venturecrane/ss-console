@@ -79,8 +79,8 @@ def prepare_records_order(
     each provider located from the file's own documents and the vendor's
     directory, the matched ones ordered (10 to an order). Returns
     ``would_order`` (what will be ordered), ``orders`` (each ``ready`` one goes
-    to ``place_records_order`` unchanged), and at most ONE ``question`` for
-    whatever the file could not settle.
+    to ``place_records_order`` unchanged), and ``question``, ONE
+    statement of whatever the file could not settle, to say as written.
 
     ``facilities``: one entry per facility, each ``{"name": ...}`` plus any of
     ``zip`` (narrows the directory search), ``custodian_id`` (the requester's
@@ -97,7 +97,7 @@ def prepare_records_order(
     Returns ``status``: ``ready`` with ``order`` (pass it to
     ``place_records_order`` unchanged), ``needs_choice`` (a facility matched
     several or no directory locations, or the HIPAA authorization is not
-    settled: ask the requester), ``missing_client_facts`` (the client contact
+    settled: say what was found and what could not be told), ``missing_client_facts`` (the client contact
     lacks what the vendor requires, listed by name), or ``not_connected``.
     ``ready`` and ``needs_choice`` also carry ``picked``: each facility whose
     listing this tool settled itself (one place listed several times, or the

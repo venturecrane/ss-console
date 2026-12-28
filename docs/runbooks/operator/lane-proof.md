@@ -123,7 +123,7 @@ tasks of that kind wait again. A revocation in `lane-proofs.yaml` (the
 `revoked:` list) wins over every runtime proof until the file changes, and
 takes effect on the seat within a poll interval of the merge's deploy.
 
-## A job nothing takes
+## A task nothing takes
 
 Some kinds no longer have a run on the seat, and no workspace takes them off
 the seat once they are queued there: every drafting and demand document since
@@ -134,7 +134,7 @@ not be read, so the hand-over switch in it read as off.
 
 That task never starts. Repairing the file sends the next request to the
 workspace and does not release this one, and a proof run of it is refused. SMD
-is told once by the seat ("needs a hand finish"), by the request card ("Job
+is told once by the seat ("needs a hand finish"), by the request card ("Task
 needs a hand finish") and by the hourly reading. Finish the document by hand,
 then withdraw the task (below), and repair the file.
 

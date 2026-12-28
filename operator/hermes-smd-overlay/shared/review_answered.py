@@ -17,7 +17,8 @@ was answered, from records that already exist:
   the reply was held: a ``REPLY_SENT`` row in reply to any email of the thread
   (one that told the person the Operator could not do it does not count), or
   any lane's job (a note, a drafting job, ...) whose request
-  is an email of the thread and whose reply was marked sent.
+  is an email of the thread and whose reply was marked sent, except the note that
+  only says the request is still being worked on (:data:`NOTE_IS_ANSWER`).
 
 It closes the held reply quietly with ``REPLY_HELD``
 :data:`ANSWERED_REASON`, which the heartbeat never counts as a shortfall, and
@@ -45,6 +46,11 @@ logger = logging.getLogger(__name__)
 ANSWERED_IN_THREAD = "answered_in_thread"
 CODES = frozenset({ANSWERED_IN_THREAD})
 
+#: The broker's ``note_ledger.NOTE_IS_ANSWER``, word for word (``test_review_answered``
+#: holds the two together): a note that only says the request is still being worked on
+#: is no answer.
+NOTE_IS_ANSWER = "recorded_by != 'stuck-word'"
+
 #: Literal reads, one per ledger (no SQL is composed from input): every job
 #: whose reply was marked sent, with the email it answers.
 _SENT_SQL = {
@@ -53,7 +59,8 @@ _SENT_SQL = {
     "litigation_jobs": "SELECT request_ref, reply_sent_at FROM litigation_jobs WHERE reply_sent_at IS NOT NULL",
     "medchron_jobs": "SELECT request_ref, reply_sent_at FROM medchron_jobs WHERE reply_sent_at IS NOT NULL",
     "negotiation_jobs": "SELECT request_ref, reply_sent_at FROM negotiation_jobs WHERE reply_sent_at IS NOT NULL",
-    "note_jobs": "SELECT request_ref, reply_sent_at FROM note_jobs WHERE reply_sent_at IS NOT NULL",
+    "note_jobs": "SELECT request_ref, reply_sent_at FROM note_jobs WHERE reply_sent_at IS NOT NULL"
+    f" AND {NOTE_IS_ANSWER}",
 }
 _REPLIES_SQL = (
     "SELECT ts, json_extract(metadata,'$.in_reply_to'), json_extract(metadata,'$.could_not')"
@@ -166,6 +173,7 @@ __all__ = [
     "ANSWERED_IN_THREAD",
     "ANSWERED_REASON",
     "CODES",
+    "NOTE_IS_ANSWER",
     "answered",
     "close",
 ]

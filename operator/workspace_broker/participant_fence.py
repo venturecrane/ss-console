@@ -18,8 +18,8 @@ THE RULE, per recipient (to, cc AND bcc; bcc delivers):
 
   (a) they were From, To or Cc on the ANCHOR, the email the send answers, which
       the broker reads out of the mailbox itself (never off the wire);
-  (b) the firm authored them for the sending job's LANE: ``rule_dispatch`` is
-      ``scope.rule_requests_to``, ``escalation`` is ``escalation.*_recipients``,
+  (b) the firm authored them for the sending job's LANE:
+      ``escalation`` is ``escalation.*_recipients``,
       ``skill:<name>`` is that enabled skill's own ``settings.recipient``
       (and, for a skill that authors one, ``settings.scheduled_recipients``,
       a comma-separated string: the litigation status list's weekday email and the
@@ -96,7 +96,6 @@ FENCE_UNVERIFIABLE = "participants_unverifiable"
 FENCE_REHEARSAL = "rehearsal"
 FENCES = (FENCE_PARTICIPANTS, FENCE_UNVERIFIABLE, FENCE_REHEARSAL)
 
-LANE_RULE_DISPATCH = "rule_dispatch"
 LANE_ESCALATION = "escalation"
 LANE_SKILL_PREFIX = "skill:"
 #: The broker's own staff send-as mail (approval emails, notices to the
@@ -285,11 +284,9 @@ def seat_facts(customer_path: Path) -> SeatFacts:
 
     inbound_exact |= enrolled_for_policy(data)
     admins, _ = split_authored(scope.get("admins"))
-    routing, _ = split_authored(scope.get("rule_requests_to"))
     staff, _ = split_authored(scope.get("staff_send_as"))
     devices = split_device_replies(scope.get("device_senders"))
     lanes = {
-        LANE_RULE_DISPATCH: frozenset(routing),
         LANE_ESCALATION: _escalation_lane(data.get("escalation")),
         LANE_SEND_AS: frozenset(staff),
         **_skill_lanes(data.get("personas"), frozenset(inbound_exact)),
@@ -307,7 +304,7 @@ def seat_facts(customer_path: Path) -> SeatFacts:
         lanes[LANE_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
     return SeatFacts(
         typed=typed,
-        internal_exact=frozenset(inbound_exact | admins | routing | staff | {t for _, t in devices}),
+        internal_exact=frozenset(inbound_exact | admins | staff | {t for _, t in devices}),
         internal_domains=frozenset(inbound_domains),
         admins=frozenset(admins),
         device_replies=devices,
@@ -334,7 +331,7 @@ def parse_lane(raw: Any) -> str | None:
     """A caller's lane, or None. ``send_as`` is the broker's own and refused here."""
     if raw is None or raw == "":
         return None
-    if raw in (LANE_RULE_DISPATCH, LANE_ESCALATION, LANE_SPACE):
+    if raw in (LANE_ESCALATION, LANE_SPACE):
         return str(raw)
     if isinstance(raw, str) and raw.startswith(LANE_SKILL_PREFIX) and _SKILL_SLUG.match(raw[len(LANE_SKILL_PREFIX) :]):
         return raw
@@ -452,7 +449,6 @@ __all__ = [
     "FENCE_UNVERIFIABLE",
     "JOB_KINDS",
     "LANE_ESCALATION",
-    "LANE_RULE_DISPATCH",
     "LANE_SEND_AS",
     "LANE_SKILL_PREFIX",
     "MESSAGE_KINDS",

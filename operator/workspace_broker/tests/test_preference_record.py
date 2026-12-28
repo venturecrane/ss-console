@@ -188,9 +188,10 @@ def test_a_sentence_only_in_the_quoted_history_is_not_kept(tmp_path: Path) -> No
     _refused(_ask(broker, owed), "appear", broker)
 
 
-def test_a_forward_is_not_kept(tmp_path: Path) -> None:
-    broker, _, owed = _seat(tmp_path, subject="FW: Responses")
-    _refused(_ask(broker, owed), "forward", broker)
+def test_words_below_a_forwarded_header_are_not_kept(tmp_path: Path) -> None:
+    below = _html("See below.", "---------- Forwarded message ---------", "From: Opposing Counsel", SAYS)
+    broker, _, owed = _seat(tmp_path, unique=below, subject="FW: Responses")
+    _refused(_ask(broker, owed), "appear", broker)
 
 
 def test_a_paralegals_request_is_not_kept(tmp_path: Path) -> None:
@@ -205,9 +206,23 @@ def test_a_sentence_on_a_document_another_signs_is_not_kept(tmp_path: Path, sign
     _refused(_ask(broker, owed, signer=signer), "not the attorney who signs", broker)
 
 
-@pytest.mark.parametrize(("quote", "why"), [("Shorter, please.", "characters"), ("Use the long form. " * 20, "300")])
-def test_too_short_or_too_long_is_not_kept(tmp_path: Path, quote: str, why: str) -> None:
-    broker, _, owed = _seat(tmp_path, unique=_html(quote))
+def test_the_pieces_of_a_rule_are_kept_joined_in_their_order(tmp_path: Path) -> None:
+    lines = ("For every response, please never:", "put the verification on the last page")
+    broker, _, owed = _seat(tmp_path, unique=_html("Hi,", *lines, "Thanks"))
+    for wrong in (list(reversed(lines)), [lines[0], "number the pages"], [lines[0], " "], []):
+        _refused(_ask(broker, owed, quote=wrong), "", broker)
+    assert _ask(broker, owed, quote=list(lines))["accepted"] is True
+    [sub] = smd._runs(broker)
+    assert sub["adjustment"]["text"] == " ".join(lines)
+    assert _ask(broker, owed, quote=list(lines))["already_recorded"] is True
+
+
+LONG = "Use the long form. " * 20
+
+
+@pytest.mark.parametrize(("quote", "why"), [("  ", "empty"), (LONG, "300"), ([LONG[:189], LONG[:189]], "300")])
+def test_empty_or_too_long_is_not_kept(tmp_path: Path, quote: str | list[str], why: str) -> None:
+    broker, _, owed = _seat(tmp_path, unique=_html(LONG, LONG))
     _refused(_ask(broker, owed, quote=quote), why, broker)
 
 

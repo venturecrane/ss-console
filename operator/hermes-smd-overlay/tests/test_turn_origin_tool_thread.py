@@ -303,9 +303,8 @@ def test_an_email_turn_whose_origin_cannot_bind_is_loud(seat, caplog) -> None:
     )
 
 
-def test_a_wake_turn_chronology_is_quiet(seat, caplog) -> None:
-    """A turn no email opened (the runner's handoff) is the intended
-    origin-less path: no requester, and no warning."""
+def test_a_wake_turn_chronology_submits_nothing(seat, caplog) -> None:
+    """No email opened the turn, so nobody asked; nothing broke either, so no warning."""
     _on_thread(_pre_llm_call, seat["inbound"], "A task was handed to you asynchronously.")
     with caplog.at_level(logging.WARNING):
         out = _call_tool(
@@ -313,5 +312,5 @@ def test_a_wake_turn_chronology_is_quiet(seat, caplog) -> None:
             "medchron_job_submit",
             {"matter_id": MATTER["matter_id"], "matter_number": "900201", "units": []},
         )
-    assert out["accepted"] is True
+    assert out["accepted"] is False and seat["client"].medchron == []
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

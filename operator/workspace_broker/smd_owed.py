@@ -73,10 +73,9 @@ CODE = "smd_owed"
 KIND_DRAFTING = "drafting_refused"
 KIND_HELP = "help_question"
 KIND_ADDITION = "drafting_addition"
-#: A firm person stated a drafting rule, or replied about one, on a seat whose
-#: ``logic_in_code.rules_by_hand`` is ``enforce`` (2026-11-20): he was told "Got
-#: it, we'll do it that way from now on." and SMD records the rule by hand,
-#: sending nothing more (Captain, 2026-12-02). SMD's own task: nobody waits on it.
+#: A firm person stated a drafting rule, or replied about one, that the seat
+#: could not record itself: he was told "Got it, we'll do it that way from now
+#: on." and SMD records the rule by hand, sending nothing more (Captain, 2026-12-02). SMD's own task: nobody waits on it.
 KIND_RULE = "rule_stated"
 #: A rule a person confirmed that the seat could not record (the agent's).
 KIND_NOT_RECORDED = "rule_not_recorded"

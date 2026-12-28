@@ -15,7 +15,7 @@ the broker for the keys the relay treats as text to send (``say``,
 * the establishment plugin's ask-notes and read-back wording as origin/main has
   it (``hermes-smd-establishment/__init__.py``, broker ``establishment_rules``);
 * the escalation digest and casework confirmations (``digest_reply.py``,
-  ``casework_reply.py``, ``reply_items.py``);
+  ``casework_reply.py``, ``casework_rules.py``);
 * act read-backs (broker ``act_records_order``, ``act_event_set``);
 * held-notice texts (``hermes-smd-reply/notice.py``, ``held_notice.py``);
 * the records lane's broker acknowledgment and reasons (``records_verbs``), and
@@ -49,12 +49,9 @@ MODULES = (
     OVERLAY / "plugins/hermes-smd-initiation/help_line.py",
     OVERLAY / "plugins/hermes-smd-establishment/__init__.py",
     OVERLAY / "plugins/hermes-smd-establishment/nudges.py",
-    # A person's own rule, read back with no id and confirmed by reply (2026-11-20).
-    OVERLAY / "plugins/hermes-smd-establishment/own_rules.py",
-    OVERLAY / "plugins/hermes-smd-establishment/readback_confirm.py",
     OVERLAY / "plugins/hermes-smd-escalation/digest_reply.py",
     OVERLAY / "plugins/hermes-smd-escalation/casework_reply.py",
-    OVERLAY / "plugins/hermes-smd-escalation/reply_items.py",
+    OVERLAY / "plugins/hermes-smd-escalation/casework_rules.py",
     OVERLAY / "plugins/hermes-smd-reply/notice.py",
     OVERLAY / "plugins/hermes-smd-reply/held_notice.py",
     OVERLAY / "plugins/hermes-smd-desk/__init__.py",
@@ -116,9 +113,7 @@ def test_no_code_authored_text_trips_tier_one(path: Path) -> None:
 def _fixed_sentences() -> list[str]:
     drafting = load_plugin("hermes-smd-lanes").drafting
     help_guide = load_plugin("hermes-smd-initiation").help_guide
-    from shared import rules_by_hand
-
-    says: list[str] = [help_guide.NOT_IN_GUIDE_SAY, drafting.MATTER_NUMBER_SAY, rules_by_hand.SAY]
+    says: list[str] = [help_guide.NOT_IN_GUIDE_SAY, drafting.MATTER_NUMBER_SAY]
     for klass in drafting.DOCUMENT_CLASSES:
         says.append(drafting.acknowledgment(klass, "4417"))
         says.append(drafting.acknowledgment(klass, "4417", revising=True))
@@ -146,26 +141,6 @@ def _fixed_sentences() -> list[str]:
                 },
             )
         )
-    return says + _own_rule_sentences()
-
-
-def _own_rule_sentences() -> list[str]:
-    """Every sentence code renders for a person's own rule: the read-back and its
-    answer line, the numbered list, the reply to a confirmation, and the line
-    for a rule that did not record (2026-11-20)."""
-    est = load_plugin("hermes-smd-establishment")
-    rb, own = est.readback_confirm, est.own_rules
-    rule = "In memos, object under section 1.2, see Example v. Sample."
-    row = {
-        "text": rule,
-        "subject": {"output_class": "work_product", "doc_kinds": ["memo", "demand_letter"]},
-    }
-    letter = {"text": rule, "subject": {"output_class": "outbound_client"}}
-    says = [rb.own_readback(rule), rb.pick_list([rule, rule + " Two."]), rb.PICK_END]
-    says += [rb.ask_line(n) for n in (1, 2, 3, 12)]
-    says += [rb.own_readbacks([rule] * n) for n in (1, 2, 3)]
-    says += [rb.confirmed_say([row], True), rb.confirmed_say([letter], True)]
-    says += [rb.confirmed_say([row, letter], True), own.NOT_RECORDED.format(sentence=rule)]
     return says
 
 

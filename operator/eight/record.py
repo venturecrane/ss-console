@@ -22,9 +22,9 @@ from typing import Any
 
 from eight import save
 from eight.plumbing import PAUSED, cost, ready_made, take
-from eight.plumbing.thread import whole
+from eight.plumbing.thread import ROW_ID, read_json, whole
 
-ROW = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}$")
+ROW = re.compile(ROW_ID.pattern + "$")
 SLUG_FILE = Path("/etc/smd-ops-workspace")
 
 
@@ -77,6 +77,11 @@ class Record:
     def save(self, **now: Any) -> None:
         self.state.update(now, at=time.time())
         whole(self.dir / "state.json", json.dumps(self.state, indent=1))
+
+    def result(self) -> dict[str, Any]:
+        """The Worker's hand-back; {} when there is none that can be read."""
+        got = read_json(self.work / "result.json", {})
+        return got if isinstance(got, dict) else {}
 
     def take(self) -> bool:
         """This process now runs the request; False when another, or an agent one left behind, still does."""

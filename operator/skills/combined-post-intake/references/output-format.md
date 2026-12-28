@@ -25,10 +25,10 @@ Filed: pages 4-6, letter from State Farm, on matter <matter-number>.
 
 **Needs a word from you** (`none` with exactly one candidate). This is the
 ordinary outcome for a letter that names a client and nothing else, and it is
-the reason the reply exists. Name that one matter and ask.
+the reason the reply exists. Name that one matter.
 
 ```
-Needs a word from you: pages 7-8, letter from Superior Court of California. The only matter I found for that client is <matter-number>. Reply with the matter number and I will file it.
+Needs a word from you: pages 7-8, letter from Superior Court of California. The only matter I found for that client is <matter-number>, and I have not filed it there yet.
 ```
 
 **Held, several candidates** (`ambiguous`). Name the numbers. Never say which
@@ -36,13 +36,13 @@ looks right: picking between them is the firm's act, and a line that leans is a
 pick.
 
 ```
-Held: pages 9-11, letter from Mercury Insurance. Two matters match that client, <matter-number> and <matter-number>. Reply with the matter number and I will file it.
+Held: pages 9-11, letter from Mercury Insurance. Two matters match that client, <matter-number> and <matter-number>, so I have not filed it yet.
 ```
 
 **Held, nothing matched** (`none`, no candidates).
 
 ```
-Held: pages 3-4, letter from Radiology Associates. I could not find a matter for the client it names. Reply with the matter number and I will file it.
+Held: pages 3-4, letter from Radiology Associates. I could not find a matter for the client it names, so I have not filed it yet.
 ```
 
 **Filed, and flagged** (a court paper, a vendor's bill or a medical bill that

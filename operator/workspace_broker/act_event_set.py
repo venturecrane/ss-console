@@ -159,11 +159,7 @@ def event_set_readback(payload: dict[str, Any]) -> str:
         )
         parts.append(f"{len(rows)} on {label} ({listed})")
     noun = "event" if len(events) == 1 else "events"
-    text = (
-        f"Delete {len(events)} Smokeball calendar {noun}: "
-        + "; and ".join(parts)
-        + '. Reply "yes, delete them" to proceed.'
-    )
+    text = f"Delete {len(events)} Smokeball calendar {noun}: " + "; and ".join(parts) + ". Should I go ahead?"
     if len(text.encode("utf-8")) > MAX_EVENT_ACT_TEXT_BYTES:
         raise EstablishmentValidationError(
             f"the act line would be over {MAX_EVENT_ACT_TEXT_BYTES} bytes; propose fewer events per act"

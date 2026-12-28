@@ -3,7 +3,7 @@
  * the seat runs: src/lib/operator/customer-yaml/sections-capabilities.ts
  * mirrors operator/hermes-smd-overlay/shared/capabilities.py.
  *
- * 1. TABLES. JOB_LANES and CONNECTOR_BACKENDS equal the Python's, read by the
+ * 1. TABLES. WORK_KIND_SKILL and CONNECTOR_BACKENDS equal the Python's, read by the
  *    Python itself, and BLOCK_OWNERS equals the registry's `owner:` fields.
  * 2. PREDICATE. On every repo seat, the authored lanes and the Smokeball
  *    connector answer the same in both languages (the Python runs on the parsed
@@ -22,12 +22,11 @@ import { parse as parseYaml } from 'yaml'
 import {
   BLOCK_OWNERS,
   CONNECTOR_BACKENDS,
-  JOB_LANES,
+  WORK_KIND_SKILL,
   authoredWorkKinds,
   authorsConnector,
 } from '../src/lib/operator/customer-yaml/sections-capabilities'
 import { validate } from '../src/lib/operator/customer-yaml/validator'
-import { JOB_LANES as CARD_LANES } from '../src/lib/operator/request-card'
 
 const ROOT = resolve(__dirname, '..')
 const OVERLAY = join(ROOT, 'operator/hermes-smd-overlay')
@@ -45,7 +44,7 @@ const PY_PRELUDE =
   'import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom shared import capabilities as c\n'
 
 describe('capability tables', () => {
-  it('JOB_LANES and CONNECTOR_BACKENDS equal shared/capabilities.py', () => {
+  it('WORK_KIND_SKILL and CONNECTOR_BACKENDS equal shared/capabilities.py', () => {
     const out = JSON.parse(
       python(
         PY_PRELUDE +
@@ -53,8 +52,8 @@ describe('capability tables', () => {
         ''
       )
     )
-    expect(out.lanes).toEqual(JOB_LANES)
-    expect(Object.keys(out.lanes)).toEqual(Object.keys(JOB_LANES)) // order too
+    expect(out.lanes).toEqual(WORK_KIND_SKILL)
+    expect(Object.keys(out.lanes)).toEqual(Object.keys(WORK_KIND_SKILL)) // order too
     expect(out.connectors).toEqual(
       Object.fromEntries(Object.entries(CONNECTOR_BACKENDS).map(([k, v]) => [k, [...v].sort()]))
     )
@@ -122,11 +121,5 @@ describe('enforcement', () => {
     // Both Smokeball-owned blocks the fixture authors (form_letters since its
     // form catalog moved into config, ADR 0100 W4).
     expect(refused.map((e) => e.path)).toEqual(['smokeball_layouts', 'form_letters'])
-  })
-})
-
-describe('request card lanes', () => {
-  it('are exactly the lanes a seat can author', () => {
-    expect([...CARD_LANES].sort()).toEqual(Object.keys(JOB_LANES).sort())
   })
 })

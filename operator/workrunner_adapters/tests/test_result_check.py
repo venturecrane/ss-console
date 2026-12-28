@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from records_contract import first_copy
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import (
     handover_from_worker,

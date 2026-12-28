@@ -2050,7 +2050,7 @@ def _deliver_owed_act(session_id: str, *, pending: Any = _UNSET, origin: Any = _
     if not session_id:
         return "none"
     if pending is _UNSET:
-        pending = PENDING_ACTS.peek(session_id)
+        pending = PENDING_ACTS.undelivered(session_id)
     if act_delivery.owed_line(pending) is None:
         return "none"
     # This turn's own email only (participant fence): the act line answers it.
@@ -2161,7 +2161,7 @@ def _turn_snapshot(session_id: str) -> tuple[Any, bool, Any]:
     return (
         inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(session_id),
         _TURN_SENDS.attempted(session_id),
-        PENDING_ACTS.peek(session_id),
+        act_delivery.undelivered(session_id, _END_OF_TURN.submit),
     )
 
 

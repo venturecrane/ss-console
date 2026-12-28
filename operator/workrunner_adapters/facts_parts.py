@@ -15,7 +15,7 @@ import re
 import zipfile
 from io import BytesIO
 
-from packs.law_ca import wordxml
+from records_contract import word_compare, wordxml
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters import verify_statements as vs
 
@@ -28,7 +28,7 @@ def _text(xml: str, start: int, end: int) -> str:
     for r in wordxml.spans(xml, "w:r", start, end):
         run = xml[r.start : r.end]
         shown = wordxml.runs_text(run)
-        out += "" if "<w:highlight" in run and rs._placeholder(shown) else shown
+        out += "" if "<w:highlight" in run and word_compare._placeholder(shown) else shown
     return out
 
 

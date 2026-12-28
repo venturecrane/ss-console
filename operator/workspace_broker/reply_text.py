@@ -42,6 +42,7 @@ import logging
 import sqlite3
 from typing import Any, Callable
 
+from . import litigation_asks
 from .broker_context import BrokerContext
 from .logic_in_code import FIXED_WORDING, load_switch
 from .medchron_take import reply_in_code
@@ -63,8 +64,9 @@ def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
     chronology (``medchron_redo``, 2026-12-02), whose reply is one fixed sentence
     with measured page counts that no model may reword; or (2026-12-07) a
     chronology the work runner delivered from the firm's workspace
-    (``medchron_take.reply_in_code``), new or update."""
-    if kind in CODE_SENT_KINDS:
+    (``medchron_take.reply_in_code``), new or update; or a staff reassignment's
+    question to the person who asked (``litigation_asks``)."""
+    if kind in CODE_SENT_KINDS or litigation_asks.asks(kind, row):
         return True
     return kind == "medchron_job" and bool(row) and (bool((row or {}).get("redo_of")) or reply_in_code(row))
 
@@ -73,7 +75,10 @@ def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict
     """What a job's reply states that is not on its row, read by the broker
     now: a delivered chronology's allowance (what this delivery used, what
     remains for the period), exactly as ``medchron_allowance`` answers it. An
-    unreadable read is left out, and its sentence is omitted, never guessed."""
+    unreadable read is left out, and its sentence is omitted, never guessed. A
+    staff reassignment's list names the hour its question ends, on the seat's clock."""
+    if litigation_asks.asks(kind, row) and row.get("ask_id"):
+        return {"zone": litigation_asks.zone_of(broker)}
     if kind != "medchron_job" or row.get("state") != "delivered" or broker.medchron is None:
         return {}
     try:

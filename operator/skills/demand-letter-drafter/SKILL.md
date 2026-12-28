@@ -161,8 +161,8 @@ coverage report included; the broker refuses a reply for a failed job in any cas
      any statement that damages exceed the limits, and what the firm does on expiry are
      reserved to the attorney and are marked in the draft, and that nothing has been
      sent to anyone outside the firm. End with the next step the list opens, as
-     one question: "Want me to order the records this list says are missing? Reply yes
-     and I'll prepare the orders for your OK." (a plain yes, or any words asking for the
+     one question: "Want me to order the records this list says are missing? I'll prepare
+     the orders for your OK first." (a plain yes, or any words asking for the
      records to be ordered, routes to the records-orders gap path; never ask her to type
      a set phrase; nothing is ordered until she answers the order line).
    - In every reply to the firm, call the gap audit "the missing-records list" (naming

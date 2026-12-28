@@ -39,8 +39,8 @@ NOTE_WORDS = (
 NOT_DONE_WORDS = (
     f"A line of the note that starts {NOT_DONE} is an act that waits for an administrator's go-ahead. The reply says, "
     "as a statement and not a question, that it has not been done and that a reply saying to go ahead within a day will "
-    "get it done, and copies its act line (the one with the bracketed [act ...] tag) word for word: the go-ahead is "
-    "matched by that tag."
+    "get it done. The act's own line, with its [act ...] tag, is added under the reply as it is sent: do not copy it. "
+    "One the client's file shows done already is said to be done, and its tag goes under acts_done in the hand-back."
 )
 MARKED = {
     "queued": "An email marked `a request of its own` is answered by its own run, never by you.",
@@ -54,6 +54,14 @@ def whole(path: Path, text: str) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def read_json(path: Path, none: Any) -> Any:
+    """What the file holds, ``none`` where there is none that can be read."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return none
 
 
 def fitted(name: str) -> str:
@@ -102,17 +110,7 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
 
 
 def _after(home: Path) -> dict[str, Any]:
-    try:
-        return json.loads((home / AFTER_CLAIM).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def read_to(home: Path) -> str:
-    """Up to when the agents have the conversation, on the seat's own clock: the newest email laid out, or the claim as
-    it was at that reading if later. "" when none was ever laid out whole. Never today's claim: once that is moved, mail
-    and replies from before it are still unread, and going by it would lose them."""
-    return str(_after(home).get("read_to") or "")
+    return read_json(home / AFTER_CLAIM, {})
 
 
 def new_mail(seat: Seat, row: Row, since: str) -> int | str:
@@ -158,7 +156,8 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
         return again(say, "Emails since then could not be read", got["error"])
     _person(seat, request / PERSON, got["requester"], say)
     upto = max([row.claimed_at, *(str(m.get("received_at") or "") for m in later)])
-    # Last, and only when all was read: cut short before it, nothing new counts as read.
+    # Last, and only when all was read: cut short before it, nothing new counts as read. ``read_to`` is never today's
+    # claim: once that is moved, mail and replies from before it are still unread, and going by it would lose them.
     kept = {"requester": got["requester"], "read_to": upto, "messages": later}
     kept |= {} if sent is None else {"sent": sent}
     whole(home / AFTER_CLAIM, json.dumps(kept, indent=1))
@@ -198,8 +197,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
     if note := _notes(row):
         whole(request / NOTE, note + "\n")
         say(f"The Operator left a note: {request / NOTE}")
-        waits = any(line.strip().startswith(NOT_DONE) for line in note.splitlines())
-        say("\n".join([*NOTE_WORDS, *([NOT_DONE_WORDS] if waits else [])]))
+        say("\n".join([*NOTE_WORDS, *([NOT_DONE_WORDS] if NOT_DONE in note else [])]))
     if row.raw.get("seat_turn_open") is True:
         say("The Operator is still finishing its own turn on this email and may leave a note: run `thread` again in a "
             "few minutes, before you hand back.")  # fmt: skip
@@ -223,8 +221,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
 
 def _say_emails(emails: list[dict[str, Any]], say: Say) -> None:
     """One line an email, oldest first, each once: its id is what an "already answered" ending names."""
-    seen: set[str] = set()
-    marks: set[str] = set()
+    seen, marks = set[str](), set[str]()
     for m in sorted(emails, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
         if not mid or mid in seen:

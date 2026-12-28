@@ -5,7 +5,7 @@ held six pages of another person's medical report. No check looked at whose page
 
 One check, on every filed PDF and Word file, page by page, the cover included: no manifest, exhibit name or folder
 is trusted or skipped. A PDF page is its own text layer (a blank page is filled from the reading ``row_tools read``
-or prepare saved for that file, when there is one); a Word file is one page (packs.law_ca.wordxml).
+or prepare saved for that file, when there is one); a Word file is one page (records_contract.wordxml).
 
 * ``other_persons_page`` (never the lead's to clear): the page prints a patient label ("Patient", "Patient Name",
   "Pt", or a bare "Name" beside a birth-date label; a label line is read with the line after it) under which no name
@@ -49,7 +49,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca import wordxml
+from records_contract import wordxml
 from packs.law_ca.chronology import person, values, whose
 from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.row_home import CASE_FILES

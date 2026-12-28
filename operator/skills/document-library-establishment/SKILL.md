@@ -11,10 +11,10 @@ description: >-
   table below says: five drafting kinds are set up this way, a demand letter already writes from the
   firm's own demand, and a letter, a settlement statement and the five kinds a chat-turn skill makes
   are not part of this setup. The administrator answers per kind (use a number, keep the current
-  one, or point at another document by matter or name) and code reads the answer from the email;
-  nothing is made until they do. The Operator never builds its own starter templates. Refused for
+  one, or point at another document by matter or name) in their own words, and the answer is read
+  from the email itself; nothing is made until they do. The Operator never builds its own starter templates. Refused for
   anyone who is not a Named Administrator.
-version: 0.9.0
+version: 0.10.0
 author: SMD Services
 license: MIT
 platforms: [linux, macos]
@@ -57,9 +57,8 @@ work. Setting it up is a motion the firm's Named Administrator starts and finish
 2. You call `library_setup_submit` once. Code at the seat reads the firm's own documents for
    every kind and replies in this thread with one numbered list per kind, the one it recommends
    first, then newest first, and says which file each kind uses now.
-3. The administrator answers per kind ("discovery responses: use 2", "memos: keep the current
-   one", or "memos: use the one on matter" and its number). You call `library_setup_choose`.
-   Code reads every choice from the email itself.
+3. The administrator answers in their own words, for as many kinds as they like. You call
+   `library_setup_choose`, which reads the email itself. Never tell anyone how to word an answer.
 4. For each kind chosen, the library file is made from that document with every word of its
    case taken out and its look kept, filed in the firm's library, and installed at the seat.
    Every draft of that kind after that is made in it, on this seat.
@@ -132,21 +131,27 @@ Who asked and the request's words are taken from the email by the tool, never fr
 
 **When the administrator answers a list** (a reply in its thread that names a document for a
 kind, says to keep the current one, or points at another document by matter or name), call
-`library_setup_choose`, with at most `kind` when the reply is plainly about one kind. Never pass
-a number, an id or a matter, and never decide the choice yourself: code reads it from the email.
+`library_setup_choose`, pass nothing, and never decide the choice yourself: the tool reads the
+email against the lists still open in the thread and records what it answers, each kind by itself.
 
 - **`live` is false and there is no `reason`**: answer the email exactly as you would have
   without this tool.
-- **otherwise**: relay `say` (what was taken) or `reason` (why nothing was made) as given, and
-  nothing else. Each made file's own reply comes in this thread, in the seat's words.
+- **`say` or `reason`**: relay it as given (what was set, and any kind that could not be told).
+  Each made file's own reply comes in this thread, in the seat's words.
+- **`point`**: they named a document that is not on the list. For each entry call
+  `library_setup_submit` with its `kind` and `attorney`, and the `matter` number or the
+  `document` name exactly as `said` gives it, and relay its `say` too. When `said` gives neither,
+  say that you could not tell which document they mean and that nothing was changed.
+- **none of these**: the email did not answer a list. Nothing was changed, so say nothing of a
+  choice, and answer what they did write.
 
 ## The choice is the boundary
 
 **Nothing is made before the administrator chooses.** The list turn makes nothing; a kind the
-administrator leaves out, or says to keep, stays exactly as it is. A choice code cannot read
-exactly (two numbers for one kind, a number not on the list, numbers with no kind on the
-library's lists) makes nothing, and the reply says why. Never treat your own reading of a reply
-as a choice, and never ask the administrator to confirm one: the code's answer is the answer.
+administrator leaves out, or says to keep, stays exactly as it is. An answer that could mean two
+things changes nothing for that kind, and the reply says so; the other kinds they chose are set.
+Never treat your own reading of a reply as a choice, and never ask the administrator to confirm
+one: the tool's answer is the answer.
 
 ## Who may run this (do not try to check it yourself)
 
@@ -198,12 +203,12 @@ any of them, you do not vary any of them, and you cannot invent one that is miss
 4. **Nothing is created on this turn.** The call does not go through: the trust layer holds it
    and hands you back one bracketed line beginning `[act ` and an eight-character tag. That is
    the offer, rendered by the platform from the authored values rather than composed by you.
-5. **Put that line in your reply verbatim**, on its own line, and ask the admin to reply
-   **"yes, create it"** if they want it. Say in your own words what the matter will be: the
+5. **Put that line in your reply verbatim**, on its own line. It ends by asking the admin
+   whether to go ahead; never tell them what words to answer with. Say in your own words what the matter will be: the
    firm's own internal file, named by the description, with the firm itself as the client, used
    to hold the library and nothing else. Then stop.
 
-On "yes, create it", call `mcp_smokeball_create_matter` again with exactly the same four values,
+When they say yes, in any words, call `mcp_smokeball_create_matter` again with exactly the same four values,
 once, and report every field that came back (id, number, description, type, client, status). A
 `pending` result is a success reported honestly, never a reason to create a second matter. Then
 the administrator can ask again to set up the document library.
@@ -233,7 +238,7 @@ anything to anyone.
 
 1. **Admin-gated.** The initiation context's decline is final, and the tool's own refusal is
    relayed as given.
-2. **Nothing is made before the choice.** The list turn makes nothing; the code reads the choice.
+2. **Nothing is made before the choice.** The list turn makes nothing; the tool reads the choice.
 3. **No starter templates.** A library file is made only by the setup, only from a document of
    the firm's, only for a kind the administrator chose.
 4. **The tool's sentences are relayed as given**, never reworded and never added to.
@@ -244,8 +249,8 @@ anything to anyone.
 1. Every "set up", "refresh" or "initialize" request for the library or one of its kinds was
    answered by one `library_setup_submit` call, and the reply relayed its `say` or `reason`.
 2. No template was rendered, filed or built by the agent.
-3. Every answer to a list was answered by one `library_setup_choose` call, with no number, id or
-   matter passed by the agent.
+3. Every answer to a list was answered by one `library_setup_choose` call, with nothing passed
+   by the agent.
 4. A switched-off seat said so plainly and changed nothing.
 
 ## References

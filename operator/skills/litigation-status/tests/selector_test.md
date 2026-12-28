@@ -17,8 +17,8 @@ near-neighbors?
 | "How can I have it only do Dana's case files for Pat/Sam?"                                                         | `paralegals: ["Dana"]`, `attorneys: ["Pat", "Sam"]`                |
 | "Pat's paralegal is out, send me the deadlines report and statute report for Pat's and Sam's cases in litigation." | `attorneys: ["Pat", "Sam"]` (the deadlines report, both workbooks) |
 | "The statute report for Sam, please."                                                                              | `attorneys: ["Sam"]` (the statute report only)                     |
-| "Update all cases assigned to Pat Doe or Sam to Dana Roe, Lee's new paralegal, tasks too (litigation cases only)." | none passed (the staff reassignment; the broker reads the names)   |
-| "Please move Pat's cases to Dana."                                                                                 | none passed (the staff reassignment)                               |
+| "Update all cases assigned to Pat Doe or Sam to Dana Roe, Lee's new paralegal, tasks too (litigation cases only)." | `staff_reassign`: from Pat Doe and Sam, to Dana Roe, for Lee       |
+| "Please move Pat's cases to Dana."                                                                                 | `staff_reassign`: from Pat, to Dana                                |
 
 ## Boundary (should NOT select this skill)
 

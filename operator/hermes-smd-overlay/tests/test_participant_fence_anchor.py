@@ -70,7 +70,7 @@ def _dispatch_calls() -> list[tuple[str, int, set[str]]]:
 def test_every_send_dispatch_call_site_names_its_anchor_and_lane() -> None:
     """FALSIFIER: drop ``anchor=``/``lane=`` from any site and this names it."""
     calls = _dispatch_calls()
-    # establishment x2, prerendered x3, the withheld notice, rule_dispatch x3,
+    # establishment x2, prerendered x3, the withheld notice, rule_dispatch,
     # casework x2.
     assert len(calls) >= 11, calls
     missing = [(p, n) for p, n, kws in calls if not {"anchor", "lane"} <= kws]
@@ -84,36 +84,17 @@ def test_a_dispatch_without_an_anchor_or_lane_is_a_type_error() -> None:
         send_dispatch.dispatch(to=["a@x.example"], subject="s", text="t", anchor=None)  # type: ignore[call-arg]
 
 
-def test_the_rule_loop_sends_under_its_lane_and_its_anchors() -> None:
+def test_an_outcome_letter_sends_under_its_rows_own_anchor() -> None:
     seen: list[dict] = []
 
     def sender(**kwargs):
         seen.append(kwargs)
         return send_dispatch.DispatchResult(sent=True)
 
-    anchor = {"kind": "graph_message", "graph_message_id": "REQ"}
-    rule_dispatch.notify_admins(
-        proposal_id="abcd1234",
-        text="Short sentences.",
-        requester="dana@firm.example",
-        rule_requests_to=["alice@firm.example"],
-        send=sender,
-        anchor=anchor,
-    )
-    rule_dispatch.notify_outcome(
-        kind="installed",
-        proposal_id="abcd1234",
-        text="Short sentences.",
-        requester="dana@firm.example",
-        send=sender,
-        anchor={"kind": "rule", "proposal_id": "abcd1234"},
-        output_class="staff",
-    )
-    assert seen[0]["lane"] == "rule_dispatch" and seen[0]["anchor"] == anchor
-    assert seen[1]["lane"] is None and seen[1]["anchor"] == {
-        "kind": "rule",
-        "proposal_id": "abcd1234",
-    }
+    anchor = {"kind": "rule", "proposal_id": "abcd1234"}
+    words = dict(proposal_id="abcd1234", text="A digest.", requester="dana@firm.example")
+    rule_dispatch.notify_ops_outcome(kind="done", **words, send=sender, anchor=anchor)
+    assert [(c["lane"], c["anchor"]) for c in seen] == [(None, anchor)]
 
 
 # -- the anchor is this turn's own, never the sticky origin ----------------------------

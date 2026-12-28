@@ -97,9 +97,7 @@ def _matter_head(item_or_group: dict) -> str:
     absence phrase (``digest_items.head_words``).
 
     Every numbered line starts either with the word "matter" or with a number
-    of the ``NNNN-`` shape: those are the two forms the overlay's reply parser
-    (``reply_items._DIGEST_ITEM_LINE``) uses to recognize quoted digest text in
-    a reply and refuse to read numbers from it."""
+    of the ``NNNN-`` shape, so a line names its matter before anything else."""
     return _DI.head_words(item_or_group)
 
 
@@ -141,13 +139,12 @@ _REKEY_NOTICE = (
 # render_digest — references/output-format.md, literally.
 # ---------------------------------------------------------------------------
 
-#: The footer of a numbered digest. No literal example numbers: a reader who
-#: copies an example would answer an item they never read.
+#: The footer of a numbered digest. It says what the Operator will do, never how
+#: to word or format an answer: a reply is read for what it means.
 REPLY_FOOTER = (
-    "Reply to this email with the numbers you have, or say all; each one goes "
-    "quiet for {ack_snooze_days} days and stays open. Say which ones are done "
-    "and I'll close them in Smokeball. This is an internal note; no client was "
-    "contacted."
+    "Let me know what is done and I'll close it in Smokeball. Anything you have "
+    "in hand goes quiet for {ack_snooze_days} days and stays open. This is an "
+    "internal note; no client was contacted."
 )
 
 #: The footer of a body with no answerable number (every unit past the append

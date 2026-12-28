@@ -18,7 +18,7 @@ message?" deterministically. This module is the send-side half of that map:
   how long an ack quiets the item (the skill's own re-fire interval), so the
   confirmation can say "quiet for 7 days" from data, not from a constant.
 
-The reply side (``plugins/hermes-smd-escalation/reply_items.py``) reads the
+The reply side (``plugins/hermes-smd-escalation/digest_reply.py``) reads the
 raise rows back by ``thread_ref`` and maps the reader's numbers to them in
 code. The model supplies none of it.
 

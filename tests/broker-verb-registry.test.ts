@@ -70,7 +70,11 @@ const TESTS_DIR = join(REPO_ROOT, 'operator', 'workspace_broker', 'tests')
  * commit that adds the verb and would show the reviewer nothing.
  */
 const EXPECTED_VERBS = [
+  // Taken once, before the act runs (establishment_acts.py).
+  'act_claim',
   'act_commit',
+  // An administrator's no to a held act (establishment_acts.py).
+  'act_decline',
   'act_propose',
   'agentmail_reply',
   'agentmail_send',
@@ -107,23 +111,12 @@ const EXPECTED_VERBS = [
   'drafting_job_submit',
   'emitted_wake_append',
   'escalation_event_append',
-  'establish_decline',
   'establish_lapse_notified',
   'establish_notify_claim',
   'establish_notify_release',
   'establish_pending',
-  'establish_propose',
-  // Confirm-by-reply: which own rules a sent read-back carried, and which
-  // read-back an inbound reply answers (readback_bindings.py).
-  'establish_block_seed',
   'establish_install_check',
   'establish_install_watch',
-  'establish_readback_for',
-  'establish_readback_handoff',
-  'establish_readback_owed',
-  'establish_readback_sent',
-  'establish_reopen_lapsed',
-  'establish_restated',
   'establish_stage_document',
   'establish_status',
   'establish_submit',
@@ -259,8 +252,6 @@ const EXPECTED_VERBS = [
   // Gateway only: whether the Operator's reply stamped with one dispatch nonce went (dispatch_read.py),
   // for a reply whose broker answer was lost.
   'reply_dispatched',
-  // Root only: SMD ends a stated rule with no letter (rules-by-hand stopgap).
-  'rule_close_by_smd',
   // Root only: SMD records a firm rule the client asked for in writing, checked
   // against his own email, and reads where it stands (rule_record_verbs.py).
   'rule_record_by_smd',
@@ -297,9 +288,15 @@ const EXPECTED_VERBS = [
   // Every write to a firm's Smokeball, recorded before it is sent (the
   // connector's write_record.py refuses a write whose row did not land).
   'smokeball_write_append',
+  // 2026-12-28 (litigation_moves.py): an administrator asks to move a colleague's cases, which
+  // queues the job that only lists them, and the yes to that list, which queues the move.
+  'staff_reassign_go',
+  'staff_reassign_submit',
   'suppressed_wake_append',
   // What this mailbox already sent in the turn's own thread, and the drafting
   // files delivered for it (thread_recent.py): the turn's context.
+  // The one message of ours the turn's email answers, for reading it (thread_recent.py).
+  'thread_answered',
   'thread_recent',
   'webhook_suppressed_append',
 ]

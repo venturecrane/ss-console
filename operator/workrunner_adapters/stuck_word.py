@@ -17,9 +17,9 @@ had not seen, paid for, and the second time the request would go to SMD.
 NOT WHERE THE LEAD FOUND NOTHING TO DO: nothing was asked, it was answered, or it could not tell which matter. "I'm still
 working on this" would not be true, and SMD may have to ask the person.
 
-BEFORE THE SWITCH IS FIRST TURNED ON, two things elsewhere: the seat must stop counting this note as SMD's answer to an open
-item from the same email (workspace_broker/ops_owed.py), and the older hand finish (handover_finish.py ``answered_since``)
-must pass over these words as hand_finish.py does; until then it sends the work back once because of them.
+The seat does not count this note as SMD's answer to an open item from the same email (workspace_broker/ops_owed.py, by
+:data:`MARK`). BEFORE THE SWITCH IS FIRST TURNED ON, one thing elsewhere: the older hand finish (handover_finish.py
+``answered_since``) must pass over these words as hand_finish.py does; until then it sends the work back once because of them.
 
 NOT COVERED, on purpose: a row the seat opened as "no_reply" (the seat would take these words for the answer and refuse the
 finished one: workspace_broker/thread_answered.py ``after_finish``), and a row the seat itself ends at its deadline.
@@ -34,17 +34,18 @@ import traceback
 from calendar import timegm
 from pathlib import Path
 
-from eight.coordinator import last_line
+from eight.coordinator import ending
 from eight.plumbing import cost, take
 from eight.plumbing.thread import whole
 from eight.record import ROW, Place, Record
 from workrunner_adapters import note_by_hand
+from workspace_broker.note_ledger import RECORDED_BY_STUCK_WORD
 
 WORDS = (
     "I'm still working on this. You don't need to do anything."  # the Captain's, 2026-12-27; the send adds "Thanks,"
 )
 FRESH_S = 2 * 3600.0
-MARK = "stuck-word"  # in the request's record: how it was settled, and it is never asked about again
+MARK = RECORDED_BY_STUCK_WORD  # in the request's record: how it was settled, and it is never asked about again
 CLOSED = re.compile(r"^MONITOR \S+ person:\S+ at=(\d{8}T\d{6}Z)$", re.M)
 
 
@@ -57,9 +58,9 @@ def no_work(rec: Record) -> bool:
     """Whether the Lead's latest word on the request is that there is nothing to do."""
     said = rec.state.get("said") or {}
     if again := said.get("lead again"):  # as eight/coordinator.py ``work`` takes each: any other word means work
-        return last_line(again).startswith("LEAD: ALREADY ANSWERED")
-    first = last_line(said["lead"]) if said.get("lead") else ""
-    return first.startswith("LEAD: ") and first != "LEAD: PLAN"
+        return ending(again, "LEAD:").startswith("ALREADY ANSWERED")
+    first = ending(said.get("lead") or "", "LEAD:")
+    return bool(first) and not first.startswith("PLAN")
 
 
 def waiting(rec: Record) -> bool:

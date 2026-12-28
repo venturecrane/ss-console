@@ -58,7 +58,7 @@ class WordsSeat(WorkspaceSeat):
         if op == "ledger_row":
             return {"ok": True, "job_id": LIST, "trigger": "request", "requester": "a@firm.example",
                     "request_ref": "<req@firm.example>", "scope_json": '{"all": true}', "report": None,
-                    "file_to_matter_id": MATTER, "folder_name": "Status Lists", "reassign_json": None,
+                    "file_to_matter_id": MATTER, "folder_name": "Status Lists", "reassign_json": None, "asked_json": "{}",
                     "state": "delivered"}  # fmt: skip
         if op == "drafting_record" and args.get("job") == BRIEF:
             return {"ok": True, "job_id": BRIEF, "matter_id": "m-7", "matter_number": "M-7",

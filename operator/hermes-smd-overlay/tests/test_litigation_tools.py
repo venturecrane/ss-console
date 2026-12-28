@@ -20,6 +20,7 @@ from tests.email_turn import email_arrived, open_email
 ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
 SESSION = "mail-turn-1"
+STATUS = {"report": "status", "report_words": "the litigation status list"}
 JOB = "01J0000000000000000000000Z"
 
 
@@ -97,12 +98,18 @@ def test_the_requester_and_request_come_from_the_email(lit) -> None:
     _email()
     out = json.loads(
         mod.litigation_job_submit(
-            {"attorneys": ["Chris  Example"], "requester": "x@else.example", "message_ref": "<x>"}
+            {
+                "attorneys": ["Chris  Example"],
+                "requester": "x@else.example",
+                "message_ref": "<x>",
+                **STATUS,
+            }
         )
     )
     assert out["accepted"] is True and out["job_id"] == JOB
     env = client.envelopes[0]
-    assert set(env) == {"trigger", "requester", "message_ref", "request_text", "scope"}
+    assert set(env) == {"trigger", "requester", "message_ref", "request_text", "scope", "asked"}
+    assert env["asked"] == STATUS
     assert env["trigger"] == "request"
     assert env["requester"] == ADMIN and env["message_ref"] == IMID
     assert env["request_text"].startswith("Admin here")
@@ -114,7 +121,9 @@ def test_the_schema_has_no_requester_field(lit) -> None:
     schema = mod.TOOLS["litigation_job_submit"][1]
     assert not {"requester", "message_ref", "request_text", "trigger"} & set(schema["properties"])
     assert schema["additionalProperties"] is False
-    assert set(schema["properties"]) == {"attorneys", "paralegals", "mine", "all"}
+    asked = {"report", "report_words", "workbooks", "columns", "columns_words"}
+    assert set(schema["properties"]) == {"attorneys", "paralegals", "mine", "all"} | asked
+    assert schema["required"] == ["report"]
     assert mod.TOOLS["litigation_job_status"][1]["required"] == ["job_id"]
 
 

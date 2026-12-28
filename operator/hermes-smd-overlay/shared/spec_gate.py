@@ -196,9 +196,7 @@ _PROCEED_ON_BROKEN_CONTROL = frozenset({"staff"})
 
 #: The send site's class map: an ``ActionClass`` value to the output class a
 #: turn's message of that kind belongs to. Every class here is written in a
-#: turn that the skill stamp points at the installed spec, which is why
-#: :data:`shared.output_classes.LIVE_RULE_READER_CLASSES` is pinned to exactly
-#: these values (``tests/test_rule_reader_registry.py``).
+#: turn that the skill stamp points at the installed spec.
 RECIPIENT_OUTPUT_CLASSES: MappingProxyType[str, str] = MappingProxyType(
     {
         "external_send_internal": "staff",

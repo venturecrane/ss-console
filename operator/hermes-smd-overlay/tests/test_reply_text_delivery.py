@@ -184,7 +184,7 @@ def test_the_turn_send_mark_is_per_turn(relay_mod, gate_calls):  # noqa: F811
 def test_a_turn_with_an_owed_act_line_sends_the_line_not_the_text(relay_mod, gate_calls):  # noqa: F811
     mod, _d1, sent = relay_mod
     _record_origin(sender=SENDER, message_id="msg_in", session=SESSION)
-    line = '[act 527116d6] Delete 1 event. Reply "yes, delete them" to proceed.'
+    line = "[act 527116d6] Delete 1 event. Should I go ahead?"
     assert PENDING_ACTS.note_proposed(SESSION, "527116d6", "mcp_smokeball_delete_events", line)
     _end_turn(mod, text=f"I need your confirmation first.\n\n{line}")
     assert len(sent) == 1
