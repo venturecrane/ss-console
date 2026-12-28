@@ -33,7 +33,7 @@ acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p')
 letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
   [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
 if [ "$acct" = client-key ]; then
-  printf '%s' "$launch" | grep -q 'key_var=ANTHROPIC_API_KEY token_var=none' && ok "claude runs on the client's own key (API billing), no account token" \
+  grep -q 'key_var=ANTHROPIC_API_KEY token_var=none' <<<"$launch" && ok "claude runs on the client's own key (API billing), no account token" \
     || bad "the claude shim's client launch is not on the key alone: $launch"
   # The same dry launch in a terminal of its own (python's pty) with the hand-work marker and a tmux pane.
   marked() {
@@ -78,10 +78,10 @@ done
 # shellcheck disable=SC2086
 [ "$acct" = client-key ] || [ -f /etc/smd-ops-workspace ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
   || bad "the claude shim resolves no account: $launch"; }
-crontab -l 2>/dev/null | grep -q '/opt/ops/bin/ops-claude-failover' && ok "limit watcher scheduled (cron, every minute)" \
+crontab -l 2>/dev/null | grep '/opt/ops/bin/ops-claude-failover' >/dev/null && ok "limit watcher scheduled (cron, every minute)" \
   || bad "limit watcher not in the ops crontab (the entrypoint adds it at boot)"
 if [ "$acct" != login ] && ! { [ -z "$acct" ] && [ -f /etc/smd-ops-workspace ]; }; then   # a token session, or the client's key: tools get ops-tool-env
-  printf '%s' "$launch" | grep -q 'env_file=/opt/ops/bin/ops-tool-env' && ok "tools get ops-tool-env (tokens unset)" \
+  grep -q 'env_file=/opt/ops/bin/ops-tool-env' <<<"$launch" && ok "tools get ops-tool-env (tokens unset)" \
     || bad "token session would not hand tools ops-tool-env"
 fi
 leak=$(CLAUDE_CODE_OAUTH_TOKEN=probe CLAUDE_OAUTH_TOKEN_A=probe CLAUDE_OAUTH_TOKEN_B=probe CLAUDE_OAUTH_TOKEN_C=probe CLAUDE_OAUTH_TOKEN_Z=probe \
@@ -123,7 +123,7 @@ if [ -f /etc/smd-ops-workspace ]; then
     canary=$(sudo -n -u finisher /opt/ops/bin/finisher-walls 2>&1)
     crc=$?
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
-    printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher walls did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    grep -q '^PASS finisher: runs as finisher' <<<"$canary" || bad "finisher walls did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
     # The work runner's walled agent (bin/workrunner-agent): python has no network, python-docx imports as
     # the finisher user, any other program is refused. Not run here until 2026-12-07, when the first image
@@ -131,7 +131,7 @@ if [ -f /etc/smd-ops-workspace ]; then
     wr=$(sudo -n /opt/ops/bin/workrunner-agent --canary 2>&1)
     wrc=$?
     printf '%s\n' "$wr" | grep -E '^(PASS|FAIL) '
-    printf '%s\n' "$wr" | grep -q '^PASS workrunner-agent: ' || bad "workrunner-agent canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
+    grep -q '^PASS workrunner-agent: ' <<<"$wr" || bad "workrunner-agent canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
     [ "$wrc" -eq 0 ] || rc=1
   else
     bad "no finisher user in this image"
@@ -176,7 +176,7 @@ else
   probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-finisher-tick --probe 2>&1)
   prc=$?
   printf '%s\n' "$probe" | grep -E '^(PASS|FAIL) '
-  printf '%s\n' "$probe" | grep -qE '^(PASS|FAIL) finisher' || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
+  grep -qE '^(PASS|FAIL) finisher' <<<"$probe" || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
   [ "$prc" -eq 0 ] || rc=1
 fi
 exit "$rc"
