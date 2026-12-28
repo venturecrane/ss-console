@@ -172,10 +172,13 @@ def _before(kind: str, raw: Any) -> dict[str, Any]:
 #: A held reassignment's list (``litigation/reassign/run.py`` ``_list``), by the type of each value.
 _PLAN = {
     "from": list, "from_ids": list, "to": str, "to_id": str, "attorneys": list, "cases": list, "left": list,
-    "seen": list, "outside": int, "tasks": int, "events": dict, "unresolved": list,
+    "seen": list, "outside": list, "tasks": int, "events": dict, "unresolved": list,
 }  # fmt: skip
 _PLAN_EVENTS = {"on_cases": int, "another_case": int, "no_case": int, "repeating": int, "staying": int, "ids": list}
-_PLAN_ROWS = {"cases": {"id", "number"}, "left": {"id", "number", "index"}, "unresolved": {"how", "index", "numbers"}}
+_PLAN_ROWS = {
+    "cases": {"id", "number", "from", "attorney"}, "left": {"id", "number", "index"},
+    "outside": {"why", "attorney", "n"}, "unresolved": {"how", "index", "numbers"},
+}  # fmt: skip
 
 
 def plan(raw: Any) -> dict[str, Any]:

@@ -5,8 +5,8 @@ people is a candidate. A candidate is IN SCOPE when (litigation only) it passes
 the deadlines report's litigation test (``deadlines/book.py`` ``Rules.is_lit``:
 enough court-named file names, or a Filed date, or a Case number) and (when an
 attorney was named) its responsible staff is that attorney. Every candidate
-outside the scope is counted by its responsible attorney, so the reply can say
-what was left and why.
+outside the scope is counted by its responsible attorney and the limit that kept
+it out, so the list can say what stays and why.
 
 For each in-scope matter the open tasks naming a FROM person are recorded
 BEFORE anything is written (the baseline): after the move, those that name the
@@ -39,6 +39,9 @@ from . import named
 
 CASE_NUMBER = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
 FILED = "Matter/CaseDetails/PleadingsDetails/FiledDate"
+#: Why a case of theirs stays: the request named only others, another attorney is responsible for it, or it is not in
+#: litigation.
+NOT_NAMED, ATTORNEY, KIND = "not_named", "attorney", "kind"
 
 
 def task_ids(row: dict[str, Any]) -> list[str]:
@@ -167,22 +170,22 @@ def run_approved(
     recs = _read(get, root, [s for s in stubs if s["id"] in on_list], False, from_ids, log)
     theirs = {s["id"] for s in stubs}
     return {
-        **_plan(stubs, recs, {}, {}),
+        **_plan(stubs, recs, {}, []),
         "gone_since": len(on_list - theirs),
         "joined_since": len(theirs - on_list - seen),
     }
 
 
 def _plan(
-    stubs: list[dict[str, Any]], move: list[dict[str, Any]], left: dict[str, int], outside: dict[str, int]
+    stubs: list[dict[str, Any]], move: list[dict[str, Any]], left: dict[str, int], outside: list[dict[str, Any]]
 ) -> dict[str, Any]:
     going = {m["id"] for m in move}
     return {
         "matters_read": len(stubs),
-        "move": [{k: m[k] for k in ("id", "number", "resp", "baseline")} for m in move],
+        "move": [{k: m[k] for k in ("id", "number", "resp", "from_on", "baseline")} for m in move],
         "left": [{"id": s["id"], "number": s["number"], "index": left[s["id"]]} for s in stubs if s["id"] in left],
         "seen": [s["id"] for s in stubs if s["id"] not in going],
-        "outside": dict(sorted(outside.items())),
+        "outside": outside,
         "from_moved_ids": sorted({i for m in move for i in m["from_on"]}),
     }
 
@@ -191,17 +194,21 @@ def plan(
     recs: list[dict[str, Any]], stubs: list[dict[str, Any]], left: dict[str, int], resolved: dict[str, Any],
     spec: dict[str, Any], rules: Rules,
 ) -> dict[str, Any]:  # fmt: skip
-    """The move list, the cases the person said to leave, and the rest by responsible attorney's name."""
+    """The move list, the cases the person said to leave, and the rest by why each stays and its responsible attorney."""
     attorneys, names = set(resolved["attorney_ids"]), resolved["names"]
     move = [
         m for m in recs
         if (not spec["litigation_only"] or rules.is_lit(m)) and (not attorneys or m["resp"] in attorneys)
     ]  # fmt: skip
-    going, outside = {m["id"] for m in move}, {}
+    read, going = {m["id"] for m in recs}, {m["id"] for m in move}
+    tally: dict[tuple[str, str], int] = {}
     for s in stubs:
-        if s["id"] not in going and s["id"] not in left:
-            who = names.get(s["resp"]) or "no responsible attorney"
-            outside[who] = outside.get(who, 0) + 1
+        if s["id"] in going or s["id"] in left:
+            continue
+        why = NOT_NAMED if s["id"] not in read else ATTORNEY if attorneys and s["resp"] not in attorneys else KIND
+        key = (why, names.get(s["resp"], ""))
+        tally[key] = tally.get(key, 0) + 1
+    outside = [{"why": why, "attorney": who, "n": n} for (why, who), n in sorted(tally.items())]
     return _plan(stubs, move, left, outside)
 
 

@@ -63,16 +63,35 @@ def _scope(spec: dict[str, Any], plan: dict[str, Any]) -> str:
         text += f" where the responsible attorney is {names(plan['attorneys'])}"
     if spec["keep_to"]:
         text += ", and only the ones you named: " + "; ".join(f'"{shown_words(c)}"' for c in spec["keep_to"])
-    rest = many(plan["outside"], "other case")
-    return (
-        text
-        + "."
-        + (f" {rest} of theirs {_verb(plan['outside'])} outside that and will not move." if plan["outside"] else "")
+    return f"{text}.{_staying(plan['outside'])}"
+
+
+def _staying(outside: list[dict[str, Any]]) -> str:
+    """How many of their cases the request does not reach, and which of its limits keeps each one out."""
+    if not outside:
+        return ""
+    why: dict[str, int] = {}
+    for o in outside:
+        reason = {"kind": "not in litigation", "not_named": "not one of the ones you named"}.get(o["why"])
+        reason = reason or _attorney(o["attorney"])
+        why[reason] = why.get(reason, 0) + o["n"]
+    rows = "\n".join(f"{n}: {reason}" for reason, n in why.items())
+    return f"\n\nTheir other cases, which stay where they are ({sum(why.values())}):\n{rows}"
+
+
+def _attorney(name: str) -> str:
+    return f"the responsible attorney is {shown(name)}" if name else "no responsible attorney"
+
+
+def _moving(plan: dict[str, Any]) -> str:
+    """Every case number, by whose it is and the responsible attorney, so a wrong reading of the request shows."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for c in plan["cases"]:
+        groups.setdefault((names(c["from"]), _attorney(c["attorney"])), []).append(shown(c["number"]))
+    rows = [f"From {who}, {attorney} ({len(ns)}): {', '.join(ns)}" for (who, attorney), ns in groups.items()]
+    return "\n".join(
+        [f"Cases that would move ({len(plan['cases'])}):" if rows else "Cases that would move: none.", *rows]
     )
-
-
-def _verb(n: int) -> str:
-    return "is" if n == 1 else "are"
 
 
 def shown_words(case: dict[str, str]) -> str:
@@ -115,10 +134,9 @@ def _until(until: float, zone: str) -> str:
 
 
 def _body(spec: dict[str, Any], plan: dict[str, Any]) -> list[str]:
-    numbers = ", ".join(shown(c["number"]) for c in plan["cases"])
     return [
         f"Here is what would move from {names(plan['from'])} to {shown(plan['to'])}. Nothing has been changed yet.",
-        f"Cases that would move ({len(plan['cases'])}): {numbers or 'none'}.",
+        _moving(plan),
         _left(spec, plan),
         _scope(spec, plan),
         f"Open tasks that would move with them: {plan['tasks']}.\n{_events(plan)}",

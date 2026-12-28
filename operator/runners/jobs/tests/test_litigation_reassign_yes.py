@@ -32,6 +32,7 @@ from reassign_testkit import (
     OTHER,
     PAT,
     STAFF,
+    WEN,
     assignees,
     assisting,
     eid,
@@ -194,7 +195,8 @@ def test_the_lopez_matter_is_left_alone_and_nothing_moves_before_a_yes(firm: Fir
     until = re.search(r"open until (\d{1,2}:\d\d [AP]M on \w+, \w+ \d{1,2})\. ", email)[1]
     assert email == (
         "Here is what would move from Pat Doe to Dana Roe. Nothing has been changed yet.\n\n"
-        "Cases that would move (3): 2291, 200456, 200460.\n\n"
+        "Cases that would move (3):\n"
+        "From Pat Doe, the responsible attorney is Edward Lawyer (3): 2291, 200456, 200460\n\n"
         'Cases left alone:\n2305, because you wrote "Do not touch the Lopez matter"\n\n'
         "This covers Pat Doe's open and pending cases.\n\n"
         "Open tasks that would move with them: 3.\n"
@@ -221,17 +223,60 @@ def test_litigation_files_with_one_left_by_number(firm: Firm) -> None:
     email = firm.list_for(text, {"from": who("pat", "pat's litigation files"), "to": who("dana", "dana is taking over"),
                                  "litigation_only": True, "litigation_only_words": "litigation files",
                                  "leave": case("200456", "leave 200456 with pat")})  # fmt: skip
-    assert "Cases that would move (1): 200460.\n\n" in email
+    assert "(1): 200460\n\n" in email
     assert '200456, because you wrote "leave 200456 with pat"' in email
-    assert "This covers Pat Doe's open and pending litigation cases. 2 other cases of theirs are outside that" in email
+    assert "litigation cases.\n\nTheir other cases, which stay where they are (2):\n2: not in litigation\n\n" in email
     firm.run(firm.yes(email)["job_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [PAT, PAT, PAT, DANA]
 
 
 def test_a_plain_request_waits_for_a_yes_too(firm: Firm) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
-    assert "Cases that would move (4): 2291, 2305, 200456, 200460." in email and "left alone" not in email
+    assert "(4): 2291, 2305, 200456, 200460\n" in email and "left alone" not in email
     assert firm.vendor.writes == []
+
+
+REYES = "Please move Dana's and Omar's litigation cases to Jo, Mr. Reyes's new paralegal. Litigation cases only."
+
+
+def test_two_colleagues_and_a_phrase_that_may_mean_one_attorney(firm: Firm) -> None:
+    """Code never decides whether "Mr. Reyes's new paralegal" limits the move: each reading makes a list that shows it."""
+    renamed = {PAT: ("Dana", "Fox"), WEN: ("Omar", "Hale"), DANA: ("Jo", "Bell"), ED1: ("Luis", "Reyes"),
+               ED2: ("Luis", "Reyes"), CHR: ("Carl", "Senior")}  # fmt: skip
+    firm.vendor.staff = [{**p, **dict(zip(("firstName", "lastName"), renamed.get(p["id"], ("Olive", "Other"))))}
+                         for p in firm.vendor.staff]  # fmt: skip
+    rows = {mid(n): firm.vendor.w["matters"][mid(n)][0] for n in WHERE}
+    rows[mid(4)]["personAssistingStaffId"] = rows[mid(2)]["personAssistingStaffId"] = WEN  # Omar's
+    firm.vendor.w["matters"][mid(6)] = ({**rows[mid(3)], "id": mid(6), "number": "200470",
+                                         "personResponsibleStaffId": CHR}, {CASE: "CV-6"}, [])  # fmt: skip
+    asked = {"from": [*who("Dana", "Dana's and Omar's litigation cases"), *who("Omar", "Omar's litigation cases")],
+             "to": who("Jo", "to Jo"), "litigation_only": True, "litigation_only_words": "Litigation cases only"}  # fmt: skip
+
+    wide = firm.list_for(REYES, asked)
+    assert (
+        "Here is what would move from Dana Fox and Omar Hale to Jo Bell. Nothing has been changed yet.\n\n"
+        "Cases that would move (3):\n"
+        "From Dana Fox, the responsible attorney is Luis Reyes (1): 200456\n"
+        "From Omar Hale, the responsible attorney is Luis Reyes (1): 200460\n"
+        "From Dana Fox, the responsible attorney is Carl Senior (1): 200470\n\n"
+        "This covers Dana Fox and Omar Hale's open and pending litigation cases.\n\n"
+        "Their other cases, which stay where they are (2):\n2: not in litigation\n\n"
+    ) in wide
+
+    narrow = firm.list_for(REYES, {**asked, "attorneys": who("Reyes", "Mr. Reyes's new paralegal")})
+    assert (
+        "Cases that would move (2):\n"
+        "From Dana Fox, the responsible attorney is Luis Reyes (1): 200456\n"
+        "From Omar Hale, the responsible attorney is Luis Reyes (1): 200460\n\n"
+        "This covers Dana Fox and Omar Hale's open and pending litigation cases where the responsible attorney is "
+        "Luis Reyes.\n\n"
+        "Their other cases, which stay where they are (3):\n"
+        "1: the responsible attorney is Carl Senior\n2: not in litigation\n\n"
+    ) in narrow
+    assert firm.vendor.writes == []
+    firm.run(firm.yes(narrow)["job_id"])
+    now = [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4, 6)]
+    assert now == [PAT, WEN, DANA, DANA, PAT]
 
 
 def test_every_event_names_those_on_another_case_and_on_none(firm: Firm) -> None:
@@ -343,7 +388,7 @@ def test_a_yes_that_changes_the_list_makes_a_new_list_with_the_change(firm: Firm
     new = firm.list_for("yes, but leave 2291 with her",
                         {"list": tag(email), "leave": case("2291", "leave 2291 with her")})  # fmt: skip
     assert firm.vendor.writes == []
-    assert "Cases that would move (2): 200456, 200460." in new
+    assert "(2): 200456, 200460\n" in new
     assert '2305, because you wrote "Do not touch the Lopez matter"' in new
     assert '2291, because you wrote "leave 2291 with her"' in new
     # The first list is over: only the new one can be said yes to.

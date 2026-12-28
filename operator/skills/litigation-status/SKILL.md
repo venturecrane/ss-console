@@ -197,8 +197,10 @@ It has a tool of its own, `staff_reassign`, and it takes two emails: the ask, an
    and cases to exactly one of the outgoing person's cases, in code, or nothing moves and
    the person is asked which one they meant.
 2. **The list.** Nothing has moved. Code makes the list of every case that would move,
-   the ones left alone with the person's own words, and the counts of tasks and events,
-   and sends it to the thread with one question. You never write the list or repeat it.
+   whose each one is and its responsible attorney, the ones left alone with the person's
+   own words, how many others stay and why, and the counts of tasks and events. So a phrase
+   that can be read two ways ("Jo, Mr. Reyes's new paralegal") is passed as you read it, and
+   the list shows that reading before anyone says yes. Code sends it to the thread with one question. You never write the list or repeat it.
 3. **The answer.** A plain yes from an administrator is confirmed before your turn; then
    call `staff_reassign_move` with the eight characters of the tag, and say it is
    underway. **An answer that changes the list moves nothing**: "yes, but leave 2291 with

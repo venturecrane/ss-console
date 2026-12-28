@@ -180,16 +180,25 @@ class ReassignRun:
         has_events = (self.data / "events_plan.json").is_file()
         ev = self._load("events_plan.json") if has_events else {"move": [], "repeating": 0, "outside": {}}
         cases = {m["id"] for m in plan["move"]}
+        person = {i: p["name"] for p in res["from"] for i in p["ids"]}
         return {
             "from": [p["name"] for p in res["from"]],
             "from_ids": res["from_ids"],
             "to": res["to_name"],
             "to_id": res["to_id"],
             "attorneys": res["attorneys"],
-            "cases": [{"id": m["id"], "number": m["number"]} for m in plan["move"]],
+            "cases": [
+                {
+                    "id": m["id"],
+                    "number": m["number"],
+                    "from": list(dict.fromkeys(person[i] for i in m["from_on"])),
+                    "attorney": res["names"].get(m["resp"], ""),
+                }
+                for m in plan["move"]
+            ],
             "left": plan["left"],
             "seen": plan["seen"],
-            "outside": sum(plan["outside"].values()),
+            "outside": plan["outside"],
             "tasks": sum(len(m["baseline"]) for m in plan["move"]),
             "events": {
                 **events_mod.where(ev["move"], cases),
@@ -344,7 +353,7 @@ class ReassignRun:
                      tasks_naming_from=sum(len(m["baseline"]) for m in plan["move"]),
                      cases_left=len(plan["left"]), cases_since=int(plan.get("joined_since") or 0),
                      cases_skipped=int(plan.get("gone_since") or 0),
-                     cases_outside_scope=sum(int(v) for v in plan["outside"].values()))  # fmt: skip
+                     cases_outside_scope=sum(int(o["n"]) for o in plan["outside"]))  # fmt: skip
         if (self.data / "matters.json").is_file():
             m = self._load("matters.json")
             c.update(cases_moved=len(m["moved"]), cases_not_moved=len(m["not_moved"]), 
@@ -377,7 +386,10 @@ class ReassignRun:
         d.update({"litigation_only": self.spec["litigation_only"], "statuses": self.spec["statuses"]})
         if (self.data / "plan.json").is_file():
             plan, r = self._load("plan.json"), self._load("resolve.json")
-            d["outside_by_attorney"] = plan["outside"]
+            by = d["outside_by_attorney"] = {}
+            for o in plan["outside"]:
+                who = o["attorney"] or "no responsible attorney"
+                by[who] = by.get(who, 0) + o["n"]
             moved_from = set(plan["from_moved_ids"])
             d["from_with_nothing"] = [p["name"] for p in r["from"] if not set(p["ids"]) & moved_from]
         if (self.data / "matters.json").is_file():
