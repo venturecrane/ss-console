@@ -33,8 +33,7 @@ def test_provisioner_sources_the_smokeball_block() -> None:
 
 
 def test_region_is_parsed_with_an_explicit_default() -> None:
-    assert "print(str(sb.get('region', 'us')).strip().lower())" in _text()
-    assert re.search(r'^\s*SB_REGION="\$\{SB_FIELDS\[3\]:-us\}"', _text(), re.M)
+    assert re.search(r"read -r SB_REGION; \}.*backend=mcp:smokeball[^\n]*\n[^\n]* region=us\n", _text(), re.S)
 
 
 def test_unknown_region_is_refused_before_staging() -> None:

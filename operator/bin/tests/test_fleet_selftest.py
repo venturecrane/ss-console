@@ -18,7 +18,7 @@ import pytest
 from bin.lib.fleet import ids
 from bin.lib.fleet.runner import Refusal, ToolingError
 from bin.lib.fleet.selftest_plant import SelftestPlant
-from bin.lib.fleet.smoke import Check, FleetSideChecks, authored_guest, judge_selftest_row
+from bin.lib.fleet.smoke import Check, FleetSideChecks, judge_selftest_row
 from bin.tests.fleet_fakes import FakeFly, fresh_status, release, selftest_json
 
 SINCE = ids.parse_iso("2026-10-23T00:00:00Z")
@@ -92,15 +92,6 @@ def test_judge_waits_on_no_row_no_field_and_junk() -> None:
     assert _judge({**fresh_status(), "selftest_json": "{not json"}) is None
     # The heartbeat row's own version must match too, not only the self-test's.
     assert _judge({**_row(), "version": "9" * 40}) is None
-
-
-def test_authored_guest_follows_the_machine_size_rules(tmp_path: Path) -> None:
-    y = tmp_path / "customer.yaml"
-    y.write_text("machine:\n  size: shared-cpu-2x\n  memory_mb: 2048\n")
-    assert authored_guest(y) == ("shared", 2, 2048)
-    y.write_text("machine:\n  size: shared-cpu-3x\n  memory_mb: 2048\n")
-    with pytest.raises(ValueError):
-        authored_guest(y)
 
 
 def _side(tmp_path: Path, fly: FakeFly, yaml_text: str | None) -> Check:
