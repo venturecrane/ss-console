@@ -108,3 +108,29 @@ def finished(tool_name: str, session_id: str, kwargs: dict[str, Any]) -> None:
         log("hermes-smd-trust: act %s ended %s (%s)", act.proposal_id, result, recorded)
     except Exception:  # noqa: BLE001 - see above
         logger.warning("hermes-smd-trust: act outcome not recorded", exc_info=True)
+
+
+_NO_EVENTS = (
+    "Refused: mcp_smokeball_delete_events needs the events list that "
+    "mcp_smokeball_prepare_event_deletion returned. Call that first for the "
+    "matters, then call this with its events unchanged. Nothing was deleted."
+)
+
+#: Per call-payload act: what to say when the call arrives without its payload.
+_NO_PAYLOAD: dict[str, str] = {
+    "mcp_smokeball_delete_events": _NO_EVENTS,
+    "mcp_smokeball_place_records_order": (
+        "Refused: mcp_smokeball_place_records_order needs the order that "
+        "mcp_smokeball_prepare_records_order returned with status ready. Call "
+        "that first, then call this with its order unchanged. Nothing was ordered."
+    ),
+    "staff_reassign_move": (
+        "Refused: no administrator has said yes to a list on this turn, so nothing was moved. "
+        "Call staff_reassign with what the email asks for; it makes the list and asks."
+    ),
+}
+
+
+def no_payload(tool_name: str) -> str:
+    """What to say when an act's call arrives without its payload."""
+    return _NO_PAYLOAD.get(tool_name, _NO_EVENTS)

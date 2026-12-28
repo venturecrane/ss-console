@@ -70,6 +70,8 @@ const TESTS_DIR = join(REPO_ROOT, 'operator', 'workspace_broker', 'tests')
  * commit that adds the verb and would show the reviewer nothing.
  */
 const EXPECTED_VERBS = [
+  // Taken once, before the act runs (establishment_acts.py).
+  'act_claim',
   'act_commit',
   // An administrator's no to a held act (establishment_acts.py).
   'act_decline',
