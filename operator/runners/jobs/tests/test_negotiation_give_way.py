@@ -89,7 +89,7 @@ def test_a_running_run_gives_way_and_smd_is_told_once(seat):
         ("negotiation_run_stuck", "scheduled:2026-12-07T08")
     ]
     assert old in seat.owed()[0]["detail"] and len(seat.pages()) == 1
-    assert "NEGOTIATION_JOB_FAILED" in seat.client.audit_types()
+    assert "NEGOTIATION_TASK_FAILED" in seat.client.audit_types()
     again = seat.fire(8)  # the same slot's cron again: refused as today, and SMD is not told again
     assert again["accepted"] is False and "already queued" in again["reason"]
     assert len(seat.owed()) == len(seat.pages()) == 1

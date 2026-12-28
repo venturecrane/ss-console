@@ -24,7 +24,7 @@ from test_drafting_verbs import call, seat, submit  # noqa: F401 - seat is the f
 def _progress_rows(db: str) -> list[dict]:
     conn = sqlite3.connect(db)
     try:
-        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_JOB_PROGRESS'").fetchall()
+        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_TASK_PROGRESS'").fetchall()
     finally:
         conn.close()
     return [json.loads(r[0]) for r in rows]

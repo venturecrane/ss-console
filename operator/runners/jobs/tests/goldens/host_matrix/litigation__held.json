@@ -48,7 +48,7 @@
   {
     "audit": [
       {
-        "action_type": "LITIGATION_JOB_RUNNING",
+        "action_type": "LITIGATION_TASK_RUNNING",
         "actor": "workspace-broker",
         "matter_ref": null,
         "metadata": {
@@ -79,7 +79,7 @@
         "skill": null
       },
       {
-        "action_type": "LITIGATION_JOB_HELD",
+        "action_type": "LITIGATION_TASK_HELD",
         "actor": "workspace-broker",
         "matter_ref": null,
         "metadata": {

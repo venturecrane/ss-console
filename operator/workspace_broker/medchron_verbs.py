@@ -498,7 +498,7 @@ class MedchronVerbs:
             }
         if raised is not None:
             meta["limit_raised_by"] = raised["limit_raised_by"]
-        self._audit("MEDCHRON_JOB_RUNNING", meta, row["matter_id"])
+        self._audit("MEDCHRON_TASK_RUNNING", meta, row["matter_id"])
         return {"ok": True, "job_id": job_id, "queued": True, "redo": [s.strip() for s in redo]}
 
     def _submit(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:

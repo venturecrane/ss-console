@@ -1056,7 +1056,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_RUNNING",
+            "action_type": "DRAFTING_TASK_RUNNING",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1448,7 +1448,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_FAILED",
+            "action_type": "DRAFTING_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -1975,7 +1975,7 @@
       "delivered": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_DELIVERED",
+            "action_type": "DRAFTING_TASK_DELIVERED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "caption_corrections_count": 0,
@@ -2151,7 +2151,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_FAILED",
+            "action_type": "DRAFTING_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -2299,7 +2299,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_HELD",
+            "action_type": "DRAFTING_TASK_HELD",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -2808,7 +2808,7 @@
       "failed": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_FAILED",
+            "action_type": "DRAFTING_TASK_FAILED",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -2956,7 +2956,7 @@
       "held": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_HELD",
+            "action_type": "DRAFTING_TASK_HELD",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 100,
@@ -3104,7 +3104,7 @@
       "running": {
         "audit": [
           {
-            "action_type": "DRAFTING_JOB_RUNNING",
+            "action_type": "DRAFTING_TASK_RUNNING",
             "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
             "metadata": {
               "cents": 0,

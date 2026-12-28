@@ -22,7 +22,7 @@ from test_drafting_verbs import call, seat, submit  # noqa: F401 - seat is the f
 def _held_rows(db: str) -> list[dict]:
     conn = sqlite3.connect(db)
     try:
-        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_JOB_LANE_HELD'").fetchall()
+        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DRAFTING_TASK_KIND_HELD'").fetchall()
     finally:
         conn.close()
     return [json.loads(r[0]) for r in rows]
@@ -49,7 +49,7 @@ def test_the_lane_hold_row_names_no_matter_so_the_matter_record_never_lists_it(s
     call(broker, "drafting_job_record", uid=0, job_id=jid, state=state, fields={"reason": "lane_unproven: memo"})
     conn = sqlite3.connect(db)
     try:
-        refs = conn.execute("SELECT matter_ref FROM audit_log WHERE action_type='DRAFTING_JOB_LANE_HELD'").fetchall()
+        refs = conn.execute("SELECT matter_ref FROM audit_log WHERE action_type='DRAFTING_TASK_KIND_HELD'").fetchall()
     finally:
         conn.close()
     assert refs == [(None,)]

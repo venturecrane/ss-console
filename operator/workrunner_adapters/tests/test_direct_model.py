@@ -279,8 +279,8 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
                    "action_type": action, "skill_name": None,
                    "metadata": json.dumps({"job_id": job, "reason": "workrunner: taken"})}  # fmt: skip
 
-    rows = [row("MEDCHRON_JOB_SUBMITTED", base - 60), row("MEDCHRON_JOB_RUNNING", base)]
-    rows += [row("MEDCHRON_JOB_PROGRESS", t) for t, _m in notes[1:]]
+    rows = [row("MEDCHRON_TASK_SUBMITTED", base - 60), row("MEDCHRON_TASK_RUNNING", base)]
+    rows += [row("MEDCHRON_TASK_PROGRESS", t) for t, _m in notes[1:]]
     cfg = wh.load_config()
     checked = 0
     for minute in range(0, int((clock.t - base) // 60) + 1, 5):

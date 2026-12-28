@@ -34,7 +34,7 @@ KEY_UPD = "lane_unproven: medical-chronology-maintainer.update_delivered"
 
 
 def _m(ts: str, row_state: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"MEDCHRON_JOB_{row_state}", "metadata": json.dumps(md)}
+    return {"ts": ts, "action_type": f"MEDCHRON_TASK_{row_state}", "metadata": json.dumps(md)}
 
 
 def _submitted(ts: str, job: str, **more: object) -> dict[str, object]:
@@ -73,7 +73,7 @@ CHRON_ROWS = [
 ]
 
 DRAFT_ROWS = [
-    {"ts": "2031-03-04T11:00:00Z", "action_type": "DRAFTING_JOB_SUBMITTED",
+    {"ts": "2031-03-04T11:00:00Z", "action_type": "DRAFTING_TASK_SUBMITTED",
      "metadata": json.dumps({"job_id": DRAFT, "document_class": "discovery_response", "mode": "draft"})},
 ]  # fmt: skip
 
@@ -130,21 +130,21 @@ def test_with_neither_chronology_kind_listed_the_output_is_what_it_was(tmp_path:
 
 def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
     """The same jobs as the broker writes them since 2026-12-07: the lane gate's same-state note on a waiting
-    chronology is MEDCHRON_JOB_LANE_HELD (workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE)."""
+    chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE)."""
     out = []
     for r in rows:
         md = json.loads(str(r["metadata"]))
-        same = r["action_type"] == "MEDCHRON_JOB_SUBMITTED" and md.get("state") == "submitted"
-        out.append({**r, "action_type": "MEDCHRON_JOB_LANE_HELD"} if same else r)
+        same = r["action_type"] == "MEDCHRON_TASK_SUBMITTED" and md.get("state") == "submitted"
+        out.append({**r, "action_type": "MEDCHRON_TASK_KIND_HELD"} if same else r)
     return out
 
 
 def test_the_lane_note_is_read_in_its_new_row_and_its_old(tmp_path: Path) -> None:
     """A job already waiting on the firm's seat carries the old SUBMITTED note; a job noted after the release
-    carries MEDCHRON_JOB_LANE_HELD. FALSIFIER: read only one shape and those jobs are never offered (or a job
+    carries MEDCHRON_TASK_KIND_HELD. FALSIFIER: read only one shape and those jobs are never offered (or a job
     proven again, its note cleared, is offered anyway)."""
     kinds = ["medical_chronology", "revise_medical_chronology"]
-    assert any(r["action_type"] == "MEDCHRON_JOB_LANE_HELD" for r in _new_shape(CHRON_ROWS))
+    assert any(r["action_type"] == "MEDCHRON_TASK_KIND_HELD" for r in _new_shape(CHRON_ROWS))
     assert _candidates(tmp_path, _new_shape(CHRON_ROWS), kinds) == _candidates(tmp_path, CHRON_ROWS, kinds)
 
 

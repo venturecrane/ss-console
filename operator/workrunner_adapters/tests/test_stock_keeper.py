@@ -297,7 +297,7 @@ def test_a_jobs_runner_delivery_is_ours_and_a_file_smd_added_by_hand_is_not(
     world.add("M01", "ADD1", "Mediation Brief a.docx", W.brief(a, "a1"), "2026-08-02T00:00:00Z")
     world.record([("d1", "2026-08-01T00:05:00Z", "", {"lane": "drafting", "files": [{"file_id": "JR1",
                   "sha256": W.sha(world.blobs["JR1"]), "size": 9}]})], "DELIVERY_PROVEN")  # fmt: skip
-    world.record([("x1", "2026-08-02T00:05:00Z", "", {"added_files": [{"file_id": "ADD1"}]})], "MEDCHRON_JOB_ADDED")
+    world.record([("x1", "2026-08-02T00:05:00Z", "", {"added_files": [{"file_id": "ADD1"}]})], "MEDCHRON_TASK_ADDED")
     # the delivery shares its owner with every firm file after the record began: the owner cannot tell
     assert _keeper(world, W.seat(world, monkeypatch)).run() == "owner_shared"
     assert _verdict(world, "mediation_brief", "JR1")["ours_code"] == "operator_created"
@@ -328,7 +328,7 @@ def test_a_file_older_than_the_record_with_no_known_owner_is_never_stocked(
     assert _state(world)["counts"]["before_record_owner_unknown"] >= len(old)
 
 
-@pytest.mark.parametrize("delivered", ["MEDCHRON_JOB_DELIVERED", "MEDCHRON_TASK_DELIVERED"])
+@pytest.mark.parametrize("delivered", ["MEDCHRON_TASK_DELIVERED", "MEDCHRON_TASK_DELIVERED"])
 def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_not(
     world: W.World, monkeypatch: pytest.MonkeyPatch, delivered: str
 ) -> None:

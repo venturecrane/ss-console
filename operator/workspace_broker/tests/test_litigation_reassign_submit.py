@@ -146,7 +146,7 @@ def test_a_reassignment_ask_queues_the_reassignment_from_the_emails_words(seat) 
     assert env["report"] == "reassign" and env["scope"] == {"all": True}
     assert env["reassign"]["from_names"] == ["Pat Example", "Wendy"]
     rows = audit_rows(db)
-    assert rows[-1][0] == "LITIGATION_JOB_SUBMITTED" and rows[-1][1]["report"] == "reassign"
+    assert rows[-1][0] == "LITIGATION_TASK_SUBMITTED" and rows[-1][1]["report"] == "reassign"
 
 
 def test_the_kind_is_refused_unless_the_seat_switched_it_on(seat) -> None:
@@ -192,7 +192,7 @@ def test_the_write_list_rides_the_audit_row_and_is_checked(seat) -> None:
     call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered",
          fields={"counts": counts, "writes": writes})  # fmt: skip
     kind, meta = audit_rows(db)[-1]
-    assert kind == "LITIGATION_JOB_DELIVERED" and meta["writes"] == writes
+    assert kind == "LITIGATION_TASK_DELIVERED" and meta["writes"] == writes
     assert meta["counts"] == counts
     got = call(broker, "litigation_job_status", job_id=job)["job"]
     assert got["report"] == "reassign" and "writes" not in got

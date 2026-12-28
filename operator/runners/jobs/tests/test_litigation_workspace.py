@@ -134,7 +134,7 @@ def test_a_waiting_list_is_taken_noted_released_and_taken_again(seat) -> None:
     wj.release(lane, jid, by="workrunner")
     assert broker.litigation._db.read(jid)["state"] == "queued"
     assert _types(db)[1:] == [
-        "LITIGATION_JOB_LANE_HELD", "LITIGATION_JOB_RUNNING", "LITIGATION_JOB_PROGRESS", "LITIGATION_JOB_RELEASED"
+        "LITIGATION_TASK_KIND_HELD", "LITIGATION_TASK_RUNNING", "LITIGATION_TASK_PROGRESS", "LITIGATION_TASK_RELEASED"
     ]  # fmt: skip
     wj.take(lane, jid, by="workrunner")
     assert broker.litigation._db.read(jid)["state"] == "running"
@@ -171,7 +171,7 @@ def test_the_delivery_hands_the_verdict_to_the_lanes_own_report_once(seat, tmp_p
     st = lane._daemon_state(jid)
     assert st["state"] == "delivered" and st["wake"]["pending"] is True  # the DELIVER wake replies to the firm
     assert "Outcome: delivered." in st["wake"]["task"]
-    assert _types(db)[-1] == "LITIGATION_JOB_DELIVERED"
+    assert _types(db)[-1] == "LITIGATION_TASK_DELIVERED"
     with pytest.raises(wj.Already):
         wj.deliver(lane, jid, v, by="workrunner")
 

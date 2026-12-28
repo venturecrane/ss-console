@@ -105,7 +105,7 @@ def test_an_approved_overage_resumes_the_hold_and_audits_the_pages(verbs):
         atype, meta = conn.execute("SELECT action_type, metadata FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()
     finally:
         conn.close()
-    assert atype == "MEDCHRON_JOB_RUNNING"
+    assert atype == "MEDCHRON_TASK_RUNNING"
     assert json.loads(meta)["allowance_overage_approved"] == {"pages": 200, "by": "Scott"}
     assert "$" not in meta and "USD" not in meta
 
@@ -177,7 +177,7 @@ def test_a_workspace_jobs_approval_keeps_it_running_and_is_billed(verbs):
     assert _back(v, j)["job"]["state"] == "running"
     atype, meta = _last(db)
     # A note on the running job, not a new start (``test_the_firm_sees_one_building_line...``).
-    assert atype == "MEDCHRON_JOB_PROGRESS" and meta["reason"] == BACK
+    assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"] == BACK
     assert meta["allowance_overage_approved"] == {"pages": 200, "by": "Scott"}  # the resume's own record
     assert not (queue / f".resume-{j}.json").exists()  # no daemon woken
 
@@ -188,7 +188,7 @@ def _types(db) -> list[str]:
         return [
             r[0]
             for r in conn.execute(
-                "SELECT action_type FROM audit_log WHERE action_type LIKE 'MEDCHRON_JOB_%' ORDER BY rowid"
+                "SELECT action_type FROM audit_log WHERE action_type LIKE 'MEDCHRON_TASK_%' ORDER BY rowid"
             )
         ]
     finally:
@@ -197,8 +197,8 @@ def _types(db) -> list[str]:
 
 def test_the_firm_sees_one_building_line_however_often_the_workspace_records(verbs):
     """A take, three progress notes with their cost, the allowance wait and SMD's approval back: ONE
-    MEDCHRON_JOB_RUNNING row (the firm's portal line "Is building a medical chronology package"), the
-    rest MEDCHRON_JOB_PROGRESS (kept off the firm's feed). FALSIFIER: audit every running record under
+    MEDCHRON_TASK_RUNNING row (the firm's portal line "Is building a medical chronology package"), the
+    rest MEDCHRON_TASK_PROGRESS (kept off the firm's feed). FALSIFIER: audit every running record under
     the state's own type and the firm reads that line six times."""
     v, db, _queue = verbs
     j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-7"))["job_id"]
@@ -208,18 +208,18 @@ def test_the_firm_sees_one_building_line_however_often_the_workspace_records(ver
         _record(v, j, "running", cents=cents, debit_now=True)
     _record(v, j, "running", reason=WAITS)
     _back(v, j)
-    assert _types(db) == ["MEDCHRON_JOB_SUBMITTED", "MEDCHRON_JOB_RUNNING"] + ["MEDCHRON_JOB_PROGRESS"] * 5
+    assert _types(db) == ["MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_RUNNING"] + ["MEDCHRON_TASK_PROGRESS"] * 5
 
 
 NOTE = "lane_unproven: medical-chronology-maintainer"
 #: Each audit type the firm's portal feed shows, and its line (activity-language.ts CLIENT_LANGUAGE);
-#: every other MEDCHRON_JOB_* type is suppressed there (tests/activity-language.test.ts pins both).
+#: every other MEDCHRON_TASK_* type is suppressed there (tests/activity-language.test.ts pins both).
 FEED = {
-    "MEDCHRON_JOB_SUBMITTED": "Started a medical chronology package for a matter",
-    "MEDCHRON_JOB_RUNNING": "Is building a medical chronology package",
-    "MEDCHRON_JOB_HELD": "Paused a medical chronology package and surfaced why",
-    "MEDCHRON_JOB_DELIVERED": "Filed a medical chronology package on the matter",
-    "MEDCHRON_JOB_FAILED": "Could not finish a medical chronology package",
+    "MEDCHRON_TASK_SUBMITTED": "Started a medical chronology package for a matter",
+    "MEDCHRON_TASK_RUNNING": "Is building a medical chronology package",
+    "MEDCHRON_TASK_HELD": "Paused a medical chronology package and surfaced why",
+    "MEDCHRON_TASK_DELIVERED": "Filed a medical chronology package on the matter",
+    "MEDCHRON_TASK_FAILED": "Could not finish a medical chronology package",
 }
 
 
@@ -243,19 +243,19 @@ def replay(v, matter: str) -> str:
 
 
 def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_chronology(verbs):
-    """FALSIFIER: write the lane gate's note as MEDCHRON_JOB_SUBMITTED, or the take after a release as
-    MEDCHRON_JOB_RUNNING, and the firm reads "Started" or "Is building" twice for one chronology."""
+    """FALSIFIER: write the lane gate's note as MEDCHRON_TASK_SUBMITTED, or the take after a release as
+    MEDCHRON_TASK_RUNNING, and the firm reads "Started" or "Is building" twice for one chronology."""
     v, db, _queue = verbs
     replay(v, "m-9")
     types = _types(db)
     assert types == [
-        "MEDCHRON_JOB_SUBMITTED",
-        "MEDCHRON_JOB_LANE_HELD",
-        "MEDCHRON_JOB_RUNNING",
-        *["MEDCHRON_JOB_PROGRESS"] * 5,
-        "MEDCHRON_JOB_RELEASED",
-        "MEDCHRON_JOB_PROGRESS",
-        "MEDCHRON_JOB_DELIVERED",
+        "MEDCHRON_TASK_SUBMITTED",
+        "MEDCHRON_TASK_KIND_HELD",
+        "MEDCHRON_TASK_RUNNING",
+        *["MEDCHRON_TASK_PROGRESS"] * 5,
+        "MEDCHRON_TASK_RELEASED",
+        "MEDCHRON_TASK_PROGRESS",
+        "MEDCHRON_TASK_DELIVERED",
     ]
     assert [FEED[t] for t in types if t in FEED] == [
         "Started a medical chronology package for a matter",
@@ -272,17 +272,17 @@ def test_a_cleared_lane_note_is_a_note_too(verbs):
     _record(v, j, "submitted", reason="")
     _record(v, j, "running")
     assert _types(db) == [
-        "MEDCHRON_JOB_SUBMITTED", "MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_RUNNING",
+        "MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_RUNNING",
     ]  # fmt: skip
 
 
 def test_an_old_route_running_record_keeps_its_running_row(verbs):
-    """The old route's start writes MEDCHRON_JOB_RUNNING whatever came before, exactly as it did."""
+    """The old route's start writes MEDCHRON_TASK_RUNNING whatever came before, exactly as it did."""
     v, db, _queue = verbs
     j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-8"))["job_id"]
     _record(v, j, "running")
     _record(v, j, "running")  # a daemon restart's second start of the same attempt
-    assert _types(db) == ["MEDCHRON_JOB_SUBMITTED", "MEDCHRON_JOB_RUNNING", "MEDCHRON_JOB_RUNNING"]
+    assert _types(db) == ["MEDCHRON_TASK_SUBMITTED", "MEDCHRON_TASK_RUNNING", "MEDCHRON_TASK_RUNNING"]
 
 
 @pytest.mark.parametrize(
@@ -309,7 +309,7 @@ def test_an_old_route_hold_takes_no_workspace_approval(verbs, hold):
     j = _held_job(v, hold)
     with pytest.raises(ValueError, match="illegal transition|does not wait in the workspace"):
         _back(v, j)
-    assert _last(db)[0] == "MEDCHRON_JOB_HELD"
+    assert _last(db)[0] == "MEDCHRON_TASK_HELD"
 
 
 def test_a_workspace_approval_needs_the_wait(verbs):
@@ -344,10 +344,10 @@ def test_running_goes_back_to_submitted_only_off_a_workspace_take(verbs):
     # Its own row, never a second submission: a SUBMITTED row with no request on it blanked the job's
     # request in the miss collector (bin/lib/miss_derive.py) and showed the firm a second "Started".
     atype, meta = _last(db)
-    assert atype == "MEDCHRON_JOB_RELEASED"
+    assert atype == "MEDCHRON_TASK_RELEASED"
     assert (meta["state"], meta["prev_state"], meta["reason"]) == ("submitted", "running", note["reason"])
     _record(v, k, "running", reason=TAKEN)  # taken again
-    assert _last(db)[0] == "MEDCHRON_JOB_PROGRESS"  # not a new start: the firm already read "Is building"
+    assert _last(db)[0] == "MEDCHRON_TASK_PROGRESS"  # not a new start: the firm already read "Is building"
 
 
 def test_the_status_read_marks_the_work_runners_delivery_for_the_seats_reply(verbs):
@@ -392,7 +392,7 @@ def _env_of_matter(matter: str) -> dict:
     }
 
 
-@pytest.mark.parametrize("name", ["MEDCHRON_JOB_RELEASED", "MEDCHRON_TASK_RELEASED"])
+@pytest.mark.parametrize("name", ["MEDCHRON_TASK_RELEASED", "MEDCHRON_TASK_RELEASED"])
 def test_a_release_is_found_under_its_older_name_and_todays(tmp_path, name):
     db = tmp_path / "a.db"
 

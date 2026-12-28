@@ -144,7 +144,7 @@ def test_preview_shows_the_anchor_the_exact_cc_and_writes_nothing(tmp_path: Path
     assert out["cc"] == [OFFICE]
     assert len(out["digest"]) == 64 and out["text"] == TEXT
     assert _notes(broker) == []
-    assert rb._rows(broker, "NOTE_JOB_RECORDED") == []
+    assert rb._rows(broker, "NOTE_TASK_RECORDED") == []
     assert box.replies() == []
 
 
@@ -156,7 +156,7 @@ def test_record_writes_one_note_and_an_audit_row_without_the_text(tmp_path: Path
     assert [(n["id"], n["text"], n["requester"], n["request_ref"]) for n in notes] == [
         (out["job_id"], TEXT, COLLEAGUE, rb.GRAPH_ID)
     ]
-    rows = rb._rows(broker, "NOTE_JOB_RECORDED")
+    rows = rb._rows(broker, "NOTE_TASK_RECORDED")
     assert len(rows) == 1 and rows[0]["job_id"] == out["job_id"]
     assert rows[0]["approved_by"] == "scott@smd.services" and rows[0]["requester_key"]
     assert "900417" not in json.dumps(rows) and "rep letter" not in json.dumps(rows)
@@ -763,7 +763,7 @@ def test_a_new_message_preview_shows_recipient_subject_matters_and_writes_nothin
     assert (out["sender"], out["subject"], out["cc"]) == (rb.ADMIN, "The demand format is live", [])
     assert out["matters"] == MATTERS and out["plain_numbers"] == PLAIN
     assert len(out["digest"]) == 64
-    assert _notes(broker) == [] and rb._rows(broker, "NOTE_JOB_RECORDED") == []
+    assert _notes(broker) == [] and rb._rows(broker, "NOTE_TASK_RECORDED") == []
     assert box.calls == []  # no mailbox read: there is no request email
 
 
@@ -774,7 +774,7 @@ def test_a_new_message_record_writes_a_scheduled_row_with_its_subject(tmp_path: 
     [n] = _notes(broker)
     assert (n["trigger"], n["subject"], n["requester"]) == ("scheduled", "The demand format is live", rb.ADMIN)
     assert n["request_ref"].startswith("new:") and "@" not in n["request_ref"]
-    [row] = rb._rows(broker, "NOTE_JOB_RECORDED")
+    [row] = rb._rows(broker, "NOTE_TASK_RECORDED")
     assert row["mode"] == "new_message" and row["matter_numbers"] == ["900417"]
     assert "Vasic" not in json.dumps(row) and rb.ADMIN not in json.dumps(row)
 

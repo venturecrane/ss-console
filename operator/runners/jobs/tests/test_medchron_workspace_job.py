@@ -59,7 +59,7 @@ def _waiting(life: Life, **kw: Any) -> str:
     jid = life.submit(**kw)
     life.tick()
     atype, meta = _newest(life, jid)
-    assert atype == "MEDCHRON_JOB_LANE_HELD" and meta["reason"] == f"lane_unproven: {KEY}"
+    assert atype == "MEDCHRON_TASK_KIND_HELD" and meta["reason"] == f"lane_unproven: {KEY}"
     return jid
 
 
@@ -99,7 +99,7 @@ def test_a_taken_job_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_p
 
     got = _scene(tmp_path, monkeypatch, body)
     atype, meta = got["newest"]
-    assert atype == "MEDCHRON_JOB_RUNNING" and meta["reason"] == f"workrunner: taken by the firm's workspace ({KEY})"
+    assert atype == "MEDCHRON_TASK_RUNNING" and meta["reason"] == f"workrunner: taken by the firm's workspace ({KEY})"
     assert meta["run"]["event"] == "start" and meta["run"]["by"] == "code"
     assert got["row"]["state"] == "running" and got["queued"] == got["before"]
     assert got["launches"] == [] and got["in_progress"] == [] and got["holds"] == []
@@ -153,7 +153,7 @@ def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(t
             wj.take(life.lane, jid, by=BY)
         with pytest.raises(wj.Refused, match="already taken"):
             wj.take(life.lane, jid, by="another")
-        return len([r for r in _rows(life, jid) if r[0] == "MEDCHRON_JOB_RUNNING"])
+        return len([r for r in _rows(life, jid) if r[0] == "MEDCHRON_TASK_RUNNING"])
 
     assert _scene(tmp_path, monkeypatch, body) == 1
 
@@ -213,11 +213,11 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
 
     got = _scene(tmp_path, monkeypatch, body)
     # Notes on the running job, not new starts: kept off the firm's feed (medchron_take.PROGRESS_AUDIT_TYPE).
-    assert got["waiting"][0] == "MEDCHRON_JOB_PROGRESS"
+    assert got["waiting"][0] == "MEDCHRON_TASK_PROGRESS"
     assert got["waiting"][1]["reason"].startswith("workrunner: waiting on page allowance approval")
     assert "over by 1,700" in got["waiting"][1]["reason"] and got["new_alerts"] == 0
     atype, meta = got["newest"]
-    assert atype == "MEDCHRON_JOB_PROGRESS" and meta["reason"].startswith("workrunner: allowance overage approved")
+    assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"].startswith("workrunner: allowance overage approved")
     assert meta["allowance_overage_approved"] == {"pages": 1700, "by": "Scott"}
     assert meta["run"]["by"] == "smd"  # SMD's step, said so
     assert got["row"]["state"] == "running" and got["approved"] == 1700
@@ -258,7 +258,7 @@ def test_release_puts_the_job_back_waiting_as_the_pickup_reads_it(tmp_path, monk
 
     got = _scene(tmp_path, monkeypatch, body)
     # Its own row (never a second SUBMITTED, which the miss collector read as a new submission).
-    assert got["newest"][0] == "MEDCHRON_JOB_RELEASED"
+    assert got["newest"][0] == "MEDCHRON_TASK_RELEASED"
     assert (got["newest"][1]["state"], got["newest"][1]["prev_state"]) == ("submitted", "running")
     assert got["newest"][1]["reason"] == f"lane_unproven: {KEY}" == got["out"]["waiting"]
     assert got["queued"] and got["holds"] == [got["jid"]] and got["launches"] == []

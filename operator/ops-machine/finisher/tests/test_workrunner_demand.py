@@ -36,7 +36,7 @@ FRESH = "01HDFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
 
 
 def _d(ts: str, row: str, job: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"DEMAND_JOB_{row}", "metadata": json.dumps({"job_id": job, **md})}
+    return {"ts": ts, "action_type": f"DEMAND_TASK_{row}", "metadata": json.dumps({"job_id": job, **md})}
 
 
 def _submitted(ts: str, job: str) -> dict[str, object]:

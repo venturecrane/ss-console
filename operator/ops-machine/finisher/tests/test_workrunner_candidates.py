@@ -15,7 +15,7 @@ NOW = "2031-03-04T12:00:00Z"
 
 
 def _row(ts: str, state: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"DRAFTING_JOB_{state}", "metadata": json.dumps(md)}
+    return {"ts": ts, "action_type": f"DRAFTING_TASK_{state}", "metadata": json.dumps(md)}
 
 
 ROWS = [

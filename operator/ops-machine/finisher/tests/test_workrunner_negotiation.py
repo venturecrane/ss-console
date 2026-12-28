@@ -30,7 +30,7 @@ BACK = "01HNBBBBBBBBBBBBBBBBBBBBBB"  # taken, then given back to wait
 
 
 def _n(ts: str, row: str, job: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"NEGOTIATION_JOB_{row}", "metadata": json.dumps({"job_id": job, **md})}
+    return {"ts": ts, "action_type": f"NEGOTIATION_TASK_{row}", "metadata": json.dumps({"job_id": job, **md})}
 
 
 def _submitted(ts: str, job: str) -> dict[str, object]:
