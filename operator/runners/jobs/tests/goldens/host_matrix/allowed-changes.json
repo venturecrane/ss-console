@@ -1,43 +1,165 @@
 {
-  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28): a task's Record entry says TASK where it said JOB, and KIND_HELD where it said LANE_HELD (docs/plans/product-definition/record-names.md); each path is one entry's name and nothing else moves.",
-  "demand__stopped_by_smd_queued": ["2.audit.0.action_type"],
-  "drafting__stopped_by_smd_queued": ["2.audit.0.action_type"],
-  "litigation__broker_down_mid_run": ["1.audit.0.action_type"],
-  "litigation__broker_unreachable": ["2.audit.0.action_type", "2.audit.2.action_type"],
-  "litigation__busy": ["2.audit.0.action_type", "2.audit.2.action_type"],
-  "litigation__delivered": ["1.audit.0.action_type", "1.audit.2.action_type"],
-  "litigation__failed": ["1.audit.0.action_type", "1.audit.1.action_type"],
-  "litigation__held": ["1.audit.0.action_type", "1.audit.2.action_type"],
-  "litigation__lane_unproven": [
-    "1.audit.0.action_type",
-    "3.audit.0.action_type",
-    "3.audit.2.action_type"
+  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. This change (2026-12-28, moving a colleague's cases): the litigation ledger's row gains plan_json, ask_id, ask_until, answers_ask and asked_json (the list a move carries and the question it waits on); each path is one of those columns in a row the broker answers with, always null for a status list.",
+  "litigation__broker_down_mid_run": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
   ],
-  "litigation__machine_stop": ["1.audit.0.action_type", "2.audit.1.action_type"],
-  "litigation__no_verdict_usage": ["1.audit.0.action_type", "1.audit.1.action_type"],
+  "litigation__broker_unreachable": [
+    "2.wire.0.reply.job.row.answers_ask",
+    "2.wire.0.reply.job.row.ask_id",
+    "2.wire.0.reply.job.row.ask_until",
+    "2.wire.0.reply.job.row.asked_json",
+    "2.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__busy": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__delivered": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__failed": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "1.wire.5.reply.job.row.answers_ask",
+    "1.wire.5.reply.job.row.ask_id",
+    "1.wire.5.reply.job.row.ask_until",
+    "1.wire.5.reply.job.row.asked_json",
+    "1.wire.5.reply.job.row.plan_json"
+  ],
+  "litigation__held": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "1.wire.6.reply.job.row.answers_ask",
+    "1.wire.6.reply.job.row.ask_id",
+    "1.wire.6.reply.job.row.ask_until",
+    "1.wire.6.reply.job.row.asked_json",
+    "1.wire.6.reply.job.row.plan_json"
+  ],
+  "litigation__lane_unproven": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "1.wire.2.reply.job.row.answers_ask",
+    "1.wire.2.reply.job.row.ask_id",
+    "1.wire.2.reply.job.row.ask_until",
+    "1.wire.2.reply.job.row.asked_json",
+    "1.wire.2.reply.job.row.plan_json",
+    "3.wire.0.reply.job.row.answers_ask",
+    "3.wire.0.reply.job.row.ask_id",
+    "3.wire.0.reply.job.row.ask_until",
+    "3.wire.0.reply.job.row.asked_json",
+    "3.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__machine_stop": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__no_verdict_usage": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "1.wire.5.reply.job.row.answers_ask",
+    "1.wire.5.reply.job.row.ask_id",
+    "1.wire.5.reply.job.row.ask_until",
+    "1.wire.5.reply.job.row.asked_json",
+    "1.wire.5.reply.job.row.plan_json"
+  ],
   "litigation__queued_behind_same_lane": [
-    "2.audit.0.action_type",
-    "2.audit.2.action_type",
-    "3.audit.0.action_type",
-    "3.audit.2.action_type"
+    "2.wire.0.reply.job.row.answers_ask",
+    "2.wire.0.reply.job.row.ask_id",
+    "2.wire.0.reply.job.row.ask_until",
+    "2.wire.0.reply.job.row.asked_json",
+    "2.wire.0.reply.job.row.plan_json",
+    "3.wire.1.reply.job.row.answers_ask",
+    "3.wire.1.reply.job.row.ask_id",
+    "3.wire.1.reply.job.row.ask_until",
+    "3.wire.1.reply.job.row.asked_json",
+    "3.wire.1.reply.job.row.plan_json"
   ],
   "litigation__resume_failed": [
-    "1.audit.0.action_type",
-    "1.audit.1.action_type",
-    "2.audit.0.action_type",
-    "3.audit.0.action_type",
-    "3.audit.2.action_type"
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "1.wire.5.reply.job.row.answers_ask",
+    "1.wire.5.reply.job.row.ask_id",
+    "1.wire.5.reply.job.row.ask_until",
+    "1.wire.5.reply.job.row.asked_json",
+    "1.wire.5.reply.job.row.plan_json",
+    "3.wire.0.reply.job.row.answers_ask",
+    "3.wire.0.reply.job.row.ask_id",
+    "3.wire.0.reply.job.row.ask_until",
+    "3.wire.0.reply.job.row.asked_json",
+    "3.wire.0.reply.job.row.plan_json"
   ],
-  "litigation__seat_paused": ["3.audit.0.action_type", "3.audit.2.action_type"],
-  "litigation__settings_missing": ["3.audit.0.action_type", "3.audit.1.action_type"],
-  "litigation__stopped_by_smd_queued": ["2.audit.0.action_type"],
-  "litigation__stopped_by_smd_running": ["1.audit.0.action_type", "1.audit.1.action_type"],
+  "litigation__seat_paused": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ],
+  "litigation__settings_missing": [
+    "2.wire.0.reply.job.row.answers_ask",
+    "2.wire.0.reply.job.row.ask_id",
+    "2.wire.0.reply.job.row.ask_until",
+    "2.wire.0.reply.job.row.asked_json",
+    "2.wire.0.reply.job.row.plan_json",
+    "3.wire.2.reply.job.row.answers_ask",
+    "3.wire.2.reply.job.row.ask_id",
+    "3.wire.2.reply.job.row.ask_until",
+    "3.wire.2.reply.job.row.asked_json",
+    "3.wire.2.reply.job.row.plan_json"
+  ],
+  "litigation__stopped_by_smd_running": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ],
   "litigation__wake_lost": [
-    "1.audit.0.action_type",
-    "1.audit.2.action_type",
-    "6.audit.0.action_type"
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json",
+    "6.wire.1.reply.job.row.answers_ask",
+    "6.wire.1.reply.job.row.ask_id",
+    "6.wire.1.reply.job.row.ask_until",
+    "6.wire.1.reply.job.row.asked_json",
+    "6.wire.1.reply.job.row.plan_json"
   ],
-  "litigation__wake_paused": ["1.audit.0.action_type", "1.audit.2.action_type"],
-  "medchron__stopped_by_smd_queued": ["2.audit.0.action_type"],
-  "negotiation__stopped_by_smd_queued": ["2.audit.0.action_type"]
+  "litigation__wake_paused": [
+    "1.wire.0.reply.job.row.answers_ask",
+    "1.wire.0.reply.job.row.ask_id",
+    "1.wire.0.reply.job.row.ask_until",
+    "1.wire.0.reply.job.row.asked_json",
+    "1.wire.0.reply.job.row.plan_json"
+  ]
 }

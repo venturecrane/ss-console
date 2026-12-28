@@ -9445,12 +9445,12 @@
     },
     "operator/skills/deadline-miss-escalator/pre_run.py::main": {
      "behaviour": {
-      "both": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
+      "both": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
       "empty": "return value:int 8360aa8e3de9488e reads=1 connects=1 stdout=029dfab1ea7e4993",
-      "padded": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
+      "padded": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
       "unset": "return value:int 8360aa8e3de9488e reads=1 connects=1 stdout=029dfab1ea7e4993",
-      "valid": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20",
-      "whitespace": "return value:int 0c62079ef189b01b reads=3 connects=1 stdout=245ee757d6999e20"
+      "valid": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20",
+      "whitespace": "return value:int 0f378ded9f7b9a53 reads=3 connects=1 stdout=245ee757d6999e20"
      },
      "calls": [
       "os.environ.get(\"CUSTOMER_SLUG\")"
