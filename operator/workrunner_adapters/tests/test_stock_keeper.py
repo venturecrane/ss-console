@@ -328,7 +328,7 @@ def test_a_file_older_than_the_record_with_no_known_owner_is_never_stocked(
     assert _state(world)["counts"]["before_record_owner_unknown"] >= len(old)
 
 
-@pytest.mark.parametrize("delivered", ["MEDCHRON_TASK_DELIVERED", "MEDCHRON_TASK_DELIVERED"])
+@pytest.mark.parametrize("delivered", ["MEDCHRON_JOB_DELIVERED", "MEDCHRON_TASK_DELIVERED"])
 def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_not(
     world: W.World, monkeypatch: pytest.MonkeyPatch, delivered: str
 ) -> None:

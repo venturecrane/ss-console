@@ -392,7 +392,7 @@ def _env_of_matter(matter: str) -> dict:
     }
 
 
-@pytest.mark.parametrize("name", ["MEDCHRON_TASK_RELEASED", "MEDCHRON_TASK_RELEASED"])
+@pytest.mark.parametrize("name", ["MEDCHRON_JOB_RELEASED", "MEDCHRON_TASK_RELEASED"])
 def test_a_release_is_found_under_its_older_name_and_todays(tmp_path, name):
     db = tmp_path / "a.db"
 
