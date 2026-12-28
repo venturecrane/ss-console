@@ -43,7 +43,7 @@ kill_timeout = 300
 #   /opt/data/customer.yaml         — R2-mirrored live config (ADR 0019)
 #   /opt/data/honcho/pg/            — Postgres data dir (Honcho's store)
 #   /opt/data/honcho/redis/         — Redis AOF (Honcho's cache)
-#   /opt/data/audit.db              — per-customer audit log SQLite
+#   /opt/data/audit/audit.db        — per-customer audit log SQLite
 #   /opt/data/observations.db       — Honcho-mirror SQLite (ADR 0016)
 #   /opt/data/profiles/<slug>/      — Hermes per-persona profiles (ADR 0011)
 #   /opt/data/oauth/                — per-provider OAuth token files (ADR 0010)
