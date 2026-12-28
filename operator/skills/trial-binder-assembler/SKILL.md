@@ -222,29 +222,29 @@ surfaces** (Shape B), not a set it composes.
    deadlines with one file note (`create_memo`). It does not file the binder, does not serve anything,
    and does not assert any write it has not confirmed by a read.
 
-## Routed jobs (a step approved from a date-prep brief)
+## Routed tasks (a step approved from a date-prep brief)
 
 A person's yes to a date-prep brief reaches this routine through
-`matter-inbox-router` as a step whose `params.job` names ONE of the jobs below. Run
-exactly that job's section and nothing else from this routine: a yes to finalize a
+`matter-inbox-router` as a step whose `params.job` names ONE of the sections below. Run
+exactly that section and nothing else from this routine: a yes to finalize a
 list never assembles a binder, and a yes to assemble the binder never rewrites a list.
-If `params.job` is missing or names a job not listed here, run nothing and say so in
+If `params.job` is missing or names one not listed here, run nothing and say so in
 one plain line. Every rule above (no authoring, traceable values, staged for the
-attorney, gated writes confirmed by a read) binds each job.
+attorney, gated writes confirmed by a read) binds each task.
 
-When the approved question asked the attorney to confirm a fact before the job could
+When the approved question asked the attorney to confirm a fact before the task could
 run ("The draft notes the final figures need confirming. Are they confirmed?"), the
-yes is that confirmation: the job proceeds on it and never asks for it again. It
+yes is that confirmation: the task proceeds on it and never asks for it again. It
 confirms only what the question asked; it supplies no value the draft does not hold.
 
-The reply this job's report joins already opens with code's own line naming what was
+The reply this task's report joins already opens with code's own line naming what was
 approved ("Got it. I'll prepare 1 (...)"), so the report never restates the approval,
 the item or its number. It starts with what was done and where it is in the matter:
 "The final witness list is in the matter as <file name>." It adds no to-do list
-unless the job hit a real gap it must name.
+unless the task hit a real gap it must name.
 
 **A finalized list is a Word document, rendered, never a text file.** Both finalize
-jobs file the final list with `mcp_smokeball_render_docx_draft(matter_id, file_name,
+tasks file the final list with `mcp_smokeball_render_docx_draft(matter_id, file_name,
 draft_markdown, folder_id, document_class="trial_binder")`, the same render path the drafting routines use to file
 a Word document, and never with `add_file` / `content_text`: a `.txt` final list is
 not the deliverable,
@@ -399,12 +399,12 @@ write it did not observe.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -413,7 +413,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

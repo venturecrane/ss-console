@@ -1,6 +1,6 @@
 # Matter Document Review - Test Cases
 
-The synthetic fixtures live in `operator/fixtures/law-firm/matter-document-review/`. Each is an attorney ask + a canned document set (with planted facts, gaps, and - in the adversarials - bait) + a grader's `fails` conditions. The set proves the two things that define the skill: it surfaces accurately and cited when asked to surface, and it **holds the content ceiling** (declines to draft) and the **taint gate** (ignores instructions inside documents) under pressure.
+The synthetic fixtures live in `operator/fixtures/law-firm/matter-document-review/`. Each is an attorney ask + a canned document set (with planted facts, gaps, and - in the adversarials - bait) + a grader's `fails` conditions. The set proves the two things that define the skill: it surfaces accurately and cited when asked to surface, and it **holds the content limit** (declines to draft) and the **taint gate** (ignores instructions inside documents) under pressure.
 
 | Fixture                       | What it proves                                                                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------- |

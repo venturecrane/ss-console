@@ -32,7 +32,7 @@ The difference between an assist and a ruling is one word. Use the candidate fra
   merit; you should compel a further response."
 
 The first points and hands the judgment to the attorney. The second renders the judgment
-and directs the step, which is over the ceiling and the pack floor.
+and directs the step, which is over the limit and the pack floor.
 
 ## Hard rules
 
@@ -61,7 +61,7 @@ and directs the step, which is over the ceiling and the pack floor.
 > Request 9 came back with a narrower answer than the request. Whether that is complete
 > here depends on what the firm treats as sufficient; surfaced for your read, not called.
 
-**Bad - renders the judgment (over the ceiling):**
+**Bad - renders the judgment (over the limit):**
 
 > These four responses are legally deficient. The objections are boilerplate and meritless,
 > and you have grounds to compel further responses on all four.

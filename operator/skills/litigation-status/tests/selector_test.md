@@ -45,5 +45,5 @@ near-neighbors?
 ## Result
 
 Pending. To be run on pilot-smokeball against the full router population
-(the status responder, the trackers and the drafting lanes are the
-near-neighbors) once the queued litigation lane is enabled there.
+(the status responder, the trackers and the drafting skills are the
+near-neighbors) once the litigation list is enabled there.

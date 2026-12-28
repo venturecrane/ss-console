@@ -94,8 +94,8 @@ node_modules
 # database lands in whatever directory the process started in. One got
 # committed that way (ss#2239): a single `audit_log` table, zero rows, nothing
 # in the repo referencing it. Ignored so the next unset run leaves a stray file
-# rather than a tracked one.
-/CUSTOMER_DB
+# rather than a tracked one. Unanchored: it lands in whichever directory.
+CUSTOMER_DB
 
 # The overlay (operator/hermes-smd-overlay, ADR 0095) leaves these behind when
 # its suite runs locally: the same CUSTOMER_DB hazard as above, sqlite test

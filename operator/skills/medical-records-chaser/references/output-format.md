@@ -16,9 +16,9 @@ in the tracking ledger" with no numerator (ss #2404)
 **Last chase staged:** <the plan's `last_chased` date, or the null-history
 sentence - never a recalled date>
 **Decision:** cadence due - chase <sent | drafted, per the authored external_send
-ceiling> to <provider | records vendor>.
+permission> to <provider | records vendor>.
 
-## Chase (sent as-is under an authored autonomous ceiling; otherwise a DRAFT the
+## Chase (sent as-is under an authored autonomous permission; otherwise a DRAFT the
 
 reviewer/firm sends by its method)
 
@@ -65,7 +65,7 @@ judgment the skill does not make on its own.
 ## Rules
 
 1. **Only Shape A contains an outbound chase** (blockquote). Whether it is sent or
-   drafted follows the firm's authored `external_send` ceiling (see SKILL.md "The
+   drafted follows the firm's authored `external_send` permission (see SKILL.md "The
    send seam"); the recipient is always the authored roster/vendor contact, and the
    decision line states which happened.
 2. **The skill never decides which providers to request** - it acts on the authored

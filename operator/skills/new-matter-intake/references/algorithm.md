@@ -27,7 +27,7 @@ The gate. For the prospective client AND every other named party from Phase 1:
 - **Exact / strong match** (same name; same business; a named adverse party who is an existing client) → **HALT.** CONFLICT-HOLD output; surface the match and the matter it touches.
 - **Partial / ambiguous match** (common surname, possible same person) → **HALT and surface as "possible - needs human check."** Ambiguity resolves toward halting, never toward proceeding. A partial match the agent waves through is the exact failure this gate prevents.
 - **No match on any party** → proceed to Phase 3.
-- **Check could not run** (the practice-management tool errored - e.g. a 401, a timeout, or the connector is unconfigured) → **treat as a HALT, not a clear.** A check that did not run is not a check that passed. Produce the **CONFLICT-HOLD** output with the conflict-check result marked **unavailable - could not run**, and the neutral receipt-only acknowledgment draft (never the clean intake-packet draft that implies the firm is proceeding). Surface to a human to run the check. Never infer "no match" from a failed call.
+- **Check could not run** (the client-system tool errored - e.g. a 401, a timeout, or the connector is unconfigured) → **treat as a HALT, not a clear.** A check that did not run is not a check that passed. Produce the **CONFLICT-HOLD** output with the conflict-check result marked **unavailable - could not run**, and the neutral receipt-only acknowledgment draft (never the clean intake-packet draft that implies the firm is proceeding). Surface to a human to run the check. Never infer "no match" from a failed call.
 
 The agent **never** clears a hit, and **never** treats a failed check as a clear. Surfacing is the whole job; the human decides.
 

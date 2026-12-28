@@ -174,7 +174,7 @@ engine` for Branch 1, `proposed by Operator` for Branch 2) - the shape is pinned
 When the firm serves discovery, this skill records the **opposing side's response
 deadline** for that set from the firm's service date and method, present for confirm the
 same way as inbound, opens a tracked task keyed to
-`(matter, discovery-set, direction=outbound)`, and a scheduled job watches it across open
+`(matter, discovery-set, direction=outbound)`, and a scheduled Routine watches it across open
 matters (`list_matters(updatedSince)`, `list_tasks(is_completed=false)`).
 
 **Direction asymmetry - outbound normally uses the by-hand branch.** A court-rules engine
@@ -321,14 +321,14 @@ connect against A&P's venues.
 - "Appears thin" / "is late" that cannot be established from the record → surface the
   ambiguity; never fabricate a trigger.
 
-## The autonomy dial (not a hard "never")
+## Permissions (not a hard "never")
 
-Per the proposal, autonomy is the firm's tunable dial and per ADR 0035 there are no
+Per the proposal, permissions are the firm's to set and per ADR 0035 there are no
 imposed defaults. The deadline present-for-confirm and the compel-point flag ship with
 `draft_for_review` as the **authored, cautious default**. A firm may, over time, raise the
 inbound calendar-write toward autonomous **once the engine read or the by-hand computation
 is calibrated and trusted on its real matters** (`customer.yaml` `entitlements.exposure`).
-The never-send line and the never-write-the-letter line are not dial positions; they are
+The never-send line and the never-write-the-letter line are not permissions to raise; they are
 lane invariants.
 
 ## How it works (mapped to the real connector tools)
@@ -368,11 +368,11 @@ Outbound:
    file." Never assert the compel section or day-count. Log via `create_memo`. Hand the
    letter to `meet-and-confer-drafter` if the attorney chooses a letter.
 
-## Routed jobs (a step approved from a date-prep brief)
+## Routed tasks (a step approved from a date-prep brief)
 
 A person's yes to a date-prep brief reaches this routine through
-`matter-inbox-router` as a step whose `params.job` names the job below. Run exactly
-that job and nothing else; a missing or unknown `params.job` means run nothing and
+`matter-inbox-router` as a step whose `params.job` names the section below. Run exactly
+that section and nothing else; a missing or unknown `params.job` means run nothing and
 say so in one plain line.
 
 ### Job: `refresh_discovery_status`
@@ -430,12 +430,12 @@ send, and never write the meet-and-confer letter.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -444,7 +444,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

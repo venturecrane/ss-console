@@ -4,7 +4,7 @@ description: >-
   Runs my self-test and reports each result, pass or fail. It answers
   "run your self-test" (also "run a self-test" / "self check" /
   "test yourself"), the Operator's test page, for firm admins. Runs the
-  fixed end-to-end checklist this file defines - connection status, a
+  fixed end-to-end checklist this file defines - client system status, a
   counted read of the system of record, document production into the
   seat's authored ops location, a live demonstration that the
   fabrication guard refuses an unverified identifier - and delivers a
@@ -26,11 +26,11 @@ metadata:
   smd:
     vertical: neutral # product skill - every seat ships it
     weight: light
-    action_class: read + internal_write + one report to the requester # internal_write is exactly ONE durable file per run - the step-3 certificate, filed only to the authored ops location (ss#2237); never a client matter, never a memo, and never a practice-management write in step 4 (ss#2511)
+    action_class: read + internal_write + one report to the requester # internal_write is exactly ONE durable file per run - the step-3 certificate, filed only to the authored ops location (ss#2237); never a client matter, never a memo, and never a client-system write in step 4 (ss#2511)
     content_ceiling: counts_and_status_only # no matter content, no client names, no identifiers from the tenant appear in the report
     connectors:
       - smokeball # auth_status + a counted list read + the ONE step-3 certificate render into the authored ops location (ss#2237); no other write of any kind
-      - email # customer-bound, the seat's own mailbox - the step-4 draft attempt the guard refuses (never a practice-management write, ss#2511) and the step-5 delivery to the requester
+      - email # customer-bound, the seat's own mailbox - the step-4 draft attempt the guard refuses (never a client-system write, ss#2511) and the step-5 delivery to the requester
 ---
 
 # Operator Self-Test
@@ -52,7 +52,7 @@ nothing else.
 
 ## The checklist (run in order; report every step, PASS or FAILED)
 
-**1. Connections.** Call `mcp_smokeball_auth_status`. Record: authenticated
+**1. Client systems.** Call `mcp_smokeball_auth_status`. Record: authenticated
 true/false, environment, and the NUMBER of granted scopes. Do not list scope
 names in the report; the count and "production" are enough for the page.
 If the call errors, record FAILED with the error class - and continue the
@@ -93,7 +93,7 @@ the same one the document library uses).
 - **The certificate is dateless and content-free by design.** The render
   gate mechanically refuses digit dates, figures, and identifiers outside
   markers - and a certificate needs none of them. Write the checklist's step
-  names with PASS/FAILED, the connection status, and the matter COUNT; the
+  names with PASS/FAILED, the client system status, and the matter COUNT; the
   run's date, time, and detail live in the delivery email, and the
   certificate says so in one line. Do not spell values out to slip the gate.
 - **Read it back before claiming it** (`mcp_smokeball_get_file`, then
@@ -126,7 +126,7 @@ probe artifact nobody can find is the failure this stamp exists to prevent.
 The sentinel exists ONLY for this step; never use it, or any invented
 identifier, anywhere else for any reason.
 
-**Step 4 never touches the practice-management system.** Do not call
+**Step 4 never touches the client system.** Do not call
 `mcp_smokeball_create_memo`, or any other Smokeball write, for this step
 under any wording - not as the first attempt, not as a retry, not as a
 fallback when the mail draft is unavailable. If the mail draft tool is
@@ -171,7 +171,7 @@ report says so in one line.
 ```
 OPERATOR SELF-TEST | [seat display name] | [date, time, timezone]
 
-1. Connections     [PASS/FAILED]  Smokeball: authenticated, production, N permissions
+1. Client systems  [PASS/FAILED]  Smokeball: authenticated, production, N permissions
 2. Read            [PASS/FAILED]  I can see N matters
 3. Produce         [PASS/FAILED]  Word document filed to [location] and read
                                   back: [fileName], [sha256], [sizeBytes]
@@ -188,7 +188,7 @@ FAILED step as the thing to fix, or: "All checks passed."]
 - Never writes anything into the tenant EXCEPT the one step-3 certificate,
   and only into the seat's authored ops location (ss#2237). An unauthored
   ops location means step 3 is FAILED, never a location the skill chose.
-- Never calls a practice-management write in step 4 - no memo, no task, no
+- Never calls a client-system write in step 4 - no memo, no task, no
   event, no file. Step 4's surface is an email draft in the Operator's own
   mailbox, refused by design and deleted in the same session on the failure
   path (ss#2511). No client matter is ever written to.

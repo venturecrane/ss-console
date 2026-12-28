@@ -58,12 +58,12 @@ describe('medical-chronology-maintainer: an update goes into the delivered chron
     expect(run).toMatch(/a chronology delivered before the record existed is still delivered/)
   })
 
-  it('leaves the removal of the superseded document to the runner, after the proof, and nothing else', () => {
+  it('says the superseded document is removed only after the proof, never by the turn, and nothing else is', () => {
     expect(update).toMatch(
-      /Only after the updated chronology is filed and proven on the matter does the runner remove/
+      /Only after the updated chronology is filed and proven on the matter is the earlier chronology document it replaces removed/
     )
-    expect(update).toMatch(/the runner removes nothing else/)
-    expect(update).toContain("That removal is the runner's, never yours.")
+    expect(update).toMatch(/nothing else is removed/)
+    expect(update).toContain('That removal is never yours.')
     expect(body).toContain('Never `delete_file`.')
   })
 
@@ -87,12 +87,12 @@ describe('medical-chronology-maintainer: an update goes into the delivered chron
     expect(flat).toContain(
       'life care plans, future care assessments, IMEs, record reviews and expert reports are named like any record'
     )
-    expect(flat).toMatch(/lists them in Records Reviewed as reviewed and not itemized/)
+    expect(flat).toMatch(/listed in Records Reviewed as reviewed and not itemized/)
     expect(flat).not.toMatch(/leave out[^.]*(expert|life-care) reports/)
   })
 
   it('says the routing is enforced and how to self-correct on the refusal (2026-10-13)', () => {
-    expect(run).toContain('**The broker and the runner enforce this, not only this text.**')
+    expect(run).toContain('**The broker enforces this, not only this text.**')
     expect(run).toContain('resubmit as the UPDATE below in the same turn')
     expect(run).toMatch(/could not be read is not a "no"/)
     expect(run).not.toMatch(/asks in so many words to rebuild it from scratch/)

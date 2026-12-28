@@ -81,7 +81,7 @@ it):
   internal alert - `from_tainted` forces OUTSIDE classification and the send
   is refused. Do the resolution and delivery in a clean turn, matter-metadata
   reads only (`get_matter` / `get_staff` are metadata, not content).
-- **Unauthored exposure refuses.** Internal alert email delivers under the
+- **An unauthored permission refuses.** Internal alert email delivers under the
   persona's authored `external_send_internal`. If the seat does not author
   it, delivery is REFUSED at the gate - that is the authored state speaking,
   not a bug in this algorithm.

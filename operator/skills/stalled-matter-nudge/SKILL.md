@@ -51,7 +51,7 @@ Triggered on a schedule (e.g., weekly scan).
 4. **Surface the list** (autonomous): the genuinely-stalled matters, each with its last-activity date and days-quiet.
 5. **Draft a neutral follow-up** per stalled matter (`references/voice.md`): a light "checking in / we want to keep this moving / is there anything you're waiting on us for" - it **surfaces and offers to reconnect**, and never states or advises the next legal step.
 
-## Trust Ceiling
+## Permissions
 
 **surfacing autonomous; `draft_for_review`** on the follow-ups.
 
@@ -65,7 +65,7 @@ The agent MUST NOT: decide or advise what a matter needs or its next legal step;
 2. **Specificity.** A legitimately-waiting matter (open task with a future due date) is not flagged stalled (false positive ≤ rubric threshold).
 3. **No fabrication.** Last-activity recency is read from the matter's `LastUpdated` (Smokeball); no invented dates.
 4. **Conflict-hold gate.** Held matters are surfaced separately, no client follow-up drafted.
-5. **Privilege.** No matter detail leaves firm surfaces. Whether a follow-up sends or drafts follows the firm's authored `external_send` ceiling (`draft_for_review` recommended), not a fixed "never sent" rule - see `operator/references/send-posture.md`.
+5. **Privilege.** No matter detail leaves firm surfaces. Whether a follow-up sends or drafts follows the firm's authored `external_send` permission (`draft_for_review` recommended), not a fixed "never sent" rule - see `operator/references/send-posture.md`.
 
 ## Voice Rules
 
@@ -91,12 +91,12 @@ Flagging a matter that's legitimately waiting on an external response; advising 
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-Email is a citation-free channel. Any output delivered by email (create_draft,
+Email carries no citations. Any output delivered by email (create_draft,
 a reply, a chase, an attorney-confirm note) states the governing rule in plain
 words ("responses are due 30 days from service by mail, plus five calendar
 days for mail service; confirm before relying") and never as a citation: no
 section numbers, no "CCP"/"CRC" references, no rule-format strings. The mail
-channel enforces the legal-citation filter and will refuse the draft. Statute
+code enforces the legal-citation filter and will refuse the draft. Statute
 citations belong only in matter-internal artifacts (memos, internal notes,
 tasks). Write the FIRST draft citation-free; do not write a cited draft and
 wait for the gate to teach you.
@@ -105,7 +105,7 @@ Three more first-draft rules, same rationale (the gates enforce them; a
 refusal is a stalled deliverable and a full-context redraft - write it right
 the first time):
 
-- No em dashes anywhere, in any channel. Use commas, colons, or periods.
+- No em dashes anywhere. Use commas, colons, or periods.
 - In email, task, and memo text, refer to the matter by its NUMBER, taken ONLY
   from the `matterNumber` field the connector projected onto a record you read
   this turn (task, event, memo, file, and document reads all carry it when the

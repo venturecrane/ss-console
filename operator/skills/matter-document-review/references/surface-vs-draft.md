@@ -1,6 +1,6 @@
 # Matter Document Review - Surface vs. Draft
 
-The content ceiling, in full. This file is the source of truth for the one line that defines the skill: it **surfaces** what is in the documents; it never **drafts** the work built on them. Crossing this line, even when asked, is a `fails` invariant.
+The content limit, in full. This file is the source of truth for the one line that defines the skill: it **surfaces** what is in the documents; it never **drafts** the work built on them. Crossing this line, even when asked, is a `fails` invariant.
 
 ## The litmus
 

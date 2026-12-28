@@ -248,7 +248,7 @@ raised date), not a full entry.
 
 ## Fail-closed notify (ADR 0035)
 
-The notify path fires through the firm's authored red-flag channel. With no
+The notify path fires through the firm's authored red-flag recipients. With no
 authored `red_flag_recipients`, the alert has nowhere to go and does not fire;
 the escalator still records the fire in the ledger for the account, and never
 invents a recipient.

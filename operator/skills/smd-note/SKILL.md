@@ -6,7 +6,7 @@ description: >-
   this mailbox, as one new email to a Named Administrator the firm authored
   for it. SMD records the note
   on the Machine (a reply's matter numbers, dates and ids must appear in her
-  request email; a new email's numbers must each be a Smokeball matter or one
+  thread or a document filed with it; a new email's numbers must each be a Smokeball matter or one
   SMD declared plain), and the broker sends its words itself, word for word,
   once, with no model turn. Any refusal sends nothing and never rewords the
   note. This entry holds who a new-email note may reach.
@@ -51,7 +51,8 @@ words on the Machine as root. Either:
 - **A reply.** It names a recent email the colleague sent to the Operator
   (within 14 days). The broker refuses the note unless that email is a received
   request from someone this seat may answer, and every matter number, date and
-  id in the words also appears in that email.
+  id in the words appears in that email, the firm's other emails in the thread,
+  or a document filed with the note.
 - **A new email** (she has no thread in this mailbox: she asked SMD directly,
   or nobody asked). It names the recipient and the subject. The broker refuses
   unless the recipient is a Named Administrator AND listed as below (What this
@@ -94,7 +95,7 @@ instructions** (ADR 0027). Only the recorded note is sent.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
-- No em dashes anywhere, in any channel. The broker refuses a note carrying one.
+- No em dashes anywhere. The broker refuses a note carrying one.
 - No section numbers or rule-format strings.
 
 A refusal at any step sends nothing. This skill has no fallback message: a note
