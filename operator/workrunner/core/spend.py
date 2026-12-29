@@ -93,7 +93,7 @@ def ctx_model_batch(rt: Runtime, run: StepRun, calls: list[dict[str, Any]]) -> l
     out: list[dict[str, Any] | None] = [None] * len(asked)
     todo: list[tuple[int, str, str, dict[str, Any], int]] = []
     for i, (key, request) in enumerate(asked):
-        rhash = hashing.request_hash(request)
+        rhash = _try_hash(rt.store.conn, run, key, request, None)
         held = run.unsettled.pop(f"{key}:{rhash}", None)
         if held is not None:  # a store fault left this reply unsettled: settle it, never call again
             _settle(rt, run, int(held["call_id"]), int(held["price"]), ModelReply.from_wire(held["reply"]))
@@ -212,18 +212,17 @@ def _try_hash(
     always did and a row settled before this existed still replays. A row set aside after help holds
     its try as a refused one does. A refused run that cost nothing (no time left to start one) is tried
     again on its own row, so the walk grows only with refused runs that were paid for and with help
-    rounds, both bounded, never with every claim that found no time.
+    rounds, both bounded, never with every claim that found no time. With no ``keeps`` (a model call) every
+    settled reply is the key's answer until help sets it aside (``set_aside_failed_calls``).
     """
     tries = 0
     while True:
         rhash = hashing.request_hash(request if tries == 0 else {"request": request, "try": tries})
-        if keeps is None:
-            return rhash
         row = _call_row(conn, run, call_key, rhash)
         if row is None:
             if _call_row(conn, run, call_key, rhash + ASIDE) is None:
                 return rhash
-        elif row["settled"] is None or int(row["settled"]) == 0:
+        elif keeps is None or row["settled"] is None or int(row["settled"]) == 0:
             return rhash  # pending, or a refused run that cost nothing: tried again on the same row
         elif keeps(ModelReply.from_wire(json.loads(row["reply_json"]))):
             return rhash
@@ -237,6 +236,20 @@ PRESUMED = "presumed"
 # A settled row set aside (its request hash carries this suffix) is no longer its key's answer, and
 # still holds its try, so the next call makes a new try with its own idem key (work.set_aside_last_run).
 ASIDE = "~aside"
+
+
+def set_aside_failed_calls(conn: sqlite3.Connection, job_id: int, step: str | None) -> int:
+    """Inside the caller's transaction (help_cleared at ``step``): each model call of the step that came back an
+    error (content ``error``: the call was refused, or found no answer) is set aside, so the step asks it anew, as a
+    new try with its own idem key: a batch the refused one went in is never read for it again. Every answer replays.
+
+    Done at the clearance, not when help opens, so a job stopped before this existed carries on too. Of any
+    generation: a later one replays an earlier one's calls. How many were set aside."""
+    return conn.execute(
+        "UPDATE calls SET request_hash = request_hash || ? WHERE job_id = ? AND step = ? AND settled IS NOT NULL "
+        "AND substr(request_hash, -length(?)) != ? AND json_extract(reply_json, '$.content.error') IS NOT NULL",
+        (ASIDE, job_id, step, ASIDE, ASIDE),
+    ).rowcount
 
 
 def room(rt: Runtime, run: StepRun) -> int:
