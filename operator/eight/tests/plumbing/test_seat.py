@@ -53,7 +53,7 @@ class Wire:
     def run(self, argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
         self.calls.append((argv, kw.get("input", b""), kw.get("env") or {}))
         line, self.clock = argv[-1], self.clock + self.takes
-        if argv[0] == "fly" and ("umask 077" in line or " rm -f " in line):
+        if argv[0] == "fly" and ("umask 077" in line or " rm -f " in line or re.search(r"\btrue\b\W*$", line)):
             return done()
         say = self.says.pop(0) if len(self.says) > 1 else self.says[0]
         if isinstance(say, BaseException):
@@ -159,11 +159,13 @@ def test_a_write_to_the_clients_system_names_its_writer_and_a_files_bytes_never_
     )
     wire.says = [done({"ok": True, "url": "https://store.example.test/a", "write": {}})]
     assert seat.call(op, **args)["ok"]
-    assert all(a[0] != "fly" and a[2] == real.CONNECTOR and len(named(e)) == 1 for a, _i, e in wire.calls)
-    assert "the work" not in str(wire.calls) and len(wire.calls) == (1 if op == "make_folder" else 2)
+    sent = [(a, e) for a, _i, e in wire.calls if a[0] != "fly"]
+    assert all(a[2] == real.CONNECTOR and len(named(e)) == 1 for a, e in sent)
+    assert "the work" not in str(wire.calls) and len(sent) == (1 if op == "make_folder" else 2)
     assert put == ([] if op == "make_folder" else [("https://store.example.test/a", b"the work")])
-    wire.calls, wire.says = [], [done(code=1, err=real.CRASHED)]  # its begin broke there: it may have gone
-    assert seat.call(op, **args)["error"].startswith("seat_error") and len(wire.calls) == 1
+    wire.calls, wire.says = [], [done(code=1, err=real.CRASHED)]  # its begin broke there: a new one may have gone
+    broke = "version_refused" if op == "send_version" else "seat_error"
+    assert seat.call(op, **args)["error"].startswith(broke) and sum(a[0] != "fly" for a, _i, _e in wire.calls) == 1
     if op == "send_file":
         wire.calls = []
         assert seat.call(op, **args | {"folder_id": ""})["error"] == "no_folder" and not wire.calls

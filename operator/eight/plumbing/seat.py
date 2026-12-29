@@ -24,7 +24,7 @@ import httpx
 from tasks import case_turn, seat_bound, seat_layout
 from tasks.seat import SeatError, SshSeat
 from tasks.seat_env import SOCKET_ENV
-from tasks.workspace_seat import WorkspaceSeat
+from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
 from eight.plumbing import OPS, reads
 from eight.plumbing.reads import SeatUnreachable
@@ -202,8 +202,9 @@ class RealSeat:
 
         A file is begun on the seat, its bytes put from here straight to the store, and ended on the seat. It is one send:
         once begun, whatever breaks says it may have gone. Only a put that stored nothing, refused or never connected, is
-        made again, to the same address of the same file: one that timed out may have landed. The address is a
-        credential: it is held here and nowhere else, not in an error either."""
+        made again: one that timed out may have landed. A new file's goes to the same address. A version's is begun
+        anew by who asked, since the begin alone sees whether the client has changed the file meanwhile. The address is
+        a credential: it is held here and nowhere else, not in an error either."""
         if name == "send_file" and not held["folder_id"]:
             return {"ok": False, "error": "no_folder"}
         writer = WorkspaceSeat(self.slug, probe=str(self.probe))  # it names the workspace as who writes, as today
@@ -212,27 +213,41 @@ class RealSeat:
             return writer.connector(PROGRAMS[name], *held.values())
         data = Path(held["path"]).read_bytes()
         sha256 = hashlib.sha256(data).hexdigest()
-        begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
+        version = name == "send_version"
+        if self.root(["true"]).returncode:  # asked first: a seat out of reach before the begin was sent nothing
+            raise SeatUnreachable("nothing placed")
+        try:
+            begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
+        except SeatPaused:
+            raise
+        except CAUGHT:
+            if version:  # its begin only looks, and asks for an address
+                return {"ok": False, "error": "version_refused"}
+            raise
         if not begun.get("ok"):
             return begun
-        for n in range(TRIES):
+        for n in range(1 if version else TRIES):
             time.sleep(PAUSE_S if n else 0)
-            try:
-                if not begun["url"].startswith("https://"):
-                    raise httpx.InvalidURL("")
-                said = httpx.put(begun["url"], content=data, headers={"Content-Type": ""}, timeout=PUT_S)  # signed so
-                broke = f"put_http_{said.status_code}" if said.status_code >= 300 else None
-            except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
-                broke = f"put_{type(exc).__name__}"
-                if not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
-                    break
-            if not broke:
+            broke, stored = self._put(begun["url"], data)
+            if not broke or stored:
                 break
         with suppress(*CAUGHT):  # the seat's own note of the send: one it did not take changes nothing about the file
             writer.connector(PROGRAMS["end_upload"], json.dumps(begun["write"]), json.dumps(broke))
+        if broke and version and not stored:
+            return {"ok": False, "error": "version_refused"}
         if broke:
             raise SeatUnreachable(broke)
         return {"ok": True, "folder_id": held["folder_id"]}
+
+    def _put(self, url: str, data: bytes) -> tuple[str | None, bool]:
+        """What broke, None when nothing did, and whether the bytes may be in the store all the same."""
+        try:
+            if not url.startswith("https://"):
+                raise httpx.InvalidURL("")
+            said = httpx.put(url, content=data, headers={"Content-Type": ""}, timeout=PUT_S)  # signed so
+        except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
+            return f"put_{type(exc).__name__}", not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
+        return (f"put_http_{said.status_code}", False) if said.status_code >= 300 else (None, True)
 
     def ssh(self) -> SshSeat:
         seat = SshSeat(self.slug, probe=str(self.probe))

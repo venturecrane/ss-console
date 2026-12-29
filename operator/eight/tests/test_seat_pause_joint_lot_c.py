@@ -85,7 +85,7 @@ class Here:
                 self._own(put[1]).write_bytes(kw["input"])
             elif gone := re.search(r"rm -f \W*(/tmp/[\w.-]+)", command):
                 self._own(gone[1]).unlink(missing_ok=True)
-            else:
+            elif not re.search(r"\btrue\b\W*$", command):  # asked before each save: the seat answers
                 raise AssertionError("a command this test does not play")
             return subprocess.CompletedProcess(argv, 0, b"", b"")
         _probe, slug, _python, dash, code = argv

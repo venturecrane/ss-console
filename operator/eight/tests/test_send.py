@@ -35,6 +35,8 @@ class Store:
         self.address, self._to = ADDRESS, ""
         self.refusals = list[int | BaseException]()  # what the next puts meet in place of being stored
         self.real = real.RealSeat("hermes-example", test_seat.REPO, log=lambda _line: None)
+        self.reach = True
+        monkeypatch.setattr(self.real, "root", lambda _argv, _in=b"": SimpleNamespace(returncode=int(not self.reach)))
         connector.begin_add_file, connector.begin_add_file_version = self._new, self._version
         connector.end_upload = self._end
         monkeypatch.setattr(real.httpx, "put", self._put)
@@ -202,14 +204,54 @@ def test_a_put_that_may_have_landed_is_never_made_again(
     assert store.steps == ["begin", *["put"] * (before + 1), "end"]
 
 
-def test_a_version_refused_once_is_one_new_version_of_that_file(at: Home, store: Store) -> None:
+def a_version(at: Home, store: Store) -> str:
     at.seat = store.seat
     fid = at.version(data=LARGE, name="B.pdf")
-    at.seat, store.refusals = store, [502]  # type: ignore[assignment]
+    at.seat = store  # type: ignore[assignment]
+    return fid
+
+
+@pytest.mark.parametrize("no", [502, 403, httpx.ConnectError(ADDRESS)])
+def test_a_version_refused_once_is_begun_anew_and_is_one_new_version_of_that_file(
+    at: Home, store: Store, no: int | BaseException
+) -> None:
+    fid = a_version(at, store)
+    store.refusals = [no]
+    assert code(at.go) == "seat_error_version_refused" and not save.began(at.home)
     (saved,) = at.go()
-    assert saved["file_id"] == fid and store.steps == ["begin", "put", "put", "end"]
+    assert saved["file_id"] == fid and store.steps == ["begin", "put", "end"] * 2
     (f,) = store.seat.files()
     assert (f["id"], f["version"], f["sha256"]) == (fid, 2, sha(LARGE))
+
+
+def test_what_the_client_saved_while_a_put_was_refused_is_never_saved_over(at: Home, store: Store) -> None:
+    """FALSIFIER: make a version's put again to the address it has, and the client's own edit is under ours."""
+    f = store.seat.matters[MATTER]["files"][a_version(at, store)]
+    store.refusals = [503]
+    assert code(at.go) == "seat_error_version_refused"
+    f.update(data=b"the client's own", version=2)
+    assert code(at.go) == "client_changed_the_file" and f["data"] == b"the client's own" and f["version"] == 2
+
+
+def test_a_version_whose_begin_got_no_answer_was_not_sent_and_is_begun_again(at: Home, store: Store) -> None:
+    a_version(at, store)
+    store.breaks["begin+"] = real.SeatError("seat call returned no payload")
+    assert code(at.go) == "seat_error_version_refused" and not save.began(at.home)
+    assert at.go() and store.steps == ["begin", "begin", "put", "end"]
+
+
+@pytest.mark.parametrize("version", [False, True])
+def test_a_seat_out_of_reach_before_the_begin_was_sent_nothing_and_is_asked_again(
+    at: Home, store: Store, version: bool
+) -> None:
+    if version:
+        a_version(at, store)
+    else:
+        at.new("Large.pdf", LARGE)
+    store.reach = False
+    assert code(at.go) == "seat_error_seat_unreachable:nothing_placed" and not store.steps and not save.began(at.home)
+    store.reach = True
+    assert at.go() and store.steps == ["begin", "put", "end"] and len(store.seat.files()) == 1
 
 
 def test_a_version_is_sent_once_and_only_over_what_the_work_was_made_from(at: Home, store: Store) -> None:
