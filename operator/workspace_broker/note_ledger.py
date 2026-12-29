@@ -190,18 +190,9 @@ class NoteLedger(ReplyOnce):
             conn.close()
 
 
-#: ``recorded_by`` of the note that only tells a person their request is still being worked on
-#: (``workrunner_adapters/stuck_word.py``).
-RECORDED_BY_STUCK_WORD = "stuck-word"
-#: This note is an ANSWER: every other one. A condition on ``note_tasks``, for each reader that asks whether a person
-#: was answered (``ops_owed``, the overlay's ``shared/review_answered``).
-NOTE_IS_ANSWER = f"recorded_by != '{RECORDED_BY_STUCK_WORD}'"
-
 __all__ = [
     "AUDIT_TYPE",
     "NEW_MESSAGE_REF_PREFIX",
-    "NOTE_IS_ANSWER",
-    "RECORDED_BY_STUCK_WORD",
     "SKILL_NAME",
     "STATES",
     "TRIGGER_NEW_MESSAGE",
