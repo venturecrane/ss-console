@@ -1,4 +1,4 @@
-"""What each read of the negotiation watch is given: whole matters, fitted to one call and to the job's cap.
+"""What each read of the negotiation watch is given: one matter a call, fitted to the call and to the job's cap.
 Pure: no ctx, no I/O.
 
 A MATTER is its new documents, always, and then its earlier ones from the newest back, whole files only, until
@@ -7,8 +7,8 @@ A MATTER is its new documents, always, and then its earlier ones from the newest
 middle of a records print. These are the sizes the readers' instructions were tried on. What a reader quotes is
 still checked against the full text, by the seat.
 
-A BATCH is whole matters, up to ``MATTER_CHARS`` characters together, its index numbering its documents from 1.
-A matter whose new documents alone are more than one call can carry (``budget``) is read over several batches: a
+A BATCH is what one call carries: ONE matter, never two, its index numbering its documents from 1. A matter whose
+new documents alone are more than one call can carry (``budget``) is read over several batches: a
 document over the budget in PARTS, cut where its numbered messages begin (the seat's ``messages.render`` starts
 each with a line ``=== MESSAGE <n> | ...``), each part its own index entry with the document's file id. Message
 numbers are never renumbered: they are the numbers the seat checks against. One message longer than a whole
@@ -206,33 +206,14 @@ def size_of(items: list[Item]) -> int:
     return sum(weight(e, t) for e, t in items)
 
 
-def _numbered(items: list[Item]) -> list[Item]:
-    return [({"doc": n, "file": f"doc-{n}.txt", **e}, t) for n, (e, t) in enumerate(items, start=1)]
-
-
-def pack(matters: list[Matter], room: int) -> list[list[Item]]:
-    """The batches: whole matters together up to ``MATTER_CHARS``; a matter over ``room`` characters alone, over
-    as many batches as it takes."""
-    out: list[list[Item]] = []
-    held: list[Item] = []
-    for m in matters:
-        items = [x for doc in m.documents for x in _items(doc, room - PART_ROOM)]
-        if held and size_of(held) + size_of(items) > MATTER_CHARS:
-            out.append(held)
-            held = []
-        if size_of(items) <= room:
-            held += items
-            continue
-        some: list[Item] = []
-        for item in items:
-            if some and size_of(some) + weight(*item) > room:
-                out.append(some)
-                some = []
-            some.append(item)
-        out.append(some)
-    if held:
-        out.append(held)
-    return [_numbered(b) for b in out]
+def calls_of(m: Matter, room: int) -> list[list[Item]]:
+    """One matter's batches, each one call: one, or as many as its documents take at ``room`` characters each."""
+    out: list[list[Item]] = [[]]
+    for item in (x for doc in m.documents for x in _items(doc, room - PART_ROOM)):
+        if out[-1] and size_of(out[-1]) + weight(*item) > room:
+            out.append([])
+        out[-1].append(item)
+    return [[({"doc": n, "file": f"doc-{n}.txt", **e}, t) for n, (e, t) in enumerate(b, start=1)] for b in out]
 
 
 def fit(matters: list[Matter], room: int, reads: int, left: int) -> tuple[list[Matter], list[str]]:
@@ -240,21 +221,23 @@ def fit(matters: list[Matter], room: int, reads: int, left: int) -> tuple[list[M
     expected to cost at most ``left`` micros (the module's docstring, THE CAP). ``matters`` lose the earlier
     documents left out."""
 
-    def cost(some: list[Matter]) -> int:
-        return estimate_micros([size_of(b) for b in pack(some, room)], reads)
+    def cost(m: Matter) -> int:
+        return estimate_micros([size_of(b) for b in calls_of(m, room)], reads)
 
-    while cost(matters) > left:
+    costs = {m.id: cost(m) for m in matters}
+    while sum(costs.values()) > left:
         last = next((m for m in reversed(matters) if m.earlier), None)
         if last is None:
             break
         last.earlier.pop()
+        costs[last.id] = cost(last)
     kept: list[Matter] = []
     for m in matters:
-        if cost([*kept, m]) <= left:
+        if sum(costs[k.id] for k in kept) + costs[m.id] <= left:
             kept.append(m)
     read = {m.id for m in kept}
     return kept, [m.id for m in matters if m.id not in read]
 
 
-__all__ = ["CHARS_PER_TOKEN", "Matter", "budget", "estimate_micros", "fit", "matters_of", "pack", "parts", "shortened",
-           "size_of", "weight"]  # fmt: skip
+__all__ = ["CHARS_PER_TOKEN", "Matter", "budget", "estimate_micros", "fit", "calls_of", "matters_of", "parts",
+           "shortened", "size_of", "weight"]  # fmt: skip

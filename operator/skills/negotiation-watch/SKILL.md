@@ -73,14 +73,15 @@ then enters each one and records each notice.
    PDF, Word document or email. **Coverage gap:** a scan or email saved under a
    generic name (for example "Scan_0042.pdf") is not read, so an offer inside it
    is neither entered nor announced.
-3. **Two readers, each alone, list what happened.** Each is given, for every
-   matter with a new document, the new documents, the matter's other offer-named
+3. **Two readers, each alone, list what happened.** Each is given, one matter at
+   a time, for every matter with a new document, the new documents, the matter's other offer-named
    files saved in the last 60 days (20 at most) and the matter's tabs as they
    stand, and returns the finished list of every offer, demand and acceptance
    with the words that show it, and what it set aside and why. The seat's code
    holds each entry to the papers (the quoted words, the amount in its words, the
    date in its words, the side against an email's sender, the tab and the row)
-   and enters an event only when both give the identical entry.
+   and enters an event only when both give the identical entry and a new document
+   is among its papers: what only earlier files show was judged when they were new.
    - The paying side's letter or email is an event as received. The client's own
      insurer is the paying side too.
    - The firm's own demand, counter or 998 offer is an event only when the file
@@ -105,8 +106,8 @@ then enters each one and records each notice.
    entered is changed" is the summary the Operator itself wrote at the top of the
    tab (it opens "Entered <date> from the offer letters and emails saved in this
    file."): after a row goes in, its "Latest:" part is rewritten from the tab as
-   it now stands (the latest offer and when, accepted if the document showed it,
-   and any newer figure of ours with no response), then read back. A summary the
+   it now stands (the latest offer and when, who made it when the row is the
+   Operator's own, and any newer figure of ours with no response), then read back. A summary the
    firm wrote is never touched.
 5. **Records one notice per new offer or acceptance.** One already on the tab is
    not a notice and nobody is emailed. The other side's figure that both readers
@@ -117,7 +118,8 @@ then enters each one and records each notice.
    read after three tries. Our own figure that could not be entered is SMD's.
 
 One sitting decides: a document that was read is never read again to settle a
-question. Matters the slot's spend limit cannot pay for wait for the next slot,
+question. A matter whose readers gave no usable list is tried again in the next
+slots, three tries in all; the other matters are entered. Matters the slot's spend limit cannot pay for wait for the next slot,
 and SMD is told once.
 
 The watch's cursor for a matter moves only after its writes read back, and only

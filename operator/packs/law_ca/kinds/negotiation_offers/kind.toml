@@ -33,7 +33,7 @@ step_in_limit_s = 172800
 # what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
 # hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
-text = "A reading run did not finish: it ran out of time or budget, failed, or left no usable result twice, or the job was laid out for another release's instructions. Nothing was entered; the next slot reads the same documents again."
+text = "The model or its session answered for not one matter, or the job was laid out for another release's instructions. Nothing was entered and no document's try was spent; the next slot reads the same documents again. (One matter's failed reads never stop the others: the seat counts a try of its documents.)"
 owner = "smd"
 
 # Checked before any read is paid (job.py ``documents_step``): with every earlier document left out, the reads of

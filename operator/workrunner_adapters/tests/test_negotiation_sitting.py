@@ -712,7 +712,8 @@ def _saved_case(tmp_path: Path, *answers: dict[str, Any]) -> Path:
     from packs.law_ca.negotiation import batches
 
     laid = negotiation_sitting.laid_out(PLAN)
-    (batch,) = batches.pack(batches.matters_of(laid["documents"]), 1_000_000)
+    (only,) = batches.matters_of(laid["documents"])
+    (batch,) = batches.calls_of(only, 1_000_000)
     index, case = [e for e, _t in batch], tmp_path / "case-1"
     (case / "inputs").mkdir(parents=True)
     for name, text in (
@@ -754,3 +755,21 @@ def test_three_saved_answers_are_checked_two_at_a_time_and_a_miss_is_counted(tmp
     assert total["total"]["matters_asked"] == 2
     with pytest.raises(SystemExit):
         negotiation_check.check(_saved_case(tmp_path / "one", lists()), {})
+
+
+def test_saved_answers_in_the_plain_layout_are_read_and_an_unusable_one_is_said(tmp_path: Path) -> None:
+    """The inputs beside the answers, no file ids, an answer that names another matter too, one that is no lists."""
+    from workrunner_adapters import negotiation_check
+
+    case = _saved_case(tmp_path, lists(offer()), lists(offer()), lists()) / "case-1"
+    for p in (case / "inputs").iterdir():
+        p.rename(case / p.name)
+    index = [{k: d[k] for k in ("doc", "file", "matter")} for d in json.loads((case / "index.json").read_text())]
+    (case / "index.json").write_text(json.dumps([{**d, "file": f"inputs/{d['file']}"} for d in index]))
+    said = json.loads((case / "reader-1" / "lists.json").read_text())
+    said["matters"].append({"matter": "24-0099", "events": [], "set_aside": []})
+    (case / "reader-1" / "lists.json").write_text(json.dumps(said))
+    (case / "reader-3" / "lists.json").write_text("not lists")
+    bad, one, total = negotiation_check.check(tmp_path, {})
+    assert bad["unusable"] == "reader-3/lists.json" and total["total"]["unusable"] == 1
+    assert [(o["row"], o["files"]) for o in one["enter"]] == [(2, ["doc-1"])]

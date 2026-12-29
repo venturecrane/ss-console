@@ -71,11 +71,11 @@ def test_the_jobs_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() 
     assert stop_owners.owner(job.OVER_CAP) == "smd"
 
 
-# -- packing ---------------------------------------------------------------------------------------------------
+# -- calls -----------------------------------------------------------------------------------------------------
 
 
 def _packed(docs: list[dict[str, Any]], room: int = B) -> list[list[batches.Item]]:
-    return batches.pack(batches.matters_of(docs), room)
+    return [b for m in batches.matters_of(docs) for b in batches.calls_of(m, room)]
 
 
 def test_a_long_message_keeps_its_start_and_end_and_says_what_was_cut() -> None:
@@ -98,24 +98,20 @@ def test_new_documents_always_go_in_and_earlier_ones_from_the_newest_back_whole_
     assert batches.matters_of([_doc("old", ["x"], earlier=True)]) == []  # nothing new: nothing to read
 
 
-def test_a_batch_holds_whole_matters_each_batch_numbered_from_one() -> None:
-    half = _long(batches.MATTER_CHARS // 2 - 20_000)
-    docs = [_doc("a", half, "m-a"), _doc("b", half, "m-b"), _doc("c1", half, "m-c"), _doc("c2", ["x"], "m-c", True)]
-    packed = _packed(docs)
-    assert [[(e["doc"], e["file"], e["file_id"]) for e, _t in b] for b in packed] == [
-        [(1, "doc-1.txt", "a"), (2, "doc-2.txt", "b")], [(1, "doc-1.txt", "c1"), (2, "doc-2.txt", "c2")]
+def test_a_call_never_holds_two_matters_and_numbers_its_documents_from_one() -> None:
+    packed = _packed([_doc("a", ["x"], "m-a"), _doc("b1", ["x"], "m-b"), _doc("b2", ["x"], "m-b", True)])
+    assert [[(e["doc"], e["file"], e["file_id"], e.get("earlier")) for e, _t in b] for b in packed] == [
+        [(1, "doc-1.txt", "a", None)], [(1, "doc-1.txt", "b1", None), (2, "doc-2.txt", "b2", True)]
     ]  # fmt: skip
-    assert [e.get("earlier") for e, _t in packed[1]] == [None, True]
 
 
 def test_a_matter_whose_new_documents_pass_one_call_is_read_over_several_and_loses_no_message() -> None:
     bodies = [f"{n} {_body(batches.LONG - 200)}" for n in range(100)]  # over two budgets of text
-    packed = _packed([_doc("small", ["hello"], "m-0"), _doc("huge", bodies, "m-1")])
-    assert [e["file_id"] for e, _t in packed[0]] == ["small"]
-    entries = [e for b in packed[1:] for e, _t in b]
+    packed = _packed([_doc("huge", bodies, "m-1")])
+    entries = [e for b in packed for e, _t in b]
     assert len(entries) >= 3 and all(batches.size_of(b) <= B for b in packed)
     assert [e["part"] for e in entries] == list(range(1, len(entries) + 1))
-    assert [n for b in packed[1:] for _e, t in b for n in _numbers(t)] == list(range(100))
+    assert [n for b in packed for _e, t in b for n in _numbers(t)] == list(range(100))
     assert all(e["messages"] == 100 for e in entries)  # the document's own count, never the part's
 
 
@@ -157,13 +153,16 @@ class Ctx:
     """The job's context: a planned folder, kept files by sha256, and a model that lists the message holding
     ``MARK`` in each document of its request, by the number printed on that message."""
 
-    def __init__(self, tmp: Path, docs: list[dict[str, Any]], cap_left: int | None = None) -> None:
+    def __init__(self, tmp: Path, docs: list[dict[str, Any]], cap_left: int | None = None,
+                 bad: dict[str, Any] | None = None) -> None:  # fmt: skip
         tmp.mkdir(parents=True, exist_ok=True)
         mids = dict.fromkeys(d["matter"] for d in docs)
         about = {"firm": {"names": ["Example Law"]}, "matters": {m: {"number": m} for m in mids}}
         laid = {"asks": job.BRIEFS, "readers": 2, "about": about, "documents": docs}
         (tmp / "documents.json").write_text(json.dumps(laid))
         self.folder, self.cap_left = tmp, cap_left
+        #: What the model answers for a matter in place of its lists.
+        self.bad = bad or {}
         self.files: dict[str, bytes] = {}
         self.results: dict[str, Any] = {}
         self.calls: list[tuple[str, int]] = []
@@ -196,7 +195,10 @@ class Ctx:
         self.calls.append((key, sum(len(t) for t in texts.values())))
         index = json.loads(texts["index.json"])
         out: dict[str, Any] = {e["matter"]: {"matter": e["matter"], "events": [], "set_aside": []} for e in index}
-        assert set(json.loads(texts["about.json"])["matters"]) == set(out)  # its own matters, no other
+        (mid,) = out  # one matter a call
+        assert set(json.loads(texts["about.json"])["matters"]) == {mid}
+        if mid in self.bad:
+            return ModelReply(content=self.bad[mid], cost_micros=1000)
         for e in index:
             at = texts[e["file"]].find(MARK)
             if at >= 0:
@@ -231,8 +233,35 @@ def test_a_long_matter_read_over_batches_is_one_list_a_reader_with_the_documents
     }
     assert got == {"m-1": [[("short", 1)]] * 2, "m-2": [[("long", 57)]] * 2, "m-3": [[], []]}
     assert all(size <= B for _k, size in ctx.calls)  # no call over the budget
-    # A batch's reads run one after another, so the later ones find its inputs cached.
+    # A matter's reads run one after another, so the later ones find its inputs cached.
     assert [k for k, _s in ctx.calls[:4]] == ["read:1:1", "read:2:1", "read:1:2", "read:2:2"]
+
+
+NO_LISTS = {"json": {"matters": []}, "stop_reason": "end_turn"}
+SILENCE = {"error": "OverloadedError"}
+MANY = {"json": {"matters": [{"matter": "m-2", "events": [{"sources": []}] * 61, "set_aside": []}]}}
+
+
+@pytest.mark.parametrize(("bad", "code", "asked"), [(NO_LISTS, "read_unusable", ["read:1:2", "read:1:2:again"]),
+                                                    (SILENCE, "read_failed", ["read:1:2", "read:1:2:again"]),
+                                                    (MANY, "read_unusable", ["read:1:2"])])  # fmt: skip
+def test_one_matters_lost_answer_fails_that_matter_alone(tmp_path: Path, bad: Any, code: str, asked: Any) -> None:
+    docs = [_doc("one", [MARK], "m-1"), _doc("two", ["x"], "m-2"), _doc("two-b", ["x"], "m-2"),
+            _doc("old", ["x"], "m-2", True), _doc("three", [MARK], "m-3")]  # fmt: skip
+    ctx = Ctx(tmp_path, docs, bad={"m-2": bad})
+    staged = _run(ctx)
+    assert [m["matter"] for m in staged["matters"]] == ["m-1", "m-3"]
+    assert staged["documents"] == [{"file_id": "one", "sha256": "one"}, {"file_id": "two", "failed": code},
+                                   {"file_id": "two-b", "failed": code}, {"file_id": "three", "sha256": "three"}]  # fmt: skip
+    # Its second reader is never paid for; the other matters' are.
+    assert [k for k, _s in ctx.calls] == ["read:1:1", "read:2:1", *asked, "read:1:3", "read:2:3"]
+
+
+def test_when_the_model_answers_for_no_matter_the_slot_stops_and_no_try_is_spent(tmp_path: Path) -> None:
+    ctx = Ctx(tmp_path, [_doc("a", ["x"], "m-1"), _doc("b", ["x"], "m-2")], bad={"m-1": SILENCE, "m-2": SILENCE})
+    ctx.results["documents"] = job.run_step("documents", ctx).result  # type: ignore[arg-type, union-attr]
+    got = job.run_step("read", ctx)  # type: ignore[arg-type]
+    assert isinstance(got, NeedHelp) and got.stop_code == job.WORK_FAILED and "did not answer" in got.tried
 
 
 def _cost(chars: int) -> int:

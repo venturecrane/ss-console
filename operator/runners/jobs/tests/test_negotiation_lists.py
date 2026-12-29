@@ -258,6 +258,24 @@ def test_what_rests_only_on_papers_saved_earlier_says_nothing(tmp_path, monkeypa
     assert code == 0 and _alerts(seat) == 1 and len(_held(seat)) == 1
 
 
+def test_the_first_run_after_a_release_enters_and_emails_nothing_for_old_letters(tmp_path, monkeypatch, capsys):
+    """Both readers list an old offer the tab lacks, beside a new one: only the new one is the firm's news."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
+    arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)  # judged by an earlier release
+    _save(seat, "n1", "Offer two", carrier_email("We now offer $20,000 to resolve all claims.", 7), 7)
+    new = event([("n1", 0)], "We now offer $20,000 to resolve all claims.", "counter_offer", 20000, "2026-10-07")
+    copy = aside([("n1", 0), ("o1", 0)], "second_hand", 15000)  # a copy of the old event is no question either
+    job, _dry = seat.run(both(_offer(), new, asides=[copy]), capsys)
+    assert [r["offer_amount"] for r in _rows(seat).values()] == ["20000"]
+    (notice,) = seat.notices(job)
+    assert "$20,000" in notice["text"] and _alerts(seat) == 0 and _held(seat) == []
+    # A new copy of an old letter among the sources is something new: it is entered.
+    _save(seat, "o2", "Offer copy", carrier_email(f"{OFFER} Second copy.", 5), 8)
+    seat.run(both(_offer("o1", "o2")), capsys)
+    assert [r["offer_amount"] for r in _rows(seat).values()] == ["20000", "15000"]
+
+
 # -- the letter's own text ----------------------------------------------------------------------------------------
 
 

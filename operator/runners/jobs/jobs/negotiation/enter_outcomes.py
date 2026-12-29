@@ -5,8 +5,8 @@ settles, this decides, the apply (``enter_apply``) writes.
 WHAT EACH ENDING SAYS, AND TO WHOM:
 
 * AGREED AND NEW: one row in the tab's next free one. The other side's: the firm gets its one notice
-  (``notice.compose``, ``notice.acceptance``). Our own figure, and a seeded matter's earlier files, are
-  entered with none.
+  (``notice.compose``, ``notice.acceptance``). Our own figure, and what a never-seen matter's offer files from
+  before the watch show, are entered with none.
 * AGREED AND ALREADY ROW N, which holds that amount and date: nothing is written or said.
 * AGREED, NOT ENTERABLE (row N lacks the amount or has another date; another row already holds that amount
   and date; no tab, a tab the firm keeps, ten rows full): nothing is written. SMD is told, and the firm gets
@@ -18,7 +18,7 @@ WHAT EACH ENDING SAYS, AND TO WHOM:
 * A DOCUMENT THAT COULD NOT BE READ: its own three tries (``attempts.json``), then the firm and SMD are told.
 
 One sitting decides: a document that was read is never read again as new, whatever came of it. What rests
-only on papers saved earlier is told to no one: they were judged when they were new.
+only on papers saved earlier is not entered and told to no one: they were judged when they were new.
 
 SMD hears by count, with the matter's number (``events_for_smd``, which the delivered verdict's proof block
 carries to the hourly triage: ``offer_check.proof``); what each one is about is kept in ``held.json``.
@@ -207,10 +207,10 @@ def _enter(pm: _Matter, a: Agreed, t: _Tab, p: Papers) -> dict[str, Any]:
 
 
 def _quiet(pm: _Matter, sources: list[votes.Source], p: Papers) -> bool:
-    """It rests on a seeded matter's earlier files alone, which the firm has had: never announced as new."""
-    fids = {f for f, _n in sources}
-    new = fids & p.new
-    return new <= pm.m.quiet if new else pm.m.seed and bool(fids)
+    """Its new papers are a never-seen matter's files from before the watch, which the firm has had: never
+    announced as new."""
+    new = {f for f, _n in sources} & p.new
+    return bool(new) and new <= pm.m.quiet
 
 
 def _say(pm: _Matter, p: Papers, sources: list[votes.Source], about: dict[str, Any], reason: str,
@@ -248,9 +248,8 @@ def _settled(pm: _Matter, a: Agreed, tabs: dict[int, _Tab], p: Papers) -> None:
         pm.outcome("enter", {**about, "row": row["row"] + 1}, a.sources)
         return
     pm.outcome("surfaced", about, a.sources, why)
-    if votes.fresh(a.sources, p):
-        event = _event(_payer([x.said for x in a.entries], p), e.said["kind"], cents, when)
-        _say(pm, p, a.sources, about, why, event if side == "theirs" and why != TWICE else None)
+    event = _event(_payer([x.said for x in a.entries], p), e.said["kind"], cents, when)
+    _say(pm, p, a.sources, about, why, event if side == "theirs" and why != TWICE else None)
 
 
 def _asked(pm: _Matter, q: Question, p: Papers) -> None:

@@ -154,7 +154,7 @@ def work(ctx: Any, key: str, brief: str, *, reads: list[Any], answer: str, timeo
     """``Ctx.work``'s reply, from one direct call when ``direct`` and its inputs allow, else from the agent session
     itself: the answer kept as the file ``answer``, so the step reads it as a session's (``common.json_out``). An
     answer cut off at its token cap is asked once more with the larger cap (``<key>:long``); no answer is the
-    session's ``no_output``. ``cache_inputs``: the inputs are a cached prefix too, for a step that asks several
+    session's ``no_output``, with ``no_reply`` when the model itself never answered. ``cache_inputs``: the inputs are a cached prefix too, for a step that asks several
     calls of the same brief on the same inputs (the negotiation watch's reads), each after the first billed
     at the cache rate."""
     asked = request(ctx, key, brief, reads, answer, cache_inputs=cache_inputs) if direct else None
@@ -168,7 +168,9 @@ def work(ctx: Any, key: str, brief: str, *, reads: list[Any], answer: str, timeo
         spent += max(int(reply.cost_micros), 0)
         data, _cut = answer_of(reply.content)
     if data is None:
-        return {"ok": False, "error_code": "no_output", "files": [], "usage_micros": spent}
+        silent = isinstance(reply.content, dict) and bool(reply.content.get("error"))
+        said = {"no_reply": True} if silent else {}
+        return {"ok": False, "error_code": "no_output", "files": [], "usage_micros": spent, **said}
     kept = dict(ctx.keep(answer, json.dumps(data, ensure_ascii=False).encode("utf-8")))
     ref = {"name": answer, "sha256": kept["sha256"], "size": kept["size"]}
     return {"ok": True, "files": [ref], "usage_micros": spent}

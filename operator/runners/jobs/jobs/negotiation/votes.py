@@ -14,7 +14,10 @@ MEANS, and which papers show one event. Code never pairs, merges or guesses that
 
 Everything else is a QUESTION for a person, and one reader is enough to raise one: an entry the others do not
 give is one. Silence needs ``VOTES`` readers too, each setting the same thing aside for the same harmless reason
-(``SILENT``); and nothing is asked of what rests only on papers saved earlier: they were judged when new.
+(``SILENT``).
+
+What rests only on papers saved EARLIER is neither entered nor asked about: they were judged when new. An event
+needs a new document among its sources.
 """
 
 from __future__ import annotations
@@ -312,7 +315,7 @@ def _set_aside(asides: list[tuple[int, dict[str, Any]]], agreed: list[Agreed], p
     return out
 
 
-def fresh(sources: list[Source], p: Papers) -> bool:
+def _fresh(sources: list[Source], p: Papers) -> bool:
     """Whether any of them is a document new in this run (none named, or one no paper is, is told as new)."""
     return not sources or any(f in p.new or f not in p.docs for f, _n in sources)
 
@@ -328,7 +331,7 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
     """The questions that rest on something new, those about one amount in one message told as one."""
     out: list[Question] = []
     for q in questions:
-        if not fresh(q.sources, p):
+        if not _fresh(q.sources, p):
             continue
         same = next((x for x in out if _alike(x, q)), None)
         if same is None:
@@ -343,14 +346,16 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
 
 def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Question]]:
     """(the events the readers agree on, oldest first; the questions for a person), from each reader's
-    ``{"events", "set_aside"}`` for one matter."""
+    ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still settles a set-aside copy of
+    it, and goes no further."""
     entries = [check(r, e, p) for r, one in enumerate(reads) for e in one["events"]]
     asides = [(r, a) for r, one in enumerate(reads) for a in one["set_aside"]]
     agreed = _agreed(entries)
     carried = {id(e) for a in agreed for e in a.entries}
     left = [e for e in entries if id(e) not in carried]
     questions = [*_not_entered(left), *_set_aside(asides, agreed, p)]
-    return sorted(agreed, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
+    arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
+    return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
 
 
 __all__ = [
@@ -362,7 +367,6 @@ __all__ = [
     "Papers",
     "Question",
     "cents_of",
-    "fresh",
     "settle",
     "tab_of",
 ]

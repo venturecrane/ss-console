@@ -40,20 +40,27 @@ nothing written anywhere.
 
     python -m workrunner_adapters.negotiation_check <folder> [--keys <keys.json>] [--text]
 
-A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: the readers' inputs as
-the job gives them (``index.json``, ``about.json`` with each matter's numbered tabs, and each document's numbered
-text), and beside them, at any depth, each reader's answer as a ``lists*.json``. A case with more answers than an
-entry needs readers is checked once for every set of them. Each case goes through the job's own parser
+A case is any folder under ``<folder>`` (or itself) that holds the readers' inputs, in it or in its ``inputs``:
+``index.json``, ``about.json`` and the texts the index names, in the layout the readers' instructions describe
+(packs/law_ca/negotiation/briefs). In the case folder too, at any depth, is each reader's answer, a
+``lists*.json``. A case with more answers than an entry needs readers is checked once for every set of them; an
+answer the job would not take is a line of its own (``unusable``) and is left out. Each case goes through the
+job's own parser
 (packs/law_ca/negotiation/reads.py), the seat's record (``enter_record``) and what the seat makes of it
 (``enter_outcomes``), every tab taken as one the Operator keeps. Printed, one JSON line each: every matter's
 rows entered and already there, the questions SMD would get with their reasons and how many emails the firm would
 get (``--text``: the emails too), then the totals. What needs more than one matter's papers (one file on two
 matters) is not tried here.
 
-``keys.json`` is the right answers, ``{"<matter id, or the case folder's name>": {"events": [{"side": "theirs",
-"amount": 15000, "date": "2026-10-05", "tab": 1, "row": null}], "question": true}}``: an event is held only to the
-keys given, ``row`` null for one that must be entered and a number for one already on that row; ``question``,
-when given, whether SMD must be told of the matter.
+``keys.json`` is the right answers, one entry a matter, named by its id in ``index.json`` or its case folder's name:
+
+    {"<matter>": {"events": [{"side": "theirs", "amount": 15000, "date": "2026-10-05", "tab": 1, "row": null}],
+                  "question": false}}
+
+An event is held only to the fields given (``kind`` may be given too); ``amount`` null when none is stated; ``row``
+null for one that must be entered and the row's number for one already there. An event of earlier papers alone is
+never entered, so leave it out. ``question``, when given, is whether SMD must be told of the matter. A matter with
+no entry is printed and not scored.
 """
 
 from __future__ import annotations
@@ -177,13 +184,21 @@ def _messages(text: str) -> list[Any]:
     ]  # fmt: skip
 
 
+def _inputs(case: Path) -> Path:
+    return case / "inputs" if (case / "inputs" / "index.json").is_file() else case
+
+
 def _case(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
     """A case's index (a document with no file id named by its number), what was known, and its texts by file id."""
-    inputs = folder / "inputs"
+    inputs = _inputs(folder)
     raw = json.loads((inputs / "index.json").read_text(encoding="utf-8"))
-    index = [{**d, "file_id": str(d.get("file_id") or f"doc-{d['doc']}"), "matter": str(d["matter"])} for d in raw]
+    index = [
+        {**d, "file_id": str(d.get("file_id") or f"doc-{d['doc']}"), "matter": str(d["matter"]),
+         "name": str(d.get("name") or d["file"])}
+        for d in raw
+    ]  # fmt: skip
     about = json.loads((inputs / "about.json").read_text(encoding="utf-8"))
-    texts = {d["file_id"]: (inputs / str(d["file"])).read_text(encoding="utf-8") for d in index}
+    texts = {d["file_id"]: (inputs / str(d["file"]).removeprefix("inputs/")).read_text(encoding="utf-8") for d in index}
     return index, about, texts
 
 
@@ -198,17 +213,44 @@ def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
+def _of(raw: Any, mid: str, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """One saved answer's lists for one matter, as the job takes them (``reads.parse``)."""
+    from packs.law_ca.negotiation import reads
+
+    said = raw.get("matters") if isinstance(raw, dict) else None
+    own = (
+        [{**m, "matter": mid} for m in said if isinstance(m, dict) and str(m.get("matter")) == mid]
+        if isinstance(said, list)
+        else []
+    )
+    return reads.parse({"matters": own}, [d for d in index if d["matter"] == mid])
+
+
+def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
+    """(each usable answer saved in the case, by its path there; a line for each the job would not take)."""
+    good, bad = [], []
+    for p in sorted(case.rglob("lists*.json")):
+        name = str(p.relative_to(case))
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            for mid in {d["matter"] for d in index}:
+                _of(raw, mid, index)
+            good.append((name, raw))
+        except ValueError as exc:
+            bad.append({"case": case.name, "unusable": name, "why": str(exc)[:200]})
+    return good, bad
+
+
 def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], said: list[Any]) -> list[dict]:
     """What the seat would do with these answers, matter by matter: its own plan of each
     (``enter_outcomes.matter_plan``)."""
     from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, votes  # pyright: ignore[reportMissingImports]
-    from packs.law_ca.negotiation import reads
 
-    given = [reads.parse(raw, index) for raw in said]
     firm = quotes.Firm(frozenset(about["firm"].get("domains") or []), tuple(about["firm"].get("names") or []))
     out = []
     for mid in dict.fromkeys(d["matter"] for d in index):
         mine = [d for d in index if d["matter"] == mid]
+        given = [_of(raw, mid, index) for raw in said]
         known = about["matters"].get(mid) or {}
         docs, messages = {}, {}
         for d in mine:
@@ -218,7 +260,7 @@ def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str,
         new = [d["file_id"] for d in mine if not d.get("earlier")]
         rec = {"job": "check", "asks": votes.ASKS, "seen": "0" * 16,
                "documents": [{"file_id": f, "sha256": "0" * 64} for f in new],
-               "matters": [{"matter": mid, "reads": [one[mid] for one in given]}]}  # fmt: skip
+               "matters": [{"matter": mid, "reads": given}]}  # fmt: skip
         fields = enter_record.parse(rec, "check", {})
         files = [{"id": f, "name": Path(d.name).stem, "ext": d.ext} for f, d in docs.items()]
         row = {"id": mid, "number": known.get("number") or "", "title": known.get("title") or ""}
@@ -273,16 +315,18 @@ def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[s
 
     lines: list[dict[str, Any]] = []
     total: Counter[str] = Counter()
-    for case in sorted(p.parent.parent for p in folder.rglob("inputs/index.json")):
+    found = [p.parent for p in folder.rglob("index.json")]
+    for case in sorted({p.parent if p.name == "inputs" else p for p in found}):
         index, about, texts = _case(case)
-        answers = sorted(p for p in case.rglob("lists*.json") if case / "inputs" not in p.parents)
-        if len(answers) < votes.READERS:
+        answers, unusable = _answers(case, index)
+        lines += unusable
+        total["unusable"] += len(unusable)
+        if len(answers) + len(unusable) < votes.READERS:
             raise SystemExit(f"{case}: {len(answers)} answers saved; an entry needs {votes.READERS} readers")
         for some in combinations(answers, votes.READERS):
-            said = [json.loads(p.read_text(encoding="utf-8")) for p in some]
-            for plan in decided(index, about, texts, said):
+            for plan in decided(index, about, texts, [raw for _name, raw in some]):
                 mid = plan["matter"]["id"]
-                line = {"case": case.name, "matter": mid, "answers": [str(p.relative_to(case)) for p in some],
+                line = {"case": case.name, "matter": mid, "answers": [name for name, _raw in some],
                         **_line(plan, text)}  # fmt: skip
                 key = keys.get(mid) or keys.get(case.name)
                 if key is not None:

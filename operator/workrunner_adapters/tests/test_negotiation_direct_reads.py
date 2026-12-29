@@ -108,31 +108,20 @@ def test_the_brief_is_the_system_prompt_and_the_documents_a_prefix_the_reads_sha
     assert all(q == first for _k, q in model.calls)
 
 
-def test_an_answer_that_leaves_out_a_matter_is_no_answer(tmp_path: Path, direct: Any) -> None:
-    """One reader's silence about a matter must not pass for "nothing here"."""
-
-    class Leaves(Model):
-        def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
-            got = super().call(idem_key, request)
-            return ModelReply({**got.content, "json": {"matters": []}}, CALL_MICROS, {})
-
-    model = direct(Leaves(ns.GOOD))
-    seat = ns.Seat()
-    assert ns._run(tmp_path, seat, NoSessions({})) == "could_not_work_failed"
-    assert _keys(model) == ["read:1:1", "read:1:1:again"] and seat.entered == []
-
-
-def test_a_call_with_no_usable_answer_is_asked_once_more_and_a_second_miss_is_the_stop(
+def test_a_reader_with_no_usable_answer_is_asked_once_more_and_a_second_miss_counts_a_try(
     tmp_path: Path, direct: Any
 ) -> None:
+    """One reader's silence about a matter must not pass for "nothing here"."""
     model = direct(Model(ns.GOOD, empty_keys=("read:2:1",)))
     assert ns._run(tmp_path, ns.Seat(), NoSessions({})) == "delivered"
     assert _keys(model) == ["read:1:1", "read:2:1", "read:2:1:again"]
     model = direct(Model({**ns.GOOD, 2: None}))
     seat = ns.Seat()
-    assert ns._run(tmp_path / "miss", seat, NoSessions({}), job=ns.NEXT) == "could_not_work_failed"
-    assert _keys(model) == ["read:1:1", "read:2:1", "read:2:1:again"]  # stopped at the read that gave nothing
-    assert seat.entered == [] and [a["code"] for op, a in seat.calls if op == "negotiation_end"] == ["work_failed"]
+    assert ns._run(tmp_path / "miss", seat, NoSessions({}), job=ns.NEXT) == "delivered"
+    assert _keys(model) == ["read:1:1", "read:2:1", "read:2:1:again"]
+    record = seat.entered[0]["record"]
+    assert record["matters"] == [] and {d["failed"] for d in record["documents"]} == {"read_unusable"}
+    assert ns._entered(seat) == []
 
 
 def test_the_run_shape_old_and_new_on_the_same_slot(tmp_path: Path, direct: Any, capsys: Any) -> None:

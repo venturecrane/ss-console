@@ -15,41 +15,36 @@ KIND = Path(__file__).resolve().parents[1] / "kinds" / "negotiation_offers"
 INDEX = [
     {"doc": 1, "file": "doc-1.txt", "file_id": "f1", "matter": "m1", "messages": 2},
     {"doc": 2, "file": "doc-2.txt", "file_id": "f2", "matter": "m1", "messages": 1},
-    {"doc": 3, "file": "doc-3.txt", "file_id": "f3", "matter": "m2", "messages": 1},
 ]
 
 
-def _said(m1: Any = (), aside: Any = (), **m2: Any) -> dict[str, Any]:
-    return {"matters": [{"matter": "m1", "events": list(m1), "set_aside": list(aside)},
-                        {"matter": "m2", "events": [], "set_aside": [], **m2}]}  # fmt: skip
+def _said(said: Any = (), aside: Any = (), **more: Any) -> dict[str, Any]:
+    return {"matters": [{"matter": "m1", "events": list(said), "set_aside": list(aside), **more}]}
 
 
-def test_each_place_becomes_a_file_of_the_entrys_own_matter_and_everything_else_goes_on_as_given() -> None:
-    event = {"sources": [{"doc": 1, "message": 1}, {"doc": 3, "message": 0}, {"doc": 9, "message": 0}, "junk"],
+def test_each_place_becomes_a_file_and_everything_else_goes_on_as_given() -> None:
+    event = {"sources": [{"doc": 1, "message": 1}, {"doc": 9, "message": 0}, "junk"],
              "amount": "a lot", "sent": {"by": "email", "doc": 2, "message": 0, "words": "x"}}  # fmt: skip
     aside = {"sources": [{"doc": 2, "message": 0}], "why": "draft"}
     got = reads.parse(_said([event], [aside]), INDEX)
-    assert got["m1"]["events"] == [
+    assert got["events"] == [
         {"sources": [{"file": "f1", "message": 1}], "amount": "a lot",
          "sent": {"by": "email", "words": "x", "file": "f2", "message": 0}}
     ]  # fmt: skip
-    assert got["m1"]["set_aside"] == [{"sources": [{"file": "f2", "message": 0}], "why": "draft"}]
-    assert got["m2"] == {"events": [], "set_aside": []}
+    assert got["set_aside"] == [{"sources": [{"file": "f2", "message": 0}], "why": "draft"}]
 
 
 def test_a_sending_or_a_source_that_names_no_paper_names_nothing() -> None:
     event = {"sources": "doc 1", "sent": {"by": "email", "doc": 3, "message": 0}}
-    (got,) = reads.parse(_said([event]), INDEX)["m1"]["events"]
+    (got,) = reads.parse(_said([event]), INDEX)["events"]
     assert got == {"sources": [], "sent": {"by": "email"}}
 
 
 @pytest.mark.parametrize(
     "raw",
-    [None, [], "text", {"matters": None}, {"matters": []}, {"matters": ["m1", "m2"]},
-     {"matters": _said()["matters"][:1]},  # one matter left out
-     _said(events=None), _said(events=["junk"]), _said(set_aside={}),
-     {"matters": [*_said()["matters"], {"matter": "m9", "events": [], "set_aside": []}]},
-     _said([{"sources": []}] * (reads.MAX_ENTRIES + 1))],
+    [None, [], "text", {"matters": None}, {"matters": 5}, {"matters": []}, {"matters": ["m1"]},
+     _said(matter="m9"), _said(events=None), _said(["junk"]), _said(set_aside={}),
+     {"matters": [*_said()["matters"], {"matter": "m9", "events": [], "set_aside": []}]}],
 )  # fmt: skip
 def test_what_is_not_the_lists_asked_for_is_no_answer(raw: Any) -> None:
     with pytest.raises(reads.ReadUnusable):

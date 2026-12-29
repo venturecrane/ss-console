@@ -13,8 +13,9 @@ Operator's "Entered <date> from the offer letters ..." sentence was written by
 the firm and is never touched (the connector refuses it too). The opening
 sentence is kept as it was; only what follows it is rewritten.
 
-Pure: no client, no clock. It says only what the row's own amount and date
-say: who made an offer, and what kind it was, stay in the row's note."""
+Pure: no client, no clock. Who and what kind come from the label the Operator's
+own writer opens a note with (``rows.label_of``); a row with any other note, the
+firm's own above all, is said by its amount and date alone."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from typing import Any
 
 from smokeball_connector.layout_sections import DETAILS_MAX, OPERATOR_DETAILS
 
-from .rows import mdy, money, number, real_date
+from .rows import label_of, mdy, money, number, real_date
 
 
 def _when(row: dict[str, Any], side: str) -> str:
@@ -38,14 +39,18 @@ def _last(rows: list[dict[str, Any]], side: str) -> dict[str, Any] | None:
 
 def _offer_phrase(row: dict[str, Any]) -> str:
     amt, d = money(number(row.get("offer_amount"))), _when(row, "offer")
-    head = f"offer of {amt}" if amt else "offer (amount not stated)"
+    what = label_of(row, "theirs") or "offer"
+    head = f"{what} of {amt}" if amt else f"{what} (amount not stated)"
     return head + (f" ({mdy(d)})" if d else " (date not stated)")
 
 
 def _demand_phrase(row: dict[str, Any]) -> str:
     amt, d = money(number(row.get("demand_amount"))), _when(row, "demand")
-    what = f"our {amt} figure" if amt else "our figure"
-    what += f" of {mdy(d)}" if d else " (date not stated)"
+    label = label_of(row, "ours")
+    if label:
+        what = f"our{label.removeprefix('Our')}{f' of {amt}' if amt else ''}{f' ({mdy(d)})' if d else ' (date not stated)'}"
+    else:
+        what = (f"our {amt} figure" if amt else "our figure") + (f" of {mdy(d)}" if d else " (date not stated)")
     return f"{what}{'' if amt else ' (amount not stated)'} has no response in the file"
 
 

@@ -292,12 +292,13 @@ revoked for the work runner in `lane-proofs.yaml`.
   submission row was read and that carries the lane-hold note
   `lane_unproven: negotiation-watch`, or that the workspace already holds.
 - **A slot.** Two readers, each alone, get every matter that has a new
-  document: the new documents, its other offer-named files of the last 60 days
+  document, one matter a call: the new documents, its other offer-named files of the last 60 days
   and its tabs as they stand. Each returns the finished list of the matter's
   offers, demands and acceptances, quoting the words; the kind stages the lists,
   and the seat's writer (`enter_by_workspace`) holds every entry to the papers,
   needs both readers to give the identical entry (`jobs/negotiation/votes.py`,
-  where the number of readers and votes is set), enters it and emails the firm.
+  where the number of readers and votes is set) and at least one new document
+  among its papers, enters it and emails the firm.
   The seat's plan names the instructions the readers must answer (`asks`) and how
   many it wants (`readers`). A workspace on another release than the seat reads
   nothing and ends the slot failed; a seat given lists that answered other
@@ -308,6 +309,11 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`packs/law_ca/negotiation/batches.py`). Over the limit, earlier files are left
   out first, then whole matters wait for the next slot (`later`, SMD told once a
   document). Only when not one matter fits does the slot stop `over_cap`.
+- **A matter whose reads failed.** Its documents are sent back failed
+  (`read_failed`, or `read_unusable` when the answers were no lists), stay new
+  and are tried in the next slots, three tries in all; then the firm and SMD are
+  told. The other matters of the slot are entered. Only when the model answered
+  for not one matter does the slot end `work_failed`, with no try counted.
 - **An event it could not enter.** The run that finds one, or whose row the
   client's system refuses, carries `review_held` with the count and the matter
   numbers, and the hourly triage lists it ("with 1 event left off; matter ...",
@@ -388,7 +394,7 @@ revoked for the work runner in `lane-proofs.yaml`.
   holds saved readers' answers to the papers and tabs they were given and prints
   what the seat would enter, ask SMD and email, and the count right, missed and
   wrong against the keys. It calls no model and no seat and writes nothing. The
-  file shapes are in the module's docstring.
+  file shapes, the keys file's with an example, are in the module's docstring.
 - **Seat commands are bounded on the seat.** Every root command the workspace
   sends under a wait runs under the Machine's own `timeout`, stopped a tenth
   of the wait (at most 30 seconds) before the wait ends

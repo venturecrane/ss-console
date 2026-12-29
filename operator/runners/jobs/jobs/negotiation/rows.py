@@ -35,6 +35,9 @@ NOTE_MAX = 250
 JOINT = "Joint, all plaintiffs. "
 #: What a note calls a paying side the readers do not name alike.
 NOBODY = "Other side"
+_LIMITS, _NO_FIGURE = " for the policy limits", ", no figure stated"
+#: A whole note as ``note`` writes it, its opening label the group.
+_WRITTEN = re.compile(rf"(.+?)(?:{_NO_FIGURE})?(?:; (?:answers|accepts) our .+; from|, per) '.*' (?:letter|email)")
 
 
 def mdy(d: str | None) -> str:
@@ -113,7 +116,7 @@ def note(side: str, kind: str, who: str, cents: int | None, limits: bool, answer
     else:
         label = f"{who or NOBODY} {THEIRS.get(kind, 'figure')}"
     if cents is None and kind != "acceptance":
-        label += f"{' for the policy limits' if limits and kind != 'policy_limits_tender' else ''}, no figure stated"
+        label += f"{_LIMITS if limits and kind != 'policy_limits_tender' else ''}{_NO_FIGURE}"
     src = source_phrase(doc)
     if answers is not None:
         text = f"{label}; {'accepts' if kind == 'acceptance' else 'answers'} {answers_phrase(answers)}; from {src}"
@@ -121,6 +124,18 @@ def note(side: str, kind: str, who: str, cents: int | None, limits: bool, answer
         text = f"{label}, per {src}"
     text = (JOINT if joint else "") + text
     return text if len(text) <= NOTE_MAX else text[: NOTE_MAX - 4].rsplit(" ", 1)[0] + "..."
+
+
+def label_of(row: dict[str, Any], side: str) -> str:
+    """The label ``note`` opened this row's note with ("Sample Mutual offer", "Our demand to Sample Mutual"), when
+    the note is in ``note``'s own whole form and its label is of this side; else "": the firm's own words, or a
+    note that was cut short, are never read for one."""
+    found = _WRITTEN.fullmatch(str(row.get("note") or "").removeprefix(JOINT))
+    label = found.group(1) if found else ""
+    if label.startswith("Our "):
+        return label if side == "ours" else ""
+    kinds = tuple(f" {k}" for k in (*THEIRS.values(), "figure"))
+    return label if side == "theirs" and label.removesuffix(_LIMITS).endswith(kinds) else ""
 
 
 def details_for(tab: dict[str, Any], today: str) -> str:
@@ -138,6 +153,7 @@ __all__ = [
     "details_for",
     "figures",
     "holds",
+    "label_of",
     "mdy",
     "money",
     "note",

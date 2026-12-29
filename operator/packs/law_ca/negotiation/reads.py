@@ -1,11 +1,11 @@
-"""One reader's lists.json, as code takes it: each matter's finished list of events and what the reader set aside,
+"""One reader's lists.json, as code takes it: its matter's finished list of events and what the reader set aside,
 in the shape the seat's record takes (runners/jobs/jobs/negotiation/enter_record.py). Pure: no ctx, no I/O.
 
 Nothing here judges an entry: every value goes on as the reader gave it, a document's number turned into its
 file id, and the seat holds each entry to the papers (jobs/negotiation/votes.py). A place that names no document
-of the entry's own matter names nothing, which the seat counts against the entry. An answer that leaves out a
-matter, or is not the lists the brief asks for, is no answer: the silence of one reader about a matter must
-never pass for "nothing here".
+of the entry's own matter names nothing, which the seat counts against the entry. An answer without its
+matter, or that is not the lists the brief asks for, is no answer: one reader's silence must never pass for
+"nothing here".
 """
 
 from __future__ import annotations
@@ -40,26 +40,19 @@ def _entry(raw: dict[str, Any], files: dict[int, str]) -> dict[str, Any]:
     return out
 
 
-def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, dict[str, list[dict[str, Any]]]]:
-    """matter id -> ``{"events": [...], "set_aside": [...]}`` for every matter of the batch's index."""
-    if not isinstance(raw, dict) or not isinstance(raw.get("matters"), list):
-        raise ReadUnusable("lists.json holds no matters list")
-    files: dict[str, dict[int, str]] = {}
-    for d in index:
-        files.setdefault(str(d["matter"]), {})[int(d["doc"])] = str(d["file_id"])
-    out: dict[str, dict[str, list[dict[str, Any]]]] = {}
-    for one in raw["matters"]:
-        mid = str(one.get("matter") or "") if isinstance(one, dict) else ""
-        if mid not in files:
-            raise ReadUnusable("lists.json names a matter the index does not")
-        held = out.setdefault(mid, {k: [] for k in LISTS})
-        for k in LISTS:
-            entries = one.get(k)
-            if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-                raise ReadUnusable(f"lists.json: a matter's {k} is not a list of entries")
-            held[k] += [_entry(e, files[mid]) for e in entries]
-    if set(out) != set(files) or any(len(x) > MAX_ENTRIES for held in out.values() for x in held.values()):
-        raise ReadUnusable(f"lists.json leaves out a matter, or lists more than {MAX_ENTRIES} entries for one")
+def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """``{"events", "set_aside"}`` of the one matter ``index`` holds; ``ReadUnusable`` when ``raw`` is not that."""
+    given = raw.get("matters") if isinstance(raw, dict) else None
+    mid = str(index[0]["matter"])
+    if not isinstance(given, list) or [m.get("matter") if isinstance(m, dict) else None for m in given] != [mid]:
+        raise ReadUnusable("lists.json is not the lists of the matter the index holds")
+    files = {int(d["doc"]): str(d["file_id"]) for d in index}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for k in LISTS:
+        entries = given[0].get(k)
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise ReadUnusable(f"lists.json: the matter's {k} is not a list of entries")
+        out[k] = [_entry(e, files) for e in entries]
     return out
 
 
