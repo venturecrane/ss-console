@@ -76,11 +76,11 @@ def _entry(tar: tarfile.TarFile, name: str, data: bytes = b"", *, mode=0o644, li
 def make_tarball(extra=()) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:zst") as tar:  # pyright: ignore[reportCallIssue, reportArgumentType]
-        for d in ("jobs/", "jobs/.venv/", "jobs/.venv/bin/"):
+        for d in ("tasks/", "tasks/.venv/", "tasks/.venv/bin/"):
             _entry(tar, d)
-        _entry(tar, "jobs/.venv/bin/python", link="/usr/bin/python3")
-        _entry(tar, "jobs/.venv/bin/jobs", b"#!/opt/jobs/.venv/bin/python\n", mode=0o700)
-        _entry(tar, "jobs/anthropic_pricing.json", b"{}")
+        _entry(tar, "tasks/.venv/bin/python", link="/usr/bin/python3")
+        _entry(tar, "tasks/.venv/bin/tasks", b"#!/opt/tasks/.venv/bin/python\n", mode=0o700)
+        _entry(tar, "tasks/anthropic_pricing.json", b"{}")
         for d in ("connectors/", "connectors/smokeball/", "connectors/smokeball/.venv/"):
             _entry(tar, d)
         _entry(tar, "connectors/smokeball/.venv/bin/", b"")
@@ -177,12 +177,12 @@ def test_installs_verifies_and_flips_current(tmp_path):
     assert d.path is not None
     assert (d.path / "VERSION").read_text().strip() == V1
     # The bundle's own python, checked from staging before the flip.
-    assert len(checks.calls) == 1 and str(checks.calls[0]).endswith("jobs/.venv/bin/python")
+    assert len(checks.calls) == 1 and str(checks.calls[0]).endswith("tasks/.venv/bin/python")
     assert ".staging-" in str(checks.calls[0])
-    # a+rX, as the image gives /opt/jobs (the 0700 script became 0755).
-    assert stat.S_IMODE(os.lstat(d.path / "jobs/.venv/bin/jobs").st_mode) == 0o755
-    assert stat.S_IMODE(os.lstat(d.path / "jobs/anthropic_pricing.json").st_mode) == 0o644
-    assert os.readlink(d.path / "jobs/.venv/bin/python") == "/usr/bin/python3"
+    # a+rX, as the image gives /opt/tasks (the 0700 script became 0755).
+    assert stat.S_IMODE(os.lstat(d.path / "tasks/.venv/bin/tasks").st_mode) == 0o755
+    assert stat.S_IMODE(os.lstat(d.path / "tasks/anthropic_pricing.json").st_mode) == 0o644
+    assert os.readlink(d.path / "tasks/.venv/bin/python") == "/usr/bin/python3"
     assert not [p for p in os.listdir(store(tmp_path)) if p.startswith(".")]
 
 
@@ -314,8 +314,8 @@ def test_no_r2_config_uses_on_disk(tmp_path):
     "extra",
     [
         (("etc/cron.d/x", b"* * * * * root sh"), {}),
-        (("jobs/.venv/bin/python3",), {"link": "/opt/data/evil"}),
-        (("jobs/esc",), {"link": "../../../../x"}),
+        (("tasks/.venv/bin/python3",), {"link": "/opt/data/evil"}),
+        (("tasks/esc",), {"link": "../../../../x"}),
         (("../outside", b"x"), {}),
     ],
     ids=["outside-members", "link-into-volume", "relative-escape", "dotdot"],
@@ -331,8 +331,8 @@ def test_members_outside_the_bundle_are_refused(tmp_path, extra):
 def test_a_required_path_missing_is_refused(tmp_path):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:zst") as tar:  # pyright: ignore[reportCallIssue, reportArgumentType]
-        _entry(tar, "jobs/")
-        _entry(tar, "jobs/anthropic_pricing.json", b"{}")
+        _entry(tar, "tasks/")
+        _entry(tar, "tasks/anthropic_pricing.json", b"{}")
     s3 = FakeS3()
     publish(s3, V1, tarball=buf.getvalue())
     d = run(s3, tmp_path)
@@ -345,7 +345,7 @@ def test_a_writable_entry_in_an_installed_tree_is_never_mounted(tmp_path, monkey
     run(s3, tmp_path)
     # The falsifier: the tree check sees one group-writable file (reported
     # through lstat, so the test never widens a real file's mode).
-    planted = str(store(tmp_path) / V1 / "jobs/anthropic_pricing.json")
+    planted = str(store(tmp_path) / V1 / "tasks/anthropic_pricing.json")
     real_lstat = os.lstat
 
     def lstat(path, *args, **kwargs):
@@ -402,8 +402,8 @@ def test_cli_prints_the_dir_to_mount_or_nothing(tmp_path, monkeypatch, capsys, c
     kw = {"client_factory": lambda: s3, "require_root": False, "owner_uid": UID}
     caplog.set_level(logging.INFO, logger="bundle_installer")
     assert cli.main(["jobs"], import_check=Checks(), **kw) == 0
-    assert capsys.readouterr().out == f"{V1}\t{store(tmp_path) / V1}\tlayout 2, via seat pointer\n"
-    assert f"jobs bundle {V1} installed (layout 2, via seat pointer)" in caplog.text
+    assert capsys.readouterr().out == f"{V1}\t{store(tmp_path) / V1}\tlayout 3, via seat pointer\n"
+    assert f"jobs bundle {V1} installed (layout 3, via seat pointer)" in caplog.text
     del s3.objects[pointer_key(SLUG, "jobs")]
     assert cli.main(["jobs"], import_check=Checks(), **kw) == 0
     assert capsys.readouterr().out == ""
@@ -424,7 +424,7 @@ def test_cli_a_crash_is_the_image_not_a_failed_boot(tmp_path, monkeypatch, capsy
 
 # ---------------------------------------------------------------------------
 # The layout rule (ADR 0103): a seat never runs an image with a bundle of
-# another layout. The image's spec is layout 2 (the jobs/ root at /opt/jobs);
+# another layout. The image's spec is layout 3 (the tasks/ root at /opt/tasks);
 # every manifest from before the key existed is layout 1 (medchron/ root).
 # ---------------------------------------------------------------------------
 
@@ -451,9 +451,9 @@ def test_a_seat_pointer_of_another_layout_installs_the_latest_of_the_images_layo
     publish(s3, V1, layout=None)  # the seat pointer: a pre-rename bundle
     d = run(s3, tmp_path)
     assert (d.source, d.version, d.path) == ("installed", V2, store(tmp_path) / V2)
-    assert (d.layout, d.via) == (2, "layout-latest")
-    assert d.describe() == "layout 2, via layout-latest"
-    assert f"names jobs {V1}, layout 1; this image mounts layout 2" in d.reasons[0]
+    assert (d.layout, d.via) == (3, "layout-latest")
+    assert d.describe() == "layout 3, via layout-latest"
+    assert f"names jobs {V1}, layout 1; this image mounts layout 3" in d.reasons[0]
     assert current(tmp_path) == V2
     assert tarball_key("jobs", V1) not in s3.gets, "the other layout's tarball is never downloaded"
     # The seat pointer is untouched: the release tick still owns it.
@@ -468,7 +468,7 @@ def test_a_seat_pointer_of_the_images_layout_is_installed_whatever_latest_says(t
     publish(s3, V1)
     d = run(s3, tmp_path)
     assert (d.version, d.via, d.reasons) == (V1, "seat pointer", ())
-    assert layout_latest_key("jobs", 2) not in s3.gets
+    assert layout_latest_key("jobs", JOBS.layout) not in s3.gets
 
 
 def test_another_layout_with_no_latest_mounts_the_on_disk_current_of_the_images_layout(tmp_path):
@@ -478,7 +478,7 @@ def test_another_layout_with_no_latest_mounts_the_on_disk_current_of_the_images_
     publish(s3, V2, layout=1)
     d = run(s3, tmp_path)
     assert (d.source, d.version, d.via) == ("on-disk", V1, "on-disk current")
-    assert "nothing published at fleet/bundles/jobs/layout-2/latest.json" in d.reasons[0]
+    assert "nothing published at fleet/bundles/jobs/layout-3/latest.json" in d.reasons[0]
     assert current(tmp_path) == V1
 
 
@@ -502,7 +502,7 @@ def test_nothing_of_the_images_layout_anywhere_runs_the_image_with_the_loud_line
     tmp_path, monkeypatch, capsys, caplog
 ):
     """FALSIFIER: fall back to the on-disk current without its layout check and a
-    layout-1 tree is mounted over /opt/jobs."""
+    layout-1 tree is mounted over /opt/tasks."""
     s3 = FakeS3()
     publish(s3, V1)
     run(s3, tmp_path)
@@ -510,7 +510,7 @@ def test_nothing_of_the_images_layout_anywhere_runs_the_image_with_the_loud_line
     publish(s3, V2, layout=1)
     d = run(s3, tmp_path)
     assert d.path is None and d.source == "image"
-    assert f"on-disk {V1} is layout 1, this image mounts layout 2" in d.reasons[0]
+    assert f"on-disk {V1} is layout 1, this image mounts layout 3" in d.reasons[0]
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("CUSTOMER_SLUG", SLUG)
     monkeypatch.setenv("R2_BUCKET_CONFIG", BUCKET)
@@ -534,13 +534,13 @@ def test_a_latest_naming_another_layout_is_refused_not_mounted(tmp_path):
     """A mispublished latest: same verification path, so the install's layout check refuses it."""
     s3 = FakeS3()
     raw = publish(s3, V2, layout=1, seat=False)
-    s3.objects[layout_latest_key("jobs", 2)] = json.dumps(
+    s3.objects[layout_latest_key("jobs", JOBS.layout)] = json.dumps(
         {"version": V2, "manifest_key": f"fleet/bundles/jobs/{V2}.json",
          "manifest_sha256": hashlib.sha256(raw).hexdigest()}
     ).encode()  # fmt: skip
     publish(s3, V1, layout=1)
     d = run(s3, tmp_path)
-    assert d.path is None and f"jobs {V2} is layout 1; this image mounts layout 2" in d.reasons[0]
+    assert d.path is None and f"jobs {V2} is layout 1; this image mounts layout 3" in d.reasons[0]
     assert not (store(tmp_path) / V2).exists()
 
 

@@ -111,7 +111,7 @@ class DrySeat:
         self.inner, self.out = inner, out
         #: ``--approved-pages``: the approved pages given here, in place of the seat's read of them.
         self.approved_supplied = approved_supplied
-        self.layout = layout or getattr(inner, "layout", None) or {"JOBS_PYTHON": "<JOBS_PYTHON>"}
+        self.layout = layout or getattr(inner, "layout", None) or {"TASKS_PYTHON": "<TASKS_PYTHON>"}
         self.writes: list[str] = []
         #: A negotiation hold-and-check's current slot: the documents it plans, in place of a slot's cursor,
         #: and the outcomes the seat writer's dry run decided for it.
@@ -260,7 +260,7 @@ class DrySeat:
             return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
         if op == "chron_deliver":
             argv = [
-                self.layout["JOBS_PYTHON"],
+                self.layout["TASKS_PYTHON"],
                 "-m",
                 "jobs.medchron.deliver_by_smd",
                 job,
@@ -269,7 +269,7 @@ class DrySeat:
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
         if op == "measures":  # a job's limits and measurements on its seat row (seat_calls ``op_measures``)
-            argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.job_measures", str(args["lane"]), job]
+            argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.job_measures", str(args["lane"]), job]
             argv += ["--limits", json.dumps(args["limits"], sort_keys=True)]
             if args.get("measures"):
                 argv += ["--measures", json.dumps(args["measures"], sort_keys=True)]

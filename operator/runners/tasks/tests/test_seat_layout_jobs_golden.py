@@ -24,20 +24,20 @@ from tasks.negotiation_work_kind import NegotiationLane
 
 # (resolved value, the literal it replaced), captured before the migration.
 CONSTANTS = {
-    "arrivals.DEFAULT_DATA_DIR": (arrivals.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "litigation.manifest.DEFAULT_DATA_DIR": (litigation_manifest.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "daemon.DEFAULT_RUN_DIR": (daemon.DEFAULT_RUN_DIR, "/run/smd-jobs"),
-    "daemon.RUNNER_BIN": (daemon.RUNNER_BIN, "/opt/jobs/.venv/bin/jobs"),
-    "work_kind_proof_cli.DEFAULT_RUN_DIR": (work_kind_proof_cli.DEFAULT_RUN_DIR, "/run/smd-jobs"),
+    "arrivals.DEFAULT_DATA_DIR": (arrivals.DEFAULT_DATA_DIR, "/opt/data/tasks"),
+    "litigation.manifest.DEFAULT_DATA_DIR": (litigation_manifest.DEFAULT_DATA_DIR, "/opt/data/tasks"),
+    "textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/tasks"),
+    "daemon.DEFAULT_RUN_DIR": (daemon.DEFAULT_RUN_DIR, "/run/smd-tasks"),
+    "daemon.RUNNER_BIN": (daemon.RUNNER_BIN, "/opt/tasks/.venv/bin/tasks"),
+    "work_kind_proof_cli.DEFAULT_RUN_DIR": (work_kind_proof_cli.DEFAULT_RUN_DIR, "/run/smd-tasks"),
 }
 
 # (lane class, the queue_dir default it replaced).
 QUEUES: dict[str, tuple[Any, str]] = {
-    "DemandLane": (DemandLane, "/run/smd-jobs/demand-queue"),
-    "DraftingLane": (DraftingLane, "/run/smd-jobs/drafting-queue"),
-    "LitigationLane": (LitigationLane, "/run/smd-jobs/litigation-queue"),
-    "NegotiationLane": (NegotiationLane, "/run/smd-jobs/negotiation-queue"),
+    "DemandLane": (DemandLane, "/run/smd-tasks/demand-queue"),
+    "DraftingLane": (DraftingLane, "/run/smd-tasks/drafting-queue"),
+    "LitigationLane": (LitigationLane, "/run/smd-tasks/litigation-queue"),
+    "NegotiationLane": (NegotiationLane, "/run/smd-tasks/negotiation-queue"),
 }
 
 

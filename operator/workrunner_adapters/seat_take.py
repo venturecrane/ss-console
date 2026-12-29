@@ -115,7 +115,7 @@ def take_argv(layout: dict[str, str], lane: Lane, verb: str, job: str, *args: st
     venv, each ``--by workrunner``."""
     if verb not in lane.verbs:
         raise ValueError(f"not a verb of {lane.module}: {verb}")
-    return [layout["JOBS_PYTHON"], "-m", lane.module, verb, job, *args, "--by", BY]
+    return [layout["TASKS_PYTHON"], "-m", lane.module, verb, job, *args, "--by", BY]
 
 
 def cents_args(cents: int | None) -> list[str]:

@@ -728,7 +728,7 @@ def test_a_closed_task_never_resumes_or_moves(seat) -> None:
 
 
 def test_an_older_ledger_gains_the_close_columns(tmp_path) -> None:
-    """A seat's litigation_jobs table predates close_reason/close_ref."""
+    """A seat's litigation_tasks table predates close_reason/close_ref."""
     from workspace_broker.litigation_ledger import CREATE_SQL
 
     db = str(tmp_path / "old.db")
@@ -741,11 +741,11 @@ def test_an_older_ledger_gains_the_close_columns(tmp_path) -> None:
     conn = sqlite3.connect(db)
     conn.execute(old)
     conn.commit()
-    assert "close_ref" not in {r[1] for r in conn.execute("PRAGMA table_info(litigation_jobs)")}
+    assert "close_ref" not in {r[1] for r in conn.execute("PRAGMA table_info(litigation_tasks)")}
     conn.close()
     LitigationLedger(db, tmp_path / "q")
     conn = sqlite3.connect(db)
-    have = {r[1] for r in conn.execute("PRAGMA table_info(litigation_jobs)")}
+    have = {r[1] for r in conn.execute("PRAGMA table_info(litigation_tasks)")}
     assert {
         "close_reason",
         "close_ref",

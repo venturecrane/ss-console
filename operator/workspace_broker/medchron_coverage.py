@@ -255,7 +255,7 @@ def recompute(ledger: Any, job_id: str, covered: Any, *, dry_run: bool = False) 
         conn = ledger._connect()
         try:
             conn.execute(
-                "UPDATE medchron_jobs SET covered_json=? WHERE id=? AND state='delivered'", (payload, str(job_id))
+                "UPDATE medchron_tasks SET covered_json=? WHERE id=? AND state='delivered'", (payload, str(job_id))
             )
             conn.commit()
         finally:

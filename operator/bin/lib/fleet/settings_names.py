@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 
 from .. import seat_config
-from . import ids
+from . import ids, stored_names
 from .d1 import FleetStore
 from .r2 import R2, bundle_pointer_key
 from .runner import Refusal, ToolingError
@@ -126,6 +126,10 @@ class SettingsNames:
         ]
         found = [why for why in lacks if why]
         return f"{file} uses the new settings names, and {'; '.join(found)}. {WAY_BACK}" if found else ""
+
+    def stored_refusal(self, running: str, image: str) -> str:
+        """Why a seat that has booted ``running`` must not be put on ``image``: its stored names (stored_names.py)."""
+        return stored_names.refusal(self.store, self.r2, running, image)
 
     def _image_lacks(self, image: str) -> str:
         caps, where = capabilities_of(self.store, self.r2, image)

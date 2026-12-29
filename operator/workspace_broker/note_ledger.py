@@ -42,7 +42,7 @@ SKILL_NAME = "smd-note"
 AUDIT_TYPE = "NOTE_TASK_RECORDED"
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS note_jobs ("
+    "CREATE TABLE IF NOT EXISTS note_tasks ("
     "id TEXT PRIMARY KEY, "
     "created_at TEXT NOT NULL, "
     "requester TEXT NOT NULL, "
@@ -60,7 +60,7 @@ CREATE_SQL = (
     "UNIQUE(request_ref, text_digest)"
     ")"
 )
-CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_note_jobs_created ON note_jobs(created_at)"
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_note_tasks_created ON note_tasks(created_at)"
 #: Added 2026-10-16 (the new-message note). A v1 table on a live seat gains
 #: them in place; its rows are reply notes, which the defaults describe.
 #: ``origin`` and ``preview_digest`` (2026-12-09, ``note_send``): who asked for
@@ -105,7 +105,7 @@ class NoteLedger(ReplyOnce):
     DDL and its one write (a note is born ``delivered``, so it has no
     transition), with the reply-once mark."""
 
-    JOBS = "note_jobs"
+    JOBS = "note_tasks"
 
     def __init__(self, db_path: str) -> None:
         super().__init__(db_path)
@@ -113,12 +113,12 @@ class NoteLedger(ReplyOnce):
     def _create(self, conn: sqlite3.Connection) -> None:
         conn.execute(CREATE_SQL)
         conn.execute(CREATE_INDEX_SQL)
-        have = {r["name"] for r in conn.execute("PRAGMA table_info(note_jobs)")}
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(note_tasks)")}
         for name, kind in ADDED_COLUMNS:
             if name in have:
                 continue
             try:
-                conn.execute(f"ALTER TABLE note_jobs ADD COLUMN {name} {kind}")
+                conn.execute(f"ALTER TABLE note_tasks ADD COLUMN {name} {kind}")
             except sqlite3.OperationalError as exc:
                 # The broker and the runner both construct the ledger: the
                 # other may have added it between our read and the ALTER.
@@ -149,13 +149,13 @@ class NoteLedger(ReplyOnce):
         try:
             conn.execute("BEGIN IMMEDIATE")
             dup = conn.execute(
-                "SELECT id FROM note_jobs WHERE request_ref=? AND text_digest=?", (request_ref, digest)
+                "SELECT id FROM note_tasks WHERE request_ref=? AND text_digest=?", (request_ref, digest)
             ).fetchone()
             if dup is not None:
                 conn.rollback()
                 raise NoteExists(dup["id"])
             conn.execute(
-                "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
+                "INSERT INTO note_tasks (id, created_at, requester, request_ref, text, text_digest, approved_by, "
                 "recorded_by, trigger, subject, origin, preview_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (task_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
                 + (origin, preview_digest),
@@ -171,7 +171,7 @@ class NoteLedger(ReplyOnce):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT * FROM note_jobs WHERE request_ref=? AND text_digest=?",
+                "SELECT * FROM note_tasks WHERE request_ref=? AND text_digest=?",
                 (request_ref, text_digest(text, subject)),
             ).fetchone()
             return dict(row) if row else None
@@ -182,7 +182,7 @@ class NoteLedger(ReplyOnce):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM note_jobs WHERE request_ref=? AND text_digest=?",
+                "SELECT id FROM note_tasks WHERE request_ref=? AND text_digest=?",
                 (request_ref, text_digest(text, subject)),
             ).fetchone()
             return row["id"] if row else None
@@ -193,7 +193,7 @@ class NoteLedger(ReplyOnce):
 #: ``recorded_by`` of the note that only tells a person their request is still being worked on
 #: (``workrunner_adapters/stuck_word.py``).
 RECORDED_BY_STUCK_WORD = "stuck-word"
-#: This note is an ANSWER: every other one. A condition on ``note_jobs``, for each reader that asks whether a person
+#: This note is an ANSWER: every other one. A condition on ``note_tasks``, for each reader that asks whether a person
 #: was answered (``ops_owed``, the overlay's ``shared/review_answered``).
 NOTE_IS_ANSWER = f"recorded_by != '{RECORDED_BY_STUCK_WORD}'"
 

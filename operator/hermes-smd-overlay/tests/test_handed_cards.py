@@ -588,14 +588,14 @@ def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) 
     with_none = _by_kind(_decide(ledger, [_request()]))
     LitigationLedger(str(ledger.path)).ensure_schema()
     ledger.conn.execute(
-        "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, scope_key,"
+        "INSERT INTO litigation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, scope_key,"
         " scope_json, file_to_matter_id, envelope_digest, handed) VALUES (?,?,?,?,'request','a@b.example',?,"
         "'all','{}','m','d',1)",
         (LIST_ID, _ts(50), _ts(5), state, litigation_handed.ref(LIST_ID)),
     )
     ledger.conn.commit()
     assert _by_kind(_decide(ledger, [_request()])) == with_none
-    ledger.conn.execute("UPDATE litigation_jobs SET request_ref = ?", (IMID,))
+    ledger.conn.execute("UPDATE litigation_tasks SET request_ref = ?", (IMID,))
     ledger.conn.commit()
     assert rc.job_done_key(VID, state, 1) in {
         c["card_key"] for c in _decide(ledger, [_request()])

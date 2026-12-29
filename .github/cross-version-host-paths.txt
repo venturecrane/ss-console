@@ -6,7 +6,8 @@
 # the host and lane-host modules (top level of the jobs package, not the lanes'
 # own pipelines in its subpackages, but for the offer watch's record of the
 # documents it has seen), the lane-proof gate, the broker on the
-# other end of the socket, the lane list, the runner's pins, and the check
+# other end of the socket, how the firm's workspace reaches the seat (its calls,
+# the seat's folders and their start-up), the lane list, the runner's pins, and the check
 # itself. Before 2026-11-13 it ran on the whole operator-substrate list, which
 # added ~40 minutes to every operator PR for changes it cannot see.
 #
@@ -17,12 +18,19 @@ operator/runners/tasks/tasks/negotiation/scan.py
 operator/runners/tasks/tasks/negotiation/state.py
 operator/runners/tasks/tests/test_negotiation_cross_version.py
 operator/runners/tasks/tests/test_host_cross_version.py
+operator/runners/tasks/tests/test_workspace_cross_version.py
+operator/runners/tasks/tests/workspace_cross_version_seat.py
+operator/runners/tasks/tests/negotiation_ws_kit.py
 operator/runners/tasks/tests/host_cross_version_worker.py
 operator/runners/tasks/tests/host_cross_version_allowed.json
 operator/runners/tasks/tests/conftest.py
 operator/runners/tasks/tests/goldens/host_matrix/**
 operator/runners/tasks/pyproject.toml
 operator/workspace_broker/**
+operator/workrunner_adapters/seat_*.py
+operator/eight/plumbing/seat.py
+operator/contracts/seat-layout.yaml
+operator/templates/entrypoint-work-kinds.sh
 operator/contracts/work-kinds.yaml
 operator/requirements/jobs.txt
 operator/requirements/broker.txt

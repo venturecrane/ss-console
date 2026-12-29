@@ -382,7 +382,7 @@ def test_the_demand_work_kind_is_untouched_by_a_drafting_submit(seat) -> None:
     conn = sqlite3.connect(db)
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
-    assert "drafting_jobs" in tables and "demand_jobs" not in tables
+    assert "drafting_tasks" in tables and "demand_tasks" not in tables
 
 
 def test_a_non_admin_never_learns_which_classes_are_off(seat) -> None:

@@ -1,7 +1,7 @@
 /**
  * The jobs path family is spelled in one place: operator/contracts/seat-layout.yaml.
  *
- * Code reads /run/smd-jobs, /opt/data/jobs, /opt/jobs and every path declared
+ * Code reads /run/smd-tasks, /opt/data/tasks, /opt/tasks and every path declared
  * under them from the generated layout of its own tree (a Python `seat_layout`
  * module, the shell `${SMD_LAYOUT_*}` file, src/lib/operator/seat-layout.generated.ts),
  * so moving one means editing the yaml and regenerating, not a sweep of the tree.
@@ -14,7 +14,7 @@
  *
  * Comments, Python docstrings and prose (Markdown) may keep naming the paths: a
  * reader greps for them, and they decide nothing on a seat. Matching is by whole
- * token: /opt/jobs is not /opt/jobsx, and ${root}/opt/jobs still is /opt/jobs.
+ * token: /opt/tasks is not /opt/tasksx, and ${root}/opt/tasks still is /opt/tasks.
  *
  * Files are listed by `git grep --untracked` (tracked and new-not-ignored), run
  * with every GIT_* variable stripped (a pre-push hook points GIT_DIR elsewhere).
@@ -27,10 +27,10 @@ import { parse } from 'yaml'
 import { isGenerated, isTestPath } from '../scripts/sprawl/analyze'
 import { trackedFiles } from '../scripts/sprawl/sources'
 
-const ROOTS = ['/run/smd-jobs', '/opt/data/jobs', '/opt/jobs']
-const TOKEN = /(?<![\w.-])(\/run\/smd-jobs|\/opt\/data\/jobs|\/opt\/jobs)(?![\w-])/
+const ROOTS = ['/run/smd-tasks', '/opt/data/tasks', '/opt/tasks']
+const TOKEN = /(?<![\w.-])(\/run\/smd-tasks|\/opt\/data\/tasks|\/opt\/tasks)(?![\w-])/
 const DECLARATION = 'operator/contracts/seat-layout.yaml'
-const JOBS_IDS_PREFIX = /^(jobs_|demand_|drafting_|litigation_|negotiation_)/
+const JOBS_IDS_PREFIX = /^(tasks_|demand_|drafting_|litigation_|negotiation_)/
 
 /** Why each file may still spell a jobs-family path in code, beyond the yaml's `restated:` list. */
 const ALLOWED: Record<string, string> = {
@@ -156,23 +156,23 @@ describe('the jobs path family is spelled only in the seat layout', () => {
   })
 
   it('matches whole tokens and code lines only (falsifiers)', () => {
-    expect(TOKEN.test('x = "/opt/jobs"')).toBe(true)
-    expect(TOKEN.test('"${_SMD_BT}/opt/jobs"')).toBe(true)
-    expect(TOKEN.test('/run/smd-jobs/demand-queue')).toBe(true)
-    expect(TOKEN.test('/opt/data/jobs/page-index')).toBe(true)
-    expect(TOKEN.test('/opt/jobsx')).toBe(false)
+    expect(TOKEN.test('x = "/opt/tasks"')).toBe(true)
+    expect(TOKEN.test('"${_SMD_BT}/opt/tasks"')).toBe(true)
+    expect(TOKEN.test('/run/smd-tasks/demand-queue')).toBe(true)
+    expect(TOKEN.test('/opt/data/tasks/page-index')).toBe(true)
+    expect(TOKEN.test('/opt/tasksx')).toBe(false)
     expect(TOKEN.test('/run/smd-jobs-old')).toBe(false)
-    expect(TOKEN.test('/tmp/opt/jobs')).toBe(false)
-    expect(codeLines('a.py', '"""/opt/jobs is the runner."""\nX = 1  # /opt/jobs\n')).toEqual([
+    expect(TOKEN.test('/tmp/opt/tasks')).toBe(false)
+    expect(codeLines('a.py', '"""/opt/tasks is the runner."""\nX = 1  # /opt/tasks\n')).toEqual([
       '',
       'X = 1  ',
       '',
     ])
-    expect(codeLines('a.py', 'X = "/opt/jobs"  # the runner\n').some((l) => TOKEN.test(l))).toBe(
+    expect(codeLines('a.py', 'X = "/opt/tasks"  # the runner\n').some((l) => TOKEN.test(l))).toBe(
       true
     )
-    expect(codeLines('a.sh', 'echo "a # /opt/jobs"\n').some((l) => TOKEN.test(l))).toBe(true)
-    expect(codeLines('a.ts', '// /opt/jobs\nconst x = 1\n').some((l) => TOKEN.test(l))).toBe(false)
-    expect(codeLines('a.md', 'at /opt/jobs').length).toBe(0)
+    expect(codeLines('a.sh', 'echo "a # /opt/tasks"\n').some((l) => TOKEN.test(l))).toBe(true)
+    expect(codeLines('a.ts', '// /opt/tasks\nconst x = 1\n').some((l) => TOKEN.test(l))).toBe(false)
+    expect(codeLines('a.md', 'at /opt/tasks').length).toBe(0)
   })
 })

@@ -315,13 +315,13 @@ def test_the_page_debit_column_is_added_to_an_existing_ledger_and_its_rows_count
     db = str(tmp_path / "audit.db")
     conn = sqlite3.connect(db)
     conn.execute(CREATE_SQL)
-    have = {r[1] for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+    have = {r[1] for r in conn.execute("PRAGMA table_info(medchron_tasks)")}
     for column, alter in ADDED_COLUMNS:
         if column not in have and column != "pages_debit":
             conn.execute(alter)
     now = call_now()
     conn.execute(
-        "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest, "
+        "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest, "
         "pages, cents) VALUES ('OLDHAND', ?, ?, 'delivered', 'm-9', '2026-PI-9', 'd', 2474, 0)",
         (now, now),
     )
@@ -339,9 +339,9 @@ def test_the_page_debit_column_is_added_to_an_existing_ledger_and_its_rows_count
     assert call(v, "medchron_allowance")["used"] == 0  # the old hand delivery: not counted, as before
     conn = sqlite3.connect(db)
     try:
-        columns = {r[1]: r for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+        columns = {r[1]: r for r in conn.execute("PRAGMA table_info(medchron_tasks)")}
         assert "pages_debit" in columns and columns["pages_debit"][3] == 1  # NOT NULL, default 0
-        assert conn.execute("SELECT pages_debit FROM medchron_jobs WHERE id='OLDHAND'").fetchone() == (0,)
+        assert conn.execute("SELECT pages_debit FROM medchron_tasks WHERE id='OLDHAND'").fetchone() == (0,)
     finally:
         conn.close()
 
@@ -417,7 +417,7 @@ def test_a_task_debits_the_month_it_was_created_in_not_the_month_its_cents_lande
     # cents now: creation in one month, charge in the next.
     conn = sqlite3.connect(v.ledger._db_path)
     try:
-        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-08-31T23:50:00.000Z", task))
+        conn.execute("UPDATE medchron_tasks SET created_at=? WHERE id=?", ("2026-08-31T23:50:00.000Z", task))
         conn.commit()
     finally:
         conn.close()
@@ -445,7 +445,7 @@ def test_the_cycle_window_decides_which_rows_are_debited(verbs):
     task = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
     conn = sqlite3.connect(v.ledger._db_path)
     try:
-        conn.execute("UPDATE medchron_jobs SET created_at=? WHERE id=?", ("2026-09-10T12:00:00.000Z", task))
+        conn.execute("UPDATE medchron_tasks SET created_at=? WHERE id=?", ("2026-09-10T12:00:00.000Z", task))
         conn.commit()
     finally:
         conn.close()
@@ -987,7 +987,7 @@ def _set_updated_at(v, job_id: str, when: str) -> None:
     import sqlite3
 
     conn = sqlite3.connect(v._db._db_path)
-    conn.execute("UPDATE medchron_jobs SET updated_at=? WHERE id=?", (when, job_id))
+    conn.execute("UPDATE medchron_tasks SET updated_at=? WHERE id=?", (when, job_id))
     conn.commit()
     conn.close()
 
@@ -1165,7 +1165,7 @@ def test_a_row_without_a_work_digest_is_its_own_group(verbs):
     import sqlite3
 
     conn = sqlite3.connect(v._db._db_path)
-    conn.execute("UPDATE medchron_jobs SET work_digest = NULL WHERE id = ?", (first,))
+    conn.execute("UPDATE medchron_tasks SET work_digest = NULL WHERE id = ?", (first,))
     conn.commit()
     conn.close()
     assert call(v, "medchron_allowance")["used"] == 200
@@ -1549,7 +1549,7 @@ def test_a_delivery_that_records_no_clients_refuses_every_client(verbs):
     first = _delivered_matter(v)
     conn = v._db._connect()
     try:
-        conn.execute("UPDATE medchron_jobs SET client_keys=NULL WHERE id=?", (first,))
+        conn.execute("UPDATE medchron_tasks SET client_keys=NULL WHERE id=?", (first,))
         conn.commit()
     finally:
         conn.close()

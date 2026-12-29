@@ -25,6 +25,7 @@ from bin.lib.fleet import cli
 from bin.lib.fleet.r2 import bundle_manifest_key, bundle_pointer_key, image_key
 from bin.lib.fleet.rollout import ImagePlan
 from bin.lib.fleet.runner import Result, ToolingError
+from bin.lib.fleet.stored_names import SETTLES
 from bin.lib.fleet.settings_names import SettingsNames, declares
 from bin.lib.fleet.smoke import Check
 from bin.tests import test_fleet_bundle_align as image_tests
@@ -125,6 +126,35 @@ def test_a_release_both_can_read_and_an_old_name_file_go_through() -> None:
 
 
 BAD = (Check("fail", "FAILED: x"), Check("pass", "re-smoke green"))
+
+
+# -- the seat's stored names (stored_names.py) -------------------------------------------
+@pytest.mark.parametrize(
+    "release, before, back", [(True, True, True), (True, False, False), (False, False, True), (True, None, False)]
+)
+def test_a_failed_release_goes_back_only_to_an_image_that_undoes_what_it_did(
+    release: bool, before: bool | None, back: bool
+) -> None:
+    """FALSIFIER: leave stored_names out of the rollback, and the seat is put back on an image that finds none of
+    its tasks. ``None``: an image whose build recorded no list, which is refused and never assumed."""
+    w = ImageWorld(*BAD, raw=OLD)
+    for digest, settles in ((DIGEST, release), (OLD_DIGEST, before)):
+        _caps(w.r2, digest, paths=[SETTLES] if settles else [])
+    if before is None:
+        del w.r2.objects[image_key(OLD_DIGEST, "image-capabilities.json")]
+    out = w.run()
+    assert (out.state == "rolled_back", len(w.deploys)) == (back, 2 if back else 1), out.detail
+    assert back or "stored names" in out.detail
+
+
+@pytest.mark.parametrize("settles", [True, False])
+def test_a_release_that_cannot_undo_what_the_seat_ran_is_refused_before_the_deploy(settles: bool) -> None:
+    w = ImageWorld(raw=OLD)
+    _caps(w.r2, OLD_DIGEST, paths=[SETTLES])
+    _caps(w.r2, DIGEST, paths=[SETTLES] if settles else [])
+    out = w.run()
+    assert (out.state == "done") is settles, out.detail
+    assert settles or ("stored names" in out.detail and w.ev.log == [])
 
 
 @pytest.mark.parametrize("lacks", ["from_image", "old_bundle"])

@@ -6,6 +6,6 @@ split into replies (`batches`), and the facts block rendered from the page
 finder's results (`facts`). The overlay and the jobs bundle both import it; neither keeps a copy.
 
 Installed by `operator/templates/jobs-runtime.sh jobs` into the jobs-bundle
-venv (`/opt/jobs/.venv`) and by `operator/templates/Dockerfile` into the
+venv (`/opt/tasks/.venv`) and by `operator/templates/Dockerfile` into the
 Hermes venv beside the overlay. RULE: stdlib only, no runtime dependency, ever;
 `tests/test_no_dependencies.py` fails the moment one appears.

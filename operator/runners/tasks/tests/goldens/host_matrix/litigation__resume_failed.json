@@ -113,7 +113,7 @@
           "nice",
           "-n",
           "10",
-          "/opt/jobs/.venv/bin/jobs",
+          "/opt/tasks/.venv/bin/tasks",
           "litigate",
           "<TMP>/seat/run/litigation-jobs/<ULID1>"
         ],
@@ -735,7 +735,7 @@
           "nice",
           "-n",
           "10",
-          "/opt/jobs/.venv/bin/jobs",
+          "/opt/tasks/.venv/bin/tasks",
           "litigate",
           "<TMP>/seat/run/litigation-jobs/<ULID1>"
         ],

@@ -421,7 +421,7 @@ def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -
     task = submit(broker)["job_id"]
     filed = {"files": [{"name": "brief.docx", "size": 10, "role": "draft"}], "folder_id": "F1"}
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), task))
+        conn.execute("UPDATE drafting_tasks SET delivery_json = ? WHERE id = ?", (json.dumps(filed), task))
     call(broker, "drafting_job_record", uid=0, job_id=task, state="held", fields={"reason": "rule_unmet: x"})
     assert smd_owed.open_items(db)["owed"] == []
 

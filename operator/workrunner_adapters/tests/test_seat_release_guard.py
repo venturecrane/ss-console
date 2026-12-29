@@ -33,7 +33,7 @@ JOB = "01HZZZZZZZZZZZZZZZZZZGUARD0"
 
 
 def _guard(run: Path) -> str:
-    """The shipped guard, its run dir pointed at ``run`` (the seat's /run/smd-jobs)."""
+    """The shipped guard, its run dir pointed at ``run`` (the seat's /run/smd-tasks)."""
     assert seat_bound.GUARD.count(seat_bound.QUIESCE_MARKER) == 1
     return seat_bound.GUARD.replace(seat_bound.QUIESCE_MARKER, str(run / "quiesce"))
 

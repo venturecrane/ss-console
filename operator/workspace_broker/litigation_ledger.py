@@ -5,7 +5,7 @@ its document), filed to the firm's own library matter.
 
 A sibling of ``drafting_ledger`` (it imports nothing from the drafting or
 demand lanes on purpose, so a change there cannot move this lane's contract).
-Its own tables (``litigation_jobs``, ``litigation_spend``) on the same audit db
+Its own tables (``litigation_tasks``, ``litigation_spend``) on the same audit db
 file, the same broker writer, monotonic states:
 
     queued    -> running | held | failed
@@ -89,7 +89,7 @@ REPORT_FIELDS = ("cents", "reason", "stage", "folder_id", "files", "counts", "wr
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS litigation_jobs ("
+    "CREATE TABLE IF NOT EXISTS litigation_tasks ("
     "id TEXT PRIMARY KEY, "
     "created_at TEXT NOT NULL, "
     "updated_at TEXT NOT NULL, "
@@ -164,7 +164,7 @@ assert all(re.fullmatch(r"[a-z_]+", n) and re.fullmatch(r"[A-Z]+", k) for n, k i
 CLOSED_REASON = "closed"
 #: The evidence a close cites: a crane_verify id or an audit row id (a ULID).
 CLOSE_REF = re.compile(r"^(vfy_)?[0-9A-HJKMNP-TV-Z]{26}$")
-CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_jobs_created ON litigation_jobs(created_at)"
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_tasks_created ON litigation_tasks(created_at)"
 #: One live job per request email, and (``scheduled:<date>``) one scheduled job
 #: per Pacific date. A FAILED job of a requested run does not hold the email
 #: (2026-10-13, A&P): it delivered nothing and the firm was told nothing, so
@@ -173,19 +173,19 @@ CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_jobs_created ON li
 #: scope. Scheduled refs keep the old rule: the cron's pre_run may tick again
 #: the same day, and one scheduled job per date is the point of the ref.
 #: The pre-2026-10-13 full index is dropped on upgrade.
-DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_litigation_jobs_request_ref"
+DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_litigation_tasks_request_ref"
 CREATE_UNIQUE_REF_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_jobs_request_ref_live ON litigation_jobs(request_ref) "
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_tasks_request_ref_live ON litigation_tasks(request_ref) "
     "WHERE NOT (state = 'failed' AND trigger = 'request')"
 )
 #: One job per yes: an act never queues two moves.
 CREATE_UNIQUE_ANSWER_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_jobs_answers_ask ON litigation_jobs(answers_ask) "
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_litigation_tasks_answers_ask ON litigation_tasks(answers_ask) "
     "WHERE answers_ask IS NOT NULL"
 )
 #: An unfinished job for the same scope. A move is compared with moves only: a list being made moves nothing.
 _TWIN_SQL = (
-    "SELECT id FROM litigation_jobs WHERE scope_key=? AND state IN ('queued','running') "
+    "SELECT id FROM litigation_tasks WHERE scope_key=? AND state IN ('queued','running') "
     "AND (NOT ? OR json_extract(reassign_json, '$.approved') IS NOT NULL) ORDER BY created_at DESC LIMIT 1"
 )
 CREATE_SPEND_SQL = (
@@ -195,12 +195,12 @@ CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_spend_at ON 
 UNFINISHED = ("queued", "running")
 #: The reads a reassignment's yes needs (litigation_asks.py).
 ASK_READS = {
-    "waiting": "SELECT * FROM litigation_jobs WHERE report='reassign' AND state='held' AND ask_id IS NOT NULL "
+    "waiting": "SELECT * FROM litigation_tasks WHERE report='reassign' AND state='held' AND ask_id IS NOT NULL "
     "ORDER BY created_at DESC",
-    "of_ask": "SELECT * FROM litigation_jobs WHERE report='reassign' AND ask_id=?",
-    "asked": "SELECT * FROM litigation_jobs WHERE report='reassign' AND ask_id IS NOT NULL ORDER BY created_at DESC",
-    "answering": "SELECT * FROM litigation_jobs WHERE answers_ask=?",
-    "since": "SELECT * FROM litigation_jobs WHERE report='reassign' AND created_at > ? ORDER BY created_at DESC",
+    "of_ask": "SELECT * FROM litigation_tasks WHERE report='reassign' AND ask_id=?",
+    "asked": "SELECT * FROM litigation_tasks WHERE report='reassign' AND ask_id IS NOT NULL ORDER BY created_at DESC",
+    "answering": "SELECT * FROM litigation_tasks WHERE answers_ask=?",
+    "since": "SELECT * FROM litigation_tasks WHERE report='reassign' AND created_at > ? ORDER BY created_at DESC",
 }
 PROJECTION = tuple(
     "created_at updated_at state trigger requester stage cents matters_total matters_reread flags_new reason "
@@ -267,7 +267,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The litigation lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its report check, SMD's close and its UPDATE."""
 
-    JOBS = "litigation_jobs"
+    JOBS = "litigation_tasks"
     SPEND = "litigation_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -280,13 +280,13 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             CREATE_SPEND_INDEX_SQL,
         ):
             conn.execute(sql)
-        have = {r["name"] for r in conn.execute("PRAGMA table_info(litigation_jobs)")}
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(litigation_tasks)")}
         for name, kind in ADDED_COLUMNS:
             if name not in have:
                 # name and kind come from ADDED_COLUMNS only (asserted plain identifiers at
                 # import); DDL takes no bound parameters.
                 # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query, python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
-                conn.execute(f"ALTER TABLE litigation_jobs ADD COLUMN {name} {kind}")
+                conn.execute(f"ALTER TABLE litigation_tasks ADD COLUMN {name} {kind}")
         conn.execute(CREATE_UNIQUE_ANSWER_SQL)
 
     def delivered_lists(self, start: str, end: str, exclude: str = "") -> int:
@@ -303,7 +303,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT COUNT(*) AS n FROM litigation_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
+                "SELECT COUNT(*) AS n FROM litigation_tasks WHERE created_at >= ? AND created_at < ? AND id != ? "
                 "AND COALESCE(report, 'status') = 'status' AND (state = 'delivered' OR "
                 "(state = 'running' AND handed = 1 AND COALESCE(stage, '') != ?))",
                 (start, end, exclude, litigation_handed.STOPPED),
@@ -319,7 +319,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM litigation_jobs WHERE request_ref=? AND id != ? "
+                "SELECT id FROM litigation_tasks WHERE request_ref=? AND id != ? "
                 "AND NOT (state = 'failed' AND trigger = 'request') LIMIT 1",
                 (ref, exclude),
             ).fetchone()
@@ -358,7 +358,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         try:
             conn.execute("BEGIN IMMEDIATE")
             dup = conn.execute(
-                "SELECT id FROM litigation_jobs WHERE request_ref=? "
+                "SELECT id FROM litigation_tasks WHERE request_ref=? "
                 "AND NOT (state = 'failed' AND trigger = 'request') ORDER BY created_at DESC LIMIT 1",
                 (env["message_ref"],),
             ).fetchone()
@@ -395,7 +395,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             conn.execute(
-                "UPDATE litigation_jobs SET state='failed', updated_at=?, reason=?, answers_ask=NULL WHERE id=?",
+                "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, answers_ask=NULL WHERE id=?",
                 (_iso_utc(), f"unexpected: the job file could not be written ({type(exc).__name__})", job_id),
             )
             conn.commit()
@@ -416,7 +416,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     ) -> None:
         """The job's row from its validated envelope: ``queued``, or ``running`` when the workspace makes it."""
         conn.execute(
-            "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+            "INSERT INTO litigation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, "
             "scope_key, scope_json, file_to_matter_id, envelope_digest, report, reassign_json, "
             "over_allowance_ref, folder_name, handed, answers_ask, asked_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -509,7 +509,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             return str(fields.get(key) or "")[:limit] or None
 
         conn.execute(
-            "UPDATE litigation_jobs SET state=?, updated_at=?, "
+            "UPDATE litigation_tasks SET state=?, updated_at=?, "
             "attempt=attempt + CASE WHEN ? THEN 1 ELSE 0 END, "
             "cents=CASE WHEN ? THEN ? ELSE cents END, "
             "matters_total=CASE WHEN ? THEN ? ELSE matters_total END, "
@@ -554,7 +554,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             conn.execute(
-                "UPDATE litigation_jobs SET ask_id=?, ask_until=?, updated_at=? WHERE id=? AND state='held'",
+                "UPDATE litigation_tasks SET ask_id=?, ask_until=?, updated_at=? WHERE id=? AND state='held'",
                 (act_id, until, _iso_utc(), job_id),
             )
             conn.commit()
@@ -582,7 +582,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            cur = conn.execute("SELECT state FROM litigation_jobs WHERE id=?", (job_id,)).fetchone()
+            cur = conn.execute("SELECT state FROM litigation_tasks WHERE id=?", (job_id,)).fetchone()
             if cur is None:
                 conn.rollback()
                 raise ValueError(f"no such job {job_id}")
@@ -590,12 +590,12 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 conn.rollback()
                 raise ValueError(f"job {job_id} is {cur['state']}; only a held job is closed by SMD")
             conn.execute(
-                "UPDATE litigation_jobs SET state='failed', updated_at=?, reason=?, close_reason=?, close_ref=? "
+                "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, close_reason=?, close_ref=? "
                 "WHERE id=? AND state='held'",
                 (_iso_utc(), CLOSED_REASON, reason[:500], source_ref, job_id),
             )
             conn.commit()
-            row = dict(conn.execute("SELECT * FROM litigation_jobs WHERE id=?", (job_id,)).fetchone())
+            row = dict(conn.execute("SELECT * FROM litigation_tasks WHERE id=?", (job_id,)).fetchone())
             row["prev_state"] = cur["state"]
             return row
         finally:

@@ -4,7 +4,7 @@ WHY (ss#2906). `_report` parsed the child's stdout with `json.loads` and
 treated any failure to parse as no verdict at all -- `failed`, with the reason
 "the runner exited N without a verdict". On this seat's ledger that is the
 largest single recorded failure class: 4 of the 15 real pipeline attempts
-across three matters ended that way (`medchron_jobs`, read 2026-09-24), and
+across three matters ended that way (`medchron_tasks`, read 2026-09-24), and
 `failed` is terminal, so each one needed a human before the work could move.
 
 Stdout cannot carry a verdict safely, because stdout is not the runner's alone.

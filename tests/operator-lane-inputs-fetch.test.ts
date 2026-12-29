@@ -69,7 +69,7 @@ describe('lane firm inputs: one retrying fetch, a loud failure, a smoke check', 
     // behavior pinned in operator/templates/tests/test_fetch_inputs_state.py):
     // the old file goes first, so a failed write never leaves a stale "absent".
     expect(h).toMatch(
-      /rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-lanes\}\/\$\{prefix\}\.inputs"/
+      /rm -f "\$\{SMD_LANE_INPUTS_STATE_DIR:-\/run\/smd-kinds\}\/\$\{prefix\}\.inputs"/
     )
     expect(h).toMatch(/_record_lane_inputs_state "\$\{prefix\}" "\$\{state\}"/)
     // stderr is kept and logged, never thrown away.

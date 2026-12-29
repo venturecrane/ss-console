@@ -1,7 +1,7 @@
 # Paths whose change publishes a new `jobs` bundle (ADR 0100 W3): deploy.yml
 # publish-bundle diffs the merge against the commit the newest bundle was built
 # from, by operator/bin/substrate-paths-changed.py, and builds one when any
-# path here moved. The bundle holds what the image installs at /opt/jobs
+# path here moved. The bundle holds what the image installs at /opt/tasks
 # (the runner venv and the pricing table) and /opt/connectors/smokeball (the
 # connector venv), built by operator/templates/jobs-runtime.sh.
 #

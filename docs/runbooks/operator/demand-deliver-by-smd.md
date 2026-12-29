@@ -33,8 +33,8 @@ written.
 settings) from the running jobs daemon's environment, by name only.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.demand.deliver_by_smd <job_id> --filed <demand file id> --filed <list file id>:gap_audit --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry,

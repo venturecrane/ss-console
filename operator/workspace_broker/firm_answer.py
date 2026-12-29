@@ -111,14 +111,14 @@ def _ref(value: Any) -> str:
 #: Each lane's ledger of the requests it took as jobs, by table: the request email is ``request_ref``. An SMD
 #: note's row is not here: its ``request_ref`` is the email it answers, not a request of its own.
 WORK_KIND_REQUESTS = {
-    "drafting_jobs": "SELECT request_ref FROM drafting_jobs",
-    "demand_jobs": "SELECT request_ref FROM demand_jobs",
-    "litigation_jobs": "SELECT request_ref FROM litigation_jobs",
-    "medchron_jobs": "SELECT request_ref FROM medchron_jobs",
-    "negotiation_jobs": "SELECT request_ref FROM negotiation_jobs",
+    "drafting_tasks": "SELECT request_ref FROM drafting_tasks",
+    "demand_tasks": "SELECT request_ref FROM demand_tasks",
+    "litigation_tasks": "SELECT request_ref FROM litigation_tasks",
+    "medchron_tasks": "SELECT request_ref FROM medchron_tasks",
+    "negotiation_tasks": "SELECT request_ref FROM negotiation_tasks",
     # History: no job is written there since 2026-12-25. Read, so an email a job once took is not taken as new.
-    "records_jobs": "SELECT request_ref FROM records_jobs",
-    "library_setup_jobs": "SELECT request_ref FROM library_setup_jobs",
+    "records_tasks": "SELECT request_ref FROM records_tasks",
+    "library_setup_tasks": "SELECT request_ref FROM library_setup_tasks",
 }
 
 

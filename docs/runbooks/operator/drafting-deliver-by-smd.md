@@ -117,8 +117,8 @@ the same way it runs from `env -i` in the withdraw command. Copy `record.json`
 onto the seat first.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry, the
@@ -174,8 +174,8 @@ the task gets no filing (the attorney withdrew it, it was answered by email, or
 the Operator redid it as a new task), record that instead, dry run first:
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
 ```
 
 The reason is one of `withdrawn`, `answered_by_email`, `redone_by_operator`. It
@@ -214,8 +214,8 @@ this order, on the same task:
    documents, role `draft`):
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
    ```
 
    It writes the proof row first (every file of the task, this one added), adds
@@ -229,8 +229,8 @@ this order, on the same task:
    ([smd-note](smd-note.md)), then mark it told:
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/tasks/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --confirm <digest>"
    ```
 
    Until then the set stays listed ("tell the attorney: <set> filed as
@@ -249,7 +249,7 @@ record: as root on the seat, open it, then record the hand delivery as above.
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.smd_owed open-job <owed id> \
-  --db /run/smd-audit/audit.db --jobs-dir /run/smd-jobs/drafting-jobs
+  --db /run/smd-audit/audit.db --jobs-dir /run/smd-tasks/drafting-jobs
 ```
 
 It writes the broker's database directly, as root (the ledger row, `failed`,

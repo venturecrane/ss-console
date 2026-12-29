@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-#: Run on the seat in the jobs venv (``JOBS_PYTHON``), root, read only. Prints one JSON document after the
+#: Run on the seat in the jobs venv (``TASKS_PYTHON``), root, read only. Prints one JSON document after the
 #: sentinel; any failure to read the firm's settings is the defaults, said so.
 LEVERS_SCRIPT = """
 import json, sys
@@ -38,5 +38,5 @@ class DraftingLeverOps:
     def op_drafting_levers(self) -> dict[str, Any]:
         from workrunner_adapters.seat_calls import SENTINEL
 
-        argv = [self.layout["JOBS_PYTHON"], "-I", "-c", LEVERS_SCRIPT, SENTINEL]
+        argv = [self.layout["TASKS_PYTHON"], "-I", "-c", LEVERS_SCRIPT, SENTINEL]
         return self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]

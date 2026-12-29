@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI: build and publish a CANDIDATE `jobs` bundle to R2 (ADR 0100 W3). Never live on merge.
 #
-# The jobs bundle is what the seat image installs at /opt/jobs (the runner
+# The jobs bundle is what the seat image installs at /opt/tasks (the runner
 # venv and its pricing table) and /opt/connectors/smokeball (the connector venv),
 # built again on merge so a change to the job runtime reaches only the seats that
 # author a job lane, without a new image for every seat. The release controller
@@ -27,7 +27,7 @@
 #
 # THE LAYOUT (ADR 0103). A bundle's venvs carry absolute paths, so a bundle runs
 # only at the mount paths it was built for; LAYOUT names them (1: medchron/ at
-# /opt/medchron, every manifest before the key; 2: jobs/ at /opt/jobs). It must
+# /opt/medchron, every manifest before the key; 2: jobs/ at /opt/jobs; 3: tasks/ at /opt/tasks). It must
 # equal the seat installer's BundleSpec.layout (bundle_installer/manifest.py;
 # operator/bin/tests/test_ci_publish_bundle.py pins the two). layout-<n>/latest.json
 # is written LAST, after the D1 record, so it only ever names a recorded release:
@@ -38,7 +38,7 @@
 # lane_fingerprints is {"<lane>": "<sha256>"} for each lane that runs a job
 # child (operator/bin/lib/work_kind_fingerprints.py): what in this tree shapes that
 # lane's saved stage outputs and resume path. The same map, byte for byte, is
-# jobs/lane-fingerprints.json in the tarball (/opt/jobs on a seat), so a seat
+# tasks/lane-fingerprints.json in the tarball (/opt/tasks on a seat), so a seat
 # reads it from the mounted bundle (tasks.work_kind_fingerprint) and the release
 # controller from the manifest: a running job is paused and resumed on a new
 # bundle only while its own lane's fingerprint is unchanged.
@@ -68,7 +68,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 AFTER="${AFTER_SHA:?AFTER_SHA required}"
 NAME="jobs"
-LAYOUT=2
+LAYOUT=3
 
 [[ "$AFTER" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::AFTER_SHA must be a 40-hex commit"; exit 1; }
 for tool in docker zstd sha256sum aws; do
@@ -116,15 +116,15 @@ docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
     mkdir -p /tmp/src
     cp -R /src/connectors /src/runners /src/requirements /src/templates /tmp/src/
     . /src/templates/_seat-layout.generated.sh
-    rm -rf "$SMD_LAYOUT_JOBS_BUNDLE" /opt/connectors/smokeball
+    rm -rf "$SMD_LAYOUT_TASKS_BUNDLE" /opt/connectors/smokeball
     export SRC=/tmp/src
     sh /tmp/src/templates/jobs-runtime.sh connector smokeball
     PRICING_JSON=/src/adapter/cost_telemetry/anthropic_pricing.json sh /tmp/src/templates/jobs-runtime.sh jobs
-    cp /out/lane-fingerprints.json "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
-    chmod 0644 "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
-    "$SMD_LAYOUT_JOBS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
-    "$SMD_LAYOUT_JOBS_PYTHON" -c "from tasks import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
-    tar --numeric-owner -C /opt -cf /out/bundle.tar jobs connectors/smokeball
+    cp /out/lane-fingerprints.json "$SMD_LAYOUT_TASKS_BUNDLE/lane-fingerprints.json"
+    chmod 0644 "$SMD_LAYOUT_TASKS_BUNDLE/lane-fingerprints.json"
+    "$SMD_LAYOUT_TASKS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
+    "$SMD_LAYOUT_TASKS_PYTHON" -c "from tasks import seat_config; print(seat_config.SETTINGS_NAMES)" > /out/settings-names
+    tar --numeric-owner -C /opt -cf /out/bundle.tar tasks connectors/smokeball
   '
 
 PYTHON_VERSION="$(tr -d '[:space:]' < "${work}/out/python")"
@@ -146,11 +146,11 @@ for entry in "${guaranteed[@]}"; do
          exit 1; }
 done
 # The fingerprint file rides inside the bundle: the bytes the manifest carries.
-grep -qxF "jobs/lane-fingerprints.json" "${work}/listing.txt" \
-  || { echo "::error::the tarball holds no jobs/lane-fingerprints.json"; exit 1; }
-tar -xOf "${work}/out/bundle.tar" jobs/lane-fingerprints.json > "${work}/fingerprints-in-tarball.json"
+grep -qxF "tasks/lane-fingerprints.json" "${work}/listing.txt" \
+  || { echo "::error::the tarball holds no tasks/lane-fingerprints.json"; exit 1; }
+tar -xOf "${work}/out/bundle.tar" tasks/lane-fingerprints.json > "${work}/fingerprints-in-tarball.json"
 cmp -s "${work}/fingerprints-in-tarball.json" "${work}/out/lane-fingerprints.json" \
-  || { echo "::error::jobs/lane-fingerprints.json in the tarball is not the map this build computed"; exit 1; }
+  || { echo "::error::tasks/lane-fingerprints.json in the tarball is not the map this build computed"; exit 1; }
 zstd -q -19 -T0 "${work}/out/bundle.tar" -o "${work}/bundle.tar.zst"
 SHA256="$(sha256sum "${work}/bundle.tar.zst" | awk '{print $1}')"
 SIZE="$(wc -c < "${work}/bundle.tar.zst" | tr -d ' ')"

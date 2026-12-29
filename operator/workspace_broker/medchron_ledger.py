@@ -112,7 +112,7 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _UNIT_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS medchron_jobs ("
+    "CREATE TABLE IF NOT EXISTS medchron_tasks ("
     "id TEXT PRIMARY KEY, "
     "created_at TEXT NOT NULL, "
     "updated_at TEXT NOT NULL, "
@@ -132,8 +132,8 @@ CREATE_SQL = (
     "client_keys TEXT"
     ")"
 )
-CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_medchron_jobs_created ON medchron_jobs(created_at)"
-CREATE_WORK_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_medchron_jobs_work ON medchron_jobs(work_digest)"
+CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_medchron_tasks_created ON medchron_tasks(created_at)"
+CREATE_WORK_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_medchron_tasks_work ON medchron_tasks(work_digest)"
 
 # The duplicate lookup, with its placeholders written out rather than composed.
 # Composing them from ``TERMINAL`` reads as string-built SQL (ruff S608) even
@@ -154,10 +154,10 @@ if len(_TERMINAL_ORDERED) != 2:  # pragma: no cover - a wiring error, not a runt
 # a Named Administrator's fresh request as a "duplicate", and the request left
 # the chronology lane entirely.
 _ACTIVE_TWIN_SQL = (
-    "SELECT j.id, j.state FROM medchron_jobs j "
+    "SELECT j.id, j.state FROM medchron_tasks j "
     "WHERE j.work_digest = ? AND j.work_digest IS NOT NULL AND j.state NOT IN (?, ?) "
     "AND NOT (j.state = 'held' AND (j.updated_at < ? OR EXISTS ("
-    "SELECT 1 FROM medchron_jobs d WHERE d.matter_id = j.matter_id "
+    "SELECT 1 FROM medchron_tasks d WHERE d.matter_id = j.matter_id "
     "AND d.state = 'delivered' AND d.created_at > j.created_at))) "
     "ORDER BY j.created_at DESC LIMIT 1"
 )
@@ -423,7 +423,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
     broker's bound reply at its first POST, as on every other lane: before it,
     a chronology's once-only rested on the bound-reply claim alone."""
 
-    JOBS = "medchron_jobs"
+    JOBS = "medchron_tasks"
     BEGIN = None
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -450,7 +450,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         #
         # Same reason, 2026-11-13, for ``reply_sent_at`` / ``reply_key``: the
         # reply-once mark. NULL on an older row reads "not yet replied".
-        have = {r["name"] for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(medchron_tasks)")}
         for column, alter in ADDED_COLUMNS:
             if column not in have:
                 conn.execute(alter)
@@ -582,7 +582,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         conn = self._connect()
         try:
             conn.execute(
-                "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, requester, "
+                "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, requester, "
                 "request_ref, envelope_digest, work_digest, client_keys, kind, redo_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -655,7 +655,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         conn = self._connect()
         try:
             existing = conn.execute(
-                "SELECT id FROM medchron_jobs WHERE envelope_digest=? AND state='delivered' LIMIT 1",
+                "SELECT id FROM medchron_tasks WHERE envelope_digest=? AND state='delivered' LIMIT 1",
                 (descriptor,),
             ).fetchone()
             if existing is not None:
@@ -664,12 +664,12 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 # safe to repeat.
                 task_id = str(existing["id"])
                 conn.execute(
-                    "UPDATE medchron_jobs SET updated_at=?, created_at=?, matter_number=?, covered_json=? WHERE id=?",
+                    "UPDATE medchron_tasks SET updated_at=?, created_at=?, matter_number=?, covered_json=? WHERE id=?",
                     (now, delivered_at, str(matter_number), payload, task_id),
                 )
             else:
                 conn.execute(
-                    "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                    "INSERT INTO medchron_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
                     "requester, envelope_digest, documents, pages, cents, reason, covered_json) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
@@ -689,7 +689,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                     ),
                 )
             conn.commit()
-            row = conn.execute("SELECT * FROM medchron_jobs WHERE id=?", (task_id,)).fetchone()
+            row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (task_id,)).fetchone()
         finally:
             conn.close()
         return dict(row)
@@ -750,7 +750,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         conn = self._connect()
         try:
             r = conn.execute(
-                "SELECT id, state FROM medchron_jobs "
+                "SELECT id, state FROM medchron_tasks "
                 "WHERE work_digest = ? AND id != ? AND state != 'failed' "
                 "ORDER BY created_at DESC LIMIT 1",
                 (row["work_digest"], job_id),
@@ -764,7 +764,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         conn = self._connect()
         try:
             rows = conn.execute(
-                "SELECT * FROM medchron_jobs ORDER BY created_at DESC LIMIT ?", (max(1, min(int(limit), 200)),)
+                "SELECT * FROM medchron_tasks ORDER BY created_at DESC LIMIT ?", (max(1, min(int(limit), 200)),)
             ).fetchall()
             return [dict(r) for r in rows]
         finally:
@@ -797,7 +797,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         conn = self._connect()
         try:
             rows = conn.execute(
-                "SELECT * FROM medchron_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
+                "SELECT * FROM medchron_tasks WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
                 (str(matter_id),),
             ).fetchall()
         finally:
@@ -875,7 +875,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             sets.append("created_at=?")
             vals.append(now)
         vals.append(job_id)
-        conn.execute(f"UPDATE medchron_jobs SET {', '.join(sets)} WHERE id=?", vals)  # noqa: S608 - sets holds only the literal 'col=?' fragments built above; values are bound
+        conn.execute(f"UPDATE medchron_tasks SET {', '.join(sets)} WHERE id=?", vals)  # noqa: S608 - sets holds only the literal 'col=?' fragments built above; values are bound
 
     def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A stage note, answered without a transition: it never writes

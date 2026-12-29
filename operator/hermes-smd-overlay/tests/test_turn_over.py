@@ -111,12 +111,12 @@ def test_a_turn_that_answered_or_started_a_task_is_left_alone(seat, how) -> None
     else:
         conn = sqlite3.connect(seat.ledger)
         conn.execute(
-            "CREATE TABLE drafting_jobs (id TEXT, created_at TEXT, updated_at TEXT, state TEXT,"
+            "CREATE TABLE drafting_tasks (id TEXT, created_at TEXT, updated_at TEXT, state TEXT,"
             " reason TEXT, request_ref TEXT, matter_number TEXT, attempt INTEGER)"
         )
         now = rc._iso(datetime.now(timezone.utc))
         conn.execute(
-            "INSERT INTO drafting_jobs VALUES ('j',?,?,'queued','','<m1@firm.example>','',1)",
+            "INSERT INTO drafting_tasks VALUES ('j',?,?,'queued','','<m1@firm.example>','',1)",
             (now, now),
         )
         conn.commit()

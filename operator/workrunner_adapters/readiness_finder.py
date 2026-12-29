@@ -317,7 +317,7 @@ def kept_specs(layout: dict[str, str]) -> list[tuple[str, str, str, Any]]:
     def jobs_dir(template: str) -> str:
         return template.split("{job}")[0].format(**layout).rstrip("/")
 
-    drafting = f"{layout['JOBS_RUN']}/drafting-jobs"
+    drafting = f"{layout['TASKS_RUN']}/drafting-jobs"
     out: list[tuple[str, str, str, Any]] = [("0", layout["DRAFTING_QUEUE"], drafting, _drafting_kind)]
     for n, (lane, kind) in enumerate(
         ((CHRON, None), (DEMAND, seat_job.DEMAND),
@@ -383,7 +383,7 @@ def lane_of_table(table: str) -> str:
     not-rebuilt code carries."""
     from workrunner_adapters.readiness_rebuild import lanes
 
-    return next((name for name, lane in lanes().items() if lane.table == table), table.removesuffix("_jobs"))
+    return next((name for name, lane in lanes().items() if lane.table == table), table.removesuffix("_tasks"))
 
 
 def seat_ledger_requests(seat: Any) -> tuple[list[Saved] | None, str]:

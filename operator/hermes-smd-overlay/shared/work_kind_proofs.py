@@ -31,7 +31,7 @@ from typing import Any
 
 from shared import seat_layout
 
-DEFAULT_DIR = seat_layout.JOBS_RUN
+DEFAULT_DIR = seat_layout.TASKS_RUN
 DIR_ENV = "SMD_LANE_PROOFS_DIR"
 AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"

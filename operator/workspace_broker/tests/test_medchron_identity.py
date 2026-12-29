@@ -152,7 +152,7 @@ def test_a_delivery_from_before_units_were_kept_shows_no_date_on_record(verbs):
     first = call(v, "medchron_job_submit", envelope=run_envelope())
     deliver(v, first["job_id"])
     conn = sqlite3.connect(db)
-    conn.execute("DELETE FROM medchron_job_units")
+    conn.execute("DELETE FROM medchron_task_units")
     conn.commit()
     conn.close()
     matter = call(v, "medchron_job_status", matter_id="m-7")["matter"]
@@ -186,7 +186,7 @@ def test_fill_leaves_a_run_envelope_alone():
 # ---- the backfill: a job submitted before units were kept ---------------------
 def _forget_units(db):
     conn = sqlite3.connect(db)
-    conn.execute("DELETE FROM medchron_job_units")
+    conn.execute("DELETE FROM medchron_task_units")
     conn.commit()
     conn.close()
 

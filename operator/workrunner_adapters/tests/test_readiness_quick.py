@@ -113,7 +113,7 @@ class LedgerOnlySeat(WorkspaceSeat):
         if op == "kept_jobs":
             return {"ok": True, "jobs": []}
         if op == "ledger_jobs":
-            return {"ok": True, "jobs": [{"tag": "litigation_jobs", "job": j, "state": "delivered",
+            return {"ok": True, "jobs": [{"tag": "litigation_tasks", "job": j, "state": "delivered",
                                           "document_class": "", "revise": False} for j in (NEWER, OLDER)]}  # fmt: skip
         if op == "ledger_row":
             if args.get("job") not in self.recorded:
@@ -217,7 +217,7 @@ class ChronologyLedgerSeat(LedgerOnlySeat):
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "ledger_jobs":
-            return {"ok": True, "jobs": [{"tag": "medchron_jobs", "job": "01JCHRONOLOGYCHRONOLOGYCHR", "state": "delivered",
+            return {"ok": True, "jobs": [{"tag": "medchron_tasks", "job": "01JCHRONOLOGYCHRONOLOGYCHR", "state": "delivered",
                                           "document_class": "", "revise": False}]}  # fmt: skip
         return super().__call__(op, args)
 

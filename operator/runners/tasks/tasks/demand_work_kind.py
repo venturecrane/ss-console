@@ -42,7 +42,8 @@ from .matter import store as page_store_mod
 from .library_edit import handoff as library_edit_handoff
 from .proof import watch as proof_watch
 from .skill_load import load_line
-from .daemon import RUNNER_BIN, TERMINAL, Daemon
+from .child import as_the_child
+from .daemon import TERMINAL, Daemon
 from . import seat_layout
 
 logger = logging.getLogger("tasks.demand")
@@ -85,18 +86,7 @@ class DemandBroker:
 
 
 def demand_runner_cmd() -> list[str]:
-    return [
-        "setpriv",
-        "--reuid=jobs",
-        "--regid=jobs",
-        "--init-groups",
-        "--no-new-privs",
-        "nice",
-        "-n",
-        "10",
-        RUNNER_BIN,
-        "demand",
-    ]
+    return as_the_child("demand")
 
 
 @dataclass

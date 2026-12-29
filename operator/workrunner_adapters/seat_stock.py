@@ -110,7 +110,7 @@ class StockSeat:
 
         s = self.seat
         done = run_call(
-            [str(s.probe), s.slug, s.layout["JOBS_PYTHON"], "-c", code],
+            [str(s.probe), s.slug, s.layout["TASKS_PYTHON"], "-c", code],
             TIMEOUT_S,
             run=subprocess.run,
             sleep=time.sleep,
@@ -148,14 +148,14 @@ class StockSeat:
         db = self.seat.layout.get("AUDIT_VOLUME_DB")
         if not db:  # never guessed: a record read from the wrong place would speak for no file
             return {"ok": False, "error": "no_layout"}
-        argv = [self.seat.layout["JOBS_PYTHON"], "-I", "-c", RECORD_SCRIPT, db, after_ts, after_id, str(RECORD_PAGE)]
+        argv = [self.seat.layout["TASKS_PYTHON"], "-I", "-c", RECORD_SCRIPT, db, after_ts, after_id, str(RECORD_PAGE)]
         out = self.seat._root(argv).stdout
         if SENTINEL.encode() not in out:
             return {"ok": False, "error": "no_payload"}
         return dict(self.seat._payload(out))
 
     def ledger(self) -> dict[str, Any]:
-        done = self.seat._root([self.seat.layout["JOBS_PYTHON"], "-m", "jobs.library_stock_seat", "ledger"])
+        done = self.seat._root([self.seat.layout["TASKS_PYTHON"], "-m", "jobs.library_stock_seat", "ledger"])
         got = _last_json(done.stdout)
         if got is None or got.get("state") not in ("ok", "empty"):
             return {"ok": False, "error": "ledger_unreadable"}
@@ -202,7 +202,7 @@ class StockSeat:
         spool, made_sha = str(made.get("dir") or ""), str(made.get("made_sha") or "")
         if not (_SPOOL.match(spool) and _SHA.match(made_sha)):
             return {"status": "made_failed", "reasons": ["bad_spool"]}
-        s, jobs_py = self.seat, self.seat.layout["JOBS_PYTHON"]
+        s, jobs_py = self.seat, self.seat.layout["TASKS_PYTHON"]
         line = (
             f"env {s.broker_env()} {jobs_py} -m jobs.library_stock_seat submit --dir {spool} "
             f"--sha256 {made_sha} --source-matter-id {pick['matter_id']} --wait {SUBMIT_WAIT_S}; "

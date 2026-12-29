@@ -97,7 +97,7 @@ EXHIBITS_BY_SMD = "prior_exhibits_by_smd"
 WHICH_DELIVERY = "prior_which_delivery"
 #: The failed jobs of a class on a matter read for a thread match, newest first.
 _FAILED_SQL = (
-    "SELECT * FROM drafting_jobs WHERE matter_id=? AND document_class=? AND state='failed' "
+    "SELECT * FROM drafting_tasks WHERE matter_id=? AND document_class=? AND state='failed' "
     "ORDER BY created_at DESC LIMIT 10"
 )
 

@@ -37,6 +37,9 @@ LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 # A pinned id whose path changed, or that left the yaml, fails until the number
 # is bumped (then re-pin every id at the new number). A path deleted with the
 # feature that owned it moves nothing an older image reads: its pin goes with it.
+# The task tree's own name is not one either: the image before renames it back at
+# boot, and the release tool keeps a seat off every image that cannot
+# (bin/lib/fleet/stored_names.py), so its rename left the number at 3.
 PINNED = {
     "volume": {
         "number": "3",
@@ -46,8 +49,8 @@ PINNED = {
             "data": "/opt/data",
             "escalation_ledger": "/opt/data/audit/escalation-ledger.jsonl",
             "installs": "/opt/data/installs",
-            "jobs_data": "/opt/data/jobs",
-            "jobs_page_index": "/opt/data/jobs/page-index",
+            "tasks_data": "/opt/data/tasks",
+            "tasks_page_index": "/opt/data/tasks/page-index",
             "profiles": "/opt/data/profiles",
             "requests_db": "/opt/data/requests.db",
             "selftest_state": "/opt/data/selftest-state",
@@ -57,8 +60,8 @@ PINNED = {
         },
     },
     "bundle_mount": {
-        "number": "2",
-        "paths": {"jobs_bundle": "/opt/jobs", "smokeball_bundle": "/opt/connectors/smokeball"},
+        "number": "3",
+        "paths": {"tasks_bundle": "/opt/tasks", "smokeball_bundle": "/opt/connectors/smokeball"},
     },
 }
 
@@ -126,19 +129,19 @@ def test_the_shell_file_assigns_and_exports_nothing() -> None:
     text = (ROOT / gen.SHELL_REL).read_text(encoding="utf-8")
     assert "export" not in text.replace("exports nothing", "")
     done = subprocess.run(  # noqa: S603 - sources the repo's own generated file
-        ["bash", "-c", f'set -u; . "{ROOT / gen.SHELL_REL}"; printf %s "$SMD_LAYOUT_JOBS_RUN"; env'],
+        ["bash", "-c", f'set -u; . "{ROOT / gen.SHELL_REL}"; printf %s "$SMD_LAYOUT_TASKS_RUN"; env'],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert done.stdout.startswith(LAYOUT.entries["jobs_run"].path)
-    assert "SMD_LAYOUT_" not in done.stdout[len(LAYOUT.entries["jobs_run"].path) :]
+    assert done.stdout.startswith(LAYOUT.entries["tasks_run"].path)
+    assert "SMD_LAYOUT_" not in done.stdout[len(LAYOUT.entries["tasks_run"].path) :]
 
 
 @pytest.mark.parametrize("row", LAYOUT.restated, ids=lambda r: r["file"])
 def test_a_restated_file_spells_the_declared_path(row: dict) -> None:
     # The whole path as one token (quoted in code, bare in a Dockerfile RUN line):
-    # /opt/jobs is not spelled by /opt/jobs/.venv/bin/python nor by /opt/jobsx.
+    # /opt/tasks is not spelled by /opt/tasks/.venv/bin/python nor by /opt/jobsx.
     text = (ROOT / row["file"]).read_text(encoding="utf-8")
     for pid in row["ids"]:
         path = LAYOUT.entries[pid].path
@@ -169,7 +172,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
     # FALSIFIER for the two tests above, on a copy of the yaml.
     text = (ROOT / gen.CONTRACT_REL).read_text(encoding="utf-8")
     cases = {
-        "moved": text.replace("path: '{data}/jobs'", "path: '{data}/jobs2'", 1),
+        "moved": text.replace("path: '{data}/tasks'", "path: '{data}/tasks2'", 1),
         "vanished": text.replace("  requests_db:\n    path: '{data}/requests.db'\n    volume: true\n", "", 1),
         "added": text.replace(
             "paths:\n", "paths:\n  extra_on_volume:\n    path: '{data}/extra'\n    volume: true\n", 1
@@ -181,7 +184,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
         mutated = tmp_path / f"{name}.yaml"
         mutated.write_text(body, encoding="utf-8")
         found[name] = _moved("volume", PINNED["volume"]["number"], gen.load(mutated))
-    assert found["moved"] and "jobs_data" in found["moved"][0]
+    assert found["moved"] and "tasks_data" in found["moved"][0]
     assert found["vanished"] and "requests_db" in found["vanished"][0]
     assert found["added"] == []
     assert _moved("volume", "4") != [], "a bumped number must make the pin stale"

@@ -25,7 +25,7 @@ const CASES: Array<[string, string | null]> = [
   ],
   ['/opt/data/.smd/x', 'must not live under /opt/data/.smd (owned by the runtime)'],
   ['/opt/data/medchron', 'must not live under /opt/data/medchron (owned by the runtime)'],
-  ['/opt/data/jobs/records', 'must not live under /opt/data/jobs (owned by the runtime)'],
+  ['/opt/data/tasks/records', 'must not live under /opt/data/tasks (owned by the runtime)'],
   ['/opt/data/jobsx', null],
   ['/opt/data/profilesx/a', null],
   ['/opt/data/visitors', null],
