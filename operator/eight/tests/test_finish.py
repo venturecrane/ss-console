@@ -20,6 +20,7 @@ from eight.tests.plumbing.fake_seat import Killed, killed_everywhere, sha
 from eight.tests.stand import LATER, Stand
 from eight.tests.stand import stand as own
 from eight.tests.test_strip import word
+from workrunner_adapters import result_preferences
 from workrunner_adapters.tests import test_result_bar as bar
 
 __all__ = ["own"]  # the fixture
@@ -416,7 +417,7 @@ def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own
         own.seat.fail(BEFORE, error, "firm_files")
     assert own.go() == "filed" and own.replies() == ["Four."]
     lost = json.loads((own.row_home / "preferences-dropped.json").read_text())
-    assert [p["answer"] for p in lost] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
+    assert [p["answer"] for p in lost if p["code"] != "kept"] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
     kept = [{"quote": q, "kind": "a_kind", "signer": SIGNER, "about": "wording"} for q in quotes]
     assert own.seat.preferences == ([] if error else kept)
 
@@ -435,16 +436,17 @@ def prefers(own: Stand, *more: dict[str, Any], step: str = "worker") -> None:
 
 
 def lost(own: Stand) -> list[dict[str, Any]]:
+    """The ones SMD is told of."""
     at = own.row_home / "preferences-dropped.json"
-    return json.loads(at.read_text()) if at.exists() else []
+    return [p for p in json.loads(at.read_text()) if p["code"] != "kept"] if at.exists() else []
 
 
-def test_a_rule_is_given_to_the_seat_in_the_words_for_which_before_anything_is_saved_or_said(own: Stand) -> None:
-    """The one reply can then say what was kept. FALSIFIER: it was given once the reply had gone."""
+def test_a_rule_is_given_to_the_seat_in_the_words_for_which_once_the_reply_has_gone(own: Stand) -> None:
+    """FALSIFIER: asked before the save, a seat that did not answer held the work and the reply back."""
     prefers(own)
     assert own.go() == "filed" and [p["kind"] for p in own.seat.preferences] == [WHICH] and not lost(own)
     ops = [c.op for c in own.seat.calls]
-    assert ops.index("handover_prefer") < ops.index("send_file") < ops.index("handover_deliver")
+    assert ops.index("send_file") < ops.index("handover_deliver") < ops.index("handover_prefer")
 
 
 def test_a_rule_the_seat_would_not_keep_is_told_to_smd_and_changes_nothing_else(own: Stand) -> None:
@@ -463,27 +465,11 @@ def test_a_rule_for_this_matter_alone_is_never_given_to_the_seat(own: Stand) -> 
     assert [p["answer"] for p in lost(own)] == [2]
 
 
-def test_what_was_not_kept_stays_on_record_when_a_later_hand_back_leaves_it_out(own: Stand) -> None:
+def test_what_was_not_kept_before_stays_on_record_beside_what_is_kept_now(own: Stand) -> None:
     prefers(own)
-    own.seat.old_kinds = ("memo",)
-    fid = own.seat.add_file("Theirs v2.docx", word("Theirs."))
-    first = own.does["worker"]
-
-    def revises() -> None:
-        first()
-        own.fetch(fid)
-        listed = json.loads((own.rec.work / "result.json").read_text())["preferences"]
-        own.back("revision", "It is changed.", {"path": own.work(), "file_id": fid}, preferences=listed)
-
-    own.does["worker"], checks = revises, own.does["checker"]
-
-    def edits() -> str:
-        own.seat.matters[MATTER]["files"][fid].update(data=word("Theirs, edited."), version=2)
-        return checks()
-
-    own.does["checker"] = edits
-    own.revises("fix refused", fid)
-    assert own.go() == "filed" and [p["code"] for p in lost(own)] == ["not_kept"]
+    before = [{"answer": 1, "code": "not_kept", "quote": "a mark"}]
+    (own.row_home / "preferences-dropped.json").write_text(json.dumps(before))
+    assert own.go() == "filed" and len(own.seat.preferences) == 1 and lost(own) == before
 
 
 def test_a_record_that_cannot_be_read_stops_neither_the_rule_nor_the_reply(own: Stand) -> None:
@@ -492,12 +478,42 @@ def test_a_record_that_cannot_be_read_stops_neither_the_rule_nor_the_reply(own: 
     assert own.go() == "filed" and own.replies() == ["It is there."] and len(own.seat.preferences) == 1
 
 
-@pytest.mark.parametrize("error", ["connection_reset_error", "usage"])
-def test_a_seat_that_never_answers_about_a_rule_stops_nothing(own: Stand, error: str) -> None:
+@pytest.mark.parametrize("op", ["handover_prefer", "firm_files"])
+def test_a_seat_that_never_answers_about_a_rule_delays_nothing_and_is_said_as_it_is(
+    own: Stand, op: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reply is out before the seat is asked. No answer is not "not kept": the seat may have kept it."""
     prefers(own)
-    own.seat.fail(BEFORE, error, "handover_prefer", times=99)
+    real, before = getattr(finish.ops, op), list[int]()
+
+    def silent(seat: Any, **asked: Any) -> dict[str, Any]:
+        if op == "firm_files" and not own.replies():
+            return real(seat, **asked)
+        before.append(len(own.replies()))
+        return {"ok": False, "error": "seat_unreachable"}
+
+    monkeypatch.setattr(finish.ops, op, silent)
     assert own.go() == "filed" and own.replies() == ["It is there."] and own.sent() == ["send_file"]
-    assert [p["code"] for p in lost(own)] == ["not_kept"]
+    assert before == [1] and [p["code"] for p in lost(own)] == ["seat_unanswered"]
+    assert [ln.split()[3:] for ln in result_preferences.listed(own.row_home.parent)[:-1]] == [["seat_unanswered"]]
+
+
+def test_a_rule_kept_stays_kept_when_the_finish_is_asked_again_with_the_seat_away(own: Stand) -> None:
+    """FALSIFIER: killed after the rule was kept, the next try could not read the roster and told SMD it was not."""
+    prefers(own, {"quote": "No Latin.", "kind": "memo"})
+    assert own.go() == "filed" and len(own.seat.preferences) == 2
+    own.seat.fail(BEFORE, "seat_unreachable", "firm_files", "handover_prefer", times=9)
+    route = finish.Route.__new__(finish.Route)
+    route.rec, route.seat = own.rec, own.seat
+    listed = [{"quote": RULE, "kind": WHICH}, {"quote": "No Latin.", "kind": "memo"}]
+    route._preferences(listed)
+    assert lost(own) == []
+
+
+def test_a_quote_with_a_broken_character_stops_no_other(own: Stand) -> None:
+    prefers(own, {"quote": "bad \ud83d", "kind": WHICH, "one_matter": True}, {"quote": "Third rule.", "kind": "memo"})
+    assert own.go() == "filed" and [p["quote"] for p in own.seat.preferences] == [RULE, "Third rule."]
+    assert [p["answer"] for p in lost(own)] == [2]
 
 
 def test_stopped_at_any_call_a_rule_is_kept_once_and_the_reply_goes_once(
@@ -513,10 +529,7 @@ def test_stopped_at_any_call_a_rule_is_kept_once_and_the_reply_goes_once(
     def check(stand: Stand) -> None:
         done = (stand.row_home / "delivered.json").exists()
         assert len(stand.seat.replies) == int(done) and len(stand.seat.preferences) <= 1
-        asked = [c.op for c in stand.seat.calls]
-        if done and stand.seat.preferences:  # never kept after the reply, which could then not have said so
-            assert asked.index("handover_prefer") < asked.index("handover_deliver")
-        assert not done or stand.seat.preferences or lost(stand)
+        assert not stand.seat.preferences or done, "a rule is asked for only once the reply has gone"
 
     assert killed_everywhere(make, lambda stand: stand.go(), lambda stand: stand.seat, check) > 40
 

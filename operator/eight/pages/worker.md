@@ -60,9 +60,8 @@ Do this:
     over a list ("Never:"), a line after it that changes it, and the sentence
     that "this" or "it" points to. When work is sent back and the Checker's
     line PREFERENCES RIGHT leaves one out, put its pieces or its "kind" right
-    and leave it listed. Say nothing of it in the reply, and promise nothing
-    there about later documents: the line on a rule that is kept is added when
-    the reply is sent.
+    and leave it listed. In the reply say what this document does; do not say
+    that the preference was noted or will be followed in later ones.
 15. If the person asks to be sent papers that are already in the file, find them
     with `list`, `fetch` each one, open it to see that it is the one asked for,
     and name it under "attach" in the hand-back, with its pages if they asked

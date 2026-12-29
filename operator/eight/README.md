@@ -137,10 +137,9 @@ SMD at once.
 
 A lasting preference the signer stated is handed back with the work, with which
 documents they meant: one of the client's Standards' own kinds, or plain words for
-any others. Just before anything is saved it is given to the seat, which keeps it only
-if the words are their own, and only those the last check names as right are given. So
-the one reply can say what was kept: the seat adds that sentence itself, and only while
-it holds the rule. No code judges which documents plain words cover: the Lead, the
+any others. Once the reply has gone it is given to the seat, which keeps it only if the
+words are their own, and only those the last check names as right are given. The reply
+says nothing of it. No code judges which documents plain words cover: the Lead, the
 Worker and the Checker read them. A preference is no part of the verdict, and one not
 kept holds nothing back: SMD hears of it from the hourly triage. One for this matter
 alone is never kept.

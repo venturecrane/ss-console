@@ -32,8 +32,7 @@ LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>"""
 WORKER = f"""
 Leave the documents in {{work}}/, your note of where each fact came from in {{work}}/sources.md, and the hand-back, in the
 form your page ends with, in {{work}}/result.json. Code saves and sends it.
-A lasting preference's "kind" is one of these names only where it means just that: {", ".join(KINDS)}. Otherwise it is plain
-words for which documents they meant, as short as says it and {SCOPE_MAX} characters at most.
+A preference's "kind": one of {", ".join(KINDS)} if it means just that, else {SCOPE_MAX} characters of plain words at most.
 {_CAN_GO}"""
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.

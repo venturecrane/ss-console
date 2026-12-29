@@ -148,6 +148,8 @@ def test_a_layout_clause_is_not_said_to_the_model_twice(tmp_path, monkeypatch):
         {"doc_kinds": ["as_said"], "scope": "claims\nand letters"},
         {"doc_kinds": ["as_said"], "scope": "w" * 81},
         {"doc_kinds": ["as_said"], "scope": ["claims"]},
+        {"doc_kinds": ["as_said"], "scope": "claims\u200b"},
+        {"doc_kinds": ["as_said"], "scope": "..."},
     ],
 )
 def test_a_malformed_reach_refuses_the_whole_document(tmp_path, monkeypatch, reach):

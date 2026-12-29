@@ -686,3 +686,9 @@ def test_a_new_documents_preference_goes_through_the_real_check_and_reaches_the_
     rp.after_delivery(_seat([], calls), home, "owed-1")
     assert calls == [("handover_prefer", {"owed_id": "owed-1", "quote": SAYS, "kind": "mediation_brief",
                                           "signer": SIGNER, "about": "wording"})]  # fmt: skip
+
+
+def test_a_quote_with_a_broken_character_is_a_drop_and_stops_no_other(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    kept, notes = _check(home, "bad \ud83d", SAYS)
+    assert [k["quote"] for k in kept] == [SAYS] and [n["answer"] for n in notes] == [1]
