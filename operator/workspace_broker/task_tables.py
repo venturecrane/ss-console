@@ -27,6 +27,7 @@ TABLES = {
     "negotiation_jobs": "negotiation_tasks",
     "library_setup_jobs": "library_setup_tasks",
     "note_jobs": "note_tasks",
+    "records_jobs": "records_tasks",
 }
 #: On these tables only: anywhere else no view could cover the column's other name.
 COLUMN = ("job_id", "task_id")

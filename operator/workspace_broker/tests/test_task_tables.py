@@ -39,6 +39,10 @@ def open_ledgers(path: Path) -> None:
     with sqlite3.connect(path) as conn:
         conn.execute(medchron_identity.CREATE_SQL)
         conn.execute(medchron_redo.CREATE_SQL)
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'records_jobs'").fetchone():
+            conn.execute(
+                "CREATE TABLE records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT, created_at TEXT)"
+            )  # history
 
 
 @pytest.fixture
