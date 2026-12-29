@@ -79,7 +79,7 @@ def required_env_from_arrays(text: str) -> list[str]:
     return sorted(tok for tok in m.group(1).split() if ids.SECRET_NAME_RE.match(tok))
 
 
-def lane_inputs(repo: Path) -> dict[str, str]:
+def work_kind_inputs(repo: Path) -> dict[str, str]:
     return {
         lane: hashlib.sha256((repo / rel).read_bytes()).hexdigest()
         for lane, rel in LANE_SCHEMA_MODULES.items()
@@ -454,7 +454,7 @@ class Builder:
             image_key(digest, "required-env.json"),
             {"required": required_env_from_arrays(arrays.decode()), "source": source},
         )
-        self.r2.put_json(image_key(digest, "lane-inputs.json"), lane_inputs(self.repo))
+        self.r2.put_json(image_key(digest, "lane-inputs.json"), work_kind_inputs(self.repo))
         for name in ("image-manifest.json", "image-capabilities.json"):
             if name in files:
                 self.r2.put_bytes(image_key(digest, name), files[name])

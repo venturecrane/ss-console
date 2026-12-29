@@ -40,7 +40,7 @@ def test_a_scheduled_slot_that_waits_is_not_called_a_hung_runner() -> None:
     assert SAYS in it.what and "hung" not in it.todo and (it.key, it.job, it.onset) == (was.key, was.job, was.onset)
 
 
-def test_a_job_that_failed_is_still_smds_under_a_pause() -> None:
+def test_a_task_that_failed_is_still_smds_under_a_pause() -> None:
     found = wh.job_items(SEAT, [_job("FAILED", 1, reason="invented")], CFG, NOW)
     assert found and paused_wh.jobs(found, STOPPED, CFG, NOW) == found
 
@@ -70,7 +70,7 @@ def test_only_a_stop_is_a_pause(level: Any, held: bool) -> None:
 @pytest.mark.parametrize(("state", "minutes", "listed"), [
     ("SUBMITTED", 10, False), ("SUBMITTED", 20, True), ("RUNNING", 20, False), ("RUNNING", 70, True),
 ])  # fmt: skip
-def test_a_jobs_clock_starts_again_at_the_resume(state: str, minutes: int, listed: bool) -> None:
+def test_a_tasks_clock_starts_again_at_the_resume(state: str, minutes: int, listed: bool) -> None:
     """Its lane gives 15 minutes in the queue and an hour's run. FALSIFIER: count the held days, and every resume lists
     each waiting job as stuck."""
     lane = CFG.lanes["negotiation"]

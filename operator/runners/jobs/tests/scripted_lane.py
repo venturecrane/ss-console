@@ -51,7 +51,7 @@ def _ledger_fields(outcomes: list[dict[str, Any]]) -> tuple[str, dict[str, Any],
     return state, fields, stage
 
 
-class ScriptedChronologyLane(MedchronLane):
+class ScriptedChronologyWorkKind(MedchronLane):
     """``MedchronLane`` with the child it no longer has: runs, maps the verdict, wakes."""
 
     RUNS_ON_SEAT = True

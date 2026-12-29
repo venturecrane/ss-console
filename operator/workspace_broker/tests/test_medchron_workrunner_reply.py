@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_reply_binding import ADMIN, FakeMailbox, _ack_in_thread, _broker, _call, _chronology_job
+from test_reply_binding import ADMIN, FakeMailbox, _ack_in_thread, _broker, _call, _chronology_task
 
 from workspace_broker import fixed_wording, reply_text
 from workspace_broker.medchron_ledger import MedchronLedger
@@ -43,7 +43,7 @@ def _ledger(tmp_path: Path) -> MedchronLedger:
 
 
 def _delivered(tmp_path: Path, *, by: str | None = "workrunner", update: bool = False) -> str:
-    job = _chronology_job(tmp_path, ["running"])
+    job = _chronology_task(tmp_path, ["running"])
     delivery: dict = {"files": FILES, "counts": {"rows_unconfirmed": 3, "rows_from_images": 11, "files_not_read": 1}}
     if by:
         delivery["by"] = by
@@ -133,7 +133,7 @@ def test_the_status_read_marks_only_the_work_runners_delivery(tmp_path: Path) ->
 
 
 def test_a_record_without_the_counts_omits_their_sentences(tmp_path: Path) -> None:
-    job = _chronology_job(tmp_path, ["running"])
+    job = _chronology_task(tmp_path, ["running"])
     _ledger(tmp_path).record(
         job,
         "delivered",

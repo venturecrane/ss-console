@@ -181,7 +181,7 @@ def test_an_unreadable_switch_is_not_switched(fence, monkeypatch, tmp_path) -> N
     assert _call(fence, *REFUSED[0]) is None
 
 
-def test_a_job_turn_is_unchanged(fence, monkeypatch, tmp_path) -> None:
+def test_a_task_turn_is_unchanged(fence, monkeypatch, tmp_path) -> None:
     """A session of our own (``job_<id>``) opened by no email may write its document."""
     _seat(monkeypatch, tmp_path, switched=True)
     provenance.note_session("job_01JINVENTED")
@@ -289,7 +289,7 @@ def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
 
 
 @pytest.mark.parametrize("lanes", [(), ("drafting",)])
-def test_the_lanes_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
+def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
     """On every seat, whatever lanes it authors: the fence itself decides whether the seat is switched."""
     monkeypatch.setenv(
         "SMD_CUSTOMER_YAML_PATH", str(write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes))

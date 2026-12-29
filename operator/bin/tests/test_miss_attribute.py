@@ -113,7 +113,7 @@ def test_stopped_by_smd_reads_smds_words_after_the_ledgers_structure(reg):
     assert subs_ == {J[1]: "hand_finish", J[2]: "wrong_input", J[3]: "duplicate"}  # structure wins on J3
 
 
-def test_a_retry_after_the_earlier_job_ended_is_not_a_duplicate(reg):
+def test_a_retry_after_the_earlier_task_ended_is_not_a_duplicate(reg):
     # review r30 M2: J1 failed before J2 was submitted for the same request, so J2 is a retry.
     rows = [_row("DRAFTING_TASK_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
             _row("DRAFTING_TASK_FAILED", 2, job_id=J[1], reason="audit_unsettled: x"),
@@ -122,7 +122,7 @@ def test_a_retry_after_the_earlier_job_ended_is_not_a_duplicate(reg):
     assert [m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd"] == ["hand_finish"]
 
 
-def test_a_lane_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_job(reg):
+def test_a_work_kind_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_task(reg):
     # DRAFTING_TASK_KIND_HELD: the broker's row for the lane gate's same-state note,
     # on the ledger the hourly collector reads (review r30 H2; no job table is read).
     rows = [_row("DRAFTING_TASK_SUBMITTED", 1, job_id=J[1], document_class="discovery_response", mode="revise"),

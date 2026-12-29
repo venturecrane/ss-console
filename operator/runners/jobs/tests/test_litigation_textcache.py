@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs import textcache
 from jobs.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
@@ -53,7 +53,7 @@ class CountingSeat(LitSeat):
 def _through_extract(tmp_path: Path, job: str, seat: LitSeat, **firm: object) -> tuple[LitigationRun, ScriptedLit]:
     client = ScriptedLit()
     r = LitigationRun(
-        make_job(tmp_path / job, job_id=f"01KTJ0BX0000000000000000{job[-2:].upper()}"),
+        make_task(tmp_path / job, job_id=f"01KTJ0BX0000000000000000{job[-2:].upper()}"),
         inputs_dir=str(make_inputs(tmp_path / f"inputs-{job}", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -76,7 +76,7 @@ def _scan_text(r: LitigationRun) -> str:
     return (r.data / "m" / M1 / "txt" / "f-s1.txt").read_text()
 
 
-def test_a_second_job_makes_no_vision_call_and_downloads_nothing(tmp_path):
+def test_a_second_task_makes_no_vision_call_and_downloads_nothing(tmp_path):
     a, ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))
     assert _ocr_calls(ca) == 2 and "OCR TEXT" in _scan_text(a)
     seat = CountingSeat(_docs())
@@ -154,7 +154,7 @@ def test_a_rehearsal_placeholder_and_a_read_only_cache_never_write(tmp_path):
     assert not ro.put_text("b" * 64, "t", scanned_pages=0, matter_id=M1) and not (tmp_path / "ro").exists()
 
 
-def test_an_unwritable_cache_goes_quiet_and_never_fails_the_job(tmp_path):
+def test_an_unwritable_cache_goes_quiet_and_never_fails_the_task(tmp_path):
     (tmp_path / "file").write_text("not a dir")
     c = _cache(tmp_path / "file" / "tc")
     assert not c.put_text("c" * 64, "t", scanned_pages=0, matter_id=M1) and c.quiet
@@ -179,7 +179,7 @@ def test_purge_removes_one_matter_and_keeps_a_shared_entry_for_the_other(tmp_pat
 
 
 # ---- seed ---------------------------------------------------------------------------------
-def _job_with_texts(tmp_path: Path) -> Path:
+def _task_with_texts(tmp_path: Path) -> Path:
     jd = tmp_path / "donejob"
     m = jd / "data" / "m" / M1
     (m / "txt").mkdir(parents=True)
@@ -199,7 +199,7 @@ def _job_with_texts(tmp_path: Path) -> Path:
 
 
 def test_seed_counts_and_a_second_seed_finds_it_already(tmp_path, capsys):
-    jd, d = _job_with_texts(tmp_path), tmp_path / "tc"
+    jd, d = _task_with_texts(tmp_path), tmp_path / "tc"
     args = ["seed", "--job", str(jd), "--model", "claude-sonnet-5", "--dir", str(d)]
     assert textcache.main([*args, "--dry-run"]) == 0
     dry = json.loads(capsys.readouterr().out)

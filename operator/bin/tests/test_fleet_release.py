@@ -370,7 +370,7 @@ def test_undeclared_staged_secret_refuses_declared_one_passes() -> None:
     assert w2.store.states()["ap-staging"] == "done"
 
 
-def _lane_world() -> World:
+def _work_kind_world() -> World:
     w = World()
     w.r2.put_json("vaults/ap-staging/medchron-firm.yaml", {})
     w.r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"medchron": "new"})
@@ -383,26 +383,26 @@ def _lane_world() -> World:
     return w
 
 
-def test_lane_inputs_changed_refuses_unless_accepted() -> None:
-    w = _lane_world()
+def test_work_kind_inputs_changed_refuses_unless_accepted() -> None:
+    w = _work_kind_world()
     w.release_all(only="ap-staging")
     assert w.store.states()["ap-staging"] == "failed"
     assert "lane medchron" in next(iter(w.store.rollouts.values()))["detail"]
     assert w.fly.deploys == []
-    w2 = _lane_world()
-    w2.release_all(only="ap-staging", accept_lane_inputs=True)
+    w2 = _work_kind_world()
+    w2.release_all(only="ap-staging", accept_work_kind_inputs=True)
     assert w2.store.states()["ap-staging"] == "done"
 
 
-def test_lane_inputs_unchanged_passes() -> None:
-    w = _lane_world()
+def test_work_kind_inputs_unchanged_passes() -> None:
+    w = _work_kind_world()
     w.r2.put_json(image_key(OLD_DIGEST, "lane-inputs.json"), {"medchron": "new"})
     w.release_all(only="ap-staging")
     assert w.store.states()["ap-staging"] == "done"
 
 
-def test_a_lane_new_on_this_release_passes_without_acceptance() -> None:
-    w = _lane_world()
+def test_a_work_kind_new_on_this_release_passes_without_acceptance() -> None:
+    w = _work_kind_world()
     w.r2.put_json("vaults/ap-staging/litigation/litigation-firm.yaml", {})
     w.r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"medchron": "new", "litigation": "r1"})
     w.r2.put_json(image_key(OLD_DIGEST, "lane-inputs.json"), {"medchron": "new"})
@@ -410,8 +410,8 @@ def test_a_lane_new_on_this_release_passes_without_acceptance() -> None:
     assert w.store.states()["ap-staging"] == "done"
 
 
-def test_a_current_image_with_no_lane_digests_still_refuses() -> None:
-    w = _lane_world()
+def test_a_current_image_with_no_work_kind_digests_still_refuses() -> None:
+    w = _work_kind_world()
     w.r2.delete(image_key(OLD_DIGEST, "lane-inputs.json"))
     w.release_all(only="ap-staging")
     assert w.store.states()["ap-staging"] == "failed"
@@ -450,12 +450,12 @@ def test_a_deploy_that_decides_nothing_twice_does_not_roll_back_and_says_what_fl
     assert "FLY_API_TOKEN" not in detail  # a line naming a credential never reaches the record
 
 
-def test_force_mid_job_skips_the_gate_loudly() -> None:
+def test_force_mid_task_skips_the_gate_loudly() -> None:
     w = World()
     w.fly.probe_facts["ap-staging"] = [
         {"lanes": [], "children": [{"file": "child.pid", "pid": "9", "alive": True}], "crons": [], "errors": []}
     ]
-    w.release_all(only="ap-staging", force_mid_job=True)
+    w.release_all(only="ap-staging", force_mid_task=True)
     assert w.store.states()["ap-staging"] == "done"
     assert any("--force-mid-job" in line for line in w.logs)
 

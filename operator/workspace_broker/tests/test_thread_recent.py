@@ -334,7 +334,7 @@ def test_a_litigation_list_delivered_in_the_thread_reaches_the_turn_with_whose_c
         ({"something": "else"}, ""),
     ],
 )
-def test_a_list_jobs_scope_reads_as_whose_cases(scope: dict, words: str) -> None:
+def test_a_list_tasks_scope_reads_as_whose_cases(scope: dict, words: str) -> None:
     assert thread_recent.scope_words(json.dumps(scope)) == words
     assert thread_recent.scope_words("not json") == ""
 
@@ -380,7 +380,7 @@ def test_a_records_delivery_never_names_a_uuid_as_the_matter(tmp_path: Path) -> 
     assert row["document"] == "documents from the matter's file" and row["matter"] == "" and row["files"] == []
 
 
-def test_the_newest_deliveries_of_a_busy_lane_are_kept(tmp_path: Path) -> None:
+def test_the_newest_deliveries_of_a_busy_work_kind_are_kept(tmp_path: Path) -> None:
     """FALSIFIER: each lane read its oldest 20, so a lane with more than 20
     deliveries in the window dropped the newest, the one a follow-up is about."""
     broker, _box = _seat(tmp_path, drafting=True)
@@ -415,7 +415,7 @@ def test_the_newest_deliveries_of_a_busy_lane_are_kept(tmp_path: Path) -> None:
     assert len(filed) == thread_recent.MAX_FILED and filed[-1]["files"] == ["v24.docx"]
 
 
-def test_one_lanes_failed_read_never_costs_the_others(tmp_path: Path) -> None:
+def test_one_work_kinds_failed_read_never_costs_the_others(tmp_path: Path) -> None:
     """FALSIFIER: one lane's table lacking a column the read names (an older
     seat's litigation_jobs) raised, and every lane's deliveries were lost."""
     broker, _box = _seat(tmp_path, drafting=True)
@@ -433,7 +433,7 @@ def test_one_lanes_failed_read_never_costs_the_others(tmp_path: Path) -> None:
     assert [f["matter"] for f in filed] == ["900417"]
 
 
-def test_every_delivering_lane_is_read_and_a_missing_table_is_skipped(tmp_path: Path) -> None:
+def test_every_delivering_work_kind_is_read_and_a_missing_table_is_skipped(tmp_path: Path) -> None:
     broker, _box = _seat(tmp_path, drafting=True)
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     _litigation_row(broker, rb.IMID, "delivered", {"all": True}, report="deadlines")

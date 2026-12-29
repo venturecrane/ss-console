@@ -59,21 +59,21 @@ def _judge(target: dict[str, str] | None) -> Any:
 
 
 # -- the configuration ------------------------------------------------------------------
-def test_the_drain_list_is_valid_and_holds_no_lane_that_re_pays_work() -> None:
+def test_the_drain_list_is_valid_and_holds_no_work_kind_that_re_pays_work() -> None:
     # FALSIFIER: list a lane the contract does not declare, or list records,
     # whose checkpoints do not save paid work yet, and this fails.
-    lanes = drain.load_lanes()
+    lanes = drain.load_work_kinds()
     assert lanes == {"drafting", "medchron"}
     assert lanes <= set(job_lanes.QUEUED_LANES)
     assert "records" not in lanes
 
 
-def test_a_drain_list_naming_an_unknown_lane_is_refused(tmp_path: Path) -> None:
+def test_a_drain_list_naming_an_unknown_work_kind_is_refused(tmp_path: Path) -> None:
     bad = tmp_path / "d.yaml"
     bad.write_text("lanes: [drafting, chronology]\n")
     with pytest.raises(ToolingError, match="not queued lanes"):
-        drain.load_lanes(bad)
-    assert drain.load_lanes(tmp_path / "absent.yaml") == frozenset()
+        drain.load_work_kinds(bad)
+    assert drain.load_work_kinds(tmp_path / "absent.yaml") == frozenset()
 
 
 def test_manifest_fingerprints_are_read_only_when_well_formed() -> None:
@@ -89,7 +89,7 @@ def test_an_idle_seat_asks_for_no_drain() -> None:
     assert drain.drain_for(_facts(), LANES, {"drafting": FP_A}, _judge({"drafting": FP_A})) == {}
 
 
-def test_a_drafting_job_whose_lane_code_is_unchanged_is_asked_to_pause() -> None:
+def test_a_drafting_task_whose_work_kind_code_is_unchanged_is_asked_to_pause() -> None:
     # FALSIFIER: have drain_for ignore the heartbeat's `running` and the job's own
     # beat is "other work": no drain is ever written.
     target = {"drafting": FP_A}
@@ -97,7 +97,7 @@ def test_a_drafting_job_whose_lane_code_is_unchanged_is_asked_to_pause() -> None
     assert drain.drain_for(DRAFTING, LANES, target, _judge(target)) == {"drafting": FP_A}
 
 
-def test_no_drain_when_the_release_names_no_fingerprint_for_the_lane() -> None:
+def test_no_drain_when_the_release_names_no_fingerprint_for_the_work_kind() -> None:
     # An older target bundle (no lane_fingerprints): the seat cannot compare, so nothing pauses.
     for target in (None, {}, {"records": FP_A}):
         assert drain.drain_for(DRAFTING, LANES, target, _judge(target)) == {}
@@ -123,7 +123,7 @@ def test_no_drain_while_anything_else_holds_the_release(other: dict[str, Any]) -
     assert drain.drain_for(facts, LANES, target, _judge(target)) == {}
 
 
-def test_a_paused_job_is_idle_only_for_the_fingerprint_it_paused_under() -> None:
+def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> None:
     # FALSIFIER: count every paused job as idle, and a tick whose lane code differs
     # deploys over a job that then resumes on code it never ran.
     assert not busy.decide(PAUSED_A, target={"drafting": FP_A}).busy
@@ -136,7 +136,7 @@ def test_a_paused_job_is_idle_only_for_the_fingerprint_it_paused_under() -> None
     assert drain.drain_for(both, LANES, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
 
 
-def test_a_paused_job_record_that_cannot_be_read_is_busy() -> None:
+def test_a_paused_task_record_that_cannot_be_read_is_busy() -> None:
     for record in ([{"job_id": "j", "lane": "drafting"}], {"job_id": "j"}):
         facts = _facts(lanes=[_beat(running=None, paused_for_release=record)])
         assert busy.decide(facts, target={"drafting": FP_A}).busy
@@ -167,10 +167,10 @@ def _gate(fly: FakeFly) -> busy.BusyGate:
     def sleep(s: float) -> None:
         clock[0] += s
 
-    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_lanes=LANES)
+    return busy.BusyGate(fly, "test", sleep=sleep, clock=lambda: clock[0], drain_work_kinds=LANES)
 
 
-def test_the_gate_asks_for_a_pause_then_reads_the_paused_job_as_idle() -> None:
+def test_the_gate_asks_for_a_pause_then_reads_the_paused_task_as_idle() -> None:
     # FALSIFIER: drop the re-write after drain_for and the first marker is the only
     # one, with no drain: the seat never pauses and the wait runs to its bound.
     fly = _MarkerFly()
@@ -272,14 +272,14 @@ def _record(w: World) -> list[Any]:
 
 def _world(fingerprints: dict[str, str] | None) -> World:
     w = World(["lane-a"])
-    w.gate._drain_lanes = LANES
+    w.gate._drain_work_kinds = LANES
     _publish_with(w, V1, fingerprints)
     _publish_with(w, V2, fingerprints)
     assert w.run("lane-a", V1).state == "done"
     return w
 
 
-def test_a_bundle_release_pauses_the_job_deploys_and_clears_after_the_verdict() -> None:
+def test_a_bundle_release_pauses_the_task_deploys_and_clears_after_the_verdict() -> None:
     w = _world({"drafting": FP_A})
     w.fly.probe_facts["lane-a"] = [DRAFTING, PAUSED_A]
     events = _record(w)
@@ -294,7 +294,7 @@ def test_a_bundle_release_pauses_the_job_deploys_and_clears_after_the_verdict() 
     assert "clear" not in events[:at] and events[-1] == "clear" and events.count("clear") == 1, events
 
 
-def test_a_bundle_release_with_changed_lane_code_waits_and_skips() -> None:
+def test_a_bundle_release_with_changed_work_kind_code_waits_and_skips() -> None:
     # Tick A paused job-1 under FP_A; this release carries FP_B for drafting.
     w = _world({"drafting": FP_B})
     w.fly.probe_facts["lane-a"] = [PAUSED_A]
@@ -361,7 +361,7 @@ def test_an_image_release_never_writes_a_drain() -> None:
     assert gate2.wait_idle("seat-a", 60, lambda _: None).busy
 
 
-def test_a_job_that_ended_on_its_own_is_not_reported_paused() -> None:
+def test_a_task_that_ended_on_its_own_is_not_reported_paused() -> None:
     # FALSIFIER: write the note whenever a drain stood at the idle read, and this
     # reads "paused for this release: drafting (no job id reported)".
     fly = _MarkerFly()
@@ -398,17 +398,17 @@ def _remote(name: str, tmp: Path) -> str:
 
 def test_the_marker_writer_adds_the_drain_key_only_when_asked(tmp_path: Path) -> None:
     # FALSIFIER: drop the drain branch in remote_quiesce.set_marker and the seat never sees the ask.
-    _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r", drain_lanes={"drafting": FP_A}), tmp_path)
+    _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r", drain_work_kinds={"drafting": FP_A}), tmp_path)
     assert json.loads((tmp_path / "quiesce").read_text())["drain"] == {"drafting": FP_A}
     _run_src(busy.quiesce_source("set", "fleet:t", 9e9, "r"), tmp_path)
     assert "drain" not in json.loads((tmp_path / "quiesce").read_text())
 
 
-def test_the_probe_reports_paused_jobs_from_the_lane_heartbeat(tmp_path: Path) -> None:
+def test_the_probe_reports_paused_tasks_from_the_work_kind_heartbeat(tmp_path: Path) -> None:
     entry = {"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}
     (tmp_path / "drafting-heartbeat.json").write_text(json.dumps({"pid": 1, "paused_for_release": [entry]}))
     (tmp_path / "litigation-heartbeat.json").write_text(json.dumps({"pid": 1}))  # a seat before the field
     facts = busy.parse_probe(_remote("remote_busy_probe.py", tmp_path))
     beats = {lane["file"]: lane["paused_for_release"] for lane in facts["lanes"]}
     assert beats == {"drafting-heartbeat.json": [entry], "litigation-heartbeat.json": []}
-    assert drain.paused_jobs(facts) == ([entry], [])
+    assert drain.paused_tasks(facts) == ([entry], [])

@@ -375,7 +375,7 @@ def test_every_word_render_reaches_the_resolver_or_names_its_exemption(graph):
     )
 
 
-def test_a_new_lane_that_renders_without_the_resolver_fails(graph):
+def test_a_new_work_kind_that_renders_without_the_resolver_fails(graph):
     """The falsifier: one more function calling the renderer, as a new lane would."""
     callers, params = graph
     lane = (f"{JOBS}/new_lane.py", "render_a_letter")

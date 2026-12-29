@@ -54,7 +54,7 @@ PYTHON_RELS = (
 
 VOCABULARY_REL = "operator/contracts/audit-action-vocabulary.json"
 
-_LANE = re.compile(r"\A[a-z][a-z0-9_]*\Z")
+_WORK_KIND = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 _SKILL = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
 _DIRNAME = re.compile(r"\A[a-z][a-z0-9._-]*\Z")
 _WORD = re.compile(r"\A[a-z]+\Z")
@@ -127,7 +127,7 @@ def _str(name: str, spec: dict, key: str, pattern: re.Pattern[str]) -> str | Non
 
 
 def _lane(name: object, spec: object) -> Lane:
-    if not isinstance(name, str) or not _LANE.match(name):
+    if not isinstance(name, str) or not _WORK_KIND.match(name):
         raise ValueError(f"job lanes: lane name {name!r} is not lower_snake_case")
     if not isinstance(spec, dict):
         raise ValueError(f"job lanes: {name} must map its columns")
@@ -154,7 +154,7 @@ def _lane(name: object, spec: object) -> Lane:
     if spec.get("broker_firm_copy") and firm_inputs is None:
         raise ValueError(f"job lanes: {name}: broker_firm_copy needs firm_inputs")
     waits_for = spec.get("waits_for") or []
-    if not isinstance(waits_for, list) or not all(isinstance(w, str) and _LANE.match(w) for w in waits_for):
+    if not isinstance(waits_for, list) or not all(isinstance(w, str) and _WORK_KIND.match(w) for w in waits_for):
         raise ValueError(f"job lanes: {name}.waits_for must be a list of lane names")
     if waits_for and not queued:
         raise ValueError(f"job lanes: {name}: only a queued lane waits for another lane's child")
@@ -197,7 +197,7 @@ def load(path: Path) -> Declaration:
         raise ValueError(f"{path}: lanes must map at least two lanes")
     lanes = tuple(_lane(name, spec) for name, spec in raw["lanes"].items())
     extras = raw["firm_input_extras"]
-    if not isinstance(extras, list) or not all(isinstance(e, str) and _LANE.match(e) for e in extras):
+    if not isinstance(extras, list) or not all(isinstance(e, str) and _WORK_KIND.match(e) for e in extras):
         raise ValueError(f"{path}: firm_input_extras must be a list of names")
     names = [lane.name for lane in lanes]
     for column in ("skill", "wake_word", "audit_prefix", "queue_dir", "jobs_dir", "child_pid"):

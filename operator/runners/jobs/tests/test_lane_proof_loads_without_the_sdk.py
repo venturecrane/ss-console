@@ -22,13 +22,13 @@ def run(code: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_lane_proof_loads_where_the_sdk_is_not_installed() -> None:
+def test_work_kind_proof_loads_where_the_sdk_is_not_installed() -> None:
     done = run("import jobs.lane_proof")
     assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.parametrize("seat", sorted(p.parent.name for p in CUSTOMERS.glob("*/lane-proofs.yaml")))
-def test_every_seats_lane_proofs_validate_where_the_sdk_is_not_installed(seat: str) -> None:
+def test_every_seats_work_kind_proofs_validate_where_the_sdk_is_not_installed(seat: str) -> None:
     path = CUSTOMERS / seat / "lane-proofs.yaml"
     done = run(
         f"import runpy, sys; sys.argv = ['lane_proof', {str(path)!r}]; runpy.run_module('jobs.lane_proof', run_name='__main__')"

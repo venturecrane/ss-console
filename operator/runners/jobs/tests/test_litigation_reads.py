@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
 from jobs.litigation import read, vocab
 from jobs.litigation.run import LitigationRun
 from jobs.litigation.tools import MatterContext, ReadIncomplete, run_loop
@@ -161,7 +161,7 @@ def test_verdicts_overturn_add_and_mark_unclear(tmp_path):
 
 def _run(tmp_path, client, seat, job="job", job_id="01KTJ0BX0000000000000000AA"):
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / job, job_id=job_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

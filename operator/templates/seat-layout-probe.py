@@ -71,7 +71,7 @@ IMPORT = (
 TIMEOUT_S = 30
 
 
-def _lanes_run(paths: dict) -> bool:
+def _work_kinds_run(paths: dict) -> bool:
     """True when the seat runs a job lane; unknown counts as yes, as in selftest.sh."""
     yaml_path = paths.get("customer_yaml", {}).get("path", "")
     try:
@@ -110,7 +110,7 @@ def check_paths(paths: dict) -> list[str]:
         if not spec.get("expect"):
             continue
         if spec.get("when") == "lanes":
-            lanes = _lanes_run(paths) if lanes is None else lanes
+            lanes = _work_kinds_run(paths) if lanes is None else lanes
             if not lanes:
                 continue
         problem = _path_problem(pid, spec)

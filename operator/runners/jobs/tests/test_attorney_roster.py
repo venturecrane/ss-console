@@ -92,7 +92,7 @@ def test_the_template_roster_passes_the_validator():
 
 
 @pytest.fixture
-def lane_lists(tmp_path, monkeypatch):
+def work_kind_lists(tmp_path, monkeypatch):
     """Real drafting and demand inputs and a real customer.yaml, on their seat env paths."""
     from demand_testkit import make_inputs as demand_inputs
     from drafting_testkit import make_inputs as drafting_inputs
@@ -111,30 +111,30 @@ def lane_lists(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_no_roster_installed_passes_with_nothing_to_compare(lane_lists):
+def test_no_roster_installed_passes_with_nothing_to_compare(work_kind_lists):
     code, line = agree.check(sdk_roster.load())
     assert code == 0 and "nothing to compare" in line
 
 
-def test_a_roster_that_says_what_every_lane_says_passes(lane_lists, monkeypatch):
+def test_a_roster_that_says_what_every_work_kind_says_passes(work_kind_lists, monkeypatch):
     doc = roster_doc()
     doc["attorneys"][0]["signs"]["letters"] = {"name": "Example A. Lawyer", "initials": "EAL"}
-    install(lane_lists, monkeypatch, doc)
+    install(work_kind_lists, monkeypatch, doc)
     assert agree.check(sdk_roster.load()) == (0, "every lane list agrees with the attorney roster (1 attorney(s))")
 
 
-def test_each_disagreement_fails_the_check_with_its_count(lane_lists, monkeypatch):
+def test_each_disagreement_fails_the_check_with_its_count(work_kind_lists, monkeypatch):
     """FALSIFIER: the roster gives the demand signer another title and drops the
     form-letter signature; the check must fail, counting both."""
-    install(lane_lists, monkeypatch, roster_doc(signs={"demand": {**DEMAND_SIG, "title": "Partner"}}))
+    install(work_kind_lists, monkeypatch, roster_doc(signs={"demand": {**DEMAND_SIG, "title": "Partner"}}))
     code, line = agree.check(sdk_roster.load())
     assert code == 1 and line.startswith("2 disagreement(s)")
     assert "demand attorneys entry 1" in line and "form letter signers entry 1" in line
     assert "Example" not in line
 
 
-def test_an_unreadable_roster_fails_the_check(lane_lists, monkeypatch):
-    install(lane_lists, monkeypatch, "{")
+def test_an_unreadable_roster_fails_the_check(work_kind_lists, monkeypatch):
+    install(work_kind_lists, monkeypatch, "{")
     assert agree.check(sdk_roster.load())[0] == 1
 
 
@@ -241,7 +241,7 @@ class StaffOnly:
         raise AssertionError("the draft reads only")
 
 
-def test_the_draft_is_built_from_the_staff_list_and_the_three_lists_and_validates(lane_lists, monkeypatch, capsys):
+def test_the_draft_is_built_from_the_staff_list_and_the_three_lists_and_validates(work_kind_lists, monkeypatch, capsys):
     tool = _tool()
     rows = [
         {"id": "s-1", "firstName": "Example", "lastName": "Lawyer", "email": "Lead@firm.example", "role": "Attorney"},
@@ -249,7 +249,7 @@ def test_the_draft_is_built_from_the_staff_list_and_the_three_lists_and_validate
         {"id": "s-3", "firstName": "Robin", "lastName": "Counsel", "email": "robin@firm.example", "title": "Attorney"},
         {"id": "s-4", "firstName": "Lee", "lastName": "Front", "email": "front@firm.example", "role": "Reception"},
     ]
-    cy = lane_lists / "customer.yaml"
+    cy = work_kind_lists / "customer.yaml"
     cy.write_text(
         "form_letters:\n  signers:\n    Example Lawyer: {name: Example A. Lawyer, initials: EAL}\n"
         "    Pat Assistant: {name: Pat Assistant, title: Paralegal}\n    Gone Person: {name: G}\n",
@@ -319,20 +319,20 @@ def _staff_page() -> list[dict]:
     return rows
 
 
-def test_a_former_record_beside_an_active_one_is_left_out_and_the_draft_validates(lane_lists, monkeypatch, capsys):
+def test_a_former_record_beside_an_active_one_is_left_out_and_the_draft_validates(work_kind_lists, monkeypatch, capsys):
     """FALSIFIER (the replay on a real staff page, 2026-11-07): draft from every
     row and a former record with the active one's name drafts that person twice;
     the validator says "the same person appears twice" and SMD cannot commit it."""
     tool = _tool()
     rows = _staff_page()
     assert (len(rows), len({tool.full_name(r) for r in rows})) == (37, 34)
-    monkeypatch.setenv("JOBS_DEMAND_INPUTS", str(lane_lists / "demand2"))
+    monkeypatch.setenv("JOBS_DEMAND_INPUTS", str(work_kind_lists / "demand2"))
     from demand_testkit import make_inputs as demand_inputs
 
-    demand_inputs(lane_lists / "demand2")
+    demand_inputs(work_kind_lists / "demand2")
     import yaml
 
-    cfg = lane_lists / "demand2" / "demand-firm.yaml"
+    cfg = work_kind_lists / "demand2" / "demand-firm.yaml"
     data = yaml.safe_load(cfg.read_text())
     data["attorneys"]["Second Counsel"] = {
         "signer": "Second B. Counsel",
@@ -340,7 +340,7 @@ def test_a_former_record_beside_an_active_one_is_left_out_and_the_draft_validate
         "initials": "",
     }
     cfg.write_text(yaml.safe_dump(data, sort_keys=False))
-    (lane_lists / "customer.yaml").write_text(
+    (work_kind_lists / "customer.yaml").write_text(
         "form_letters:\n  signers:\n"
         + "".join(
             f"    {n}: {{name: {n}, initials: X}}\n"

@@ -43,7 +43,7 @@ class BackOff:
         try:
             result = self.run_job(job_id)
         except Exception:  # noqa: BLE001 - one job's crash backs that job off (logged with its trace); it must not wedge the lane's head
-            self._loop_log.exception("%s job %s could not be started; backing it off", self.JOB_WORD, job_id)
+            self._loop_log.exception("%s job %s could not be started; backing it off", self.TASK_WORD, job_id)
             result = "deferred"
         if result == "deferred":
             self._defer(job_id)

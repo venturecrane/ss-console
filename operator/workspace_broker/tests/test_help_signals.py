@@ -70,7 +70,7 @@ def _job(
     conn.close()
 
 
-def test_only_held_failed_and_lane_unproven_jobs_in_the_window_are_returned(tmp_path):
+def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returned(tmp_path):
     """FALSIFIER: drop the state filter and a delivered job reads as a struggle."""
     path = _ledger(tmp_path)
     _job(path, "demand_jobs", "delivered", None, "<a@x>", 1)
@@ -100,7 +100,7 @@ def test_no_reason_text_or_matter_leaves_the_verb(tmp_path):
     assert "identity:" not in blob
 
 
-def test_an_absent_lane_is_skipped_and_an_unreadable_ledger_raises(tmp_path):
+def test_an_absent_work_kind_is_skipped_and_an_unreadable_ledger_raises(tmp_path):
     path = _ledger(tmp_path, tables=("demand_jobs",))
     assert help_signals.read_rows(str(path), days=7, now=NOW)["lanes_read"] == ["demand"]
     with pytest.raises(Exception):
@@ -109,7 +109,7 @@ def test_an_absent_lane_is_skipped_and_an_unreadable_ledger_raises(tmp_path):
         help_signals.read_rows(None, days=7, now=NOW)
 
 
-def _holdable_job_lanes() -> set[str]:
+def _holdable_task_work_kinds() -> set[str]:
     """Every lane whose broker ledger creates a ``<lane>_jobs`` table and whose
     STATES include held or failed, found by importing the ledgers, so a lane
     added later is found too."""
@@ -132,15 +132,15 @@ def _holdable_job_lanes() -> set[str]:
     return lanes
 
 
-def test_every_job_lane_that_can_hold_or_fail_is_read():
+def test_every_task_work_kind_that_can_hold_or_fail_is_read():
     """FALSIFIER: a lane added without a statement here (the records job was, 2026-11)
     reads as "nothing held" in the review, because it was never asked."""
-    lanes = _holdable_job_lanes()
+    lanes = _holdable_task_work_kinds()
     assert {"demand", "medchron", "library_setup"} <= lanes, lanes
     assert lanes <= set(help_signals.LANES), sorted(lanes - set(help_signals.LANES))
 
 
-def test_a_failed_library_setup_job_is_counted(tmp_path):
+def test_a_failed_library_setup_task_is_counted(tmp_path):
     """The table built by its ledger's own CREATE statement."""
     from workspace_broker import library_setup_ledger
 
@@ -174,7 +174,7 @@ def test_the_verb_is_the_agent_uid_and_root_only():
     assert verb.auth == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})
 
 
-def test_help_job_signals_dispatches_for_the_agent_uid(tmp_path):
+def test_help_task_signals_dispatches_for_the_agent_uid(tmp_path):
     """Driven through the table, the way the initiation plugin's review calls it."""
     from workspace_broker.server import Broker
 

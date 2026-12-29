@@ -367,7 +367,9 @@ def test_every_golden_has_a_case_and_an_allowed_list() -> None:
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
-def test_a_lanes_paid_calls_match_the_golden(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any, case: str):
+def test_a_work_kinds_paid_calls_match_the_golden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any, case: str
+):
     """MUTATION: change a model id, max_tokens, effort, tool choice, a cache
     breakpoint, a prompt byte, a ledger row, a limit sentence or a cents figure
     in any of these lanes and its case fails, naming the path."""

@@ -281,7 +281,7 @@ def _fenced(
     failed_row: dict[str, Any],
     *,
     channel: str,
-    internal_lane: str | None,
+    internal_work_kind: str | None,
     refused: type[Exception],
 ) -> dict[str, str]:
     """The participant fence (participant_fence.py), before anything is sent.
@@ -300,7 +300,7 @@ def _fenced(
             payload,
             channel=channel,
             recipients=list(failed_row["recipients"]),
-            internal_lane=internal_lane,
+            internal_work_kind=internal_work_kind,
         )
     except FenceRefused as exc:
         append_send_row(
@@ -373,7 +373,7 @@ def dispatch_transmit(
     attempted_for_send: Any,
     identity_key: str,
     channel: str,
-    internal_lane: str | None = None,
+    internal_work_kind: str | None = None,
 ) -> dict[str, Any]:
     """Execute a fenced transmit and record its outcome either way.
 
@@ -408,7 +408,14 @@ def dispatch_transmit(
     attempted = [] if action.endswith("_reply") else attempted_for_send(payload)
     failed_row = {"recipients": attempted, "input_digest": digest, **audit_extra}
     fence_meta = _fenced(
-        broker, action, request, payload, failed_row, channel=channel, internal_lane=internal_lane, refused=refused
+        broker,
+        action,
+        request,
+        payload,
+        failed_row,
+        channel=channel,
+        internal_work_kind=internal_work_kind,
+        refused=refused,
     )
     failed_row.update(fence_meta)
     # Record-before-send (send_intent.py, 2026-10-20): the intent lands or

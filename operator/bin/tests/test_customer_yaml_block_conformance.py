@@ -97,7 +97,7 @@ def _authors(doc: dict, owner: str) -> bool:
     authored when a persona enables its skill, a connector key when an
     enabled connector binds one of its backends."""
     if owner in capabilities.JOB_LANES:
-        return capabilities.authors_lane(doc, owner)
+        return capabilities.authors_work_kind(doc, owner)
     return capabilities.authors_connector(doc, owner)
 
 

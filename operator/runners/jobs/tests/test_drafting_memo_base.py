@@ -323,7 +323,7 @@ def test_a_table_of_any_width_holds_the_charts_width(columns):
         ("**MEMORANDUM**\n\n**NOTICE**\n\n# I. A\n\nx", "no memo lines"),
     ],
 )
-def test_what_the_base_cannot_place_stops_the_job(md, why):
+def test_what_the_base_cannot_place_stops_the_task(md, why):
     with pytest.raises(DraftingFailed, match=why):
         memo_base.fill(_base(), md)
 

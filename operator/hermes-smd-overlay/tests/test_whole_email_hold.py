@@ -144,7 +144,7 @@ def _open(db: str) -> dict:
     return json.loads(row["envelope_json"]).get(seat_note.OPEN_KEY) or {}
 
 
-def test_the_broker_never_marks_a_lanes_handover_on_its_own(broker) -> None:  # noqa: F811
+def test_the_broker_never_marks_a_work_kinds_handover_on_its_own(broker) -> None:  # noqa: F811
     _hand_request_row(broker["db"])
     assert _open(broker["db"]) == {}  # the lane's handed answer marks nothing
     assert not whole_email.note_handed(None)  # a second email in one session: no bound origin

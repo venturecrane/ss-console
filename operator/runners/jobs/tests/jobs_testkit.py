@@ -85,7 +85,7 @@ PRICING = {
 }
 
 
-def job_yaml(
+def task_yaml(
     data_root: Path, *, joint: bool = False, cap: float | None = None, install_root: Path | None = None
 ) -> str:
     units = [

@@ -380,7 +380,7 @@ def test_the_chronology_holds_with_its_fixed_sentence() -> None:
         assert RS.as_hold(later) is None
 
 
-def test_the_reason_carries_a_code_every_coded_lane_accepts() -> None:
+def test_the_reason_carries_a_code_every_coded_work_kind_accepts() -> None:
     exc = RS.RequestTooLarge(
         stage="digest", model=BIG, custom_id="d", measured=1_050_000, limit=1_000_000, max_tokens=64_000
     )

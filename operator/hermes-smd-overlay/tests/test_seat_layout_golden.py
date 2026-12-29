@@ -88,7 +88,7 @@ def test_the_connect_reconcile_launches_the_same_command(monkeypatch: pytest.Mon
     assert seen == [GOLDEN["shared.oauth_callback:_trigger_webhook_reconcile({}) argv"]]
 
 
-def test_review_job_reads_the_live_audit_db() -> None:
+def test_review_task_reads_the_live_audit_db() -> None:
     # The ONE intended change in this golden (2026-11-10). review_job read
     # /opt/data/audit.db, a path no seat holds, so a root `approve` of a held reply
     # was refused. FALSIFIER: point DEFAULT_AUDIT_DB at any other path and this fails.

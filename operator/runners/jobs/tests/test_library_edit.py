@@ -28,7 +28,7 @@ import pytest
 from operator_connector_sdk.library import MARKED, STYLES, MemoryLibrary
 from jobs import library_edit as E
 from jobs.library_edit import check as C, handoff as H
-from test_drafting_brief_base import _job_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
+from test_drafting_brief_base import _task_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
 from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
 from test_library_setup_accept import firm_brief  # noqa: F401 - the fixture, used by name
 
@@ -268,7 +268,7 @@ def test_a_used_save_is_handed_to_the_root_writer_and_nothing_pages(daemon, tmpl
     assert H.hand_over(daemon, "j1") == ""  # handed once
 
 
-def test_a_lane_proof_runs_twin_hands_nothing_over_and_pages_nothing(daemon, tmpl):
+def test_a_work_kind_proof_runs_twin_hands_nothing_over_and_pages_nothing(daemon, tmpl):
     from jobs.proof_mode import PROOF_ENV
 
     daemon.child_env = {PROOF_ENV: "1"}
@@ -276,7 +276,7 @@ def test_a_lane_proof_runs_twin_hands_nothing_over_and_pages_nothing(daemon, tmp
     assert H.hand_over(daemon, "j1") == "proof_run" and daemon.sent == [] and daemon.paged == []
 
 
-def test_a_race_lost_to_another_job_is_logged_not_paged(daemon, tmpl):
+def test_a_race_lost_to_another_task_is_logged_not_paged(daemon, tmpl):
     _left_by_child(daemon, tmpl.bytes, word_save(tmpl.bytes))
     lost = {
         "status": "rejected",

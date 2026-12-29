@@ -80,7 +80,7 @@ def _hash(root: Path) -> dict[str, str]:
     }
 
 
-def test_groups_merge_and_what_the_job_did_not_read_is_kept(tmp_path):
+def test_groups_merge_and_what_the_task_did_not_read_is_kept(tmp_path):
     state, fj, files = _setup(tmp_path)
     out = finalload.load_final(state, fj, files)
     m = manifest.load_prior(state, M1)
@@ -134,7 +134,7 @@ def test_nothing_replaced_advances_no_provenance_and_commits_no_manifest(tmp_pat
     assert "number" not in m  # a matter's own fields ride only with a delivered group
 
 
-def test_a_same_day_delivery_by_another_job_is_never_overwritten(tmp_path):
+def test_a_same_day_delivery_by_another_task_is_never_overwritten(tmp_path):
     other = {**STORED, "provenance": {"job_id": "01OTHER", "read_at": "2026-10-23"}}
     state, fj, files = _setup(tmp_path, stored=other)
     before = _hash(state)

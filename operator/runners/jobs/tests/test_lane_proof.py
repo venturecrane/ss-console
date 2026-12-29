@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from demand_testkit import job_doc, make_inputs
+from demand_testkit import task_doc, make_inputs
 from jobs import lane_proof, lane_proof_cli, proof_mode, proof_run, verdict
 from jobs.demand_lane import DemandBroker, DemandLane
 
@@ -99,7 +99,7 @@ def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[DemandLane, C
 
 def _submit(d: DemandLane, client: Client, job_id: str) -> str:
     client.rows[job_id] = {"state": "submitted"}
-    env = {k: v for k, v in job_doc(job_id).items() if k not in ("slug", "month_cents_used")}
+    env = {k: v for k, v in task_doc(job_id).items() if k not in ("slug", "month_cents_used")}
     (d.queue / f"{job_id}.json").write_text(json.dumps(env))
     return job_id
 
@@ -123,14 +123,14 @@ A, B = "01DEMAND0000000000000000AA", "01DEMAND0000000000000000BB"
 # -- keys and the proven set ---------------------------------------------------------
 
 
-def test_lane_keys_carry_the_drafting_class_and_an_unreadable_one_is_never_proven():
+def test_work_kind_keys_carry_the_drafting_class_and_an_unreadable_one_is_never_proven():
     assert lane_proof.lane_key("demand", {}) == "demand-letter-drafter"
     assert lane_proof.lane_key("drafting", {"document_class": "discovery_set"}) == "document-drafter.discovery_set"
     assert lane_proof.lane_key("drafting", {"document_class": "x; rm"}) == "document-drafter.unknown"
     assert lane_proof.lane_key("somethingnew", {}).startswith("unknown-lane.")
 
 
-def test_the_retired_case_file_lane_is_no_kind_of_job():
+def test_the_retired_case_file_work_kind_is_no_kind_of_task():
     # Retired 2026-12-09: a stray case file envelope is an unknown lane, never proven.
     assert lane_proof.lane_key("casefile", {"mode": "full"}).startswith("unknown-lane.")
 
@@ -164,7 +164,7 @@ def test_the_rule_matches_the_contract_cases_the_overlay_also_reads(tmp_path: Pa
         assert {k: p.is_proven(k) for k in case["expect"]} == case["expect"], case["name"]
 
 
-def test_every_seat_ships_a_valid_lane_proofs_file():
+def test_every_seat_ships_a_valid_work_kind_proofs_file():
     customers = Path(__file__).resolve().parents[3] / "customers"
     seats = [d for d in customers.iterdir() if (d / "customer.yaml").is_file()]
     assert seats
@@ -174,7 +174,7 @@ def test_every_seat_ships_a_valid_lane_proofs_file():
         assert lane_proof.validate(f) == [], d.name
 
 
-def test_the_validator_catches_a_typo_and_a_lane_without_evidence(tmp_path: Path):
+def test_the_validator_catches_a_typo_and_a_work_kind_without_evidence(tmp_path: Path):
     f = tmp_path / "lane-proofs.yaml"
     f.write_text(yaml.safe_dump({"schema": 1, "lanes": {"Demand Letter": {"evidence": "x"}}, "revoked": []}))
     assert any("not a lane key" in p for p in lane_proof.validate(f))
@@ -195,7 +195,7 @@ def test_an_unreadable_seed_proves_nothing_and_says_so(tmp_path: Path):
 # -- the hold at claim ------------------------------------------------------------------
 
 
-def test_an_unproven_job_waits_noted_once_and_does_not_block_a_proven_one(lane, tmp_path):
+def test_an_unproven_task_waits_noted_once_and_does_not_block_a_proven_one(lane, tmp_path):
     d, client = lane
     _authored(d.run_dir, {})
     _submit(d, client, A)
@@ -209,7 +209,7 @@ def test_an_unproven_job_waits_noted_once_and_does_not_block_a_proven_one(lane, 
     assert not (d.run_dir / "FILED").exists()
 
 
-def test_a_held_job_does_not_starve_a_proven_lane_behind_it(lane):
+def test_a_held_task_does_not_starve_a_proven_work_kind_behind_it(lane):
     d, client = lane
     _authored(d.run_dir, {})
     _submit(d, client, A)
@@ -272,7 +272,7 @@ def test_a_runner_that_ignores_proof_mode_fails_its_proof(lane, tmp_path):
     assert not lane_proof.load(d.run_dir).is_proven("demand-letter-drafter")
 
 
-def test_accept_needs_a_passed_proof_and_a_verify_id_then_the_job_runs_live(lane, tmp_path):
+def test_accept_needs_a_passed_proof_and_a_verify_id_then_the_task_runs_live(lane, tmp_path):
     d, client = lane
     _authored(d.run_dir, {})
     _submit(d, client, A)
@@ -291,7 +291,7 @@ def test_accept_needs_a_passed_proof_and_a_verify_id_then_the_job_runs_live(lane
     assert [r["action"] for r in client.proof] == ["delivery_proof_record"]
 
 
-def test_a_proof_of_a_job_with_no_envelope_anywhere_is_refused(lane):
+def test_a_proof_of_a_task_with_no_envelope_anywhere_is_refused(lane):
     d, _client = lane
     proof_run.request(d.queue, A)
     d.tick()
@@ -411,9 +411,9 @@ def test_a_litigation_proof_reads_the_runners_one_object_verdict(honest, status,
     recorded ``failed``, "the runner wrote no dry_run verdict", stages [], 0 cents,
     because the harness read verdict.json as a LIST only. The falsifier: a runner
     whose one object says ``delivered`` in a proof run still fails."""
-    from test_litigation_lane import _lane as lit_lane, _submit as lit_submit
+    from test_litigation_lane import _lane as lit_work_kind, _submit as lit_submit
 
-    d, client = lit_lane(tmp_path, script=LIT_RUNNER % {"honest": honest})
+    d, client = lit_work_kind(tmp_path, script=LIT_RUNNER % {"honest": honest})
     _authored(d.run_dir, {})
     job = lit_submit(d, client)
     d.tick()  # unproven: the job waits
@@ -452,7 +452,7 @@ def test_no_verdict_file_is_no_verdict(tmp_path):
     assert verdict.every(tmp_path) == []
 
 
-def test_a_kept_envelope_proves_again_after_the_job_dir_is_wiped(lane):
+def test_a_kept_envelope_proves_again_after_the_task_dir_is_wiped(lane):
     """2026-10-14: the only composed discovery request on a seat was due to be
     wiped at 72 h while its lane was still being fixed. ``keep`` copies its
     envelope, and a proof run still finds it once the job dir is gone."""
@@ -472,7 +472,7 @@ def test_a_kept_envelope_proves_again_after_the_job_dir_is_wiped(lane):
     assert not (d.jobs / B).exists()  # the real lane's dir stays gone
 
 
-def test_keep_refuses_without_a_job_dir_and_kept_envelopes_age_out(lane):
+def test_keep_refuses_without_a_task_dir_and_kept_envelopes_age_out(lane):
     d, _client = lane
     assert _cli(d.run_dir, "keep", A) == 2
     kd = proof_run.kept_dir(d.run_dir, "demand")

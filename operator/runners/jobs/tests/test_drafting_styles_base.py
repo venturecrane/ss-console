@@ -35,7 +35,7 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Pt
 from drafting_testkit import firm_data
-from jobs.__main__ import main as jobs_main
+from jobs.__main__ import main as tasks_main
 from jobs.drafting import base_lay, firm, firm_rules, pleading
 from jobs.library_setup import make as make_mod
 
@@ -286,7 +286,7 @@ def _customer(tmp_path: Path) -> Path:
 def _make(tmp_path: Path, blob: bytes, kind: str = "discovery_set") -> tuple[int, Path]:
     src, out = tmp_path / "in.docx", tmp_path / "base.docx"
     src.write_bytes(blob)
-    code = jobs_main(
+    code = tasks_main(
         ["firmbase", "make", "--kind", kind, "--contract", "styles", "--in", str(src), "--out", str(out),
          "--customer", str(_customer(tmp_path))]
     )  # fmt: skip

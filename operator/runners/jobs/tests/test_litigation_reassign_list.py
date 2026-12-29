@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import make_inputs, make_job
+from litigation_testkit import make_inputs, make_task
 from reassign_testkit import (
-    CHR, DANA, ED1, OTHER, PAT, SPEC, WEN, Vendor, again, assignees, assisting, attendees, eid, event, job_run,
+    CHR, DANA, ED1, OTHER, PAT, SPEC, WEN, Vendor, again, assignees, assisting, attendees, eid, event, task_run,
     make_first, make_second, mid, tid, verdict, world,
 )  # fmt: skip
 from jobs.proof import holds
@@ -147,7 +147,7 @@ def test_an_approved_case_no_longer_theirs_is_left_and_counted(tmp_path: Path) -
     assert assisting(v, mid(3)) == OTHER
 
 
-def test_what_the_yes_approved_is_what_moves_whatever_else_the_job_says(tmp_path: Path) -> None:
+def test_what_the_yes_approved_is_what_moves_whatever_else_the_task_says(tmp_path: Path) -> None:
     """The ids bind: a spec whose words now cover more moves nothing more."""
     v = Vendor(world())
     plan = verdict(make_first(tmp_path, v, **ALL, keep_to=[named("100003", "just 100003")]))["plan"]
@@ -180,16 +180,16 @@ def test_a_second_run_asked_again_writes_nothing_more(tmp_path: Path) -> None:
 # ---- a job and a runner of different ages ------------------------------------------------
 
 
-def test_a_job_from_before_the_list_is_refused_not_run(tmp_path: Path) -> None:
+def test_a_task_from_before_the_list_is_refused_not_run(tmp_path: Path) -> None:
     old = {k: SPEC[k] for k in ("from_names", "to_name", "attorney_names", "litigation_only", "statuses", "all_events")}
     v = Vendor(world())
-    jd = make_job(tmp_path / "old", report="reassign", reassign=old, scope={"all": True}, request_text="move them")
+    jd = make_task(tmp_path / "old", report="reassign", reassign=old, scope={"all": True}, request_text="move them")
     with pytest.raises(Exception, match="reassign carries exactly"):
-        job_run(jd, make_inputs(tmp_path / "inputs"), v).run()
+        task_run(jd, make_inputs(tmp_path / "inputs"), v).run()
     assert v.writes == []
 
 
-def test_the_runner_from_before_the_list_refuses_the_new_job() -> None:
+def test_the_runner_from_before_the_list_refuses_the_new_task() -> None:
     """The key check that runner makes, as released."""
     keys = {"from_names", "to_name", "attorney_names", "litigation_only", "statuses"}
 

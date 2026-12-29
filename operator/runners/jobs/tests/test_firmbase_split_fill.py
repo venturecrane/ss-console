@@ -284,7 +284,7 @@ def test_a_bookmark_in_a_line_the_region_repeats_refuses():
         firmbase.open(FirmBase.load("a_class", SOURCE, _doc_around(p)))
 
 
-def test_a_refused_file_surfaces_as_firm_base_unfit_through_the_lane(tmp_path):
+def test_a_refused_file_surfaces_as_firm_base_unfit_through_the_work_kind(tmp_path):
     from jobs.drafting import brief_base
     from jobs.drafting.outcome import DraftingFailed
     from jobs.drafting.revise.layout import paper_of

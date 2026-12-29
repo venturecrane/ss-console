@@ -131,7 +131,7 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
     ]
 
 
-def test_jobs_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
+def test_tasks_runs_exactly_the_replaced_runner_build(box: dict[str, Path]) -> None:
     res = _run(box, "jobs")
     assert res.returncode == 0, res.stderr + res.stdout
     py = "/opt/jobs/.venv/bin/python"

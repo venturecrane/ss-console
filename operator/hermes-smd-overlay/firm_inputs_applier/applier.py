@@ -46,7 +46,7 @@ logger = logging.getLogger("firm_inputs_applier")
 
 DEFAULT_CONFIG_DIR = seat_layout.SMD_CONFIG
 DEFAULT_STATE_DIR = "/run/smd-firm-inputs"
-DEFAULT_LANE_STATE_DIR = "/run/smd-lanes"
+DEFAULT_WORK_KIND_STATE_DIR = "/run/smd-lanes"
 DEFAULT_VALIDATOR_PYTHON = seat_layout.JOBS_PYTHON
 STATE_FILE = "state.json"
 #: The validator's first line for a lane's refused version, root-only, beside the state file:
@@ -272,7 +272,7 @@ class FirmInputsApplier:
     lanes: tuple[Lane, ...]
     config_dir: Path = Path(DEFAULT_CONFIG_DIR)
     state_dir: Path = Path(DEFAULT_STATE_DIR)
-    lane_state_dir: Path = Path(DEFAULT_LANE_STATE_DIR)
+    work_kind_state_dir: Path = Path(DEFAULT_WORK_KIND_STATE_DIR)
     validator_python: str = DEFAULT_VALIDATOR_PYTHON
     validator: ValidatorRunner = run_validator
     chown: Callable[[str, int, int], None] = os.chown
@@ -406,8 +406,8 @@ class FirmInputsApplier:
                 logger.warning("firm_inputs_applier: could not prune %s: %s", name, exc)
         return removed
 
-    def _record_lane_word(self, lane: Lane, word: str) -> None:
-        d = self.lane_state_dir
+    def _record_work_kind_word(self, lane: Lane, word: str) -> None:
+        d = self.work_kind_state_dir
         try:
             _public_dir(d)
             tmp = d / f".{lane.name}.inputs.{secrets.token_hex(4)}"
@@ -464,7 +464,7 @@ class FirmInputsApplier:
 
     # ---------- one lane, one tick ----------
 
-    def tick_lane(self, lane: Lane, state: dict[str, dict[str, Any]]) -> Outcome:
+    def tick_work_kind(self, lane: Lane, state: dict[str, dict[str, Any]]) -> Outcome:
         label = self.head_label(lane)
         live = current_label(lane, self.config_dir)
         entry = state.get(lane.name) or {}
@@ -552,7 +552,7 @@ class FirmInputsApplier:
                 "checked_at": self.now(),
             }
             self._write_rejected_detail(lane, verdict.first_line)
-            self._record_lane_word(lane, "rejected")
+            self._record_work_kind_word(lane, "rejected")
             self._emit(lane, label, live, "rejected", verdict.first_line)
             return Outcome.REJECTED
         if not verdict.ok:
@@ -590,7 +590,7 @@ class FirmInputsApplier:
         applied_at = self.now()
         state[lane.name] = {"etag8": label, "verdict": "fetched", "applied_at": applied_at}
         self._write_rejected_detail(lane, None)
-        self._record_lane_word(lane, "fetched")
+        self._record_work_kind_word(lane, "fetched")
         self.prune(lane)
         logger.info(
             "firm_inputs_applier: %s inputs APPLIED %s (previous %s)", lane.name, label, live
@@ -604,7 +604,7 @@ class FirmInputsApplier:
         outcomes: dict[str, Outcome] = {}
         for lane in self.lanes:
             try:
-                outcomes[lane.name] = self.tick_lane(lane, state)
+                outcomes[lane.name] = self.tick_work_kind(lane, state)
             except Exception:  # noqa: BLE001 - one lane's fault must not stop the others
                 logger.exception("firm_inputs_applier: %s tick failed", lane.name)
                 outcomes[lane.name] = Outcome.RETRY

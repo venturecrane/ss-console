@@ -450,7 +450,7 @@ class DraftingVerbs:
         except SubmitRefused as exc:
             return self._ledger_refused(refused, exc, asked if revise is not None else None)
         # A job for the same email and class answers an owed item recorded for it.
-        smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
+        smd_owed.close_for_task(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
         out = self._accepted(job_id, envelope, state["remaining"], revise, started_by)
         return {**out, **also} if revise is not None else out
 

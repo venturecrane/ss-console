@@ -145,7 +145,7 @@ def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
 # job refused as underway and its replies held, and nothing started its work.
 
 
-def test_a_held_request_with_no_job_is_handed_over_and_not_posted(ledger) -> None:
+def test_a_held_request_with_no_task_is_handed_over_and_not_posted(ledger) -> None:
     """FALSIFIER: card a held request only when it is not held (the old rule) and
     the hand-over is never asked."""
     _plant()

@@ -308,7 +308,7 @@ def _open(db: str) -> dict:
     return json.loads(_rows(db)[0]["envelope_json"] or "{}").get(seat_note.OPEN_KEY) or {}
 
 
-def test_only_the_seats_word_marks_a_lanes_hand_over_open(ledger, switch) -> None:
+def test_only_the_seats_word_marks_a_work_kinds_hand_over_open(ledger, switch) -> None:
     db, _append, _pages = ledger
     switch(handover.WHOLE_EMAIL)
     assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True  # a row, unmarked
@@ -337,7 +337,7 @@ def test_the_seat_answered_closes_only_the_row_the_bound_opened(ledger, switch) 
 def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(ledger, switch, later) -> None:
     """The answered row is the record, not a hold: the no-reply alarm or a job's stop on the same email opens a row."""
     db, _append, _pages = ledger
-    switch(handover.WHOLE_EMAIL, reasons=(handover.NO_REPLY, handover.REQUEST, handover.JOB_STOPPED))
+    switch(handover.WHOLE_EMAIL, reasons=(handover.NO_REPLY, handover.REQUEST, handover.TASK_STOPPED))
     ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
     assert _verb(db, **ask)["handed"] is True
     assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": True}

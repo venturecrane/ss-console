@@ -35,7 +35,7 @@ def _read_keys(ctx: Ctx) -> list[str]:
     return [k for k, _ in ctx.calls if k.startswith("records:")]
 
 
-def test_an_empty_batch_is_read_once_more_and_the_job_goes_on(tmp_path: Path) -> None:
+def test_an_empty_batch_is_read_once_more_and_the_task_goes_on(tmp_path: Path) -> None:
     ctx = EmptyFirst(tmp_path, {"records:0"})
     step, outcome = run(ctx, until="read")
     assert step == "read" and not isinstance(outcome, NeedHelp), outcome

@@ -45,7 +45,9 @@ def test_every_cell_is_captured_or_declared_not_applicable():
 
 
 @pytest.mark.parametrize("cell", [c for c in CELLS if c.endswith("/queued_behind_same_lane")])
-def test_a_job_queued_behind_its_own_lane_runs_after_it_and_gets_one_wake(tmp_path, monkeypatch, real_lane_gate, cell):
+def test_a_task_queued_behind_its_own_work_kind_runs_after_it_and_gets_one_wake(
+    tmp_path, monkeypatch, real_lane_gate, cell
+):
     """Both jobs of the lane end, the second claimed only after the first, and
     no job's wake is posted twice."""
     steps = json.loads(json.dumps(run_cell(tmp_path, monkeypatch, cell), sort_keys=True))

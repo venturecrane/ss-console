@@ -22,7 +22,7 @@ def _record_starts(monkeypatch) -> list[str]:
     return started
 
 
-def test_only_the_authored_lanes_start(monkeypatch) -> None:
+def test_only_the_authored_work_kinds_start(monkeypatch) -> None:
     started = _record_starts(monkeypatch)
     monkeypatch.setenv(lanes.AUTHORED_ENV, "medchron,litigation")  # the entrypoint passes a comma list
     lanes.start_lanes(object(), stop=lambda: True, poll_seconds=1.0)
@@ -31,14 +31,14 @@ def test_only_the_authored_lanes_start(monkeypatch) -> None:
     assert started == ["demand", "litigation", "medchron"]
 
 
-def test_a_seat_that_authors_no_lane_starts_none(monkeypatch) -> None:
+def test_a_seat_that_authors_no_work_kind_starts_none(monkeypatch) -> None:
     started = _record_starts(monkeypatch)
     monkeypatch.setenv(lanes.AUTHORED_ENV, "")
     lanes.start_lanes(object(), stop=lambda: True, poll_seconds=1.0)
     assert started == ["demand", "medchron"]  # lanes.UNGATED only
 
 
-def test_an_entrypoint_from_before_the_list_starts_every_lane(monkeypatch) -> None:
+def test_an_entrypoint_from_before_the_list_starts_every_work_kind(monkeypatch) -> None:
     """Unset (an older image's entrypoint) keeps the old behaviour: a client lane never drops on an upgrade."""
     started = _record_starts(monkeypatch)
     monkeypatch.delenv(lanes.AUTHORED_ENV, raising=False)
@@ -46,7 +46,7 @@ def test_an_entrypoint_from_before_the_list_starts_every_lane(monkeypatch) -> No
     assert started == ["demand", "drafting", "litigation", "negotiation", "medchron"]
 
 
-def test_a_lane_not_started_leaves_no_beat_behind(monkeypatch, tmp_path: Path) -> None:
+def test_a_work_kind_not_started_leaves_no_beat_behind(monkeypatch, tmp_path: Path) -> None:
     """An earlier boot's beat would read as a live lane to the release busy gate.
 
     FALSIFIER: drop _forget and drafting-heartbeat.json is still there.

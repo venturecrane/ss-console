@@ -43,7 +43,7 @@ CORE = (
     "jobs.proof_mode",
     "jobs.lane_proof",
 )
-LANE_PACKAGES = frozenset({"medchron", "demand", "drafting", "litigation", "negotiation", "records"})
+WORK_KIND_PACKAGES = frozenset({"medchron", "demand", "drafting", "litigation", "negotiation", "records"})
 
 _PROBE = r"""
 import importlib, json, sys
@@ -59,11 +59,11 @@ print(json.dumps(sorted(
 """
 
 
-def lane_modules_after_import(module: str, root: Path | None = None) -> list[str]:
+def work_kind_modules_after_import(module: str, root: Path | None = None) -> list[str]:
     """The lane modules in ``sys.modules`` after importing ``module`` alone, in
     a fresh interpreter (``root``: a package copy to import from instead)."""
     r = subprocess.run(  # noqa: S603 - argv is this interpreter, a literal script and module names from CORE
-        [sys.executable, "-c", _PROBE, module, str(root or ""), json.dumps(sorted(LANE_PACKAGES))],
+        [sys.executable, "-c", _PROBE, module, str(root or ""), json.dumps(sorted(WORK_KIND_PACKAGES))],
         capture_output=True,
         text=True,
         cwd=tempfile.gettempdir(),  # never the source tree: import what is installed
@@ -74,11 +74,11 @@ def lane_modules_after_import(module: str, root: Path | None = None) -> list[str
 
 
 @pytest.mark.parametrize("module", CORE)
-def test_a_core_module_imports_no_lane(module: str) -> None:
-    assert lane_modules_after_import(module) == [], f"{module} pulls in a lane"
+def test_a_core_module_imports_no_work_kind(module: str) -> None:
+    assert work_kind_modules_after_import(module) == [], f"{module} pulls in a lane"
 
 
-def test_the_check_fails_on_a_core_module_that_imports_a_lane(tmp_path: Path) -> None:
+def test_the_check_fails_on_a_core_module_that_imports_a_work_kind(tmp_path: Path) -> None:
     """FALSIFIER of the check above: the same probe on a copy whose daemon.py
     imports the chronology config must name it."""
     import jobs
@@ -88,5 +88,5 @@ def test_the_check_fails_on_a_core_module_that_imports_a_lane(tmp_path: Path) ->
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
     daemon_py = dst / "daemon.py"
     daemon_py.write_text(daemon_py.read_text(encoding="utf-8") + "\nfrom .medchron import config as _bad\n")
-    found = lane_modules_after_import("jobs.daemon", root=tmp_path / "pkg")
+    found = work_kind_modules_after_import("jobs.daemon", root=tmp_path / "pkg")
     assert "jobs.medchron.config" in found

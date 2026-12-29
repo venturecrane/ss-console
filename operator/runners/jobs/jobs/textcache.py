@@ -59,7 +59,7 @@ ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 #: The store's dir on every lane seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV
 DATA_ENV = "JOBS_DATA_DIR"
-DEFAULT_DATA_DIR = seat_layout.JOBS_DATA
+DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 #: The rehearsal's counting OCR stub marks every page it did not transcribe
 #: with this; such text is never cached or seeded.
 REHEARSAL_MARK = "[rehearsal OCR stub:"
@@ -319,7 +319,7 @@ def _scanned(mdir: Path, fid: str) -> int:
     return int((recs[-1] if recs else {}).get("scanned_pages") or 0)
 
 
-def seed_job(cache: TextCache, job_dir: Path) -> dict[str, int]:
+def seed_task(cache: TextCache, job_dir: Path) -> dict[str, int]:
     from .stages.base import read_jsonl
 
     data = Path(job_dir) / "data"
@@ -408,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
         jj = _read(job / "job.json") or {}
         cache = TextCache(root, method_version=method_version(_model(args)), job_id=str(jj.get("job_id") or job.name))
         cache.read_only = dry
-        print(json.dumps({**seed_job(cache, job), "dry_run": dry, "method_version": cache.method_version}))
+        print(json.dumps({**seed_task(cache, job), "dry_run": dry, "method_version": cache.method_version}))
         return 0
     if args[:1] == ["purge"] and _arg(args, "--matter"):
         print(json.dumps({**purge_matter(root, str(_arg(args, "--matter")), dry), "dry_run": dry}))

@@ -56,7 +56,7 @@ def test_the_budget_is_what_one_reads_ceiling_buys_less_the_margin() -> None:
     assert batches.budget(2 * job.READ_CEILING_MICROS) > B  # it follows the ceiling, nothing typed in
 
 
-def test_the_jobs_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() -> None:
+def test_the_tasks_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() -> None:
     decl = declaration.load(KIND / "kind.toml")
     assert decl.cap_micros == job.JOB_CAP_MICROS
     assert job.OVER_CAP in decl.stops
@@ -231,7 +231,7 @@ def test_a_long_document_read_in_parts_stages_once_with_three_reads_naming_its_o
     assert [k for k, _s in ctx.calls[:3]] == ["read:1:1", "read:2:1", "read:3:1"]
 
 
-def test_a_slot_whose_reads_would_cost_more_than_the_job_may_spend_stops_before_any_read(tmp_path: Path) -> None:
+def test_a_slot_whose_reads_would_cost_more_than_the_task_may_spend_stops_before_any_read(tmp_path: Path) -> None:
     docs = [_doc(f"d{i}", [_body(int(B * 0.9))]) for i in range(4)]  # four full batches: over ten dollars
     ctx = Ctx(tmp_path / "big", docs)
     got = job.run_step("documents", ctx)  # type: ignore[arg-type]

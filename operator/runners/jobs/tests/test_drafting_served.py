@@ -163,7 +163,7 @@ def test_the_defense_followed_by_counsel_an_expert_or_a_possessive_is_not_every_
 # ---- 3b. a request naming no kind of set ------------------------------------------------------
 
 
-def test_a_request_naming_a_kind_the_lane_does_not_split_never_takes_the_defaults():
+def test_a_request_naming_a_kind_the_work_kind_does_not_split_never_takes_the_defaults():
     assert sets.names_any_set("Please draft form interrogatories to the defense")
     assert not sets.names_any_set(DEFENSE)
     assert [u.key for u in sets.default_variants({sets.DEFAULTS_KEY: DEFAULTS})] == DEFAULTS["sets"]
@@ -218,7 +218,7 @@ def test_a_served_file_that_is_not_json_or_has_no_sets_is_invalid(tmp_path):
         served.read(tmp_path)
 
 
-def test_a_request_text_path_is_read_from_inside_the_job_dir_only(tmp_path):
+def test_a_request_text_path_is_read_from_inside_the_task_dir_only(tmp_path):
     (tmp_path / "srog.txt").write_text("SPECIAL INTERROGATORY NO. 1: IDENTIFY the driver.")
     one = {k: v for k, v in _set("special_interrogatories", 1, "operator").items() if k != "request_text"}
     _write_served(tmp_path, [{**one, "request_text_path": "srog.txt"}])
@@ -261,7 +261,7 @@ def test_a_clean_response_set_has_no_numbering_finding():
         ([2, 1, *range(3, 23)], "out of order"),
     ],
 )
-def test_a_gap_a_double_response_an_extra_or_the_wrong_order_holds_the_job(numbers, said):
+def test_a_gap_a_double_response_an_extra_or_the_wrong_order_holds_the_task(numbers, said):
     found = review_mod.response_findings([_paper(_responses("SPECIAL INTERROGATORY", numbers))], SERVED_MAP)
     assert any(said in f.finding for f in found), [f.finding for f in found]
     assert all(f.grade == review_mod.MUST for f in found)
@@ -304,7 +304,7 @@ def test_a_restated_request_must_be_the_served_text_word_for_word():
     assert review_mod.response_findings([_paper(spaced)], m) == []  # whitespace aside
 
 
-def test_the_code_check_runs_for_a_response_job_through_code_findings():
+def test_the_code_check_runs_for_a_response_task_through_code_findings():
     text = _responses("SPECIAL INTERROGATORY", [n for n in range(1, 23) if n != 14])
     found = review_mod.code_findings("discovery_response", [_paper(text)], "", "", {}, False, served=SERVED_MAP)
     assert any("number 14" in f.finding and f.grade == review_mod.MUST for f in found)
@@ -397,7 +397,7 @@ print(json.dumps(out))
 """
 
 
-def test_the_lane_records_the_served_sets_in_the_delivery(tmp_path):
+def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
     import test_drafting_lane as dl
 
     lane, client = dl._lane(tmp_path, script=SERVED_RUNNER)
@@ -446,7 +446,7 @@ def _owed_alerts(client) -> list[str]:
     return [r["detail"] for r in client.requests if r.get("code") == "served_owed"]
 
 
-def test_smd_records_an_owed_set_on_a_delivered_job_proof_first_and_marks_it_filed(seat):
+def test_smd_records_an_owed_set_on_a_delivered_task_proof_first_and_marks_it_filed(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
     broker, client, lane, _db, _q = seat
@@ -495,7 +495,7 @@ def test_a_set_still_owed_after_one_is_recorded_pages_again(seat):
     assert _owed_alerts(client) == [f"2 owed by SMD: {TELL}; {other}"]
 
 
-def test_a_file_id_already_on_the_job_is_refused(seat):
+def test_a_file_id_already_on_the_task_is_refused(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
     _broker, _client, lane, _db, _q = seat
@@ -532,7 +532,7 @@ def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch)
     assert len(json.loads(_row(broker, jid)["delivery_json"])["files"]) == 3  # nothing recorded twice
 
 
-def test_a_set_on_a_job_not_delivered_or_not_owed_is_refused(seat):
+def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
     _broker, _client, lane, _db, _q = seat
@@ -587,7 +587,7 @@ class _Broker:
         return {"ok": True}
 
 
-def _cli_job(tmp_path, monkeypatch, cls="discovery_response"):
+def _cli_task(tmp_path, monkeypatch, cls="discovery_response"):
     from jobs.drafting import served_cli
 
     run = tmp_path / "run"
@@ -606,7 +606,7 @@ def _cli_job(tmp_path, monkeypatch, cls="discovery_response"):
 
 
 def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, monkeypatch, capsys):
-    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    jd, src, one = _cli_task(tmp_path, monkeypatch)
     assert served.main(["template", JID]) == 0 and json.loads(capsys.readouterr().out)["sets"]
     assert served.main(["write", JID, "--from", str(src / "served.json")], client=_Broker()) == 0
     said = capsys.readouterr().out
@@ -625,7 +625,7 @@ def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, m
 def test_the_cli_resolves_a_source_named_by_file_name_to_the_documents_id(tmp_path, monkeypatch):
     """2026-11-30: hand files carried no source, so the caption stage could not
     find the served paper. SMD may name it by file name; write stores its id."""
-    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    jd, src, one = _cli_task(tmp_path, monkeypatch)
     name = "Respondent's Special Interrogatories, Set One.pdf"
     rows = [{"id": "d42", "name": name}, {"id": "d43", "name": "ER Record.pdf"}]
     (jd / "data" / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
@@ -642,21 +642,21 @@ def test_the_cli_resolves_a_source_named_by_file_name_to_the_documents_id(tmp_pa
 
 
 @pytest.mark.parametrize("state", ["running", "delivered"])
-def test_the_cli_refuses_a_running_or_delivered_job(tmp_path, monkeypatch, state):
-    _jd, src, _one = _cli_job(tmp_path, monkeypatch)
+def test_the_cli_refuses_a_running_or_delivered_task(tmp_path, monkeypatch, state):
+    _jd, src, _one = _cli_task(tmp_path, monkeypatch)
     for verb in (["write", JID, "--from", str(src / "served.json")], ["resume", JID, "--why", "x", "--by", "pat"]):
         with pytest.raises(SystemExit, match=f"is {state}"):
             served.main(verb, client=_Broker(state))
 
 
-def test_the_cli_refuses_a_job_that_is_not_discovery_responses(tmp_path, monkeypatch):
-    _jd, src, _one = _cli_job(tmp_path, monkeypatch, cls="discovery_set")
+def test_the_cli_refuses_a_task_that_is_not_discovery_responses(tmp_path, monkeypatch):
+    _jd, src, _one = _cli_task(tmp_path, monkeypatch, cls="discovery_set")
     with pytest.raises(SystemExit, match="not discovery responses"):
         served.main(["write", JID, "--from", str(src / "served.json")], client=_Broker())
 
 
 def test_the_cli_never_writes_through_a_link_the_runner_planted(tmp_path, monkeypatch):
-    jd, src, _one = _cli_job(tmp_path, monkeypatch)
+    jd, src, _one = _cli_task(tmp_path, monkeypatch)
     outside = tmp_path / "outside.txt"
     outside.write_text("root's file")
     (jd / served.FILE).symlink_to(outside)
@@ -666,7 +666,7 @@ def test_the_cli_never_writes_through_a_link_the_runner_planted(tmp_path, monkey
 
 
 def test_the_cli_replan_replaces_a_frozen_plan_until_a_document_is_composed(tmp_path, monkeypatch, capsys):
-    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    jd, src, one = _cli_task(tmp_path, monkeypatch)
     data = jd / "data"
     (data / served.PLAN).write_text(json.dumps({"sets": []}))
     (data / "state.json").write_text(json.dumps({"units": [{"key": "set-1"}], "plan": {"status": "done"}}))
@@ -700,11 +700,11 @@ def test_the_cli_takes_the_daemons_environment_in_a_bare_root_shell(tmp_path, mo
 
     assert os.environ[served_cli.SOCKET_ENV] == "/run/broker.sock" and os.environ[served_cli.RUN_DIR_ENV] == "/run/x"
     assert "SECRET" not in os.environ  # by name only
-    assert served_cli.job_dir_for(JID) == Path("/run/x/drafting-jobs") / JID
+    assert served_cli.task_dir_for(JID) == Path("/run/x/drafting-jobs") / JID
 
 
 def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch):
-    jd, src, _one = _cli_job(tmp_path, monkeypatch)
+    jd, src, _one = _cli_task(tmp_path, monkeypatch)
     real = tmp_path / "elsewhere"
     (jd / "data").rename(real)
     (jd / "data").symlink_to(real)
@@ -714,7 +714,7 @@ def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch)
 
 
 def test_the_cli_resume_asks_the_broker_with_a_reason(tmp_path, monkeypatch):
-    _cli_job(tmp_path, monkeypatch)
+    _cli_task(tmp_path, monkeypatch)
     b = _Broker()
     with pytest.raises(SystemExit):  # a resume names who took it (2026-12-02)
         served.main(["resume", JID, "--why", "named the sets"], client=b)

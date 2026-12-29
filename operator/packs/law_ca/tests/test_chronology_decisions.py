@@ -119,7 +119,7 @@ def test_each_batch_is_its_own_run_with_its_own_ceiling_and_key(tmp_path: Path) 
     assert ctx.results["pages"]["briefs"] == common.BRIEFS
 
 
-def test_a_job_keeps_the_brief_version_it_was_planned_with(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_task_keeps_the_brief_version_it_was_planned_with(tmp_path: Path, monkeypatch: Any) -> None:
     briefs = tmp_path / "briefs"
     briefs.mkdir()
     (briefs / "records_v1.txt").write_text("records, version one")
@@ -728,7 +728,7 @@ def _joint(pages_of_his: int) -> tuple[list[dict[str, Any]], dict[str, dict[str,
     return files, reported
 
 
-def test_a_co_clients_pages_are_theirs_and_never_stop_this_clients_job() -> None:
+def test_a_co_clients_pages_are_theirs_and_never_stop_this_clients_task() -> None:
     files, reported = _joint(6)
     reported["His.pdf#2"] = {"patient": None, "birth_date": None}  # his continuation page
     client = {"name": NAME, "birth_date": BORN}
@@ -740,7 +740,7 @@ def test_a_co_clients_pages_are_theirs_and_never_stop_this_clients_job() -> None
     assert whose.mostly_others(without)  # the stop this replaces: his pages read as another patient's
 
 
-def test_on_a_joint_matter_the_job_delivers_lists_the_co_client_and_reports_pages_by_verdict(tmp_path: Path) -> None:
+def test_on_a_joint_matter_the_task_delivers_lists_the_co_client_and_reports_pages_by_verdict(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, inputs={"co_clients": [HUSBAND]})
     assert s.run(ctx)[0] == "file"
     assert ctx.results["whose"]["verdicts"]["Saguaro_Valley_Ortho_Notes.pdf#4"]["verdict"] == "co_client"

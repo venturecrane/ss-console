@@ -54,7 +54,7 @@ from .rehearse_report import REHEARSAL_STAGES, REPORT_KEYS  # noqa: F401 - re-ex
 from .run import LitigationRun
 from .tools import dump
 
-SYNTHETIC_JOB_ID = "01REHEARSA0000000000000000"
+SYNTHETIC_TASK_ID = "01REHEARSA0000000000000000"
 NOWHERE = "00000000-0000-4000-8000-000000000000"
 OCR_STUB = textcache.REHEARSAL_MARK + " a scanned page this rehearsal counted and did not transcribe]"
 
@@ -98,7 +98,7 @@ class ReadOnlySeat:
         raise SeatError("rehearsal: the seat is read-only")
 
 
-def ensure_job(job_dir: Path, slug: str, staff_ids: list[str]) -> None:
+def ensure_task(job_dir: Path, slug: str, staff_ids: list[str]) -> None:
     """A synthetic job.json when the rehearsal dir has none (never replaced)."""
     path = job_dir / "job.json"
     if path.is_file():
@@ -106,7 +106,7 @@ def ensure_job(job_dir: Path, slug: str, staff_ids: list[str]) -> None:
     job_dir.mkdir(parents=True, exist_ok=True)
     doc = {
         "kind": "litigation",
-        "job_id": SYNTHETIC_JOB_ID,
+        "job_id": SYNTHETIC_TASK_ID,
         "trigger": "request",
         "requester": "rehearsal@rehearsal.invalid",
         "message_ref": "rehearsal",

@@ -148,7 +148,7 @@ def test_an_unreadable_price_table_keeps_the_reported_figure(tmp_path, monkeypat
     assert _last(client)[1]["cents"] == 1250
 
 
-def test_config_missing_on_a_job_that_already_spent_records_that_spend(tmp_path):
+def test_config_missing_on_a_task_that_already_spent_records_that_spend(tmp_path):
     """A resumed job whose inputs went missing keeps the spend of its earlier
     attempt. MUTATION: record 0 there and this reads 0."""
     lane, client = _lane(tmp_path, inputs=False)

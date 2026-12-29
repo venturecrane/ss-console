@@ -123,14 +123,14 @@ def test_the_marker_read(tmp_path, _fingerprints, case, want):
     assert release_drain.wanted(d) == want
 
 
-def test_a_lane_that_cannot_pause_never_drains(tmp_path):
+def test_a_work_kind_that_cannot_pause_never_drains(tmp_path):
     lane, _c, _s, _k = _demand(tmp_path)
     assert lane.DRAINS_FOR_RELEASE is False
     _marker(lane, {"demand": FP})
     assert release_drain.wanted(lane) is None
 
 
-def test_which_lanes_pause():
+def test_which_work_kinds_pause():
     """The lanes whose checkpoints were read for this (the report names each)."""
     from jobs import drafting_lane, litigation_lane, negotiation_lane
     from jobs.demand_lane import DemandLane
@@ -181,7 +181,7 @@ def _moves(client: Any) -> list[str]:
 
 
 @pytest.mark.parametrize("make", [_drafting], ids=["drafting"])
-def test_the_paused_job_waits_under_the_marker_then_resumes(tmp_path, make):
+def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     lane, client, jid, own = _start_paused(tmp_path, make)
     st = lane._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
@@ -212,7 +212,7 @@ def test_the_paused_job_waits_under_the_marker_then_resumes(tmp_path, make):
     assert _hb(lane)["paused_for_release"] == []
 
 
-def test_a_paused_job_resumes_at_boot_once_the_marker_is_gone(tmp_path):
+def test_a_paused_task_resumes_at_boot_once_the_marker_is_gone(tmp_path):
     """The release restarted the seat and cleared its marker: the new daemon resumes it."""
     lane, client, jid, own = _start_paused(tmp_path, _drafting)
     (lane.run_dir / quiesce.NAME).unlink()
@@ -223,7 +223,7 @@ def test_a_paused_job_resumes_at_boot_once_the_marker_is_gone(tmp_path):
 
 
 @pytest.mark.parametrize("why", ["mismatch", "no_drain"])
-def test_without_a_matching_drain_the_job_runs_on_and_the_release_waits(tmp_path, why):
+def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_path, why):
     lane, client, submit, _skill = _chronology(tmp_path)
     submit()
     _with(lane, tmp_path, "late")
@@ -394,7 +394,7 @@ def test_a_pause_is_recorded_only_while_its_request_stands(tmp_path, request_sta
     assert d.release_drains == {}
 
 
-def test_a_paused_job_whose_next_turn_defers_is_no_longer_paused(tmp_path):
+def test_a_paused_task_whose_next_turn_defers_is_no_longer_paused(tmp_path):
     """FALSIFIER: only ``start_run`` cleared it, so a deferral kept the seat busy for the release."""
     lane, _client, jid, _own = _start_paused(tmp_path, _drafting)
     (lane.run_dir / quiesce.NAME).unlink()
@@ -405,7 +405,7 @@ def test_a_paused_job_whose_next_turn_defers_is_no_longer_paused(tmp_path):
     assert _hb(lane)["paused_for_release"] == []
 
 
-def test_a_job_dir_listing_that_fails_does_not_stop_the_heartbeat():
+def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
     class Jobs:
         def is_dir(self) -> bool:
             return True

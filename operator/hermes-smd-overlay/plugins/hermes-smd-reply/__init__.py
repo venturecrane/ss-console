@@ -598,13 +598,13 @@ _UNCONFIRMED = reply_confirm.Unconfirmed()
 #: The bound kinds whose reply delivers a job's work to the firm, and so meets
 #: ``system_vocabulary`` (output_checklist): every job kind but an SMD note,
 #: whose words SMD approved and the broker recorded verbatim.
-_JOB_REPLY_KINDS = binding.JOB_KINDS - {"note_job"}
+_TASK_REPLY_KINDS = binding.JOB_KINDS - {"note_job"}
 
 
 def _is_job_reply(bound: binding.Binding | None) -> bool:
     """A bound reply on a job's completion wake (2026-11-03: a delivered brief's
     reply told the attorney "The job searched his reports")."""
-    return bound is not None and bound.as_request().get("kind") in _JOB_REPLY_KINDS
+    return bound is not None and bound.as_request().get("kind") in _TASK_REPLY_KINDS
 
 
 def _checklist_violations(
@@ -1955,7 +1955,7 @@ _UNSET: Any = object()
 _JOB_REPLIES = job_reply.JobReplies()
 
 
-def _job_reply_sent(session_id: str, out: job_reply.Outcome, text: str, sent_id: str) -> None:
+def _task_reply_sent(session_id: str, out: job_reply.Outcome, text: str, sent_id: str) -> None:
     bound = binding.SESSION_BINDINGS.get(session_id)
     if bound is not None:
         # The model's working drafts of this reply are copies of what went out.
@@ -1978,7 +1978,7 @@ def _job_reply_sent(session_id: str, out: job_reply.Outcome, text: str, sent_id:
     )
 
 
-def _job_reply_failed(session_id: str, kind: str, out: job_reply.Outcome) -> None:
+def _task_reply_failed(session_id: str, kind: str, out: job_reply.Outcome) -> None:
     _emit_reply_event(
         action_type="REPLY_FAILED",
         metadata={
@@ -2028,8 +2028,8 @@ def _deliver_job_reply(session_id: str) -> str:
             wake,
             bind=msgraph_broker.bind_reply,
             send=send,
-            on_sent=lambda o, text, sent_id: _job_reply_sent(session_id, o, text, sent_id),
-            on_failed=lambda o: _job_reply_failed(session_id, wake[0], o),
+            on_sent=lambda o, text, sent_id: _task_reply_sent(session_id, o, text, sent_id),
+            on_failed=lambda o: _task_reply_failed(session_id, wake[0], o),
         )
         _JOB_REPLIES.settle(turn, out.word)
         return out.word
@@ -2037,7 +2037,7 @@ def _deliver_job_reply(session_id: str) -> str:
         logger.error("hermes-smd-reply: job reply delivery failed", exc_info=True)
         _JOB_REPLIES.settle(turn, "failed")
         why = f"the seat's delivery raised {type(exc).__name__}"
-        _job_reply_failed(session_id, wake[0], job_reply.Outcome("failed", wake[1], why=why))
+        _task_reply_failed(session_id, wake[0], job_reply.Outcome("failed", wake[1], why=why))
         return "failed"
 
 

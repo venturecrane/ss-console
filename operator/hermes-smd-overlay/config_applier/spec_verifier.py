@@ -81,7 +81,7 @@ _SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
 _KEY_ID = re.compile(r"\A[0-9a-f]{16}\Z")
 _COMMIT = re.compile(r"\A[0-9a-f]{40}\Z")
 _SKILLS_KEY = re.compile(r"\Afleet/skills/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.json\Z")
-_LANE_PATH = re.compile(r"\A/app/runners/[A-Za-z0-9_./-]+\.py\Z")
+_WORK_KIND_PATH = re.compile(r"\A/app/runners/[A-Za-z0-9_./-]+\.py\Z")
 _UNMET_ID = re.compile(r"\A[A-Za-z0-9:@/._-]{1,200}\Z")
 NEED_KINDS = ("paths", "tools", "verbs", "action_classes")
 
@@ -230,12 +230,12 @@ def _unmet_capabilities(needs: Any, image: ImageView) -> list[str]:
     return out
 
 
-def _unmet_lanes(lanes: Any, image: ImageView) -> list[str]:
+def _unmet_work_kinds(lanes: Any, image: ImageView) -> list[str]:
     out: list[str] = []
     for lane, ref in sorted((lanes or {}).items()) if isinstance(lanes, dict) else []:
         path = ref.get("path") if isinstance(ref, dict) else None
         want = ref.get("sha256") if isinstance(ref, dict) else None
-        if not isinstance(path, str) or not _LANE_PATH.match(path) or ".." in path:
+        if not isinstance(path, str) or not _WORK_KIND_PATH.match(path) or ".." in path:
             out.append(f"lane:{lane}")
             continue
         data = image.read_bytes(path)
@@ -256,7 +256,7 @@ def unmet_requirements(
     provided = (have or set()) | from_skills
     unmet += sorted(str(r) for r in requires.get("image") or [] if str(r) not in provided)
     unmet += _unmet_capabilities(requires.get("capabilities"), image)
-    unmet += _unmet_lanes(requires.get("lane_schema_digests"), image)
+    unmet += _unmet_work_kinds(requires.get("lane_schema_digests"), image)
     return unmet
 
 

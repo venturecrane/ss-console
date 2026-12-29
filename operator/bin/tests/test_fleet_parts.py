@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from bin.lib.fleet import cli, ids
-from bin.lib.fleet.build import ImageExtractor, dockerfile_arg, lane_inputs, required_env_from_arrays
+from bin.lib.fleet.build import ImageExtractor, dockerfile_arg, work_kind_inputs, required_env_from_arrays
 from bin.lib.fleet.d1 import D1, FleetStore
 from bin.lib.fleet.fly import classify_deploy, digest_from_build_output
 from bin.lib.fleet.r2 import R2
@@ -243,8 +243,8 @@ def test_required_env_from_the_real_generated_arrays() -> None:
     assert "ANTHROPIC_API_KEY" in req and "AGENTMAIL_API_KEY" not in req
 
 
-def test_lane_inputs_digest_every_lane_schema() -> None:
-    assert set(lane_inputs(REPO)) == {"medchron", "demand", "drafting", "litigation"}
+def test_work_kind_inputs_digest_every_work_kind_schema() -> None:
+    assert set(work_kind_inputs(REPO)) == {"medchron", "demand", "drafting", "litigation"}
 
 
 def test_volume_id_prefers_the_attached_volume_over_an_orphan() -> None:

@@ -217,7 +217,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
             f"{priced['pages']['looks']} look(s), {priced['usd']:.2f} USD")  # fmt: skip
     X._atomic(data / PRICE, priced)
     spent = run.budget.refresh()
-    cap = xp.job_cap(run.firm.data)
+    cap = xp.task_cap(run.firm.data)
     try:
         _capped(run, cap).check_before_paid(projected_usd=max(0.0, float(est["usd"]) + priced["usd"] - spent),
                                             spent_usd=spent, stage="the exhibits")  # fmt: skip

@@ -116,7 +116,7 @@ TICK_BUDGET_SECONDS = 20.0
 MAX_CARDS_PER_TICK = 10
 
 JOB_LANES = ("demand", "drafting", "litigation", "medchron", "records")
-JOB_TERMINAL = ("delivered", "failed", "held")
+TASK_TERMINAL = ("delivered", "failed", "held")
 
 _TOOL_TOKEN_RE = re.compile(r"^[a-z0-9_:.-]{1,64}$")
 _TOOL_BAD_RE = re.compile(r"[^a-z0-9_:.-]")
@@ -294,7 +294,7 @@ def _session_calls(conn: sqlite3.Connection, sessions: list[str], horizon: str) 
 
 
 #: One fixed statement per lane (no table name is ever composed into SQL).
-_JOB_SQL = {
+_TASK_SQL = {
     "demand": (
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM demand_jobs"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
@@ -322,12 +322,12 @@ _JOB_SQL = {
     ),
 }
 #: The same reads for a ledger older than the ``attempt`` column: attempt 1.
-_JOB_SQL_NO_ATTEMPT = {
-    lane: sql.replace(", attempt, ", ", 1 AS attempt, ", 1) for lane, sql in _JOB_SQL.items()
+_TASK_SQL_NO_ATTEMPT = {
+    lane: sql.replace(", attempt, ", ", 1 AS attempt, ", 1) for lane, sql in _TASK_SQL.items()
 }
 
 
-def _job_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[str, dict]:
+def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[str, dict]:
     """``request_ref`` -> its job (lane, state, reason, matter, updated_at). A
     missing table is a lane this seat does not run, not an error."""
     wanted = set(refs)
@@ -336,7 +336,7 @@ def _job_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[s
         return out
     for lane in JOB_LANES:
         try:
-            rows = _lane_rows(conn, lane, horizon)
+            rows = _work_kind_rows(conn, lane, horizon)
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc):
                 continue
@@ -351,17 +351,17 @@ def _job_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[s
                 "matter": matter,
                 "updated_at": updated_at,
                 "attempt": attempt if isinstance(attempt, int) and attempt > 0 else 1,
-                "id": job_id if isinstance(job_id, str) and _JOB_ID_RE.match(job_id) else None,
+                "id": job_id if isinstance(job_id, str) and _TASK_ID_RE.match(job_id) else None,
                 "kind": request_card_kind.kind_of(lane, job_class),
             }
     return out
 
 
-def _lane_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
+def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
     """One lane's job rows with their ``attempt`` and class, the id last. A
     ledger older than the class column has no class; one older than the
     attempt column (or a lane that never resumes) reads as attempt 1."""
-    fallbacks = (_JOB_SQL[lane], _JOB_SQL_NO_ATTEMPT[lane])
+    fallbacks = (_TASK_SQL[lane], _TASK_SQL_NO_ATTEMPT[lane])
     return request_card_kind.lane_rows(conn, lane, horizon, fallbacks)
 
 
@@ -390,7 +390,7 @@ _HOLD_SQL = {
         " WHERE reason LIKE 'lane_unproven:%' AND state IN ('queued', 'failed')"
     ),
 }
-_JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 def _held_rows(conn: sqlite3.Connection) -> list[dict]:
@@ -406,7 +406,7 @@ def _held_rows(conn: sqlite3.Connection) -> list[dict]:
             raise
         for job_id, ref, reason, created, updated, matter in rows:
             key = lane_proofs.held_key(reason)
-            if key and isinstance(job_id, str) and _JOB_ID_RE.match(job_id):
+            if key and isinstance(job_id, str) and _TASK_ID_RE.match(job_id):
                 out.append(
                     {
                         "lane": lane,
@@ -503,8 +503,8 @@ def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proo
     made every old request in the index whose session read the skill look like
     its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered job's
     request paged "NEW KIND OF ASK, first use" days later)."""
-    job = _job_of(req, jobs)
-    if job is not None and job["state"] in JOB_TERMINAL:
+    job = _task_of(req, jobs)
+    if job is not None and job["state"] in TASK_TERMINAL:
         return True
     revoked_at = _parse_ts(proofs.closed.get(skill, {}).get("at"))
     replied_at = _parse_ts(sent[0]["ts"]) if sent else None
@@ -646,7 +646,7 @@ def decide(
         {r["internet_message_id"] for r in requests if r.get("internet_message_id")}
         | {r["vendor_message_id"] for r in requests}
     )
-    jobs = _job_rows(audit_conn, refs, horizon)
+    jobs = _task_rows(audit_conn, refs, horizon)
     # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
     # it has no lane job and, with whole_email on, no reply of the seat's own.
     handed = handed_cards.rows(audit_conn, now)
@@ -676,11 +676,11 @@ def decide(
         ):
             cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
 
-        if job is not None and job["state"] in JOB_TERMINAL:
+        if job is not None and job["state"] in TASK_TERMINAL:
             ended = _parse_ts(job["updated_at"]) or now
             key = job_done_key(vid, job["state"], job["attempt"])
             if key not in done and not _legacy_covers(vid, ended, done, done_at):
-                cards.append(_job_done_card(key, base, received, ended, job, len(sent)))
+                cards.append(_task_done_card(key, base, received, ended, job, len(sent)))
     cards.extend(
         handed_cards.cards(
             requests, handed, set(sent_by_vid) | answered, done, now, card_key, _base
@@ -695,7 +695,7 @@ def decide(
     return _named(cards, name_of)
 
 
-def _job_done_card(
+def _task_done_card(
     key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
 ) -> dict:
     """The ``job_done`` card of a request's job that ended."""
@@ -711,11 +711,11 @@ def _job_done_card(
         "replies": replies,
         "refused": 0,
         "failed": 0,
-        "job": _job_done_body(job),
+        "job": _task_done_body(job),
     }
 
 
-def _job_done_body(job: dict) -> dict:
+def _task_done_body(job: dict) -> dict:
     """A ``job_done`` card's ``job``: its lane, ending, reason token, and kind
     (its lane-proof key, ``shared.request_card_kind``; None when unknown)."""
     return {
@@ -848,7 +848,7 @@ def _followup_cards(
     return cards
 
 
-def _job_of(req: dict, jobs: dict[str, dict]) -> dict | None:
+def _task_of(req: dict, jobs: dict[str, dict]) -> dict | None:
     return jobs.get(str(req.get("internet_message_id") or "")) or jobs.get(
         str(req["vendor_message_id"])
     )
@@ -868,10 +868,10 @@ def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str
     cards: list[dict] = []
     for members in by_thread.values():
         members.sort(key=lambda r: float(r["received_at"]))
-        origin = next((r for r in members if _job_of(r, jobs) is not None), None)
+        origin = next((r for r in members if _task_of(r, jobs) is not None), None)
         if origin is None:
             continue
-        job = _job_of(origin, jobs)
+        job = _task_of(origin, jobs)
         if job is None or job["state"] != "held":
             continue
         asked = datetime.fromtimestamp(float(origin["received_at"]), tz=timezone.utc)

@@ -103,7 +103,7 @@ def test_the_rule_chooses_only_among_the_values_tied_for_the_most_examples() -> 
     assert format_tie.decide(cast, only_minority)[0] in (2.0, 1.0)
 
 
-def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Path) -> None:
+def test_the_handover_check_and_the_task_settle_a_split_the_same_way(tmp_path: Path) -> None:
     from packs.general.handover import flow
 
     files = {"a.docx": EXAMPLE, "b.docx": EXAMPLE, "c.docx": SINGLE_EXAMPLE, "d.docx": SINGLE_EXAMPLE}

@@ -389,7 +389,7 @@ class MedchronVerbs:
             # 2026-10-29: the pages SMD waived on this job's work
             # (`jobs.medchron.allowance credit --job`), 0 when none. The
             # Operator says the waiver sentence only when this is > 0.
-            job["smd_page_credit_pages"] = self._db.job_credited_pages(job_id)
+            job["smd_page_credit_pages"] = self._db.task_credited_pages(job_id)
             if row.get("redo_of"):
                 # A redo: the seat sends its reply, and the runner holds it
                 # when the firm has had a newer chronology since (``medchron_redo``).

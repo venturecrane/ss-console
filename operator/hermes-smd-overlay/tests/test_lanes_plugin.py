@@ -137,7 +137,7 @@ def broker(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _seat_authors_every_lane(authors_everything):
+def _seat_authors_every_work_kind(authors_everything):
     """These tests exercise every lane's tools, so the seat authors every lane
     (ADR 0100). What a seat that authors fewer lanes gets is pinned below."""
     return authors_everything
@@ -298,7 +298,7 @@ def test_status_and_allowance_are_thin(broker):
     assert json.loads(tools["medchron_allowance"]["handler"]({}))["remaining"] == 40
 
 
-def test_a_failed_job_status_is_a_shortfall_for_smd(broker):
+def test_a_failed_task_status_is_a_shortfall_for_smd(broker):
     """A failed chronology job raises SMD's shortfall alert through the audit
     plugin's shortfall shape, as the four sibling lanes do. FALSIFIER: return
     the bare job and the failure is recorded as an ordinary ok read."""
@@ -311,14 +311,14 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(broker):
     assert emit._outcome_from_result(result) == ("shortfall", "medchron_job_failed")
 
 
-def test_a_running_job_status_is_an_ordinary_read(broker):
+def test_a_running_task_status_is_an_ordinary_read(broker):
     result = _tools()["medchron_job_status"]["handler"]({"job_id": "01J"})
     assert "status" not in json.loads(result)
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result)[0] == "ok"
 
 
-def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_job_id(broker):
+def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_task_id(broker):
     """The UPDATE path: a matter id in, that matter's cumulative coverage out.
 
     The two request assertions are the point. `matter_id` must appear ONLY when
@@ -356,29 +356,29 @@ def test_client_raises_on_a_broker_refusal_or_no_socket(broker, monkeypatch):
 # -- runtime-read kind ---------------------------------------------------------
 
 
-def test_medchron_jobs_kind_is_supported_and_real():
+def test_medchron_tasks_kind_is_supported_and_real():
     assert "medchron_jobs" in runtime_read.SUPPORTED_KINDS
     assert "medchron_jobs" in runtime_read._REAL_KINDS
 
 
-def test_medchron_jobs_runtime_read_projects_rows(broker):
+def test_medchron_tasks_runtime_read_projects_rows(broker):
     result = runtime_read.read_runtime("medchron_jobs", db_path=None)
     assert [e["id"] for e in result["entries"]] == ["B", "A"] and result["cursor"] is None
     first = result["entries"][0]
-    assert set(first) == set(runtime_read._MEDCHRON_JOBS_COLUMNS) and "secret" not in first
+    assert set(first) == set(runtime_read._MEDCHRON_TASKS_COLUMNS) and "secret" not in first
     # 2026-09-16: the console groups attempts of one chronology by the broker's
     # work key. Dropping the column would silently return the console to
     # counting every launch as its own debit.
-    assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    assert "work_digest" in runtime_read._MEDCHRON_TASKS_COLUMNS
     # A redo's pages are left out of the firm's use by this column.
-    assert "redo_of" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    assert "redo_of" in runtime_read._MEDCHRON_TASKS_COLUMNS
     # A delivery recorded to debit its pages at any cents: without it the console would leave a
     # subscription chronology's pages out of the firm's use.
-    assert "pages_debit" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    assert "pages_debit" in runtime_read._MEDCHRON_TASKS_COLUMNS
     sent(broker.requests, "medchron_job_list")
 
 
-def test_medchron_jobs_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
+def test_medchron_tasks_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
     monkeypatch.delenv(SOCKET_ENV, raising=False)
     assert runtime_read.read_runtime("medchron_jobs", db_path=None) == {
         "entries": [],
@@ -387,7 +387,7 @@ def test_medchron_jobs_runtime_read_fails_safe_when_broker_unreachable(monkeypat
     }
 
 
-def test_medchron_jobs_runtime_read_carries_credits_without_name_or_reason(broker):
+def test_medchron_tasks_runtime_read_carries_credits_without_name_or_reason(broker):
     """2026-10-29: SMD's page credits ride the same payload so the console
     subtracts what the seat subtracts. The author's name and the free-text
     reason never cross the management seam."""
@@ -553,13 +553,13 @@ def _tools_for_seat(monkeypatch, tmp_path, **seat) -> dict:
     return _tools()
 
 
-def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
+def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_task_work_kind():
     """FALSIFIER: merge a new module's TOOLS into register() without adding it to
     LANE_TOOLS and that tool has no owner, so no seat can author it."""
     plugin = load_plugin("hermes-smd-lanes")
-    assert set(plugin.LANE_TOOLS) == set(capabilities.JOB_LANES)
+    assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.JOB_LANES)
     owners: dict[str, list[str]] = {}
-    for lane, tools in plugin.LANE_TOOLS.items():
+    for lane, tools in plugin.WORK_KIND_TOOLS.items():
         for name in tools:
             owners.setdefault(name, []).append(lane)
     every = {
@@ -578,7 +578,7 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
     }
 
 
-def test_a_seat_registers_only_its_authored_lanes_tools(monkeypatch, tmp_path):
+def test_a_seat_registers_only_its_authored_work_kinds_tools(monkeypatch, tmp_path):
     tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["negotiation", "litigation"])
     assert set(tools) == {
         "negotiation_job_status",
@@ -589,11 +589,11 @@ def test_a_seat_registers_only_its_authored_lanes_tools(monkeypatch, tmp_path):
     }
 
 
-def test_a_seat_with_no_lane_registers_no_lane_tool(monkeypatch, tmp_path):
+def test_a_seat_with_no_work_kind_registers_no_work_kind_tool(monkeypatch, tmp_path):
     assert _tools_for_seat(monkeypatch, tmp_path, skills=["inbox-triage"]) == {}
 
 
-def test_an_unreadable_config_registers_no_lane_tool(monkeypatch, tmp_path):
+def test_an_unreadable_config_registers_no_work_kind_tool(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "absent.yaml"))
     assert _tools() == {}
 

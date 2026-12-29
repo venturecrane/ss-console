@@ -215,7 +215,7 @@ def deliver(
         # the seat's people. Sent outside any turn, so no session id: the same
         # value the establishment sweeper uses for its out-of-turn notes.
         anchor=None,
-        lane=send_anchor.LANE_SPACE,
+        lane=send_anchor.WORK_KIND_SPACE,
         session_id="",
         templated=True,
         audit_extra={"skill_name": SKILL},

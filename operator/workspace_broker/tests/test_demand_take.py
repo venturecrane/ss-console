@@ -45,7 +45,7 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
     ]
 
 
-def test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs(seat) -> None:
+def test_the_release_edge_is_refused_for_a_demand_the_old_work_kind_runs(seat) -> None:
     broker, db, *_ = seat
     job = submit(broker)["job_id"]
     _record(broker, job, "running")  # the seat's own route claimed it: no workrunner reason

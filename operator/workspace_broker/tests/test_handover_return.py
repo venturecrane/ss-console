@@ -190,7 +190,7 @@ def _stop(path, append, **over) -> bool:
     return handover_return.open_stop(path, append, **args)
 
 
-def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) -> None:
+def test_row_g_opens_for_any_workspace_stop_with_task_stopped_on(db, switched) -> None:
     path, append, _ = db
     assert _stop(path, append) is False  # switched off
     switched("job_stopped")
@@ -237,7 +237,7 @@ LEDGERS = {
 }
 
 
-def _lane_job(path: str, table: str, job: str, ref: str, delivery: str | None = None) -> None:
+def _work_kind_task(path: str, table: str, job: str, ref: str, delivery: str | None = None) -> None:
     """One job row in the lane's real table: its id, request, matter and delivery as given, every other
     required column an invented filler (invented values)."""
     import importlib
@@ -269,13 +269,13 @@ def _lane_job(path: str, table: str, job: str, ref: str, delivery: str | None = 
     [("drafting_jobs", "M-ID-2"), ("medchron_jobs", "M-ID-2"), ("demand_jobs", "M-ID-2"),
      ("litigation_jobs", "")],
 )  # fmt: skip
-def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, switched, table, matter) -> None:
+def test_row_g_finds_the_request_and_matter_by_the_tasks_own_id_in_any_work_kind(db, switched, table, matter) -> None:
     """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it,
     and the row's matter from the same job. FALSIFIER: drop a lane from ``JOB_LOOKUP`` and its job is never found."""
     path, append, _ = db
     switched("job_stopped")
     job = "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    _lane_job(path, table, job, "<CAlane@mail.firm.example>")
+    _work_kind_task(path, table, job, "<CAlane@mail.firm.example>")
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number")
     (row,) = smd_owed.open_items(path)["owed"]
     assert (row["request_ref"], row["refusal_code"]) == ("<CAlane@mail.firm.example>", "revise_no_such_number")
@@ -289,16 +289,16 @@ def test_a_negotiation_watch_or_a_note_is_never_handed_over(db, switched, table)
     path, append, _ = db
     switched("job_stopped")
     job = "01JNNNNNNNNNNNNNNNNNNNNNNN"
-    _lane_job(path, table, job, "<CAneg@mail.firm.example>")
+    _work_kind_task(path, table, job, "<CAneg@mail.firm.example>")
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number") is False
     assert smd_owed.open_items(path)["owed"] == []
 
 
-def test_row_g_never_opens_for_a_job_that_already_filed(db, switched) -> None:
+def test_row_g_never_opens_for_a_task_that_already_filed(db, switched) -> None:
     path, append, _ = db
     switched("job_stopped")
     job = "01JCCCCCCCCCCCCCCCCCCCCCCC"
-    _lane_job(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
+    _work_kind_task(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is False
     assert smd_owed.open_items(path)["owed"] == []
 

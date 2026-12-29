@@ -178,7 +178,7 @@ def test_fail_static_on_bytes_the_gate_could_not_read(seat, body):
     _runtime_untouched(jobs)
 
 
-def test_a_lane_proofs_fault_never_costs_the_config_apply(seat):
+def test_a_work_kind_proofs_fault_never_costs_the_config_apply(seat):
     _jobs, _vault, _adopter, loop = seat
 
     class Boom:

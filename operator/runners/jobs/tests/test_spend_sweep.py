@@ -134,7 +134,7 @@ class Seat:
         return [m for m in (json.loads(r[0]) for r in rows) if m.get("code") == spend.ALERT_CODE]
 
 
-def test_a_job_whose_row_reads_zero_under_spent_usage_is_flagged_once(tmp_path):
+def test_a_task_whose_row_reads_zero_under_spent_usage_is_flagged_once(tmp_path):
     """MUTATION: drop the sweep from ``Daemon.wipe_expired`` and no row is written;
     drop ``spend_checked`` and a second row lands once the proof alert's own
     re-alert window (23 hours) passes."""
@@ -156,7 +156,7 @@ def test_a_job_whose_row_reads_zero_under_spent_usage_is_flagged_once(tmp_path):
     assert len(seat.alerts()) == 1
 
 
-def test_a_job_whose_row_records_its_spend_is_not_flagged(tmp_path):
+def test_a_task_whose_row_records_its_spend_is_not_flagged(tmp_path):
     seat = Seat(tmp_path)
     seat.run_one(1)
     seat.hour()
@@ -164,7 +164,7 @@ def test_a_job_whose_row_records_its_spend_is_not_flagged(tmp_path):
     assert seat.alerts() == []
 
 
-def test_a_job_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_path):
+def test_a_task_that_ended_before_the_sweep_was_installed_is_not_flagged(tmp_path):
     """History is not flagged: only jobs that end after the watermark."""
     seat = Seat(tmp_path)
     (seat.lane.run_dir / spend.WATERMARK).write_text(json.dumps({"since": T0 + 10}), encoding="utf-8")
@@ -193,7 +193,7 @@ def test_an_unreadable_watermark_starts_again_from_now(tmp_path):
     assert spend.watermark(tmp_path, 99.0) == 42.0
 
 
-def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_job_is_untouched(tmp_path, monkeypatch):
+def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_task_is_untouched(tmp_path, monkeypatch):
     """Release skew: the bundle that raises ``spend_unrecorded`` reaching a seat
     whose image's broker predates the code. The fleet's ordering rule keeps that
     pairing from happening (a bundle reaches a seat only once its image descends

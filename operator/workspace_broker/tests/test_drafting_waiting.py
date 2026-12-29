@@ -173,7 +173,7 @@ def test_a_waiting_change_the_submit_refuses_is_owed_never_dropped(seat, monkeyp
     assert drafting_waiting.waiting_on(broker.drafting.ledger, first) == []
 
 
-def test_a_change_owed_beside_a_job_smd_delivered_by_hand_is_never_made_twice(seat, monkeypatch) -> None:
+def test_a_change_owed_beside_a_task_smd_delivered_by_hand_is_never_made_twice(seat, monkeypatch) -> None:
     """Review 2026-12-02, finding 4: SMD's owed item says make the change by hand
     and record the job delivered. FALSIFIER: submit it again on that delivery and
     the same change is made twice."""
@@ -189,7 +189,7 @@ def test_a_change_owed_beside_a_job_smd_delivered_by_hand_is_never_made_twice(se
     assert smd_owed.open_items(db)["owed"] == []
 
 
-def test_a_change_kept_after_its_job_ended_is_released_at_once(seat, monkeypatch) -> None:
+def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatch) -> None:
     """Review 2026-12-02, finding 1: the job ended between the broker reading it
     and keeping the change. FALSIFIER: keep it without reading the job's state in
     the same step and it waits for a release that already ran, forever."""
@@ -231,7 +231,7 @@ def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) ->
     assert [o["kind"] for o in smd_owed.open_items(db)["owed"]] == [drafting_waiting.KIND]
 
 
-def test_a_waiting_change_whose_email_queued_its_own_job_is_done_not_owed(seat, monkeypatch) -> None:
+def test_a_waiting_change_whose_email_queued_its_own_task_is_done_not_owed(seat, monkeypatch) -> None:
     """Review finding 3: the same email was also submitted as its own job. FALSIFIER:
     owe the ``already_queued`` refusal and SMD is told of a change a job makes."""
     broker, db, _queue, delivered = seat

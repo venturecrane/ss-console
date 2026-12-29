@@ -235,7 +235,7 @@ def test_the_read_back_does_not_ask_for_a_section_the_recipe_leaves_out(tmp_path
     assert any("sections are not printed (Case notes" in p for p in printout.check(out, shown))
 
 
-def test_the_discovery_job_keeps_its_breakdown_under_any_recipe(tmp_path: Path):
+def test_the_discovery_task_keeps_its_breakdown_under_any_recipe(tmp_path: Path):
     c = _case("discovery12")
     lay = _lay(sections=["dates"])
     out = tmp_path / "x.pdf"
@@ -289,7 +289,7 @@ def test_the_replay_refuses_a_bad_recipe(tmp_path: Path):
         printreplay.load_layout(recipe)
 
 
-def test_the_replay_merges_the_calendar_again_on_the_jobs_own_day():
+def test_the_replay_merges_the_calendar_again_on_the_tasks_own_day():
     """The calendar is merged again with today frozen to the job's as-of day;
     a case with no final papers' date keeps the dates it printed."""
     shown = _case("merged")["shown"]

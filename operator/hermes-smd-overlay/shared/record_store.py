@@ -69,7 +69,7 @@ RESERVED_PREFIXES: tuple[str, ...] = (
     "/opt/data/smokeball-extract-cache",
     "/opt/data/.smd",
     "/opt/data/medchron",
-    seat_layout.JOBS_DATA,
+    seat_layout.TASKS_DATA,
 )
 
 #: A record is prose the size of an email. Anything larger is not a record.

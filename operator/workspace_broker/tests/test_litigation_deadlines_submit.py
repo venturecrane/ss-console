@@ -84,7 +84,7 @@ def test_a_value_without_the_persons_words_is_refused(asked, why) -> None:
         litigation_asked.read(asked, "Send me the status list.")
 
 
-def test_a_refused_value_queues_nothing_and_the_court_columns_reach_the_job(seat) -> None:
+def test_a_refused_value_queues_nothing_and_the_court_columns_reach_the_task(seat) -> None:
     broker, _db, _yaml_path, queue, _firm = seat
     out = submit(broker, asked=DEADLINES)
     assert out["accepted"] is False and "not in what the person wrote" in out["reason"] and queued(queue) == []

@@ -403,7 +403,7 @@ def test_a_repeat_is_idempotent(seat, daemon) -> None:
     assert json.loads((queue / f"{job_id}.json").read_text())["request_text"].count(WORDS) == 1
 
 
-def test_a_delivered_job_is_ended_with_no_marker_written(seat) -> None:
+def test_a_delivered_task_is_ended_with_no_marker_written(seat) -> None:
     broker, _db, queue = seat
     job_id = _job(broker)
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
@@ -428,7 +428,7 @@ def test_too_many_words_are_refused_at_the_broker(seat) -> None:
     assert _add(broker, job_id, words="x" * (drafting_additions.MAX_WORDS + 1))["result"] == "too_long"
 
 
-def test_an_unknown_job_refuses(seat) -> None:
+def test_an_unknown_task_refuses(seat) -> None:
     broker, _db, _queue = seat
     assert _add(broker, "01DRAFTJ0B000000000000000Z")["result"] == "no_such_job"
 
@@ -487,7 +487,7 @@ def _owed(db: str) -> list[dict]:
     return smd_owed.open_items(db)["owed"]
 
 
-def test_an_addition_to_a_failed_job_is_owed_to_smd_in_the_same_step(seat) -> None:
+def test_an_addition_to_a_failed_task_is_owed_to_smd_in_the_same_step(seat) -> None:
     """Owner's ruling, 2026-11-20: the addition cannot reach a failed draft, so
     the broker records it as work SMD owes before answering, naming the job.
     FALSIFIER: answer smd_told without the row and the attorney is promised a
@@ -514,7 +514,7 @@ def test_an_addition_smd_could_not_be_told_of_answers_smd_told_false(seat, monke
     assert _add(broker, job_id)["smd_told"] is False
 
 
-def test_delivering_the_failed_job_by_hand_closes_the_addition(seat) -> None:
+def test_delivering_the_failed_task_by_hand_closes_the_addition(seat) -> None:
     """The triage's action line: make the change, file it, record it with
     deliver_by_smd. FALSIFIER: keep listing it after the delivery and staff
     are told to draft it twice."""
@@ -528,7 +528,7 @@ def test_delivering_the_failed_job_by_hand_closes_the_addition(seat) -> None:
     assert _owed(db) == []
 
 
-def test_a_held_job_still_owes_nothing(seat) -> None:
+def test_a_held_task_still_owes_nothing(seat) -> None:
     broker, db, _queue = seat
     job_id = _job(broker)
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})

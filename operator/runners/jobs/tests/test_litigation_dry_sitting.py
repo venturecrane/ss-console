@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import datetime as dt
 
-from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
@@ -112,7 +112,7 @@ def _child(tenant: LitSeat, pricing: Path, out: Path, monkeypatch, seen: dict[st
     the REAL dry backend (opened by ``open_seat`` from that environment) over the tenant, its model client the
     one the environment names."""
     import anthropic
-    from jobs import __main__ as jobs_main
+    from jobs import __main__ as tasks_main
 
     for name in ("Anthropic", "AsyncAnthropic"):  # the stub shuts these for its process: restored after the test
         monkeypatch.setattr(anthropic, name, getattr(anthropic, name))
@@ -129,7 +129,7 @@ def _child(tenant: LitSeat, pricing: Path, out: Path, monkeypatch, seen: dict[st
         assert argv[1:4] == ["-m", "jobs", "litigate"]
         buf = io.StringIO()
         with redirect_stdout(buf):
-            code = jobs_main.main(argv[3:])
+            code = tasks_main.main(argv[3:])
         return SimpleNamespace(stdout=buf.getvalue(), returncode=code)
 
     return run
@@ -140,7 +140,7 @@ def _past_run(tmp_path: Path, pricing: Path) -> Path:
     home = tmp_path / "past-home"
     (tmp_path / "pricing.json").write_text(pricing.read_text())
     r = LitigationRun(
-        make_job(home / ls.JOB),
+        make_task(home / ls.JOB),
         inputs_dir=str(make_inputs(tmp_path / "past-inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "past-state",
@@ -231,7 +231,7 @@ def test_with_no_saved_reads_the_stages_hold_on_their_own_checks(seat, tmp_path,
     assert no_network == []
 
 
-def test_a_dry_read_of_a_job_never_taken_is_refused_to_anyone_but_the_workspace(seat) -> None:
+def test_a_dry_read_of_a_task_never_taken_is_refused_to_anyone_but_the_workspace(seat) -> None:
     _broker, lane, _db = seat
     jid = _waiting(seat)
     with pytest.raises(wj.Refused):
@@ -243,7 +243,7 @@ def test_a_dry_read_of_a_job_never_taken_is_refused_to_anyone_but_the_workspace(
         wj.inputs(lane, "01KTJ0BX00000000000000ZZZZ", by="workrunner", dry=True)
 
 
-def test_a_dry_litigation_job_never_runs_outside_its_out_folder(tmp_path) -> None:
+def test_a_dry_litigation_task_never_runs_outside_its_out_folder(tmp_path) -> None:
     from workrunner_adapters import litigation_dry
 
     with pytest.raises(litigation_dry.OutsideScratch):

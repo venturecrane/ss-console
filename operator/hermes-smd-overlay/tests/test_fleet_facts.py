@@ -56,13 +56,13 @@ def test_skills_version_stripped_capped_and_missing(tmp_path):
     assert ff.read_skills_version(tmp_path / "nope") is None
 
 
-def test_no_lane_files_means_zero_not_unknown(tmp_path):
+def test_no_work_kind_files_means_zero_not_unknown(tmp_path):
     # A seat with no lanes installed has no jobs.
     assert _counts(tmp_path) == ff.LaneCounts(0, 0, 0)
     assert _counts(tmp_path / "no-such-dir") == ff.LaneCounts(0, 0, 0)
 
 
-def test_sums_across_lanes_and_normalizes_running(tmp_path):
+def test_sums_across_work_kinds_and_normalizes_running(tmp_path):
     _lane(tmp_path, "heartbeat", running="job-1", queued=2, wakes_pending=1)
     _lane(tmp_path, "demand-heartbeat", running=None, queued=1)
     _lane(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
@@ -70,7 +70,7 @@ def test_sums_across_lanes_and_normalizes_running(tmp_path):
     assert _counts(tmp_path) == ff.LaneCounts(1 + 0 + 2 + 4, 3, 4)
 
 
-def test_stale_lane_makes_every_sum_unknown(tmp_path):
+def test_stale_work_kind_makes_every_sum_unknown(tmp_path):
     _lane(tmp_path, "heartbeat", running="job-1", queued=2)
     _lane(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.LANE_STALE_SECONDS - 1)
     assert _counts(tmp_path) == ff.LaneCounts(None, None, None)
@@ -87,7 +87,7 @@ def test_stale_by_mtime_when_last_poll_at_absent(tmp_path):
 
 
 @pytest.mark.parametrize("body", ["not json", "[]", "{"])
-def test_malformed_lane_is_unknown(tmp_path, body):
+def test_malformed_work_kind_is_unknown(tmp_path, body):
     (tmp_path / "heartbeat.json").write_text(body)
     assert _counts(tmp_path) == ff.LaneCounts(None, None, None)
 

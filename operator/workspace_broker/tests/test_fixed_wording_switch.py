@@ -108,7 +108,7 @@ def _delivered_rows(tmp_path: Path) -> list[tuple[str, str, str, FakeMailbox]]:
     ]
 
 
-def test_every_lane_sends_the_models_words_and_records_the_difference(tmp_path: Path) -> None:
+def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_path: Path) -> None:
     for (kind, job, yaml_text, box), home in zip(
         _delivered_rows(tmp_path), (tmp_path / "demand", tmp_path / "notice", tmp_path / "note")
     ):

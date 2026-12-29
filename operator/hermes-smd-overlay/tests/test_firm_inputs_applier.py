@@ -116,7 +116,7 @@ def world(tmp_path: Path):
         lanes=authored_lanes("litigation,medchron,note"),
         config_dir=tmp_path / "smd-config",
         state_dir=tmp_path / "run/smd-firm-inputs",
-        lane_state_dir=tmp_path / "run/smd-lanes",
+        work_kind_state_dir=tmp_path / "run/smd-lanes",
         validator=validator,
         chown=lambda p, uid, gid: owned.append((p, gid)),
         group_id=lambda g: {"jobs": 1001, "workspace-broker": 1002}[g],
@@ -190,7 +190,7 @@ def test_a_published_change_is_staged_validated_and_swapped_atomically(world) ->
     )
     assert {gid for _, gid in owned} == {1001, 1002}
     assert oct(os.stat(live / "litigation-firm.yaml").st_mode & 0o777) == "0o640"
-    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "fetched\n"
+    assert (applier.work_kind_state_dir / "litigation.inputs").read_text() == "fetched\n"
     assert state(applier)["litigation"] == {
         "etag8": "1a2b3c4d",
         "verdict": "fetched",
@@ -222,7 +222,7 @@ def test_a_refused_version_keeps_the_live_one_and_is_not_retried(world) -> None:
     detail = applier.state_dir / "litigation.rejected"
     assert detail.read_text().startswith("litigation-firm.yaml: budget")
     assert oct(os.stat(detail).st_mode & 0o777) == "0o640"
-    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "rejected\n"
+    assert (applier.work_kind_state_dir / "litigation.inputs").read_text() == "rejected\n"
     # The same refused ETag is not re-staged, even by a new process (state survives).
     calls = len(validator.calls)
     fresh = FirmInputsApplier(**{**applier.__dict__, "_logged_head": {}})
@@ -305,7 +305,7 @@ def test_the_chronology_file_is_versioned_and_validated_by_its_loader(world) -> 
     assert state(applier)["medchron"]["etag8"] == "abcdef01"
 
 
-def test_an_unauthored_or_absent_lane_is_never_touched(world) -> None:
+def test_an_unauthored_or_absent_work_kind_is_never_touched(world) -> None:
     """FALSIFIER: poll every lane in the table and demand gets a version dir."""
     applier, vault, _, _ = world
     vault.put(f"vaults/{SLUG}/demand/demand-firm.yaml", b"x\n", "12345678")
@@ -393,10 +393,12 @@ def test_the_state_is_readable_by_the_heartbeat_user_under_the_root_umask(
         applier.tick()
     finally:
         os.umask(old)
-    for d in (applier.state_dir, applier.lane_state_dir):
+    for d in (applier.state_dir, applier.work_kind_state_dir):
         assert oct(os.stat(d).st_mode & 0o777) == "0o755", d
     assert oct(os.stat(applier.state_dir / "state.json").st_mode & 0o777) == "0o644"
-    assert oct(os.stat(applier.lane_state_dir / "litigation.inputs").st_mode & 0o777) == "0o644"
+    assert (
+        oct(os.stat(applier.work_kind_state_dir / "litigation.inputs").st_mode & 0o777) == "0o644"
+    )
     assert fleet_facts.read_firm_inputs(applier.state_dir / "state.json") == {
         "litigation": {
             "etag8": "1a2b3c4d",

@@ -69,7 +69,7 @@ def call(v, action, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID, **req):
     return medchron_dispatch(v, action, {"action": action, **req}, peer_pid, peer_uid)
 
 
-def _held_job(v, reason: str) -> str:
+def _held_task(v, reason: str) -> str:
     env = {
         "matter": {"id": "m-1", "number": "2026-PI-102", "title": "Example v. Example"},
         "units": [{"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980"}],
@@ -88,7 +88,7 @@ def _resume(v, j, peer_uid=ROOT, **extra):
 
 def test_an_allowance_hold_still_refuses_a_plain_resume(verbs):
     v, _db, queue = verbs
-    j = _held_job(v, ALLOWANCE_HOLD)
+    j = _held_task(v, ALLOWANCE_HOLD)
     with pytest.raises(ValueError, match="not failed"):
         _resume(v, j)
     assert not (queue / f".resume-{j}.json").exists()
@@ -96,7 +96,7 @@ def test_an_allowance_hold_still_refuses_a_plain_resume(verbs):
 
 def test_an_approved_overage_resumes_the_hold_and_audits_the_pages(verbs):
     v, db, queue = verbs
-    j = _held_job(v, ALLOWANCE_HOLD)
+    j = _held_task(v, ALLOWANCE_HOLD)
     assert _resume(v, j, **APPROVAL)["queued"] is True
     marker = json.loads((queue / f".resume-{j}.json").read_text())
     assert marker["allowance_approved_pages"] == 200 and marker["allowance_approved_by"] == "Scott"
@@ -124,7 +124,7 @@ def test_an_approved_overage_resumes_the_hold_and_audits_the_pages(verbs):
 )
 def test_an_approved_overage_is_refused_off_an_allowance_hold_or_malformed(verbs, reason, extra, match):
     v, _db, queue = verbs
-    j = _held_job(v, reason)
+    j = _held_task(v, reason)
     with pytest.raises(ValueError, match=match):
         _resume(v, j, **extra)
     assert not (queue / f".resume-{j}.json").exists()
@@ -132,7 +132,7 @@ def test_an_approved_overage_is_refused_off_an_allowance_hold_or_malformed(verbs
 
 def test_an_approved_overage_is_root_only(verbs):
     v, _db, queue = verbs
-    j = _held_job(v, ALLOWANCE_HOLD)
+    j = _held_task(v, ALLOWANCE_HOLD)
     with pytest.raises(PermissionError):
         _resume(v, j, peer_uid=AGENT_UID, **APPROVAL)
     assert not (queue / f".resume-{j}.json").exists()
@@ -158,7 +158,7 @@ def _record(v, j, state, **fields):
     return call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state=state, fields=fields)
 
 
-def _waiting_job(v, matter: str = "m-2") -> str:
+def _waiting_task(v, matter: str = "m-2") -> str:
     """Taken by the workspace, then waiting on SMD's approval: RUNNING throughout."""
     j = call(v, "medchron_job_submit", envelope=_env_of_matter(matter))["job_id"]
     _record(v, j, "running", reason=TAKEN)
@@ -171,9 +171,9 @@ def _back(v, j, **over):
     return call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields=fields)
 
 
-def test_a_workspace_jobs_approval_keeps_it_running_and_is_billed(verbs):
+def test_a_workspace_tasks_approval_keeps_it_running_and_is_billed(verbs):
     v, db, queue = verbs
-    j = _waiting_job(v)
+    j = _waiting_task(v)
     assert _back(v, j)["job"]["state"] == "running"
     atype, meta = _last(db)
     # A note on the running job, not a new start (``test_the_firm_sees_one_building_line...``).
@@ -264,7 +264,7 @@ def test_the_firm_sees_one_started_and_one_building_line_for_a_whole_workspace_c
     ]
 
 
-def test_a_cleared_lane_note_is_a_note_too(verbs):
+def test_a_cleared_work_kind_note_is_a_note_too(verbs):
     """The gate clears its note when the kind is proven again (reason ""): a note, never a second start."""
     v, db, _queue = verbs
     j = call(v, "medchron_job_submit", envelope=_env_of_matter("m-10"))["job_id"]
@@ -296,7 +296,7 @@ def test_an_old_route_running_record_keeps_its_running_row(verbs):
 )
 def test_a_workspace_approval_is_refused_off_its_one_move(verbs, over, match):
     v, db, _queue = verbs
-    j = _waiting_job(v)
+    j = _waiting_task(v)
     with pytest.raises(ValueError, match=match):
         _back(v, j, **over)
     assert _last(db)[1]["reason"] == WAITS
@@ -306,7 +306,7 @@ def test_a_workspace_approval_is_refused_off_its_one_move(verbs, over, match):
 def test_an_old_route_hold_takes_no_workspace_approval(verbs, hold):
     """An old-route hold is approved only by the resume, as it always was."""
     v, db, _queue = verbs
-    j = _held_job(v, hold)
+    j = _held_task(v, hold)
     with pytest.raises(ValueError, match="illegal transition|does not wait in the workspace"):
         _back(v, j)
     assert _last(db)[0] == "MEDCHRON_TASK_HELD"
@@ -322,7 +322,7 @@ def test_a_workspace_approval_needs_the_wait(verbs):
 
 def test_a_workspace_approval_is_root_only(verbs):
     v, _db, _queue = verbs
-    j = _waiting_job(v)
+    j = _waiting_task(v)
     with pytest.raises(PermissionError):
         call(v, "medchron_job_record", peer_uid=AGENT_UID, job_id=j, state="running",
              fields={"reason": BACK, "allowance_overage": {"pages": 200, "by": "Scott"}})  # fmt: skip
@@ -354,14 +354,14 @@ def test_the_status_read_marks_the_work_runners_delivery_for_the_seats_reply(ver
     """``job_reply.redo_row`` on the seat reads ``reply_in_code``: the broker's words, in code."""
     v, _db, _queue = verbs
     delivered = {"folder_id": "f", "covered": {"covered": [], "uncovered": []}, "cents": 1, "pages": 1}
-    ours, old = _waiting_job(v, "m-5"), _waiting_job(v, "m-6")
+    ours, old = _waiting_task(v, "m-5"), _waiting_task(v, "m-6")
     _record(v, ours, "delivered", delivery={"files": [], "by": "workrunner"}, **delivered)
     _record(v, old, "delivered", delivery={"files": []}, **delivered)
     assert call(v, "medchron_job_status", job_id=ours)["job"]["reply_in_code"] is True
     assert "reply_in_code" not in call(v, "medchron_job_status", job_id=old)["job"]
 
 
-def test_debit_now_dates_only_a_work_runner_jobs_own_records(verbs, monkeypatch):
+def test_debit_now_dates_only_a_work_runner_tasks_own_records(verbs, monkeypatch):
     """A work-runner job's spend and delivery are dated for their debit at the record;
     an old-route row is never re-dated (its debit stays on its created cycle)."""
     from workspace_broker import medchron_ledger

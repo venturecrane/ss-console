@@ -68,7 +68,7 @@ def _run(tmp_path: Path, *outcomes: dict, envelope: dict | None = None) -> tuple
 # ---- settle: what a verdict may be recorded as ---------------------------------
 
 
-def test_a_dry_run_verdict_is_held_on_the_chronology_lane_and_pages(tmp_path):
+def test_a_dry_run_verdict_is_held_on_the_chronology_work_kind_and_pages(tmp_path):
     d, broker, state = _run(tmp_path, _unit(outcome="dry_run"))
     assert state == "held"
     job, recorded, fields = broker.records[-1]
@@ -101,7 +101,7 @@ def test_a_proof_runs_dry_run_is_its_expected_ending_and_pages_nothing():
     assert watch.alert(_ProofTwin(), "01A", "review_held", "x") is False
 
 
-def test_a_dry_run_on_a_lane_without_a_resumable_hold_is_failed(tmp_path):
+def test_a_dry_run_on_a_work_kind_without_a_resumable_hold_is_failed(tmp_path):
     out = [{"unit": "demand", "kind": "demand", "outcome": "dry_run", "stage": "file", "dollars": 0.5}]
     lane, client = demand_t._lane(tmp_path, script=f"import json\nprint(json.dumps({out!r}))\n")
     demand_t._submit(lane, client)
@@ -190,7 +190,7 @@ def _wake(tmp_path: Path, gate_url: str, *outcomes: dict, requester: str | None 
     return d, broker
 
 
-def test_a_consumed_wake_arms_the_reply_watch_for_a_delivered_job_with_a_requester(tmp_path):
+def test_a_consumed_wake_arms_the_reply_watch_for_a_delivered_task_with_a_requester(tmp_path):
     gate = ud._FakeGate()
     d, broker = _wake(tmp_path, gate.url, _unit(proof=PROOF))
     d.dispatch_wakes()
@@ -217,7 +217,7 @@ def test_a_held_chronology_wakes_nobody_and_arms_no_watch_but_pages_smd(tmp_path
     assert _codes(broker) == ["gate_held"]
 
 
-def test_a_rehearsal_job_with_no_requester_arms_no_watch(tmp_path):
+def test_a_rehearsal_task_with_no_requester_arms_no_watch(tmp_path):
     gate = ud._FakeGate()
     d, broker = _wake(tmp_path, gate.url, _unit(proof=PROOF), requester=None)
     d.dispatch_wakes()
@@ -226,7 +226,7 @@ def test_a_rehearsal_job_with_no_requester_arms_no_watch(tmp_path):
     assert "reply_watch" not in d._daemon_state("01A")
 
 
-def test_a_failed_job_arms_no_watch_since_no_reply_is_owed(tmp_path):
+def test_a_failed_task_arms_no_watch_since_no_reply_is_owed(tmp_path):
     gate = ud._FakeGate()
     d, broker = _wake(tmp_path, gate.url, _unit())  # unproven: recorded failed
     d.dispatch_wakes()

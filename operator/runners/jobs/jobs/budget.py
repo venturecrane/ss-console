@@ -30,7 +30,7 @@ from . import seat_layout
 # had. Only the daemon, launched with JOBS_PRICING_JSON, found the table; a root
 # ``python -m jobs.stop`` on ashton-price could not price the job it stopped.
 PRICING_ENV = "JOBS_PRICING_JSON"
-PRICING_DEFAULT = seat_layout.JOBS_PRICING
+PRICING_DEFAULT = seat_layout.TASKS_PRICING
 #: One page read from its picture, as the chronology route projects it (stages/billing_update.py RATE): about
 #: one page image plus a third of the prompt in, and a page's transcription out. An estimate, stated as one;
 #: the ledger records what was spent. The billing refresh and the job runner's prepared matter both price by it.

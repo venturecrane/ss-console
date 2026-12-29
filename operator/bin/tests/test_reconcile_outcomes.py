@@ -357,7 +357,7 @@ def test_every_accepted_state_exists_and_the_two_incidents_are_named():
     assert {"ss#2367", "ss#2136"} <= incidents
 
 
-def test_the_reply_lane_rejects_an_internal_artifact_by_contract():
+def test_the_reply_work_kind_rejects_an_internal_artifact_by_contract():
     """Stated in the contract, not only in code: this is the ss#2367 rule."""
     assert not CONTRACT.accepts("reply_to_person", "internal_artifact_landed")
     assert CONTRACT.accepts("scheduled_internal", "internal_artifact_landed")

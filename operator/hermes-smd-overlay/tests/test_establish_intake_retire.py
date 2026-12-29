@@ -98,7 +98,7 @@ def test_only_the_same_words_are_a_duplicate() -> None:
     assert not retire.same_words(pointer, _adj(KEEP))
 
 
-def test_a_job_stop_the_survivor_would_not_keep_refuses() -> None:
+def test_a_task_stop_the_survivor_would_not_keep_refuses() -> None:
     listed = [{"rule_id": "e5e5e5e5", "set_types": ["requests_for_production"]}]
     gone = _adj(GONE, TWICE, replaces=["e5e5e5e5"])
     kept, notes = retire.drop([_adj(KEEP), gone], GONE, KEEP, listed)

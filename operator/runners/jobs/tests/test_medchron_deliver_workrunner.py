@@ -188,7 +188,7 @@ def test_a_confirm_cut_short_is_finished_by_the_same_confirm(tmp_path, monkeypat
     assert st["state"] == "delivered" and st["recorded_digest"] == dig
 
 
-def test_another_record_on_a_delivered_job_is_refused(tmp_path, monkeypatch, capsys):
+def test_another_record_on_a_delivered_task_is_refused(tmp_path, monkeypatch, capsys):
     d, broker = _seat(tmp_path)
     _main(d, monkeypatch, tmp_path, "--dry-run")
     assert _main(d, monkeypatch, tmp_path, "--confirm", _digest(capsys)) == 0
@@ -217,7 +217,7 @@ def test_smds_hand_delivery_is_still_stamped_smd(tmp_path):
     assert d._daemon_state(JOB)["delivered_by"] == "smd"
 
 
-def test_it_records_a_job_the_workspace_took_and_only_that(tmp_path):
+def test_it_records_a_task_the_workspace_took_and_only_that(tmp_path):
     d, broker = _seat(tmp_path)
     dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
     assert [s for _, s, _f in broker.records] == ["delivered"]
@@ -315,7 +315,7 @@ def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_pat
     assert fields["pages_debit"] is True  # its pages debit the cycle at 0 cents
 
 
-def test_how_the_job_ran_is_part_of_what_the_confirm_confirms():
+def test_how_the_task_ran_is_part_of_what_the_confirm_confirms():
     sub = dbs.parse_record(_rec(cents=0, metered=False), workrunner=True)
     key = dbs.parse_record(_rec(metered=True), workrunner=True)
     assert key["delivery"]["metered"] is True

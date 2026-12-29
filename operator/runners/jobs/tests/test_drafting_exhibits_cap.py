@@ -30,7 +30,7 @@ def _proven(monkeypatch):
 def _firm(cap: Any = None, build: bool = True) -> dict[str, Any]:
     body = K.firm(build=build)
     if cap is not None:
-        body["response_scope"]["exhibits"][xp.JOB_CAP] = cap
+        body["response_scope"]["exhibits"][xp.TASK_CAP] = cap
     return body
 
 
@@ -63,7 +63,7 @@ def _price(tmp_path, monkeypatch, *, responses: float, exhibits: float, cap: Any
     return m, run, S.price(run, est, K.PLAN)
 
 
-def test_a_12_usd_exhibit_job_runs_under_a_25_cap(tmp_path, monkeypatch):
+def test_a_12_usd_exhibit_task_runs_under_a_25_cap(tmp_path, monkeypatch):
     """FALSIFIER: without the exhibit cap the job's 12 USD is over its 10 (next test)."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0, cap=25)
     assert priced is not None and priced[S.CAP_FIELD] == 25.0 and S.held(m.data) is None, run.logs
@@ -100,7 +100,7 @@ def test_exhibits_held_after_the_cap_was_raised_keep_the_exhibit_cap(tmp_path, m
     assert again.limits.cap_usd == 25.0
 
 
-def test_a_12_usd_exhibit_job_holds_its_exhibits_under_no_exhibit_cap(tmp_path, monkeypatch):
+def test_a_12_usd_exhibit_task_holds_its_exhibits_under_no_exhibit_cap(tmp_path, monkeypatch):
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0)
     assert (
         priced is None
@@ -109,7 +109,7 @@ def test_a_12_usd_exhibit_job_holds_its_exhibits_under_no_exhibit_cap(tmp_path, 
     assert run.limits.cap_usd == ORDINARY and S.CAP_FIELD not in json.loads((m.data / S.PRICE).read_text())
 
 
-def test_a_job_with_no_exhibits_to_build_at_12_usd_still_holds_at_10(tmp_path, monkeypatch):
+def test_a_task_with_no_exhibits_to_build_at_12_usd_still_holds_at_10(tmp_path, monkeypatch):
     """The firm authored the exhibit cap, but this job builds none (the switch off)."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=12.0, exhibits=1.0, cap=25, build=False)
     assert priced is None and run.limits.cap_usd == ORDINARY and not (m.data / S.PRICE).exists()
@@ -119,14 +119,14 @@ def test_a_job_with_no_exhibits_to_build_at_12_usd_still_holds_at_10(tmp_path, m
         run.limits.check_before_paid(projected_usd=12.0, spent_usd=0.0, stage="the first paid stage")
 
 
-def test_a_26_usd_exhibit_job_holds_before_spend_under_a_25_cap(tmp_path, monkeypatch):
+def test_a_26_usd_exhibit_task_holds_before_spend_under_a_25_cap(tmp_path, monkeypatch):
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=24.0, cap=25)
     assert priced is None and S.held(m.data).startswith("exhibit_hold: over the cap before spend (24.00 USD")
     assert run.limits.cap_usd == ORDINARY and S.CAP_FIELD not in json.loads((m.data / S.PRICE).read_text())
     S.resume_cap(_run(m, tmp_path, _firm(25)))  # nothing to read back: the ordinary cap stays
 
 
-def test_a_cap_smd_set_for_the_job_is_never_raised_by_the_exhibit_cap(tmp_path, monkeypatch):
+def test_a_cap_smd_set_for_the_task_is_never_raised_by_the_exhibit_cap(tmp_path, monkeypatch):
     """SMD's per-job cap (root's ``cap_cents``) governs; the exhibits fit under it or hold."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0, cap=25, cap_cents=800)
     assert priced is None and run.limits.cap_usd == ORDINARY and S.held(m.data)
@@ -134,14 +134,14 @@ def test_a_cap_smd_set_for_the_job_is_never_raised_by_the_exhibit_cap(tmp_path, 
 
 @pytest.mark.parametrize("bad", [0, -1, True, "25", None, [25]])
 def test_the_exhibit_cap_is_a_number_above_zero(bad):
-    body = {**K.TABLE, xp.JOB_CAP: bad}
-    assert any(xp.JOB_CAP in e for e in xp.validate(body, ("medical_records",))), bad
-    assert xp.job_cap({"response_scope": {"exhibits": body}}) is None
+    body = {**K.TABLE, xp.TASK_CAP: bad}
+    assert any(xp.TASK_CAP in e for e in xp.validate(body, ("medical_records",))), bad
+    assert xp.task_cap({"response_scope": {"exhibits": body}}) is None
 
 
 def test_absent_the_exhibit_cap_is_the_ordinary_cap_and_it_validates_when_authored():
-    assert xp.job_cap(_firm()) is None and xp.job_cap(_firm(25)) == 25.0
-    assert not [e for e in xp.validate({**K.TABLE, xp.JOB_CAP: 25}, ("medical_records",)) if xp.JOB_CAP in e]
+    assert xp.task_cap(_firm()) is None and xp.task_cap(_firm(25)) == 25.0
+    assert not [e for e in xp.validate({**K.TABLE, xp.TASK_CAP: 25}, ("medical_records",)) if xp.TASK_CAP in e]
 
 
 def test_the_exhibit_cap_is_never_above_the_monthly_budget():

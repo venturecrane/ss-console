@@ -143,8 +143,8 @@ ADVERTISING_ROLES: frozenset[str] = frozenset({"marketing"})
 #: entrypoint stages them only on a marketing seat) and the boot's lane state dir.
 MARKETING_REGISTERS_DEFAULT = seat_layout.MARKETING_REGISTERS
 MARKETING_REGISTERS_ENV = "SMD_MARKETING_REGISTERS"
-LANE_STATE_DIR_DEFAULT = "/run/smd-lanes"
-LANE_STATE_DIR_ENV = "SMD_LANE_INPUTS_STATE_DIR"
+WORK_KIND_STATE_DIR_DEFAULT = "/run/smd-lanes"
+WORK_KIND_STATE_DIR_ENV = "SMD_LANE_INPUTS_STATE_DIR"
 
 #: What seat facts and the audit row call the identifier posture.
 MODE_BLOCK = "block"
@@ -287,7 +287,7 @@ def _marketing_marked() -> bool:
     Reads no customer.yaml and no role.yaml, so it answers when those faulted.
     A probe that raises counts as marked.
     """
-    state_dir = os.environ.get(LANE_STATE_DIR_ENV) or LANE_STATE_DIR_DEFAULT
+    state_dir = os.environ.get(WORK_KIND_STATE_DIR_ENV) or WORK_KIND_STATE_DIR_DEFAULT
     for mark in (Path(marketing_registers_path()), Path(state_dir) / "marketing.inputs"):
         try:
             if mark.exists():

@@ -17,16 +17,16 @@ from workspace_broker import delivery_proof, fixed_wording, help_signals, reply_
 from workspace_broker import job_lanes as jl
 
 #: The lanes whose completion wakes a turn (the lanes a wake word names).
-_WAKE_LANES = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_JOB_KIND.values()}
+_WAKE_WORK_KINDS = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_JOB_KIND.values()}
 
 
-def test_every_lane_writes_a_delivery_proof_row() -> None:
+def test_every_work_kind_writes_a_delivery_proof_row() -> None:
     assert delivery_proof.LANES == frozenset(jl.JOB_LANES)
 
 
-def test_the_reply_wording_lanes_are_the_lanes_that_wake_a_turn() -> None:
+def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> None:
     woken = {kind: lane for kind, lane in fixed_wording.KIND_LANE.items() if kind not in reply_binding.CODE_ONLY_KINDS}
-    assert woken == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_LANES}
+    assert woken == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_WORK_KINDS}
     assert fixed_wording.KIND_LANE["handover_job"] == "handover"
 
 
@@ -41,5 +41,5 @@ def test_reply_binding_names_every_waking_kind() -> None:
     )
 
 
-def test_the_help_review_reads_every_queued_lane_and_library_setup() -> None:
+def test_the_help_review_reads_every_queued_work_kind_and_library_setup() -> None:
     assert set(help_signals.LANES) == set(jl.QUEUED_LANES) | {"library_setup"}

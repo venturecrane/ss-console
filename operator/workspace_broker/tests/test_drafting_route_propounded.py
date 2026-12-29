@@ -173,7 +173,7 @@ def test_more_sets_than_one_revision_takes_stay_smds(tmp_path) -> None:
     assert out["accepted"] is False and out["code"] == "prior_several_drafts" and out["smd_told"] is True
 
 
-def test_the_broker_and_the_job_share_one_ceiling() -> None:
+def test_the_broker_and_the_task_share_one_ceiling() -> None:
     """One value, declared once (operator/contracts/job-lanes.yaml), generated into
     each tree. FALSIFIER: restate a number in either module, and a raise in one
     queues jobs the other refuses."""

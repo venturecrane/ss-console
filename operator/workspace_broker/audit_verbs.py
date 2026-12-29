@@ -114,7 +114,7 @@ def config_write_append(
 
 #: Why a stopped drafting job gets no hand filing (``hand_filing_none_append``).
 HAND_FILING_NONE_REASONS = ("withdrawn", "answered_by_email", "redone_by_operator")
-_JOB_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
+_TASK_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
 
 def hand_filing_none_append(
@@ -127,7 +127,7 @@ def hand_filing_none_append(
     note gate (``note_hand_filing.py``) reads exactly these fields."""
     job_id = str(request.get("job_id") or "")
     reason = str(request.get("reason") or "")
-    if not _JOB_ID.match(job_id):
+    if not _TASK_ID.match(job_id):
         raise ValueError("hand_filing_none_append requires a job_id")
     if reason not in HAND_FILING_NONE_REASONS:
         raise ValueError(f"hand_filing_none_append: reason must be one of {list(HAND_FILING_NONE_REASONS)}")

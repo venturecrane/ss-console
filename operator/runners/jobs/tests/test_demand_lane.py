@@ -9,7 +9,7 @@ import pytest
 import os
 from pathlib import Path
 
-from demand_testkit import job_doc, make_inputs
+from demand_testkit import task_doc, make_inputs
 from jobs.medchron.lane import MedchronLane
 from jobs.demand_lane import DemandBroker, DemandLane, build_lane
 
@@ -93,12 +93,12 @@ def _lane(
 
 def _submit(lane: DemandLane, client: FakeClient, job_id: str = "01DEMAND0000000000000000AA") -> str:
     client.rows[job_id] = {"state": "submitted"}
-    env = {k: v for k, v in job_doc(job_id).items() if k not in ("slug", "month_cents_used")}
+    env = {k: v for k, v in task_doc(job_id).items() if k not in ("slug", "month_cents_used")}
     (lane.queue / f"{job_id}.json").write_text(json.dumps(env))
     return job_id
 
 
-def test_the_lane_claims_from_the_demand_queue_and_records_through_demand_verbs(tmp_path):
+def test_the_work_kind_claims_from_the_demand_queue_and_records_through_demand_verbs(tmp_path):
     lane, client = _lane(tmp_path)
     jid = _submit(lane, client)
     assert lane.tick() == "delivered"
@@ -129,7 +129,7 @@ def test_the_wake_asks_for_deliver_mode_with_the_contract_fields(tmp_path):
     assert "Alpha Example" not in task  # no client name rides the wake, not even inside a file name
 
 
-def test_a_failed_job_wakes_with_the_stage_never_the_free_text_reason(tmp_path):
+def test_a_failed_task_wakes_with_the_stage_never_the_free_text_reason(tmp_path):
     lane, client = _lane(tmp_path, script=FAIL_RUNNER)
     jid = _submit(lane, client)
     assert lane.tick() == "failed"
@@ -157,7 +157,7 @@ def test_a_review_holds_findings_ride_the_record_beside_its_one_line_reason(tmp_
     assert "finding 1" not in lane._daemon_state(jid)["wake"]["task"]  # the wake carries the stage only
 
 
-def test_a_schema_miss_in_the_demand_inputs_defers_demand_jobs_only(tmp_path):
+def test_a_schema_miss_in_the_demand_inputs_defers_demand_tasks_only(tmp_path):
     lane, client = _lane(tmp_path, inputs=False)
     _submit(lane, client)
     assert lane.tick() == "deferred"
@@ -170,7 +170,7 @@ def test_an_unknown_month_spend_defers_rather_than_running_unmetered(tmp_path):
     assert lane.tick() == "deferred" and client.records == []
 
 
-def test_the_lane_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, monkeypatch):
+def test_the_work_kind_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, monkeypatch):
     lane, client = _lane(tmp_path)
     chron = MedchronLane(
         run_dir=lane.run_dir,
@@ -197,7 +197,7 @@ def test_the_lane_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, monkeypa
     assert build_lane(chron) is None
 
 
-def test_a_head_job_that_keeps_deferring_backs_off_and_the_next_job_runs(tmp_path):
+def test_a_head_task_that_keeps_deferring_backs_off_and_the_next_task_runs(tmp_path):
     lane, client = _lane(tmp_path)
     t = {"now": 1_000_000.0}
     lane.clock = lambda: t["now"]
@@ -222,7 +222,7 @@ def test_a_resume_marker_for_a_held_demand_is_refused(tmp_path):
     assert [s for _j, s, _f in client.records] == ["running", "held"]  # never running again
 
 
-def test_the_lane_reads_cents_used_from_the_real_demand_verbs(tmp_path):
+def test_the_work_kind_reads_cents_used_from_the_real_demand_verbs(tmp_path):
     """The contract against request-edge's real broker verb and the real
     ledger, not a fake field. Skips only while that verb is unmerged."""
     import sys
@@ -242,7 +242,7 @@ def test_the_lane_reads_cents_used_from_the_real_demand_verbs(tmp_path):
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     env = {
         k: v
-        for k, v in job_doc().items()
+        for k, v in task_doc().items()
         if k in ("matter", "file_to", "requested_by", "request_ref", "request_text", "deliverables")
     }
     a = ledger.submit(env)

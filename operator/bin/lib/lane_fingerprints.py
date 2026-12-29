@@ -55,7 +55,7 @@ from pathlib import Path
 PKG = "operator/runners/jobs/jobs"
 #: The file the bundle carries at its root (jobs.lane_fingerprint reads it).
 OUTPUT_NAME = "lane-fingerprints.json"
-LANE_TABLE = "operator/contracts/job-lanes.yaml"
+WORK_KIND_TABLE = "operator/contracts/job-lanes.yaml"
 #: Files every lane's job runs on: the venv's pins and build, the runner's
 #: package metadata, the pricing table the bundle copies in.
 SHARED_FILES = (
@@ -117,18 +117,18 @@ def _tree(path: Path) -> ast.Module:
     return _parse(path.read_text(encoding="utf-8"))
 
 
-def lane_block(repo: Path, lane: str) -> str:
+def work_kind_block(repo: Path, lane: str) -> str:
     """The lane's own entry under ``lanes:`` in the lane table, as written."""
-    lines = (repo / LANE_TABLE).read_text(encoding="utf-8").splitlines()
+    lines = (repo / WORK_KIND_TABLE).read_text(encoding="utf-8").splitlines()
     out: list[str] = []
-    in_lanes = False
+    in_work_kinds = False
     for line in lines:
         if re.match(r"^\S", line) and not line.startswith("#"):
-            in_lanes = line.rstrip() == "lanes:"
+            in_work_kinds = line.rstrip() == "lanes:"
             if out:
                 break
             continue
-        if in_lanes and re.match(r"^  \S", line) and not line.lstrip().startswith("#"):
+        if in_work_kinds and re.match(r"^  \S", line) and not line.lstrip().startswith("#"):
             if out:
                 break
             if line.strip() == f"{lane}:":
@@ -137,7 +137,7 @@ def lane_block(repo: Path, lane: str) -> str:
         if out:
             out.append(line)
     if not out:
-        raise ValueError(f"{LANE_TABLE} has no lane {lane!r}")
+        raise ValueError(f"{WORK_KIND_TABLE} has no lane {lane!r}")
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -336,7 +336,7 @@ def _subcommand(lane_mod: Path) -> str:
     return ""
 
 
-def lane_root(lane: str, index: dict[str, Path]) -> str:
+def work_kind_root(lane: str, index: dict[str, Path]) -> str:
     """The lane's daemon module: ``jobs.<lane>_lane``, or ``jobs.<lane>.lane``."""
     for name in (f"jobs.{lane}_lane", f"jobs.{lane}.lane"):
         if name in index:
@@ -347,7 +347,7 @@ def lane_root(lane: str, index: dict[str, Path]) -> str:
 def reach(lane: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -> Reach:
     """Every module of the package lane ``lane`` runs, from its daemon module and
     its child's entry, and the lane-owned units they sit in."""
-    root = lane_root(lane, index)
+    root = work_kind_root(lane, index)
     cmd = _subcommand(index[root])
     seen: set[str] = set()
     unresolved: list[str] = []
@@ -400,7 +400,7 @@ def fingerprint(repo: Path, r: Reach, units: dict[str, str], module_of: dict[str
     items.extend((rel, repo / rel) for rel in SHARED_FILES)
     for tree in SHARED_TREES:
         items.extend((f"{tree}/{p.relative_to(repo / tree).as_posix()}", p) for p in shipped_files(repo / tree))
-    items.append((f"{LANE_TABLE}#{lane}", lane_block(repo, lane).encode("utf-8")))
+    items.append((f"{WORK_KIND_TABLE}#{lane}", work_kind_block(repo, lane).encode("utf-8")))
     h = hashlib.sha256()
     for rel, src in sorted(items, key=lambda it: it[0]):
         _digest(h, rel, src if isinstance(src, bytes) else src.read_bytes())

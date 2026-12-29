@@ -169,7 +169,7 @@ def test_the_wake_line_is_a_bare_token_never_the_reason():
     assert re.fullmatch(r"Hold class: [a-z_]+\.", line)
 
 
-def test_other_lanes_are_unchanged_and_never_page_from_here():
+def test_other_work_kinds_are_unchanged_and_never_page_from_here():
     assert holds.classify("demand", "memo_gate: something") == ("smd_finishing", None)
 
 

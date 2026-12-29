@@ -194,7 +194,7 @@ def inputs(
     try:
         handed = envelope if dry and envelope else None
         given = {"envelope": handed or _dry_envelope(d, job_id)} if dry else {}  # a job never taken: its queue copy
-        doc = d.job_doc(job_id, **given)
+        doc = d.task_doc(job_id, **given)
         allowance = d._allowance_reason(job_id, **given)
     except (OSError, ValueError) as exc:
         raise Refused(f"job {job_id}'s job file could not be read: {exc}") from exc
@@ -211,7 +211,7 @@ def inputs(
     return out
 
 
-def _lane_read(d: Any, job_id: str, by: str, dry: bool = False) -> None:
+def _work_kind_read(d: Any, job_id: str, by: str, dry: bool = False) -> None:
     """A lane-wide read (the lane's state, its store of paid text) is for the workspace's own take, or with
     ``SEED`` for no job at all: the workspace laying both before its first list (litigation_sitting ``seed``).
     Read only either way. Raises Refused."""
@@ -228,7 +228,7 @@ def _state_files(d: Any) -> dict[str, str]:
 
 def state(d: Any, job_id: str, *, by: str, dry: bool = False) -> dict[str, Any]:
     """The lane's state (each matter's last delivered values), every file, and how many: read only."""
-    _lane_read(d, job_id, by, dry)
+    _work_kind_read(d, job_id, by, dry)
     files = _state_files(d)
     return {"ok": True, "state": files, "state_count": len(files)}
 
@@ -239,7 +239,7 @@ def textcache(d: Any, job_id: str, *, by: str, out: Any, dry: bool = False) -> i
     only; the workspace's own take, or ``SEED``. Returns the number of files sent. Raises Refused."""
     import tarfile
 
-    _lane_read(d, job_id, by, dry)
+    _work_kind_read(d, job_id, by, dry)
     root = Path(d.textcache_dir or "")
     n = 0
     with tarfile.open(fileobj=out, mode="w|gz") as tar:

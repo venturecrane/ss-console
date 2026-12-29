@@ -220,7 +220,7 @@ def test_an_ending_that_sends_nothing_still_closes_the_row(
 
 
 @pytest.mark.parametrize("level", [None, "OK", "WARN", "SOFT_STOP", "HARD_STOP", "unreadable"])
-def test_the_job_lanes_and_the_hand_over_read_the_stop_alike(level: str | None, tmp_path: Path) -> None:
+def test_the_task_work_kinds_and_the_hand_over_read_the_stop_alike(level: str | None, tmp_path: Path) -> None:
     """``seat_probes.sticky_level`` keeps its answers and is the one reader's own."""
     from operator_connector_sdk import seat_stop
 
@@ -231,7 +231,7 @@ def test_the_job_lanes_and_the_hand_over_read_the_stop_alike(level: str | None, 
     assert (seat_probes.sticky_level(str(db)), seat_stop.level(str(db))) == (want, want)
 
 
-def test_the_job_lanes_reader_is_no_second_copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_task_work_kinds_reader_is_no_second_copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from operator_connector_sdk import seat_stop
 
     monkeypatch.setattr(seat_stop, "level", lambda _path=None: "SOFT_STOP")

@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from drafting_testkit import envelope, make_inputs, make_job
+from drafting_testkit import envelope, make_inputs, make_task
 from jobs import request_additions as ra
 from jobs import smd_stop
 from jobs.drafting_lane import DraftingBroker, DraftingLane
@@ -51,7 +51,7 @@ def _claimed(lane: DraftingLane) -> Path:
     jd = lane.job_dir(JOB)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
-    make_job(jd, cls="discovery_set", job_id=JOB)
+    make_task(jd, cls="discovery_set", job_id=JOB)
     (jd / "data").mkdir()
     (jd / "data" / "state.json").write_text(json.dumps({"transcribe": {"status": "done"}}))
     lane._write_state(JOB, claimed=True, state="submitted")
@@ -80,7 +80,7 @@ def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> N
     assert _answer(lane, key)["result"] == "applied"
 
 
-def test_an_ended_job_is_refused_and_no_stop_lands(tmp_path) -> None:
+def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
     lane = _lane(tmp_path)
     jd = _claimed(lane)
     lane._write_state(JOB, state="delivered")
@@ -93,7 +93,7 @@ def test_an_ended_job_is_refused_and_no_stop_lands(tmp_path) -> None:
     assert not (jd / ".stop-request").exists()
 
 
-def test_a_held_job_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
+def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
     lane = _lane(tmp_path)
     _claimed(lane)
     lane._write_state(JOB, state="held")
@@ -106,7 +106,7 @@ def test_a_held_job_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
     assert _answer(lane, key)["result"] == "applied"
 
 
-def test_a_stopped_job_is_ended(tmp_path) -> None:
+def test_a_stopped_task_is_ended(tmp_path) -> None:
     lane = _lane(tmp_path)
     jd = _claimed(lane)
     smd_stop.request(jd, by="scott", why="duplicate", at=1.0)
@@ -115,7 +115,7 @@ def test_a_stopped_job_is_ended(tmp_path) -> None:
     assert _answer(lane, key)["result"] == "job_ended"
 
 
-def test_a_job_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
+def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
     lane = _lane(tmp_path)
     key = _mark(lane)
     (lane.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
@@ -124,7 +124,7 @@ def test_a_job_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(t
     assert not list(lane.queue.glob(f"{ra.MARKER_PREFIX}*"))
 
 
-def test_the_lane_takes_them_while_its_child_runs(tmp_path) -> None:
+def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
     """FALSIFIER: the lane thread sits in ``run_child`` for the whole job, so
     without the poll inside that wait the words wait for the job to end."""
     lane = _lane(tmp_path)
@@ -173,7 +173,7 @@ def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None
     assert (jd / ra.LOCK).stat().st_mode & 0o777 == 0o644
 
 
-def test_root_hands_a_lock_it_made_to_the_job_dirs_owner(tmp_path, monkeypatch) -> None:
+def test_root_hands_a_lock_it_made_to_the_task_dirs_owner(tmp_path, monkeypatch) -> None:
     """The chown half without root: the daemon is told it is root and the job
     dir belongs to another uid, so the lock must go to that uid and group.
     FALSIFIER: drop the ``fchown`` and nothing is handed over."""

@@ -151,7 +151,7 @@ def test_the_filed_docx_reads_back_into_markdown_that_prints_it(tmp_path, render
     assert prior.prove((tmp_path / "base.md").read_text(), filed, lambda md, p: renderer(md, p), tmp_path) == []
 
 
-def test_the_prior_jobs_markdown_wins_only_when_it_prints_the_filed_file(tmp_path, renderer) -> None:
+def test_the_prior_tasks_markdown_wins_only_when_it_prints_the_filed_file(tmp_path, renderer) -> None:
     filed = renderer(BRIEF, tmp_path / "filed.docx")
     stale = BRIEF.replace("She still has pain.", "She has recovered.")
     rec = prior.resolve(filed, [("prior_job", stale), ("prior_job2", BRIEF)], lambda md, p: renderer(md, p), tmp_path)

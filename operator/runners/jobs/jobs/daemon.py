@@ -65,7 +65,7 @@ POLL_ENV = "SMD_JOBS_POLL_SECONDS"
 DEFAULT_MEMORY_MAX = 2560 * 1024 * 1024
 WIPE_HOURS_ENV = "SMD_JOBS_WIPE_HOURS"
 DEFAULT_WIPE_HOURS = 72
-RUNNER_BIN = seat_layout.JOBS_BIN
+RUNNER_BIN = seat_layout.TASKS_BIN
 GATE_URL_ENV = "SMD_JOBS_GATE_URL"
 DEFAULT_GATE_URL = "http://127.0.0.1:8643"
 WAKE_SECRET_ENV = "WEBHOOK_SECRET_MCP"
@@ -73,7 +73,7 @@ WAKE_MAX_ATTEMPTS = 5
 #: The lanes whose DELIVER wake first asks the broker whether the job's thread
 #: already holds a reply sent after it finished (2026-11-06): the drafting
 #: lane, whose completion reply the seat sends in code whatever the turn does.
-THREAD_CHECKED_LANES = frozenset({"drafting"})
+THREAD_CHECKED_WORK_KINDS = frozenset({"drafting"})
 #: ``main``'s exit when the Machine's stop signal ended the loop (128 + SIGINT,
 #: the shell's own convention). ``operator/templates/entrypoint.sh`` does not
 #: respawn on it; every other exit is a crash and is respawned.
@@ -172,7 +172,7 @@ class Daemon(BackOff):
     BACKS_OFF = False
     #: A backing-off lane's log lines: the word naming its job, and the line a
     #: refused resume of a held job logs (it takes the job id).
-    JOB_WORD = ""
+    TASK_WORD = ""
     HELD_RESUME_REFUSED = ""
     #: The child's argv after its job dir (the chronology's ``--json``), and the
     #: names it gets from the daemon's own environment beyond ``CHILD_ENV_PASS``.
@@ -380,7 +380,7 @@ class Daemon(BackOff):
         (smokeball_connector/write_record.py)."""
         out = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS or k in self.ENV_PASS}
         out.update(self.child_env, JOBS_DAEMON_JOB_ID=str(job_id))
-        out.update({**self._lane_env(job_id), **job_measures.child_env(jd)})  # its limits kept (and lifted)
+        out.update({**self._work_kind_env(job_id), **job_measures.child_env(jd)})  # its limits kept (and lifted)
         out.setdefault("JOBS_SEAT", "client")
         out.setdefault("PATH", "/usr/bin:/bin")
         out.setdefault("HOME", str(jd))
@@ -402,7 +402,7 @@ class Daemon(BackOff):
         """HOOK. The fields of the attempt's ``running`` record ({} on most lanes)."""
         return {}
 
-    def _lane_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, job_id: str) -> dict[str, str]:
         """HOOK. The lane's own child env: its firm inputs (pinned), state dirs."""
         return {}
 
@@ -511,7 +511,7 @@ class Daemon(BackOff):
         (A&P, 2026-11-06). The wake is closed, not retried, and the daemon log
         says why in one line. Asked once per wake; a broker that could not
         answer lets the wake go (the broker's bind re-checks at the send)."""
-        if self.LANE not in THREAD_CHECKED_LANES or wake.get("thread_checked"):
+        if self.LANE not in THREAD_CHECKED_WORK_KINDS or wake.get("thread_checked"):
             return False
         broker = getattr(self.broker, "client", self.broker)
         seen = rewake.thread_check(broker)(rewake.reply_kind(self.LANE), job_id)

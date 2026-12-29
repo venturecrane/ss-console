@@ -31,7 +31,7 @@ from host_matrix_kit import (
     seed_random,
     serve,
 )
-from host_matrix_lanes import KITS, LaneKit, break_settings, remove
+from host_matrix_lanes import KITS, WorkKindKit, break_settings, remove
 from host_matrix_normal import Normal, fixed_root, readers
 
 #: Every cell the matrix runs: lane x ending, less the declared not-applicable.
@@ -67,7 +67,7 @@ class Run:
 
     def __init__(self, tmp_path: Path, mp: Any, lane_name: str, ending: str) -> None:
         self.lane_name, self.ending = lane_name, ending
-        self.kit: LaneKit = KITS[lane_name]
+        self.kit: WorkKindKit = KITS[lane_name]
         # A resolved root of the same length on every machine (fixed_root says why).
         self.sock_dir = fixed_root()
         self.seat = Seat(root=self.sock_dir / "seat", sock_dir=self.sock_dir)
@@ -107,7 +107,7 @@ class Run:
         mp.setenv("SMD_JOBS_GATE_URL", "http://127.0.0.1:1")
         mp.setenv("WEBHOOK_SECRET_MCP", WAKE_SECRET)
         if self.kit.queue_env:
-            mp.setenv(self.kit.queue_env, str(seat.run_dir / job_lanes.LANE_QUEUE_DIR[self.kit.queue_lane]))
+            mp.setenv(self.kit.queue_env, str(seat.run_dir / job_lanes.LANE_QUEUE_DIR[self.kit.queue_work_kind]))
         for k, v in self.kit.env(seat).items():
             mp.setenv(k, v)
         if self.ending != "lane_unproven":
@@ -355,7 +355,7 @@ def _resume_failed(r: Run) -> None:
     r.tick("wake")
 
 
-def _lane_unproven(r: Run) -> None:
+def _work_kind_unproven(r: Run) -> None:
     from jobs import lane_proof
 
     r.submit()
@@ -409,7 +409,7 @@ def _orphan_envelope(r: Run) -> None:
     """An envelope in the queue with no ledger row: quarantined, never run."""
     from jobs import job_lanes
 
-    q = r.seat.run_dir / job_lanes.LANE_QUEUE_DIR[r.kit.queue_lane]
+    q = r.seat.run_dir / job_lanes.LANE_QUEUE_DIR[r.kit.queue_work_kind]
     (q / "01KTJ0BX0000000000000000ZZ.json").write_text(json.dumps({"job_id": "01KTJ0BX0000000000000000ZZ"}))
     r.snap("orphan written", "written")
     r.tick("claim")
@@ -425,7 +425,7 @@ def _another(ref: str) -> str:
     return f"{ref}-second"
 
 
-def _another_job(env: dict[str, Any]) -> dict[str, Any]:
+def _another_task(env: dict[str, Any]) -> dict[str, Any]:
     """Another request for other work (another matter, another caseload), so
     no lane's duplicate rule refuses it as the first job again."""
     out = dict(env)
@@ -447,18 +447,18 @@ def _another_job(env: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _queued_behind_same_lane(r: Run) -> None:
+def _queued_behind_same_work_kind(r: Run) -> None:
     """A second job of the same lane, submitted before the first has run: it
     waits in the lane's queue, is claimed once the first has finished, and
     each job gets its one wake (the ending ``medchron/busy`` does not cover:
     that is a wait behind another lane's child)."""
     r.submit()
-    db = getattr(r.broker, r.kit.queue_lane)._db
+    db = getattr(r.broker, r.kit.queue_work_kind)._db
     real = db.submit
 
     def second(env: dict[str, Any], *a: Any, **k: Any) -> str:
         # Another request: its own message, so the lane's duplicate rule admits it.
-        return real(_another_job(env), *a, **k)
+        return real(_another_task(env), *a, **k)
 
     r.mp.setattr(db, "submit", second)
     r.kit.submit(r.broker, r.seat)
@@ -469,7 +469,7 @@ def _queued_behind_same_lane(r: Run) -> None:
 
 
 STEPS: dict[str, Callable[[Run], None]] = {
-    "queued_behind_same_lane": _queued_behind_same_lane,
+    "queued_behind_same_lane": _queued_behind_same_work_kind,
     "broker_down_mid_run": _broker_down_mid_run,
     "orphan_envelope": _orphan_envelope,
     "wake_paused": _wake_paused,
@@ -486,7 +486,7 @@ STEPS: dict[str, Callable[[Run], None]] = {
     "seat_paused": _seat_paused,
     "busy": _busy,
     "resume_failed": _resume_failed,
-    "lane_unproven": _lane_unproven,
+    "lane_unproven": _work_kind_unproven,
 }
 assert set(STEPS) == set(ENDINGS)
 

@@ -30,7 +30,7 @@ def _rerun(broker, job_id, envelope, **kw):
     return call(broker, "demand_job_rerun", job_id=job_id, envelope=envelope, **kw)
 
 
-def test_a_delivered_job_reruns_as_a_new_job(seat) -> None:
+def test_a_delivered_task_reruns_as_a_new_task(seat) -> None:
     broker, db, _y, queue = seat
     old = submit(broker)["job_id"]
     call(broker, "demand_job_record", uid=0, job_id=old, state="running", fields={})
@@ -55,7 +55,7 @@ def test_a_rerun_is_root_only(seat) -> None:
         _rerun(broker, "x", {})
 
 
-def test_a_rerun_while_the_matter_has_an_active_job_is_refused(seat) -> None:
+def test_a_rerun_while_the_matter_has_an_active_task_is_refused(seat) -> None:
     broker, _db, _y, queue = seat
     old = submit(broker)["job_id"]
     call(broker, "demand_job_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
@@ -75,7 +75,7 @@ def test_a_rerun_must_carry_the_original_envelope(seat) -> None:
     assert out["accepted"] is False and "original envelope" in out["reason"]
 
 
-def test_an_unfinished_job_does_not_rerun(seat) -> None:
+def test_an_unfinished_task_does_not_rerun(seat) -> None:
     broker, _db, _y, queue = seat
     old = submit(broker)["job_id"]
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)

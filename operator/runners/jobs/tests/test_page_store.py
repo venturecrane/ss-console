@@ -66,7 +66,7 @@ def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path)
         locked_dir.chmod(0o700)
 
 
-def test_any_reading_serves_a_finished_page_whichever_lane_read_it_and_claims_nothing(store_dir: Path) -> None:
+def test_any_reading_serves_a_finished_page_whichever_work_kind_read_it_and_claims_nothing(store_dir: Path) -> None:
     """The request planner's read (workrunner_adapters/doc_pages ``transcribed``): it pays for nothing, so any
     lane's finished reading of the page is its text; a failure, another page or another file is none."""
     s = store_mod.from_env("litigation", log=lambda m: None)
@@ -126,14 +126,14 @@ def test_off_and_read_only_stores_write_nothing_but_count(tmp_path: Path, store_
     assert not ro.put(SHA, 1, _mv(), "x", M1, stop_reason=END) and not store_dir.exists()
 
 
-def test_a_job_that_read_no_page_records_nothing(tmp_path: Path, store_dir: Path) -> None:
+def test_a_task_that_read_no_page_records_nothing(tmp_path: Path, store_dir: Path) -> None:
     s = store_mod.from_env("litigation", log=lambda m: None, record_to=tmp_path / "page_store.json")
     s.flush()
     assert not (tmp_path / "page_store.json").exists()
     assert store_mod.job_fields(tmp_path) == {}
 
 
-def test_flush_adds_to_the_job_record_and_the_lane_stats(tmp_path: Path, store_dir: Path) -> None:
+def test_flush_adds_to_the_task_record_and_the_work_kind_stats(tmp_path: Path, store_dir: Path) -> None:
     rec = tmp_path / "job" / "page_store.json"
     s = store_mod.from_env("medchron", log=lambda m: None, record_to=rec)
     s.put(SHA, 1, _mv(), "P", M1, stop_reason=END)

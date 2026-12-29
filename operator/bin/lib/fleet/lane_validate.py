@@ -51,7 +51,7 @@ IMPORT_ROOTS_FILE = f"{RUNNER_ROOT}/import-roots"
 #: lane -> (the marker's key under vaults/<slug>/, the module whose validate() judges it).
 #: (operator/contracts/job-lanes.yaml: a file lane's marker is its one file, a
 #: dir lane's is <lane>/<lane>-firm.yaml; the module is the lane's firm_module.)
-LANE_VALIDATORS: dict[str, tuple[str, str]] = {
+WORK_KIND_VALIDATORS: dict[str, tuple[str, str]] = {
     lane: (
         f"{lane}-firm.yaml" if lane in job_lanes.FIRM_INPUT_FILE_LANES else f"{lane}/{lane}-firm.yaml",
         job_lanes.LANE_FIRM_MODULE[lane],
@@ -72,14 +72,14 @@ _CHILD = (
 _VERDICT_RE = re.compile(r"^problems=(\d+)$")
 
 
-class LaneValidator:
+class WorkKindValidator:
     """``validates(seat, lane, target_sha)``: True, False, or None when it could not be asked."""
 
     def __init__(self, runner: Any, repo: Path, r2: Any, python: str = sys.executable) -> None:
         self.runner, self.repo, self.r2, self.python = runner, repo, r2, python
 
     def validates(self, seat: str, lane: str, target_sha: str | None) -> bool | None:
-        spec = LANE_VALIDATORS.get(lane)
+        spec = WORK_KIND_VALIDATORS.get(lane)
         if spec is None or not target_sha or not ids.SHA_RE.match(target_sha):
             return None
         marker_key, module = spec

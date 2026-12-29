@@ -310,7 +310,7 @@ def test_a_total_row_takes_the_total_and_the_header_its_own(tmpl):
         ("# I. ONE\n\nBody." + SIGNATURE, "no caption table"),
     ],
 )
-def test_what_the_base_cannot_place_stops_the_job(tmpl, md, why):
+def test_what_the_base_cannot_place_stops_the_task(tmpl, md, why):
     with pytest.raises(DraftingFailed, match=f"firm_base_unfit: .*{why}") as e:
         brief_base.fill(tmpl, md)
     assert REASON.match(str(e.value))
@@ -400,7 +400,7 @@ def test_a_firm_with_no_base_renders_as_before(tmp_path):
     assert firm.DraftingFirm(tmp_path, firm_data()).firm_base(CLS) is None
 
 
-def _job_brief() -> str:
+def _task_brief() -> str:
     """The sections the format check requires, in a brief the gate passes."""
     body = "\n\n".join(f"# {s}\n\nBody text (ER record 1-15-26, p. 1)." for s in SECTIONS)
     return FRONT + body + "\n\n{{ATTORNEY: settlement authority}}" + SIGNATURE

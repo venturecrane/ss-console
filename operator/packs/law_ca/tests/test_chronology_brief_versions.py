@@ -18,7 +18,7 @@ from workrunner.core import declaration
 from workrunner.api import NeedHelp
 
 
-def test_a_job_planned_on_newer_briefs_goes_to_help_and_pays_for_nothing(
+def test_a_task_planned_on_newer_briefs_goes_to_help_and_pays_for_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ctx = Ctx(tmp_path)

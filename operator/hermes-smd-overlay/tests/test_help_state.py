@@ -590,7 +590,7 @@ def admin_roster(plugin, monkeypatch):
 
 
 @pytest.fixture
-def no_jobs(ht, monkeypatch):
+def no_tasks(ht, monkeypatch):
     monkeypatch.setattr(ht, "_job_reader", lambda days: {"rows": []})
     monkeypatch.setattr(ht, "_tips", lambda: [dict(t) for t in _TIPS])
 
@@ -616,7 +616,7 @@ def scheduled(monkeypatch):
 def _review(hr, paths, *, rows=(), tips=None, reader=None):
     return hr.review(
         tips=[dict(t) for t in (tips or _TIPS)],
-        job_reader=reader or (lambda days: {"rows": list(rows)}),
+        task_reader=reader or (lambda days: {"rows": list(rows)}),
         path=paths["state"],
     )
 
@@ -868,7 +868,7 @@ def _request(mid, sender, thread, imid=None, ago=3600.0):
     )
 
 
-def test_the_review_counts_repeat_asks_jobs_and_notes(hr, hs, paths):
+def test_the_review_counts_repeat_asks_tasks_and_notes(hr, hs, paths):
     # Two people each send four emails in their own thread: two repeat asks.
     for i in range(4):
         _request(f"a{i}", _SENDER.lower(), "t-a")
@@ -973,7 +973,7 @@ def test_a_source_that_cannot_be_read_makes_the_review_unreadable_not_empty(hr, 
     if broken == "requests":
         paths["requests"].write_bytes(b"not a database at all" * 100)
     tips = None if broken == "tips" else _TIPS
-    out = hr.review(tips=tips, job_reader=reader or (lambda d: {"rows": []}), path=paths["state"])
+    out = hr.review(tips=tips, task_reader=reader or (lambda d: {"rows": []}), path=paths["state"])
     assert out["read"] is False
     assert out["unreadable"] == [broken]
     assert "kinds" not in out and "actionable" not in out
@@ -981,8 +981,8 @@ def test_a_source_that_cannot_be_read_makes_the_review_unreadable_not_empty(hr, 
     assert refused["changed"] is False
 
 
-def test_a_job_answer_without_rows_is_unreadable(hr, paths):
-    out = hr.review(tips=_TIPS, job_reader=lambda d: {"ok": True}, path=paths["state"])
+def test_a_task_answer_without_rows_is_unreadable(hr, paths):
+    out = hr.review(tips=_TIPS, task_reader=lambda d: {"ok": True}, path=paths["state"])
     assert out["read"] is False and out["unreadable"] == ["jobs"]
 
 
@@ -1004,7 +1004,7 @@ def _rev(plugin, session, **extra):
 
 
 def test_a_firm_person_can_neither_review_nor_change_nor_undo(
-    plugin, paths, admin_roster, no_jobs, scheduled, hs
+    plugin, paths, admin_roster, no_tasks, scheduled, hs
 ):
     """FALSIFIER: gate on the roster instead of SMD and any client steers the guide."""
     _actionable_vague(hs, paths)
@@ -1017,7 +1017,7 @@ def test_a_firm_person_can_neither_review_nor_change_nor_undo(
 
 
 def test_the_scheduled_review_may_review_and_update_but_not_undo(
-    plugin, paths, admin_roster, no_jobs, scheduled, hs
+    plugin, paths, admin_roster, no_tasks, scheduled, hs
 ):
     _actionable_vague(hs, paths)
     session = "cron_abc123_20261026_141300"
@@ -1030,7 +1030,7 @@ def test_the_scheduled_review_may_review_and_update_but_not_undo(
 
 
 def test_smd_may_force_a_review_and_undo_from_its_own_email(
-    plugin, paths, admin_roster, no_jobs, scheduled, hs
+    plugin, paths, admin_roster, no_tasks, scheduled, hs
 ):
     _actionable_vague(hs, paths)
     _index("m-9", sender=_SMD)

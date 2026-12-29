@@ -57,7 +57,7 @@ def audited_send(broker: BrokerContext, payload: dict[str, Any], session_id: str
         attempted_for_send=collect_recipients,
         identity_key="mailbox",
         channel="msgraph",
-        internal_lane=LANE_SEND_AS,
+        internal_work_kind=LANE_SEND_AS,
     )
 
 

@@ -211,7 +211,7 @@ def test_a_clean_code_rendered_form_body_has_no_finding():
         (lambda t: t.replace("(b) v1b\n(c) v1c", "(b) v1b (c) v1c"), "6.4: a subpart label inside a line"),
     ],
 )  # fmt: skip
-def test_an_unchecked_number_reworded_text_or_a_missing_subpart_holds_the_job(mutate, said):
+def test_an_unchecked_number_reworded_text_or_a_missing_subpart_holds_the_task(mutate, said):
     numbers = [*CHECKED[:4], "6.5", "17.1"] if "6.5" in said else CHECKED
     found = review_mod.response_findings([_paper(mutate(_body(numbers)))], _form_map())
     assert any(said in f.finding for f in found), [f.finding for f in found]

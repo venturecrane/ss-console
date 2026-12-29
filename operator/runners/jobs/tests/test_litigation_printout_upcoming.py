@@ -129,7 +129,7 @@ def test_the_discovery_table_has_no_source_column_and_one_footnote(tmp_path: Pat
     assert text.count(note) == 1
 
 
-def test_a_due_date_the_job_does_not_hold_prints_not_in_file():
+def test_a_due_date_the_task_does_not_hold_prints_not_in_file():
     m = _upcoming()
     m["discovery"]["rows"] = [_set("received", "Set One", "Def One", NONE, {**NONE, "basis": {}}, NONE)]
     assert up.disc_rows(m) == ([["Received", "Set One", "Def One", "Not in file", "Not in file", "Not in file"]], [])

@@ -110,7 +110,7 @@ def _ref(value: Any) -> str:
 
 #: Each lane's ledger of the requests it took as jobs, by table: the request email is ``request_ref``. An SMD
 #: note's row is not here: its ``request_ref`` is the email it answers, not a request of its own.
-LANE_REQUESTS = {
+WORK_KIND_REQUESTS = {
     "drafting_jobs": "SELECT request_ref FROM drafting_jobs",
     "demand_jobs": "SELECT request_ref FROM demand_jobs",
     "litigation_jobs": "SELECT request_ref FROM litigation_jobs",
@@ -129,7 +129,7 @@ def queued_refs(db_path: str) -> frozenset[str]:
     try:
         held = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         out: set[str] = set()
-        for table, query in LANE_REQUESTS.items():
+        for table, query in WORK_KIND_REQUESTS.items():
             cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (table,))}
             if table in held and "request_ref" in cols:
                 out |= {_ref(r[0]) for r in conn.execute(query)}

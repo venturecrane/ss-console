@@ -80,8 +80,8 @@ class JobReplies:
     durable claim is the once-only rule across turns and restarts; this only
     stops a second bind round trip within one turn."""
 
-    def __init__(self, max_jobs: int = 512) -> None:
-        self._max = max_jobs
+    def __init__(self, max_tasks: int = 512) -> None:
+        self._max = max_tasks
         self._settled: dict[str, str] = {}
         self._lock = threading.Lock()
 

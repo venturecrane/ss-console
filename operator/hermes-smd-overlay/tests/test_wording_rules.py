@@ -180,7 +180,9 @@ def test_a_rule_is_selected_only_for_its_kind_and_its_attorney():
 # ---- the reach -----------------------------------------------------------------------------
 
 
-def test_a_discovery_response_rule_is_recorded_for_the_kind_the_lane_reads(tmp_path, monkeypatch):
+def test_a_discovery_response_rule_is_recorded_for_the_kind_the_work_kind_reads(
+    tmp_path, monkeypatch
+):
     """The applier writes it to wording.json, and the store the drafting lane
     reads selects it for a discovery response."""
     words = "In our responses to the requests for production, object to the definitions first."

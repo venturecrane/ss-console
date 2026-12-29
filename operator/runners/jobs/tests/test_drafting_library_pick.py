@@ -28,7 +28,7 @@ import library_testkit as lt
 from operator_connector_sdk.library import MARKED, MemoryLibrary
 from jobs.drafting import brief_base, firm_rules, library_pick
 from jobs.drafting.outcome import DraftingFailed
-from test_drafting_brief_base import _job_brief, _with_base, accepted, tmpl  # noqa: F401 - pytest fixtures used by name in the tests below
+from test_drafting_brief_base import _task_brief, _with_base, accepted, tmpl  # noqa: F401 - pytest fixtures used by name in the tests below
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
 CLS = "mediation_brief"
@@ -113,7 +113,7 @@ def test_placing_lays_no_marked_file_and_never_the_starter_in_its_place(spec, tm
         library_pick.pick_base(_fake_run(tmp_path / "2", "discovery_set"), marked_ok=False)
 
 
-def test_the_answer_is_asked_once_per_job_run(spec, tmp_path, monkeypatch):
+def test_the_answer_is_asked_once_per_task_run(spec, tmp_path, monkeypatch):
     lib = _accept(monkeypatch, spec, _styles_file("A"))
     run = _fake_run(tmp_path, CLS)
     first = library_pick.pick_base(run)

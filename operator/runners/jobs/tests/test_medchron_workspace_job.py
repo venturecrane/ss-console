@@ -79,7 +79,7 @@ def _cli(capsys, *argv: str) -> tuple[int, Any]:
     return code, json.loads(out)
 
 
-def test_a_taken_job_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_path, monkeypatch, real_lane_gate):
+def test_a_taken_task_runs_in_the_workspace_and_its_envelope_stays_readable(tmp_path, monkeypatch, real_lane_gate):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         before = (life.lane.queue / f"{jid}.json").read_text()
@@ -125,7 +125,7 @@ def _envelope() -> dict[str, Any]:
     return env("2026-PI-102", "m-1")
 
 
-def test_a_rollback_that_proves_the_lane_again_never_runs_a_taken_job(tmp_path, monkeypatch, real_lane_gate):
+def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_path, monkeypatch, real_lane_gate):
     """FALSIFIER for ``lane_proof.admits``' guard: the envelope is still in the queue
     (the workspace reads it there), the lane is proven again, and the seat never
     claims it, nor any other chronology: the seat has no chronology run since
@@ -158,7 +158,7 @@ def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(t
     assert _scene(tmp_path, monkeypatch, body) == 1
 
 
-def test_a_job_the_seat_already_claimed_is_not_taken(tmp_path, monkeypatch):
+def test_a_task_the_seat_already_claimed_is_not_taken(tmp_path, monkeypatch):
     def body(life: Life) -> None:
         jid = life.submit()
         assert life.lane.claim_next() == jid
@@ -224,7 +224,7 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
     assert got["marker"] == [] and got["launches"] == []
 
 
-def test_decline_ends_a_waiting_workspace_job(tmp_path, monkeypatch, real_lane_gate):
+def test_decline_ends_a_waiting_workspace_task(tmp_path, monkeypatch, real_lane_gate):
     def body(life: Life) -> tuple[str, bool]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -237,7 +237,7 @@ def test_decline_ends_a_waiting_workspace_job(tmp_path, monkeypatch, real_lane_g
     assert state == "failed" and not queued
 
 
-def test_release_puts_the_job_back_waiting_as_the_pickup_reads_it(tmp_path, monkeypatch, real_lane_gate):
+def test_release_puts_the_task_back_waiting_as_the_pickup_reads_it(tmp_path, monkeypatch, real_lane_gate):
     def body(life: Life) -> dict[str, Any]:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -419,7 +419,7 @@ def test_a_could_not_keeps_its_cost_on_the_ledger(tmp_path, monkeypatch, real_la
     assert month == 9_500 and cents == 9_500 and pages == 0  # its cost stays; no page is debited
 
 
-def test_a_released_job_keeps_its_last_cost(tmp_path, monkeypatch, real_lane_gate):
+def test_a_released_task_keeps_its_last_cost(tmp_path, monkeypatch, real_lane_gate):
     def body(life: Life) -> int:
         jid = _waiting(life)
         wj.take(life.lane, jid, by=BY)
@@ -499,7 +499,7 @@ def test_a_release_keeps_smds_approval_and_never_bills_the_same_pages_twice(tmp_
     assert got["state"] == "delivered"
 
 
-def test_a_job_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, monkeypatch, real_lane_gate):
+def test_a_task_crossing_a_cycle_debits_the_cycle_it_is_delivered_in(tmp_path, monkeypatch, real_lane_gate):
     """Submitted, taken and spent in one cycle, delivered in the next: its pages and final
     cost are the delivery cycle's, the first cycle keeps none, and the reply's "remain"
     figure is the delivery cycle's. An old-route row stays on its own created cycle."""

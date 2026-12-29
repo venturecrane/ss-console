@@ -74,7 +74,7 @@ def _row(**over):
 # -- rule 1: an approve says which job the reply answers ----------------------
 
 
-def test_an_smd_reply_approved_without_saying_which_job_is_refused(tmp_path) -> None:
+def test_an_smd_reply_approved_without_saying_which_task_is_refused(tmp_path) -> None:
     """FALSIFIER: on origin/main this approve succeeds, and the hand reply goes
     out unrecorded (the 2026-11-06 route)."""
     row = _row(author=rev.AUTHOR_SMD)
@@ -83,7 +83,7 @@ def test_an_smd_reply_approved_without_saying_which_job_is_refused(tmp_path) -> 
     assert not (tmp_path / "decisions").exists() or not list((tmp_path / "decisions").iterdir())
 
 
-def test_an_unmarked_approve_in_a_thread_with_an_unreplied_job_is_refused(tmp_path) -> None:
+def test_an_unmarked_approve_in_a_thread_with_an_unreplied_task_is_refused(tmp_path) -> None:
     """FALSIFIER: on origin/main the Operator's row is approved here too."""
     _job(tmp_path)
     row = _row()
@@ -91,7 +91,7 @@ def test_an_unmarked_approve_in_a_thread_with_an_unreplied_job_is_refused(tmp_pa
         rev.decide(row["id"], "approve", row["digest"])
 
 
-def test_a_job_in_the_thread_is_found_through_the_request_index(tmp_path) -> None:
+def test_a_task_in_the_thread_is_found_through_the_request_index(tmp_path) -> None:
     """The job's request_ref is the request's RFC id; the held reply answers a
     later email in the same thread (the index joins them)."""
     _job(tmp_path, ref=RFC)
@@ -120,7 +120,7 @@ def _index(tmp_path, rows) -> None:
     conn.close()
 
 
-def test_a_job_bound_to_the_email_is_found_through_its_binding_row(tmp_path) -> None:
+def test_a_task_bound_to_the_email_is_found_through_its_binding_row(tmp_path) -> None:
     """The job's completion turn bound a reply to this email and never sent it."""
     _job(tmp_path, ref=RFC)
     conn = sqlite3.connect(tmp_path / "audit.db")
@@ -133,7 +133,7 @@ def test_a_job_bound_to_the_email_is_found_through_its_binding_row(tmp_path) -> 
     assert [j["job_id"] for j in review_job.unreplied_jobs(GRAPH)] == [JOB]
 
 
-def test_a_job_whose_reply_is_recorded_owes_nothing(tmp_path) -> None:
+def test_a_task_whose_reply_is_recorded_owes_nothing(tmp_path) -> None:
     _job(tmp_path, reply_key="1:delivered")
     assert review_job.unreplied_jobs(GRAPH) == []
     # A resumed job's older held reply does not answer its new ending.
@@ -141,14 +141,14 @@ def test_a_job_whose_reply_is_recorded_owes_nothing(tmp_path) -> None:
     assert [j["job_id"] for j in review_job.unreplied_jobs(GRAPH)] == [OTHER]
 
 
-def test_an_unreadable_ledger_is_never_no_job(tmp_path, monkeypatch) -> None:
+def test_an_unreadable_ledger_is_never_no_task(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv(review_job.AUDIT_DB_ENV, str(tmp_path / "missing.db"))
     row = _row()
     with pytest.raises(rev.ReviewError, match="audit db"):
         rev.decide(row["id"], "approve", row["digest"])
 
 
-def test_approve_with_job_records_it_on_the_row_and_its_digest(tmp_path) -> None:
+def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
     job = review_job.resolve_job(JOB)
@@ -161,7 +161,7 @@ def test_approve_with_job_records_it_on_the_row_and_its_digest(tmp_path) -> None
     assert rev.digest({**held, "job": {"kind": "drafting_job", "job_id": OTHER}}) != held["digest"]
 
 
-def test_approve_with_no_job_is_the_explicit_answer(tmp_path) -> None:
+def test_approve_with_no_task_is_the_explicit_answer(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
     rev.decide(row["id"], "approve", row["digest"], no_job=True)
@@ -170,7 +170,7 @@ def test_approve_with_no_job_is_the_explicit_answer(tmp_path) -> None:
     assert rev.row_job(held) is None
 
 
-def test_job_and_no_job_together_and_a_split_reply_are_refused(tmp_path) -> None:
+def test_task_and_no_task_together_and_a_split_reply_are_refused(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
     job = {"kind": "drafting_job", "job_id": JOB}
@@ -184,7 +184,7 @@ def test_job_and_no_job_together_and_a_split_reply_are_refused(tmp_path) -> None
         rev.decide(split["id"], "approve", split["digest"], job=job)
 
 
-def test_a_row_held_with_its_job_needs_no_flag(tmp_path) -> None:
+def test_a_row_held_with_its_task_needs_no_flag(tmp_path) -> None:
     _job(tmp_path)
     job = {"kind": "drafting_job", "job_id": JOB}
     row = _row(author=rev.AUTHOR_SMD, job=job)
@@ -194,7 +194,7 @@ def test_a_row_held_with_its_job_needs_no_flag(tmp_path) -> None:
         rev.decide(other["id"], "approve", other["digest"], no_job=True)
 
 
-def test_resolve_job_refuses_an_unknown_or_malformed_id(tmp_path) -> None:
+def test_resolve_task_refuses_an_unknown_or_malformed_id(tmp_path) -> None:
     with pytest.raises(rev.ReviewError, match="no ledger"):
         review_job.resolve_job(OTHER)
     with pytest.raises(rev.ReviewError, match="job id"):
@@ -203,7 +203,7 @@ def test_resolve_job_refuses_an_unknown_or_malformed_id(tmp_path) -> None:
     assert review_job.resolve_job(f"drafting_job:{JOB}")["job_id"] == JOB
 
 
-def test_the_cli_approve_takes_job_and_no_job(tmp_path, monkeypatch, capsys) -> None:
+def test_the_cli_approve_takes_task_and_no_task(tmp_path, monkeypatch, capsys) -> None:
     _job(tmp_path)
     monkeypatch.setattr(rev.os, "geteuid", lambda: 0)
     monkeypatch.setattr(rev.os, "chown", lambda *a: None)
@@ -217,7 +217,7 @@ def test_the_cli_approve_takes_job_and_no_job(tmp_path, monkeypatch, capsys) -> 
 # -- the release carries the job to the broker --------------------------------
 
 
-def test_the_release_of_a_job_reply_names_the_job_to_the_broker(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
+def test_the_release_of_a_task_reply_names_the_task_to_the_broker(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     """FALSIFIER: on origin/main the release is a plain reply and the broker is
     never told which job it answers, so it records nothing."""
     mod, _d1, sent, _spool, _b = lane

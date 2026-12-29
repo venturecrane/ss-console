@@ -133,7 +133,7 @@ class LitigationLane(DraftingLane):
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
 
-    def job_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
+    def task_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
         """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
         two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
         (``litigation/workspace_job.py`` ``inputs``), so both routes run a job from one stamp. ``envelope``:
@@ -158,7 +158,7 @@ class LitigationLane(DraftingLane):
 
     def _write_job(self, job_id: str) -> Path:
         jd = self.job_dir(job_id)
-        doc = self.job_doc(job_id)
+        doc = self.task_doc(job_id)
         (jd / "data").mkdir(exist_ok=True)
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         self._chown_child(jd)
@@ -190,7 +190,7 @@ class LitigationLane(DraftingLane):
             return exc
         return None
 
-    def _lane_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, job_id: str) -> dict[str, str]:
         out: dict[str, str] = page_store_mod.child_env()
         if self.inputs_dir:
             out[INPUTS_ENV] = str(pin_env(self.inputs_dir))

@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from ... import proof_mode
 from ...arrivals import getter, paged
-from .. import firm as firm_mod, job as job_mod
+from .. import firm as firm_mod, job as task_mod
 from ..deadlines.book import Rules
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
 from ..tools import dump
@@ -51,9 +51,9 @@ class ReassignRun:
         write_pause: float | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.job = job_mod.load(job_dir)
+        self.job = task_mod.load(job_dir)
         if self.job.report != "reassign" or not self.job.reassign:
-            raise job_mod.LitigationJobError("not a staff reassignment job")
+            raise task_mod.LitigationTaskError("not a staff reassignment job")
         self.spec: dict[str, Any] = self.job.reassign
         self.approved: dict[str, Any] | None = self.spec["approved"]
         self.firm = firm_mod.load(inputs_dir)

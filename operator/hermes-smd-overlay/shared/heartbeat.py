@@ -763,7 +763,7 @@ SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 #: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
 #: every lane in operator/contracts/job-lanes.yaml. An event's tool is
 #: ``<lane>_job``, the lane's own status tool's prefix.
-DELIVERY_PROOF_LANES = frozenset(job_lanes.JOB_LANES)
+DELIVERY_PROOF_WORK_KINDS = frozenset(job_lanes.JOB_LANES)
 
 #: The ``tool`` a delivery-proof event carries when its lane is not one above.
 PROOF_TOOL = "delivery_proof"
@@ -1227,12 +1227,16 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ).fetchall()
     out: list[dict] = []
     for row_id, ts, lane, code, job_id in rows:
-        lane_text = lane.strip() if isinstance(lane, str) else ""
+        work_kind_text = lane.strip() if isinstance(lane, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
                 cls="failed",
-                tool=(f"{lane_text}_job" if lane_text in DELIVERY_PROOF_LANES else PROOF_TOOL),
+                tool=(
+                    f"{work_kind_text}_job"
+                    if work_kind_text in DELIVERY_PROOF_WORK_KINDS
+                    else PROOF_TOOL
+                ),
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),
@@ -1332,7 +1336,7 @@ def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str
     return out
 
 
-def _request_by_job(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
+def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
     """job id -> its ``request_ref``, across every job lane this seat runs. A
     lane table the seat does not have is not an error."""
     from shared import request_cards
@@ -1342,7 +1346,7 @@ def _request_by_job(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, st
         return out
     for lane in request_cards.JOB_LANES:
         try:
-            rows = request_cards._lane_rows(conn, lane, "0000-00-00T00:00:00")
+            rows = request_cards._work_kind_rows(conn, lane, "0000-00-00T00:00:00")
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc):
                 continue
@@ -1391,7 +1395,7 @@ def _attach_requests(
             if any(e[_JOIN][0] == "session" for e in hinted)
             else {}
         )
-        jobs = _request_by_job(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
+        jobs = _request_by_task(conn, {e[_JOIN][1] for e in hinted if e[_JOIN][0] == "job"})
         for event in hinted:
             kind, ref = event[_JOIN]
             vid = {"session": sessions, "job": jobs}.get(kind, {}).get(ref, ref)

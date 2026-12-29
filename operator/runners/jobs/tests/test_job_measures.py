@@ -43,7 +43,7 @@ def test_the_same_limits_unlifted_still_hold(check) -> None:
         check(_limits(month_cents_used=4900, allowance_remaining_pages=100))
 
 
-def test_every_job_keeps_its_limits_as_they_stood_and_the_pages_it_counted(tmp_path, monkeypatch) -> None:
+def test_every_task_keeps_its_limits_as_they_stood_and_the_pages_it_counted(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv(limits_mod.FILE_ENV, str(tmp_path / "kept.json"))
     lim = paid.Caps(
         cap_usd=10.0, monthly_budget_usd=50.0, month_cents_used=4900, allowance_remaining_pages=100
@@ -55,7 +55,7 @@ def test_every_job_keeps_its_limits_as_they_stood_and_the_pages_it_counted(tmp_p
     assert kept == {"cap_cents": 1000, "budget_cents": 5000, "month_cents_used": 4900, "pages_left": 100, "pages": 400}
 
 
-def test_a_jobs_paid_session_keeps_its_limits_with_no_page_check(tmp_path, monkeypatch) -> None:
+def test_a_tasks_paid_session_keeps_its_limits_with_no_page_check(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv(limits_mod.FILE_ENV, str(tmp_path / "kept.json"))
     paid.Caps(cap_usd=2.5, monthly_budget_usd=50.0, month_cents_used=120).limits()
     assert json.loads((tmp_path / "kept.json").read_text()) == {
@@ -125,7 +125,7 @@ KEPT = {"cap_cents": 1000, "budget_cents": 5000, "month_cents_used": 0}
 
 
 @pytest.mark.parametrize("stamp", [{}, {"limits": "proceed"}])
-def test_every_job_ends_with_its_limits_on_its_row_and_only_a_stamped_one_is_lifted(
+def test_every_task_ends_with_its_limits_on_its_row_and_only_a_stamped_one_is_lifted(
     tmp_path, monkeypatch, stamp
 ) -> None:
     broker, env = _run(tmp_path, monkeypatch, stamp, KEPT)
@@ -135,14 +135,14 @@ def test_every_job_ends_with_its_limits_on_its_row_and_only_a_stamped_one_is_lif
     assert sent == {"action": "job_measures_record", "lane": "drafting", "job_id": "J1", "limits": KEPT}
 
 
-def test_a_job_that_read_pages_from_the_store_reports_them(tmp_path, monkeypatch) -> None:
+def test_a_task_that_read_pages_from_the_store_reports_them(tmp_path, monkeypatch) -> None:
     jd = tmp_path / "J3"
     jd.mkdir()
     page_store_mod.record(jd / page_store_mod.RECORD, "drafting", True, 7, 5)
     assert job_measures.measured(jd) == ({"pages": 12}, {})
 
 
-def test_a_job_that_kept_nothing_sends_nothing(tmp_path, monkeypatch) -> None:
+def test_a_task_that_kept_nothing_sends_nothing(tmp_path, monkeypatch) -> None:
     broker, _env = _run(tmp_path, monkeypatch, {}, None)
     assert broker.sent == []
 

@@ -49,7 +49,7 @@ def _inputs(tmp_path: Path, seed: bool = True) -> Path:
 
 def _rehearsal(tmp_path: Path, client: ScriptedLit, seat: LitSeat, **kw) -> rehearse.RehearsalRun:
     jd = tmp_path / "job"
-    rehearse.ensure_job(jd, "example", [])
+    rehearse.ensure_task(jd, "example", [])
     return rehearse.RehearsalRun(
         jd,
         report_path=tmp_path / "report.json",
@@ -88,7 +88,7 @@ def test_a_rehearsal_files_nothing_writes_nothing_and_reports(tmp_path):
     assert "Incremental refresh" in p["method"] and p["measured_cents_per_group"] > 0
 
 
-def test_the_lanes_state_is_never_touched(tmp_path):
+def test_the_work_kinds_state_is_never_touched(tmp_path):
     r = _rehearsal(tmp_path, ScriptedLit(), _seat())
     assert r.run().verdict == "held"
     assert not (tmp_path / "volume").exists()

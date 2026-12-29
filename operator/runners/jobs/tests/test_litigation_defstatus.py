@@ -165,14 +165,14 @@ def test_the_run_prints_the_notes_status_before_the_gates(tmp_path, pricing_path
     settles the contradiction, so the list is neither wrong nor held."""
     import json
 
-    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
     from jobs.litigation import manifest
     from jobs.litigation.run import LitigationRun
 
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
     seat = LitSeat({M1: matter_docs()})
     r = LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -201,13 +201,13 @@ def test_a_read_value_with_an_em_dash_reaches_the_gates_without_one(tmp_path, pr
     dash rule, though the loader would have written ", "."""
     import json
 
-    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
     from jobs.litigation import manifest
     from jobs.litigation.run import LitigationRun
 
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
     r = LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

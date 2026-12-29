@@ -76,7 +76,7 @@ def test_the_envelope_is_exact_and_normalized() -> None:
             validate_envelope(bad)
 
 
-def test_submit_writes_the_row_then_the_runners_job_file(ledger, tmp_path) -> None:
+def test_submit_writes_the_row_then_the_runners_task_file(ledger, tmp_path) -> None:
     job = ledger.submit(_env(file_to={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
     row = ledger.read(job)
     assert row["state"] == "submitted" and row["file_to_matter_id"] == LIBRARY
@@ -100,7 +100,7 @@ def test_submit_writes_the_row_then_the_runners_job_file(ledger, tmp_path) -> No
     assert "request_text" not in json.dumps(ledger.project(row))
 
 
-def test_in_flight_and_paid_jobs_use_the_allowance(ledger) -> None:
+def test_in_flight_and_paid_tasks_use_the_allowance(ledger) -> None:
     paid = ledger.submit(_env())
     ledger.record(paid, "running", {})
     ledger.record(paid, "delivered", {"cents": 640})
@@ -128,7 +128,7 @@ def test_the_duplicate_is_per_matter_and_class(ledger) -> None:
     assert ledger.active_on_matter(MATTER, "discovery_response") is None
 
 
-def test_a_failed_job_frees_its_email_and_class(ledger) -> None:
+def test_a_failed_task_frees_its_email_and_class(ledger) -> None:
     """2026-10-13, the litigation lane's twin rule: a failed job filed nothing
     and told nobody, so the same email may queue the same class again.
     FALSIFIER: the old full unique index refuses the second submit."""
@@ -193,7 +193,7 @@ def test_a_later_record_of_less_never_lowers_a_rows_spend(ledger) -> None:
     assert ledger.spend_between("2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z") == 500
 
 
-def test_a_resumed_job_delivered_carries_no_reason_from_its_failure(ledger) -> None:
+def test_a_resumed_task_delivered_carries_no_reason_from_its_failure(ledger) -> None:
     # 2026-10-08: a drafting job failed at the gate, was resumed and delivered,
     # and the DELIVER turn read the failure's reason off the delivered row and
     # told the firm about refusals the filed document never had.

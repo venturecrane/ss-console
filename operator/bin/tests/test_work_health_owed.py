@@ -188,7 +188,7 @@ def test_a_failed_open_read_falls_back_to_the_window_never_to_nothing_owed() -> 
     assert owed_wh.owed_jobs_kwargs(None) == {}
 
 
-def test_owed_jobs_are_passed_only_to_a_reader_that_takes_them() -> None:
+def test_owed_tasks_are_passed_only_to_a_reader_that_takes_them() -> None:
     open_owed = {"owed": [], "owed_jobs": [{"id": "j"}]}
 
     def takes(seat, rows, cfg, now, closed=None, owed_jobs=None):
@@ -232,7 +232,7 @@ def test_a_hand_over_the_workspace_could_not_finish_is_ours_again() -> None:
     assert "could not finish" in it.what and "With the firm's workspace" not in it.what
 
 
-def test_a_stopped_job_handed_over_is_named_as_one() -> None:
+def test_a_stopped_task_handed_over_is_named_as_one() -> None:
     row = _handed("workspace", kind="drafting_job_stopped", detail="memo job J1 for matter 4417 stopped: rule_unmet")
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_jobs": []})
     assert "drafting job stopped" in it.what

@@ -27,12 +27,12 @@ def _index(base: Path, name: str, matters: list[str]) -> Path:
     return path
 
 
-def test_the_default_index_dir_is_where_the_records_job_left_it(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_default_index_dir_is_where_the_records_task_left_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(pf.INDEX_DIR_ENV, raising=False)
-    assert pf.DEFAULT_INDEX_DIR == seat_layout.JOBS_PAGE_INDEX == "/opt/data/jobs/page-index"
+    assert pf.DEFAULT_INDEX_DIR == seat_layout.TASKS_PAGE_INDEX == "/opt/data/jobs/page-index"
     assert pf.index_dir() == Path("/opt/data/jobs/page-index")
     # The directory was made as ${JOBS_DATA_DIR}/page-index.
-    assert seat_layout.JOBS_PAGE_INDEX == f"{seat_layout.JOBS_DATA}/page-index"
+    assert seat_layout.TASKS_PAGE_INDEX == f"{seat_layout.TASKS_DATA}/page-index"
 
 
 def test_purge_with_index_dir_removes_only_that_matters_index(

@@ -810,7 +810,7 @@ def test_the_html_reply_is_still_sender_fenced(tmp_path: Path) -> None:
     assert http.graph_posts() == []
 
 
-def test_the_reply_lane_is_narrower_than_the_send_lane(tmp_path: Path) -> None:
+def test_the_reply_work_kind_is_narrower_than_the_send_work_kind(tmp_path: Path) -> None:
     """``admins`` may be written to; only ``inbound_allow_from`` may be answered.
 
     On FIRM_YAML the admin is NOT on inbound_allow_from as an exact entry — the

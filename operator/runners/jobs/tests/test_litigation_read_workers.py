@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import STAFF_A, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import STAFF_A, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from jobs import budget as budget_mod
 from jobs.ledger import Ledger
 from jobs.limits import CAP_SETTING, LimitHold
@@ -47,7 +47,7 @@ def _seat(n: int) -> LitSeat:
 
 def _run(tmp_path: Path, client: Any, seat: LitSeat, **firm: Any) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

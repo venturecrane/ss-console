@@ -401,7 +401,7 @@ def test_a_one_say_relay_hold_allows_other_paragraphs(mod: Any) -> None:  # noqa
     assert "as the whole body" not in rendered and "Other paragraphs" in rendered
 
 
-def test_a_jobs_whole_body_wording_keeps_todays_notice(mod: Any) -> None:  # noqa: F811
+def test_a_tasks_whole_body_wording_keeps_todays_notice(mod: Any) -> None:  # noqa: F811
     """The broker's bound reply IS the whole body: unchanged."""
     rendered = _render(mod, 'fixed_wording: nothing was sent. Send exactly this: "Filed."')
     assert "exactly the text below as the whole body" in rendered

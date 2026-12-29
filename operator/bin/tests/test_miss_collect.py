@@ -436,7 +436,7 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
     assert capsys.readouterr().out.startswith("REPLAY_GAP drafting--discovery_response--x--compose")
 
 
-def test_a_job_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
+def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
     # review r30 M1: hour 1 sees the whole job; hour 2's 7-day window has lost its SUBMITTED and
     # PROGRESS rows, so the deriver reads a worse kind and stage. The cache signs it the same, once.
     rows = _job(J1, "audit_unsettled: x", stage="draft")

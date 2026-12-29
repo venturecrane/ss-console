@@ -126,11 +126,11 @@ def _owner_cron_execution(session_id: str) -> tuple[str, datetime | None] | None
         owner = current_execution()
         if identity is None or not isinstance(owner, tuple) or len(owner) < 4:
             return None
-        owner_session, owner_job, owner_execution = owner[1], owner[2], owner[3]
+        owner_session, owner_task, owner_execution = owner[1], owner[2], owner[3]
         job_id = getattr(identity, "job_id", None)
         if not isinstance(job_id, str) or not job_id:
             return None
-        if not session_id or owner_session != session_id or owner_job != job_id:
+        if not session_id or owner_session != session_id or owner_task != job_id:
             return None
         if str(owner_execution) != str(getattr(identity, "execution_id", None)):
             return None
@@ -193,7 +193,7 @@ def parse_cron_session_started_at(session_id: str) -> datetime | None:
         return None
 
 
-def _identity_from_job(job: dict[str, Any]) -> RoutineIdentity | None:
+def _identity_from_task(job: dict[str, Any]) -> RoutineIdentity | None:
     job_id = job.get("id")
     if not isinstance(job_id, str) or not job_id:
         return None
@@ -244,7 +244,7 @@ def _load_store(path: Path) -> dict[str, RoutineIdentity]:
     if isinstance(jobs, list):
         for job in jobs:
             if isinstance(job, dict):
-                identity = _identity_from_job(job)
+                identity = _identity_from_task(job)
                 if identity is not None:
                     index[identity.job_id] = identity
     _CACHE[key] = (mtime_ns, index)

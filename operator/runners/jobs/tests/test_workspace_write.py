@@ -123,14 +123,14 @@ def _confirm(lane: Lane, capsys, dry: dict[str, Any], rec: Any = REC) -> tuple[i
     return _run(lane, capsys, rec, dry_run=False, confirm=dry["digest"], plan_seen=dry["plan"])
 
 
-def test_a_dry_run_reads_a_waiting_job_and_writes_nothing(tmp_path, capsys) -> None:
+def test_a_dry_run_reads_a_waiting_task_and_writes_nothing(tmp_path, capsys) -> None:
     lane = _waiting(tmp_path)
     out = _dry(lane, capsys)
     assert out["dry_run"] is True and out["adds"] == 3 and out["digest"] and out["plan"]
     assert lane.written == [] and lane.states == {}
 
 
-def test_a_dry_run_is_refused_for_a_job_the_seats_own_route_claimed(tmp_path, capsys) -> None:
+def test_a_dry_run_is_refused_for_a_task_the_seats_own_route_claimed(tmp_path, capsys) -> None:
     lane = _waiting(tmp_path)
     lane.states[JOB] = {"claimed": True}
     lane.broker.rows[JOB] = {"state": "running", "reason": ""}
@@ -177,7 +177,7 @@ def test_the_plan_is_saved_before_the_first_write_and_a_crash_is_finished_never_
     assert code == ww.DONE and lane.written == [3, 4, 5] and lane.plans == plans
 
 
-def test_one_record_per_job_once_a_write_began(tmp_path, capsys) -> None:
+def test_one_record_per_task_once_a_write_began(tmp_path, capsys) -> None:
     lane = _taken(tmp_path)
     dry = _dry(lane, capsys)
     lane.crash_after = 1
@@ -187,7 +187,7 @@ def test_one_record_per_job_once_a_write_began(tmp_path, capsys) -> None:
     assert code == ww.REFUSED and "another record" in out["refused"] and lane.written == [3]
 
 
-def test_a_write_begun_is_finished_from_its_saved_plan_keyed_by_the_job_alone(tmp_path, capsys) -> None:
+def test_a_write_begun_is_finished_from_its_saved_plan_keyed_by_the_task_alone(tmp_path, capsys) -> None:
     """Review item 8 (2026-12-09). FALSIFIER: read the record handed in and refuse it as another record."""
     lane = _taken(tmp_path)
     dry = _dry(lane, capsys)
@@ -211,7 +211,7 @@ def test_a_write_begun_holds_the_take_until_its_confirm_finishes(tmp_path, capsy
     BINDING.held_by(lane._daemon_state(JOB))  # finished: a release or an end may go on
 
 
-def test_a_lane_whose_apply_ends_the_job_is_finished_by_the_same_confirm_after_a_crash(tmp_path, capsys) -> None:
+def test_a_work_kind_whose_apply_ends_the_task_is_finished_by_the_same_confirm_after_a_crash(tmp_path, capsys) -> None:
     """A lane's apply may record the job delivered (its daemon state no longer the take's) and then die before
     ``written`` is saved: the same confirm finishes it, the lane's apply running once more, idempotently."""
     lane = _taken(tmp_path)
@@ -219,11 +219,11 @@ def test_a_lane_whose_apply_ends_the_job_is_finished_by_the_same_confirm_after_a
     real = WRITER.apply
     calls: list[int] = []
 
-    def ends_then_dies(lane_: Lane, job_id: str, plan: dict[str, Any]) -> None:
+    def ends_then_dies(work_kind_: Lane, job_id: str, plan: dict[str, Any]) -> None:
         calls.append(1)
-        real(lane_, job_id, plan)
-        lane_._write_state(job_id, state="delivered")
-        lane_.broker.rows[job_id] = {"state": "delivered", "reason": ""}
+        real(work_kind_, job_id, plan)
+        work_kind_._write_state(job_id, state="delivered")
+        work_kind_.broker.rows[job_id] = {"state": "delivered", "reason": ""}
         if len(calls) == 1:
             raise OSError("killed after the delivered record")
 
@@ -259,7 +259,7 @@ def _read(lane: Lane, capsys, by: str = ww.WORKRUNNER) -> tuple[int, dict[str, A
     return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
 
-def test_the_plan_read_answers_a_waiting_or_taken_job_and_writes_nothing(tmp_path, capsys) -> None:
+def test_the_plan_read_answers_a_waiting_or_taken_task_and_writes_nothing(tmp_path, capsys) -> None:
     for lane in (_waiting(tmp_path / "a"), _taken(tmp_path / "b")):
         before = json.dumps(lane.states, sort_keys=True)
         code, out = _read(lane, capsys)
@@ -267,7 +267,7 @@ def test_the_plan_read_answers_a_waiting_or_taken_job_and_writes_nothing(tmp_pat
         assert json.dumps(lane.states, sort_keys=True) == before and lane.written == []
 
 
-def test_the_plan_read_refuses_a_job_the_seats_own_route_runs_or_that_ended(tmp_path, capsys) -> None:
+def test_the_plan_read_refuses_a_task_the_seats_own_route_runs_or_that_ended(tmp_path, capsys) -> None:
     lane = _waiting(tmp_path)
     lane.broker.rows[JOB] = {"state": "delivered", "reason": ""}
     code, out = _read(lane, capsys)

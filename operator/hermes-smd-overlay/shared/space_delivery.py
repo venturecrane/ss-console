@@ -188,7 +188,7 @@ def deliver(
             # A routine answers no email; the lane is what admits the people,
             # named here and nowhere else.
             anchor=None,
-            lane=send_anchor.LANE_SPACE,
+            lane=send_anchor.WORK_KIND_SPACE,
             session_id=sid,
             templated=False,
             audit_extra={"skill_name": run.skill},

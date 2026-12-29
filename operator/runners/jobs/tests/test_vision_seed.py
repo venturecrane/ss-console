@@ -84,7 +84,7 @@ def test_a_different_file_under_the_same_id_is_paid_for(tmp_path):
     assert vision_seed.seed(sr, [{"id": "d1"}]) == 0 and _read(sr.slug_dir, "d1") == {}
 
 
-def test_only_a_delivered_job_on_the_same_matter_is_a_source(tmp_path):
+def test_only_a_delivered_task_on_the_same_matter_is_a_source(tmp_path):
     sr = _update(tmp_path)
     for name, kw in (("HELD", {"state": "held"}), ("OTHER", {"matter": "m-2"})):
         sd = _job_dir(sr.jobs, name, **kw) / "data" / "firm"
@@ -94,7 +94,7 @@ def test_only_a_delivered_job_on_the_same_matter_is_a_source(tmp_path):
     assert vision_seed.seed(sr, [{"id": "d1"}]) == 0
 
 
-def test_the_newest_delivered_job_wins(tmp_path):
+def test_the_newest_delivered_task_wins(tmp_path):
     sr = _update(tmp_path)
     old = _job_dir(sr.jobs, "OLD", finished="2026-10-20T00:00:00Z") / "data" / "firm"
     new = _job_dir(sr.jobs, "NEW", finished="2026-10-25T00:00:00Z") / "data" / "firm"
@@ -120,7 +120,7 @@ def test_a_resume_keeps_its_own_checkpoint_and_a_run_is_never_seeded(tmp_path):
     assert vision_seed.seed(run, [{"id": "d1"}]) == 0
 
 
-def test_the_child_reads_named_jobs_by_path_in_a_dir_it_cannot_list(tmp_path):
+def test_the_child_reads_named_tasks_by_path_in_a_dir_it_cannot_list(tmp_path):
     """2026-10-25: the first proof run listed /run/smd-jobs/jobs from the
     child's uid (0710 root:jobs) and died on PermissionError. The daemon
     names the jobs; the child only enters them. Falsifier: listing the same

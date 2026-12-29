@@ -108,7 +108,7 @@ def test_a_proven_reply_needs_again_to_email_the_requester_twice(tmp_path, capsy
     gate.close()
 
 
-def test_an_unknown_job_or_one_without_a_task_is_refused(tmp_path):
+def test_an_unknown_task_or_one_without_a_task_is_refused(tmp_path):
     gate = _FakeGate()
     d, broker = _wake_daemon(tmp_path, gate.url)
     gate.close()

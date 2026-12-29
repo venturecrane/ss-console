@@ -22,11 +22,11 @@ INPUTS_ENV = "JOBS_DRAFTING_INPUTS"
 
 
 def cmd(args: argparse.Namespace) -> int:
-    from . import job as job_mod
+    from . import job as task_mod
 
     jd = Path(args.job_dir)
     with contextlib.redirect_stdout(sys.stderr):
-        out = job_mod.run_dir(jd, inputs_dir=args.inputs or os.environ.get(INPUTS_ENV) or None)
+        out = task_mod.run_dir(jd, inputs_dir=args.inputs or os.environ.get(INPUTS_ENV) or None)
     text = json.dumps([out], sort_keys=True)
     verdict_mod.write(jd, text)
     print(text)

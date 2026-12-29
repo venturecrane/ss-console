@@ -107,7 +107,7 @@ def test_an_example_of_the_same_file_is_not_in_the_bases_acceptance_chain(spec, 
 
 
 # ---- the set types the root writer accepts are the ones the job drafts -------------------------
-def test_the_root_writers_example_set_types_are_the_jobs():
+def test_the_root_writers_example_set_types_are_the_tasks():
     src = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "establish_intake" / "library_accept.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))
     node = next(

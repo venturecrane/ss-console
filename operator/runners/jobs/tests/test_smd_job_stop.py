@@ -87,7 +87,7 @@ def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, ma
 
 
 @cut_t.LANES
-def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_job(tmp_path, make):
+def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_task(tmp_path, make):
     """The stop was asked; the seat restarted before the lane recorded it. The
     job is still claimed and running in daemon.json, so the next boot would
     resume it; it must be recorded stopped without a child ever starting."""
@@ -107,7 +107,7 @@ def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_job(tmp_pa
     assert [s for j, s, _f in client.records if j == jid][-1] == "failed"
 
 
-def test_a_machine_stop_alone_still_leaves_the_job_claimed_for_the_next_boot(tmp_path):
+def test_a_machine_stop_alone_still_leaves_the_task_claimed_for_the_next_boot(tmp_path):
     """The daemon-stop path is unchanged: no SMD marker, a resume on the next boot."""
     lane, client, submit, _skill = cut_t._drafting(tmp_path)
     jid = submit()
@@ -140,7 +140,7 @@ def _doorway(tmp_path: Path, replies: list[str]):
     return llm.Doorway(ledger_mod.Ledger(tmp_path / "usage-ledger.jsonl"), client=c, log=lambda *_: None), c
 
 
-def test_the_doorway_refuses_the_next_paid_call_once_smd_stops_the_job(tmp_path):
+def test_the_doorway_refuses_the_next_paid_call_once_smd_stops_the_task(tmp_path):
     d, c = _doorway(tmp_path, [])
     stop_request.arm_smd(tmp_path)
     msg = [{"role": "user", "content": "x"}]
@@ -153,7 +153,7 @@ def test_the_doorway_refuses_the_next_paid_call_once_smd_stops_the_job(tmp_path)
         d.call("audit", model="m", max_tokens=1, messages=msg)
 
 
-def test_no_batch_is_submitted_once_smd_stops_the_job(tmp_path):
+def test_no_batch_is_submitted_once_smd_stops_the_task(tmp_path):
     import test_llm_ledger as t
 
     batches = t.Batches(lambda bid, created: [])
@@ -182,8 +182,8 @@ def test_the_doorway_ignores_a_machine_stop(tmp_path):
 
 # ---- the CLI ------------------------------------------------------------------------
 def _job(tmp_path: Path, lane: str = "drafting", state: str = "running") -> Path:
-    jobs_name, _pid = stop.LANES[lane]
-    jd = tmp_path / "run" / jobs_name / "01JOB"
+    tasks_name, _pid = stop.LANES[lane]
+    jd = tmp_path / "run" / tasks_name / "01JOB"
     jd.mkdir(parents=True)
     (jd / "daemon.json").write_text(json.dumps({"state": state, "claimed": True, "attempts": 1}))
     return jd
@@ -204,33 +204,33 @@ def test_the_cli_refuses_anyone_but_root(tmp_path, capsys):
 def test_the_cli_writes_the_stop_and_reads_back_the_recorded_state(tmp_path, capsys):
     jd = _job(tmp_path)
 
-    def lane_records_it(_s: float) -> None:  # the daemon, a beat later
+    def work_kind_records_it(_s: float) -> None:  # the daemon, a beat later
         st = json.loads((jd / "daemon.json").read_text())
         st.update(state="stopped_by_smd", stopped_by="scott", stopped_why="duplicate job", stopped_cents=5664)
         st.update(stopped_recorded=True, stopped_exit=-15)
         (jd / "daemon.json").write_text(json.dumps(st))
 
-    assert _cli(tmp_path, sleep=lane_records_it) == 0
+    assert _cli(tmp_path, sleep=work_kind_records_it) == 0
     out = capsys.readouterr().out
     assert "before: state=running" in out
     assert "after: state=stopped_by_smd by=scott why=duplicate job spend=$56.64 ledger_recorded=True" in out
     assert smd_stop.read(jd) == {"by": "scott", "why": "duplicate job", "at": 100.0}
 
 
-def test_the_cli_says_when_the_lane_has_not_recorded_it_yet(tmp_path, capsys):
+def test_the_cli_says_when_the_work_kind_has_not_recorded_it_yet(tmp_path, capsys):
     jd = _job(tmp_path)
     assert _cli(tmp_path, "--wait", "2") == 3
     assert "not yet recorded" in capsys.readouterr().out
     assert smd_stop.read(jd) is not None, "the request stays"
 
 
-def test_the_cli_refuses_a_job_that_was_delivered(tmp_path):
+def test_the_cli_refuses_a_task_that_was_delivered(tmp_path):
     jd = _job(tmp_path, state="delivered")
     assert _cli(tmp_path) == 1
     assert smd_stop.read(jd) is None
 
 
-def test_the_cli_on_a_failed_job_withdraws_its_pending_resume(tmp_path, capsys):
+def test_the_cli_on_a_failed_task_withdraws_its_pending_resume(tmp_path, capsys):
     jd = _job(tmp_path, state="failed")
     q = tmp_path / "run" / "drafting-queue"
     q.mkdir(parents=True)
@@ -258,14 +258,14 @@ def test_a_stop_withdraws_a_pending_resume_in_every_state(tmp_path, capsys, stat
     assert "withdrew the pending resume request" in capsys.readouterr().out
 
 
-def test_the_cli_refuses_an_unknown_job_and_a_path(tmp_path):
+def test_the_cli_refuses_an_unknown_task_and_a_path(tmp_path):
     (tmp_path / "run").mkdir()
     assert _cli(tmp_path) == 1
     argv = ["drafting", "../x", "--by", "s", "--why", "w", "--run-dir", str(tmp_path / "run")]
     assert stop.main(argv, euid=lambda: 0) == 1
 
 
-def test_the_cli_knows_every_lane_that_runs_a_child():
+def test_the_cli_knows_every_work_kind_that_runs_a_child():
     from jobs import lanes
 
     names = {n.removesuffix("_lane") for n in lanes.LANES} - {"note"}  # the note lane runs no child

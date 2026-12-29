@@ -365,11 +365,11 @@ def _budget(data: dict[str, Any]) -> list[str]:
     for key in ("repair_rounds", "repair_cap_usd"):
         if key in data["budget"] and float(data["budget"][key]) <= 0:
             out.append(f"budget.{key}: must be > 0")
-    cap = exhibit_plan.job_cap(data)
+    cap = exhibit_plan.task_cap(data)
     if cap is not None and cap > float(data["budget"]["monthly_budget_usd"]):
-        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be <= budget.monthly_budget_usd")
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.TASK_CAP}: must be <= budget.monthly_budget_usd")
     if cap is not None and cap < float(data["budget"]["per_job_cap_usd"]):
-        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be >= budget.per_job_cap_usd")
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.TASK_CAP}: must be >= budget.per_job_cap_usd")
     if "repair_rounds" in data["budget"] and float(data["budget"]["repair_rounds"]) != int(
         data["budget"]["repair_rounds"]
     ):

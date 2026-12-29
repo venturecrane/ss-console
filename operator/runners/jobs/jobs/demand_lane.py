@@ -107,7 +107,7 @@ class DemandLane(Daemon):
     HEARTBEAT = "demand-heartbeat"
     LOGGER = "jobs.demand"
     BACKS_OFF = True
-    JOB_WORD = "demand"
+    TASK_WORD = "demand"
     HELD_RESUME_REFUSED = "resume of held demand %s refused: a held demand is final; ask again"
     #: The demand child also reads the records vendor's directory (the gap
     #: audit's missing providers): its three per-seat values, nothing more.
@@ -160,7 +160,7 @@ class DemandLane(Daemon):
             return "deferred"
         return None
 
-    def _lane_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, job_id: str) -> dict[str, str]:
         out = page_store_mod.child_env()
         if self.inputs_dir:
             out[INPUTS_ENV] = str(pin_env(self.inputs_dir))

@@ -36,8 +36,8 @@ PAGE = 500
 MAX_ROWS = 50_000
 LIST_PAUSE_SECONDS = 0.3
 DATA_ENV = "JOBS_DATA_DIR"
-DEFAULT_DATA_DIR = seat_layout.JOBS_DATA
-_LANE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
+DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
+_WORK_KIND = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 _MATTER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 
@@ -268,7 +268,7 @@ def manifest_of(files: list[dict[str, Any]]) -> dict[str, str]:
 
 
 def lane_dir(lane: str, data: str | Path | None = None) -> Path:
-    if not _LANE.match(lane):
+    if not _WORK_KIND.match(lane):
         raise ArrivalsError(f"lane name {lane!r} is not a plain lowercase identifier")
     root = Path(data) if data else Path(os.environ.get(DATA_ENV) or DEFAULT_DATA_DIR)
     return root / "arrivals" / lane

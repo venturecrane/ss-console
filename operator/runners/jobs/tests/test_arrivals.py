@@ -40,7 +40,7 @@ def test_unchanged_matter_is_omitted(tmp_path):
     assert A.arrivals(_Seat({"m1": files}), "lit", ["m1"], data=tmp_path) == {}
 
 
-def test_lanes_do_not_share_a_cursor(tmp_path):
+def test_work_kinds_do_not_share_a_cursor(tmp_path):
     files = [_f("a", "1")]
     A.commit("lit", "m1", files, data=tmp_path)
     assert A.arrivals(_Seat({"m1": files}), "negotiation", ["m1"], data=tmp_path) == {"m1": files}
@@ -63,12 +63,12 @@ def test_unparseable_cursor_raises_rather_than_replaying(tmp_path):
 
 
 @pytest.mark.parametrize("lane", ["", "Lit", "../x", "a/b"])
-def test_lane_name_is_a_plain_identifier(tmp_path, lane):
+def test_work_kind_name_is_a_plain_identifier(tmp_path, lane):
     with pytest.raises(A.ArrivalsError):
         A.lane_dir(lane, tmp_path)
 
 
-def test_matter_id_cannot_escape_the_lane_dir(tmp_path):
+def test_matter_id_cannot_escape_the_work_kind_dir(tmp_path):
     with pytest.raises(A.ArrivalsError):
         A.commit("lit", "../m1", [], data=tmp_path)
 

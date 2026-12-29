@@ -61,7 +61,7 @@ from . import medchron_redo_handled
 from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
-_JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 #: The staging token ``redo_form`` names the saved work by (the runner's
@@ -171,7 +171,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         raise RedoRefused("bad_request", "redo must be an object")
     of = str(raw.get("of") or "")
-    if not _JOB_ID_RE.match(of):
+    if not _TASK_ID_RE.match(of):
         raise RedoRefused("bad_request", "redo.of must name the delivered job by its id")
     by, why = str(raw.get("by") or "").strip(), str(raw.get("why") or "").strip()
     if not by or not why:
@@ -188,7 +188,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     if not _TOKEN_RE.match(staging):
         raise RedoRefused("bad_request", "redo.staging must name the staged saved work (a token, not a path)")
     handled = raw.get("handled", [])
-    if not isinstance(handled, list) or not all(isinstance(h, str) and _JOB_ID_RE.match(h) for h in handled):
+    if not isinstance(handled, list) or not all(isinstance(h, str) and _TASK_ID_RE.match(h) for h in handled):
         raise RedoRefused("bad_request", "redo.handled must list failed redo jobs by their ids")
     check_only = raw.get("check_only", False)
     if not isinstance(check_only, bool):

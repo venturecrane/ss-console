@@ -36,7 +36,7 @@ _NOTICE_KEYS = (
     "subject",
     "reply_text",
 )
-_JOB_KEYS = (
+_TASK_KEYS = (
     "job_id",
     "kind",
     "state",
@@ -52,7 +52,7 @@ _JOB_KEYS = (
 def _project(job: Any) -> dict[str, Any] | None:
     if not isinstance(job, dict):
         return None
-    keys = _NOTICE_KEYS if job.get("kind") == "notice" else _JOB_KEYS
+    keys = _NOTICE_KEYS if job.get("kind") == "notice" else _TASK_KEYS
     return {k: job.get(k) for k in keys if k in job}
 
 

@@ -143,9 +143,9 @@ def project(
                            "minutes": round(mins, 1)}  # fmt: skip
         all_in += size + out_chars
         all_out += tout
-    job_in = all_in / chars_per_token
-    tail_usd = _usd(pricing, models["audit"], job_in, NOTES_OUT) + _usd(pricing, review_model, job_in, REVIEW_OUT)
-    tail_min = _minutes(job_in, NOTES_OUT) + _minutes(job_in, REVIEW_OUT) + FIXED_MINUTES
+    task_in = all_in / chars_per_token
+    tail_usd = _usd(pricing, models["audit"], task_in, NOTES_OUT) + _usd(pricing, review_model, task_in, REVIEW_OUT)
+    tail_min = _minutes(task_in, NOTES_OUT) + _minutes(task_in, REVIEW_OUT) + FIXED_MINUTES
     trans_min = paid_pages / SCAN_PAGES_PER_MINUTE
     usd = trans_usd + sum(u["usd"] for u in units.values()) + tail_usd
     minutes = trans_min + sum(u["minutes"] for u in units.values()) + tail_min

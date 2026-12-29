@@ -96,7 +96,7 @@ def test_a_redo_runs_for_a_requester_recorded_as_a_name_and_address(verbs):
     assert _submit_redo(v, old)["accepted"] is True
 
 
-def test_a_redo_from_root_queues_the_delivered_jobs_envelope_in_its_thread(verbs):
+def test_a_redo_from_root_queues_the_delivered_tasks_envelope_in_its_thread(verbs):
     v, _db, queue = verbs
     old = _delivered(v)
     got = _submit_redo(v, old)
@@ -207,7 +207,7 @@ def test_a_redo_is_written_with_redo_of_before_its_queue_file(verbs, monkeypatch
     v, _db, _queue = verbs
     old = _delivered(v)
 
-    def crash(_job_id, _queued):
+    def crash(_task_id, _queued):
         raise OSError("disk")
 
     monkeypatch.setattr(v._db, "_write_queue", crash)
@@ -221,7 +221,7 @@ def test_a_redo_is_written_with_redo_of_before_its_queue_file(verbs, monkeypatch
     assert [r["redo_of"] for r in rows] == [old]
 
 
-def test_a_second_redo_of_a_job_is_refused_while_one_is_live(verbs):
+def test_a_second_redo_of_a_task_is_refused_while_one_is_live(verbs):
     """One redo of a delivered job at a time: a second ``redo_form`` never
     queues beside a queued, running or held one (``in_flight``)."""
     from workspace_broker import medchron_redo
@@ -400,7 +400,7 @@ def test_the_redo_reply_is_one_fixed_sentence_with_both_counts(verbs):
     assert not reply_text.code_sent("medchron_job", v._db.read(old))
 
 
-def test_the_redos_second_sentence_follows_what_the_job_recorded():
+def test_the_redos_second_sentence_follows_what_the_task_recorded():
     """Kept include, firm now omit: the approved sentence. The delivered job
     was already omit: no second sentence. The firm's setting is include (or
     not recorded): no word about chronologies from here on."""
@@ -567,7 +567,7 @@ def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
     assert got["hand_delivered"] is True
 
 
-def test_a_redos_incident_dates_join_the_delivered_jobs_incident(verbs):
+def test_a_redos_incident_dates_join_the_delivered_tasks_incident(verbs):
     """``redo_form --incident-date``: root's other incident dates join the
     delivered job's incident on the queued envelope (job.incident.dates)."""
     v, _db, queue = verbs

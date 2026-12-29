@@ -65,7 +65,7 @@ def test_the_allowance_proceeds_at_the_remainder_and_holds_one_page_over() -> No
     assert "41 pages" in hold.reason and "40 pages remain in 2026-09's allowance" in hold.reason
 
 
-def test_a_job_queued_on_a_spent_allowance_holds_before_reading_and_its_approval_releases_it() -> None:
+def test_a_task_queued_on_a_spent_allowance_holds_before_reading_and_its_approval_releases_it() -> None:
     """A request on a spent allowance is queued with 0 pages left (2026-12-05).
     It holds here, before the first paid stage, with the whole read as the
     overage; SMD's approval of exactly that overage lets the page check pass,

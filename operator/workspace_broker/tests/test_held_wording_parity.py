@@ -63,7 +63,7 @@ PENDING_SKILLS = {
 }
 #: Lanes no skill sends: the broker sends their one reply in code (job_note_send), so no DELIVER section
 #: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
-CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
+CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
@@ -86,14 +86,14 @@ def _deliver_raw(lane: str) -> str:
     return body[start : end if end != -1 else len(body)]
 
 
-def test_every_rendered_lane_has_a_skill() -> None:
-    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_LANES
+def test_every_rendered_work_kind_has_a_skill() -> None:
+    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_WORK_KINDS
     assert set(DELIVER_SKILLS) == set(COMPOSE_BRANCH_SHA256)
     assert not set(DELIVER_SKILLS) & set(PENDING_SKILLS)
 
 
 @pytest.mark.parametrize("lane", sorted(PENDING_SKILLS))
-def test_a_pending_lane_has_a_deliver_section_and_no_block_yet(lane: str) -> None:
+def test_a_pending_work_kind_has_a_deliver_section_and_no_block_yet(lane: str) -> None:
     section = _deliver_raw(lane)
     assert section.startswith("## DELIVER")
     assert "When the broker words this reply" not in section

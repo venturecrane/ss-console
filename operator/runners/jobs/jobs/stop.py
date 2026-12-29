@@ -163,8 +163,8 @@ def main(
         print(refused)
         return 1
     run_dir = Path(args.run_dir or os.environ.get(RUN_DIR_ENV) or DEFAULT_RUN_DIR)
-    jobs_name, pid_name = LANES[args.lane]
-    jd = run_dir / jobs_name / args.job_id
+    tasks_name, pid_name = LANES[args.lane]
+    jd = run_dir / tasks_name / args.job_id
     queue = run_dir / QUEUES[args.lane]
     queued = (queue / f"{args.job_id}.json").is_file()
     if not jd.is_dir() and not queued:

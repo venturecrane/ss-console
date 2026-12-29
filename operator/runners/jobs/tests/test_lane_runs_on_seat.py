@@ -37,22 +37,22 @@ def _lane(cmd: list[str], **kw) -> SimpleNamespace:
     ],
     ids=["drafting", "demand", "negotiation"],
 )
-def test_a_lane_whose_seat_command_is_gone_runs_nothing_on_the_seat(cmd):
+def test_a_work_kind_whose_seat_command_is_gone_runs_nothing_on_the_seat(cmd):
     assert cmd[cmd.index(daemon.RUNNER_BIN) + 1] not in lane_proof.seat_verbs()
     assert lane_proof.runs_on_seat(_lane(cmd), {}) is False
 
 
-def test_the_litigation_lane_still_runs_on_the_seat():
+def test_the_litigation_work_kind_still_runs_on_the_seat():
     assert lane_proof.runs_on_seat(_lane(litigation_lane.litigation_runner_cmd()), {}) is True
 
 
-def test_a_lane_that_says_it_runs_no_child_runs_none_whatever_its_command():
+def test_a_work_kind_that_says_it_runs_no_child_runs_none_whatever_its_command():
     """The chronology lane's own flag still wins (``MedchronLane.RUNS_ON_SEAT``)."""
     lane = _lane(litigation_lane.litigation_runner_cmd(), RUNS_ON_SEAT=False)
     assert lane_proof.runs_on_seat(lane, {}) is False
 
 
-def test_a_library_setup_job_runs_its_own_child_on_the_drafting_lane():
+def test_a_library_setup_task_runs_its_own_child_on_the_drafting_work_kind():
     lane = object.__new__(drafting_lane.DraftingLane)
     lane.runner_cmd = drafting_lane.drafting_runner_cmd()
     assert lane.child_verb({"kind": library_setup_lane.KIND}) == library_setup_lane.CHILD
@@ -65,7 +65,7 @@ def test_a_stand_in_runner_is_not_judged():
     assert lane_proof.runs_on_seat(_lane(["python3", "child.py"]), {}) is True
 
 
-def test_a_proof_run_refuses_a_job_whose_seat_command_is_gone(tmp_path):
+def test_a_proof_run_refuses_a_task_whose_seat_command_is_gone(tmp_path):
     """FALSIFIER: without the check, the proof would start ``jobs negotiate``, which no longer exists."""
     env = tmp_path / "envelope.json"
     env.write_text(json.dumps({"kind": "negotiation-watch"}))
@@ -78,7 +78,7 @@ def test_a_proof_run_refuses_a_job_whose_seat_command_is_gone(tmp_path):
 JOB = "01DEMAND0000000000000000AA"
 
 
-def _demand_lane(tmp_path, client):
+def _demand_work_kind(tmp_path, client):
     import os
 
     from demand_testkit import make_inputs
@@ -105,10 +105,10 @@ def _demand_lane(tmp_path, client):
 
 
 def _submit(d, client, job_id):
-    from demand_testkit import job_doc
+    from demand_testkit import task_doc
 
     client.rows[job_id] = {"state": "submitted"}
-    env = {k: v for k, v in job_doc(job_id).items() if k not in ("slug", "month_cents_used")}
+    env = {k: v for k, v in task_doc(job_id).items() if k not in ("slug", "month_cents_used")}
     (d.queue / f"{job_id}.json").write_text(json.dumps(env))
 
 
@@ -125,7 +125,7 @@ def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path
     from test_lane_proof import Client
 
     client = Client()
-    d = _demand_lane(tmp_path, client)
+    d = _demand_work_kind(tmp_path, client)
     _authored(d, {}, [{"key": "demand-letter-drafter", "taken_by": "workrunner", "why": "closed"}])
     _submit(d, client, JOB)
     assert d.tick() is None
@@ -140,7 +140,7 @@ def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path
     from test_lane_proof import Client
 
     client = Client()
-    d = _demand_lane(tmp_path, client)
+    d = _demand_work_kind(tmp_path, client)
     _authored(d, {"demand-letter-drafter": {"evidence": "7 delivered"}}, [])
     _submit(d, client, JOB)
     assert d.tick() is None

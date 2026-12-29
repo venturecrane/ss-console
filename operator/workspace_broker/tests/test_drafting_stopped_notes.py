@@ -31,7 +31,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_reply_binding import AGENT_UID, GATEWAY_PID, FakeMailbox, _ack_in_thread, _broker, _call, _drafting_job
+from test_reply_binding import AGENT_UID, GATEWAY_PID, FakeMailbox, _ack_in_thread, _broker, _call, _drafting_task
 from workspace_broker import fixed_wording, job_lanes, reply_text, stop_note
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.reply_binding import BindingRefused
@@ -47,7 +47,7 @@ def _box() -> FakeMailbox:
 
 def _job(tmp_path: Path, path: list[tuple[str, str]]) -> str:
     """A drafting job moved through ``(state, reason)`` steps."""
-    job = _drafting_job(tmp_path, [])
+    job = _drafting_task(tmp_path, [])
     ledger = DraftingLedger(str(tmp_path / "audit.db"), tmp_path / "dq")
     for state, reason in path:
         ledger.record(job, state, {"reason": reason} if reason else {})
@@ -115,7 +115,7 @@ def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, path
 
 
 @pytest.mark.parametrize(("name", "path", "cls", "code"), CASES, ids=IDS)
-def test_job_note_send_sends_nothing_for_a_stopped_job(tmp_path: Path, name, path, cls, code) -> None:
+def test_task_note_send_sends_nothing_for_a_stopped_task(tmp_path: Path, name, path, cls, code) -> None:
     """Rule 2. FALSIFIER: on the parent commit the outcome is ``sent`` (or the
     old held reply goes out) and one reply reaches the requester."""
     job = _job(tmp_path, path)
@@ -134,7 +134,7 @@ def test_a_revision_hold_is_silent_too(tmp_path: Path) -> None:
     assert stop_note.held_silent("drafting_job", row)
 
 
-def test_a_delivered_job_still_gets_its_one_reply(tmp_path: Path) -> None:
+def test_a_delivered_task_still_gets_its_one_reply(tmp_path: Path) -> None:
     """Rule 3: a lost wake's delivered reply is sent by the broker, once."""
     job = _job(tmp_path, [("running", ""), ("delivered", "")])
     box = _box()
@@ -145,7 +145,7 @@ def test_a_delivered_job_still_gets_its_one_reply(tmp_path: Path) -> None:
     assert len(box.replies()) == 1
 
 
-def test_a_job_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_path: Path) -> None:
+def test_a_task_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_path: Path) -> None:
     """The responses filed, the exhibits held for SMD (``exhibit_hold``): the
     firm is owed the reply on what was filed, once; the hold is SMD's, never a stop."""
     job = _job(tmp_path, [("running", ""), ("delivered", "exhibit_hold: over the cap before spend")])
@@ -156,7 +156,7 @@ def test_a_job_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_pat
     assert _note(_broker(tmp_path, box), job)["outcome"] == "already_sent"
 
 
-def test_a_resumed_job_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
+def test_a_resumed_task_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
     job = _job(tmp_path, [("running", ""), ("failed", "no_verdict: x")])
     box = _box()
     assert _note(_broker(tmp_path, box), job)["outcome"] == "not_owed"
@@ -177,7 +177,7 @@ def test_no_stopped_wording_is_left_to_send() -> None:
     assert not any("not ready yet" in t for _lane, _key, t in fixed_wording.delivered_templates())
 
 
-def test_other_lanes_are_untouched() -> None:
+def test_other_work_kinds_are_untouched() -> None:
     # Litigation joined the silent set for its stops only (test_litigation_stopped_notes).
     assert stop_note.SILENT_KINDS == {"drafting_job", "litigation_job"}
     # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
@@ -186,7 +186,7 @@ def test_other_lanes_are_untouched() -> None:
         assert stop_note.stop_class(kind, {"state": "held", "reason": "x"}) is None
 
 
-def test_job_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
+def test_task_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
     job = _job(tmp_path, [("running", ""), ("delivered", "")])
     box = _box()
     with pytest.raises(PermissionError, match="job_note_send is not permitted"):

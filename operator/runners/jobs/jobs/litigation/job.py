@@ -51,7 +51,7 @@ WORKBOOKS = ("deadlines", "statute")
 COURT_COLUMNS = "court"
 
 
-class LitigationJobError(ValueError):
+class LitigationTaskError(ValueError):
     pass
 
 
@@ -67,7 +67,7 @@ class People:
 
 
 @dataclass(frozen=True)
-class LitigationJob:
+class LitigationTask:
     job_dir: Path
     job_id: str
     slug: str
@@ -107,7 +107,7 @@ class LitigationJob:
 def _str(data: dict[str, Any], key: str, *, empty_ok: bool = False) -> str:
     v = data.get(key)
     if not isinstance(v, str) or (not v.strip() and not empty_ok):
-        raise LitigationJobError(f"{key} is required")
+        raise LitigationTaskError(f"{key} is required")
     return v.strip()
 
 
@@ -151,7 +151,7 @@ def _scope(raw: Any) -> tuple[tuple[str, ...], bool, tuple[str, ...], People | N
         got = {k: _ids(raw[k]) for k in raw}
         if all(v is not None for v in got.values()):
             return got.get("attorney_staff_ids") or (), False, got.get("paralegal_staff_ids") or (), None
-    raise LitigationJobError(
+    raise LitigationTaskError(
         'scope must be {"all": true}, non-empty staff id lists under "attorney_staff_ids", '
         '"paralegal_staff_ids" or both, or {"people": {"names": [...], "requester": <email or null>}}'
     )
@@ -162,72 +162,72 @@ def _cap(data: dict[str, Any], key: str) -> float | None:
     if v is None:
         return None
     if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
-        raise LitigationJobError(f"{key} must be a number > 0 when stamped")
+        raise LitigationTaskError(f"{key} must be a number > 0 when stamped")
     return float(v)
 
 
 def _report(data: dict[str, Any]) -> tuple[str, tuple[str, ...], dict[str, Any] | None]:
     report = data.get("report", "status")
     if report not in REPORTS:
-        raise LitigationJobError(f"report must be one of {list(REPORTS)}")
+        raise LitigationTaskError(f"report must be one of {list(REPORTS)}")
     raw = data.get("workbooks")
     if report != "reassign" and data.get("reassign") is not None:
-        raise LitigationJobError("reassign belongs to the staff reassignment only")
+        raise LitigationTaskError("reassign belongs to the staff reassignment only")
     if report == "reassign":
         from .reassign.spec import SpecError, validate
 
         if raw is not None:
-            raise LitigationJobError("workbooks belongs to the deadlines report only")
+            raise LitigationTaskError("workbooks belongs to the deadlines report only")
         try:
             return "reassign", (), validate(data.get("reassign"))
         except SpecError as exc:
-            raise LitigationJobError(str(exc)) from exc
+            raise LitigationTaskError(str(exc)) from exc
     if report in ("status", "discovery12"):
         if raw is not None:
-            raise LitigationJobError("workbooks belongs to the deadlines report only")
+            raise LitigationTaskError("workbooks belongs to the deadlines report only")
         return report, (), None
     if not (isinstance(raw, list) and raw and set(raw) <= set(WORKBOOKS)):
-        raise LitigationJobError(f"workbooks must be a non-empty subset of {list(WORKBOOKS)}")
+        raise LitigationTaskError(f"workbooks must be a non-empty subset of {list(WORKBOOKS)}")
     return "deadlines", tuple(w for w in WORKBOOKS if w in raw), None
 
 
 def _court_only(data: dict[str, Any], report: str) -> bool:
     columns = data.get("columns")
     if columns is not None and (columns != COURT_COLUMNS or report != "status"):
-        raise LitigationJobError(f'columns is "{COURT_COLUMNS}", on a status list only')
+        raise LitigationTaskError(f'columns is "{COURT_COLUMNS}", on a status list only')
     return columns is not None
 
 
-def parse(data: Any, job_dir: Path) -> LitigationJob:
+def parse(data: Any, job_dir: Path) -> LitigationTask:
     if not isinstance(data, dict) or data.get("kind") != "litigation":
-        raise LitigationJobError("not a litigation job (kind must be 'litigation')")
+        raise LitigationTaskError("not a litigation job (kind must be 'litigation')")
     job_id = _str(data, "job_id")
     if not _ULID.match(job_id):
-        raise LitigationJobError("job_id must be a ULID")
+        raise LitigationTaskError("job_id must be a ULID")
     trigger = data.get("trigger")
     if trigger not in TRIGGERS:
-        raise LitigationJobError(f"trigger must be one of {list(TRIGGERS)}")
+        raise LitigationTaskError(f"trigger must be one of {list(TRIGGERS)}")
     requester = _str(data, "requester")
     if not _EMAIL.match(requester):
-        raise LitigationJobError("requester must be an email address")
+        raise LitigationTaskError("requester must be an email address")
     ref = _str(data, "message_ref")
     if trigger == "scheduled" and not _SCHEDULED_REF.match(ref):
-        raise LitigationJobError("a scheduled job's message_ref is scheduled:<YYYY-MM-DD>")
+        raise LitigationTaskError("a scheduled job's message_ref is scheduled:<YYYY-MM-DD>")
     text = _str(data, "request_text", empty_ok=(trigger == "scheduled"))
     ids, everything, paralegals, people = _scope(data.get("scope"))
     fid, fnum = data.get("file_to_matter_id"), data.get("file_to_matter_number")
     if not (isinstance(fid, str) and _UUID.match(fid) and isinstance(fnum, str) and _NUMBER.match(fnum)):
-        raise LitigationJobError("file_to_matter_id and file_to_matter_number must name the filing matter")
+        raise LitigationTaskError("file_to_matter_id and file_to_matter_number must name the filing matter")
     folder = _str(data, "folder_name")
     if not _FOLDER.match(folder):
-        raise LitigationJobError("folder_name must be one folder name (no slashes)")
+        raise LitigationTaskError("folder_name must be one folder name (no slashes)")
     report, workbooks, reassign = _report(data)
     cents = data.get("month_cents_used")
     if not isinstance(cents, int) or isinstance(cents, bool) or cents < 0:
-        raise LitigationJobError(
+        raise LitigationTaskError(
             "month_cents_used must be stamped (a non-negative int) before a run; unmetered is refused"
         )
-    return LitigationJob(
+    return LitigationTask(
         job_dir=job_dir,
         job_id=job_id,
         slug=_str(data, "slug"),
@@ -252,10 +252,10 @@ def parse(data: Any, job_dir: Path) -> LitigationJob:
     )
 
 
-def load(job_dir: Path) -> LitigationJob:
+def load(job_dir: Path) -> LitigationTask:
     path = Path(job_dir) / JOB_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise LitigationJobError(f"{path}: {exc}") from exc
+        raise LitigationTaskError(f"{path}: {exc}") from exc
     return parse(data, Path(job_dir))

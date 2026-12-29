@@ -14,7 +14,7 @@ import pytest
 from jobs import daemon as daemon_mod, resume as resume_mod, wake_grace
 from jobs.proof import readback
 from jobs.daemon import BrokerError, memory_cap_mode, sticky_level
-from scripted_lane import ScriptedChronologyLane as MedchronLane
+from scripted_lane import ScriptedChronologyWorkKind as MedchronLane
 from jobs_testkit import FIRM_CONFIG
 
 
@@ -234,7 +234,7 @@ def test_sticky_level_reads_the_worst_row_and_fails_toward_unknown(tmp_path):
     assert sticky_level(str(p)) == "unknown"
 
 
-def test_daemon_resumes_a_job_after_a_crash(tmp_path):
+def test_daemon_resumes_a_task_after_a_crash(tmp_path):
     d, broker = _daemon(tmp_path)
     _submit(d, broker, "01A")
     jd = d.jobs / "01A"
@@ -258,7 +258,7 @@ def _wake_sent(d: MedchronLane, job_id: str) -> None:
         d._write_state(job_id, wake={**st["wake"], "pending": False})
 
 
-def test_daemon_wipes_terminal_jobs_after_the_hold_and_never_live_ones(tmp_path):
+def test_daemon_wipes_terminal_tasks_after_the_hold_and_never_live_ones(tmp_path):
     d, broker = _daemon(tmp_path, wipe_hours=72)
     _submit(d, broker, "01A")
     d.tick()
@@ -286,7 +286,7 @@ def _parked(d: MedchronLane, broker: FakeBroker, job_id: str, state: str = "held
     d._write_state(job_id, state=state, finished_at=d.clock())
 
 
-def test_a_parked_job_is_wiped_after_its_own_longer_window(tmp_path):
+def test_a_parked_task_is_wiped_after_its_own_longer_window(tmp_path):
     """The live defect. `wipe_expired` tested `state in TERMINAL`, and `held`
     is deliberately not terminal, so a parked workdir was kept forever. Found
     2026-09-24 on the firm's seat: four job dirs 15 to 24 days old holding
@@ -354,7 +354,7 @@ def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path
     assert [(r["job_id"], r["code"]) for r in pages] == [("01DEAD", "gate_held")]
 
 
-def test_wiping_a_parked_job_takes_its_queue_entry_too(tmp_path):
+def test_wiping_a_parked_task_takes_its_queue_entry_too(tmp_path):
     """A hard-stopped seat records a job `held` and leaves it QUEUED on purpose.
     Removing the workdir alone would hand the daemon a job it can claim and
     cannot run."""
@@ -395,7 +395,7 @@ def test_a_pending_wake_keeps_its_workdir_for_the_grace_then_pages_and_is_wiped(
     assert d2.wipe_expired() == ["01B"]
 
 
-def test_a_terminal_job_keeps_the_short_window(tmp_path):
+def test_a_terminal_task_keeps_the_short_window(tmp_path):
     """The parked window must not loosen the one that already worked."""
     d, broker = _daemon(tmp_path, wipe_hours=72, held_wipe_hours=24 * 7)
     _submit(d, broker, "01A")
@@ -408,7 +408,7 @@ def test_a_terminal_job_keeps_the_short_window(tmp_path):
     assert d.wipe_expired() == ["01A"]
 
 
-def test_a_live_job_is_never_wiped_however_old(tmp_path):
+def test_a_live_task_is_never_wiped_however_old(tmp_path):
     """`running` is neither terminal nor parked: no window applies at all."""
     d, broker = _daemon(tmp_path, wipe_hours=72, held_wipe_hours=24)
     _submit(d, broker, "01B")
@@ -417,7 +417,7 @@ def test_a_live_job_is_never_wiped_however_old(tmp_path):
     assert d.wipe_expired() == [] and (d.jobs / "01B").exists()
 
 
-def _fail_job(d: MedchronLane, broker: FakeBroker, job_id: str = "01A") -> None:
+def _fail_task(d: MedchronLane, broker: FakeBroker, job_id: str = "01A") -> None:
     """Run a job to a recorded failure, the state a resume acts on."""
     _submit(d, broker, job_id)
     d.tick()
@@ -425,19 +425,19 @@ def _fail_job(d: MedchronLane, broker: FakeBroker, job_id: str = "01A") -> None:
     assert d._daemon_state(job_id)["state"] == "failed"
 
 
-def test_a_failed_job_is_not_picked_up_without_a_resume_request(tmp_path):
+def test_a_failed_task_is_not_picked_up_without_a_resume_request(tmp_path):
     """The falsifier for every test below: if the daemon ran a failed job on its
     own, none of them would be measuring the resume."""
     d, broker = _daemon(tmp_path)
-    _fail_job(d, broker)
+    _fail_task(d, broker)
     before = list(broker.records)
     assert d.tick() is None
     assert broker.records == before and d._daemon_state("01A")["state"] == "failed"
 
 
-def test_a_resume_marker_re_queues_the_job_and_the_daemon_runs_it(tmp_path):
+def test_a_resume_marker_re_queues_the_task_and_the_daemon_runs_it(tmp_path):
     d, broker = _daemon(tmp_path)
-    _fail_job(d, broker)
+    _fail_task(d, broker)
     (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "merge fixed", "redo": []}))
     assert d.tick() == "delivered"
     # The tail is the whole claim: a FAILED row moved to running and then
@@ -447,7 +447,7 @@ def test_a_resume_marker_re_queues_the_job_and_the_daemon_runs_it(tmp_path):
     assert d._daemon_state("01A")["resumes"] == 1
 
 
-def test_a_job_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp_path):
+def test_a_task_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp_path):
     """2026-10-07: the broker now accepts a resume for a job held at the final
     audit gate. The daemon half: the hold parks (no re-run every tick), and the
     marker re-queues it exactly as it does a failed job, so the driver re-enters
@@ -492,7 +492,7 @@ def test_a_resume_clears_finished_at_before_the_wipe_can_delete_the_work(tmp_pat
     the request and the claim would lose its `data/` and silently restart from
     stage 1 at full price -- looking exactly like a successful resume."""
     d, broker = _daemon(tmp_path, wipe_hours=72)
-    _fail_job(d, broker)
+    _fail_task(d, broker)
     d._now["t"] += 100 * 3600  # well past the wipe window
     (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
@@ -504,7 +504,7 @@ def test_a_resume_drops_the_stale_failure_wake(tmp_path):
     job that is running again is the duplicate deliver turn the daemon calls
     worse than a lost one."""
     d, broker = _daemon(tmp_path)
-    _fail_job(d, broker)
+    _fail_task(d, broker)
     assert (d._daemon_state("01A").get("wake") or {}).get("pending") is True
     resume_mod.take_requests(d)  # no marker yet: the wake must survive
     assert (d._daemon_state("01A").get("wake") or {}).get("pending") is True
@@ -524,7 +524,7 @@ print(json.dumps([{"unit": "alpha", "outcome": "delivered", "reason": None, "sta
                    "pages": 1, "documents": 1, "folder_id": "f", "files": [], "proof": {"readback": "confirmed", "files": [{"name": "x.docx", "file_id": "f1", "size": 10, "sha256": "a" * 64}], "review": "passed", "review_cents": 0}}]))
 """
     d, broker = _daemon(tmp_path, script=script)
-    _fail_job(d, broker)
+    _fail_task(d, broker)
     marker = {"job_id": "01A", "reason": "condense fixed", "redo": ["condense", "audit"]}
     (d.queue / ".resume-01A.json").write_text(json.dumps(marker))
     assert d.tick() == "delivered"
@@ -862,7 +862,7 @@ def test_a_runner_with_no_verdict_pages_smd_and_wakes_nothing(tmp_path):
 
 
 # ---- the month's state, read fresh per run (2026-09-09) -----------------------
-def test_a_job_defers_when_the_allowance_read_fails(tmp_path):
+def test_a_task_defers_when_the_allowance_read_fails(tmp_path):
     """Deferred, not failed: the job stays claimed, nothing is recorded, and
     the next tick tries again."""
     d, broker = _daemon(tmp_path)

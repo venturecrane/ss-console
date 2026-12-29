@@ -13,7 +13,7 @@ from pathlib import Path
 
 from shared import layout_rules, seat_layout
 
-_JOBS_RUNNER = Path(__file__).resolve().parents[2] / "runners" / "jobs"
+_TASKS_RUNNER = Path(__file__).resolve().parents[2] / "runners" / "jobs"
 
 #: Anything that would mean a lane reads the installed spec store. A reader names
 #: the store either by its literal path or, since the seat-layout migration, by
@@ -31,7 +31,7 @@ _SPEC_DIR_DEFAULT = "/var/lib/smd-config/specs"
 _SPEC_DIR_CONSTANT = "seat_layout.SPECS"
 
 
-def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
+def test_the_tasks_runner_reads_the_spec_store_only_through_its_two_readers():
     """The other half of the parity (rewritten 2026-11-05, when the drafting
     lane gained its first reader, and 2026-11-06, when the job lanes gained the
     wording reader). The ONLY jobs-runner modules that read the installed spec
@@ -39,10 +39,10 @@ def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
     :data:`shared.layout_rules.LAYOUT_RULE_CLASSES` names) and ``firm_wording.py``
     (``work_product/wording.json``), each through its byte twin of the overlay's
     reader. A third reader, or a reader of another file, fails here."""
-    assert _JOBS_RUNNER.is_dir(), f"the jobs runner is not at {_JOBS_RUNNER}"
+    assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"
     readers = sorted(
-        str(path.relative_to(_JOBS_RUNNER))
-        for path in _JOBS_RUNNER.rglob("*.py")
+        str(path.relative_to(_TASKS_RUNNER))
+        for path in _TASKS_RUNNER.rglob("*.py")
         if "/tests/" not in str(path)
         # jobs/seat_layout.py is generated (operator/bin/gen-seat-layout.py): it
         # names the spec store's path as a constant and reads nothing.
@@ -63,18 +63,18 @@ def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
         "jobs/firm_wording.py",
         "jobs/wording_rules_store.py",
     ], f"spec store readers: {readers}"
-    times = (_JOBS_RUNNER / "jobs" / "drafting" / "rule_times.py").read_text("utf-8")
+    times = (_TASKS_RUNNER / "jobs" / "drafting" / "rule_times.py").read_text("utf-8")
     assert 'SPEC_REL = "classes/work_product/format.md"' in times
     assert 'entry.get("sha256") != hashlib.sha256(blob).hexdigest()' in times
-    wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
+    wording = (_TASKS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     assert f"DEFAULT_DIR = {_SPEC_DIR_CONSTANT}" in wording
     assert "wording_rules_store.read(_spec_dir())" in wording
-    twin = (_JOBS_RUNNER / "jobs" / "wording_rules_store.py").read_bytes()
+    twin = (_TASKS_RUNNER / "jobs" / "wording_rules_store.py").read_bytes()
     assert (
         twin
         == (Path(__file__).resolve().parents[1] / "shared" / "wording_rules_store.py").read_bytes()
     )
-    reader = (_JOBS_RUNNER / readers[0]).read_text("utf-8")
+    reader = (_TASKS_RUNNER / readers[0]).read_text("utf-8")
     for output_class in layout_rules.LAYOUT_RULE_CLASSES:
         assert f'RULE_CLASS = "{output_class}"' in reader
     assert 'LAYOUT_REL = f"classes/{RULE_CLASS}/layout.json"' in reader
@@ -83,7 +83,7 @@ def test_the_jobs_runner_reads_the_spec_store_only_through_its_two_readers():
     assert f"_DEFAULT_SPEC_DIR = {_SPEC_DIR_CONSTANT}" in applier_main.read_text("utf-8")
     # The constant both sides name resolves to the one install dir, in each
     # tree's generated copy (the jobs bundle and the overlay never share one).
-    for layout in (_JOBS_RUNNER / "jobs" / "seat_layout.py", Path(seat_layout.__file__)):
+    for layout in (_TASKS_RUNNER / "jobs" / "seat_layout.py", Path(seat_layout.__file__)):
         assert f'SPECS = "{_SPEC_DIR_DEFAULT}"' in layout.read_text("utf-8"), layout
 
 
@@ -99,19 +99,19 @@ def test_the_spec_store_scan_sees_a_reader_that_names_only_the_constant():
 
 
 # ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
-def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
+def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
     what a job lane reads rules for. It must be the drafting lane's
     classes plus the demand lane's kind, so a kind added to the set with no
     lane behind it (a letter, a chronology) fails here."""
     from shared import wording_rules_store
 
-    assert _JOBS_RUNNER.is_dir(), f"the jobs runner is not at {_JOBS_RUNNER}"
+    assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"
     lanes = Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-lanes" / "drafting.py"
     found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", lanes.read_text("utf-8"))
     assert found is not None
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
-    firm_wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
+    firm_wording = (_TASKS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
     assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
     # The seat's own drafting run, which froze the rules for its document's reader and handed them to
@@ -119,7 +119,7 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     # the seat's closed routes: the firm's workspace drafts. What stays is the set.
 
 
-def test_record_products_and_letters_are_no_lane_kind():
+def test_record_products_and_letters_are_no_work_kind_kind():
     from shared import wording_rules_store
 
     assert "letter" not in wording_rules_store.LANE_KINDS

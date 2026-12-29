@@ -148,7 +148,7 @@ def deliver(
         subject=subject,
         text=shaped.text,
         anchor=None,
-        lane=send_anchor.LANE_SPACE,
+        lane=send_anchor.WORK_KIND_SPACE,
         session_id=session_id,
         templated=False,
         audit_extra={"skill_name": SKILL},

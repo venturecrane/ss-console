@@ -189,7 +189,7 @@ def test_a_staff_resave_of_an_operator_draft_is_ours_and_a_firm_file_the_operato
     assert got == (False, "operator_copy_of_firm")
 
 
-def test_a_jobs_runner_delivery_is_ours_and_a_firm_file_a_job_only_named_is_not() -> None:
+def test_a_tasks_runner_delivery_is_ours_and_a_firm_file_a_task_only_named_is_not() -> None:
     """FALSIFIER: the jobs runner's filings leave no SMOKEBALL_WRITE row; read by the record alone they were the
     firm's."""
     rows = [
@@ -203,7 +203,7 @@ def test_a_jobs_runner_delivery_is_ours_and_a_firm_file_a_job_only_named_is_not(
     assert w.first_write["c" * 64] == "2026-12-15T10:00:00Z"
 
 
-def test_a_jobs_runner_version_written_into_an_older_file_is_ours_whenever_the_file_was_created() -> None:
+def test_a_tasks_runner_version_written_into_an_older_file_is_ours_whenever_the_file_was_created() -> None:
     """FALSIFIER: a job that filed a new version into a file the firm created long before was judged by the
     file's creation date alone, so its bytes read as the firm's."""
     rows = [{"phase": "delivered", "file_id": "f-old", "body_sha256": "d" * 64, "ts": "2026-12-15T10:00:00Z"}]

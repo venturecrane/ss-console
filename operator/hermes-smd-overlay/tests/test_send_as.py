@@ -965,7 +965,7 @@ def test_an_act_tag_never_reaches_the_send_as_verb(establishment, line):
     assert state["decisions"] == []
 
 
-def test_the_admin_act_lane_still_confirms_on_yes_create_it(establishment):
+def test_the_admin_act_work_kind_still_confirms_on_yes_create_it(establishment):
     mod, state = establishment
     state["pending"] = [_commitment_row()]
     state["reader"].says = {ACT: "yes_as_asked"}

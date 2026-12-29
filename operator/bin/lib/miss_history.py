@@ -162,11 +162,11 @@ def _census_stop(req: Request) -> Optional[ms.Miss]:
     return ms.Miss("drafting", req.kind or "drafting", "stop", md.stage_token(stage), code, request=req.id)
 
 
-def adopt_kinds(requests: list[Request], job_kinds: dict[str, str]) -> None:
+def adopt_kinds(requests: list[Request], task_kinds: dict[str, str]) -> None:
     """A request's kind from its job's own SUBMITTED row (document class,
     ``.revise``) where the ledger has one: the census label is coarser."""
     for r in requests:
-        found = next((job_kinds[j] for j in r.jobs if job_kinds.get(j)), "")
+        found = next((task_kinds[j] for j in r.jobs if task_kinds.get(j)), "")
         r.kind = found or r.kind
 
 

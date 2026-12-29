@@ -409,12 +409,12 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
         # too, so they are revised or held for SMD (``drafting_filed``). A draft
         # already delivered: the email is about it, submitted by code.
         added = drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
-        return drafting_filed.submit_delivered(added, resp, _job_of, lambda a: _submit(origin, a))
+        return drafting_filed.submit_delivered(added, resp, _task_of, lambda a: _submit(origin, a))
 
     return _add_to_request(origin, job_id, then=filed_too)
 
 
-def _job_of(job_id: str) -> dict[str, Any] | None:
+def _task_of(job_id: str) -> dict[str, Any] | None:
     """The broker's status row for a job, or None when it cannot be read."""
     if not job_id:
         return None

@@ -187,7 +187,7 @@ def test_refusal_vocabulary_per_class() -> None:
         verbs.dispatch(broker, {"action": "medchron_job_record"}, GATEWAY_PID, AGENT_UID)
 
 
-def test_the_drafting_lane_has_the_demand_lanes_gates_minus_the_rerun() -> None:
+def test_the_drafting_work_kind_has_the_demand_work_kinds_gates_minus_the_rerun() -> None:
     """FALSIFIER: open drafting_job_record or _resume to the gateway and the
     agent could move a job or spend money a person did not decide to."""
     gates = {v.name: v.auth for v in verbs.VERBS}
@@ -196,7 +196,7 @@ def test_the_drafting_lane_has_the_demand_lanes_gates_minus_the_rerun() -> None:
     assert "drafting_job_rerun" not in gates
 
 
-def test_the_litigation_lane_gates() -> None:
+def test_the_litigation_work_kind_gates() -> None:
     """FALSIFIER: open litigation_job_record or _resume past root and the agent
     could move a job or re-run a spend nobody decided on; drop the agent class
     from submit and the weekday cron's pre_run can never queue its run."""

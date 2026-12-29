@@ -286,7 +286,7 @@ def test_the_person_note_never_promises_firm_level_authority():
     assert "personal preferences" in note
 
 
-def test_the_person_lane_injects_the_person_note_not_the_admins(establishment, monkeypatch):
+def test_the_person_work_kind_injects_the_person_note_not_the_admins(establishment, monkeypatch):
     """The lane, not just the constant: a non-admin whose person ceremony
     confirms this turn must be told about their own preferences. Falsifier:
     point line back at _POSSESSION_CONFIRMED_NOTE and this fails."""
@@ -299,7 +299,7 @@ def test_the_person_lane_injects_the_person_note_not_the_admins(establishment, m
     assert "firm-level establishment is" not in context
 
 
-def test_the_admin_lane_still_gets_the_admin_note(establishment, monkeypatch):
+def test_the_admin_work_kind_still_gets_the_admin_note(establishment, monkeypatch):
     """The twin stays intact: an admin's ceremony DOES unlock firm-level
     establishment, and saying so is the whole point of that note."""
     plugin, _ = establishment

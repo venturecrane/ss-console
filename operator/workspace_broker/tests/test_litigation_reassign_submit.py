@@ -168,7 +168,7 @@ def test_a_move_is_never_handed_to_the_workspace(moving, monkeypatch) -> None:
     assert job_intake
 
 
-def test_a_job_from_before_the_yes_is_not_read_as_one_with_it() -> None:
+def test_a_task_from_before_the_yes_is_not_read_as_one_with_it() -> None:
     whole = read(ASKED, ASK)
     with pytest.raises(ValueError, match="carries exactly"):
         validate({k: v for k, v in whole.items() if k != "approved"})

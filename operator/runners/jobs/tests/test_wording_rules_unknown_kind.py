@@ -78,7 +78,7 @@ def test_a_rule_for_known_and_unknown_kinds_applies_to_its_known_kinds(_spec_sto
     assert wording_rules_store.applicable(store.rules, "depo_outline") == []
 
 
-def test_freezing_a_job_does_not_hold_it(tmp_path, monkeypatch, _spec_store):
+def test_freezing_a_task_does_not_hold_it(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("u1", [UNKNOWN], "Unknown words."), *KNOWN_RULES])
     _switch(tmp_path, monkeypatch)
     data = tmp_path / "job"

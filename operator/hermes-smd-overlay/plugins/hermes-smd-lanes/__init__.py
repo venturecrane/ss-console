@@ -382,7 +382,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 #: Job lane (``shared.capabilities.JOB_LANES``) -> the tools that lane offers the
 #: model. Every tool belongs to exactly one lane; tests/test_lanes_plugin.py
 #: fails on a tool with no owner or two.
-LANE_TOOLS: dict[str, dict[str, Any]] = {
+WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
     "demand": demand.TOOLS,
     "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
@@ -398,7 +398,7 @@ def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
     """The tools of every lane ``doc`` authors (ADR 0100), in lane order."""
     tools: dict[str, Any] = {}
     for lane in capabilities.authored_lanes(doc):
-        tools.update(LANE_TOOLS[lane])
+        tools.update(WORK_KIND_TOOLS[lane])
     return tools
 
 

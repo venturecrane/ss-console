@@ -119,7 +119,9 @@ def test_the_attribution_line_is_composed_in_code(seat, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_email_fallback_rides_the_space_lane_to_the_authored_address(seat, monkeypatch, tmp_path):
+def test_email_fallback_rides_the_space_work_kind_to_the_authored_address(
+    seat, monkeypatch, tmp_path
+):
     """FALSIFIER: send to a guessed chat, or on a lane other than ``space``."""
     doc = couples_yaml()
     doc["people"][1]["channel"] = "email"

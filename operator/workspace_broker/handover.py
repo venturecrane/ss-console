@@ -85,11 +85,11 @@ logger = logging.getLogger(__name__)
 CHANGE_TO_FILED = "change_to_filed"
 COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
-JOB_STOPPED = "job_stopped"
+TASK_STOPPED = "job_stopped"
 NO_REPLY = "no_reply"
 #: A firm person's job request, passed to the workspace at intake, before any lane job (job_intake.py).
 REQUEST = "request"
-REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY, REQUEST})
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_STOPPED, NO_REPLY, REQUEST})
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
 #: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
@@ -304,7 +304,7 @@ def admitted(source: str, code: str) -> bool:
 def reason_for(source: str, code: str) -> str:
     """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
     if source in STOPPED_KINDS:
-        reason = JOB_STOPPED if hands_over(code) else ""
+        reason = TASK_STOPPED if hands_over(code) else ""
     else:
         reason = ADMITS.get((source, code), ("", ""))[0]
     return reason if reason and reason in switched_on() else ""

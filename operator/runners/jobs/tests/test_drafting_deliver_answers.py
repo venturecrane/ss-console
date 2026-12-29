@@ -211,7 +211,7 @@ def test_an_unchecked_hand_delivery_says_so_in_the_record_row_and_on_every_run(
     assert stored == {"answers_checked": False, "unchecked": [fa.NO_PLAN]}
 
 
-def test_an_owed_set_recorded_on_a_delivered_job_runs_the_same_check(seat, asked):
+def test_an_owed_set_recorded_on_a_delivered_task_runs_the_same_check(seat, asked):
     """The second hand-filing path (``served_deliver.plan_set``) checks before anything else."""
     _broker, _client, lane, _db, _queue = seat
     jid = _ended(seat, "failed")
@@ -256,7 +256,7 @@ def _two_sets(job_dir: Path) -> None:
     (data / "state.json").write_text(json.dumps({"units": units}), encoding="utf-8")
 
 
-def test_every_served_set_of_a_job_is_filed_or_named_not_filed(tmp_path, asked):
+def test_every_served_set_of_a_task_is_filed_or_named_not_filed(tmp_path, asked):
     """Several sets: recording one never passes the job with another silently dropped."""
     _two_sets(tmp_path)
     one = _doc(tmp_path / "one.docx", [1, 2, 3])
@@ -271,4 +271,4 @@ def test_every_served_set_of_a_job_is_filed_or_named_not_filed(tmp_path, asked):
     two = {**_doc(tmp_path / "two.docx", [1, 2, 3]), "file_id": "file-two", "unit": "set-2"}
     assert fa.check_answers(tmp_path, _record(one, two))["answers_checked"] is True
     # one owed set recorded on its own (``--set``) is never asked for the others
-    assert fa.check_answers(tmp_path, _record(one), whole_job=False)["answers_checked"] is True
+    assert fa.check_answers(tmp_path, _record(one), whole_task=False)["answers_checked"] is True

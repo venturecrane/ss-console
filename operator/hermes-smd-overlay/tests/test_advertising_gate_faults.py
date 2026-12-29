@@ -78,7 +78,7 @@ def test_unreadable_config_on_a_marked_seat_keeps_the_gate_on(unmarked) -> None:
     assert advertising_gate.enabled(p)
 
 
-def test_unreadable_config_with_only_the_lane_state_file_keeps_the_gate_on(unmarked) -> None:
+def test_unreadable_config_with_only_the_work_kind_state_file_keeps_the_gate_on(unmarked) -> None:
     # A marketing seat whose registers were never fetched still ran the fetch,
     # and the state file says so. Its gate stays on (and blocks: no registers).
     _mark_state(unmarked, "absent")

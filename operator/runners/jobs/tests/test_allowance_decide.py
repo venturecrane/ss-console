@@ -138,7 +138,7 @@ def test_approve_refuses_twice_on_the_same_hold(tmp_path):
         allowance.plan_approve(d, JOB, by="Scott", pages=None)
 
 
-def test_approve_refuses_a_running_job(tmp_path):
+def test_approve_refuses_a_running_task(tmp_path):
     d, _broker, _ = _held(tmp_path)
     d._write_state(JOB, state="running")
     with pytest.raises(allowance.Refused, match="does not hold"):
@@ -281,7 +281,7 @@ def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
     assert "Raise per_job_cap_usd in" not in str(cap.value)
 
 
-def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path):
+def test_decline_on_a_spent_allowance_ends_the_task_with_nothing_charged(tmp_path):
     d, broker, _ = _spent(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
     job, state, fields = broker.records[-1]
@@ -289,7 +289,7 @@ def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path
 
 
 # ---- decline -----------------------------------------------------------------
-def test_decline_ends_the_job_tells_smd_and_writes_no_wake(tmp_path):
+def test_decline_ends_the_task_tells_smd_and_writes_no_wake(tmp_path):
     d, broker, _ = _held(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
     job, state, fields = broker.records[-1]
@@ -325,7 +325,7 @@ def test_the_decline_reason_classifies_as_a_limit_hold_for_smd():
 
 
 # ---- the job's metering: a shared file counts once ----------------------------
-def test_a_joint_job_records_its_shared_file_once(tmp_path):
+def test_a_joint_task_records_its_shared_file_once(tmp_path):
     """Two clients' chronologies built from one 2,048-page file read 2,048
     pages. Each unit reports the job's whole read and the job's whole spend
     (driver.Budget reads every unit's ledger), so the job's figures are the
@@ -410,7 +410,7 @@ def test_credit_plan_then_apply_sends_the_root_verb(tmp_path):
     assert b.credits == [p["request"]]
 
 
-def test_credit_without_a_job_carries_no_job_id(tmp_path):
+def test_credit_without_a_task_carries_no_task_id(tmp_path):
     d, _b = _credit_daemon(tmp_path)
     assert "job_id" not in allowance.plan_credit(d, pages=5, by="S", why="w", job_id=None)["request"]
 
@@ -436,7 +436,7 @@ def test_the_cli_dry_run_sends_nothing_and_refuses_with_exit_2(tmp_path, monkeyp
     assert len(b.credits) == 1
 
 
-def test_the_delivery_wake_nets_the_jobs_credit_out_of_consumed(tmp_path):
+def test_the_delivery_wake_nets_the_tasks_credit_out_of_consumed(tmp_path):
     d, broker = ud._daemon(tmp_path, pd._runner(pd._unit(folder_id="fold-a", proof=pd.PROOF)))
     broker.month["job_pages_credited"] = 2
     broker.rows[JOB] = {"state": "submitted"}

@@ -188,7 +188,7 @@ def _try(fn: Any, *a: Any) -> Any:
         return {"raised": type(exc).__name__, "message": str(exc)}
 
 
-def _note_job(seat: Seat) -> tuple[Any, str]:
+def _note_task(seat: Seat) -> tuple[Any, str]:
     from workspace_broker.note_ledger import NoteLedger
 
     led = NoteLedger(str(seat.db))
@@ -202,7 +202,7 @@ def _note_job(seat: Seat) -> tuple[Any, str]:
 def reply_once(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     seat = Seat(tmp, mp)
     if name == "note":
-        led, jid = _note_job(seat)
+        led, jid = _note_task(seat)
     else:
         lane = LANES[name]
         jid = lane.submit(seat.broker, 1)
@@ -271,7 +271,7 @@ def _verb_names(name: str) -> list[str]:
 def verbs(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     seat = Seat(tmp, mp)
     if name == "note":
-        _led, jid = _note_job(seat)
+        _led, jid = _note_task(seat)
     else:
         jid = LANES[name].submit(seat.broker, 1)
     out: dict[str, Any] = {}

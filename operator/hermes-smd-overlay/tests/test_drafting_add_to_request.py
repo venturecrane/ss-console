@@ -154,7 +154,7 @@ def test_the_words_and_the_thread_are_the_index_rows_never_the_models(seat) -> N
     assert "the model's own words" not in json.dumps(sent)
 
 
-def test_the_tool_schema_takes_only_the_job(seat) -> None:
+def test_the_tool_schema_takes_only_the_task(seat) -> None:
     mod, _client = seat
     schema = mod.TOOLS["drafting_job_add_to_request"][1]
     assert set(json.dumps(schema).split('"properties": {"')[1].split('"')[:1]) == {"job_id"}
@@ -233,7 +233,7 @@ def test_the_reply_is_the_results_and_only_applied_says_it_landed(seat, answer, 
     assert "noted" not in out["say"]
 
 
-def test_a_failed_job_raises_the_shortfall_shape(seat) -> None:
+def test_a_failed_task_raises_the_shortfall_shape(seat) -> None:
     mod, client = seat
     client.answer.update({"result": "job_ended", "state": "failed"})
     _indexed()
@@ -242,7 +242,7 @@ def test_a_failed_job_raises_the_shortfall_shape(seat) -> None:
     assert out["status"] == "refused" and out["reason"] == "drafting_job_failed"
 
 
-def test_an_addition_to_a_failed_job_owed_to_smd_gets_the_revise_acknowledgment(seat) -> None:
+def test_an_addition_to_a_failed_task_owed_to_smd_gets_the_revise_acknowledgment(seat) -> None:
     """Owner's ruling, 2026-11-20: our failure is not the attorney's problem. The
     broker recorded the addition as owed (smd_told), so the reply is the revise
     sentence, with no word of a failure, a side or SMD."""
@@ -256,7 +256,7 @@ def test_an_addition_to_a_failed_job_owed_to_smd_gets_the_revise_acknowledgment(
 
 
 @pytest.mark.parametrize("told", [{"smd_told": False}, {}])
-def test_an_addition_to_a_failed_job_smd_was_not_told_of_says_nothing(seat, told) -> None:
+def test_an_addition_to_a_failed_task_smd_was_not_told_of_says_nothing(seat, told) -> None:
     """FALSIFIER: answer the acknowledgment here and the attorney is promised a
     change nobody will make (no owed item was recorded, or an older broker)."""
     mod, client = seat
@@ -271,7 +271,7 @@ def test_an_addition_to_a_failed_job_smd_was_not_told_of_says_nothing(seat, told
 _OURS = ("our side", "on our end", "smd", "stopped", "failed", "broke")
 
 
-def test_no_fixed_sentence_the_lane_says_to_the_firm_names_our_side(seat) -> None:
+def test_no_fixed_sentence_the_work_kind_says_to_the_firm_names_our_side(seat) -> None:
     """Every sentence the drafting lane can put in a reply, scanned: none tells
     the firm that something broke on our side or that SMD was told."""
     mod, _client = seat
@@ -336,7 +336,7 @@ def test_a_delivered_draft_that_cannot_be_read_falls_back_to_the_models_submit(
     mod, client = seat
     client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
 
-    def down(_job_id=None):
+    def down(_task_id=None):
         raise mod.JobsBrokerError("down")
 
     monkeypatch.setattr(client, "drafting_status", down)

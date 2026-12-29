@@ -45,7 +45,7 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
     assert _types(db)[-2:] == ["LITIGATION_TASK_RUNNING", "LITIGATION_TASK_DELIVERED"]
 
 
-def test_the_release_edge_is_refused_for_a_job_the_old_lane_runs(seat) -> None:
+def test_the_release_edge_is_refused_for_a_task_the_old_work_kind_runs(seat) -> None:
     broker, db, *_ = seat
     job = submit(broker)["job_id"]
     _record(broker, job, "running")  # the seat's own route claimed it: no workrunner reason
@@ -56,7 +56,7 @@ def test_the_release_edge_is_refused_for_a_job_the_old_lane_runs(seat) -> None:
     assert _types(db) == before
 
 
-def test_a_release_must_return_the_job_to_its_wait_note(seat) -> None:
+def test_a_release_must_return_the_task_to_its_wait_note(seat) -> None:
     broker, *_ = seat
     job = submit(broker)["job_id"]
     _record(broker, job, "running", reason=TAKEN)

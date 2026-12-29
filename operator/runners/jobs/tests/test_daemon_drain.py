@@ -83,7 +83,7 @@ QUEUE_ENVS = (
 )
 
 
-def _lane_names() -> list[str]:
+def _work_kind_names() -> list[str]:
     import inspect
 
     out = []
@@ -106,8 +106,8 @@ def _wait_for(pred, timeout: float) -> bool:
     return pred()
 
 
-def test_sigterm_drains_every_lane_and_exits_stopped(tmp_path: Path) -> None:
-    names = _lane_names()
+def test_sigterm_drains_every_work_kind_and_exits_stopped(tmp_path: Path) -> None:
+    names = _work_kind_names()
     assert len(names) == len(lanes.LANES) == 5 and "medchron" in names
     run = tmp_path / "run"
     run.mkdir()
@@ -143,7 +143,7 @@ def test_sigterm_drains_every_lane_and_exits_stopped(tmp_path: Path) -> None:
     assert CHECKPOINT_SECONDS <= took < DRAIN_SECONDS
 
 
-def test_a_live_quiesce_stops_every_lane_claiming(tmp_path: Path, monkeypatch) -> None:
+def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypatch) -> None:
     """The quiesce file (``quiesce.py``) the supervisor writes on a Machine stop:
     every lane, each built the way ``start_lanes`` builds it, claims nothing
     while it is live, and the envelope stays queued."""

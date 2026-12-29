@@ -105,7 +105,7 @@ def test_on_a_reader_scoped_rule_reaches_only_a_document_for_that_reader(tmp_pat
     assert json.loads((read / firm_wording.FILE).read_text())["reader"] == "mediator"
 
 
-def test_on_the_selection_is_frozen_for_a_resumed_job(tmp_path, monkeypatch, _spec_store):
+def test_on_the_selection_is_frozen_for_a_resumed_task(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("a7a7a7a7", ["memo"])])
     _switch(tmp_path, monkeypatch, on=True)
     data = _job(tmp_path, "job", "memo", None)
@@ -114,7 +114,7 @@ def test_on_the_selection_is_frozen_for_a_resumed_job(tmp_path, monkeypatch, _sp
     assert "a7a7a7a7" in firm_wording.block_for(data)
 
 
-def test_on_a_rule_retired_from_the_store_leaves_a_running_job_as_it_froze(tmp_path, monkeypatch, _spec_store):
+def test_on_a_rule_retired_from_the_store_leaves_a_running_task_as_it_froze(tmp_path, monkeypatch, _spec_store):
     """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a job
     runs: the running job keeps the rules it froze, the next job reads the store."""
     survivor, duplicate = _rule("c1c1c1c1", ["discovery_response"]), _rule("d2d2d2d2", ["discovery_response"])
@@ -161,7 +161,7 @@ def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path,
 
 
 # ---- read once more before the drafting step (Captain, 2026-12-08) ----------------------------
-def test_on_a_rule_recorded_after_the_freeze_binds_the_job_before_it_drafts(tmp_path, monkeypatch, _spec_store):
+def test_on_a_rule_recorded_after_the_freeze_binds_the_task_before_it_drafts(tmp_path, monkeypatch, _spec_store):
     """FALSIFIER: a rule stated in the request's own email, recorded seconds after the job froze, reached
     that request only as plain text."""
     first = _rule("a1a1a1a1", ["discovery_set"])
@@ -180,7 +180,7 @@ def test_on_a_rule_recorded_after_the_freeze_binds_the_job_before_it_drafts(tmp_
     assert [r["rule_id"] for r in firm_wording.frozen(data)] == ["a1a1a1a1", "b2b2b2b2"]
 
 
-def test_on_a_job_already_composing_keeps_its_rules(tmp_path, monkeypatch, _spec_store):
+def test_on_a_task_already_composing_keeps_its_rules(tmp_path, monkeypatch, _spec_store):
     _store(_spec_store, [_rule("a1a1a1a1", ["memo"])])
     _switch(tmp_path, monkeypatch, on=True)
     data = _job(tmp_path, "job", "memo", None)

@@ -58,7 +58,7 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
 
 
 @pytest.mark.parametrize("lane", ["medchron", "demand", "drafting", "records", "litigation"])
-def test_every_request_lane_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
+def test_every_request_work_kind_is_silent_on_the_same_handed_answer(lane, monkeypatch) -> None:
     """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
     relays a reason to the asker (records, until 2026-12-25)."""
     out = _answered(lane, HANDED, monkeypatch)

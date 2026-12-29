@@ -56,7 +56,7 @@ def test_a_request_with_no_matter_number_asks_for_it_in_a_fixed_sentence(mod, mo
         ("draft", "held", "is on hold, as our earlier reply", "when the draft is filed"),
     ],
 )
-def test_a_duplicate_answers_with_the_sentence_true_for_the_queued_job(
+def test_a_duplicate_answers_with_the_sentence_true_for_the_queued_task(
     mod,  # noqa: F811 - the fixture
     monkeypatch,
     mode,

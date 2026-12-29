@@ -94,7 +94,7 @@ def _failed_then_resumed_and_delivered(tmp_path):
     return gate, d
 
 
-def test_a_resumed_jobs_delivered_wake_is_admitted_after_its_failure(tmp_path):
+def test_a_resumed_tasks_delivered_wake_is_admitted_after_its_failure(tmp_path):
     gate, d = _failed_then_resumed_and_delivered(tmp_path)
     gate.close()
     assert gate.posts == [("medchron-01A-w2", 202)]  # the bare id would be refused: other text
@@ -137,13 +137,13 @@ def test_a_rewake_of_the_second_wake_does_not_collide_with_the_first(tmp_path):
         ({"wake_seq": 3, "resumes": 9}, 4),  # the count wins once it exists
     ],
 )
-def test_a_wake_is_numbered_past_every_wake_the_job_already_posted(state, seq):
+def test_a_wake_is_numbered_past_every_wake_the_task_already_posted(state, seq):
     wake = {"task": "t"}
     assert rewake.stamp(state, wake) is True and wake["seq"] == seq
     assert rewake.stamp(state, wake) is False and wake["seq"] == seq  # numbered once
 
 
-def test_every_waking_lane_posts_through_the_numbered_dispatch():
+def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     """drafting, demand, negotiation, litigation and the
     chronology lane all wake through ``Daemon._dispatch_wakes``."""
     from jobs.demand_lane import DemandLane

@@ -76,7 +76,7 @@ def broker_types() -> dict[str, list[str]]:
     return out
 
 
-def test_the_scan_reads_the_lanes_it_must():
+def test_the_scan_reads_the_work_kinds_it_must():
     """FALSIFIER for the scan itself: a reader that finds nothing passes every check below."""
     types = broker_types()
     assert len(types) > 60

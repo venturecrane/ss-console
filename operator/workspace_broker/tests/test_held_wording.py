@@ -380,7 +380,7 @@ def test_a_delivered_reply_is_held_to_its_fixed_wording_when_enforced(tmp_path: 
 
 
 @pytest.mark.parametrize("kind", ["litigation_job", "medchron_job"])
-def test_a_failed_job_reaches_no_firm_send_at_all(tmp_path: Path, kind: str) -> None:
+def test_a_failed_task_reaches_no_firm_send_at_all(tmp_path: Path, kind: str) -> None:
     """The brief asked whether a failed job can reach a firm send: it cannot.
     The bind and the send both refuse before any held-wording check runs."""
     job = _lit(tmp_path, "failed") if kind == "litigation_job" else _chron(tmp_path, "failed")

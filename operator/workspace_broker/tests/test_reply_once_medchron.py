@@ -26,7 +26,7 @@ from test_reply_binding import (
     FakeMailbox,
     _ack_in_thread,
     _broker,
-    _chronology_job,
+    _chronology_task,
     _send,
 )
 from workspace_broker import bound_replies
@@ -34,7 +34,7 @@ from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.reply_binding import BindingRefused
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "ledgers"
-OLD_JOB = "01KTJ0BX000000000000000777"
+OLD_TASK = "01KTJ0BX000000000000000777"
 
 
 def _db(tmp_path: Path) -> str:
@@ -51,7 +51,7 @@ def _landed(box: FakeMailbox) -> int:
 
 
 def test_a_chronology_reply_is_marked_on_its_ledger_and_goes_out_once(tmp_path: Path) -> None:
-    job = _chronology_job(tmp_path, ["running", "delivered"])
+    job = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
     binding = {"kind": "medchron_job", "job_id": job}
@@ -69,7 +69,7 @@ def test_a_chronology_the_ledger_shows_replied_sends_nothing(tmp_path: Path) -> 
     """The ledger's mark stands on its own: with no bound-reply claim at all,
     a chronology already recorded as replied is not replied again, and the
     claim the attempt took is given back."""
-    job = _chronology_job(tmp_path, ["running", "delivered"])
+    job = _chronology_task(tmp_path, ["running", "delivered"])
     assert MedchronLedger(_db(tmp_path), tmp_path / "mq").mark_replied(job, "1:delivered") is True
     box = FakeMailbox()
     _ack_in_thread(box)
@@ -80,7 +80,7 @@ def test_a_chronology_the_ledger_shows_replied_sends_nothing(tmp_path: Path) -> 
 
 
 def test_a_chronology_reply_graph_refused_clears_its_mark(tmp_path: Path) -> None:
-    job = _chronology_job(tmp_path, ["running", "delivered"])
+    job = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
     box.post_status = 403
@@ -121,15 +121,15 @@ def test_every_aged_seat_file_migrates_and_an_old_row_marks_once(tmp_path: Path)
             conn.execute(sql)
         before = _columns(conn, "medchron_jobs")
         assert "reply_sent_at" not in before and "reply_key" not in before, step["commit"]
-        conn.execute(_OLD_ROW, (OLD_JOB,))
+        conn.execute(_OLD_ROW, (OLD_TASK,))
         conn.commit()
         conn.close()
         ledger = MedchronLedger(str(db), tmp_path / "q")
-        row = ledger.read(OLD_JOB)
+        row = ledger.read(OLD_TASK)
         assert row["reply_sent_at"] is None and row["reply_key"] is None, step["commit"]
-        assert ledger.mark_replied(OLD_JOB, "1:delivered") is True
-        assert ledger.mark_replied(OLD_JOB, "1:delivered") is False
+        assert ledger.mark_replied(OLD_TASK, "1:delivered") is True
+        assert ledger.mark_replied(OLD_TASK, "1:delivered") is False
         # Reopened (the migration runs again, idempotently): the mark stays.
         again = MedchronLedger(str(db), tmp_path / "q")
-        assert again.read(OLD_JOB)["reply_key"] == "1:delivered"
-        assert again.mark_replied(OLD_JOB, "1:delivered") is False
+        assert again.read(OLD_TASK)["reply_key"] == "1:delivered"
+        assert again.mark_replied(OLD_TASK, "1:delivered") is False

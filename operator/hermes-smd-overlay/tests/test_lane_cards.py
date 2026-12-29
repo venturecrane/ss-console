@@ -80,13 +80,13 @@ def _decide(led, requests, proofs, done=()):
         conn.close()
 
 
-def _lane_cards(cards):
+def _work_kind_cards(cards):
     return [c for c in cards if c["kind"] == "lane_unproven"]
 
 
-def test_a_held_job_is_carded_under_its_request_at_once(ledger, tmp_path):
+def test_a_held_task_is_carded_under_its_request_at_once(ledger, tmp_path):
     _hold(ledger, "drafting_jobs", "document-drafter.discovery_set")
-    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path)))
+    cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path)))
     assert len(cards) == 1
     c = cards[0]
     assert c["lane"] == {
@@ -100,7 +100,7 @@ def test_a_held_job_is_carded_under_its_request_at_once(ledger, tmp_path):
     assert c["who"] == "paralegal@firm.example" and c["matter"] == "2024-0042"
     # done: never again; proven since: never at all
     assert (
-        _lane_cards(
+        _work_kind_cards(
             _decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path), done={c["card_key"]})
         )
         == []
@@ -108,12 +108,12 @@ def test_a_held_job_is_carded_under_its_request_at_once(ledger, tmp_path):
     proven = _proofs(
         tmp_path, events=[{"event": "proven", "key": "document-drafter.discovery_set"}]
     )
-    assert _lane_cards(_decide(ledger, [_request(minutes_ago=2)], proven)) == []
+    assert _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], proven)) == []
 
 
 def test_a_scheduled_hold_with_no_request_is_carded_on_its_own(ledger, tmp_path):
     _hold(ledger, "negotiation_jobs", "negotiation-watch", ref=None, state="queued")
-    cards = _lane_cards(_decide(ledger, [], _proofs(tmp_path)))
+    cards = _work_kind_cards(_decide(ledger, [], _proofs(tmp_path)))
     assert len(cards) == 1
     assert (
         cards[0]["card_key"]
@@ -129,13 +129,13 @@ def test_an_unreadable_record_still_pages_a_hold_and_says_so(ledger, tmp_path):
     broken = tmp_path / "broken"
     broken.mkdir()
     (broken / "lane-proofs.yaml").write_text("lanes: [x]")
-    cards = _lane_cards(_decide(ledger, [_request()], lane_proofs.load(broken)))
+    cards = _work_kind_cards(_decide(ledger, [_request()], lane_proofs.load(broken)))
     assert cards and cards[0]["lane"]["why"] == "unreadable"
 
 
 def test_a_note_that_is_not_a_hold_is_not_a_card(ledger, tmp_path):
     ledger.job("demand_jobs", "submitted", 1, reason="refused: something else")
-    assert _lane_cards(_decide(ledger, [_request()], _proofs(tmp_path))) == []
+    assert _work_kind_cards(_decide(ledger, [_request()], _proofs(tmp_path))) == []
 
 
 def _in_turn(ledger: _Ledger, skill: str, *, session="s1", vid=VID) -> None:
@@ -147,7 +147,7 @@ def test_an_unproven_in_turn_skill_is_carded_once_per_seat(ledger, tmp_path):
     _in_turn(ledger, "rep-letter-request")
     _in_turn(ledger, "rep-letter-request", session="s2", vid="graph-msg-2")
     reqs = [_request(minutes_ago=10), _request(minutes_ago=8, vendor_message_id="graph-msg-2")]
-    cards = _lane_cards(_decide(ledger, reqs, _proofs(tmp_path)))
+    cards = _work_kind_cards(_decide(ledger, reqs, _proofs(tmp_path)))
     assert len(cards) == 1
     assert cards[0]["lane"] == {
         "key": "rep-letter-request",
@@ -165,24 +165,24 @@ def test_an_unproven_in_turn_skill_is_carded_once_per_seat(ledger, tmp_path):
 def test_a_proven_skill_or_a_proven_kind_of_it_is_not_carded(ledger, tmp_path):
     _in_turn(ledger, "document-drafter")
     proofs = _proofs(tmp_path, lanes={"document-drafter.mediation_brief": {"evidence": "x"}})
-    assert _lane_cards(_decide(ledger, [_request(minutes_ago=10)], proofs)) == []
+    assert _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], proofs)) == []
 
 
 def test_in_turn_cards_wait_for_a_readable_record(ledger, tmp_path):
     _in_turn(ledger, "rep-letter-request")
     assert (
-        _lane_cards(
+        _work_kind_cards(
             _decide(ledger, [_request(minutes_ago=10)], lane_proofs.load(tmp_path / "absent"))
         )
         == []
     )
 
 
-def test_without_proofs_the_decider_cards_no_lanes(ledger, tmp_path):
+def test_without_proofs_the_decider_cards_no_work_kinds(ledger, tmp_path):
     _hold(ledger, "drafting_jobs", "document-drafter.discovery_set")
     conn = ledger.ro()
     try:
-        assert _lane_cards(rc.decide([_request()], conn, set(), NOW)) == []
+        assert _work_kind_cards(rc.decide([_request()], conn, set(), NOW)) == []
     finally:
         conn.close()
 
@@ -251,7 +251,7 @@ def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_pa
             "taken_by": "workrunner",
         },
     ]
-    cards = _lane_cards(
+    cards = _work_kind_cards(
         _decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path, events=events))
     )
     assert len(cards) == 1
@@ -279,7 +279,7 @@ def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
             }
         )
     )
-    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))
+    cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))
     assert cards[0]["lane"]["why"] == "revoked" and cards[0]["lane"]["revoked_why"] == CLOSED_WHY
     assert cards[0]["lane"]["revoked_at"] == ""
     # No taker named: the console's closed-kind card, never the work runner's.
@@ -304,11 +304,13 @@ def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
     (d / "lane-proofs.yaml").write_text(
         yaml.safe_dump({"schema": 1, "lanes": {}, "revoked": [entry]})
     )
-    lane = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))[0]["lane"]
+    lane = _work_kind_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))[0][
+        "lane"
+    ]
     assert lane.get("revoked_taken_by") == carried
 
 
-def test_a_lane_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_path):
+def test_a_work_kind_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_path):
     p = _proofs(
         tmp_path,
         events=[
@@ -350,14 +352,14 @@ def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> lane_proofs.Pro
 
 
 @pytest.mark.parametrize("state", ["delivered", "held", "failed"])
-def test_a_revocation_never_pages_a_first_use_for_a_request_whose_job_ended(
+def test_a_revocation_never_pages_a_first_use_for_a_request_whose_task_ended(
     ledger, tmp_path, state
 ):
     """FALSIFIER: drop the ended-job check in ``_ended_before`` and each of these
     old requests pages a first use of the revoked skill."""
     _in_turn(ledger, SKILL)
     ledger.job("demand_jobs", state, 1)
-    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
+    cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
     assert cards == []
 
 
@@ -366,22 +368,22 @@ def test_a_new_request_of_a_revoked_skill_still_pages(ledger, tmp_path):
     still news; so is one with no job at all."""
     _in_turn(ledger, SKILL)
     ledger.job("demand_jobs", "submitted", 1, reason=f"lane_unproven: {SKILL}")
-    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
+    cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
     in_turn = [c for c in cards if c["lane"]["held_job"] is None]
     assert [c["lane"]["key"] for c in in_turn] == [SKILL]
     assert in_turn[0]["lane"]["why"] == "revoked"
     bare = _Ledger(tmp_path / "bare.db")
     _in_turn(bare, SKILL)
     proofs = _revoked_proofs(tmp_path / "bare")
-    assert len(_lane_cards(_decide(bare, [_request(minutes_ago=10)], proofs))) == 1
+    assert len(_work_kind_cards(_decide(bare, [_request(minutes_ago=10)], proofs))) == 1
 
 
-def test_a_skill_with_no_job_pages_only_when_answered_after_its_revocation(ledger, tmp_path):
+def test_a_skill_with_no_task_pages_only_when_answered_after_its_revocation(ledger, tmp_path):
     """A runtime revocation records its time: a reply sent before it was a use of a
     proven skill, one sent after it is a first use of a closed one."""
     _in_turn(ledger, SKILL)  # replied 3 minutes before NOW
     after = (NOW - timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
     before = (NOW + timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
     reqs = [_request(minutes_ago=10)]
-    assert len(_lane_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path, at=after)))) == 1
-    assert _lane_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path / "b", at=before))) == []
+    assert len(_work_kind_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path, at=after)))) == 1
+    assert _work_kind_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path / "b", at=before))) == []

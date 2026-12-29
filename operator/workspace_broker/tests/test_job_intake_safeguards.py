@@ -206,7 +206,7 @@ def test_an_owed_item_of_another_class_is_not_closed_and_the_memo_is_smds_too(se
     assert [r["closed_at"] for r in owed] == [None, None]
 
 
-def test_root_submit_still_queues_the_seat_job(seat, switch) -> None:
+def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
     """SMD's own submit (root) is never passed on: it queues the lane's job, owed item or not."""
     broker, db, _yaml, queue = seat
     switch(True)
@@ -359,7 +359,7 @@ def test_a_class_less_ask_from_someone_not_an_administrator_is_still_refused(sea
     assert got["accepted"] is False and got["code"] == "not_admin" and _rows(db) == []
 
 
-def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_job(seat, switch) -> None:
+def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_task(seat, switch) -> None:
     from workspace_broker import smd_owed
 
     broker, db, _yaml, queue = seat

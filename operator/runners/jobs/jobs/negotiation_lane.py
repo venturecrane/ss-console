@@ -151,7 +151,7 @@ class NegotiationLane(DraftingLane):
     def _inputs_error(self) -> Exception | None:
         return None  # the negotiation lane loads no firm inputs before it runs
 
-    def _lane_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, job_id: str) -> dict[str, str]:
         out = page_store_mod.child_env()
         if self.state_dir:
             out[STATE_ENV] = str(self.state_dir)

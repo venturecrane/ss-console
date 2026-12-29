@@ -131,7 +131,7 @@ MODE_REPLY = "reply"
 MODE_NEW_MESSAGE = "new_message"
 #: Each scheduled kind's authored lane (the skill whose scheduled_recipients it
 #: may reach).
-SCHEDULED_LANES = {
+SCHEDULED_WORK_KINDS = {
     "litigation_job": "skill:litigation-status",
     "negotiation_job": "skill:negotiation-watch",
     # 2026-10-16: a note with no request email (``note_ledger``
@@ -160,7 +160,7 @@ logger = logging.getLogger(__name__)
 #: How old an email a bare message binding may still answer.
 RECENCY_DAYS = 14
 AUDIT_TYPE = "REPLY_BINDING"
-_JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 #: Graph ids are URL-safe base64; no '/' or '+', which could restructure a path.
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
@@ -197,7 +197,7 @@ class BindingRefused(MsGraphRefused):
     code = ""
 
 
-def _job_refused(message: str, code: str) -> BindingRefused:
+def _task_refused(message: str, code: str) -> BindingRefused:
     exc = BindingRefused(message)
     exc.code = code
     return exc
@@ -307,7 +307,7 @@ def _parse(raw: Any) -> tuple[str, str]:
     kind = raw.get("kind")
     if kind in JOB_KINDS:
         job_id = str(raw.get("job_id") or "").strip()
-        if set(raw) != {"kind", "job_id"} or not _JOB_ID.match(job_id):
+        if set(raw) != {"kind", "job_id"} or not _TASK_ID.match(job_id):
             raise BindingRefused(f"a {kind} binding carries exactly the job id")
         return kind, job_id
     if kind == "message":
@@ -369,7 +369,7 @@ def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
     return f"{kind}:{ident}:{row.get('attempt') or 1}:{row['state']}"
 
 
-def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
+def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
     """A job binding's ledger checks: (the row, its reply key), or refused."""
     noun = _NOUN[kind]
     row = job_ledger(broker, kind).read(ident)
@@ -377,19 +377,19 @@ def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> t
         raise BindingRefused(f"there is no {noun} job with that id")
     refused = stop_note.refusal(kind, noun, ident, row, replyable_states(kind))
     if refused is not None:  # failed, or a silent kind's hold: SMD is told, the firm is not
-        raise _job_refused(*refused)
+        raise _task_refused(*refused)
     if kind == "medchron_job" and row["state"] == "held":
         raise BindingRefused(
             f"{noun} job {ident} stopped and SMD is finishing it; the requester hears about a chronology only "
             "when it is delivered, and SMD has been alerted. Send nothing to anyone."
         )
     if row["state"] not in replyable_states(kind):
-        raise _job_refused(
+        raise _task_refused(
             f"{noun} job {ident} has not ended (it is {row['state']}); its reply waits for that", "not_ended"
         )
     key = reply_key(kind, ident, row)
     if bound_replies.claimed(db_path, key):
-        raise _job_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
+        raise _task_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
     return row, key
 
 
@@ -453,8 +453,8 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     job_id, expected_sender, imid, key = "", "", "", ""
     row: dict[str, Any] | None = None
     if kind in JOB_KINDS:
-        row, key = _verify_job(broker, kind, ident, db_path)
-        if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
+        row, key = _verify_task(broker, kind, ident, db_path)
+        if kind in SCHEDULED_WORK_KINDS and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
         job_id, expected_sender = ident, row["requester"]
         found = request_email(ops, str(row["request_ref"] or ""))
@@ -481,10 +481,10 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
             ops, _NOUN[kind], kind, ident, row, found["conversation_id"], email=email, db_path=db_path
         )
         if answered:
-            raise _job_refused(answered, "thread_answered")
+            raise _task_refused(answered, "thread_answered")
         if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handover_answered(db_path, imid):
             # Nothing had answered the email, so the workspace answered all of it while the job still ran.
-            raise _job_refused(
+            raise _task_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
                 "reply is refused and nothing was sent. What the job filed is on its ledger.",
                 "workspace_answered",
@@ -642,7 +642,7 @@ def reply_verb(
             },
             send=transmit,
             reply=transmit,
-            internal_lane=SCHEDULED_LANES.get(v.kind) if v.mode == MODE_NEW_MESSAGE else None,
+            internal_work_kind=SCHEDULED_WORK_KINDS.get(v.kind) if v.mode == MODE_NEW_MESSAGE else None,
             refused=MsGraphRefused,
             transport=MsGraphTransportError,
             attempted_for_send=lambda _payload: [v.sender],

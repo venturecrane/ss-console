@@ -89,7 +89,7 @@ def test_submit_writes_the_row_then_the_queue_file(ledger) -> None:
     assert ledger.read(job)["state"] == "queued"
 
 
-def test_a_held_job_frees_its_scope(ledger) -> None:
+def test_a_held_task_frees_its_scope(ledger) -> None:
     job = ledger.submit(_env())
     with pytest.raises(SubmitRefused):
         ledger.submit(_env(message_ref="<abc2@mail.firm.example>"))

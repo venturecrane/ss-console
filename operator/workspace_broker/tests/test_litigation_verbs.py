@@ -149,8 +149,8 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     broker, db, _, queue, _ = seat
     out = submit(broker)
     assert out["accepted"] is True and out["state"] == "queued"
-    (job_file,) = queued(queue)
-    job = json.loads(job_file.read_text())
+    (task_file,) = queued(queue)
+    job = json.loads(task_file.read_text())
     assert job == {
         "kind": "litigation",
         "job_id": out["job_id"],
@@ -278,7 +278,7 @@ def test_an_unknown_paralegal_is_refused_in_a_sentence(seat) -> None:
     assert queued(queue) == []
 
 
-def test_a_firm_wide_job_underway_does_not_block_a_paralegal_scope(seat) -> None:
+def test_a_firm_wide_task_underway_does_not_block_a_paralegal_scope(seat) -> None:
     broker, _, _, queue, _ = seat
     assert submit(broker)["accepted"] is True
     out = submit(broker, scope={"paralegals": ["Dana"]}, message_ref="<para@mail.firm.example>")
@@ -405,7 +405,7 @@ def test_a_scheduled_run_fills_the_requester_and_the_pacific_date(seat) -> None:
     assert out["trigger"] == "scheduled"
 
 
-def test_one_scheduled_job_per_pacific_date(seat) -> None:
+def test_one_scheduled_task_per_pacific_date(seat) -> None:
     broker, _, yaml_path, _, _ = seat
     yaml_path.write_text(_yaml(cron=LIVE_CRON))
     first = scheduled(broker)["job_id"]
@@ -414,7 +414,7 @@ def test_one_scheduled_job_per_pacific_date(seat) -> None:
     assert out["accepted"] is False and out["job_id"] == first
 
 
-def test_root_may_run_a_scheduled_job_with_the_row_still_commented(seat) -> None:
+def test_root_may_run_a_scheduled_task_with_the_row_still_commented(seat) -> None:
     broker, _, _, _, _ = seat
     assert scheduled(broker, pid=1, uid=0)["accepted"] is True
 
@@ -544,7 +544,7 @@ def test_a_discovery_breakdowns_delivered_record_with_its_counts_lands(seat) -> 
     assert [k for k, _ in audit_rows(db)][-1] == "LITIGATION_TASK_DELIVERED"
 
 
-def test_a_lost_wake_on_a_delivered_job_is_audited_never_refused(seat) -> None:
+def test_a_lost_wake_on_a_delivered_task_is_audited_never_refused(seat) -> None:
     """2026-10-30: the runner daemon's lost-wake note on a delivered
     litigation job was refused ("carries only ..."), so no record of it landed."""
     broker, db, _, _, _ = seat
@@ -576,7 +576,7 @@ def test_record_and_resume_are_root_only(seat) -> None:
         call(broker, "litigation_job_resume", job_id=job, reason="x")
 
 
-def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
+def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     broker, db, _, queue, _ = seat
     job = submit(broker)["job_id"]
     root = {"pid": 1, "uid": 0}
@@ -599,7 +599,7 @@ def test_the_month_window_is_pacific() -> None:
     assert start == "2026-10-01T07:00:00.000Z" and end == "2026-11-01T07:00:00.000Z"
 
 
-def test_a_held_job_carries_its_firm_safe_hold_class(seat) -> None:
+def test_a_held_task_carries_its_firm_safe_hold_class(seat) -> None:
     """2026-10-13: a gate hold is ours; the agent reads smd_finishing, never the gate."""
     broker, _, _, _, _ = seat
     job = submit(broker)["job_id"]
@@ -630,7 +630,7 @@ def close(broker, job, **over):
     return call(broker, "litigation_job_close", pid=1, uid=0, **req)
 
 
-def test_close_moves_a_held_job_to_failed_once_with_an_ids_only_audit_row(seat) -> None:
+def test_close_moves_a_held_task_to_failed_once_with_an_ids_only_audit_row(seat) -> None:
     """FALSIFIER: before this verb a held job SMD finished by hand stayed held
     (replyable, open work) forever; nothing on the seat could end it."""
     broker, db, _, queue, _ = seat
@@ -712,7 +712,7 @@ def test_close_is_root_only(seat) -> None:
     assert broker.litigation.ledger.read(job)["state"] == "held"
 
 
-def test_a_closed_job_never_resumes_or_moves(seat) -> None:
+def test_a_closed_task_never_resumes_or_moves(seat) -> None:
     """FALSIFIER: a closed job is failed, and failed resumes; without the guard
     a resume would re-run a spend and deliver a second answer."""
     broker, _, _, queue, _ = seat

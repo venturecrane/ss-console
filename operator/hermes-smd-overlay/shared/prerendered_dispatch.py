@@ -477,9 +477,9 @@ def dispatch_prerendered(session_id: str) -> str | None:
             # (``settings.recipients: roster``, a MANAGED cron job) gets that
             # lane here too: the same scheduler fact that admits this turn's
             # own sends to the roster (send_anchor.routine_turn_lane).
-            fence_lane = send_anchor.routine_lane(routine.skill)
-            if fence_lane == send_anchor.LANE_ESCALATION:
-                fence_lane = send_anchor.routine_turn_lane(session_id) or fence_lane
+            fence_work_kind = send_anchor.routine_lane(routine.skill)
+            if fence_work_kind == send_anchor.LANE_ESCALATION:
+                fence_work_kind = send_anchor.routine_turn_lane(session_id) or fence_work_kind
             if isinstance(entry.get("routing_leg"), str) and entry["routing_leg"]:
                 audit_base["routing_leg"] = entry["routing_leg"]
             # Rung 1 carries the workbook (when one survived validation); the
@@ -501,7 +501,7 @@ def dispatch_prerendered(session_id: str) -> str | None:
                 subject=str(entry["subject"]),
                 text=sent_body,
                 anchor=None,
-                lane=fence_lane,
+                lane=fence_work_kind,
                 session_id=session_id,
                 cc=[str(c) for c in (entry.get("cc") or []) if isinstance(c, str)],
                 templated=True,
@@ -535,7 +535,7 @@ def dispatch_prerendered(session_id: str) -> str | None:
                     subject=str(entry["subject"]),
                     text=sent_body,
                     anchor=None,
-                    lane=fence_lane,
+                    lane=fence_work_kind,
                     session_id=session_id,
                     cc=[str(c) for c in (entry.get("cc") or []) if isinstance(c, str)],
                     templated=True,
@@ -630,7 +630,7 @@ def dispatch_prerendered(session_id: str) -> str | None:
                     subject=str(entry["subject"]),
                     text=skeleton,
                     anchor=None,
-                    lane=fence_lane,
+                    lane=fence_work_kind,
                     session_id=session_id,
                     cc=[str(c) for c in (entry.get("cc") or []) if isinstance(c, str)],
                     templated=True,

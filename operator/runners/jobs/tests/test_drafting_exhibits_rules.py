@@ -78,7 +78,7 @@ def test_a_word_file_is_converted_and_its_pages_kept(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("convert", [None, "fails"], ids=["no converter", "conversion fails"])
-def test_a_word_file_the_job_cannot_convert_is_left_out_and_named_never_built(tmp_path, monkeypatch, convert):
+def test_a_word_file_the_task_cannot_convert_is_left_out_and_named_never_built(tmp_path, monkeypatch, convert):
     from jobs.drafting import page_limits
 
     def fails(_src: Path, _out: Path) -> Path:
@@ -88,7 +88,7 @@ def test_a_word_file_the_job_cannot_convert_is_left_out_and_named_never_built(tm
     assert rows[("1", 1)]["decision"] == "leave_out_named" and rows[("1", 1)]["unbuildable"]
 
 
-def test_word_conversions_stop_at_the_jobs_total_and_the_rest_are_named(tmp_path, monkeypatch):
+def test_word_conversions_stop_at_the_tasks_total_and_the_rest_are_named(tmp_path, monkeypatch):
     """Release re-read 2026-12-02: each conversion had its own limit and none
     in all, so twenty slow files could take an hour. Once the job's total is
     spent no conversion starts; the file is left out and named. FALSIFIER:

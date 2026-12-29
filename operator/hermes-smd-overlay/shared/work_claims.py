@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 #: Lane ledger states that mean somebody's work is still in hand.
-LIVE_LANE_STATES = frozenset({"submitted", "running", "held"})
+LIVE_WORK_KIND_STATES = frozenset({"submitted", "running", "held"})
 
 #: Present-tense, in-progress assertions. Each is a claim about the seat's
 #: state RIGHT NOW; a future promise ("we will send it") is another question.
@@ -89,16 +89,16 @@ def named_matters(sentences: Iterable[str]) -> set[str]:
 
 
 def live_work(
-    lane_reads: Iterable[Callable[[], list[dict[str, Any]]]],
+    work_kind_reads: Iterable[Callable[[], list[dict[str, Any]]]],
 ) -> list[dict[str, Any]]:
     """Every live job, as ``{"lane", "matter_number", "id"}``. Raises when any
     read cannot answer: the caller then refuses the claim."""
     live: list[dict[str, Any]] = []
-    for read in lane_reads:
+    for read in work_kind_reads:
         for job in read() or []:
             if not isinstance(job, dict):
                 continue
-            if str(job.get("state") or "") in LIVE_LANE_STATES:
+            if str(job.get("state") or "") in LIVE_WORK_KIND_STATES:
                 live.append(
                     {
                         "lane": "lane",

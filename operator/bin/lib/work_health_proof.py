@@ -42,7 +42,7 @@ _PROOF_WORDS = {
 }
 
 
-def _found_reply_job(row: dict) -> str:
+def _found_reply_task(row: dict) -> str:
     """The job a sent reply answered, when the mailbox found it in Sent Items:
     a CONFIRM_SEND_DISPATCHED row with outcome sent, a lookup that succeeded,
     and a binding key shaped ``<kind>:<job id>:<attempt>:<state>``. "" otherwise."""
@@ -70,7 +70,7 @@ _SAME_CLOSE = timedelta(seconds=60)
 REVIEW_REJECTED = "matter_files_review_rejected"
 
 
-class JobHold(NamedTuple):
+class TaskHold(NamedTuple):
     """A hold of a job's reply (or SMD's review rejecting it), and that job."""
 
     row_id: str
@@ -78,7 +78,7 @@ class JobHold(NamedTuple):
     job: str
 
 
-def _held_wake_jobs(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tuple[datetime, str, str]]]]:
+def _held_wake_tasks(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tuple[datetime, str, str]]]]:
     """From the seat's REPLY_HELD rows that name their wake's job (overlay
     ``_held``: ``wake_job_id``): review id -> job, and session id ->
     [(held at, recipient, job)]."""
@@ -99,23 +99,23 @@ def _held_wake_jobs(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tu
     return by_review, by_session
 
 
-def review_rejections(rows: list[dict]) -> list[JobHold]:
+def review_rejections(rows: list[dict]) -> list[TaskHold]:
     """Each REPLY_HELD SMD's review rejection wrote, with the job its reply
     answered: by the review id the hold that queued it carried. A rejection whose job cannot
     be named is left out: it stays its own line."""
-    by_review, _sessions = _held_wake_jobs(rows)
-    out: list[JobHold] = []
+    by_review, _sessions = _held_wake_tasks(rows)
+    out: list[TaskHold] = []
     for ts, row in stamped(rows):
         md = meta(row)
         if row.get("action_type") != "REPLY_HELD" or reason_token(md.get("reason")) != REVIEW_REJECTED:
             continue
         job = by_review.get(str(md.get("review_id") or ""), "")
         if job:
-            out.append(JobHold(str(row.get("id") or ""), ts, job))
+            out.append(TaskHold(str(row.get("id") or ""), ts, job))
     return out
 
 
-def job_holds(rows: list[dict]) -> list[JobHold]:
+def task_holds(rows: list[dict]) -> list[TaskHold]:
     """Every hold of a job's reply: a REPLY_HELD or REPLY_FAILED its wake turn
     wrote (``wake_job_id``), and each review rejection with its job."""
     out = list(review_rejections(rows))
@@ -123,11 +123,11 @@ def job_holds(rows: list[dict]) -> list[JobHold]:
         if row.get("action_type") in ("REPLY_HELD", "REPLY_FAILED"):
             job = str(meta(row).get("wake_job_id") or "")
             if job:
-                out.append(JobHold(str(row.get("id") or ""), ts, job))
+                out.append(TaskHold(str(row.get("id") or ""), ts, job))
     return out
 
 
-def released_reply_jobs(rows: list[dict]) -> dict[str, datetime]:
+def released_reply_tasks(rows: list[dict]) -> dict[str, datetime]:
     """job id -> when a held reply that answered it was released from SMD's
     review and sent.
 
@@ -137,7 +137,7 @@ def released_reply_jobs(rows: list[dict]) -> dict[str, datetime]:
     2026-11-05). The job is the one the SAME session's ``REPLY_HELD`` named
     (``wake_job_id``) for the SAME recipient, held before the send; a release
     that names its job itself (``wake_job_id`` on the REPLY_SENT) wins."""
-    _by_review, by_session = _held_wake_jobs(rows)
+    _by_review, by_session = _held_wake_tasks(rows)
     out: dict[str, datetime] = {}
     for ts, row in stamped(rows):
         md = meta(row)
@@ -200,14 +200,14 @@ _WIPED = "true ending "
 
 def _proof_ledger(rows: list[dict]) -> _ProofLedger:
     proven: dict[str, datetime] = {}
-    replied: dict[str, datetime] = dict(released_reply_jobs(rows))
+    replied: dict[str, datetime] = dict(released_reply_tasks(rows))
     failures: dict[str, tuple[datetime, dict]] = {}
     unrecorded: dict[str, tuple[datetime, dict]] = {}
     owed: dict[str, tuple[datetime, dict]] = {}
     ended_bad: dict[str, datetime] = {}
     ended: dict[str, datetime] = {}
     for ts, row in stamped(rows):
-        answered = _found_reply_job(row)
+        answered = _found_reply_task(row)
         if answered:
             replied[answered] = max(ts, replied.get(answered, ts))
         md = meta(row)

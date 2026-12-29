@@ -40,7 +40,7 @@ from test_reply_binding import (
     _ack_in_thread,
     _call,
     _job,
-    _litigation_job,
+    _litigation_task,
     _negotiation_notice,
     _note,
     _note_box,
@@ -333,7 +333,7 @@ def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else
     assert "Call us" not in text and text.index("Set 2 - GAMMA") < text.index("This covers")
 
 
-def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
+def test_a_response_task_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
     srog, rfp = "Responses to Special Interrogatories, Set One", "Responses to Requests for Production, Set One"
     delivery = {
         "files": [{"role": "draft", "name": "A.docx"}, {"role": "draft", "name": "B.docx"}],
@@ -491,7 +491,7 @@ def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_o
 
 
 def test_a_notice_reworded_or_rounded_is_refused(tmp_path: Path) -> None:
-    _job_id, notice = _negotiation_notice(tmp_path)
+    _task_id, notice = _negotiation_notice(tmp_path)
     box = FakeMailbox()
     binding = {"kind": "negotiation_job", "job_id": notice}
     bound = _call(_broker(tmp_path, box, NEG_YAML), "msgraph_reply_bind", binding)
@@ -593,7 +593,7 @@ def _litigation_broker(tmp_path: Path):
 
 
 def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> None:
-    job = _litigation_job(tmp_path, ["running", "delivered"])
+    job = _litigation_task(tmp_path, ["running", "delivered"])
     broker = _litigation_broker(tmp_path)
     status = _call(broker, "litigation_job_status", {}, job_id=job)
     bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": job})
@@ -601,8 +601,8 @@ def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> Non
     assert 'folder "Litigation Status"' in status["job"]["reply_text"]
 
 
-def test_a_failed_job_status_carries_no_reply_text(tmp_path: Path) -> None:
-    job = _litigation_job(tmp_path, ["failed"])
+def test_a_failed_task_status_carries_no_reply_text(tmp_path: Path) -> None:
+    job = _litigation_task(tmp_path, ["failed"])
     status = _call(_litigation_broker(tmp_path), "litigation_job_status", {}, job_id=job)
     assert "reply_text" not in status["job"] and "reply_texts" not in status["job"]
 
@@ -614,7 +614,7 @@ def _samples() -> list[str]:
     return [t for _lane, _key, t in fixed_wording.delivered_templates()]
 
 
-def test_no_sentence_names_the_work_as_a_job_or_carries_a_dollar_figure() -> None:
+def test_no_sentence_names_the_work_as_a_task_or_carries_a_dollar_figure() -> None:
     for sentence in _samples():
         lowered = sentence.lower()
         assert " job" not in lowered and "pipeline" not in lowered and " model" not in lowered, sentence
