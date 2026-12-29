@@ -12,6 +12,7 @@ Provides:
 from __future__ import annotations
 
 import importlib.util
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -152,33 +153,33 @@ def load_plugin(plugin_name: str) -> ModuleType:
     except Exception:
         sys.modules.pop(sanitized, None)
         raise
-    _no_live_sweeper(module)
     return module
 
 
-class _NoSweeperThread:
-    """What a loaded plugin's sweeper start returns in a test: a thread that never ran."""
+#: The timer threads a plugin's ``register`` starts. A live one runs every 30 seconds for the rest of the
+#: run with the module state and environment of whatever test is running then: the held-reply one sent a later
+#: test's approved review (CI 2026-12-10, ``test_matter_file_facts``), and the rule-lapse one sent
+#: ``establish_pending`` to a later test's fake broker (CI 2026-12-11 on #4512, #4546 and #4552; 2026-12-28 on
+#: #4977, started by ``test_overlay_fanout.py``, which loads the plugins as Hermes does and not by
+#: ``load_plugin``). So they are held by thread name, whoever loads the plugin and whenever. A test drives a
+#: sweep itself (``_review_once``, ``run_sweep_once``, ``_sweep_lapses_once``).
+HELD_TIMER_THREADS = frozenset({"smd-held-reply-sweeper", "smd-rule-lapse-sweeper"})
+HELD: list[str] = []
 
-    def is_alive(self) -> bool:
-        return False
+
+def _hold_timer_threads() -> None:
+    original = threading.Thread.start
+
+    def start(self: threading.Thread) -> None:
+        if self.name in HELD_TIMER_THREADS:
+            HELD.append(self.name)
+            return
+        original(self)
+
+    threading.Thread.start = start  # type: ignore[method-assign]
 
 
-def _no_live_sweeper(module: ModuleType) -> None:
-    """No timer thread a plugin's ``register`` starts ever runs in a test.
-
-    Both plugins with a ``sweeper`` start one: the reply plugin's held-reply sweeper and the
-    establishment plugin's rule-lapse sweeper. A live one runs every 30 seconds for the rest of the
-    run with the module state and environment of whatever test is running then. The held-reply one
-    claimed a later test's approved review row and sent it through its own stale plugin instance (CI
-    2026-12-10, ``test_matter_file_facts``). The rule-lapse one sent
-    ``establish_pending`` to whichever test's fake broker was installed, failing that test's "nothing
-    reached the broker" check (CI 2026-12-11 on #4512, #4546 and #4552:
-    ``test_rule_request_loop.py`` and ``test_establishment_plugin.py``). tests/test_no_stray_sweeper.py
-    pins both. A test drives a sweep itself (``_review_once``, ``run_sweep_once``,
-    ``_sweep_lapses_once``) or patches the start it wants."""
-    sweeper = getattr(module, "sweeper", None)
-    if sweeper is not None and hasattr(sweeper, "start_sweeper_thread"):
-        sweeper.start_sweeper_thread = lambda **_kw: _NoSweeperThread()
+_hold_timer_threads()
 
 
 def write_seat_yaml(
