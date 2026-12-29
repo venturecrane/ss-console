@@ -72,7 +72,7 @@ OPS: dict[str, Op] = {
     # THE CLIENT'S SYSTEM, READ. words: 1-120 characters. matters: number id title caption status
     "cases": Op("words", READ, {"more": bool, "matters": list}, "connector", "cases"),
     # files: id name ext size folderId updated modified created folder. No hash. name is WITHOUT the extension; a few
-    # rows carry it in both (jobs.filing.full_name). folder: whole path. A file just saved can be missing for minutes
+    # rows carry it in both (tasks.filing.full_name). folder: whole path. A file just saved can be missing for minutes
     "matter_listing": Op("matter_id", READ, {"files": list}),
     # files: {id: the name to write it under in dest}. sha256 and created by id, failed{id: why}
     "pull_files": Op("matter_id files dest partial?", READ, {"sha256": dict, "created": dict, "failed": dict}),

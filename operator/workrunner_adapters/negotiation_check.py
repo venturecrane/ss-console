@@ -164,7 +164,7 @@ _HEAD = re.compile(
 def _messages(text: str) -> list[Any]:
     """A document's messages read back from its numbered text (the seat's ``messages.render``): its headers are
     the ones numbered 0, 1, 2 ... in order."""
-    from jobs.negotiation import messages as msgs  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.negotiation import messages as msgs  # pyright: ignore[reportMissingImports] - the task runner
 
     heads: list[re.Match[str]] = []
     for m in _HEAD.finditer(text):
@@ -195,8 +195,8 @@ def _case(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str,
 
 
 def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The tabs the readers were shown (jobs/negotiation/view.py ``shown``) as the seat holds them."""
-    from jobs.negotiation import rows  # pyright: ignore[reportMissingImports]
+    """The tabs the readers were shown (tasks/negotiation/view.py ``shown``) as the seat holds them."""
+    from tasks.negotiation import rows  # pyright: ignore[reportMissingImports]
 
     return [
         {"plaintiff_index": int(t["tab"]) - 1, "name": str(t.get("name") or ""), "details": rows.OPERATOR_MARK,
@@ -221,7 +221,7 @@ def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, A
 
 def decided(index: list[dict[str, Any]], about: dict[str, Any], texts: dict[str, str], given: list[Any]) -> dict:
     """What the seat would do with these answers to one matter: its own plan (``enter_outcomes.matter_plan``)."""
-    from jobs.negotiation import enter_outcomes, enter_record, quotes, scan, text as text_mod, votes  # pyright: ignore[reportMissingImports]
+    from tasks.negotiation import enter_outcomes, enter_record, quotes, scan, text as text_mod, votes  # pyright: ignore[reportMissingImports]
 
     firm = quotes.Firm(frozenset(about["firm"]["domains"]), tuple(about["firm"]["names"]))
     (known,) = about["matters"]
@@ -270,7 +270,7 @@ def score(key: dict[str, Any], plan: dict[str, Any]) -> Counter[str]:
 
 
 def _line(plan: dict[str, Any], text: bool) -> dict[str, Any]:
-    from jobs.negotiation import enter_apply  # pyright: ignore[reportMissingImports]
+    from tasks.negotiation import enter_apply  # pyright: ignore[reportMissingImports]
 
     done = {
         g["key"]: {"entries": [{"status": "written", "row": e["row"]} for e in g["entries"]], "summary_stale": False}
@@ -286,7 +286,7 @@ def _line(plan: dict[str, Any], text: bool) -> dict[str, Any]:
 
 def check(folder: Path, keys: dict[str, Any], text: bool = False) -> list[dict[str, Any]]:
     """Every case under ``folder``: a line per matter and set of answers, then the totals."""
-    from jobs.negotiation import votes  # pyright: ignore[reportMissingImports]
+    from tasks.negotiation import votes  # pyright: ignore[reportMissingImports]
 
     lines: list[dict[str, Any]] = []
     total: Counter[str] = Counter()

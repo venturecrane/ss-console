@@ -108,7 +108,7 @@ def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path)
 
 def test_the_check_sees_the_venv_as_a_steps_child_does(tmp_path: Path) -> None:
     """A step's child gets PYTHONPATH the operator tree alone (workrunner/core/executor.py CHILD_ENV), so the
-    jobs runner it reads is the venv's install: the check is run the same way, never with the checkout's
+    task runner it reads is the venv's install: the check is run the same way, never with the checkout's
     runners/jobs on the path, which would hide a stale installed copy of it."""
     seen = tmp_path / "seen"
     python = f'case "$*" in *--check-kind*) echo "$PYTHONPATH" > {seen}; exit 0 ;; esac'

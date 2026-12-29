@@ -24,7 +24,7 @@ WHO ASKED (2026-12-09). Until then every attorney-scoped rule was left out,
 and almost every rule a real firm had recorded was its requesting attorney's,
 so its drafts followed none of them. The attorney is the firm's roster entry
 whose email is the requester's (:func:`attorney_of`, the roster the old route's
-documents read: jobs/attorneys/roster.py, byte twin of the connector SDK's).
+documents read: tasks/attorneys/roster.py, byte twin of the connector SDK's).
 No roster, an unreadable one, or no entry with that email: nobody, and only
 the firm-wide rules go in.
 
@@ -55,14 +55,14 @@ def _fold(name: Any) -> str:
 
 def roster_path() -> str:
     """Where the seat installs the firm's roster: the roster module's own directory and file name."""
-    from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+    from tasks.attorneys import roster  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
     return f"{roster.DEFAULT_DIR}/{roster.FILE_NAME}"
 
 
 def attorney_of(roster_json: bytes, email: str | None) -> str | None:
     """The roster's attorney whose email is ``email``, by name; None when there is no such one to be sure of."""
-    from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+    from tasks.attorneys import roster  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
     try:
         found = roster.parse(roster_json.decode("utf-8")) if roster_json.strip() else None

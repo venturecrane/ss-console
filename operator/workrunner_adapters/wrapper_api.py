@@ -1,4 +1,4 @@
-"""The Messages API as the jobs runner's doorway calls it, reached through the root wrapper, never with a key here.
+"""The Messages API as the task runner's doorway calls it, reached through the root wrapper, never with a key here.
 
 The driver never holds the client's key (bin/ops-workrunner-run unsets it; 2026-12-11): the walled wrapper
 (ops-machine/bin/workrunner-agent) reads it as root. Its ``--api <op> [<batch id>]`` mode makes one Messages API
@@ -9,7 +9,7 @@ request shaping, caching, retries, ledger and batch lifecycle run unchanged.
 
 An answer the wrapper could not get is raised as the SDK's own error class (``anthropic.APIStatusError`` with the
 HTTP status, or ``anthropic.APIConnectionError``), so the doorway retries what it retries and raises what it raises
-(jobs/deadline.py ``classify_error``).
+(tasks/deadline.py ``classify_error``).
 """
 
 from __future__ import annotations
@@ -39,8 +39,8 @@ def namespace(value: Any) -> Any:
 
 def api_error(said: str) -> Exception:
     """The SDK's error for the wrapper's failure line: ``HTTP <status>`` or anything else (the network)."""
-    import anthropic  # pyright: ignore[reportMissingImports] - the jobs runner's venv
-    import httpx  # pyright: ignore[reportMissingImports] - the jobs runner's venv
+    import anthropic  # pyright: ignore[reportMissingImports] - the task runner's venv
+    import httpx  # pyright: ignore[reportMissingImports] - the task runner's venv
 
     request = httpx.Request("POST", URL)
     parts = said.split()

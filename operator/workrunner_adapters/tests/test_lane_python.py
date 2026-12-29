@@ -143,7 +143,7 @@ def test_a_stale_copy_of_the_jobs_runner_beside_an_editable_connector_and_contra
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The check reads the venv as a step's child does (PYTHONPATH the operator tree alone), so a venv whose
-    jobs runner is an installed copy fails it even when the connector and the contract read the checkout."""
+    task runner is an installed copy fails it even when the connector and the contract read the checkout."""
     import importlib
 
     def from_where(name: str, *a: Any) -> Any:
@@ -199,7 +199,7 @@ def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monk
     monkeypatch.setattr(lane_python, "pins_current", lambda: True)
     monkeypatch.setattr(lane_python, "_sites", lambda: [site])
     assert lane_python.missing("drafting") == ["jobs (an installed copy, not this checkout)"]
-    # The same contract read from the venv's own site-packages is a copy, as the jobs runner is.
+    # The same contract read from the venv's own site-packages is a copy, as the task runner is.
     served = from_where
 
     def contract_copied(name: str, *a: Any) -> Any:

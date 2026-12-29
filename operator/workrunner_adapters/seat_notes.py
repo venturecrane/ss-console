@@ -3,8 +3,8 @@
 
 ``note_preview`` and ``note_send`` are one program (``BROKER_SCRIPT``) run as root on the seat by the jobs
 runner's python, speaking one JSON line to the broker's socket through the runner's own socket client
-(``jobs.broker_socket``, the one client every process carries) at the runner's own socket path
-(``jobs.seat_layout``). Root because both verbs are root only.
+(``tasks.broker_socket``, the one client every process carries) at the runner's own socket path
+(``tasks.seat_layout``). Root because both verbs are root only.
 The request travels in a root-only file in the seat's /tmp, removed when the call ends, never in argv (a
 note's filed documents may be long, and argv is readable by every process). The socket waits up to
 ``SOCKET_S``: a send reads the mailbox, posts and looks the message up in Sent Items, which takes far
@@ -33,7 +33,7 @@ SOCKET_S = 300
 #: One request to the broker's socket, read from a root-only file; the reply as one line after the mark.
 BROKER_SCRIPT = r"""
 import json, sys
-from jobs.broker_socket import connect, encode, read_reply
+from tasks.broker_socket import connect, encode, read_reply
 sock_path, req_path, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
 req = json.load(open(req_path, encoding="utf-8"))
 if req.get("action") not in ("note_preview", "note_send"):
@@ -132,8 +132,8 @@ class NoteOps:
 
     @staticmethod
     def _broker_socket() -> str:
-        """The broker's socket path, as the jobs runner names it (one home: ``jobs.seat_layout``)."""
-        from jobs import seat_layout  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        """The broker's socket path, as the task runner names it (one home: ``tasks.seat_layout``)."""
+        from tasks import seat_layout  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
         return str(seat_layout.BROKER_SOCKET)
 

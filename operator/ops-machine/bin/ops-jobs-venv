@@ -1,5 +1,5 @@
 #!/bin/bash
-# ops-jobs-venv [<repo>]: create, or bring up to date, the jobs runner's venv the work runner runs in
+# ops-jobs-venv [<repo>]: create, or bring up to date, the task runner's venv the work runner runs in
 # (<repo>/operator/runners/jobs/.venv; repo default OPS_REPO, else ~/dev/ss-console), as run as ops on a
 # client workspace by bin/ops-bootstrap and, when a job's lane check fails, by bin/ops-workrunner-run under
 # its venv lock before it would hold the job.

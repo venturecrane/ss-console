@@ -144,9 +144,9 @@ def test_a_filed_text_files_words_are_the_bytes_hashed(tmp_path: Path, monkeypat
 def test_a_filed_word_files_words_are_read_from_its_bytes(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER: hand the Word reader the path and it reads the file again."""
     seen: list[Any] = []
-    fake = types.ModuleType("jobs.matter.word")
+    fake = types.ModuleType("tasks.matter.word")
     fake.cells_once_docx_text = lambda src: seen.append(src) or "the words"  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "jobs.matter.word", fake)
+    monkeypatch.setitem(sys.modules, "tasks.matter.word", fake)
     doc = tmp_path / "responses.docx"
     doc.write_bytes(b"PK word bytes")
     [got] = note_by_hand.filed_documents([str(doc)])
@@ -192,13 +192,13 @@ def _broker(answer: dict[str, Any] | None):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: The jobs runner from this checkout, which the seat's jobs python has installed.
+#: The task runner from this checkout, which the seat's jobs python has installed.
 JOBS_ROOT = Path(__file__).resolve().parents[2] / "runners" / "jobs"
 TASKS_PYTHON = "seat-jobs-python"  # stands for the seat layout's TASKS_PYTHON
 
 
 def _here(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-    """A seat command on this machine: the seat's pythons are this one, the jobs runner from this checkout
+    """A seat command on this machine: the seat's pythons are this one, the task runner from this checkout
     on its path (so ``-I`` is dropped: it would ignore that path)."""
     if argv[0] in ("python3", TASKS_PYTHON):
         argv = [sys.executable, *[a for a in argv[1:] if a != "-I"]]
@@ -337,8 +337,8 @@ def _placed_here(seat: LocalSeat):
 
 
 def test_the_send_op_runs_on_the_jobs_python_at_the_runners_socket() -> None:
-    """The seat command is the jobs runner's python (its broker client) at the socket the runner names."""
-    from jobs import seat_layout  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+    """The seat command is the task runner's python (its broker client) at the socket the runner names."""
+    from tasks import seat_layout  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     seen: list[list[str]] = []
     seat = LocalSeat("unused")

@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
-from jobs.workspace_seat import WorkspaceSeat
+from tasks.workspace_seat import WorkspaceSeat
 
 from eight import save, supervisor
 from eight.plumbing import seat as real

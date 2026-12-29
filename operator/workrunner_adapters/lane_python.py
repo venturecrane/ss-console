@@ -61,7 +61,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # for marks of ours before it is filed (records_contract.file_marks), its matter pages read by the contract's
     # own rules (doc_pages.py, result_cites.py), and a served form filled on the firm's own fillable copy of the
     # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy
-    # (jobs/drafting/forms/propound.py). No drafting or demand kind runs here.
+    # (tasks/drafting/forms/propound.py). No drafting or demand kind runs here.
     "drafting": (
         *COMMON,
         "docx",
@@ -91,13 +91,13 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.wordxml",
     ),
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
-    # jobs runner's own code (negotiation_sitting.py).
+    # task runner's own code (negotiation_sitting.py).
     "negotiation": COMMON,
-    # The litigation status list and its reports: the jobs runner's own litigation job, run unchanged in a child
+    # The litigation status list and its reports: the task runner's own litigation job, run unchanged in a child
     # (litigation_sitting.py): its workbook, its PDF reads and its model doorway.
     "litigation_list": (*COMMON, "openpyxl", "pymupdf", "yaml", "anthropic", "httpx"),
     # The hand-over's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
-    # jobs runner's matter pulls), the one shared check before filing.
+    # task runner's matter pulls), the one shared check before filing.
     "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.

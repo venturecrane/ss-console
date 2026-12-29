@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from jobs.firmbase import own_papers
+from tasks.firmbase import own_papers
 
 from workrunner_adapters import stock_keeper as K
 from workrunner_adapters import stock_keeper_state as S

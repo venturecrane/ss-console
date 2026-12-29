@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
-pytest.importorskip("jobs.drafting.exhibits", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the jobs venv's")
 pillow_heif = pytest.importorskip("pillow_heif", reason="the HEIC reader is the jobs venv's")
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat  # noqa: E402 - the jobs venv's, imported after the skips
@@ -111,7 +111,7 @@ def test_a_photograph_keeps_every_pixel_and_its_own_bytes(home) -> None:
 @pytest.mark.parametrize("ending", ["jpg", "png", "tif", "heic"])
 def test_one_picture_makes_the_same_bytes_every_time(tmp_path, ending) -> None:
     """A page that was read and paid for is found again by its file's bytes."""
-    from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the task runner
 
     path = tmp_path / f"a.{ending}"
     _photo((800, 600)).save(path)
@@ -153,7 +153,7 @@ def test_a_long_screenshot_is_cut_into_readable_pages_that_overlap(home, ending)
 
 
 def test_a_picture_too_large_to_open_is_refused_by_name(home, capsys, monkeypatch) -> None:
-    from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the task runner
 
     monkeypatch.setattr(exhibit_image, "MAX_PIXELS", 100_000)
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", Image.MAX_IMAGE_PIXELS)  # opening sets PIL's own: put it back
@@ -245,7 +245,7 @@ def test_a_page_left_out_as_damaged_is_a_finding_until_the_reply_names_its_file(
 
 
 def test_an_exhibit_whose_pages_do_not_add_up_is_not_built(home, monkeypatch) -> None:
-    from jobs.drafting import exhibits  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits  # pyright: ignore[reportMissingImports] - the task runner
 
     real = exhibits.read_pages
     monkeypatch.setattr(exhibits, "read_pages", lambda *a, **k: real(*a, **k)[:-1])
@@ -299,7 +299,7 @@ def test_a_file_no_page_can_be_made_from_is_refused_by_its_id(home, capsys, kind
 
 def test_a_heic_with_no_reader_says_what_to_do(home, capsys, monkeypatch) -> None:
     """A workspace whose Python is from before the pin."""
-    from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the task runner
 
     _photo().save(_files(home) / "p-1 Scene", "HEIF")  # no file ending: known by its bytes
     _photo().save(_files(home) / "p-2 Scene.jpg")
@@ -609,7 +609,7 @@ def test_a_file_the_firm_never_puts_in_an_exhibit_is_said(home, capsys) -> None:
 
 def test_the_seats_program_answers_the_firms_name_and_its_page_rules(tmp_path: Path, capsys, monkeypatch) -> None:
     """The program the seat runs, run here on an invented firm file."""
-    from jobs.drafting import firm, levers  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import firm, levers  # pyright: ignore[reportMissingImports] - the task runner
 
     data = {
         "firm": {"slug": "x", "display_name": "Invented Law LLP"},

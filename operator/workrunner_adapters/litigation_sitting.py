@@ -2,7 +2,7 @@
 
 One waiting litigation job (the seat's litigation lane, ``litigation-status`` and its reports: a status list
 asked for by email or queued by the weekday schedule, the deadlines report, a staff reassignment, the
-discovery breakdown) is run here by the SAME job the seat's route ran, unchanged: ``python -m jobs litigate
+discovery breakdown) is run here by the SAME job the seat's route ran, unchanged: ``python -m tasks litigate
 <job dir>`` (runners/tasks/tasks/litigation/), with its stages, its gates (a value the file does not support
 prints "Not in file", #4367), its filing and its read-back. Only its two doors differ:
 
@@ -31,7 +31,7 @@ The sitting, in order:
 
 A list somebody ASKED for is not run so: it is a request of the workspace's roles, and ``build`` (below) is the
 ready-made run that makes every one a request asks for, each in its own ``job/<its id>``. It runs the same job from the
-envelope the seat settled for the list, to its own stop before it files (jobs/proof_mode.py): the files are built and checked, and nothing is saved, sent or marked. The
+envelope the seat settled for the list, to its own stop before it files (tasks/proof_mode.py): the files are built and checked, and nothing is saved, sent or marked. The
 roles' own code saves them, once litigation_accept.py has said they are the ones built here. The job's closing step,
 each matter's last delivered values, waits for that save (``commit``).
 
@@ -80,7 +80,7 @@ DATA = "litigation-data"
 SEEDED = ".seeded-from-seat"
 #: In a request's home: how each of its lists' last build ended, what it said, and each file it made, by the list's id.
 BUILT = "litigation-built.json"
-#: The rate card the jobs runner prices with (the one the workspace's direct calls use, direct_model.py).
+#: The rate card the task runner prices with (the one the workspace's direct calls use, direct_model.py).
 PRICING = Path(__file__).resolve().parents[1] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 #: The child's endings, as ``jobs litigate`` writes them.
 ENDINGS = ("delivered", "held", "failed")
@@ -189,7 +189,7 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any], jd: Path | Non
     jd = jd or home / JOB
     (jd / "data").mkdir(parents=True, exist_ok=True)
     write_whole(jd / "job.json", json.dumps(got["job"], indent=1))
-    write_whole(jd / "envelope.json", json.dumps(env))  # its limits stamp (job_measures.child_env)
+    write_whole(jd / "envelope.json", json.dumps(env))  # its limits stamp (task_measures.child_env)
     lay_files(home / INPUTS, dict(got.get("firm") or {}))
     state_dir(home).mkdir(parents=True, exist_ok=True)
     return jd
@@ -197,12 +197,12 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any], jd: Path | Non
 
 def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, str] | None = None) -> dict[str, str]:
     """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
-    route gave them (job_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
+    route gave them (task_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
-    from jobs import budget, job_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.litigation import manifest  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import budget, task_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.litigation import manifest  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
 
     del job_id  # the job file names it
     return {
@@ -214,7 +214,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, st
         budget.PRICING_ENV: str(PRICING),
         manifest.DATA_ENV: str(data_root(home)),
         page_store.ENV: str(textcache_dir(home)),  # the store of paid text, on as on every lane seat
-        **job_measures.child_env(jd),
+        **task_measures.child_env(jd),
         **(doors or {}),
     }
 
@@ -235,11 +235,11 @@ def run_child(
 ) -> dict[str, Any] | None:
     """The job, to its verdict; None when the wall stopped it first (it goes on at the next sitting). The stop before
     filing is an ending only of a run whose ``doors`` asked for it."""
-    from jobs import proof_mode  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import proof_mode  # pyright: ignore[reportMissingImports] - the task runner
 
     ends = (*ENDINGS, proof_mode.OUTCOME) if proof_mode.PROOF_ENV in (doors or {}) else ENDINGS
     argv = [
-        sys.executable, "-m", "jobs", "litigate", str(jd),
+        sys.executable, "-m", "tasks", "litigate", str(jd),
         "--inputs", str(home / INPUTS), "--state-dir", str(state_dir(home)),
     ]  # fmt: skip
     try:
@@ -256,17 +256,17 @@ def run_child(
         except ValueError:
             v = {}
     if not isinstance(v, dict) or v.get("verdict") not in ends:
-        from jobs.litigation.reassign.write import no_verdict  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.litigation.reassign.write import no_verdict  # pyright: ignore[reportMissingImports] - the task runner
 
         v = no_verdict(jd, done.returncode)
     return v
 
 
 def measures(seat: SeatCall, jd: Path, job_id: str) -> None:
-    """The job's limits and measurements on its seat row, as the seat's route sent them (job_measures.send)."""
-    from jobs import job_measures  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+    """The job's limits and measurements on its seat row, as the seat's route sent them (task_measures.send)."""
+    from tasks import task_measures  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
-    got, limits = job_measures.measured(jd)
+    got, limits = task_measures.measured(jd)
     if got or limits:
         seat("measures", {"lane": "litigation", "job": job_id, "limits": limits, **({"measures": got} if got else {})})
 
@@ -345,8 +345,8 @@ class Held(Exception):
 def _paused(v: dict[str, Any]) -> str:
     """The word of a run whose write the seat held (``seat_paused``, or its limit's word), or "". Nothing of that write
     was sent, and the job goes on from the stage it was in. Its verdict names the class that was raised: any class of
-    a held write is one (jobs/workspace_seat.py ``hold_named``)."""
-    from jobs import workspace_seat  # pyright: ignore[reportMissingImports] - the jobs runner
+    a held write is one (tasks/workspace_seat.py ``hold_named``)."""
+    from tasks import workspace_seat  # pyright: ignore[reportMissingImports] - the task runner
 
     said = re.match(r"unexpected: (\w+) at ", str(v.get("reason") or "")) if v.get("verdict") == "failed" else None
     kind = workspace_seat.hold_named(said[1]) if said else None
@@ -452,7 +452,7 @@ def built(home: Path) -> dict[str, dict[str, Any]]:
 
 
 def _built(row: str, env: dict[str, Any], home: Path, seat: SeatCall, run: Run, spent: list[int]) -> dict[str, Any]:
-    from jobs import proof_mode  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import proof_mode  # pyright: ignore[reportMissingImports] - the task runner
 
     jd = home / JOB / row
     # The seat opens the list's row in the lane's ledger on this first note; ``inputs`` refuses an id with none.
@@ -505,7 +505,7 @@ def _hand_back(made: dict[str, Any], task: str) -> str:
 
 
 def _cents(jd: Path, reported: Any) -> int:
-    from jobs import spend  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import spend  # pyright: ignore[reportMissingImports] - the task runner
 
     return spend.recorded_cents(jd, "litigation", reported)
 
@@ -546,9 +546,9 @@ def _delivered(home: Path, task: str) -> bool:
 
 
 def _mark(home: Path, jd: Path) -> None:
-    from jobs.litigation import job  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.litigation.discovery12.run import Discovery12Run  # pyright: ignore[reportMissingImports] - the same
-    from jobs.litigation.run import LitigationRun  # pyright: ignore[reportMissingImports] - the same
+    from tasks.litigation import job  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.litigation.discovery12.run import Discovery12Run  # pyright: ignore[reportMissingImports] - the same
+    from tasks.litigation.run import LitigationRun  # pyright: ignore[reportMissingImports] - the same
 
     kinds: dict[str, Any] = {"status": LitigationRun, "discovery12": Discovery12Run}
     made = kinds.get(job.load(jd).report)
@@ -561,7 +561,7 @@ def _mark(home: Path, jd: Path) -> None:
 
 LANE = LaneJob(lane="litigation", envelope_op="litigation_envelope", envelope_file=ENVELOPE, driver=run_litigation)
 
-#: The job id of the seat's no-job reads (jobs/litigation/workspace_job.py ``SEED``).
+#: The job id of the seat's no-job reads (tasks/litigation/workspace_task.py ``SEED``).
 SEED = "seed"
 
 
@@ -589,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
     ``seed`` prints counts only; ``build`` its one line; ``commit`` nothing."""
     import argparse
 
-    from jobs import budget  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import budget  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters.seat_calls import RealSeat
 

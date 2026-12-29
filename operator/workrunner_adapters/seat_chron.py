@@ -6,7 +6,7 @@
   date, the requester and the request's message id, an update's block).
 - ``chron_facts``: one read-only program on the seat, root, in the jobs venv,
   with the daemon's broker socket: the firm's per-job cap and month budget
-  (``jobs.medchron.config``, the job's own ``cap_usd`` when lower) and its
+  (``tasks.medchron.config``, the job's own ``cap_usd`` when lower) and its
   ``chronology.treatment_gap_days`` (None when unset), its provider alias table and status suffix (the
   exhibits group a provider's names by them, records_contract/providers.py), the month's
   cents spent and the cycle's pages left without this job (the broker's
@@ -18,11 +18,11 @@
   names its card holds (a maiden, married or also-known-as name), read through
   the Smokeball connector on the seat, read only.
 - ``matter_listing``: the matter's live files (id, name, ext, size), read only,
-  through the jobs runner's ssh seat: the disk floor and finding the delivered
+  through the task runner's ssh seat: the disk floor and finding the delivered
   chronology by the firm's own file name.
 - ``chron_take``, ``chron_progress``, ``chron_hold_allowance``, ``chron_release``,
-  ``chron_end``, ``chron_approved``: ``python -m jobs.medchron.workspace_job
-  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/medchron/workspace_job.py):
+  ``chron_end``, ``chron_approved``: ``python -m tasks.medchron.workspace_task
+  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/medchron/workspace_task.py):
   the job taken (the row RUNNING with a ``workrunner`` reason), its stage note
   (the same text as the sitting's ``continue:`` marker), its wait for SMD's
   approval of pages past the allowance (still running; the ops machine sends
@@ -30,7 +30,7 @@
   could-not only), and the pages SMD approved (an integer). Each exits 0 done,
   4 already so, 2 refused, or 3 failed partway (sent once more). Every line is
   built in one function (``chron_argv``).
-- ``chron_deliver``: ``python -m jobs.medchron.deliver_by_smd <job> <record> --by
+- ``chron_deliver``: ``python -m tasks.medchron.deliver_by_smd <job> <record> --by
   workrunner --notify [--update]``, dry run then ``--confirm <digest>``, root
   (runners/tasks/tasks/medchron/deliver_by_smd.py): the covered set, the pages
   read per file and the run's cost, once; a repeat of the digest records nothing.
@@ -56,8 +56,8 @@ import json, sqlite3, sys
 from pathlib import Path
 job, matter_id, ref, run_dir, socket, requests_db, queue_cap = sys.argv[1:8]
 out = {"ok": True}
-from jobs.broker_client import BrokerClient
-from jobs.medchron import config
+from tasks.broker_client import BrokerClient
+from tasks.medchron import config
 cfg = config.load(None)
 cap = float(cfg.per_job_cap_usd)
 if queue_cap:
@@ -132,14 +132,14 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 """
 
 
-#: The chronology lane's take (runners/tasks/tasks/medchron/workspace_job.py): every lane's verbs, its wait for
+#: The chronology lane's take (runners/tasks/tasks/medchron/workspace_task.py): every lane's verbs, its wait for
 #: SMD's approval of pages past the allowance, the pages approved, and the approval the firm's standing
 #: setting writes (``limits.mode: proceed``).
 CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved", "approve-standing")
-#: A progress marker as the seat keeps it (workspace_job.py ``MARKER``).
+#: A progress marker as the seat keeps it (workspace_task.py ``MARKER``).
 MARKER = re.compile(r"\A[a-z][a-z0-9_]{0,59}\Z")
 CHRON = Lane(
-    module="jobs.medchron.workspace_job",
+    module="tasks.medchron.workspace_task",
     verbs=CHRON_VERBS,
     marker=MARKER,
     queue="TASKS_QUEUE",
@@ -167,7 +167,7 @@ class ChronOps(TakeOps):
     def op_chron_facts(
         self, job: str, matter_id: str, request_ref: str = "", cap_usd: float | None = None
     ) -> dict[str, Any]:
-        from jobs.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the task runner
 
         argv = [
             "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['TASKS_RUN']}",
@@ -209,8 +209,8 @@ class ChronOps(TakeOps):
 
     def op_chron_approval_file(self, job: str) -> dict[str, Any]:
         """The pages SMD approved for the job, from the approval file itself (``allowance-approval.json`` in
-        its job dir, jobs/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
-        A dry sitting's fallback when the seat has no ``workspace_job approved`` yet."""
+        its job dir, tasks/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
+        A dry sitting's fallback when the seat has no ``workspace_task approved`` yet."""
         data = self._read_file(f"{self.layout['TASKS_RUN']}/jobs/{job}/allowance-approval.json")  # type: ignore[attr-defined]
         try:
             rows = (json.loads(data) or {}).get("approvals") if data else []
@@ -235,7 +235,7 @@ class ChronOps(TakeOps):
         with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
-            argv = [self.layout["TASKS_PYTHON"], "-m", "jobs.medchron.deliver_by_smd", job, path]
+            argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.medchron.deliver_by_smd", job, path]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if update else [])]
             done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))  # type: ignore[attr-defined]
         return delivered_answer(done)

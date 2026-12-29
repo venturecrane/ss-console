@@ -131,7 +131,7 @@ def test_a_killed_run_counts_what_its_transcript_says(home: Path, tmp_path: Path
 
 def test_the_prices_are_the_jobs_runners_own() -> None:
     """The arithmetic is a copy, so it is held to the original on every model of the card."""
-    from jobs.budget import Pricing
+    from tasks.budget import Pricing
 
     theirs = Pricing.load(cost.PRICES)
     card = json.loads(cost.PRICES.read_text())

@@ -163,7 +163,7 @@ class Sitting(sitting.Sitting):
         self.gate: str | None = None
         #: The new files' digest when this sitting laid the matter out again for a waiting job; "" otherwise.
         self.refreshed = ""
-        #: The workspace's store of transcribed pages (chron_page_store.py); None without the jobs runner.
+        #: The workspace's store of transcribed pages (chron_page_store.py); None without the task runner.
         self.page_store = chron_page_store.open_store()
 
     def marker(self, st: store.Store, job_id: int) -> str:

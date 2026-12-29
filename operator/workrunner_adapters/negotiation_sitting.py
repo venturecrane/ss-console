@@ -6,7 +6,7 @@ One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/nego
 - ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the job's home
   (``negotiation-plan.json``, so a later sitting of the same slot never re-plans), and each planned
   document, and each earlier one of its matter, split into its messages and numbered by the seat's own code
-  (jobs/negotiation/messages.py, the one place this lane imports the jobs runner), as the seat will number
+  (tasks/negotiation/messages.py, the one place this lane imports the task runner), as the seat will number
   them when it decides, beside each matter's tabs as they stand: the doorway's ``documents`` read. A document
   the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
@@ -15,7 +15,7 @@ One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/nego
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
   not read as failed; the writer fetches each document again, checks its sha256, decides by
-  jobs/negotiation/votes.py and enters and emails from the confirmed plan. Always sent, an empty slot
+  tasks/negotiation/votes.py and enters and emails from the confirmed plan. Always sent, an empty slot
   included: the seat moves its cursor past what the slot read only on a delivery;
 - ``done``: the laid-out inputs, the plan and the staged record removed.
 
@@ -60,7 +60,7 @@ def before_take(s: LaneSitting, cap_micros: int) -> str | None:
 def split(document: dict[str, Any], earlier: bool = False) -> dict[str, Any]:
     """One document as the readers get it: its messages split and numbered by the seat's code. ``earlier``: it was
     saved before, and is there to show the whole negotiation."""
-    from jobs.negotiation import messages  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.negotiation import messages  # pyright: ignore[reportMissingImports] - the task runner
 
     ms = messages.split(str(document.get("text") or ""), str(document.get("ext") or ""))
     return {
