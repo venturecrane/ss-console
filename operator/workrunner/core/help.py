@@ -278,7 +278,9 @@ def clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str,
     if row["stop_code"] == "presumed_spend_at_cap":
         spend.absorb_presumed(conn, job_id, int(row["generation"]))
     # A refused call kept as its key's answer would only be refused again, free, whatever was put right since.
-    spend.set_aside_failed_calls(conn, job_id, row["step"])
+    refused = spend.set_aside_failed_calls(conn, job_id, row["step"])
+    if not refused and row["stop_code"] == "work_failed":  # no call was refused, so an answer is what stopped it
+        spend.set_aside_last_answer(conn, job_id, row["step"])
     _close(conn, row, "cleared", now=now, **saved)
     conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ?", (job_id,))
     store.transition(conn, job_id, "queued", "help_cleared", now=now, data={"help": int(row["id"])})

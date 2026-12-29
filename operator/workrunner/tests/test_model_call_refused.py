@@ -201,3 +201,40 @@ def test_a_step_out_of_attempts_asks_its_refused_call_anew(tmp_path: Path) -> No
     job.port.refuses = lambda _key: False
     job.clear()
     assert job.run() == ("finished", ["label"])
+
+
+#: A step that needs an answer it can use: two that it cannot send it to help, as the chronology's page repair does.
+NEEDS_USABLE = (
+    HEAD
+    + """\
+    ask(ctx, "first")
+    for key in ("repair", "repair:again"):
+        if ask(ctx, key)["said"] != "unusable":
+            return Done({"read": 1})
+    return NeedHelp("work_failed", tried="repair: no usable answer, twice")
+"""
+)
+
+
+class Garbled(Port):
+    """A model port whose answers to the repair cannot be used until ``mended``."""
+
+    mended = False
+
+    def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
+        reply = super().call(idem_key, request)
+        bad = "repair" in self.asked[-1] and not self.mended
+        return ModelReply({"said": "unusable"}, 300, {}) if bad else reply
+
+
+def test_an_answer_the_step_could_not_use_is_asked_anew_after_a_clearance_and_no_other_is(tmp_path: Path) -> None:
+    """FALSIFIER: both answers replay, so the step stops on them after every clearance, for good."""
+    port = Garbled()
+    job = Job(tmp_path, NEEDS_USABLE, ("check",), port)
+    assert job.run() == ("waiting_help", ["first", "repair", "repair:again"])
+    job.clear()
+    assert job.run() == ("waiting_help", ["repair:again"])
+    port.mended = True
+    job.clear()
+    assert job.run() == ("finished", ["repair:again"])
+    assert spend.spend_of(job.st.conn, 1) == 5 * 300  # what each unusable answer cost stays counted

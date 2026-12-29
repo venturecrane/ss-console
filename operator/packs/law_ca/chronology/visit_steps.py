@@ -157,10 +157,8 @@ def _label(ctx: Ctx, runs: Runs, mine: list[pages.Page], texts: dict[str, str]) 
         try:
             got = runs.run(f"labels:{n}", brief, reads, "labels.json", common.LABEL_CEILING_MICROS,
                            valid=_valid_labels)  # fmt: skip
-        except Failed as exc:
-            if exc.why.startswith("no usable"):
-                continue  # labels nothing: these pages are cut by their own heading lines, as the old route
-            raise
+        except Unread:
+            continue  # labels nothing: these pages are cut by their own heading lines, as the old route
         out |= {p.key: got[p.page] for p in batch if p.page in got}
     return out
 
@@ -196,6 +194,8 @@ def labels_step(ctx: Ctx) -> Outcome:
     both = {p.key for p in images if p.has_text and read.get(p.key, FAILED_PAGE) != FAILED_PAGE}
     done["text_pages"] = [p.key for p in mine if p.has_text and p.key not in both]
     done["failed_pages"] = [p.key for p in mine if texts[p.key] == FAILED_PAGE]
+    unread = {p.key for p in images if read.get(p.key, FAILED_PAGE) == FAILED_PAGE}
+    done["image_unread"] = [p.key for p in mine if p.key in unread and texts[p.key] != FAILED_PAGE]  # its layer alone
     done["from_store"] = sorted(stored)
     return Done({**done, "usage_micros": runs.spent})
 
@@ -233,11 +233,14 @@ def _stored(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
 
 def left_out(ctx: Ctx) -> list[dict[str, Any]]:
     """The client's pages the method's chronology does not hold, for the review notes' "Pages left out", each
-    {"file", "page", "code"}: a page whose transcription failed, then the cut's residual pages (a non-record or
-    undated page no visit holds, a page with lines no visit holds), never a billing page."""
-    failed = list(ctx.result_of("labels").get("failed_pages") or [])
-    out = [{"file": k.rpartition("#")[0], "page": int(k.rpartition("#")[2]), "code": "transcription_failed"}
-           for k in failed]  # fmt: skip
+    {"file", "page", "code"}: a page whose transcription failed, one read by its text layer alone since its image could
+    not be read (what the image shows beyond the layer is what is left out), then the cut's residual pages (a
+    non-record or undated page no visit holds, a page with lines no visit holds), never a billing page."""
+    labelled = ctx.result_of("labels")
+    failed = list(labelled.get("failed_pages") or [])
+    out = [{"file": k.rpartition("#")[0], "page": int(k.rpartition("#")[2]), "code": code}
+           for code, keys in (("transcription_failed", failed), ("image_unread", labelled.get("image_unread") or []))
+           for k in keys]  # fmt: skip
     out += [{"file": f, "page": p, "code": why} for f, p, why in ctx.result_of("visits")["residual"]
             if why != "billing" and f"{f}#{p}" not in failed]  # fmt: skip
     return out

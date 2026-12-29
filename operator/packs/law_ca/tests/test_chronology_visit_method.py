@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.chronology import common
+from packs.law_ca.chronology.facts import packet as PK
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
 from workrunner.api import Done, NeedHelp
 from workrunner.core import declaration, intake, store, versions
@@ -180,7 +181,25 @@ def test_an_entry_with_facts_neither_writer_can_give_is_never_left_out_in_silenc
     ctx.over["write:v001"] = {}
     ctx.over["prose:"] = {"map.md": b"## ENTRIES\nnone in this chunk\n\n## INDEX\n"}
     step, outcome = cs.run(ctx)
-    assert step == "write" and isinstance(outcome, NeedHelp) and "write:v001" in outcome.tried
+    assert step == "write" and isinstance(outcome, NeedHelp) and "prose:v001" in outcome.tried
+
+
+@pytest.mark.parametrize("given", ["another_chunk", "a_dropped_row"])
+def test_a_visit_whose_reading_gave_facts_is_never_left_out_when_the_second_writer_finds_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given: str
+) -> None:
+    """FALSIFIER: the chronology files without the visit, noted as holding no medical fact."""
+    ctx = vs.Ctx(tmp_path)
+    if given == "another_chunk":
+        whole = PK.Packet.chunks
+        monkeypatch.setattr(PK.Packet, "chunks", lambda self, *_a, **_k: whole(self, 1))
+        ctx.over["facts:v001:0.1"] = {}
+    else:
+        stray = {"cat": "exam", "fact": "lungs clear", "neg": False, "file": vs.ED, "p": 9}
+        ctx.over["facts:v001:0.0"] = {"rows.json": {"rows": [stray]}}
+    ctx.over["prose:"] = {"map.md": b"## ENTRIES\nnone in this chunk\n\n## INDEX\n"}
+    step, outcome = cs.run(ctx)
+    assert step == "write" and isinstance(outcome, NeedHelp) and "prose:v001" in outcome.tried
 
 
 def test_a_picture_the_reader_cannot_give_twice_is_named_as_left_out_and_the_task_goes_on(tmp_path: Path) -> None:

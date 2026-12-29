@@ -86,12 +86,12 @@ def test_the_firms_batch_asks_a_round_at_once_and_each_answer_is_then_replayed(t
     assert not unbatched.batches and vs.rows_filed(unbatched) == vs.rows_filed(ctx)
 
 
-def _facts_reply(ctx: ds.DirectCtx, content: dict[str, Any]) -> None:
-    """The ED visit's facts call, and its second asking, both answered with ``content``."""
+def _facts_reply(ctx: ds.DirectCtx, content: dict[str, Any], prefix: str = "facts:v001:") -> None:
+    """Each call under ``prefix`` (the ED visit's facts call), and its second asking, answered with ``content``."""
     real = ctx._model
 
     def model(call_key: str, request: dict[str, Any], batched: bool) -> ModelReply:
-        if call_key.startswith("facts:v001:"):
+        if call_key.startswith(prefix):
             return ModelReply(content=content, cost_micros=ds.CALL_MICROS, usage={})
         return real(call_key, request, batched)
 
@@ -115,6 +115,21 @@ def test_a_call_the_model_did_not_answer_stops_for_help_and_is_never_taken_for_a
     _facts_reply(ctx, {"error": "invented_outage"})
     step, outcome = cs.run(ctx)
     assert step == "facts" and isinstance(outcome, NeedHelp) and "invented_outage" in outcome.tried
+
+
+def test_page_labels_the_model_did_not_answer_stop_for_help_and_a_bad_answer_leaves_its_pages_unlabelled(
+    tmp_path: Path,
+) -> None:
+    for name in ("out", "bad"):
+        (tmp_path / name).mkdir()
+    ctx = ds.DirectCtx(tmp_path / "out")
+    _facts_reply(ctx, {"error": "invented_outage"}, "labels:")
+    step, outcome = cs.run(ctx, until="labels")
+    assert step == "labels" and isinstance(outcome, NeedHelp) and "invented_outage" in outcome.tried
+    ctx = ds.DirectCtx(tmp_path / "bad")
+    _facts_reply(ctx, {"text": "{", "json": None, "stop_reason": "end_turn"}, "labels:")
+    _step, outcome = cs.run(ctx, until="labels")
+    assert isinstance(outcome, Done) and outcome.result["labels"] == {}
 
 
 def test_a_workspace_that_cannot_make_direct_calls_keeps_agent_sessions(tmp_path: Path) -> None:

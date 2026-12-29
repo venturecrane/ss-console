@@ -150,9 +150,12 @@ class _Writer:
                                 "shortened": w.shortened, "appended": len(w.appended), "absent": len(w.absent),
                                 "repeats_dropped": dropped}  # fmt: skip
 
-    def prose(self, v: dict[str, Any], packets: list[Any]) -> bool:
-        """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact."""
+    def prose(self, v: dict[str, Any], packets: list[Any], facts: bool) -> bool:
+        """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact. When the
+        visit's reading did give ``facts``, an answer that there are none is no answer: the visit is never left out."""
         text = VP.write(self.ctx, self.runs, v, packets, self.prose_brief, NO_DATE)
+        if text is None and facts:
+            raise Failed(f"prose:{v['vid']}", "no entry, though the visit's reading gave facts")
         if text is None:
             return False
         # The prose writer types each citation's file name: it is written as the records store it (201146: a
@@ -179,6 +182,12 @@ def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
     return found[0]
 
 
+def _gave_facts(merged: dict[str, Any], vid: str) -> bool:
+    """Whether a visit written from its pages had a fact row all the same: of another chunk, or one dropped."""
+    stats = merged["stats"][vid]
+    return bool(stats["rows_out"] or stats["unparsed"])
+
+
 def write_visits(ctx: Ctx) -> Outcome:
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
     runs = Runs.of(ctx, planned)
@@ -197,10 +206,9 @@ def write_visits(ctx: Ctx) -> Outcome:
             if rows_of.get(v["vid"]):
                 try:
                     w.facts(v, rows_of[v["vid"]])
-                except Unread:  # the visit has facts, so a prose writer that finds none is no answer either
-                    if not w.prose(v, packets[v["vid"]]):
-                        raise
-            elif v["vid"] in prose and not w.prose(v, packets[v["vid"]]):
+                except Unread:
+                    w.prose(v, packets[v["vid"]], True)
+            elif v["vid"] in prose and not w.prose(v, packets[v["vid"]], _gave_facts(merged, v["vid"])):
                 no_fact.append(v["vid"])
     except Failed as exc:
         return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")

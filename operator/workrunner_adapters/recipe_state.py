@@ -99,7 +99,8 @@ def resumable(home: Path, job_home: Path) -> bool:
 def clear_work_failed(job_home: Path, key: str) -> int:
     """The resume's one clearance: each open ``work_failed`` help request sent its help-clear signal, a step-in too,
     applied at the runner's next tick (signals ``help_clear``), so the step runs again from where it failed: each of
-    its model calls that came back an error is asked anew (spend ``set_aside_failed_calls``), its answered ones replay.
+    its model calls that came back an error is asked anew (spend ``set_aside_failed_calls``), its answered ones replay; when
+    none did, the last answer is what the step stopped on, and it is asked anew (spend ``set_aside_last_answer``).
     Nothing at all is cleared when any open stop is another one: a clearance on the bar or the measure files the chronology as it stood (measure.py), so that run reports its code again. How many were sent."""
     from workrunner.core import signals, store
 
