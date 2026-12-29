@@ -12,15 +12,18 @@ an hour: a reply, a job or a hand-over on record means there is nothing to do.
 This module judges nothing. Whether the turn was right to say nothing is left to
 whoever the check hands the email to, as it always was.
 
-The half-hour check stays behind it, for a turn whose end is never seen.
+The half-hour check stays behind it, for a turn whose end is never seen. It counts
+from the turn's last tool call (:func:`acted`), so a long turn still at work is
+left to finish, and one that hangs is taken half an hour after it went quiet.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
-from shared import answered_messages, request_index
+from shared import answered_messages, inbound, request_index
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +31,24 @@ logger = logging.getLogger(__name__)
 #: The length of each final text its seat sends to nobody, by email, from the
 #: turn's end until everything else the turn set going has been tried.
 _UNSENT: dict[str, int] = {}
+
+#: A turn at work is written down once in this many seconds, not at every call.
+ACTED_EVERY = 60.0
+#: When each running turn's email was last written down (monotonic); gone at the turn's end.
+_ACTED: dict[str, float] = {}
+
+
+def acted(session_id: Any) -> None:
+    """``post_tool_call``: the turn that an email opened is still at work on it. Never raises."""
+    try:
+        sid = inbound.turn_session(session_id)
+        email = inbound.SESSION_INBOUND_ORIGIN.turn_prompt_id(sid) if sid else ""
+        now = time.monotonic()
+        if email and now - _ACTED.get(email, -ACTED_EVERY) >= ACTED_EVERY:
+            _ACTED[email] = now
+            request_index.mark_turn_acted(email)
+    except Exception:  # noqa: BLE001 - a hook never raises; the half hour then counts from the listing
+        logger.warning("hermes-smd-reply: a turn at work was not recorded", exc_info=True)
 
 
 def text_unsent(cfg: Any, origin: Any, text: str) -> None:
@@ -44,6 +65,7 @@ def note(message_id: str, session_id: str, said: bool) -> None:
     Text that was dropped with nothing sent beside it is logged, so it can be
     counted: ids and a length, never the words."""
     chars = _UNSENT.pop(message_id, 0)
+    _ACTED.pop(message_id, None)
     if chars and not said and not answered_messages.answered(message_id):
         logger.warning(
             "hermes-smd-reply: turn text dropped: email=%s session=%s chars=%d",
@@ -70,4 +92,4 @@ def log_lost(message_id: str, session_id: str, status: dict) -> None:
     )
 
 
-__all__ = ["log_lost", "note", "text_unsent"]
+__all__ = ["acted", "log_lost", "note", "text_unsent"]

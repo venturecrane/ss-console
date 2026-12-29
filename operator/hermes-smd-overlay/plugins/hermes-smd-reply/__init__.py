@@ -847,6 +847,7 @@ def on_post_tool_call(**kwargs: Any) -> None:
     """
     # A send attempt, and a tool whose ``say`` is a required block (step 5a).
     relay_checks.note_turn(kwargs)
+    turn_over.acted(kwargs.get("session_id"))
     whole_email.observe(kwargs, is_send=_is_send_shaped(str(kwargs.get("tool_name") or "")))
     if (kwargs.get("tool_name") or "") == binding.TOOL_NAME:
         _record_binding(kwargs)
