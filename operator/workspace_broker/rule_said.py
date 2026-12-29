@@ -114,15 +114,28 @@ def _when(rule: dict[str, Any]) -> str:
     return str(rule.get("at") or "")
 
 
+def _same(text: str, subject: dict[str, Any], *, either: bool) -> list[dict[str, Any]]:
+    """The installed rules in these words, for the same person or everyone and the same reader, for the same kinds.
+    One whose own words name its documents is the same rule whatever kinds are declared beside it; ``either``: so
+    is one of listed kinds when ``subject`` is by its words."""
+    named, want = wording_rules_store.NAMED_IN_RULE, reach(subject)
+
+    def same(rule: dict[str, Any]) -> bool:
+        have = reach(rule)
+        by_words = named in have["doc_kinds"] or (either and named in want["doc_kinds"])
+        return have == (want | {"doc_kinds": have["doc_kinds"]} if by_words else want)
+
+    return [r for r in _rules() if fold(str(r.get("text") or "")) == fold(text) and same(r)]
+
+
 def installed(text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
-    """The installed rule in these words for these documents, whoever stated it, the one stated last; None if none."""
-    same = [r for r in _rules() if fold(str(r.get("text") or "")) == fold(text) and reach(r) == reach(subject)]
-    return max(same, key=_when, default=None)
+    """The installed rule that already says this, whoever stated it, the one stated last; None if none."""
+    return max(_same(text, subject, either=False), key=_when, default=None)
 
 
-def in_force(text: str, subject: dict[str, Any]) -> str:
-    """The id of an installed rule in these words for these documents, whoever stated it, or ''."""
-    return str((installed(text, subject) or {}).get("rule_id") or "")
+def in_force(text: str, subject: dict[str, Any]) -> bool:
+    """Whether an installed rule still says this, whoever stated it."""
+    return bool(_same(text, subject, either=True))
 
 
 def overtaken(rule: dict[str, Any]) -> bool:

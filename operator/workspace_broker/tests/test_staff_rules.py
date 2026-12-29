@@ -1023,6 +1023,20 @@ def test_beside_an_ordinary_kind_both_are_said_and_kept(desk, tmp_path) -> None:
     assert text in _laid(tmp_path, "answer")[0] and text in _laid(tmp_path, "memo")[0]
 
 
+@pytest.mark.parametrize("again", [PARALEGAL, ATTORNEY], ids=["the_same_person", "a_colleague"])
+@pytest.mark.parametrize("kinds", [("mediation_brief", NAMED), ("memo", "mediation_brief"), ("memo",)])
+def test_said_again_with_other_kinds_beside_it_it_is_one_rule(desk, again, kinds) -> None:
+    """The words say which documents, so what is declared beside them makes no second rule. FALSIFIER: two are
+    kept, and one is still in force after the person is told it no longer applies."""
+    text = "Every brief should open with the issues list."
+    kept = desk.recorded(PARALEGAL, text, NAMED)
+    desk.email(again, text, imid=ID2)
+    out = desk.state(text, *kinds)
+    assert (out["already_recorded"], out["proposal_id"]) == (True, kept)
+    desk.install()
+    assert list(desk.store()) == [kept]
+
+
 def test_every_kind_already_covers_the_documents_a_rule_names(desk) -> None:
     text = "Spell out dates in everything you make."
     desk.email(PARALEGAL, text)
