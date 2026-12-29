@@ -24,11 +24,10 @@ signer's own, and keeps it:
   words verbatim in what they wrote (quoted history off; ``quote`` is one text or a list of pieces in the order
   they stand, joined), at most :data:`MAX_CHARS` characters; each
   message of theirs in the thread up to the claim is tried, the request first;
-* the kind is one the root's store can hold (``shared.wording_rules_store.KINDS``, the one list the
-  root intake and the applier check; the seat image copies that file into the broker), and ``about``
-  says whether it is about wording or layout (:data:`ABOUT`, the store's two properties): a kind it
-  cannot hold is refused before anything is written, so nothing is shown or committed for a rule the
-  root would reject;
+* the kind is the Library's name for it, a variant (``.<variant>``) its kind. One of the store's
+  (``shared.wording_rules_store.KINDS``; the seat image copies that file into the broker) is kept as it is, any
+  other as ``NAMED_IN_RULE``: the sentence's own words say which documents. ``about`` says whether it
+  is about wording or layout (:data:`ABOUT`, the store's two properties);
 * at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
   rule whose install failed counts toward neither, and the purge removes it (``failed``);
@@ -38,7 +37,8 @@ signer's own, and keeps it:
 ONE SENTENCE, ONE RULE. The Operator's own turn on the email owns a standing rule stated there
 (``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email it recorded a rule
 from, for the attorney or for everyone, answers ``already_recorded`` here, and one the sender has taken back since is
-not kept again (:func:`_the_seats`). Whole sentences of the same email are compared, never a part of one. This path
+not kept again (:func:`_the_seats`), nor one that either of them kept for the documents its words name: whichever
+kind the other gave, the words are the same. Whole sentences of the same email are compared, never a part of one. This path
 keeps the sentences that turn did not record.
 
 THEN the install path every rule takes (``rule_record_verbs._record``), the audit row and the
@@ -218,12 +218,13 @@ def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, A
 
 def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, kind: str) -> dict[str, Any] | None:
     """The Operator's own turn on the email owns a sentence stated there (``rule_record_stated``): the rule it recorded
-    for this kind from the same sentence of one of these emails (``ids``), whoever's documents it covers, so one
-    sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
+    for this kind, or for the documents its words name, from the same sentence of one of these emails (``ids``),
+    whoever's documents it covers, so one sentence is never two rules. Raises ``NotTheirRule`` when they have since taken it back. None when the turn
     recorded nothing."""
     store, gone = rule_store_read.read_store(), False
     for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
-        if kind not in json.loads(r["reach_json"])["doc_kinds"]:
+        named = wording_rules_store.NAMED_IN_RULE
+        if kind != named and not {kind, named} & set(json.loads(r["reach_json"])["doc_kinds"]):
             continue
         _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
         if not rule_record_words.same_rule(own, text, r["words"]):
@@ -237,13 +238,14 @@ def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str, ki
 
 
 def _checked(request: dict[str, Any]) -> tuple[str, str, str, str]:
-    """(owed id, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
-    store cannot hold, or an ``about`` that is neither wording nor layout, before anything is read or written."""
+    """(owed id, the kind as the store keeps it, the signer, the property). Raises ``NotTheirRule`` for a field that is
+    missing or malformed, before anything is read or written."""
     owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
+    kind = "_".join(kind.casefold().split()).partition(".")[0]
     if not _ULID.match(owed) or not _KIND.match(kind) or not signer:
         raise NotTheirRule("owed_id, kind and signer must be given")
     if kind not in wording_rules_store.KINDS:
-        raise NotTheirRule(f"{kind} is not a kind the firm's rules can be kept for")
+        kind = wording_rules_store.NAMED_IN_RULE
     about = request.get("about") or "wording"
     if about not in ABOUT:
         raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")

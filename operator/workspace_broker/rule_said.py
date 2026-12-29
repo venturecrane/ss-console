@@ -64,15 +64,24 @@ def _every(kinds: list[str]) -> str:
     return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
 
 
+def documents(kinds: list[str]) -> set[str]:
+    """``kinds`` as two rules are weighed: every kind is every document, so also the ones a rule names itself."""
+    every = set(kinds) >= set(wording_rules_store.KINDS)
+    return {*kinds, wording_rules_store.NAMED_IN_RULE} if every else set(kinds)
+
+
 def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
-    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words. ``me``: the
-    roster's name for the person the sentence is said to."""
+    """The rule as it was recorded: whose documents, which kinds, written to whom, and their own words, which alone say
+    the kind when the rule names it itself. ``me``: the roster's name for the person the sentence is said to."""
     kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
     to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
+    named = kinds == [wording_rules_store.NAMED_IN_RULE]
     if attorney:
-        whole = set(kinds) >= set(wording_rules_store.KINDS)
+        whole = named or set(kinds) >= set(wording_rules_store.KINDS)
         what = "documents" if whole else wording_rules_store.kinds_said(kinds)
         whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
+    elif named:
+        whose = f"for documents{to}, for everyone here" if to else "for everyone here"
     else:
         whose = f"for {_every(kinds)}{to}, for everyone here"
     return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'
@@ -125,7 +134,7 @@ def overtaken(rule: dict[str, Any]) -> bool:
     def meets(other: dict[str, Any]) -> bool:
         return (
             other["attorney"] == mine["attorney"]
-            and bool(set(other["doc_kinds"]) & set(mine["doc_kinds"]))
+            and bool(documents(other["doc_kinds"]) & documents(mine["doc_kinds"]))
             and (not other["reader"] or not mine["reader"] or other["reader"] == mine["reader"])
         )
 
