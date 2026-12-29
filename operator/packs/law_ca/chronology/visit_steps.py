@@ -185,7 +185,7 @@ def labels_step(ctx: Ctx) -> Outcome:
     except _Pause:
         return Retry()
     except Failed as exc:
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     kept = common.keep_json(ctx, "texts.json", texts)
     done = {"method": common.VISIT_FACTS, "texts": common.ref(kept, "texts.json"), "labels": labels}
     done |= {"pages": len(mine), "transcribed": len(images) - len(stored), "again": runs.again}

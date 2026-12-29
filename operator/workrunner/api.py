@@ -97,10 +97,14 @@ class Ask:
 
 @dataclass(frozen=True)
 class NeedHelp:
-    """Blocked: ask the ops workspace. ``stop_code`` is declared in ``[stops.<code>]``."""
+    """Blocked: ask the ops workspace. ``stop_code`` is declared in ``[stops.<code>]``.
+
+    ``stopped_on``: the call key whose answer the step could not use. Its answer, and those under it (the key, then
+    ``:`` or ``.``), are asked anew after a clearance; every other answer of the step replays."""
 
     stop_code: str
     tried: str = ""
+    stopped_on: str = ""
 
 
 Outcome = Done | Retry | Ask | NeedHelp
@@ -120,7 +124,8 @@ def outcome_to_wire(outcome: Outcome) -> dict[str, Any]:
     if isinstance(outcome, Ask):
         return {"type": "ask", "code": outcome.question_code}
     if isinstance(outcome, NeedHelp):
-        return {"type": "need_help", "stop_code": outcome.stop_code, "tried": outcome.tried}
+        said = {"type": "need_help", "stop_code": outcome.stop_code, "tried": outcome.tried}
+        return {**said, "stopped_on": outcome.stopped_on} if outcome.stopped_on else said
     raise TypeError(f"a step returned {type(outcome).__name__}, not Done, Retry, Ask or NeedHelp")
 
 

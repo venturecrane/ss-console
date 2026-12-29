@@ -263,7 +263,7 @@ def measure_step(ctx: Ctx) -> Outcome:
     except _Paused:
         return Retry()
     except Failed as exc:  # a repair run that failed outright (time, budget)
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     except Void as exc:
         # What was found so far is what a person's clearance files (the notes say the measure did not count).
         found = bar.get("readings") or []

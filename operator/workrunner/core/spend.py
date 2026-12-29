@@ -252,21 +252,6 @@ def set_aside_failed_calls(conn: sqlite3.Connection, job_id: int, step: str | No
     ).rowcount
 
 
-def set_aside_last_answer(conn: sqlite3.Connection, job_id: int, step: str | None) -> int:
-    """Inside the caller's transaction (``work_failed`` cleared at ``step``, no call refused): the newest answer to a
-    model call is set aside, so the one it stopped on is asked anew. Without this an answer the step could not use replays, and
-    the step stops on it after every clearance. A work run's own rule is work.set_aside_last_run. How many."""
-    newest = conn.execute(
-        "SELECT id, request_hash, coalesce(json_extract(reply_json, '$.usage.work_run'), "
-        "json_extract(reply_json, '$.content.error')) FROM calls WHERE job_id = ? AND step = ? "
-        "AND settled IS NOT NULL AND json_extract(reply_json, '$.usage.second_run') IS NULL ORDER BY id DESC LIMIT 1",
-        (job_id, step),
-    ).fetchone()
-    if newest is None or newest[2] or str(newest[1]).endswith(ASIDE):
-        return 0
-    return conn.execute("UPDATE calls SET request_hash = request_hash || ? WHERE id = ?", (ASIDE, newest[0])).rowcount
-
-
 def room(rt: Runtime, run: StepRun) -> int:
     """What this generation may still spend under its cap and grants: a work run given no ceiling reserves all of it."""
     row = rt.store.conn.execute(

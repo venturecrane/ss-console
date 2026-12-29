@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from packs.law_ca.chronology import common, direct as DR
-from workrunner.api import Ctx
+from workrunner.api import Ctx, NeedHelp
 
 #: Reads an answer: the shape code uses, or None when it is not that shape.
 Valid = Callable[[Any, int], Any]
@@ -28,6 +28,10 @@ class Failed(Exception):
     def __init__(self, key: str, why: str) -> None:
         super().__init__(f"{key}: {why}")
         self.key, self.why = key, why
+
+    def help(self) -> NeedHelp:
+        """The step's stop on it: after a clearance this answer is asked anew, the step's others replay."""
+        return NeedHelp("work_failed", tried=f"{self.key}: {self.why}", stopped_on=self.key)
 
 
 class Unread(Failed):

@@ -74,6 +74,7 @@ def open_help(
     now: float,
     epoch: int | None = None,
     second_record: dict[str, Any] | None = None,
+    stopped_on: str = "",
 ) -> int:
     """Inside the caller's transaction: open a help row (step-in mode past max_round_trips), stage the
     request, ``help_requested`` (running or queued -> waiting_help) and, in step-in mode,
@@ -109,7 +110,9 @@ def open_help(
         ),
     )
     help_id = int(cur.lastrowid or 0)
-    if (
+    if step is not None and stopped_on:  # the step names the answer it stopped on: that one is asked anew
+        work.set_aside_named(conn, job_id, step, stopped_on)
+    elif (
         step is not None
         and stop_code not in SETS_NOTHING_ASIDE
         and (stop_code not in states.RUNNER_STOP_CODES or stop_code in STEP_ENDINGS)
@@ -149,7 +152,7 @@ def _stage_request(
     )
 
 
-def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> Next:
+def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str, *, stopped_on: str = "") -> Next:
     """The step returned NeedHelp. The code must be declared in the kind's [stops]; an undeclared one
     is a kind defect. Opens help at the step and returns ``release``.
     """
@@ -177,6 +180,7 @@ def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> Next:
             now=now,
             epoch=run.claim.epoch,
             second_record=record,
+            stopped_on=stopped_on,
         )
     crashpoint.hit("request_staged", run.job_id)
     effects.send_outbox(rt, run.job_id)
@@ -278,9 +282,7 @@ def clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str,
     if row["stop_code"] == "presumed_spend_at_cap":
         spend.absorb_presumed(conn, job_id, int(row["generation"]))
     # A refused call kept as its key's answer would only be refused again, free, whatever was put right since.
-    refused = spend.set_aside_failed_calls(conn, job_id, row["step"])
-    if not refused and row["stop_code"] == "work_failed":  # no call was refused, so an answer is what stopped it
-        spend.set_aside_last_answer(conn, job_id, row["step"])
+    spend.set_aside_failed_calls(conn, job_id, row["step"])
     _close(conn, row, "cleared", now=now, **saved)
     conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ?", (job_id,))
     store.transition(conn, job_id, "queued", "help_cleared", now=now, data={"help": int(row["id"])})

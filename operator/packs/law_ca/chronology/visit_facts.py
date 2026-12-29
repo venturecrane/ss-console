@@ -32,7 +32,7 @@ from packs.law_ca.chronology.cut import kinds
 from packs.law_ca.chronology.facts import briefs as FB, packet as PK, reading as RD, visit as FV
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
-from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
+from workrunner.api import Ctx, Done, Outcome, Retry
 
 
 def packets_of(ctx: Ctx, cut: dict[str, Any]) -> dict[str, list[PK.AnyPacket]]:
@@ -122,7 +122,7 @@ def facts_step(ctx: Ctx) -> Outcome:
                 for p, packet in enumerate(packets[v["vid"]])
             ]
     except Failed as exc:
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     kept = common.keep_json(ctx, "facts.json", replies)
     done = {"method": common.VISIT_FACTS, "replies": common.ref(kept, "facts.json"), "again": runs.again}
     done["empty"] = runs.empty

@@ -211,9 +211,9 @@ def write_visits(ctx: Ctx) -> Outcome:
             elif v["vid"] in prose and not w.prose(v, packets[v["vid"]], _gave_facts(merged, v["vid"])):
                 no_fact.append(v["vid"])
     except Failed as exc:
-        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        return exc.help()
     except VP.Held as exc:
-        return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}")
+        return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}", stopped_on=f"prose:{v['vid']}")
     if not w.entries:
         return NeedHelp("no_entries", tried=f"{len(cut['visits'])} visits, none with a fact row")
     # An update's rows go into the delivered chronology (``revises``), never into the form's new file.
@@ -294,7 +294,7 @@ def check_visits(ctx: Ctx) -> Outcome:
         try:
             got = _page_check(ctx, runs, cut, written, vids)
         except Failed as exc:
-            return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+            return exc.help()
         if not isinstance(got, tuple):
             return got
         final |= got[0]
