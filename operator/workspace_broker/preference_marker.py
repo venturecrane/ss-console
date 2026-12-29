@@ -52,6 +52,28 @@ def mark_of(db_path: str | None, *, run_id: str = "", proposal_id: str = "") -> 
     return found is not None
 
 
+def recorded_from(db_path: str | None, sender: str, graph_id: str) -> list[str] | None:
+    """The marked rules recorded from ``sender``'s email, by id, taken back since or not; None when the log cannot be
+    read."""
+    if not db_path:
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    except sqlite3.Error:
+        return None
+    try:
+        rows = conn.execute(
+            "SELECT json_extract(metadata, '$.proposal_id') FROM audit_log WHERE action_type=? AND actor=? "
+            "AND json_extract(metadata, '$.source_message_id')=? AND json_extract(metadata, '$.instructed_by')=?",
+            (RECORDED, MARK, graph_id, sender),
+        ).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    return [str(r[0]) for r in rows]
+
+
 class LogUnread(OSError):
     """The audit log could not be read to say whether a run's rule was stated in a revision."""
 
@@ -69,4 +91,4 @@ def result_row(db_path: str | None, run_id: str, result: dict[str, Any]) -> dict
     return build_result_row(run_id, result, actor=MARK if mark else "operator")
 
 
-__all__ = ["APPLIED_AS", "MARK", "LogUnread", "mark_of", "result_row"]
+__all__ = ["APPLIED_AS", "MARK", "LogUnread", "mark_of", "recorded_from", "result_row"]

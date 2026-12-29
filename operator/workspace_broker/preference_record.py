@@ -1,7 +1,7 @@
 """A signer's sentence from their revision request, kept as their rule for that kind (2026-12-22).
 
-    preference_record   root only: the firm's workspace, through ``tasks.handover_seat prefer``, before
-                        the work is saved and its reply goes.
+    preference_record   root only: the firm's workspace, through ``tasks.handover_seat prefer``, once the
+                        revision is filed and its reply has gone.
 
 WHY. Every revision an attorney asks for is a correction the next draft of the kind repeats unless
 somebody keeps it. When the attorney says, in the revision request, how they want EVERY document of
@@ -28,7 +28,7 @@ signer's own, and keeps it:
   (``shared.wording_rules_store.KINDS``; the seat image copies that file into the broker), or, for any others
   (2026-12-29), plain words of at most ``SCOPE_MAX`` characters, kept as they were given (``AS_SAID`` and ``scope``).
   No code judges what those words cover, or whether they are the ones the attorney would use: the workspace's Checker
-  read them against the email, and the attorney is told them. ``about`` says whether it is about wording or layout
+  read them against the email. ``about`` says whether it is about wording or layout
   (:data:`ABOUT`, the store's two properties);
 * at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind (or words for which), and none once the property
   holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
@@ -37,14 +37,11 @@ signer's own, and keeps it:
   retried) it answers ``already_recorded``.
 
 ONE SENTENCE, ONE RULE. The Operator's own turn on the email owns a standing rule stated there
-(``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email it recorded a rule
-from, for the attorney or for everyone, answers ``already_recorded`` here, and one the sender has taken back since is
-not kept again, whatever documents it is now said to be for (:func:`_the_seats`). Whole sentences of the same email
-are compared, never a part of one. This path keeps the sentences that turn did not record.
-
-THEY ARE TOLD, BY CODE, ONLY WHAT IS TRUE (:func:`_told`). A rule kept here is noted for the request's one reply
-(``rule_said``), which carries its sentence only while the installed store holds the rule. No sentence of the
-workspace's own says a rule was kept.
+(``rule_record_stated``): it runs first, and the reply names the rule. So a sentence of an email a rule was
+recorded from, there or here, answers ``already_recorded`` for the documents that rule covers and is refused for any
+others, and one the sender has taken back since is not kept again from that email (:func:`_the_seats`). Whole
+sentences of the same email are compared, never a part of one. The same words in a later email are said anew: a
+second rule where they are for other documents, and a new one where the first was taken back.
 
 THEN the install path every rule takes (``rule_record_verbs._record``), the audit row and the
 installed rule marked (``preference_marker``). Nothing is sent to anyone and nothing is shown to the
@@ -54,9 +51,7 @@ records it and the delivery it follows is unchanged.
 
 from __future__ import annotations
 
-import logging
 import re
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -80,10 +75,7 @@ from . import (
 )
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError
-from .rule_reach import canon_subject
 from .rule_record_words import NotTheirRule, RecordRefused
-
-logger = logging.getLogger(__name__)
 
 VERB = "preference_record"
 #: Who committed it, as every recorder's commit needs an address; the rule's own mark is ``APPLIED_AS``.
@@ -135,20 +127,18 @@ def _refused(reason: str, technical: bool = False) -> dict[str, Any]:
 
 
 def _row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The hand-over row's request email and thread, open or delivered. ``request_ref`` is the id the row's reply
-    finds its sentences by (``rule_said._refs``)."""
+    """The hand-over row's request email and thread, open or delivered."""
     conn = handover_return._connect(db_path)
     try:
         row = conn.execute(
-            "SELECT request_graph_id, conversation_id, claimed_at, request_ref FROM smd_owed WHERE id = ? AND reason != ''",
+            "SELECT request_graph_id, conversation_id, claimed_at FROM smd_owed WHERE id = ? AND reason != ''",
             (owed_id,),
         ).fetchone()
     finally:
         conn.close()
     if row is None or not row[0] or not row[1]:
         raise RecordRefused("the hand-over row names no request email in this mailbox")
-    keys = ("request_graph_id", "conversation_id", "claimed_at", "request_ref")
-    return {k: str(v or "") for k, v in zip(keys, row, strict=True)}
+    return {"request_graph_id": row[0], "conversation_id": row[1], "claimed_at": str(row[2] or "")}
 
 
 def _theirs(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, list[str]]:
@@ -165,11 +155,13 @@ def _theirs(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, list[str]]
     return who, [request["graph_message_id"], *later]
 
 
-def _matches(rule: dict[str, Any], attorney: str, kind: str, scope: str | None = None) -> bool:
+def _covers(rule: dict[str, Any], kind: str, scope: str | None = None) -> bool:
     """``scope`` None: whatever documents a rule kept as said is for."""
-    if fold(rule.get("attorney")) != fold(attorney) or kind not in (rule.get("doc_kinds") or []):
-        return False
-    return scope is None or fold(rule.get("scope")) == fold(scope)
+    return kind in (rule.get("doc_kinds") or []) and (scope is None or fold(rule.get("scope")) == fold(scope))
+
+
+def _matches(rule: dict[str, Any], attorney: str, kind: str, scope: str | None = None) -> bool:
+    return fold(rule.get("attorney")) == fold(attorney) and _covers(rule, kind, scope)
 
 
 def held(broker: BrokerContext, attorney: str, kind: str, scope: str | None = None) -> set[str]:
@@ -223,31 +215,48 @@ def waiting(broker: BrokerContext, attorney: str, kind: str, scope: str | None =
 def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
     """The same sentence already committed for this attorney and kind, installed or on its way; None if not."""
     pending = rule_record_verbs._store(broker).pending
-    done = pending.find_committed_duplicate(instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text)
-    if done is None or canon_subject(done["subject"]) != canon_subject(subject):
+    done = pending.find_committed_duplicate(
+        instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text, subject=subject
+    )
+    if done is None:
         return None
+    if done["proposal_id"] in {r["rule_id"] for r in rule_said.undone(str(broker.audit_db_path or ""))}:
+        raise NotTheirRule("the sender took these words back, and the rule is being removed now")
     if rule_record_verbs._install_state(broker, done, settle=False) == "failed":
         raise RecordRefused(f"rule {done['proposal_id']} with these words failed to install; owed to SMD")
     return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": done["proposal_id"]}
 
 
-def _the_seats(broker: BrokerContext, sender: str, ids: list[str], text: str) -> dict[str, Any] | None:
-    """The rule already recorded from the same sentence of one of these emails (``ids``), by the Operator's own turn on
-    the email (``rule_record_stated``) or here, whoever's and whichever documents it covers: one sentence is one rule.
-    Raises ``NotTheirRule`` when they have since taken it back. None when nothing was recorded from it."""
-    store, gone = rule_store_read.read_store(), False
+def _the_seats(broker: BrokerContext, sender: str, p: dict[str, Any], which: dict[str, Any]) -> dict[str, Any] | None:
+    """The rule already recorded from the same sentence of the one email these words were found in, by the Operator's
+    own turn on it (``rule_record_stated``) or here, whoever's documents it covers. Raises ``NotTheirRule`` when it is
+    for other documents than ``which`` (nothing changes, and SMD hears of it), or when they have since taken it back.
+    None when nothing was recorded from it: said again in a later email, words taken back are a new rule."""
+    db, email = str(broker.audit_db_path or ""), p["email"]["graph_message_id"]
+    here = preference_marker.recorded_from(db, sender, email)
+    if here is None:
+        raise RecordRefused("the audit log cannot be read now")
+    _email, own = rule_record_verbs._evidence(broker, sender, email)
     pending = rule_record_verbs._store(broker).pending
-    for r in rule_said.stated_in(str(broker.audit_db_path or ""), sender, ids):
-        _email, own = rule_record_verbs._evidence(broker, sender, r["graph_id"])
-        if not rule_record_words.same_rule(own, text, r["words"]):
+    undone = {r["rule_id"]: r["words"] for r in rule_said.undone(db)}
+    rules, _why = rule_store_read.wording_rules(rule_store_read.spec_dir())
+    installed = {r.get("rule_id"): r for r in rules or [] if isinstance(r, dict)}
+    why = ""
+    for rule_id in dict.fromkeys([*(r["rule_id"] for r in rule_said.stated_in(db, sender, [email])), *here]):
+        row, rule = pending.get(rule_id), installed.get(rule_id)
+        if rule is None and row and rule_record_verbs._install_state(broker, row, settle=False) == "pending":
+            rule = {**row["subject"], "text": row["text"]}
+        words = undone.get(rule_id) or (rule or {}).get("text")
+        if not words or not rule_record_words.same_rule(own, p["text"], words):
             continue
-        row = None if r["gone"] else pending.get(r["rule_id"])
-        on_its_way = row is not None and rule_record_verbs._install_state(broker, row, settle=False) == "pending"
-        if on_its_way or store.presence(r["rule_id"]) == rule_store_read.PRESENT:
-            return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": r["rule_id"]}
-        gone = gone or bool(r["gone"])
-    if gone:
-        raise NotTheirRule("the sender took these words back")
+        if rule_id in undone:
+            why = why or "the sender took these words back"
+        elif rule and _covers(rule, which["doc_kinds"][0], which.get("scope")):
+            return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": rule_id}
+        else:
+            why = f"rule {rule_id} is already recorded from this sentence, for other documents"
+    if why:
+        raise NotTheirRule(why)
     return None
 
 
@@ -278,27 +287,10 @@ def _preview(broker: BrokerContext, sender: str, ids: list[str], quote: Any, sub
     raise NotTheirRule(why)
 
 
-def _told(
-    broker: BrokerContext, row: dict[str, Any], sender: str, ids: list[str], p: dict[str, Any], rule_id: str
-) -> None:
-    """Note the rule's sentence for the request's one reply, unless a sentence about it is already kept from these
-    emails. Never raises: the rule is kept, and a reply that does not say so says nothing untrue."""
-    db, subject = str(broker.audit_db_path or ""), p["subject"]
-    try:
-        if any(r["rule_id"] == rule_id for r in rule_said.stated_in(db, sender, ids)):
-            return
-        email = {"internet_message_id": row["request_ref"], "graph_message_id": p["email"]["graph_message_id"]}
-        say = rule_said.set_sentence(p["text"], subject, subject["attorney"])
-        rule_said.note(db, email, sender, {"id": rule_id, "text": p["text"], **subject}, rule_said.SET, say)
-    except sqlite3.Error:
-        logger.warning("preference_record: a kept rule's sentence was not noted", exc_info=True)
-
-
 def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     """Keep the sentence, or say why not. Raises ``RecordRefused`` (``NotTheirRule``: not theirs to keep)."""
     owed, which, signer, prop = _checked(request)
-    row = _row(str(broker.audit_db_path or ""), owed)
-    sender, ids = _theirs(broker, row)
+    sender, ids = _theirs(broker, _row(str(broker.audit_db_path or ""), owed))
     attorney = attorney_by_email(sender)
     if attorney is None:
         raise NotTheirRule("the requester is not an attorney on the firm's roster")
@@ -308,11 +300,7 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     p = _preview(broker, sender, ids, request.get("quote"), subject)
     if len(p["text"]) > MAX_CHARS:
         raise NotTheirRule(f"the rule is longer than {MAX_CHARS} characters")
-    again = _already(broker, sender, p["text"], subject)
-    if again is not None:
-        _told(broker, row, sender, ids, p, str(again["proposal_id"]))
-        return again
-    again = _the_seats(broker, sender, ids, p["text"])
+    again = _already(broker, sender, p["text"], subject) or _the_seats(broker, sender, p, which)
     if again is not None:
         return again
     if len(held(broker, attorney, which["doc_kinds"][0], which.get("scope"))) >= PER_ATTORNEY_KIND:
@@ -322,7 +310,6 @@ def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if rule_record_verbs._ceiling(broker, p, folds=False)["after"] > PROPERTY_CAP:
         raise NotTheirRule(f"the firm's rules for this property are at {PROPERTY_CAP}; none are added this way")
     out = rule_record_verbs._record(broker, p, stated_in_revision=True)
-    _told(broker, row, sender, ids, p, str(out["proposal_id"]))
     return {k: out.get(k) for k in ("ok", "accepted", "already_recorded", "proposal_id", "run_id")}
 
 

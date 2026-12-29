@@ -77,9 +77,10 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
         out["doc_kinds"] = list(kinds)
     scope = subject_raw.get("scope")
     if scope is not None:
-        if not isinstance(scope, str) or not scope or " ".join(scope.split()) != scope or len(scope) > MAX_SCOPE_CHARS:
+        said = isinstance(scope, str) and scope.isprintable() and any(c.isalnum() for c in scope)
+        if not said or " ".join(scope.split()) != scope or len(scope) > MAX_SCOPE_CHARS:
             raise EstablishmentValidationError(
-                f"subject.scope must be one line of at most {MAX_SCOPE_CHARS} characters"
+                f"subject.scope must be words on one line, at most {MAX_SCOPE_CHARS} characters"
             )
         if "doc_kinds" not in out:
             raise EstablishmentValidationError("subject.scope needs subject.doc_kinds beside it")
