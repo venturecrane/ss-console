@@ -1,7 +1,7 @@
-"""The negotiation watch's read batches packed by size as well as by count (packs/law_ca/negotiation/batches.py,
-job.py ``documents_step``/``read_step``/``stage_step``): no batch is larger than one read call can carry, a
-document longer than that is read in parts cut where its messages begin, every naming still lands on its own
-file id and the document's own message number, and a slot too large for the job's cap stops before it pays.
+"""What each read of the negotiation watch is given (packs/law_ca/negotiation/batches.py, job.py
+``documents_step``/``read_step``/``stage_step``): whole matters, new documents always and earlier ones from the
+newest back up to the limit, long messages cut the way the instructions were tried on; no batch larger than one
+call can carry; and, over the job's cap, earlier documents dropped first, then matters left for the next sitting.
 Made-up documents only; the sizes are built from the budget, never from any one slot."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.negotiation import batches, job, reads
+from packs.law_ca.negotiation import batches, job
 from workrunner.api import Done, NeedHelp
 from workrunner.core import declaration
 from workrunner.ports.model import ModelReply
@@ -38,8 +38,14 @@ def _body(size: int, line: str = "Routine correspondence about the file, nothing
     return "\n".join([line] * reps)
 
 
-def _doc(fid: str, bodies: list[str]) -> dict[str, Any]:
-    return {"file_id": fid, "name": f"{fid}.pdf", "matter": "m-1", "messages": len(bodies), "text": _render(bodies)}
+def _doc(fid: str, bodies: list[str], mid: str = "m-1", earlier: bool = False) -> dict[str, Any]:
+    return {"file_id": fid, "name": f"{fid}.pdf", "matter": mid, "messages": len(bodies), "sha256": fid,
+            "earlier": earlier, "text": _render(bodies)}  # fmt: skip
+
+
+def _long(size: int) -> list[str]:
+    """Bodies of about ``size`` characters in all, none long enough to be cut."""
+    return [_body(batches.LONG - 100)] * max(size // batches.LONG, 1)
 
 
 def _numbers(text: str) -> list[int]:
@@ -65,101 +71,98 @@ def test_the_jobs_cap_constant_is_the_kinds_and_the_new_stop_is_declared_smds() 
     assert stop_owners.owner(job.OVER_CAP) == "smd"
 
 
-# -- packing ---------------------------------------------------------------------------------------------------
+# -- calls -----------------------------------------------------------------------------------------------------
 
 
-def _packed(docs: list[dict[str, Any]]) -> list[list[tuple[dict[str, Any], str]]]:
-    return batches.pack(batches.entries(docs, B), job.BATCH, B)
+def _packed(docs: list[dict[str, Any]], room: int = B) -> list[list[batches.Item]]:
+    return [b for m in batches.matters_of(docs) for b in batches.calls_of(m, room)]
 
 
-def _batch_size(batch: list[tuple[dict[str, Any], str]]) -> int:
-    return sum(batches.weight(e, t) for e, t in batch)
+def test_a_long_message_keeps_its_start_and_end_and_says_what_was_cut() -> None:
+    at, over = "a" * batches.LONG, "b" * 20_000 + "c" * 7_001 + "d" * 5_000
+    text = _render([at, over, "last"])
+    got = batches.shortened(text, 3)
+    assert got == _render([at, "b" * 20_000 + "\n[CUT: 7001 characters]\n" + "d" * 5_000, "last"])
+    assert batches.shortened(_render(["short"]), 1) == _render(["short"])
 
 
-def test_one_huge_document_alone_is_read_in_parts_that_each_fit_and_lose_no_message() -> None:
-    bodies = [_body(B // 25) for _ in range(80)]  # about three budgets of text, in 80 messages
-    packed = _packed([_doc("huge", bodies)])
-    entries = [e for batch in packed for e, _t in batch]
-    assert len(entries) >= 3 and all(_batch_size(batch) <= B for batch in packed)
-    assert {e["file_id"] for e in entries} == {"huge"} and [e["part"] for e in entries] == list(
-        range(1, len(entries) + 1)
-    )
-    held = [n for batch in packed for _e, t in batch for n in _numbers(t)]
-    assert held == list(range(80))  # every message once, in order, under its own number
-    for e, t in (x for batch in packed for x in batch):
-        assert (_numbers(t)[0], _numbers(t)[-1]) == (e["first_message"], e["last_message"])
-        assert e["messages"] == 80  # the document's own count, never the part's
+def test_new_documents_always_go_in_and_earlier_ones_from_the_newest_back_whole_until_the_limit() -> None:
+    third = _long(batches.MATTER_CHARS // 3)
+    docs = [_doc("new", third), *(_doc(f"old{n}", third, earlier=True) for n in range(1, 4)),
+            _doc("small", ["x"], earlier=True)]  # fmt: skip
+    (m,) = batches.matters_of(docs)
+    assert [d["file_id"] for d in m.documents] == ["new", "old1", "old2"]  # none after the first that would not fit
+    big = [_doc(f"n{n}", third) for n in range(5)]
+    (m,) = batches.matters_of([*big, _doc("old", ["x"], earlier=True)])
+    assert [d["file_id"] for d in m.documents] == [f"n{n}" for n in range(5)]
+    assert batches.matters_of([_doc("old", ["x"], earlier=True)]) == []  # nothing new: nothing to read
 
 
-def test_several_medium_documents_that_together_exceed_the_budget_go_in_several_whole_batches() -> None:
-    docs = [_doc(f"d{i}", [_body(int(B * 0.3))]) for i in range(7)]  # about 2.1 budgets, none alone too long
-    packed = _packed(docs)
-    assert len(packed) == 3 and all(_batch_size(batch) <= B for batch in packed)
-    assert all("part" not in e for batch in packed for e, _t in batch)  # nothing split
-    assert [e["file_id"] for batch in packed for e, _t in batch] == [f"d{i}" for i in range(7)]
+def test_a_call_never_holds_two_matters_and_numbers_its_documents_from_one() -> None:
+    packed = _packed([_doc("a", ["x"], "m-a"), _doc("b1", ["x"], "m-b"), _doc("b2", ["x"], "m-b", True)])
+    assert [[(e["doc"], e["file"], e["file_id"], e.get("earlier")) for e, _t in b] for b in packed] == [
+        [(1, "doc-1.txt", "a", None)], [(1, "doc-1.txt", "b1", None), (2, "doc-2.txt", "b2", True)]
+    ]  # fmt: skip
 
 
-def test_the_count_limit_still_holds_for_many_short_documents() -> None:
-    packed = _packed([_doc(f"s{i}", ["short"]) for i in range(45)])
-    assert [len(b) for b in packed] == [job.BATCH, job.BATCH, 5]
-
-
-def test_a_document_exactly_at_the_limit_is_whole_and_one_character_more_is_split() -> None:
-    size = B - batches.PART_ROOM
-    head = len(_head(0)) + 1
-    at = _doc("at", ["x" * (size - head)])
-    assert len(at["text"]) == size
-    assert len(batches.entries([at], B)) == 1
-    over = _doc("over", ["x\n" * ((size - head) // 2 - 10), "y" * 40])
-    assert len(over["text"]) > size
-    split = batches.entries([over], B)
-    assert len(split) == 2 and all(len(t) <= size for _e, t in split)
+def test_a_matter_whose_new_documents_pass_one_call_is_read_over_several_and_loses_no_message() -> None:
+    bodies = [f"{n} {_body(batches.LONG - 200)}" for n in range(100)]  # over two budgets of text
+    packed = _packed([_doc("huge", bodies, "m-1")])
+    entries = [e for b in packed for e, _t in b]
+    assert len(entries) >= 3 and all(batches.size_of(b) <= B for b in packed)
+    assert [e["part"] for e in entries] == list(range(1, len(entries) + 1))
+    assert [n for b in packed for _e, t in b for n in _numbers(t)] == list(range(100))
+    assert all(e["messages"] == 100 for e in entries)  # the document's own count, never the part's
 
 
 def test_one_message_longer_than_a_part_is_cut_into_pieces_each_led_by_its_own_header() -> None:
-    long = _body(int(B * 2.5)) + "\n\n" + MARK
-    entries = batches.entries([_doc("one", ["before", long, "after"])], B)
-    assert len(entries) >= 3 and all(len(t) <= B - batches.PART_ROOM for _e, t in entries)
-    pieces = [t for _e, t in entries if 1 in _numbers(t)]
-    assert len(pieces) >= 3 and all(_head(1) in p for p in pieces)
-    joined = "".join(p.split(_head(1) + "\n", 1)[1].split("\n\n" + _head(2))[0] for p in pieces)
+    long = _body(2_500) + "\n\n" + MARK
+    pieces = [p["text"] for p in batches.parts(_render(["before", long, "after"]), 3, 1_000)]
+    assert len(pieces) >= 3 and all(len(t) <= 1_000 for t in pieces)
+    held = [t for t in pieces if 1 in _numbers(t)]
+    assert len(held) >= 3 and all(_head(1) in t for t in held)
+    joined = "".join(t.split(_head(1) + "\n", 1)[1].split("\n\n" + _head(2))[0] for t in held)
     assert re.sub(r"\s+", "", joined) == re.sub(r"\s+", "", long)  # nothing lost or doubled
 
 
 def test_a_header_line_quoted_inside_a_message_is_not_a_cut() -> None:
     quoted = _head(7) + "\nquoted from an old email"  # out of sequence: part of message 1's body
-    bodies = [_body(int(B * 0.6)), _body(int(B * 0.6)) + "\n" + quoted, "last"]
-    entries = batches.entries([_doc("q", bodies)], B)
-    starts = [_numbers(t)[0] for _e, t in entries]
-    assert starts == [0, 1] and [e["last_message"] for e, _t in entries] == [0, 2]
+    cut = batches.parts(_render([_body(600), _body(600) + "\n" + quoted, "last"]), 3, 1_000)
+    assert [(p["first"], p["last"]) for p in cut] == [(0, 0), (1, 2)]
 
 
-# -- a part's namings ------------------------------------------------------------------------------------------
+# -- a later part ------------------------------------------------------------------------------------------
 
 
-def test_a_part_keeps_only_the_message_numbers_it_holds_and_both_parts_go_to_one_file_id() -> None:
-    index = [
-        {"doc": 1, "file_id": "f", "messages": 10, "part": 1, "parts": 2, "first_message": 0, "last_message": 4},
-        {"doc": 2, "file_id": "f", "messages": 10, "part": 2, "parts": 2, "first_message": 5, "last_message": 9},
-    ]
-    ev = {"sentence": MARK, "kind": "offer", "amount": 25000}
-    raw = {"documents": [{"doc": 1, "events": [{**ev, "message": 3}, {**ev, "message": 7}]},
-                         {"doc": 2, "events": [{**ev, "message": 7}, {**ev, "message": 10}]}]}  # fmt: skip
-    got = reads.parse(raw, index)
-    assert [n["message"] for n in got["f"]] == [3, reads.NO_MESSAGE, 7, reads.NO_MESSAGE]
+def test_every_later_part_of_an_email_starts_with_the_email_that_sent_it() -> None:
+    """A part holding only the attached letter would show nothing that sent it."""
+    text = _render(["Please see our demand.", _body(900), _body(900)]).replace("0 | letter", "0 | email", 1)
+    cut = batches.parts(text, 3, 1200)
+    assert [(p["first"], p["last"]) for p in cut] == [(0, 0), (1, 1), (2, 2)]
+    assert all(len(p["text"]) <= 1200 for p in cut)
+    assert all(p["text"].startswith("=== MESSAGE 0 | email |") and "Please see our demand." in p["text"] for p in cut)
+    assert all(p["first"] > 0 for p in cut[1:])  # the repeat is no message of that part
+    long_first = _render([_body(900), _body(900)]).replace("0 | letter", "0 | email", 1)
+    assert not batches.parts(long_first, 2, 1200)[-1]["text"].startswith("=== MESSAGE 0")
 
 
 # -- the job, end to end on a fake context ---------------------------------------------------------------------
 
 
 class Ctx:
-    """The job's context: a planned folder, kept files by sha256, and a model that names the message holding
+    """The job's context: a planned folder, kept files by sha256, and a model that lists the message holding
     ``MARK`` in each document of its request, by the number printed on that message."""
 
-    def __init__(self, tmp: Path, docs: list[dict[str, Any]], cap_left: int | None = None) -> None:
+    def __init__(self, tmp: Path, docs: list[dict[str, Any]], cap_left: int | None = None,
+                 bad: dict[str, Any] | None = None) -> None:  # fmt: skip
         tmp.mkdir(parents=True, exist_ok=True)
-        (tmp / "documents.json").write_text(json.dumps({"documents": docs}))
+        mids = dict.fromkeys(d["matter"] for d in docs)
+        about = {"firm": {"names": ["Example Law"]}, "matters": [{"matter": m} for m in mids]}
+        laid = {"asks": job.BRIEFS, "readers": 2, "about": about, "documents": docs}
+        (tmp / "documents.json").write_text(json.dumps(laid))
         self.folder, self.cap_left = tmp, cap_left
+        #: What the model answers for a matter in place of its lists.
+        self.bad = bad or {}
         self.files: dict[str, bytes] = {}
         self.results: dict[str, Any] = {}
         self.calls: list[tuple[str, int]] = []
@@ -190,16 +193,20 @@ class Ctx:
             name, _nl, body = block["text"].partition("\n")
             texts[name.removeprefix("=== inputs/").removesuffix(" ===")] = body
         self.calls.append((key, sum(len(t) for t in texts.values())))
-        out = []
-        for e in json.loads(texts["index.json"]):
-            body = texts[e["file"]]
-            at = body.find(MARK)
-            events = []
+        index = json.loads(texts["index.json"])
+        out: dict[str, Any] = {e["matter"]: {"matter": e["matter"], "events": [], "set_aside": []} for e in index}
+        (mid,) = out  # one matter a call
+        assert json.loads(texts["about.json"])["matters"] == [{"matter": mid}]
+        assert all(set(e) <= set(job.SHOWN) for e in index)  # no file id, name or hash
+        if mid in self.bad:
+            return ModelReply(content=self.bad[mid], cost_micros=1000)
+        for e in index:
+            at = texts[e["file"]].find(MARK)
             if at >= 0:
-                n = _numbers(body[:at])[-1]
-                events = [{"message": n, "sentence": MARK, "kind": "offer", "amount": 25000, "by": "Example Mutual"}]
-            out.append({"doc": e["doc"], "events": events})
-        return ModelReply(content={"json": {"documents": out}, "stop_reason": "end_turn"}, cost_micros=1000)
+                n = _numbers(texts[e["file"]][:at])[-1]
+                out[e["matter"]]["events"].append({"sources": [{"doc": e["doc"], "message": n}], "sentence": MARK})
+        said = {"matters": list(out.values())}
+        return ModelReply(content={"json": said, "stop_reason": "end_turn"}, cost_micros=1000)
 
     def effect(self, verb: str, target: str, payload: dict[str, Any]) -> None:
         self.results["effect"] = payload
@@ -213,36 +220,101 @@ def _run(ctx: Ctx) -> dict[str, Any]:
     return ctx.results["effect"]
 
 
-def test_a_long_document_read_in_parts_stages_once_with_three_reads_naming_its_own_message(tmp_path: Path) -> None:
-    bodies = [_body(B // 20) for _ in range(50)]
-    bodies[37] += "\n" + MARK  # in a late part, under the document's own number 37
-    docs = [_doc("short", ["hello", MARK]), _doc("long", bodies), _doc("none", ["nothing here"])]
+def test_a_long_matter_read_over_batches_is_one_list_a_reader_with_the_documents_own_numbers(tmp_path: Path) -> None:
+    bodies = [_body(batches.LONG - 200) for _ in range(60)]
+    bodies[57] += "\n" + MARK  # in a late part, under the document's own number 57
+    docs = [_doc("short", ["hello", MARK], "m-1"), _doc("long", bodies, "m-2"), _doc("none", ["nothing"], "m-3")]
     ctx = Ctx(tmp_path, docs)
     staged = _run(ctx)
-    assert [d["file_id"] for d in staged["documents"]] == ["short", "long", "none"]  # each file once, in order
-    by = {d["file_id"]: d["reads"] for d in staged["documents"]}
-    assert all(len(r) == job.READS for r in by.values())
-    assert [[n["message"] for n in read] for read in by["long"]] == [[37]] * 3
-    assert [[n["message"] for n in read] for read in by["short"]] == [[1]] * 3
-    assert by["none"] == [[], [], []]
+    assert staged["asks"] == job.BRIEFS
+    assert staged["documents"] == [{"file_id": f, "sha256": f} for f in ("short", "long", "none")]
+    got = {
+        m["matter"]: [[(s["file"], s["message"]) for e in r["events"] for s in e["sources"]] for r in m["reads"]]
+        for m in staged["matters"]
+    }
+    assert got == {"m-1": [[("short", 1)]] * 2, "m-2": [[("long", 57)]] * 2, "m-3": [[], []]}
     assert all(size <= B for _k, size in ctx.calls)  # no call over the budget
-    assert len(ctx.calls) == 3 * len(ctx.results["documents"]["batches"]) > 3
-    # A batch's three reads run one after another, so the second and third find its inputs cached.
-    assert [k for k, _s in ctx.calls[:3]] == ["read:1:1", "read:2:1", "read:3:1"]
+    # A matter's reads run one after another, so the later ones find its inputs cached.
+    assert [k for k, _s in ctx.calls[:4]] == ["read:1:1", "read:2:1", "read:1:2", "read:2:2"]
 
 
-def test_a_slot_whose_reads_would_cost_more_than_the_job_may_spend_stops_before_any_read(tmp_path: Path) -> None:
-    docs = [_doc(f"d{i}", [_body(int(B * 0.9))]) for i in range(4)]  # four full batches: over ten dollars
-    ctx = Ctx(tmp_path / "big", docs)
+NO_LISTS = {"json": {"matters": []}, "stop_reason": "end_turn"}
+SILENCE = {"error": "OverloadedError"}
+MANY = {"json": {"matters": [{"matter": "m-2", "events": [{"sources": []}] * 61, "set_aside": []}]}}
+
+
+@pytest.mark.parametrize(("bad", "code", "asked"), [(NO_LISTS, "read_unusable", ["read:1:2", "read:1:2:again"]),
+                                                    (SILENCE, "read_failed", ["read:1:2", "read:1:2:again"]),
+                                                    (MANY, "read_unusable", ["read:1:2"])])  # fmt: skip
+def test_one_matters_lost_answer_fails_that_matter_alone(tmp_path: Path, bad: Any, code: str, asked: Any) -> None:
+    docs = [_doc("one", [MARK], "m-1"), _doc("two", ["x"], "m-2"), _doc("two-b", ["x"], "m-2"),
+            _doc("old", ["x"], "m-2", True), _doc("three", [MARK], "m-3")]  # fmt: skip
+    ctx = Ctx(tmp_path, docs, bad={"m-2": bad})
+    staged = _run(ctx)
+    assert [m["matter"] for m in staged["matters"]] == ["m-1", "m-3"]
+    assert staged["documents"] == [{"file_id": "one", "sha256": "one"}, {"file_id": "two", "failed": code},
+                                   {"file_id": "two-b", "failed": code}, {"file_id": "three", "sha256": "three"}]  # fmt: skip
+    # Its second reader is never paid for; the other matters' are.
+    assert [k for k, _s in ctx.calls] == ["read:1:1", "read:2:1", *asked, "read:1:3", "read:2:3"]
+
+
+def test_when_the_model_answers_for_no_matter_the_slot_stops_and_no_try_is_spent(tmp_path: Path) -> None:
+    ctx = Ctx(tmp_path, [_doc("a", ["x"], "m-1"), _doc("b", ["x"], "m-2")], bad={"m-1": SILENCE, "m-2": SILENCE})
+    ctx.results["documents"] = job.run_step("documents", ctx).result  # type: ignore[arg-type, union-attr]
+    got = job.run_step("read", ctx)  # type: ignore[arg-type]
+    assert isinstance(got, NeedHelp) and got.stop_code == job.WORK_FAILED and "did not answer" in got.tried
+
+
+def _cost(chars: int) -> int:
+    return batches.estimate_micros([chars], 2)
+
+
+def test_over_the_cap_earlier_documents_go_first_then_matters_wait_for_the_next_sitting(tmp_path: Path) -> None:
+    size = 90_000
+    docs = [_doc(f"n{n}", _long(size), f"m-{n}") for n in range(3)]
+    docs += [_doc(f"o{n}{k}", _long(size), f"m-{n}", earlier=True) for n in range(3) for k in "ab"]
+
+    def planned(name: str, chars: int) -> tuple[list[str], list[str]]:
+        got = job.run_step("documents", Ctx(tmp_path / name, docs, cap_left=_cost(chars)))  # type: ignore[arg-type]
+        assert isinstance(got, Done)
+        read = [e["file_id"] for b in got.result["batches"] for e in b["index"]]
+        later = [d["file_id"] for d in got.result["documents"] if d.get("later") == job.OVER_CAP]
+        assert [d["file_id"] for d in got.result["documents"]] == ["n0", "n1", "n2"]  # every new one accounted for
+        return read, later
+
+    assert planned("all", 10 * size) == (["n0", "o0a", "o0b", "n1", "o1a", "o1b", "n2", "o2a", "o2b"], [])
+    # The last matter's oldest first, back to the first matter's.
+    assert planned("some", 7 * size + 5_000) == (["n0", "o0a", "o0b", "n1", "o1a", "o1b", "n2"], [])
+    assert planned("bare", 3 * size + 5_000) == (["n0", "n1", "n2"], [])
+    assert planned("two", 2 * size + 5_000) == (["n0", "n1"], ["n2"])
+
+
+def test_a_matter_too_large_for_the_cap_waits_alone_and_the_others_are_read(tmp_path: Path) -> None:
+    docs = [_doc("big", _long(600_000), "m-1"), _doc("small", ["x"], "m-2")]
+    ctx = Ctx(tmp_path, docs, cap_left=1_000_000)
+    staged = _run(ctx)
+    assert staged["documents"] == [{"file_id": "big", "later": "over_cap"}, {"file_id": "small", "sha256": "small"}]
+    assert [m["matter"] for m in staged["matters"]] == ["m-2"]
+
+
+def test_when_no_matter_fits_the_job_stops_before_any_read(tmp_path: Path) -> None:
+    ctx = Ctx(tmp_path, [_doc("big", _long(600_000))], cap_left=1_000_000)
     got = job.run_step("documents", ctx)  # type: ignore[arg-type]
-    assert isinstance(got, NeedHelp) and got.stop_code == job.OVER_CAP
-    assert "4 documents in 4 batches" in got.tried and not ctx.calls and not ctx.files
-    # The same slot under a lower cap the sitting passes stops too; one full batch fits the kind's own cap.
-    assert isinstance(job.run_step("documents", Ctx(tmp_path / "low", docs[:1], cap_left=1_000_000)), NeedHelp)
-    assert isinstance(job.run_step("documents", Ctx(tmp_path / "one", docs[:1])), Done)
+    assert isinstance(got, NeedHelp) and got.stop_code == job.OVER_CAP and not ctx.calls and not ctx.files
 
 
-@pytest.mark.parametrize("n", [1, 2])
-def test_one_or_two_full_batches_fit_the_kinds_cap(tmp_path: Path, n: int) -> None:
-    docs = [_doc(f"d{i}", [_body(int(B * 0.9))]) for i in range(n)]
-    assert isinstance(job.run_step("documents", Ctx(tmp_path, docs)), Done)
+def test_a_full_slot_of_matters_at_the_limit_fits_eight_under_the_kinds_cap(tmp_path: Path) -> None:
+    """Twenty matters of the largest size: what is not read is left for later, never dropped."""
+    docs = [_doc(f"d{n}", _long(batches.MATTER_CHARS - 25_000), f"m-{n}") for n in range(20)]
+    got = job.run_step("documents", Ctx(tmp_path, docs))  # type: ignore[arg-type]
+    assert isinstance(got, Done)
+    sizes = [sum(len(e_t) for e_t in b["index"]) for b in got.result["batches"]]
+    assert 8 <= len(sizes) < 20 and len([d for d in got.result["documents"] if "later" in d]) == 20 - len(sizes)
+
+
+@pytest.mark.parametrize("step", ["read", "stage"])
+def test_a_job_planned_on_an_earlier_releases_instructions_is_stopped_and_not_read(tmp_path: Path, step: str) -> None:
+    ctx = Ctx(tmp_path, [_doc("d", ["x"])])
+    ctx.results["documents"] = {"briefs": "v3", "batches": [], "documents": 1}
+    got = job.run_step(step, ctx)  # type: ignore[arg-type]
+    assert isinstance(got, NeedHelp) and got.stop_code == job.WORK_FAILED and not ctx.calls

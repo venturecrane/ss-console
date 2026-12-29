@@ -18,15 +18,12 @@ and needs no instrument entry. The cells:
   rows the site wrote.
 * ``connector/<mode>``: the connector's ``extract_text_ex`` per fixture: text,
   method, reason, and the pages sent to vision (``reader_connector``).
-* ``names/<site>``: every display or key join of a file's name and extension,
-  the string it produced for each fixture row (``reader_names``).
 
 What a refactor keeps, or names. The instrument files are pinned by sha256
 (``golden_manifest.READER_FROZEN``); a change to one is a ``<normaliser>`` entry
 in ``bin/goldens/allowed-instrument-changes.json``. So the names the cells call
 stay importable with the call shapes they use: each module's docstring lists
-its own (``reader_lanes``, ``reader_pulls``, ``reader_names``,
-``reader_connector``). What is recorded at the edges: every
+its own (``reader_lanes``, ``reader_pulls``, ``reader_connector``). What is recorded at the edges: every
 ``messages.create`` request (model, max tokens, a sha256 of its system prompt
 and of its text blocks, its keys, its block types, and each page's identity and
 render size); every seat call in order with its arguments and answer; every
@@ -49,7 +46,6 @@ import pytest
 import goldens_kit as gk
 import reader_connector
 import reader_lanes
-import reader_names
 import reader_pulls
 
 FAMILY = "reader"
@@ -83,8 +79,6 @@ def _cells() -> dict[str, Callable[[Path, Any], Any]]:
             out[f"pulls/{site}/{scenario}"] = reader_pulls.cell(site, scenario)
     for mode, fn in reader_connector.MODES.items():
         out[f"connector/{mode}"] = fn
-    for site, fn in reader_names.SITES.items():
-        out[f"names/{site}"] = fn
     return out
 
 

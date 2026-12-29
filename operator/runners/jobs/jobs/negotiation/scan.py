@@ -2,11 +2,9 @@
 firm's workspace (``plan_by_workspace``, read only) and again by the seat writer before it enters
 anything (``enter_by_workspace``), which refuses to write when the two differ.
 
-For every open matter, and every matter that left Open with a document still being retried
-(``still_planned``): its files, its cursor, and its NEW files. A matter the watch has never seen is
+For every open matter, and every matter that left Open with a document kept new: its files, its cursor, and its NEW files. A matter the watch has never seen is
 seeded (``seat_view.seed_split``), and its earlier offer-named files are read quietly when its tabs
-hold no offer. Of the new files, the ones whose NAME is offer-related are always read (the floor);
-the rest the workspace may add. At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
+hold no offer. Of the new files, the ones whose NAME is offer-related are read. At most ``MAX_DOCS`` named files a run, oldest saved first: the rest
 stay new for the next run.
 
 Read only: nothing here writes the firm's records or the lane's state.
@@ -23,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, plan_budget, seat_view, state as state_mod
+from . import plan_budget, seat_view, state as state_mod
 from .select import EXTENSIONS, extension, full_name, select
 
 LANE = "negotiation"
@@ -31,7 +29,7 @@ LANE = "negotiation"
 MAX_DOCS = 20
 #: A progress line every this many matters listed (``plan_budget.Pace``).
 PROGRESS_EVERY = 25
-#: The lane's retry counters (``run.MAX_ATTEMPTS``): a document's reads, and its held events.
+#: The tries a document that cannot be read gets.
 MAX_ATTEMPTS = 3
 
 
@@ -87,7 +85,7 @@ def doc_of(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def readable(f: dict[str, Any]) -> bool:
-    """A live file in a format the watch can read (the workspace may add it to a run)."""
+    """A live file in a format the watch can read."""
     return not f.get("deleted") and extension(f) in EXTENSIONS
 
 
@@ -101,8 +99,8 @@ def tabs_digest(tabs: list[dict[str, Any]]) -> str:
 
 
 def retrying(state: Path) -> dict[str, dict[str, Any]]:
-    """``{matter id: {"number", "title", "files": {file id: [notice keys sent]}}}``: matters with a
-    document still being retried (``state_mod.RETRYING``)."""
+    """``{matter id: {"number", "title", "files": {file id: [keys]}}}``: matters with a
+    document kept new (``state_mod.RETRYING``)."""
     got = state_mod.load(state / state_mod.RETRYING, {})
     return got if isinstance(got, dict) else {}
 
@@ -126,7 +124,7 @@ def scan(
     opened = ck.memo("open", "all", lambda: pace.step("open", lambda: list(arrivals.open_matters(seat, statuses))))
     rows = {str(m["id"]): m for m in opened}
     for mid, kept in sorted(retrying(state).items()):
-        if mid not in rows and decide.still_planned("", 0, len(kept.get("files") or {})):
+        if mid not in rows and kept.get("files"):
             rows[mid] = {"id": mid, "number": str(kept.get("number") or ""), "title": str(kept.get("title") or "")}
     quiet_kept = state_mod.load(state / state_mod.QUIET, {})
     matters: list[Matter] = []

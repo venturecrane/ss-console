@@ -190,7 +190,13 @@ class _ProofLedger(NamedTuple):
     ended: dict[str, datetime]
     #: ``served_owed`` pages, kept apart so a later failure of the same job never replaces them.
     owed: dict[str, tuple[datetime, dict]] = {}
+    #: What a delivered negotiation run left off a tab (``_LEFT_OFF``), kept apart the same way.
+    left_off: dict[str, tuple[datetime, str]] = {}
 
+
+#: A delivered run's own count of the events it did not enter and their matters
+#: (``jobs/negotiation/offer_check.left_off``). SMD hears of them here and nowhere else, once per event.
+_LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (\d+ events? left off; matters? .+)$")
 
 #: The code of a chronology ending the broker did not take (``jobs/medchron/unrecorded.py``).
 UNRECORDED = "ending_unrecorded"
@@ -204,6 +210,7 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
     failures: dict[str, tuple[datetime, dict]] = {}
     unrecorded: dict[str, tuple[datetime, dict]] = {}
     owed: dict[str, tuple[datetime, dict]] = {}
+    left_off: dict[str, tuple[datetime, str]] = {}
     ended_bad: dict[str, datetime] = {}
     ended: dict[str, datetime] = {}
     for ts, row in stamped(rows):
@@ -218,13 +225,16 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
             proven[job_id] = ts
         elif row.get("action_type") == "DELIVERY_PROOF_FAILED":
             code = reason_token(md.get("code"))
+            if said := _LEFT_OFF.search(str(md.get("detail") or "")):
+                left_off[job_id] = (ts, said.group(1))
+                continue
             (unrecorded if code == UNRECORDED else owed if code == OWED else failures)[job_id] = (ts, md)
         elif (entry := task_entry(row)) and entry[1] in ("FAILED", "HELD", "DELIVERED"):
             ended[job_id] = ts
             if entry[1] != "DELIVERED":
                 ended_bad[job_id] = ts
     rejected = {r.job: r.at for r in review_rejections(rows)}
-    return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed)
+    return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed, left_off)
 
 
 def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
@@ -287,6 +297,24 @@ def _owed_item(seat: str, job_id: str, ts: datetime, md: dict, led: _ProofLedger
         f"python -m jobs.drafting.deliver_by_smd {job_id} <record.json> --set '<set>'.",
         job=job_id,
     )
+
+
+def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
+    """A run that delivered and left an event off a tab. Its delivery does not close it: nothing enters the
+    event later, so it stays until SMD closes the job (``work-health-closed.yaml``) or it ages out."""
+    return [
+        item(
+            seat,
+            "job_hand_step",
+            f"proof:{job_id}:left_off",
+            ts,
+            f"A negotiation run delivered at {hhmm(ts)} (ref {job_id[-8:]}) with {said}.",
+            "Read the new offer documents on each matter named and enter what belongs on its Negotiation Details.",
+            job=job_id,
+        )
+        for job_id, (ts, said) in led.left_off.items()
+        if now - ts <= timedelta(hours=cfg.ended_job_hours) and not (closed and (seat, job_id) in closed)
+    ]
 
 
 def _served_sets(job: dict) -> list[dict]:
@@ -373,9 +401,9 @@ def _proof_closed(job_id: str, ts: datetime, md: dict, led: _ProofLedger) -> boo
         # delivered, then failing its proof, is reported by nothing else
         # (job_items sees it delivered; review DB1, 2026-10-17).
         return True
-    # The job DELIVERED; the lane carried an alert of its own (on negotiation, a
-    # held offer). That alert has its own mail. Saying "NOT proven delivered"
-    # here was false, and it was six of the 33 lines in the 2026-10-16 email.
+    # The job DELIVERED; the lane carried an alert of its own. Saying "NOT proven
+    # delivered" here was false, and it was six of the 33 lines in the 2026-10-16
+    # email. What a negotiation run left off a tab is its own line (_left_off_items).
     return "delivered, and its lane raised" in str(md.get("detail") or "")
 
 
@@ -396,7 +424,7 @@ def delivery_proof_items(
     reported it 10-20 and again 11-02). A job SMD closed
     (``work-health-closed.yaml``) is not listed here either (triage, 2026-11-06)."""
     led = _proof_ledger(rows)
-    out: list[Item] = _unrecorded_items(seat, cfg, now, led, closed)
+    out: list[Item] = _unrecorded_items(seat, cfg, now, led, closed) + _left_off_items(seat, cfg, now, led, closed)
     # Served sets SMD owes: from the delivered ledger rows when the caller reads
     # them (no lookback, ``owed_jobs``), else from the served_owed pages.
     if owed_jobs is not None:

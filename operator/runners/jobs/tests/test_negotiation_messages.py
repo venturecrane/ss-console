@@ -1,6 +1,6 @@
 """``jobs.negotiation.messages``: a document split into its messages, each with
 its own sender, addressee and date. Fixtures are made up
-(``fixtures/negotiation_decide/README.md``)."""
+(``fixtures/negotiation_messages/README.md``)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from jobs.negotiation import messages as msgs
 
-FIX = Path(__file__).parent / "fixtures" / "negotiation_decide"
+FIX = Path(__file__).parent / "fixtures" / "negotiation_messages"
 
 
 def _split(name: str) -> list[msgs.Message]:
@@ -71,22 +71,22 @@ def test_a_forwarded_block_is_a_message_of_its_own() -> None:
     assert "firmlaw.example" in fwd.to
 
 
-def test_a_letter_goes_by_its_letterhead_addressee_and_printed_date() -> None:
+def test_a_letter_names_no_sender_addressee_or_date_of_its_own_the_readers_quote_them() -> None:
     (m,) = _split("firm_demand_letter.txt")
-    assert m.form == msgs.LETTER and m.sent == "2026-09-01"
-    assert "EXAMPLE LAW GROUP" in m.sender and "firmlaw.example" in m.sender
-    assert "Sample Mutual" in m.to and "Example Law Group" not in m.to
+    assert (m.form, m.sender, m.to, m.sent) == (msgs.LETTER, "", "", None)
+    assert "EXAMPLE LAW GROUP" in m.body and "September 1, 2026" in m.body  # its head is words like any other
     assert "page 1" not in m.body and "demands $100,000" in m.body
 
 
-def test_an_attachment_is_a_letter_of_its_own() -> None:
+def test_an_attachment_is_a_letter_of_its_own_and_one_with_no_text_says_so() -> None:
     letter = (FIX / "acceptance_letter.txt").read_text(encoding="utf-8")
     text = "From: ann@samplemutual.example\nTo: pat@firmlaw.example\nDate: 2026-10-23\n\nSee attached.\n\n"
-    text += "[ATTACHMENT] Acceptance.pdf\n" + letter
-    top, att = msgs.split(text, ".eml")
-    assert top.body == "See attached."
-    assert (att.form, att.sent) == (msgs.ATTACHMENT, "2026-10-23")
-    assert "SAMPLE MUTUAL" in att.sender and "Example Law Group" in att.to
+    top, att = msgs.split(text + "[ATTACHMENT] Acceptance.pdf\n" + letter, ".eml")
+    assert top.body == "See attached." and not att.unread
+    assert (att.form, att.sent) == (msgs.ATTACHMENT, None) and "SAMPLE MUTUAL" in att.body
+    for nothing in ("", "===== page 1 =====\n", "[attachment could not be read: ValueError]\n"):
+        _top, att = msgs.split(f"{text}[ATTACHMENT] Letter.pdf\n{nothing}", ".eml")
+        assert att.unread and "no readable text" in msgs.render([_top, att])
 
 
 def test_a_head_with_an_empty_sent_line_has_no_date() -> None:

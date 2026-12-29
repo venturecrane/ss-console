@@ -1,24 +1,30 @@
-"""The negotiation watch's documents packed into read batches by size as well as by count. Pure: no ctx, no I/O.
+"""What each read of the negotiation watch is given: one matter a call, fitted to the call and to the job's cap.
+Pure: no ctx, no I/O.
 
-Every read of a batch is ONE model call carrying the batch's index and every one of its texts, so a batch must fit
-one call: under the model's context window and under one read's ceiling. A batch was once cut by count alone
-(twenty documents), and a slot whose few documents were very long sent a request larger than the model takes; the
-call was refused, the read left nothing, and the job ended ``work_failed`` with nothing read.
+A MATTER is its new documents, always, and then its earlier ones from the newest back, whole files only, until
+``MATTER_CHARS`` characters. A message longer than ``LONG`` keeps its first ``FIRST`` characters and its last
+``LAST``, with a line between them that says how many were cut: an offer is in a letter's words, never in the
+middle of a records print. These are the sizes the readers' instructions were tried on. What a reader quotes is
+still checked against the full text, by the seat.
 
-So a batch holds at most ``count`` documents AND at most ``budget`` characters of text, its index included. A
-document whose text alone is over the budget is read in PARTS, cut where its numbered messages begin (the seat's
-``messages.render`` starts each with a line ``=== MESSAGE <n> | ...``), each part its own index entry carrying
-the document's file id and the range of message numbers it holds. Message numbers are never renumbered: a read
-names the document's own message number, which is the number the seat's deciding code reads
-(runners/jobs/jobs/negotiation/decide.py). One message longer than a whole part is cut at its line breaks
-(paragraphs first), every piece led by that message's own header line, so a sentence a read quotes from a piece
-is still in that message's text.
+A BATCH is what one call carries: ONE matter, never two, its index numbering its documents from 1. A matter whose
+new documents alone are more than one call can carry (``budget``) is read over several batches: a
+document over the budget in PARTS, cut where its numbered messages begin (the seat's ``messages.render`` starts
+each with a line ``=== MESSAGE <n> | ...``), each part its own index entry with the document's file id. Message
+numbers are never renumbered: they are the numbers the seat checks against. One message longer than a whole
+part is cut at its line breaks, every piece led by that message's own header line, and every later part of a
+saved email starts with that email's own message again, when it is small: a part that holds only its attached
+letter would otherwise show nothing that sent it.
+
+THE CAP (``fit``). When the reads are expected to cost more than the job may spend, earlier documents are left out
+first, from the last matter back and the oldest first; then whole matters are left for the next sitting.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 #: The measured size of the text a read call carries: 1,271,531 characters of request were billed as about
@@ -31,12 +37,19 @@ INPUT_MICROS_PER_TOKEN = 4
 #: count more tokens a character than the ones measured.
 SAFETY = 0.9
 #: A cached read's price as a share of an uncached one's: the first read of a batch writes the cache (1.25 times
-#: the input price), the second and third read it (0.1 times). Used only to estimate a job before it reads.
+#: the input price), each later one reads it (0.1 times). Used only to estimate a job before it reads.
 CACHE_WRITE, CACHE_READ = 1.25, 0.1
 #: What a document's index entry and its file's header line add to a batch, beyond its text.
 ENTRY_ROOM = 64
 #: Room kept in a part for its index entry, so one part alone always fits a batch.
 PART_ROOM = 2_000
+
+#: The longest first message repeated at the start of a document's later parts, as a share of a part.
+REPEAT = 0.1
+#: The most characters of one matter's documents, and the longest message and what is kept of it (the docstring).
+MATTER_CHARS = 400_000
+LONG, FIRST, LAST = 30_000, 20_000, 5_000
+_EMAIL = "=== MESSAGE 0 | email |"
 
 #: Where a rendered message begins (messages.render): its number is the group.
 _HEAD = re.compile(r"^=== MESSAGE (\d+) \| ", re.MULTILINE)
@@ -94,9 +107,10 @@ def parts(text: str, count: int, size: int) -> list[dict[str, Any]]:
     numbers it holds, both ends included) and at most ``size`` characters. A text that fits is one part."""
     if len(text) <= size:
         return [{"text": text, "first": 0, "last": max(count - 1, 0)}]
-    pieces = [
-        (n, p) for n, whole in _messages(text, count) for p in (_cut(whole, size) if len(whole) > size else [whole])
-    ]
+    whole = _messages(text, count)
+    first = whole[0][1] + "\n\n" if text.startswith(_EMAIL) and len(whole[0][1]) <= size * REPEAT else ""
+    size -= len(first)
+    pieces = [(n, p) for n, said in whole for p in (_cut(said, size) if len(said) > size else [said])]
     out: list[dict[str, Any]] = []
     held: list[tuple[int, str]] = []
     used = -2
@@ -107,32 +121,80 @@ def parts(text: str, count: int, size: int) -> list[dict[str, Any]]:
         held.append((n, p))
         used += 2 + len(p)
     out.append(_part(held))
-    return out
+    return out[:1] + [{**p, "text": first + p["text"]} if p["first"] else p for p in out[1:]]
 
 
 def _part(held: list[tuple[int, str]]) -> dict[str, Any]:
     return {"text": "\n\n".join(t for _n, t in held), "first": held[0][0], "last": held[-1][0]}
 
 
-def entries(planned: list[dict[str, Any]], size: int) -> list[tuple[dict[str, Any], str]]:
-    """Every planned document as the readers' index entries and their texts, in plan order, numbered 1, 2, 3 ...:
-    a document that fits as it was, one over ``size`` as its parts, each marked ``part``/``parts`` and the
-    ``first_message``/``last_message`` it holds."""
-    out: list[tuple[dict[str, Any], str]] = []
-    for doc in planned:
-        count = int(doc["messages"])
-        base = {
-            "file_id": str(doc["file_id"]), "name": str(doc["name"]), "matter": str(doc.get("matter") or ""),
-            "messages": count, "sha256": str(doc.get("sha256") or ""), "plaintiffs": list(doc.get("plaintiffs") or []),
-        }  # fmt: skip
-        cut = parts(str(doc["text"]), count, size - PART_ROOM)
-        for i, p in enumerate(cut, start=1):
-            n = len(out) + 1
-            entry = {"doc": n, "file": f"doc-{n}.txt", **base}
-            if len(cut) > 1:
-                entry |= {"part": i, "parts": len(cut), "first_message": p["first"], "last_message": p["last"]}
-            out.append((entry, p["text"]))
-    return out
+def shortened(text: str, count: int) -> str:
+    """A document's rendered text with every message longer than ``LONG`` cut down (the module's docstring)."""
+    if len(text) <= LONG:
+        return text
+    out = []
+    for _n, said in _messages(text, count):
+        head, _nl, body = said.partition("\n")
+        if len(body) > LONG:
+            body = f"{body[:FIRST]}\n[CUT: {len(body) - FIRST - LAST} characters]\n{body[-LAST:]}"
+        out.append(f"{head}\n{body}")
+    return "\n\n".join(out)
+
+
+@dataclass
+class Matter:
+    """One matter as it is read: its new documents, and its earlier ones, newest first."""
+
+    id: str
+    new: list[dict[str, Any]] = field(default_factory=list)
+    earlier: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def documents(self) -> list[dict[str, Any]]:
+        return [*self.new, *self.earlier]
+
+
+def matters_of(documents: list[dict[str, Any]]) -> list[Matter]:
+    """The laid-out documents by matter, in the order of each matter's first new document, long messages cut,
+    and the earlier ones kept to ``MATTER_CHARS``."""
+    out: dict[str, Matter] = {}
+    for doc in documents:
+        if not doc.get("earlier"):
+            text = shortened(str(doc["text"]), int(doc["messages"]))
+            mid = str(doc["matter"])
+            out.setdefault(mid, Matter(mid)).new.append({**doc, "text": text})
+    used = {mid: sum(len(d["text"]) for d in m.new) for mid, m in out.items()}
+    full: set[str] = set()
+    for doc in documents:
+        mid = str(doc["matter"])
+        if not doc.get("earlier") or mid not in out or mid in full:
+            continue
+        text = shortened(str(doc["text"]), int(doc["messages"]))
+        if used[mid] + len(text) > MATTER_CHARS:
+            full.add(mid)  # whole files, from the newest back, until the limit
+            continue
+        used[mid] += len(text)
+        out[mid].earlier.append({**doc, "text": text})
+    return list(out.values())
+
+
+#: One document, or a part of one, as a read gets it: its index entry and its text.
+Item = tuple[dict[str, Any], str]
+
+
+def _items(doc: dict[str, Any], size: int) -> list[Item]:
+    """A document's index entry and text: one that fits ``size`` as it is, a longer one as its parts, each marked
+    ``part``/``parts`` and the ``first_message``/``last_message`` it holds."""
+    count = int(doc["messages"])
+    base = {"file_id": str(doc["file_id"]), "name": str(doc["name"]), "matter": str(doc["matter"]), "messages": count,
+            "sha256": str(doc.get("sha256") or ""), **({"earlier": True} if doc.get("earlier") else {})}  # fmt: skip
+    cut = parts(str(doc["text"]), count, size)
+    if len(cut) == 1:
+        return [(base, cut[0]["text"])]
+    return [
+        ({**base, "part": i, "parts": len(cut), "first_message": p["first"], "last_message": p["last"]}, p["text"])
+        for i, p in enumerate(cut, start=1)
+    ]
 
 
 def weight(entry: dict[str, Any], text: str) -> int:
@@ -140,22 +202,42 @@ def weight(entry: dict[str, Any], text: str) -> int:
     return len(text) + len(json.dumps(entry, ensure_ascii=False)) + ENTRY_ROOM
 
 
-def pack(items: list[tuple[dict[str, Any], str]], count: int, size: int) -> list[list[tuple[dict[str, Any], str]]]:
-    """The entries in order, cut into batches of at most ``count`` entries and ``size`` characters each (an entry
-    over the size alone, which ``entries`` never makes, is a batch of its own)."""
-    out: list[list[tuple[dict[str, Any], str]]] = []
-    held: list[tuple[dict[str, Any], str]] = []
-    used = 0
-    for entry, text in items:
-        w = weight(entry, text)
-        if held and (len(held) >= count or used + w > size):
-            out.append(held)
-            held, used = [], 0
-        held.append((entry, text))
-        used += w
-    if held:
-        out.append(held)
-    return out
+def size_of(items: list[Item]) -> int:
+    return sum(weight(e, t) for e, t in items)
 
 
-__all__ = ["CHARS_PER_TOKEN", "budget", "entries", "estimate_micros", "pack", "parts", "weight"]
+def calls_of(m: Matter, room: int) -> list[list[Item]]:
+    """One matter's batches, each one call: one, or as many as its documents take at ``room`` characters each."""
+    out: list[list[Item]] = [[]]
+    for item in (x for doc in m.documents for x in _items(doc, room - PART_ROOM)):
+        if out[-1] and size_of(out[-1]) + weight(*item) > room:
+            out.append([])
+        out[-1].append(item)
+    return [[({"doc": n, "file": f"doc-{n}.txt", **e}, t) for n, (e, t) in enumerate(b, start=1)] for b in out]
+
+
+def fit(matters: list[Matter], room: int, reads: int, left: int) -> tuple[list[Matter], list[str]]:
+    """(the matters this sitting reads, the ids of those left for the next one) so that ``reads`` reads of them are
+    expected to cost at most ``left`` micros (the module's docstring, THE CAP). ``matters`` lose the earlier
+    documents left out."""
+
+    def cost(m: Matter) -> int:
+        return estimate_micros([size_of(b) for b in calls_of(m, room)], reads)
+
+    costs = {m.id: cost(m) for m in matters}
+    while sum(costs.values()) > left:
+        last = next((m for m in reversed(matters) if m.earlier), None)
+        if last is None:
+            break
+        last.earlier.pop()
+        costs[last.id] = cost(last)
+    kept: list[Matter] = []
+    for m in matters:
+        if sum(costs[k.id] for k in kept) + costs[m.id] <= left:
+            kept.append(m)
+    read = {m.id for m in kept}
+    return kept, [m.id for m in matters if m.id not in read]
+
+
+__all__ = ["CHARS_PER_TOKEN", "Matter", "budget", "estimate_micros", "fit", "calls_of", "matters_of", "parts",
+           "shortened", "size_of", "weight"]  # fmt: skip

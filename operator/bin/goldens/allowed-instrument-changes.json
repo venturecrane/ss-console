@@ -176,6 +176,7 @@
     "reader.cells:names/email_parents",
     "reader.cells:names/exhibits_byname",
     "reader.cells:names/msg_container_names",
+    "reader.cells:names/negotiation_prompt",
     "reader.cells:pulls/medchron_download/byte_duplicate",
     "reader.cells:pulls/medchron_download/clean",
     "reader.cells:pulls/medchron_download/duplicate_chain",
@@ -412,9 +413,7 @@
   "<normaliser>": [
     "decisions_frozen.recorder.py",
     "reader_frozen.reader_fixtures.py",
-    "reader_frozen.test_reader_goldens.py",
     "test_wire_snapshot.direct",
-    "reader_frozen.reader_names.py",
     "reader_frozen.test_reader_census.py",
     "ledger_golden_kit.fix_clock",
     "test_lane_goldens._RANDOM_ID",

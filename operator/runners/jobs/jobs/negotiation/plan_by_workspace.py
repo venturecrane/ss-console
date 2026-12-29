@@ -8,28 +8,29 @@
 The first is a run (waiting, or taken by the work runner: ``jobs.workspace_plan``): the slot's new
 offer-named files by each matter's cursor, oldest saved first, at most 20 (``view.job_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
-holds for SMD or is still retrying (``held.json`` and each ``held:<file>`` counter), each with its matter,
+holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
 ``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
-(``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts, held_attempts}], "max_docs"}``.
+(``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts}], "max_docs"}``.
 A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
 whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
 
 It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
 of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
-other sides, read back by the job's next try, removed when the job ends), prints progress lines on stderr
+parties, read back by the job's next try, removed when the job ends), prints progress lines on stderr
 (counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
 with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
 (``view.to_json``):
 
 * ``documents``: each file to read, oldest first: ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
   ``sha256``, ``text`` (the seat's own reader, no model), ``scan`` and, for a scan, ``transcriptions`` (each
-  kept transcription, the first being ``text``), with ``quiet``, ``attempts`` and ``held_attempts``; or
-  ``unreadable`` with its code (send it back as failed);
+  kept transcription, the first being ``text``); or ``unreadable`` with its code (send it back as failed);
+* ``earlier``: the same of each planned matter's other offer-named files of the last sixty days, for the
+  readers to see the whole negotiation (``view``); never sent back as read;
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
-  Details), ``may_add`` (its other new files, which a run may add: read them with ``--files``) and
-  ``other_side`` (the names and mail domains of its known other side);
-* ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
+  Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
+  ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);
+* ``asks`` and ``readers`` (``votes``: the instructions and how many readers), ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
   ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
 
@@ -87,14 +88,14 @@ def read(
             seat = open_seat(lane)
             firm = pace.step("open", lambda: firm_of(env, seat))
             with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
-                v = view_mod.job_view(lane, env, seat, Path(tmp), firm, ck, pace)
+                v = view_mod.job_view(lane, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
             raise plan_budget.BudgetSpent("reading", ck.count()) from None
         raise
     pace.line("done", planned=len(v.planned), matters=len(v.matters), skipped=len(v.skipped))
     return {
-        **view_mod.to_json(v, lane, firm),
+        **view_mod.to_json(v, firm),
         "per_job_cap_usd": env.get("per_job_cap_usd"),
         "monthly_budget_usd": env.get("monthly_budget_usd"),
         "month_cents_used": lane.broker.month_cents(job_id),
@@ -115,8 +116,8 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     seat = open_seat(lane)
     firm = firm_of(env, seat)
     with tempfile.TemporaryDirectory(prefix="ws-plan-given-", dir=lane.run_dir) as tmp:
-        v = view_mod.given_view(lane, env, seat, Path(tmp), firm, ids)
-    return view_mod.to_json(v, lane, firm)
+        v = view_mod.given_view(lane, env, seat, Path(tmp), ids)
+    return view_mod.to_json(v, firm)
 
 
 def _gate(lane: Any, by: str) -> None:
@@ -135,7 +136,7 @@ def _refused(exc: BaseException) -> int:
 
 
 def run_ids(lane: Any, by: str) -> int:
-    """The held set's ids, matters and counters from the lane's state, one line; no seat is opened."""
+    """The held set's ids, matters and failed reads from the lane's state, one line; no seat is opened."""
     try:
         _gate(lane, by)
         held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))
@@ -167,7 +168,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
     ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
-    ap.add_argument("--ids-only", action="store_true", help="with --held: ids, matters and counters, nothing fetched")
+    ap.add_argument(
+        "--ids-only", action="store_true", help="with --held: ids, matters and failed reads, nothing fetched"
+    )
     ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
     a = ap.parse_args(argv)
     if sum(x is not None and x is not False for x in (a.job_id, a.files, a.held or None)) != 1:

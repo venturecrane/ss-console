@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from negotiation_ws_kit import carrier_email, read, three
+from negotiation_ws_kit import both, carrier_email, event
 from smokeball_connector import write_record
 from smokeball_connector.layout_sections import DETAILS_KEY
 from test_negotiation_give_way import OFFER, emails
@@ -31,14 +31,14 @@ def tab(seat: Any) -> Any:
 
 def run_of(seat: Any, capsys: Any, *amounts: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """One taken run with an offer for each amount, its record and its dry run."""
-    reads = {}
+    events = []
     for n, amount in enumerate(amounts, 1):
         words = OFFER.replace("15,000", amount)
         if n > 1:
             seat.sb.add_file(f"f{n}", f"Offer {n}", carrier_email(words), f"2026-10-0{n + 4}T17:00:00Z")
-        reads[f"f{n}"] = three(read(0, words, "offer", int(amount.replace(",", ""))))
+        events.append(event([(f"f{n}", 0)], words, "offer", int(amount.replace(",", "")), "2026-10-05"))
     job = seat.taken(7)
-    rec = seat.record(job, seat.plan(job, capsys), reads)
+    rec = seat.record(job, seat.plan(job, capsys), both(*events))
     return job, rec, seat.dry(job, rec, capsys)
 
 

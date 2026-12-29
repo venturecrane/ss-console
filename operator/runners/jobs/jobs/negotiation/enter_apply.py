@@ -2,10 +2,10 @@
 then each matter's state and cursor, then the notices and the delivered record. A crash anywhere is
 finished by the same confirm, which runs this again over the SAME saved plan (never a re-plan):
 
-* EACH FILE'S ROWS are written in one connector call, the tab read again first (rows the run already
-  wrote count as written; a row someone else filled in between is not entered, and the firm is told).
-  Each file's outcome is kept in the job's daemon state (``WRITES``) the moment it lands, so a repeat
-  never writes a file's rows twice and still knows what each row became;
+* EACH EVENT'S ROW is written in one connector call, the tab read again first (a row the run already
+  wrote counts as written; one someone else filled in between, or whose amount and date another row now
+  holds, is not entered, and the firm is told). Its outcome is kept in the job's daemon state (``WRITES``)
+  the moment it lands, so a repeat never writes a row twice and still knows what it became;
 * EACH MATTER'S STATE is set to the values the plan computed (a repeat sets the same values), and its
   cursor moves only after its rows, and only past what was handled;
 * THE NOTICES are composed from the plan and the kept outcomes, so a crash after a row write still sends
@@ -31,7 +31,8 @@ from . import plan_by_workspace
 #: The daemon state key: {group key: {"entries": [{status, row, reason?}], "summary_stale": bool}}.
 WRITES = "negotiation_writes"
 TAB_CHANGED = "the tab changed while this was being entered"
-FIGURES = ("demand_amount", "demand_date", "offer_amount", "offer_date")
+SIDES = (frozenset({"demand_amount", "demand_date"}), frozenset({"offer_amount", "offer_date"}))
+FIGURES = SIDES[0] | SIDES[1]
 #: The row's reasons (workspace_broker/negotiation_ledger.py, the same names; test_negotiation_give_way.py
 #: keeps them in step): a run that gave way to a later slot, and one that began entering, which never does.
 GAVE_WAY = "gave_way"
@@ -46,14 +47,21 @@ def _log(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
-def _against(want: dict[str, Any], row: dict[str, Any]) -> str:
-    """``written``: every figure we write is already on the row (an earlier attempt's write landed);
-    ``free``: none of them is filled yet; ``changed``: someone else's figure is there."""
-    figs = {k: v for k, v in want.items() if k in FIGURES}
-    have = {k: norm(k, row.get(k)) for k in figs}
-    if all(have[k] == norm(k, v) for k, v in figs.items()):
+def _against(e: dict[str, Any], rows: dict[int, dict[str, Any]]) -> str:
+    """``written``: every figure we write is already on its row (an earlier attempt's write landed); ``free``:
+    none of them is filled yet; ``changed``: someone else's figure is there, or the same ones on another row."""
+    figs = {k: v for k, v in e["fields"].items() if k in FIGURES}
+
+    def on(row: dict[str, Any]) -> bool:
+        sides = {k for side in SIDES if side & set(figs) for k in side}
+        return all(norm(k, row.get(k)) == norm(k, figs.get(k)) for k in sides)
+
+    mine = rows.get(int(e["row"])) or {}
+    if on(mine):
         return "written"
-    if all(have[k] in (None, "") for k in figs):
+    if any(on(r) for n, r in rows.items() if n != int(e["row"])):
+        return "changed"
+    if all(norm(k, mine.get(k)) in (None, "") for k in figs):
         return "free"
     return "changed"
 
@@ -77,7 +85,7 @@ def _mapped(status: str, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str, Any]:
-    """One file's rows: the tab read again, then one connector call for what is still to write, then the summary.
+    """One event's row (a run saved by an earlier release: one file's rows): the tab read again, then one connector call for what is still to write, then the summary.
     A try cut short between the rows and the summary finds its rows in, and still has the summary to write."""
     tab = next((t for t in seat_view.tabs(layout, seat, mid, _log) if t["plaintiff_index"] == g["pidx"]), None)
     if tab is None:
@@ -89,7 +97,7 @@ def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str
     out: list[dict[str, Any] | None] = []
     args, where = [], []
     for i, e in enumerate(g["entries"]):
-        seen = _against(e["fields"], rows.get(int(e["row"])) or {})
+        seen = _against(e, rows)
         if seen == "written":
             out.append({"status": "written", "row": e["row"], "read_back": True})
         elif seen == "changed":
@@ -118,7 +126,7 @@ def _refresh_summary(layout: Any, mid: str, pidx: int, view: dict[str, Any]) -> 
     """An Operator-written summary brought in line with the tab (``summary``); False only when such a
     summary was left stale. A firm-written summary is never touched. A pause is raised, so the file is not kept
     as done and the same confirm writes the summary after resume."""
-    new = summary_mod.refreshed(view.get("details"), view.get("rows") or [], {})
+    new = summary_mod.refreshed(view.get("details"), view.get("rows") or [])
     if new is None:
         return True
     try:
@@ -155,7 +163,8 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
     arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)
 
 
-def _notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
+def notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
+    """The emails a matter's plan sends the firm, once its rows are ``done`` (group key -> what each became)."""
     out = []
     for n in mp["notices"]:
         status = "not_entered"
@@ -167,6 +176,8 @@ def _notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
             if got["status"] == "already_present":
                 continue
             status = "entered" if got["status"] == "written" else "not_entered"
+            if status == "not_entered" and n.get("earlier"):
+                continue  # refused at the write, and the firm heard of it when its earlier paper was new
             rec = {**got, "event": n["event"], "status": "written" if status == "entered" else "not_entered"}
             rec["summary_stale"] = g["summary_stale"]
             fn = notice_mod.acceptance if n["type"] == "acceptance" else None
@@ -182,14 +193,27 @@ def _notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _counts(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
-    counts: dict[str, int] = {"matters_total": int(plan["counts"]["matters_total"]), "offers_reviewed": 0}
+    counts: dict[str, int] = {"matters_total": int(plan["counts"]["matters_total"])}
     for mp in plan["matters"]:
         for k, v in mp["counts"].items():
             counts[k] = counts.get(k, 0) + int(v)
     entries = [e for g in done.values() for e in g["entries"]]
     counts["rows_read_back"] = sum(1 for e in entries if e.get("read_back"))
     counts["rows_readback_mismatch"] = sum(1 for e in entries if e.get("mismatch"))
+    counts["events_for_smd"] = sum(_for_smd(plan, done).values())
     return counts
+
+
+def _for_smd(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
+    """Each matter's events SMD hears of: the ones the plan left off its tab, and every row the tab refused."""
+    out: dict[str, int] = {}
+    for mp in plan["matters"]:
+        refused = [e for g in mp["groups"] for e in done[g["key"]]["entries"] if e["status"] == "not_entered"]
+        n = int(mp["counts"].get("events_for_smd") or 0) + len(refused)
+        if n:
+            number = str(mp["matter"]["number"])
+            out[number] = out.get(number, 0) + n
+    return out
 
 
 def _begin(lane: Any, job_id: str) -> bool:
@@ -239,8 +263,8 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         "stage": "report",
         "cents": int(plan["cents"]),
         **counts,
-        "notices": [n for mp in plan["matters"] for n in _notices(mp, done)],
-        "proof": offer_check.proof(counts, {}),
+        "notices": [n for mp in plan["matters"] for n in notices(mp, done)],
+        "proof": offer_check.proof(counts, _for_smd(plan, done)),
     }
     report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
     queued = lane.queue / f"{job_id}.json"
@@ -248,4 +272,4 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
 
 
-__all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "write_group"]
+__all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "notices", "write_group"]

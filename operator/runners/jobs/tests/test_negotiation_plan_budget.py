@@ -12,7 +12,7 @@ import json
 import re
 from typing import Any
 
-from negotiation_ws_kit import M1, Seat, carrier_email, read, three
+from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
 from records_contract import progress_lines as progress_vocab
 
@@ -104,7 +104,9 @@ def test_a_resumed_plan_is_entered_and_its_checkpoint_goes_with_the_delivery(tmp
     assert code == workspace_plan.DONE, plan
     ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
     assert ck.is_dir()
-    rec = seat.record(job, plan, {f"f{n}": three(read(0, OFFER, "offer", 15000)) for n in (1, 2)})
+    rec = seat.record(
+        job, plan, both(*(event([(f"f{n}", 0)], OFFER, "offer", 15000, f"2026-10-{n:02d}") for n in (1, 2)))
+    )
     code, done = seat.enter(job, rec, capsys)
     assert code == 0, done
     assert seat.sb.tabs[_mid(1)][0]["rows"][0]["offer_amount"] == "15000"
@@ -120,7 +122,7 @@ def test_the_writer_reads_fresh_what_its_same_run_check_rests_on(tmp_path, monke
     code, plan, _ = _try(seat, job, None, capsys)
     assert code == workspace_plan.DONE
     seat.sb.tabs[_mid(1)][0]["rows"][3] = {"demand_amount": "50000", "demand_date": "2026-09-30"}
-    rec = seat.record(job, plan, {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(job, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     code, out = seat.enter(job, rec, capsys)
     assert code == 5 and out.get("changed"), out
 
@@ -206,7 +208,12 @@ def test_a_rate_limit_cut_at_the_deadline_is_never_kept_as_knowing_nobody(tmp_pa
     monkeypatch.setattr(seat.sb, "get", inner)
     code, plan, _ = _try(seat, job, 600, capsys)
     assert code == workspace_plan.DONE
-    assert plan["matters"][0]["other_side"] == {"names": ["Sample Mutual"], "domains": ["carrier.example"]}
+    assert plan["matters"][0]["known"] == {
+        "other_parties": ["Sample Mutual"],
+        "claim_numbers": [],
+        "dates_of_loss": [],
+        "other_matters": [],
+    }
 
 
 def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_read(tmp_path, monkeypatch, capsys):

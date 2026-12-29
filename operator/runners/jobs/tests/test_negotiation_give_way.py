@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from negotiation_ws_kit import M1, Seat, carrier_email, read, three
+from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
 from jobs import arrivals, job_lock, quiesce, workspace_write
 from jobs.broker_client import BrokerError
@@ -142,7 +142,7 @@ def test_the_seats_own_running_one_is_refused_as_before(seat):
 
 def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(seat, capsys):
     old = seat.taken(7)
-    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
     new = seat.fire(8)["job_id"]
     assert seat.enter(old, rec, capsys, dry=dry)[0] == REFUSED
@@ -161,7 +161,7 @@ def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(
             seat.ledger.record(old, state, {"reason": "x"})
     assert seat.sb.writes == [] and seat.notices(old) == []
     seat.take(new)
-    rec = seat.record(new, seat.plan(new, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(new, seat.plan(new, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     assert seat.enter(new, rec, capsys)[0] == DONE
     assert len(seat.sb.writes) == 1 and len(seat.notices(new)) == 1 and seat.notices(old) == []
 
@@ -169,7 +169,7 @@ def test_the_old_program_still_alive_enters_nothing_and_the_new_run_enters_once(
 def test_a_slot_that_comes_while_the_old_confirm_plans_stops_its_first_write(seat, monkeypatch, capsys):
     """The confirm passed every check of its own before the slot came: the ledger still refuses its first write."""
     old = seat.taken(7)
-    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
     status, came = seat.lane.broker.status, []
 
@@ -197,7 +197,7 @@ def test_a_slot_that_comes_while_the_old_confirm_plans_stops_its_first_write(sea
 def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finishes_it(seat, capsys):
     """Its rows are in and its email is not: ended, the next run would find the rows and email nobody."""
     old = seat.taken(7)
-    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
     seat.sb.crash_on = 1
     assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
@@ -215,12 +215,12 @@ def test_a_run_cut_short_while_entering_does_not_give_way_and_its_confirm_finish
 def cut_short(seat, capsys, monkeypatch) -> tuple[str, dict, dict, dict]:
     """A run of two offers, the first row in, then the client system refusing every write until ``down["on"]``
     is False. Answers the run, its record, its dry run and ``down``."""
-    seat.sb.add_file("f2", "Offer 10-06", carrier_email(OFFER.replace("15,000", "18,500")), "2026-10-06T17:00:00Z")
+    seat.sb.add_file("f2", "Offer 10-06", carrier_email(OFFER.replace("15,000", "18,500"), 6), "2026-10-06T17:00:00Z")
     old = seat.taken(7)
-    documents = {
-        "f1": three(read(0, OFFER, "offer", 15000)),
-        "f2": three(read(0, OFFER.replace("15,000", "18,500"), "offer", 18500)),
-    }
+    documents = both(
+        event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05"),
+        event([("f2", 0)], OFFER.replace("15,000", "18,500"), "offer", 18500, "2026-10-06"),
+    )
     rec = seat.record(old, seat.plan(old, capsys), documents)
     dry = seat.dry(old, rec, capsys)
     down, write = {"on": False}, seat.sb.add_negotiation_rows
@@ -362,7 +362,7 @@ def test_the_daemon_killed_after_the_delivered_record_sends_every_email_once(sea
 def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_email(seat, capsys, monkeypatch, cut):
     """No later slot came: the lane's next tick finishes the emails, and submits no slot nobody asked for."""
     old = seat.taken(7)
-    rec = seat.record(old, seat.plan(old, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)
     if cut == "answer lost":
         lose_the_delivered_answer(seat, monkeypatch)

@@ -23,12 +23,6 @@ Entered in Negotiation Details, row 3.
 
 ```
 New offer on matter 915260, Doe v. Example.
-Example Mutual offer of $15,000 as read (not confirmed in the letter) dated 10/7/26, per 'RE Offer.msg' email.
-Entered in Negotiation Details, row 3, with the date only: the amount could not be confirmed from the letter, please check it.
-```
-
-```
-New offer on matter 915260, Doe v. Example.
 Example Mutual offer of $15,000 dated 10/7/26, per 'Offer letter 10-07.pdf' letter.
 Entered in Negotiation Details, row 3. The summary at the top of the tab could not be updated, please check it.
 ```
