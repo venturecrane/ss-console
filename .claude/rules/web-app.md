@@ -33,6 +33,6 @@ Load the enterprise pattern + component catalog before any UI work: design brief
 - Patterns (cross-venture UX problem/solution pairs): `crane_doc('global', 'design-system.patterns.index.md')`
 - Components (per-venture catalog of atoms, molecules, organisms): `crane_doc('global', 'design-system.components.index.md')`
 
-Then load this venture's spec for palette and tone: `crane_doc('ss', 'design-spec.md')`.
+Then read `docs/style/UI-PATTERNS.md`: its "Look and feel" section and rules are this venture's design reference. Color, type and spacing values live in the `@venturecrane/tokens` package, mapped in `src/styles/global.css`.
 
 The catalog is the shared vocabulary across all eight ventures: eight named patterns (status display by context, redundancy ban, button hierarchy, heading skip ban, typography scale, spacing rhythm, shared primitives, actions and menus) plus the components map (atoms / molecules / organisms with per-venture implementations). The catalog is a map, not a library; each venture maintains its own source. Cite a pattern by its file slug (`patterns/03-button-hierarchy.md`, etc.) when referencing it in PRs and skill output.
