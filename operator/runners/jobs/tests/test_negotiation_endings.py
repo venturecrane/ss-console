@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from typing import Any
 
 import docx
@@ -149,6 +150,101 @@ def test_an_event_read_again_from_the_document_that_entered_it_is_never_not_ente
         job, _out = _run(seat, capsys, {"o1": [[*r, other] if n == 0 else r for n, r in enumerate(reads)]})
         assert len(seat.sb.writes) == 1 and not [x for x in seat.notices(job) if "15,000" in x["text"]]
         assert not [h for h in _held(seat) if h["kind"] != "acceptance"]  # nor is SMD told it was left off
+
+
+TENDER = "Sample Mutual also tenders its bodily injury policy limits to your client."
+
+
+@pytest.mark.parametrize("figure", ["policy_limits", "none"])
+def test_a_second_event_with_no_figure_beside_an_entered_one_is_never_taken_for_it(
+    tmp_path, monkeypatch, capsys, figure
+):
+    """One read names the tender on the first run, so the document stays new; on the second all three do."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(f"{OFFER} {TENDER}", 5), "2026-10-05T17:00:00Z")
+    offer, tender = read(0, OFFER, "offer", 15000), read(0, TENDER, "policy_limits_tender", None, figure=figure)
+    _run(seat, capsys, {"o1": [[offer, tender], [offer], [offer]]})
+    assert _alerts(seat) == []
+    job, _out = _run(seat, capsys, {"o1": three(offer, tender)})
+    assert [(h["kind"], h["amount"]) for h in _held(seat)] == [("policy_limits_tender", None)]
+    assert _alerts(seat) == ["review_held"] and seat.notices(job) == [] and len(seat.sb.writes) == 1
+
+
+@pytest.mark.parametrize("whose", ["Dana Example", "Lee Sample", None, "Someone Else"])
+def test_an_unsettled_copy_of_an_entered_offer_on_a_matter_with_two_tabs_never_reaches_the_firm(
+    tmp_path, monkeypatch, capsys, whose
+):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1] = {"name": "Lee Sample", "rows": {}, "details": None}
+    first = whose if whose != "Someone Else" else "Lee Sample"
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000, plaintiff=first))})
+    assert len(seat.sb.writes) == 1
+    seat.sb.add_file("o2", "Offer copy", carrier_email(OFFER, 5), "2026-10-06T17:00:00Z")
+    loose = {"plaintiff": whose, "to": said("our_firm", "words that are not there")}
+    for _n in range(3):
+        job, _out = _run(seat, capsys, {"o2": three(read(0, OFFER, "offer", 15000, **loose))})
+        assert seat.notices(job) == [] and len(seat.sb.writes) == 1
+    # Its tab not known, no one can tell it is a copy: SMD hears.
+    assert _alerts(seat) == (["review_held"] if whose == "Someone Else" else [])
+
+
+def test_an_unsettled_new_offer_on_a_matter_with_two_tabs_still_reaches_the_firm(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1] = {"name": "Lee Sample", "rows": {}, "details": None}
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000, plaintiff="Dana Example"))})
+    seat.sb.add_file("o2", "Offer copy", carrier_email(OFFER, 5), "2026-10-06T17:00:00Z")
+    loose = {"plaintiff": "Lee Sample", "to": said("our_firm", "words that are not there")}
+    told = [len(seat.notices(_run(seat, capsys, {"o2": three(read(0, OFFER, "offer", 15000, **loose))})[0]))
+            for _n in range(3)]  # fmt: skip
+    assert told == [0, 0, 1]
+
+
+def _mailed(sender: str, day: int, body: str, letter_says: str, dated: str = "October 5, 2026") -> bytes:
+    """An email of October ``day`` that encloses a carrier's Word letter."""
+    letter, blob, mail = docx.Document(), io.BytesIO(), EmailMessage()
+    for line in (dated, "Pat Lawyer", letter_says, "Sample Mutual"):
+        letter.add_paragraph(line)
+    letter.save(blob)
+    mail["From"], mail["To"], mail["Subject"] = sender, "Pat Lawyer <pat@firmlaw.example>", "Settlement, Dana Example"
+    mail["Date"] = datetime(2026, 10, day, 17, 0, tzinfo=timezone.utc)
+    mail.set_content(body)
+    mail.add_attachment(blob.getvalue(), maintype="application", subtype="octet-stream", filename="L.docx")
+    return mail.as_bytes()
+
+
+def test_an_email_and_a_letter_about_two_claimants_are_one_hold_naming_both(tmp_path, monkeypatch, capsys):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1] = {"name": "Lee Sample", "rows": {}, "details": None}
+    body = "Sample Mutual accepts your policy limits demand for Dana Example."
+    said_ = "Sample Mutual accepts the demand of Lee Sample and will pay $15,000."
+    mail = _mailed("Casey Adjuster <casey@carrier.example>", 5, body, said_)
+    seat.sb.add_file("o1", "Accept", mail, "2026-10-05T17:00:00Z")
+    theirs = {"sender": said("paying_side", "Sample Mutual"), "to": said("our_firm", "Pat Lawyer")}
+    events = (
+        read(0, body, "acceptance", None, plaintiff="Dana Example"),
+        read(1, said_, "acceptance", 15000, plaintiff="Lee Sample", **theirs),
+    )
+    job, _out = _run(seat, capsys, {"o1": three(*events)})
+    (hold,) = _held(seat)
+    assert "(letter: acceptance, $15,000.00; email: acceptance, no figure)" in hold["reason"]
+    assert seat.sb.writes == [] and seat.notices(job) == [] and _alerts(seat) == ["review_held"]
+
+
+def test_an_undated_letter_the_firm_forwards_after_its_offer_was_entered_is_no_second_email(
+    tmp_path, monkeypatch, capsys
+):
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.add_file("o1", "Offer", carrier_email(OFFER, 5), "2026-10-05T17:00:00Z")
+    _run(seat, capsys, {"o1": three(read(0, OFFER, "offer", 15000))})
+    forward = _mailed("Pat Lawyer <pat@firmlaw.example>", 26, "Please save.", OFFER, dated="")
+    seat.sb.add_file("o2", "FW Offer", forward, "2026-10-26T17:00:00Z")
+    theirs = {"sender": said("paying_side", "Sample Mutual"), "to": said("our_firm", "Pat Lawyer"), "dated": ""}
+    for _n in range(3):
+        job, _out = _run(seat, capsys, {"o2": three(read(1, OFFER, "offer", 15000, **theirs))})
+        assert seat.notices(job) == [] and len(seat.sb.writes) == 1
+    assert _alerts(seat) == ["review_held"]
 
 
 def test_one_file_saved_to_two_matters_that_would_enter_on_both_enters_on_neither(tmp_path, monkeypatch, capsys):
