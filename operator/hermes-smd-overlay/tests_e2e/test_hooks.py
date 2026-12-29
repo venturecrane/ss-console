@@ -60,10 +60,9 @@ def test_a_banned_send_is_refused_before_hermes_dispatches_it(harness, agent):
 
     assert not outcome.dispatched, outcome.describe()
     assert len(shadow.BANNED_HANDLER_CALLS) == calls_before, "the banned handler ran"
-    # The job worker's background sweeps (health, job_list_claimable) may land
-    # in the same window; anything else would be the send, or its grant.
-    housekeeping = {"health", "job_list_claimable"}
-    sends = [r for r in outcome.broker_requests if r.get("action") not in housekeeping]
+    # A health probe may land in the same window; anything else would be the
+    # send, or its grant.
+    sends = [r for r in outcome.broker_requests if r.get("action") != "health"]
     assert sends == [], f"a banned send reached the broker: {sends}"
     assert "autonomous email send is forbidden" in outcome.model_saw, outcome.model_saw
     blocked = [kw for name, kw in outcome.hooks_fired if name == "pre_tool_call"]

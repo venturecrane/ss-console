@@ -646,7 +646,7 @@ def test_translate_disables_code_toolsets_when_code_execution_unauthored(tmp_pat
     )
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
-    for ts in ("terminal", "code_execution", "delegation", "jobs"):
+    for ts in ("terminal", "code_execution", "delegation"):
         assert ts in disabled
 
 

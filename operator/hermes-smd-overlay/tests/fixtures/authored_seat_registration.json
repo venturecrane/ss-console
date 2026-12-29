@@ -235,18 +235,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "library_setup_choose": {
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
@@ -350,10 +338,6 @@
    "staff_reassign_move": {
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -669,18 +653,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "library_setup_choose": {
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
@@ -784,10 +756,6 @@
    "staff_reassign_move": {
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -1083,18 +1051,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -1158,10 +1114,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -1469,18 +1421,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -1544,10 +1484,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -1883,18 +1819,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -1966,10 +1890,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -2261,18 +2181,6 @@
     "plugin": "hermes-smd-enrollment",
     "toolset": "enrollment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -2328,10 +2236,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -2627,18 +2531,6 @@
     "plugin": "hermes-smd-enrollment",
     "toolset": "enrollment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -2706,10 +2598,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "tone_check": {
     "plugin": "hermes-smd-training",
@@ -3005,18 +2893,6 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
-   "job_cancel": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_record_sideeffect": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
-   "job_status": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
-   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -3068,10 +2944,6 @@
    "smd_send_message": {
     "plugin": "hermes-smd-trust",
     "toolset": "email"
-   },
-   "start_background_job": {
-    "plugin": "hermes-smd-jobs",
-    "toolset": "jobs"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",

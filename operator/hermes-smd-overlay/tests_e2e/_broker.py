@@ -1,7 +1,6 @@
 """A stub capability broker on a real Unix socket.
 
-Lifted from ``tests/test_job_ledger_client.py`` (``_StubBroker``) and widened
-for the harness: every newline-delimited JSON request is recorded, and the reply
+Every newline-delimited JSON request is recorded, and the reply
 is the canned response for its ``action`` or, for an action nobody scripted,
 ``GENERIC_RESPONSE``. The broker's own logic (grants, fencing, transmit) is
 not under test here; what is under test is that a tool Hermes dispatched reached
@@ -21,12 +20,7 @@ import threading
 from typing import Any
 
 DEFAULT_RESPONSES: dict[str, dict[str, Any]] = {
-    "health": {"ok": True, "jobs_ready": True, "caller_is_gateway": True},
-    # The jobs plugin starts the seat's job worker (shared/job_worker_runtime)
-    # only where SMD_GATEWAY_PID names the process, which these tests never
-    # set. Should one ever start, an empty ledger keeps its 15 s sweeps idle, so
-    # they never start an agent mid-test.
-    "job_list_claimable": {"ok": True, "jobs": []},
+    "health": {"ok": True, "caller_is_gateway": True},
     # The Workspace pair (shared/workspace_broker.py): the trust gate mints a
     # single-use grant in pre_tool_call, and the tool redeems it.
     "authorize": {"ok": True, "grant": "e2e-grant", "payload_digest": "sha256:e2e"},

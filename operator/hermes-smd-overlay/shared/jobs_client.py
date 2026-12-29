@@ -1,6 +1,6 @@
 """Overlay client for the chronology-package job seam (routine 11, ss#2614).
 
-Twin of :class:`shared.job_ledger_client.BrokerJobClient`: a thin transport
+A thin transport
 over the capability broker's Unix socket for the five ``medchron_*`` verbs
 the broker exposes (ss-console ``operator/workspace_broker/medchron_verbs.py``).
 The broker gates each verb by peer identity (submit: the gateway PID or root;

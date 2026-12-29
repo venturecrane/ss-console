@@ -1,5 +1,7 @@
 # Durable Task-Execution Substrate (B1) — Design
 
+> **Retired 2026-12-28.** The code this describes is removed; see the retirement note in [ADR 0051](../../adr/0051-operator-durable-task-execution-substrate.md). Kept as history.
+
 **Decision record:** [ADR 0051](../../adr/0051-operator-durable-task-execution-substrate.md). This document is its backing detail — the spec the implementation follows. Status: accepted (2026-06-18), hardened against three critique rounds + a source-level Phase-0 verification.
 
 ## Context

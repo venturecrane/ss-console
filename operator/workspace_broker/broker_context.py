@@ -42,7 +42,6 @@ if TYPE_CHECKING:
     from .agentmail_ops import AgentMailOps
     from .audit_ledger import LedgerWriter
     from .establishment import EstablishmentStore
-    from .job_ledger import JobLedgerWriter
     from .demand_verbs import DemandVerbs
     from .drafting_verbs import DraftingVerbs
     from .litigation_verbs import LitigationVerbs
@@ -75,8 +74,6 @@ class BrokerContext(Protocol):
     def grants(self) -> GrantStore: ...
     @property
     def ledger(self) -> LedgerWriter | None: ...
-    @property
-    def job_ledger(self) -> JobLedgerWriter | None: ...
     @property
     def establishment(self) -> EstablishmentStore | None: ...
     @property

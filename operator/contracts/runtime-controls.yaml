@@ -440,20 +440,18 @@ controls:
     control: sticky_stop_cost_cap
     class: circuit-breaker
     substrate_module: overlay:shared/sticky_stop.py
-    # Enforcement spans the job-worker thread + the webhook gate, but the
-    # DOMINANT (interactive) path is metered at post_llm_call, which is the hook
-    # named here for the hook-surface check. Full wiring is in the note.
+    # Enforcement is at the webhook gate; spend is metered at post_llm_call,
+    # which is the hook named here for the hook-surface check. Full wiring is in the note.
     wired_via: 'post_llm_call / hermes-smd-audit'
     live_probe: cost_breaker_boot_probe
     probe_surface: prod-boot
     status: enforced
     owner: SMDurgan
     note: >-
-      WIRED (ADR 0062): shared/cost_breaker.py enforces the job-path exact-cents
-      cap at shared/job_segment.py (HARD_STOP dead-letters the job to
-      needs_review); shared/interactive_cost_meter.py meters every interactive
-      turn at post_llm_call (the dominant spend path, ADR 0062 §4) into the SAME
-      ladder; the webhook-gate InboundWakeGuard parks verified inbound at
+      WIRED (ADR 0062): shared/interactive_cost_meter.py meters every interactive
+      turn at post_llm_call (the dominant spend path, ADR 0062 §4) into the
+      ladder shared/cost_breaker.py keeps; shared/sealed_reader.py asserts it
+      before its model call and records the call's cents; the webhook-gate InboundWakeGuard parks verified inbound at
       HARD_STOP or past the authored inbound_daily_cap; the heartbeat carries
       sticky_stop_level; the Captain clear surface (POST /sticky-stop/clear +
       console admin clear-stop, ADR 0062 §6) resets it. $50/day
@@ -568,7 +566,7 @@ controls:
     substrate_module: overlay:shared/sticky_stop.py
     # The pause rides the SAME persisted ladder as sticky_stop_cost_cap:
     # pin_hard_stops (overlay#188) writes HARD_STOP rows; every enforcement arm
-    # of that control (gate 503s, wake-guard park, job dead-letter) fires for a
+    # of that control (gate 503s, wake-guard park) fires for a
     # pinned pause identically to a cost trip, PLUS the trust plugin's total
     # tool wall (pre_tool_call refuses every call at HARD_STOP — the chokepoint
     # covering cron-fired wakes, which no pre_run gates). Resume is the

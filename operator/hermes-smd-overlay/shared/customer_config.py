@@ -777,7 +777,7 @@ class CustomerConfig:
 
         Authored keys (both optional; platform defaults apply when absent —
         these are integrity controls per ADR 0035, so unauthored means the
-        default, never fail-open): ``cost_cap_daily_cents`` (job-path daily
+        default, never fail-open): ``cost_cap_daily_cents`` (the daily
         spend ladder base, default 5000) and ``inbound_daily_cap`` (webhook-
         gate routed-wake cap, default 200). Absent ⇒ ``{}``.
         """

@@ -1,4 +1,4 @@
-"""Tests for shared/cost_breaker.py + the job-path wiring (ADR 0062, #1661).
+"""Tests for shared/cost_breaker.py (ADR 0062, #1661).
 
 Covers:
   - build_breaker: creates the state file + table, records cents, trips the
@@ -9,8 +9,6 @@ Covers:
   - read_level: missing file → None, rows → worst level, unreadable → unknown
   - read_stop_state: the cause travels with the worst row's level, degrades on
     a pre-cause schema, caps a pathological reason, never fabricates a cause
-  - job_segment wiring: cost_capped outcome pre-fire; record after spend
-  - job_worker: cost_capped dead-letters to needs_review
 """
 
 from __future__ import annotations
@@ -377,94 +375,6 @@ def test_a_seat_latched_at_a_removed_level_reads_ok(tmp_path):
     junk = str(tmp_path / "junk.db")
     _seed(junk, [("_machine", "PANIC_STOP", "boom", "cost_threshold", "2026-09-01T10:00:00.000Z")])
     assert read_stop_state(junk).level == "unknown"
-
-
-# ---------------------------------------------------------------------------
-# Job-path wiring
-# ---------------------------------------------------------------------------
-
-
-class _TrippedBreaker:
-    def assert_allowed(self):
-        from shared.sticky_stop import StickyStopLevel, StickyStopState
-
-        raise StickyStopError(
-            StickyStopState(
-                customer="acme",
-                persona="_machine",
-                level=StickyStopLevel.HARD_STOP,
-                updated_at="2026-07-03T00:00:00Z",
-            )
-        )
-
-    def record_cost_cents(self, amount_cents):  # pragma: no cover — not reached
-        raise AssertionError("segment must not run at HARD_STOP")
-
-
-def test_run_segment_returns_cost_capped_without_firing(tmp_path):
-    from shared.job_segment import make_run_segment
-
-    fired = []
-
-    class _SessionDBStub:
-        def get_messages_as_conversation(self, tip, include_ancestors=True):
-            return []
-
-    run_segment = make_run_segment(
-        session_db=_SessionDBStub(),
-        build_agent=lambda **kw: fired.append(kw),
-        preflight_cost=lambda model, history: 0,
-        segment_cost=lambda agent: 0,
-        breaker=_TrippedBreaker(),
-    )
-    out = run_segment(
-        {"id": "j1", "model": "m", "brief": "b", "budget_cents": 100, "spent_cents": 0}, 1
-    )
-    assert out.cost_capped is True
-    assert fired == []
-
-
-def test_job_worker_dead_letters_cost_capped():
-    from shared.job_worker import JobWorker, SegmentOutcome
-
-    class _Client:
-        def __init__(self) -> None:
-            self.job = {
-                "id": "j1",
-                "status": "queued",
-                "cancel_requested": 0,
-                "spent_cents": 0,
-                "budget_cents": 100,
-                "attempts": 0,
-                "model": "m",
-                "root_session_id": "job_j1",
-            }
-
-        def read(self, job_id):
-            return dict(self.job)
-
-        def list_claimable(self):
-            return []
-
-        def claim(self, job_id, worker_id):
-            return 1
-
-        def record(self, job_id, epoch, fields):
-            self.job.update(fields)
-            return True
-
-    client = _Client()
-    worker = JobWorker(
-        client,
-        worker_id="t",
-        run_segment=lambda job, epoch: SegmentOutcome(cost_capped=True),
-        deliver=lambda *a, **k: None,
-        put_result=lambda *a, **k: "",
-    )
-    outcome = worker.run_one("j1")
-    assert outcome == "needs_review"
-    assert client.job["status"] == "needs_review"
-    assert "cost breaker" in client.job["error"]
 
 
 # ---------------------------------------------------------------------------
