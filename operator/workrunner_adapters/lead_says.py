@@ -180,8 +180,9 @@ SAYS: dict[str, str] = {
     "letterhead or a cc.",
     # -- the signer's preferences --------------------------------------------------------------------------------
     "preference_dropped": "This preference was not kept ({what}). Where the quote, kind or count is the reason, "
-    "correct the entry (their sentence word for word, a library kind, five at most) and check again; "
-    "otherwise drop it. This document still follows it, and the reply says nothing of it. The request is not "
+    "correct the entry (their sentence word for word, the library kind it is for when there is one) and check again. "
+    "Take it out only when it is not a lasting rule of theirs: one that is and cannot be kept stays in the list as "
+    "it is, which is how SMD hears of it. This document still follows it, and the reply says nothing of it. The request is not "
     "refused.",
     # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "

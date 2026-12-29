@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from workrunner_adapters import firm_rules, result_preferences as rp
+from workrunner_adapters import firm_rules, lead_says, result_preferences as rp
 
 SIGNER = "Avery Quill"
 ME = "avery@firm.example"
@@ -379,18 +379,18 @@ def test_a_kind_the_store_cannot_hold_is_a_note_and_a_listed_line(tmp_path: Path
     assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
 
 
-def test_one_dropped_stays_listed_when_it_is_taken_out_and_only_being_kept_clears_it(tmp_path: Path) -> None:
-    """The session is told to take a dropped one out and check again. FALSIFIER: write the list afresh each check."""
+def test_one_that_cannot_be_kept_is_told_to_stay_in_the_result_and_stays_listed_there(tmp_path: Path) -> None:
+    """Told to take it out and check again, the session wiped the only trace SMD had. FALSIFIER: say "drop it"."""
     other = "Write the caption in capitals every time."
     home = _home(tmp_path, f"{SAYS}\n\n{other}")
-    _check(home, SAYS, other, kind="a kind nobody lists")
-    _check(home, other)  # one of the two is kept now; the other was taken out
-    for _ in range(2):
-        rp.checked(home, {"form": "new_document"})
+    for _ in range(3):  # each check of the row, the last one the check before filing
+        given = [{"quote": SAYS, "kind": "a kind nobody lists"}, {"quote": other, "kind": KIND}]
+        notes = rp.checked(home, {"form": "new_document", "preferences": given})
+        assert [n["code"] for n in notes] == ["preference_dropped"]
+        assert [p["quote"] for p in json.loads((home / rp.KEPT).read_text())] == [other]
         assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_store_kind"]]
-    assert "every" not in (home / rp.DROPPED).read_text()  # a digest, never their words
-    _check(home, SAYS)
-    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+    told = lead_says.SAYS["preference_dropped"]
+    assert "cannot be kept stays in the list" in told and "otherwise drop it" not in told
 
 
 def test_the_most_kept_matches_the_seats_rules_per_attorney_and_kind() -> None:
