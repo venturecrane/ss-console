@@ -98,7 +98,7 @@ def plan_set(
 
     facts = parse_record(rec)
     # the numbers answered are the numbers the served set asks
-    answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason, whole_task=False)
+    answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason, whole_job=False)
     row, rows = _delivered(d, job_id)
     hit = _hit(job_id, rows, set_label)
     if any(f["role"] != "draft" for f in facts["files"]):

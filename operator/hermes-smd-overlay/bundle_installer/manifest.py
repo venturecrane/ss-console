@@ -96,7 +96,7 @@ class BundleSpec:
 JOBS = BundleSpec(
     name="jobs",
     mounts=(
-        ("jobs", seat_layout.TASKS_BUNDLE),
+        ("jobs", seat_layout.JOBS_BUNDLE),
         ("connectors/smokeball", "/opt/connectors/smokeball"),
     ),
     required=(

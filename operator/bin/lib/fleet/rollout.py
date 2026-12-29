@@ -90,8 +90,8 @@ class SeatOutcome:
 class ImagePlan:
     release: dict[str, Any]
     hermes_sha: str | None
-    force_mid_task: bool = False
-    accept_work_kind_inputs: bool = False
+    force_mid_job: bool = False
+    accept_lane_inputs: bool = False
     max_idle_wait: float = 1800.0
     dry_run: bool = False
     # Which verifier decides the seat (see _verify). "bash": the boot smoke over
@@ -472,12 +472,7 @@ class ImageRollout:
     def _run(self, seat: str, rid: str, plan: ImagePlan) -> SeatOutcome:
         toml_text = self.render(seat)
         pre = self.preflight.run(
-            seat,
-            plan.release,
-            toml_text,
-            self._current_digest(seat),
-            plan.accept_work_kind_inputs,
-            self._current_sha(seat),
+            seat, plan.release, toml_text, self._current_digest(seat), plan.accept_lane_inputs, self._current_sha(seat)
         )
         for note in pre.notes:
             self.log(f"{seat}: note: {note}")
@@ -529,10 +524,10 @@ class ImageRollout:
     @staticmethod
     def _gate_wait(plan: ImagePlan) -> float | None:
         """How long a restart waits on the busy gate; None under --force-mid-job (no gate)."""
-        return None if plan.force_mid_task else plan.max_idle_wait
+        return None if plan.force_mid_job else plan.max_idle_wait
 
     def _gate(self, seat: str, rid: str, plan: ImagePlan) -> SeatOutcome | None:
-        if plan.force_mid_task:
+        if plan.force_mid_job:
             self.log(f"{seat}: WARNING --force-mid-job: deploying WITHOUT the busy gate; a running job will be stopped")
             return None
         if plan.dry_run:

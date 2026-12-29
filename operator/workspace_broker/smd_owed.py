@@ -690,7 +690,7 @@ HANDLERS = {"smd_owed_record": record_verb, "smd_owed_open": open_verb}
 # -- staff: open a refused request as a job, so the hand delivery can be recorded
 
 
-def open_task(db_path: str, jobs_dir: str, owed_id: str) -> str:
+def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
     """Create the drafting job a refused request never became: its ledger row in
     ``failed``, and its job dir (the envelope the runner would have claimed, and
     a daemon state of ``failed``), under the owed item's own id. Then
@@ -756,7 +756,7 @@ def main(argv: list[str] | None = None) -> int:
     op.add_argument("--jobs-dir", required=True, help="the jobs daemon's drafting job directory root")
     args = ap.parse_args(argv)
     try:
-        print(open_task(args.db, args.jobs_dir, args.owed_id))
+        print(open_job(args.db, args.jobs_dir, args.owed_id))
     except (ValueError, sqlite3.Error, OSError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

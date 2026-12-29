@@ -35,6 +35,9 @@ LATER_TESTS = re.compile(r"operator/runners/jobs/tests/test_negotiation_")
 PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|_+")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 HIT = re.compile(r"job|lane", re.I)
+#: A command's flag: `--force-mid-job` is the attribute `force_mid_job` in code.
+FLAG = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+")
+GENERATED = re.compile(r"^# .*GENERATED", re.M)
 
 
 def renamed(name: str) -> str:
@@ -55,6 +58,14 @@ def renamed(name: str) -> str:
 
 def later(path: str) -> bool:
     return path.startswith(LATER) or bool(LATER_TESTS.match(path))
+
+
+def written(text: str) -> set[str]:
+    """Every name some text spells, a flag's included."""
+    words = set(WORD.findall(text)) | {
+        flag.replace("-", "_") for flag in FLAG.findall(text)
+    }
+    return {word for word in words if HIT.search(word)}
 
 
 def tokens(text: str) -> list[tokenize.TokenInfo]:
@@ -141,9 +152,8 @@ def survey(
         python = path.endswith(".py")
         if not python:
             if not path.endswith(".md"):
-                for word in set(WORD.findall(text)):
-                    if HIT.search(word):
-                        kept[word].add("written outside Python")
+                for word in written(text):
+                    kept[word].add("written outside Python")
             continue
         prose = docstring_lines(text)
         outside, defined = outside_and_defined(text, modules)
@@ -162,9 +172,11 @@ def survey(
             ):
                 if token.type == tokenize.STRING and token.start[0] in prose:
                     continue
-                for word in WORD.findall(token.string):
-                    if HIT.search(word):
-                        kept[word].add("written as text")
+                for word in written(token.string):
+                    kept[word].add("written as text")
+        if GENERATED.search(text[:600]):
+            for name in names:
+                kept[name].add("generated: its source changes it")
         for name in names:
             if later(path) or not path.startswith("operator/"):
                 kept[name].add("used by a later piece")
