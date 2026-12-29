@@ -204,7 +204,7 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
     at = {ln: i for i, ln in enumerate(lines)}
     copy_script = at["COPY operator/templates/jobs-runtime.sh /app/jobs-runtime.sh"]
     run_conn = at["RUN sh /app/jobs-runtime.sh image-connectors"]
-    mounts = at["RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball"]
+    mounts = at["RUN install -d -o root -g root -m 0755 /opt/jobs /opt/connectors/smokeball && ln -s jobs /opt/tasks"]
     assert at["COPY operator/requirements/ /app/requirements/"] < run_conn
     assert at["COPY operator/connectors/ /app/connectors/"] < copy_script < run_conn < mounts
     assert at["COPY operator/runners/ /app/runners/"] < mounts

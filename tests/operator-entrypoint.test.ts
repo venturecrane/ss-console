@@ -25,6 +25,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   writeFileSync,
 } from 'fs'
@@ -871,6 +872,13 @@ echo "LANES=\${SMD_AUTHORED_LANES}" >> "${calls}"
     ])
     expect(links(join(root, 'opt/data'))).toEqual([])
     expect(log).not.toMatch(/MISMATCH/)
+  })
+
+  it('answers to the run dir name of the next release too, on every boot', () => {
+    const root = volume(HELD)
+    for (let i = 0; i < 2; i += 1) boot(root, 3)
+    expect(readlinkSync(join(root, 'run/smd-tasks'))).toBe('smd-jobs')
+    expect(links(join(root, 'run'))).toEqual(['smd-tasks'])
   })
 
   it('epoch 2 records the file count before and after the move, once', () => {
