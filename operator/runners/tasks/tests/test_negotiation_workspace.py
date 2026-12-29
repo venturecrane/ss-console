@@ -623,7 +623,7 @@ def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path,
 
 
 def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
-    """A past request replayed at $0 (the readiness sweep's dry sitting) is no waiting job: ``--dry`` reads its
+    """A past request replayed at $0 (a dry sitting) is no waiting job: ``--dry`` reads its
     plan whatever its state, read only; without it the reader refuses and says why, never only an exit code."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)

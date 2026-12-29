@@ -795,7 +795,7 @@ queue and no class, ends `kind_not_built:demand_letter`. The driver looks in eve
 - **Filing a dry run for real** (`--finish-from <dry out>`) is only for a task that was waiting when its dry run
   read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
   copy (a task the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)
-  and any readiness replay's (`finish_replay_manifest`). A real envelope read is the queue's alone; a task the
+  and one marked a replay (`finish_replay_manifest`; none is made now). A real envelope read is the queue's alone; a task the
   workspace itself took goes on from its dir's copy only when the kind's take answers that the workspace holds
   it, and one the seat's daemon claimed ends `envelope_not_queued` with nothing filed.
 

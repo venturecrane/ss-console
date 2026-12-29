@@ -135,7 +135,7 @@ class _FactsSeat:
 
 
 def test_a_dry_read_of_an_ended_demand_reads_its_inputs_and_a_plain_read_refuses(seat, tmp_path) -> None:
-    """A past demand replayed at $0 (the readiness sweep's dry sitting) is no waiting one: ``dry`` reads its
+    """A past demand replayed at $0 (a dry sitting) is no waiting one: ``dry`` reads its
     inputs whatever its state, read only; a plain read refuses it, as the take's own reads do."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _waiting(seat)
@@ -149,7 +149,7 @@ def test_a_dry_read_of_an_ended_demand_reads_its_inputs_and_a_plain_read_refuses
 
 
 def test_a_dry_read_of_a_demand_whose_envelope_was_wiped_takes_the_matter_from_its_ledger_row(seat, tmp_path) -> None:
-    """A delivered demand's envelope goes with its job dir; the readiness sweep's dry read takes the matter from
+    """A delivered demand's envelope goes with its job dir; a dry sitting's read takes the matter from
     the ledger row instead. A plain read still refuses with no envelope: only the dry sitting reads the row."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _waiting(seat)

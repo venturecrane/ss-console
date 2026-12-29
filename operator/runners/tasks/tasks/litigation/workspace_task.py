@@ -182,7 +182,7 @@ def inputs(
     d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """What the workspace runs a taken job from (``dry``: any job, for a dry sitting; ``envelope``: with ``dry``
-    only, the one a replay rebuilt from the job's own ledger row, when the seat keeps no copy of a delivered job's).
+    only, the one the workspace hands it for a list inside a request, which the seat keeps no envelope of).
     Read only. Raises Refused."""
     from . import firm as firm_mod
 
@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     verbs["inputs"].add_argument("--with-state", action="store_true")
     verbs["inputs"].add_argument(
         "--envelope-stdin", action="store_true",
-        help="with --dry: the envelope a replay rebuilt from the job's ledger row, one JSON object on stdin",
+        help="with --dry: the job's envelope, one JSON object on stdin",
     )  # fmt: skip
     for verb in ("inputs", "state", "textcache"):
         verbs[verb].add_argument("--dry", action="store_true", help="a dry sitting's read: any job, never taken")

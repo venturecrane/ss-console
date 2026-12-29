@@ -12,7 +12,7 @@ WHAT IT ANSWERS. The case's row is the open hand-over row, claimed at the case's
 thread are the case's own mail file (a past email's saved copy, or an invented one), cut at ``as_of``; messages
 after it arrive only when :meth:`release` lets them. Reads of the firm's matter, Library and rules
 go to the live seat through an ALLOWLIST (:data:`LIVE_READS`), each cut at ``as_of``: a file updated after it is
-absent or served in its earlier bytes by sha (the case's ``after_as_of``, recovered with readiness_asof), else the
+absent or served in its earlier bytes by sha (the case's ``after_as_of``, recovered with rehearse_earlier), else the
 case is marked "cannot be rerun"; Library entries and rules recorded after it are left out. Filings, versions,
 the matter set, the quiet ending and the reply land in the case folder, answered as the seat answers them
 (tasks/handover_seat.py, workspace_broker/handover_settle.py). Every other op, and any op added later, is refused
@@ -574,7 +574,7 @@ class ReplaySeat:
     def _earlier(self, got: dict[str, Any], files: dict[str, str], dest: str, partial: bool) -> dict[str, Any]:
         """The pull with each file the case says changed since in its earlier bytes; ``partial``: file by file, one
         whose earlier bytes are not kept taken out of ``dest`` and named, never served as it is now."""
-        from workrunner_adapters import readiness_asof
+        from workrunner_adapters import rehearse_earlier
 
         later = self.case.get("after_as_of") or {}
         base = {str(f): str(later[f]) for f in files if later.get(f) not in (None, "absent")}
@@ -583,7 +583,7 @@ class ReplaySeat:
         where, sizes = self._where(), self._sizes(set(base.values()))
 
         def as_of(answer: dict[str, Any], these: dict[str, str]) -> dict[str, Any]:
-            out = readiness_asof.base_as_of_submit(answer, {"files": these, "dest": dest}, base, where, sizes)
+            out = rehearse_earlier.base_as_of_submit(answer, {"files": these, "dest": dest}, base, where, sizes)
             if not out.get("ok"):
                 self._note("cannot_rerun", f"earlier_bytes_not_kept:{out.get('error')}")
             return out
@@ -595,7 +595,7 @@ class ReplaySeat:
             now = (
                 {"ok": True, "sha256": {fid: shas[fid]}}
                 if fid in shas
-                else {"ok": False, "error": readiness_asof.MISSING}
+                else {"ok": False, "error": rehearse_earlier.MISSING}
             )
             out = as_of(now, {fid: files[fid]})
             if out.get("ok"):
@@ -608,7 +608,7 @@ class ReplaySeat:
         return {**got, "sha256": shas, "failed": failed}
 
     def _sizes(self, shas: set[str]) -> dict[str, int]:
-        """The size of each earlier version a saved copy in the case folder holds (readiness_asof reads loose
+        """The size of each earlier version a saved copy in the case folder holds (rehearse_earlier reads loose
         copies by size first)."""
         out: dict[str, int] = {}
         for root in [self.folder / "saved", *(Path(p) for p in self.case.get("saved_copies") or [])]:
@@ -620,11 +620,11 @@ class ReplaySeat:
         return out
 
     def _where(self) -> Any:
-        from workrunner_adapters import readiness_asof
+        from workrunner_adapters import rehearse_earlier
 
         real = Path(str(self.case.get("real_home") or Path.home()))
         saved = [self.folder / "saved", *(Path(p) for p in self.case.get("saved_copies") or [])]
-        return readiness_asof.Where(kept=[real / "workrunner"], loose=saved + [real / n for n in ("work", "archive", "cases")],
+        return rehearse_earlier.Where(kept=[real / "workrunner"], loose=saved + [real / n for n in ("work", "archive", "cases")],
                                     ledger=real / "ledger")  # fmt: skip
 
 

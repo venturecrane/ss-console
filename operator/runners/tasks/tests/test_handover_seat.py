@@ -243,18 +243,6 @@ def test_a_file_larger_than_one_answer_is_asked_for_piece_by_piece_by_byte_offse
     assert len(calls) == 1
 
 
-def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
-    sent: list[dict] = []
-
-    def request(payload: dict) -> dict:
-        sent.append(payload)
-        return {"ok": True}
-
-    handover_seat.run(["request", "<req@firm.example>"], request)
-    assert sent == [{"action": "firm_answer_thread", "request_ref": "<req@firm.example>",
-                     "since": handover_seat.NEVER, "with_request": True}]  # fmt: skip
-
-
 def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> None:
     """FALSIFIER: drop "chronology" from _deliver's keys and the seat refuses every chronology as not recorded."""
     chron = {"covered": {"covered": ["D-1"], "uncovered": [], "pulled": 1}, "read": [{"file_id": "D-1", "pages": [1]}]}
