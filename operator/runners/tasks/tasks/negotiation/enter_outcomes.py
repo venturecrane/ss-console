@@ -86,10 +86,10 @@ class Context:
         got = state_mod.load(self.state / state_mod.HELD, [])
         return [h for h in got if isinstance(h, dict)] if isinstance(got, list) else []
 
-    def again(self, mid: str, files: Collection[str]) -> tuple[frozenset[str], frozenset[str]]:
-        """Those of ``files`` held for SMD on this matter by an earlier run and not looked at since; and those of them
-        the firm was told nothing of then."""
-        mine = [h for h in self.holds if h.get("matter_id") == mid and not h.get(state_mod.LOOKED)]
+    def again(self, files: Collection[str]) -> tuple[frozenset[str], frozenset[str]]:
+        """Those of ``files`` held for SMD by an earlier run and not looked at since; and those of them the firm was
+        told nothing of then. Found by the file, whose id is its own: an older hold may not carry its matter's."""
+        mine = [h for h in self.holds if not h.get(state_mod.LOOKED)]
         held = {f for h in mine for f in state_mod.held_files(h) if f in files}
         told = {f for h in mine if h.get(state_mod.FIRM_TOLD) for f in state_mod.held_files(h)}
         return frozenset(held), frozenset(held - told)
@@ -375,7 +375,7 @@ def matter_plan(
             pm.counts["docs_read"] += 1
             pm.attempts[d["file_id"]] = None
     if reads:
-        pm.looked, pm.unheard = ctx.again(m.id, [f for f in p.docs if f not in p.new])
+        pm.looked, pm.unheard = ctx.again([f for f in p.docs if f not in p.new])
     agreed, questions = votes.settle(reads, p, pm.looked)
     tabs = {id(t): _Tab.of(t) for t in p.tabs}
     for a in agreed:
