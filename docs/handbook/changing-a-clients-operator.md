@@ -14,7 +14,7 @@ sources:
   - label: Routine lifecycle runbook
     href: docs/runbooks/operator/routine-lifecycle.md
   - label: Lane-proof runbook
-    href: docs/runbooks/operator/lane-proof.md
+    href: docs/runbooks/operator/work-kind-proof.md
   - label: Config publish on merge
     href: scripts/ci-publish-customer-configs.sh
   - label: Nightly config reconcile

@@ -153,19 +153,19 @@ modules:
   wording_rules_store:
     source: operator/hermes-smd-overlay/shared/wording_rules_store.py
     copies:
-      - operator/runners/jobs/jobs/wording_rules_store.py
+      - operator/runners/tasks/tasks/wording_rules_store.py
 
   # The firm layout rule reader, shared by the gateway and the drafting lane.
   layout_store:
     source: operator/hermes-smd-overlay/shared/layout_store.py
     copies:
-      - operator/runners/jobs/jobs/drafting/layout_store.py
+      - operator/runners/tasks/tasks/drafting/layout_store.py
 
   # The firm's attorney roster reader: the connector toolkit and the job runner.
   attorney_roster:
     source: operator/connectors/_sdk/operator_connector_sdk/library/roster.py
     copies:
-      - operator/runners/jobs/jobs/attorneys/roster.py
+      - operator/runners/tasks/tasks/attorneys/roster.py
 
   # The seat's slug and customer.yaml reader (wave 2, B1): which seat this is,
   # and the seat's YAML parsed, read the one way in every process. A caller
@@ -177,7 +177,7 @@ modules:
     source: operator/hermes-smd-overlay/shared/seat_config.py
     copies:
       - operator/workspace_broker/seat_config.py
-      - operator/runners/jobs/jobs/seat_config.py
+      - operator/runners/tasks/tasks/seat_config.py
       - operator/connectors/_sdk/operator_connector_sdk/seat_config.py
       - operator/connectors/smokeball/smokeball_connector/seat_config.py
       - operator/connectors/msgraph-mail/msgraph_mail_connector/seat_config.py
@@ -191,7 +191,7 @@ modules:
     source: operator/hermes-smd-overlay/shared/broker_socket.py
     copies:
       - operator/workspace_broker/broker_socket.py
-      - operator/runners/jobs/jobs/broker_socket.py
+      - operator/runners/tasks/tasks/broker_socket.py
       - operator/connectors/smokeball/smokeball_connector/broker_socket.py
 
   # The one no-tools Anthropic Messages client (2026-11-16): the sealed web

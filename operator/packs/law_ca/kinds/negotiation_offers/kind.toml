@@ -2,7 +2,7 @@
 # each working alone (one direct model call each where the workspace can make one), return the finished list of
 # every offer, demand and acceptance of each matter with a new document, quoting the words; the kind stages the
 # lists, and the seat's writer holds each entry to the papers, counts the votes
-# (runners/jobs/jobs/negotiation/votes.py), enters what is agreed and emails the firm
+# (runners/tasks/tasks/negotiation/votes.py), enters what is agreed and emails the firm
 # (workrunner_adapters/negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next
 # slot runs (lane_sitting ``stops_end_failed``).
 kind = "negotiation_offers"

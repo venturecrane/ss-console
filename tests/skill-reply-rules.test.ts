@@ -156,7 +156,7 @@ describe('setup-turn reply rules are pinned in skill prose', () => {
   // The 2026-09-21 library defect: asked to set up the document library, the
   // seat sampled five matters, proposed one kind, filed a fee agreement as the
   // `letter` template, and built its own starter templates for the rest. Since
-  // 2026-11-09 the whole motion runs in code (operator/runners/jobs/jobs/
+  // 2026-11-09 the whole motion runs in code (operator/runners/tasks/tasks/
   // library_setup/, workspace_broker/library_setup_*.py): the hunt per kind, the
   // lists, the choice and the made files. The skill's one job is to route every
   // request to the tool and relay its sentences; these pins keep it from ever

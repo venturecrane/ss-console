@@ -105,12 +105,12 @@ def _rendered(broker, jid: str) -> str:
 # ---- the request ---------------------------------------------------------------------------
 
 
-def test_the_kinds_are_every_kind_the_drafting_job_makes_in_the_registrys_order():
+def test_the_kinds_are_every_kind_the_drafting_task_makes_in_the_registrys_order():
     assert KINDS == ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
     assert tuple(W.KIND_NAMES) == KINDS
 
 
-def test_set_up_the_document_library_is_one_job_for_every_kind(live):
+def test_set_up_the_document_library_is_one_task_for_every_kind(live):
     broker, _db, _y, queue = live
     out = submit(broker, kind="library", request_text="Initialize yourself and set up for our firm.")
     assert out["accepted"] is True and out["say"] == W.ack_library()
@@ -205,14 +205,14 @@ def test_each_kind_with_a_document_listed_is_one_open_item(live):
     )
 
 
-def test_a_number_queues_one_accept_job_for_its_kind_with_the_contract_the_list_named(live):
+def test_a_number_queues_one_accept_task_for_its_kind_with_the_contract_the_list_named(live):
     broker, _db, _y, queue = live
     parent = _library(broker)
     out = _reply(broker, discovery_response="2", memo="keep", depo_outline="1")
-    jobs = _accepts(queue)
+    tasks = _accepts(queue)
     assert out["accepted"] is True and len(out["job_ids"]) == 2
-    assert set(jobs) == {"discovery_response", "depo_outline"}
-    picked = jobs["discovery_response"]
+    assert set(tasks) == {"discovery_response", "depo_outline"}
+    picked = tasks["discovery_response"]
     assert (picked["choice"]["file_id"], picked["choice"]["contract"]) == ("r2", "styles")
     assert (picked["parent_id"], picked["setup_kind"]) == (parent, "discovery_response")
     assert out["say"] == W.chosen_library([("discovery_response", 2), ("memo", None), ("depo_outline", 1)])

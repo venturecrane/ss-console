@@ -19,7 +19,7 @@ checkout, with the jobs venv the work runner uses:
 ```bash
 set -a; . ~/.ops-secrets; set +a; unset ANTHROPIC_API_KEY   # the seat token for the seat's reads
 cd ~/dev/ss-console/operator
-PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.readiness_sweep \
+PYTHONPATH="$PWD:$PWD/runners/tasks" runners/jobs/.venv/bin/python -m workrunner_adapters.readiness_sweep \
   --firm <slug> --out ~/readiness/$(date +%Y%m%d-%H%M)
 ```
 
@@ -122,7 +122,7 @@ whose process crashes is recorded `crashed` and the others go on. The wide run (
 Bring the checkout to main first if the gate below says it is behind: the sweep replays the code the
 checkout holds.
 
-**Whose code the task children run** (`code_roots`, `code_from`, `readiness_code.py`). The workspace's jobs venv installs `jobs`, `records_contract` and `operator_connector_sdk` editable from the main checkout, and a task's step runs in a child Python that does not take the sweep's own path. So a sweep run from a clone of a PR branch would exercise main's job code. At the start the sweep asks that interpreter, as the runner's child and as an isolated (`-I`) child, and as the litigation lane's plain `-m jobs` child (the caller's own environment), where each package is imported from and records it in `code_roots`. Each location is placed by its own git top-level, never by being under a folder: a worktree nested in the checkout (`.claude/worktrees/X`) is another checkout. Any one of another checkout marks the report `code_from: other_checkout`, prints a `READINESS CODE_FROM=OTHER_CHECKOUT` line, and the sweep cannot pass (a failed probe, or a place git cannot say, is `unknown` and cannot pass either): run it with a venv installed from the branch's own checkout.
+**Whose code the task children run** (`code_roots`, `code_from`, `readiness_code.py`). The workspace's jobs venv installs `jobs`, `records_contract` and `operator_connector_sdk` editable from the main checkout, and a task's step runs in a child Python that does not take the sweep's own path. So a sweep run from a clone of a PR branch would exercise main's job code. At the start the sweep asks that interpreter, as the runner's child and as an isolated (`-I`) child, and as the litigation lane's plain `-m tasks` child (the caller's own environment), where each package is imported from and records it in `code_roots`. Each location is placed by its own git top-level, never by being under a folder: a worktree nested in the checkout (`.claude/worktrees/X`) is another checkout. Any one of another checkout marks the report `code_from: other_checkout`, prints a `READINESS CODE_FROM=OTHER_CHECKOUT` line, and the sweep cannot pass (a failed probe, or a place git cannot say, is `unknown` and cannot pass either): run it with a venv installed from the branch's own checkout.
 
 ## What it does
 
@@ -205,7 +205,7 @@ medical_chronology verdict=stopped found=runner_only=3,workspace_home=12 replaye
   (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`. A
   stop that came from a seat read that refused carries that read and its fixed code beside it, never the
   reader's words: every seat reader refuses one way (`no_job`, `not_waiting`, `no_envelope`, `bad_by`,
-  `no_lane`, else `refused`; `jobs/workspace_plan.py` `CODES`), read by one helper (`seat_take.refusal_code`),
+  `no_lane`, else `refused`; `tasks/workspace_plan.py` `CODES`), read by one helper (`seat_take.refusal_code`),
   for example `inputs_refused:not_waiting (litigation_inputs inputs_refused:not_waiting)`. A seat on a release
   before its dry reads ends `dry_read_unknown`.
 
@@ -265,7 +265,7 @@ stated, never hidden, and neither is ever "ok". The command exits 0 only when ev
 
 - `checkout_at_main`: the workspace checkout's commit against origin/main (`ls-remote`, else the local
   ref, named in `checkout.origin_main_source`). `null` is unknown, never at main.
-- `lane_proof`: the kind's lane key in the firm's `lane-proofs.yaml` in this checkout: `proven`,
+- `work_kind_proof`: the kind's lane key in the firm's `lane-proofs.yaml` in this checkout: `proven`,
   `revoked` (and `taken_by`), or `absent`. A kind the work runner takes is one whose seat lane is not
   proven: `revoked` with `taken_by: workrunner`, or `absent`.
 - `firm_files.library`: the firm's Document Library entries for a document class (base and examples),

@@ -3,7 +3,7 @@
 The incident class (2026-12-14): every release restarts the seat, and a workspace call in flight at that moment
 was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision job was
 mid-read at the 12:04 restart. The release holds no token for the workspace app (ADR 0054), so the workspace's
-calls show themselves on the seat: each runs under the release guard's shell (jobs/seat_bound.py), whose
+calls show themselves on the seat: each runs under the release guard's shell (tasks/seat_bound.py), whose
 argument names the most the call can run. The busy probe reads those shells; the gate waits for them; one past
 its bound is named and not waited on. Every pid, mark and age here is made up.
 """

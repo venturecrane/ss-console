@@ -56,7 +56,7 @@ fly_exec_sh() {
 # the command itself before the caller gives up; a local wait kills only the
 # local fly client, and the command would go on running on the Machine
 # (2026-12-13: three negotiation plan reads left running on a seat). The one
-# rule is runners/jobs/jobs/seat_bound.py timeout_words; this is its shell
+# rule is runners/tasks/tasks/seat_bound.py timeout_words; this is its shell
 # mirror for the callers here that run no Python, and
 # operator/workrunner_adapters/tests/test_seat_command_bound.py pins the two
 # equal for every wait. Prints nothing and returns 1 for a wait too short to

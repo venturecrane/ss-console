@@ -170,11 +170,11 @@ const CHECK_PATHS = [
   'operator/contracts/gate-coverage-snapshot.json',
   'operator/contracts/gate-coverage-snapshot.overlay.json',
   'operator/bin/lib/golden_diff.py',
-  'operator/runners/jobs/tests/goldens_kit.py',
+  'operator/runners/tasks/tests/goldens_kit.py',
   'operator/workspace_broker/tests/ledger_golden_kit.py',
   'operator/hermes-smd-overlay/tests/decisions/goldens/allowed-changes.json',
-  'operator/runners/jobs/tests/goldens/wire.allowed-changes.json',
-  'operator/runners/jobs/tests/host_cross_version_allowed.json',
+  'operator/runners/tasks/tests/goldens/wire.allowed-changes.json',
+  'operator/runners/tasks/tests/host_cross_version_allowed.json',
   'operator/workspace_broker/tests/goldens/ledgers/allowed-changes.json',
 ]
 
@@ -186,9 +186,9 @@ const NOT_CHECKS = [
   'tests/operator-entrypoint-supervisor.test.ts',
   'docs/handbook/building-the-platform.md',
   'README.md',
-  'operator/contracts/job-lanes.yaml',
+  'operator/contracts/work-kinds.yaml',
   'operator/contracts/seat-config-callers.json',
-  'operator/runners/jobs/tests/test_lane_goldens.py',
+  'operator/runners/tasks/tests/test_lane_goldens.py',
   'operator/hermes-smd-overlay/tests/decisions/goldens/existing/test_act_delivery.json',
   'scripts/tier.mjs',
 ]
@@ -283,9 +283,9 @@ describe("a change to a lane prints that lane's open miss causes", () => {
     'replayed: -',
   ].join('\n')
 
-  it('the list of kinds is the one operator/contracts/job-lanes.yaml names', async () => {
+  it('the list of kinds is the one operator/contracts/work-kinds.yaml names', async () => {
     const { WORK_KINDS } = await import('../scripts/tier.mjs')
-    const yaml = readFileSync(resolve(ROOT, 'operator/contracts/job-lanes.yaml'), 'utf8')
+    const yaml = readFileSync(resolve(ROOT, 'operator/contracts/work-kinds.yaml'), 'utf8')
     const body = yaml.slice(yaml.indexOf('\nlanes:\n'))
     const named = [...body.matchAll(/^ {2}([a-z_]+):$/gm)].map((m) => m[1])
     expect([...WORK_KINDS].sort()).toEqual(named.sort())
@@ -295,13 +295,13 @@ describe("a change to a lane prints that lane's open miss causes", () => {
     const { workKindsOf } = await import('../scripts/tier.mjs')
     expect(
       workKindsOf([
-        'operator/runners/jobs/jobs/drafting/served_find.py',
-        'operator/runners/jobs/jobs/medchron_lane.py',
+        'operator/runners/tasks/tasks/drafting/served_find.py',
+        'operator/runners/tasks/tasks/medchron_lane.py',
         'operator/workspace_broker/records_verbs.py',
         'operator/templates/demand/letter.md',
       ])
     ).toEqual(['medchron', 'demand', 'drafting', 'records'])
-    expect(workKindsOf(['operator/runners/jobs/jobs/library_setup/job.py', 'docs/x.md'])).toEqual(
+    expect(workKindsOf(['operator/runners/tasks/tasks/library_setup/job.py', 'docs/x.md'])).toEqual(
       []
     )
   })
@@ -309,19 +309,19 @@ describe("a change to a lane prints that lane's open miss causes", () => {
   it('prints each cause with its replay, after every other line', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tier-fixes-'))
     writeFileSync(join(dir, `20261202T1500-${SLUG}.txt`), REPORT + '\n')
-    const r = tier(['operator/runners/jobs/jobs/drafting/served_find.py'], '', dir)
+    const r = tier(['operator/runners/tasks/tasks/drafting/served_find.py'], '', dir)
     expect(r.lines[0]).toBe('tier: fix')
     const at = r.lines.indexOf('open causes (drafting):')
     expect(at).toBeGreaterThan(0)
     expect(r.lines[at + 1]).toBe(`  recurred ${SLUG} replay: ops-case-replay drafting ${JOB}`)
-    expect(tierJson(['operator/runners/jobs/jobs/drafting/served_find.py']).causes).toEqual({
+    expect(tierJson(['operator/runners/tasks/tasks/drafting/served_find.py']).causes).toEqual({
       drafting: [],
     })
   })
 
   it('a failed read of smd-ops is said, never printed as no causes', () => {
     const r = tier(
-      ['operator/runners/jobs/jobs/drafting/served_find.py'],
+      ['operator/runners/tasks/tasks/drafting/served_find.py'],
       '',
       join(NO_FIXES, 'missing')
     )

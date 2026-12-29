@@ -1,6 +1,6 @@
 """A firm job request handed to the workspace knows its matter's delivered documents, keeps the revision its lane
 found, and takes a second email on the same work onto its open row (handover_return ``_delivered_files``,
-job_intake ``Handed.found`` and ``attach``). Every value is invented.
+task_intake ``Handed.found`` and ``attach``). Every value is invented.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handover, handover_return, handover_settle, job_intake, job_lanes
+from workspace_broker import handover, handover_return, handover_settle, task_intake, work_kinds
 
 MATTER = "0d0d0d0d-2222-4333-8444-555555555555"
 OTHER = "0e0e0e0e-2222-4333-8444-555555555555"
@@ -26,7 +26,7 @@ THREADS: dict[str, str] = {}
 def db(tmp_path, monkeypatch):
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
     THREADS.clear()
-    monkeypatch.setattr(job_intake, "_threads", lambda _b: lambda ref: frozenset({THREADS.get(ref, "conv-1")}))
+    monkeypatch.setattr(task_intake, "_threads", lambda _b: lambda ref: frozenset({THREADS.get(ref, "conv-1")}))
     return str(tmp_path / "audit.db")
 
 
@@ -41,11 +41,11 @@ def _ask(db: str, ref: str, *, matter: str = MATTER, klass: str = "memo", found:
     }
 
     def lane(_b, _act, _req, _pid, _uid):
-        job_intake.at_create(None, found)
+        task_intake.at_create(None, found)
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    return job_intake.straight_to_workspace(lane)(broker, "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    return task_intake.straight_to_workspace(lane)(broker, "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000)
 
 
 def _rows(db: str) -> list[dict]:
@@ -94,7 +94,7 @@ def test_another_matters_or_classs_delivery_is_never_handed(db) -> None:
     assert handover_return.read_row(db, _owed(db, "<req-B3@firm.example>"))["delivered"] == []
 
 
-def test_the_revision_its_lane_found_is_kept_on_the_row(db) -> None:
+def test_the_revision_its_work_kind_found_is_kept_on_the_row(db) -> None:
     _ask(db, "<req-C1@firm.example>", found={"revise_of": PRIOR, "folder_id": "never-kept"})
     (row,) = _rows(db)
     kept = json.loads(row["envelope_json"])
@@ -107,12 +107,12 @@ def test_a_second_email_on_the_same_work_joins_the_open_row(db) -> None:
     _ask(db, "<req-D1@firm.example>")
     assert _ask(db, "<req-D2@firm.example>")["handed_to_workspace"] is True
     (row,) = _rows(db)
-    also = json.loads(row["envelope_json"])[job_intake.ALSO]
+    also = json.loads(row["envelope_json"])[task_intake.ALSO]
     assert [a["request_ref"] for a in also] == ["<req-D2@firm.example>"]
     assert also[0]["request_text"] == "Invented words of <req-D2@firm.example>."
     _ask(db, "<req-D2@firm.example>")  # the same email again changes nothing
     (row,) = _rows(db)
-    assert len(json.loads(row["envelope_json"])[job_intake.ALSO]) == 1
+    assert len(json.loads(row["envelope_json"])[task_intake.ALSO]) == 1
 
 
 def _supports(db: str, owed_id: str) -> list[str]:
@@ -134,11 +134,11 @@ def _ask_papers(db: str, ref: str, who: str, words: str) -> dict:
     envelope = {"internet_message_id": ref, "requester": who, "request_text": words, "matter_id": MATTER}
 
     def lane(_b, _act, _req, _pid, _uid):
-        job_intake.at_create(None, None)
+        task_intake.at_create(None, None)
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    return job_intake.straight_to_workspace(lane)(broker, "records_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    return task_intake.straight_to_workspace(lane)(broker, "records_job_submit", {"envelope": envelope}, GATEWAY, 1000)
 
 
 def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -> None:
@@ -152,13 +152,13 @@ def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -
     assert [r["request_ref"] for r in rows] == [a, b]  # and the same email a second time opened no third
     kept = [json.loads(r["envelope_json"]) for r in rows]
     assert [k["request_text"] for k in kept] == ["The police report, please.", "And the intake sheet for me."]
-    assert not any(job_intake.ALSO in k for k in kept)
+    assert not any(task_intake.ALSO in k for k in kept)
     assert all("attach" in _supports(db, r["id"]) for r in rows)
 
 
-def test_each_email_is_its_own_request_by_the_lanes_declared_property_not_its_name(db, monkeypatch) -> None:
-    assert "drafting" not in job_lanes.REPLY_TO_ASKER_ONLY_LANES and "records" in job_lanes.REPLY_TO_ASKER_ONLY_LANES
-    monkeypatch.setattr(job_lanes, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
+def test_each_email_is_its_own_request_by_the_work_kinds_declared_property_not_its_name(db, monkeypatch) -> None:
+    assert "drafting" not in work_kinds.REPLY_TO_ASKER_ONLY_LANES and "records" in work_kinds.REPLY_TO_ASKER_ONLY_LANES
+    monkeypatch.setattr(work_kinds, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
     _ask(db, "<req-Q1@firm.example>")
     _ask(db, "<req-Q2@firm.example>")
     assert len(_rows(db)) == 2
@@ -181,7 +181,7 @@ def test_an_email_after_the_row_is_claimed_opens_its_own(db) -> None:
     handover_return.read_row(db, _owed(db, "<req-G1@firm.example>"))  # the workspace's claim: the work has begun
     _ask(db, "<req-G2@firm.example>")
     rows = _rows(db)
-    assert len(rows) == 2 and job_intake.ALSO not in json.loads(rows[0]["envelope_json"])
+    assert len(rows) == 2 and task_intake.ALSO not in json.loads(rows[0]["envelope_json"])
 
 
 def test_an_email_in_another_thread_opens_its_own(db) -> None:
@@ -192,23 +192,23 @@ def test_an_email_in_another_thread_opens_its_own(db) -> None:
 
 
 def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, monkeypatch) -> None:
-    monkeypatch.setattr(job_intake, "_threads", lambda _b: None)
+    monkeypatch.setattr(task_intake, "_threads", lambda _b: None)
     _ask(db, "<req-J1@firm.example>")
     _ask(db, "<req-J2@firm.example>")
     assert len(_rows(db)) == 2
 
 
-def test_the_matter_id_the_lanes_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
+def test_the_matter_id_the_work_kinds_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
     """FALSIFIER: keep only the turn's envelope and a request whose lane resolved the matter reaches the workspace
     as having no matter id: nothing pulled, nothing prepared."""
     envelope = {"request_ref": "<req-K1@firm.example>", "matter_id": "2026-0099", "request_text": "Invented."}
 
     def lane(_b, _act, _req, _pid, _uid):
-        job_intake.at_create(None, {"matter_id": MATTER})
+        task_intake.at_create(None, {"matter_id": MATTER})
         return {"ok": True}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    job_intake.straight_to_workspace(lane)(broker, "medchron_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    task_intake.straight_to_workspace(lane)(broker, "medchron_job_submit", {"envelope": envelope}, GATEWAY, 1000)
     (row,) = _rows(db)
     assert json.loads(row["envelope_json"])["matter"] == {"id": MATTER, "number": "2026-0099"}
     assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER
@@ -228,7 +228,7 @@ def test_one_email_asking_for_two_documents_lives_in_one_row(db) -> None:
     assert _ask(db, "<req-K2@firm.example>")["handed_to_workspace"] is True  # K2's memo joins row A
     assert _ask(db, "<req-K2@firm.example>", klass="mediation_brief")["handed_to_workspace"] is True
     (row,) = _rows(db)
-    assert [a["request_ref"] for a in json.loads(row["envelope_json"])[job_intake.ALSO]] == ["<req-K2@firm.example>"]
+    assert [a["request_ref"] for a in json.loads(row["envelope_json"])[task_intake.ALSO]] == ["<req-K2@firm.example>"]
 
 
 def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) -> None:
@@ -236,7 +236,7 @@ def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) 
     submit is of another class, in another lane's words, with no mailbox to compare threads."""
     _ask(db, "<req-L1@firm.example>")
     handover_return.read_row(db, _owed(db, "<req-L1@firm.example>"))
-    monkeypatch.setattr(job_intake, "_threads", lambda _b: None)
+    monkeypatch.setattr(task_intake, "_threads", lambda _b: None)
     assert _ask(db, "<req-L1@firm.example>", klass="mediation_brief", matter=OTHER)["handed_to_workspace"] is True
     assert len(_rows(db)) == 1
     _ask(db, "<req-L2@firm.example>", klass="mediation_brief")  # another email still opens its own
@@ -252,11 +252,11 @@ def filed_brief(monkeypatch):
     from workspace_broker.drafting_ledger import DraftingLedger
 
     brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
-    jobs = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
+    tasks = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
     monkeypatch.setattr(
         DraftingLedger,
         "delivered_on_matter",
-        lambda _s, m, c, limit=10: [r for (k, mm), rs in jobs.items() if mm == m and c in (None, k) for r in rs],
+        lambda _s, m, c, limit=10: [r for (k, mm), rs in tasks.items() if mm == m and c in (None, k) for r in rs],
     )
     monkeypatch.setattr(DraftingLedger, "proven_files", lambda _s, j: [brief] if j == PRIOR else None)
     return brief

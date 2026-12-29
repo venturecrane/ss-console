@@ -11,7 +11,7 @@ and only once the wait is long enough to mean something.
 What it reads: the authored ``revoked:`` keys for the seat, from this checkout
 (the hand-over writes every revocation there as well as at runtime on the seat;
 a revocation made only at runtime is not seen here and the job reads as before),
-and, for a job nothing takes any more, ``lane_takers`` (generated from the
+and, for a job nothing takes any more, ``work_kind_takers`` (generated from the
 workspace's switched-on kinds and the seat's own commands): its ``taken_by`` may
 outlive the workspace kind it named, so the table says who takes it, never the
 file (2026-12-27).
@@ -26,7 +26,7 @@ from typing import Any, Callable, Optional
 
 import yaml
 
-from bin.lib import lane_takers
+from bin.lib import work_kind_takers
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 #: The ops machine offers a waiting job within the hour; past this it is worth a line.
@@ -52,7 +52,7 @@ def revoked_keys(seat: str, root: Path = CUSTOMERS) -> set[str]:
     }
 
 
-#: A lane key (``jobs/lane_proof.KEY_RE``): a code-authored key, never free text.
+#: A lane key (``tasks/work_kind_proof.KEY_RE``): a code-authored key, never free text.
 _KEY = re.compile(r"\A[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?\Z")
 _NOTE = "lane_unproven:"
 
@@ -90,7 +90,7 @@ def hold_key(job: Any) -> Optional[str]:
         if token == "workrunner":
             return None
         if token == "lane_unproven":
-            return job.lane_note
+            return job.work_kind_note
     return None
 
 
@@ -128,7 +128,7 @@ def closed_wait(
     line ([] while a wait for the work runner is short). The lane is the job's own note
     (medchron), else the seat's card's key."""
     key = (hold_key(job) or lane_key) if lane_key else None
-    if key and _KEY.match(key) and lane_takers.nothing_takes(key):
+    if key and _KEY.match(key) and work_kind_takers.nothing_takes(key):
         return [hand_finish_item(seat, job, name, key, job.last[0], now, item)]
     if key not in closed:
         return None
@@ -148,7 +148,7 @@ def hand_finish_item(
         ts,
         f"The {name} needs a hand finish: {key} (waiting {waited} min). Nothing on the seat or in the firm's "
         "workspace takes this kind of job once it is queued, and repairing the seat's switch file does not release it.",
-        "Finish it by hand, then withdraw the queued job: operator/bin/lane-proof.sh "
+        "Finish it by hand, then withdraw the queued job: operator/bin/work-kind-proof.sh "
         f'{seat} withdraw {job.lane} {job.job_id} --by <you> --why "<reason>".',
         job=job.job_id,
     )

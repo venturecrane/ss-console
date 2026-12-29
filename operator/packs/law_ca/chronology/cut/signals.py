@@ -1,6 +1,6 @@
 """What code reads off a line or a page before any visit is cut. $0, no model.
 
-A copy of the old route's ``jobs.medchron.visits.signals``, its rules and thresholds unchanged, except that
+A copy of the old route's ``tasks.medchron.visits.signals``, its rules and thresholds unchanged, except that
 dates are read by the chronology's one date reader (``chronology.values``: ``date_spans``, ``dates_listed``).
 
 * dates in every spelling a record prints them, each as ISO ``YYYY-MM-DD``;

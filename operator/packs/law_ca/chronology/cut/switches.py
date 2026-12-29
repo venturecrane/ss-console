@@ -1,6 +1,6 @@
 """The off-switches of the cut's rules: one place, every one ON by default. $0.
 
-The switches of the old route's ``jobs.medchron.visits.switches`` that change a cut, with the same names
+The switches of the old route's ``tasks.medchron.visits.switches`` that change a cut, with the same names
 and the same meaning (the others name rules of the old route's later steps, which the cut never reads).
 Off always restores the safe form: a page stays where the rule before it left it.
 

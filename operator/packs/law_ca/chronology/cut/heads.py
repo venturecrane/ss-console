@@ -1,7 +1,7 @@
 """A page's head as the cut reads it: furniture, masthead, title, and where a document no date keys starts. $0.
 
-A copy of the old route's page-head rules (``jobs.medchron.visits.sections`` and the top-share reader of
-``jobs.medchron.update.noteheading``), unchanged.
+A copy of the old route's page-head rules (``tasks.medchron.visits.sections`` and the top-share reader of
+``tasks.medchron.update.noteheading``), unchanged.
 
 * furniture: a line among a page's first EDGE letterhead lines, printed so on at least REPEAT pages of its
   file (or half of a short file's), is page furniture. Only the head of a page: a nurse's signature at the

@@ -172,7 +172,7 @@ def _found(at: datetime, job_id: str = JOB) -> dict:
     )
 
 
-def test_a_lost_wake_closes_when_the_jobs_reply_is_found_in_sent_items():
+def test_a_lost_wake_closes_when_the_tasks_reply_is_found_in_sent_items():
     """FALSIFIER: only reply_unproven closed on a found reply, so a wake_lost
     stayed 72 hours after the bound reply was in Sent Items five minutes later."""
     lost = _proof(NOW - timedelta(hours=2), "wake_lost")
@@ -203,7 +203,7 @@ def _released(at: datetime, session: str = "s-1", to: str = PERSON) -> dict:
     return _row("REPLY_SENT", at, recipient=to, in_reply_to="m-1", released_from_review="rv-1", session_id=session)
 
 
-def test_a_reply_released_from_review_is_the_reply_of_the_job_its_hold_named():
+def test_a_reply_released_from_review_is_the_reply_of_the_task_its_hold_named():
     """FALSIFIER: the release's REPLY_SENT names no job, so reply_unproven stayed
     listed 72 hours after the requester had the reply (triage, 2026-11-05)."""
     rows = [_held_for_review(NOW - timedelta(hours=3)), _proof(NOW - timedelta(hours=2, minutes=40), "reply_unproven")]
@@ -221,7 +221,7 @@ def test_a_reply_released_from_review_is_the_reply_of_the_job_its_hold_named():
 # ---------------------------------------------------------------------------
 
 
-def test_a_proof_notice_written_with_the_jobs_failure_is_one_line():
+def test_a_proof_notice_written_with_the_tasks_failure_is_one_line():
     """FALSIFIER: the retention cleanup writes FAILED, then the notice a moment
     later; the proof line dropped only when FAILED came after it."""
     failed = _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: wiped")
@@ -246,7 +246,7 @@ def test_the_heartbeats_copy_of_a_proof_failure_is_not_a_call_failure_line():
     assert _kinds(src.shortfall_items(SEAT, [real], CFG, NOW, [])[0]) == ["shortfall"]
 
 
-def _rejected_job_rows() -> list[dict]:
+def _rejected_task_rows() -> list[dict]:
     return [
         _held_for_review(NOW - timedelta(hours=6)),
         _proof(NOW - timedelta(hours=5, minutes=40), "reply_unproven"),
@@ -261,10 +261,10 @@ def _rejected_job_rows() -> list[dict]:
     ]
 
 
-def test_smd_rejecting_a_jobs_reply_is_one_line_that_says_so():
+def test_smd_rejecting_a_tasks_reply_is_one_line_that_says_so():
     """FALSIFIER: one rejected reply was three lines (proof, silent run, call
     failure), and the two that were read pointed away from the cause."""
-    rows = _rejected_job_rows()
+    rows = _rejected_task_rows()
     proof = proof_wh.delivery_proof_items(SEAT, rows, CFG, NOW)
     assert _kinds(proof) == ["job_failed"] and "SMD rejected its reply in review" in proof[0].what
     assert proof[0].job == JOB
@@ -280,7 +280,7 @@ def test_smd_rejecting_a_jobs_reply_is_one_line_that_says_so():
 # ---------------------------------------------------------------------------
 
 
-def test_a_negotiation_job_queued_behind_a_running_demand_job_is_not_stuck():
+def test_a_negotiation_task_queued_behind_a_running_demand_task_is_not_stuck():
     """FALSIFIER: the 15 minute queue limit listed it stuck while the runner
     was correctly holding it behind the demand child (triage, 2026-11-04)."""
     queued = _job("NEGOTIATION", "SUBMITTED", NOW - timedelta(minutes=40), job_id="NEG1")
@@ -335,7 +335,7 @@ def test_a_chronology_queued_behind_a_running_chronology_is_not_stuck():
     assert _kinds(wh.job_items(SEAT, [*before, second], CFG, NOW)) == ["job_stuck"]
 
 
-def test_a_lane_that_does_not_wait_for_another_is_still_held_to_its_queue_limit():
+def test_a_work_kind_that_does_not_wait_for_another_is_still_held_to_its_queue_limit():
     queued = _job("DRAFTING", "SUBMITTED", NOW - timedelta(minutes=40), job_id="DRF1")
     demand = [_job("DEMAND", "RUNNING", NOW - timedelta(minutes=30), job_id="DEM1")]
     assert _kinds(wh.job_items(SEAT, [queued, *demand], CFG, NOW)) == ["job_stuck"]
@@ -441,7 +441,7 @@ def test_a_call_failure_line_is_new_again_only_for_a_newer_hit():
 # ---------------------------------------------------------------------------
 
 
-def test_a_job_smd_stopped_on_purpose_is_not_open_work():
+def test_a_task_smd_stopped_on_purpose_is_not_open_work():
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2)),
         _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="stopped_by_smd: rehearsal over"),
@@ -449,13 +449,13 @@ def test_a_job_smd_stopped_on_purpose_is_not_open_work():
     assert wh.job_items(SEAT, rows, CFG, NOW) == []
 
 
-def test_a_closed_jobs_proof_failure_is_not_listed():
+def test_a_closed_tasks_proof_failure_is_not_listed():
     proof = _proof(NOW - timedelta(hours=1), "review_held")
     assert _kinds(proof_wh.delivery_proof_items(SEAT, [proof], CFG, NOW)) == ["job_failed"]
     assert proof_wh.delivery_proof_items(SEAT, [proof], CFG, NOW, {(SEAT, JOB)}) == []
 
 
-def test_an_old_job_closed_today_is_not_said_to_have_started_today():
+def test_an_old_task_closed_today_is_not_said_to_have_started_today():
     """FALSIFIER: "started Nov 6" for jobs created in August: the window's
     first row of an old job is its close."""
     closed_today = [_job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: x")]

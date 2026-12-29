@@ -1,7 +1,7 @@
 """Whether the kept prints of a visit hold everything another print of it says. $0.
 
-A copy of the old route's containment test (``jobs.medchron.update.contained`` with the value readers of
-``jobs.medchron.update.values`` it uses), unchanged. A print is held when, read with its print and export
+A copy of the old route's containment test (``tasks.medchron.update.contained`` with the value readers of
+``tasks.medchron.update.values`` it uses), unchanged. A print is held when, read with its print and export
 stamps aside (``stamps``):
 
 * every date and every clinical value it states is in the kept prints;

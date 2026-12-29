@@ -80,7 +80,7 @@ _PROMISED = {
 }
 #: The ended job a ``drafting_addition`` item's detail names
 #: (``workspace_broker.smd_owed.owe_addition``: "...; job <id> had ended failed").
-_ENDED_JOB = re.compile(r"\bjob (\S+) had ended\b")
+_ENDED_TASK = re.compile(r"\bjob (\S+) had ended\b")
 
 _WHAT = {
     "drafting_waiting": (
@@ -218,13 +218,13 @@ _TODO = {
     ),
     "drafting_addition": (
         "Make the change by hand: draft job {job} with what that email asks, file the new version in the matter, "
-        "then record it with jobs.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd; it emails the "
+        "then record it with tasks.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd; it emails the "
         "attorney only with --notify, once the files are on the matter); recording that delivery closes this. "
         "Close it in work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
     "drafting_refused": (
         "Fix the cause, or draft and file it by hand: open it as a job (workspace_broker.smd_owed open-job {owed}, "
-        "runbook drafting-deliver-by-smd), then record it with jobs.drafting.deliver_by_smd {owed} (it emails the "
+        "runbook drafting-deliver-by-smd), then record it with tasks.drafting.deliver_by_smd {owed} (it emails the "
         "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
@@ -277,8 +277,8 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
-    jobs = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
-    return {"owed": owed, "owed_jobs": jobs}
+    tasks = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
+    return {"owed": owed, "owed_jobs": tasks}
 
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
@@ -295,7 +295,7 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     )
 
 
-def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
+def owed_tasks_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
     """``{"owed_jobs": ...}`` for ``delivery_proof_items`` when the read worked
     and ``fn`` takes it, else ``{}`` (the windowed rows stand in)."""
     if open_owed is None:
@@ -319,7 +319,7 @@ def _line(
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
-    ended = _ENDED_JOB.search(detail)
+    ended = _ENDED_TASK.search(detail)
     fill = {
         "at": hhmm(ts),
         "detail": detail,
@@ -423,7 +423,7 @@ __all__ = [
     "NOT_STARTED_AFTER",
     "STAGED_AFTER",
     "NO_SEND",
-    "owed_jobs_kwargs",
+    "owed_tasks_kwargs",
     "owed_refs",
     "read_open_owed",
     "smd_owed_items",

@@ -22,8 +22,8 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, lane_proofs, whole_email
-from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+from shared import inbound, whole_email, work_kind_proofs
+from shared.tasks_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance
 
@@ -80,7 +80,7 @@ def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
 
 
 def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
-    """The broker passed this request to the firm's workspace at intake (workspace_broker/job_intake.py): no
+    """The broker passed this request to the firm's workspace at intake (workspace_broker/task_intake.py): no
     job was queued here and nothing is said about the request; the first thing the firm gets is the result.
     None for any other answer. The whole email held for the workspace: :func:`whole_handed`. The same silence
     when the broker recorded the request for SMD instead (:data:`WITH_SMD`)."""
@@ -165,13 +165,13 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
 
 
 def demand_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().demand_status(job_id)
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip() or None
+    resp = JobsBrokerClient().demand_status(task_id)
+    if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
-    job = resp.get("job")
-    out: dict[str, Any] = {"job": job}
-    if isinstance(job, dict) and job.get("state") == "failed":
+    task = resp.get("job")
+    out: dict[str, Any] = {"job": task}
+    if isinstance(task, dict) and task.get("state") == "failed":
         # A failed demand job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # demand_job_failed), which raises SMD's shortfall alert; the client is
@@ -257,7 +257,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
 }
 
-#: On a seat that hands a firm person's job requests to its workspace (``lane_proofs.hands_over_requests``), the
+#: On a seat that hands a firm person's job requests to its workspace (``work_kind_proofs.hands_over_requests``), the
 #: submit's description says so: the workspace reads the matter and the email itself, so the lane's skill page is not
 #: read before the call (the routing page conditions that read on this sentence, 2026-12-23).
 HANDED_NOTE = (
@@ -268,7 +268,7 @@ HANDED_NOTE = (
 
 def for_seat(tools: dict[str, Any], name: str = "demand_job_submit") -> dict[str, Any]:
     """``tools`` with ``name``'s description carrying :data:`HANDED_NOTE` where this seat hands requests over."""
-    if name not in tools or not lane_proofs.hands_over_requests():
+    if name not in tools or not work_kind_proofs.hands_over_requests():
         return tools
     description, schema, handler = tools[name]
     return {**tools, name: (description + HANDED_NOTE, schema, handler)}

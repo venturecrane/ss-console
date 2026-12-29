@@ -1,7 +1,7 @@
 """The ``job_done`` card names the kind of job that ended (``job.kind``).
 
 The kind is the job's lane-proof key, the same name the lane-proof gate gives
-the job (``operator/runners/jobs/jobs/lane_proof.py`` ``lane_key``), read from
+the job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``lane_key``), read from
 the lane's own ledger row. These tests run the real decider over job tables
 created by each lane's REAL ledger class (``operator/workspace_broker``), and
 check each kind against ``lane_key`` itself. Nothing else on the card changes:
@@ -35,8 +35,8 @@ from shared import request_cards as rc
 from shared.audit_contract import CREATE_TABLE_SQL
 
 _OPERATOR = Path(__file__).resolve().parents[2]
-#: The broker's ledgers and the runner's lane_proof, loaded per module by
-#: :func:`_trees`. Not imported at module level: operator/runners/jobs holds a
+#: The broker's ledgers and the runner's work_kind_proof, loaded per module by
+#: :func:`_trees`. Not imported at module level: operator/runners/tasks holds a
 #: ``tools`` directory with no ``__init__.py``, a namespace package that shadows
 #: Hermes' own ``tools`` for the rest of the session if it is ever imported
 #: while that path is on sys.path (2026-12-01, PR #4295's overlay job).
@@ -49,8 +49,8 @@ def _trees():
     only, then restore sys.path and drop every module the imports added."""
     saved_path = list(sys.path)
     saved_modules = dict(sys.modules)
-    sys.path.extend([str(_OPERATOR), str(_OPERATOR / "runners" / "jobs")])
-    # lane_proof reads the seat's stop level through the connector SDK's one reader. That file is standard library
+    sys.path.extend([str(_OPERATOR), str(_OPERATOR / "runners" / "tasks")])
+    # work_kind_proof reads the seat's stop level through the connector SDK's one reader. That file is standard library
     # only, but its package imports mcp, which this venv does not hold: load the file alone, under its own name.
     sdk = _OPERATOR / "connectors" / "_sdk" / "operator_connector_sdk"
     if importlib.util.find_spec("mcp") is None:
@@ -60,7 +60,7 @@ def _trees():
     else:
         sys.path.append(str(sdk.parent))
     try:
-        _M.lane_proof = importlib.import_module("jobs.lane_proof")
+        _M.work_kind_proof = importlib.import_module("tasks.work_kind_proof")
         _M.drafting_ledger = importlib.import_module("workspace_broker.drafting_ledger")
         _M.ledgers = (
             _M.drafting_ledger.DraftingLedger,
@@ -189,12 +189,12 @@ def _decide(db: Path, requests: list[dict], done=()) -> list[dict]:
         conn.close()
 
 
-def _job_done(cards: list[dict]) -> list[dict]:
+def _task_done(cards: list[dict]) -> list[dict]:
     return [c for c in cards if c["kind"] == "job_done"]
 
 
 #: The fixed set of rows the wire fixture is made from: (n, lane, row values,
-#: the envelope lane_proof.lane_key reads for the same job, expected kind).
+#: the envelope work_kind_proof.lane_key reads for the same job, expected kind).
 CASES = [
     (1, "drafting", {"document_class": "discovery_response"}, {"document_class": "discovery_response"},
      "document-drafter.discovery_response"),
@@ -211,24 +211,24 @@ CASES = [
 
 def _all_cases(tmp_path: Path) -> tuple[Path, list[dict]]:
     db = _seat(tmp_path)
-    for n, lane, values, _env, _kind in CASES:
-        _insert(db, lane, n, **values)
+    for n, work_kind, values, _env, _kind in CASES:
+        _insert(db, work_kind, n, **values)
     return db, [_request(n) for n, *_ in CASES]
 
 
-def test_each_job_done_card_names_its_lane_proof_key(tmp_path):
+def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
     """FALSIFIER: on the code before this change the card's job has no
     ``kind`` key at all, and this fails at the first case (confirmed by
     restoring request_cards.py from origin/main and running it)."""
     db, requests = _all_cases(tmp_path)
-    cards = {c["card_key"]: c for c in _job_done(_decide(db, requests))}
-    for n, lane, _values, envelope, kind in CASES:
+    cards = {c["card_key"]: c for c in _task_done(_decide(db, requests))}
+    for n, work_kind, _values, envelope, kind in CASES:
         card = cards[rc.job_done_key(f"graph-msg-{n}", "delivered", 1)]
-        assert card["job"]["lane"] == lane
-        assert card["job"]["kind"] == kind, (n, lane)
+        assert card["job"]["lane"] == work_kind
+        assert card["job"]["kind"] == kind, (n, work_kind)
         if envelope is not None:
             # The kind IS the key the lane-proof gate gives the same job.
-            assert kind == _M.lane_proof.lane_key(lane, envelope)
+            assert kind == _M.work_kind_proof.lane_key(work_kind, envelope)
 
 
 def test_nothing_else_on_the_card_changes(tmp_path):
@@ -309,19 +309,19 @@ def test_a_text_withholding_seat_keeps_the_kind(tmp_path):
     assert "kind" not in rc.TEXT_FIELDS
 
 
-def test_the_heartbeat_still_finds_each_jobs_request(tmp_path):
+def test_the_heartbeat_still_finds_each_tasks_request(tmp_path):
     """``heartbeat._request_by_job`` reads ``row[0]`` and ``row[-1]`` of
     ``_lane_rows``: the id stays the last column under the class read."""
     db, _requests = _all_cases(tmp_path)
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
-        found = hb._request_by_job(conn, {_ulid(n) for n, *_ in CASES})
+        found = hb._request_by_task(conn, {_ulid(n) for n, *_ in CASES})
     finally:
         conn.close()
     assert found == {_ulid(n): f"<req-{n}@firm.example>" for n, *_ in CASES}
 
 
-def test_a_seat_without_a_lane_table_reads_the_rest(tmp_path):
+def test_a_seat_without_a_work_kind_table_reads_the_rest(tmp_path):
     db = _seat(tmp_path, ledgers=(_M.drafting_ledger.DraftingLedger,))
     _insert(db, "drafting", 1, document_class="memo")
     [card] = _decide(db, [_request(1)])

@@ -243,7 +243,7 @@ def test_required_env_from_the_real_generated_arrays() -> None:
     assert "ANTHROPIC_API_KEY" in req and "AGENTMAIL_API_KEY" not in req
 
 
-def test_lane_inputs_digest_every_lane_schema() -> None:
+def test_work_kind_inputs_digest_every_work_kind_schema() -> None:
     assert set(lane_inputs(REPO)) == {"medchron", "demand", "drafting", "litigation"}
 
 

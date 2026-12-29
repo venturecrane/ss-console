@@ -178,7 +178,7 @@ def test_a_narrowed_record_is_not_handed_the_open_wider_proposal(tmp_path: Path)
 
 
 def test_the_broker_set_types_are_the_runners() -> None:
-    src = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs" / "drafting" / "set_types.py"
+    src = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks" / "drafting" / "set_types.py"
     tree = ast.parse(src.read_text("utf-8"))
     for node in tree.body:
         if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "SET_TYPES":

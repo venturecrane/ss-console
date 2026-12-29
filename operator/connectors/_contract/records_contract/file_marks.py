@@ -29,9 +29,9 @@ An Excel workbook (a billing worksheet, a litigation list) is read in its proper
 defined names (for our handles only: a sheet named for a person is the firm's); its cells are the firm's
 data and are not read.
 
-Used by the seat's filing (``jobs/filing.py``, every lane that files a new file or a new version) and by
+Used by the seat's filing (``tasks/filing.py``, every lane that files a new file or a new version) and by
 the workspace route's own code check (``packs/law_ca/documents/code_checks.py``); a filled court form's
-document properties are held to :func:`property_marks` too (``jobs/drafting/forms/form_fill.py``). Stdlib only, as the
+document properties are held to :func:`property_marks` too (``tasks/drafting/forms/form_fill.py``). Stdlib only, as the
 whole package is; every part is read with ``safe_xml``, which expands and fetches nothing.
 """
 
@@ -70,7 +70,7 @@ RENAMED_STYLES: dict[str, str] = {
     "SMD Signature": "Signature Block",
 }
 #: The shapes our pleading paper draws, the old name each carried and its plain name now. The one home of
-#: these names: ``jobs/drafting/pleading.py`` draws the new names and reads the old ones as its own paper.
+#: these names: ``tasks/drafting/pleading.py`` draws the new names and reads the old ones as its own paper.
 #: Word saves each shape twice, as DrawingML (``wp:docPr/@name``) and as a VML fallback (``v:shape/@id``,
 #: ``@alt``, ``@title``); :func:`scrub` renames both.
 RENAMED_SHAPES: dict[str, str] = {
@@ -106,7 +106,7 @@ MAKER_VALUES = re.compile(
 #: * a sha256 as our ledgers and the filing record it: 64 lowercase hex.
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 #: The case system's file id as the seat lays files out under it: always a 36-character lowercase canonical
-#: GUID (the listing's ``id``, ``jobs/matter/pull.py`` ``target``).
+#: GUID (the listing's ``id``, ``tasks/matter/pull.py`` ``target``).
 SEAT_FILE_ID = re.compile(
     r"(?<![0-9A-Za-z-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z-])"
 )

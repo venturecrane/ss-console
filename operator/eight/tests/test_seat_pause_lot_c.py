@@ -5,7 +5,7 @@ The whole request over the fake seat, through :class:`Door`, which answers as th
 builder conforms to:
 
 * the seat's row carries the word inside it, ``row["seat_paused"]``: ``seat_paused`` or ``seat_stop_unread``, absent when
-  nothing holds (runners/jobs/tests/test_handover_seat_pause_lot_b.py), and is still a good answer;
+  nothing holds (runners/tasks/tests/test_handover_seat_pause_lot_b.py), and is still a good answer;
 * a stage, and a delivery with a reply, are refused with that word; a save is refused with ``seat_paused`` always, since
   the connector's one refusal says only that; all of them prove nothing was sent (``plumbing.NOTHING_SENT``);
 * the Coordinator stops as it does for ``seat_turn_open``, ``stopped:<word>`` or ``stopped:seat_error_<word>``, and never

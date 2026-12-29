@@ -32,7 +32,7 @@ def _drop_visits_of(monkeypatch: pytest.MonkeyPatch, file: str) -> None:
     monkeypatch.setattr(visit_steps.CUT, "cut_records", cut)
 
 
-def test_a_clinic_notes_file_whose_pages_land_nowhere_holds_the_job_and_files_nothing(
+def test_a_clinic_notes_file_whose_pages_land_nowhere_holds_the_task_and_files_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _drop_visits_of(monkeypatch, vs.PT)
@@ -61,7 +61,7 @@ def test_a_visits_result_saved_before_copies_were_recorded_does_not_hold(
     assert not (isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.STOP), (step, outcome)
 
 
-def test_the_same_pages_read_as_another_persons_are_set_aside_and_the_job_files(
+def test_the_same_pages_read_as_another_persons_are_set_aside_and_the_task_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _drop_visits_of(monkeypatch, vs.PT)

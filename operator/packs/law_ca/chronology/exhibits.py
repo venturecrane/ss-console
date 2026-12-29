@@ -1,7 +1,7 @@
 """The exhibits, in the firm's standard: one per provider, holding that provider's whole records in date order.
 
 The standard the firm was delivered on every chronology through 2026-12-07 (the old route's
-``jobs/stages/exhibits.py``), named, numbered and typed by the one copy both routes share,
+``tasks/stages/exhibits.py``), named, numbered and typed by the one copy both routes share,
 ``records_contract.exhibits``:
 
 * ONE EXHIBIT PER PROVIDER. A cited file's provider is the provider of the visits that cite it (the most

@@ -8,7 +8,7 @@ drafting lane. What is pinned here: exactly which wordings compile, that an
 out-of-range or conditional rule never does, that the applier writes the file
 under the manifest's digest, and that a seat installed before compiling existed
 recompiles on its next poll. The lane's side (that it applies the file, and the
-key and range parity) is ``runners/jobs/tests/test_drafting_firm_rules.py``.
+key and range parity) is ``runners/tasks/tests/test_drafting_firm_rules.py``.
 """
 
 from __future__ import annotations

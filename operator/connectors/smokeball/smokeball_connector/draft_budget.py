@@ -86,7 +86,7 @@ def remaining() -> float | None:
 
 def set_deadline(at: float | None) -> contextvars.Token[float | None]:
     """Set the deadline (a ``time.monotonic`` value, or None) for what runs next in this context, outside a
-    render: a long seat read bounds its vendor calls by it (jobs/negotiation/plan_budget.py), so a rate limit
+    render: a long seat read bounds its vendor calls by it (tasks/negotiation/plan_budget.py), so a rate limit
     is never slept out past the read's own bound. Hand the token back to ``reset_deadline``."""
     return _DEADLINE.set(at)
 

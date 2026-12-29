@@ -3,7 +3,7 @@
 A drafting job pulling about 500 files read cents 0 with ``updated_at`` frozen
 for 26 minutes: the row moved only when the job's state did, so ``ops-requests``
 and the hourly triage could not tell a long pull from a hung one. The runner's
-daemon now sends a PROGRESS NOTE while the child runs (``jobs.drafting.progress``):
+daemon now sends a PROGRESS NOTE while the child runs (``tasks.drafting.progress``):
 ``drafting_job_record`` in ``running`` carrying only ``NOTE_FIELDS``.
 
 * A note lands in ONE statement conditioned on ``state='running'``: it never

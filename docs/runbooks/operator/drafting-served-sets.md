@@ -141,7 +141,7 @@ hears nothing more. Read `found-report.json` in the job directory first.
 ## A served form interrogatory set
 
 Form sets are SMD's until the lead turns on the one switch,
-`FORM_SETS_BY_OPERATOR` in `operator/runners/jobs/jobs/drafting/served.py`
+`FORM_SETS_BY_OPERATOR` in `operator/runners/tasks/tasks/drafting/served.py`
 (off). With it on, the finder marks a found form set `operator`, and the same
 `find` stage reads its checked boxes three ways (two model reads and the
 pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
@@ -223,7 +223,7 @@ whose-page look; another person's page is left out and named.
 A records vendor's own paper (its order sheet, its word-index pages) is left
 out only by the firm's page rules, `response_scope.exhibits.pages`, because
 the vendor's wording is not carried in code. The list is empty by default and
-each rule has one closed shape (`jobs/drafting/exhibit_firm_pages.py`):
+each rule has one closed shape (`tasks/drafting/exhibit_firm_pages.py`):
 `{class, lines, phrase}`, `{class, lines, title_line}`,
 `{class, lines, labels_all: [...]}` or `{class, lines, line_pattern, count}`,
 with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
@@ -231,7 +231,7 @@ with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
 printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
 in a rule that names a person or a matter. A rule outside these shapes is a
 config error that stops every drafting task for the firm: run the
-provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
+provisioning validator, `python -m tasks.drafting.firm <drafting inputs dir>`,
 and see it print OK before uploading the firm file. Pages a firm rule leaves out count
 toward the hold below, so a rule that matches too widely (a vendor name printed
 on every page it delivers) holds the set for SMD instead of emptying a client
@@ -257,7 +257,7 @@ Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
 nothing of the exhibits; work health lists it for SMD.
 The plan and page map are kept as `exhibits.held.json` and
 `exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
-`python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
+`python -m tasks.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
 the saved data directory to see the code's decisions.
 
 An exhibit is delivered or never cited. A response that names an exhibit with
@@ -273,7 +273,7 @@ Any reply to a delivery that filed exhibits is held for SMD
 to the responses, the exhibits and the Index by hand. On a seat whose firm's
 workspace takes the class's revisions (the seat closes
 `document-drafter.revise_<class>` with `taken_by: workrunner`,
-`workspace_broker/lane_takers.py`), the reply is instead queued as a revision
+`workspace_broker/work_kind_takers.py`), the reply is instead queued as a revision
 for the workspace, with the filed exhibits and the Index beside the sets by
 file id and role (`revise.files`); so is a reply on more filed sets than the
 old runner revises at once (`prior_several_drafts` elsewhere).
@@ -300,7 +300,7 @@ them. A delivered response task's served sets (the requests as served) and what
 each was filed as are kept in the same record, so a change request in the
 thread revises every filed response, each pinned to the request numbers served.
 They are text from the matter file. Remove a task's or a
-matter's with `python -m jobs.drafting.forms.saved purge --job <id>` or
+matter's with `python -m tasks.drafting.forms.saved purge --job <id>` or
 `--matter <id>`.
 
 ## SMD names the sets by hand
@@ -339,7 +339,7 @@ environment, by name only. Copy the file and the request text files onto the
 seat first (`/tmp/served/`).
 
 ```bash
-J='env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.served'
+J='env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.served'
 # 1. A file in the right shape, to fill in.
 fly ssh console -a hermes-<slug> --pty=false -C "$J template <job_id>"
 # 2. Fill it in; put each set's requests in a file beside it (request_text_path).

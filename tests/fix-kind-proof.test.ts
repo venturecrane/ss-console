@@ -21,8 +21,8 @@ import {
   scanTypedIn,
 } from '../scripts/fix-kind-proof.mjs'
 
-const LANE = 'operator/runners/jobs/jobs/medchron/exhibits.py'
-const LANE_TEST = 'operator/runners/jobs/tests/test_exhibits.py'
+const LANE = 'operator/runners/tasks/tasks/medchron/exhibits.py'
+const LANE_TEST = 'operator/runners/tasks/tests/test_exhibits.py'
 
 /** A patch that adds `lines` to a file at line 10, after one context line. */
 function patch(lines: string[], context = 'def group(pages):'): string {
@@ -140,7 +140,7 @@ describe('a fix on a client surface names its kind', () => {
   })
 
   it('HOLDS a variation test that names a file this PR does not change', () => {
-    const body = GOOD_BODY.replace(LANE_TEST, 'operator/runners/jobs/tests/test_other.py')
+    const body = GOOD_BODY.replace(LANE_TEST, 'operator/runners/tasks/tests/test_other.py')
     const r = checkFixKind({ title: 'fix(medchron): x', body, files: files(GENERAL_FIX) })
     expect(r.blocking.join('\n')).toMatch(/must name a test file changed in this PR/)
   })
@@ -302,8 +302,8 @@ describe('the command a builder runs before the PR exists', () => {
         env,
       })
     git('init', '-q', '-b', 'main')
-    mkdirSync(join(dir, 'operator/runners/jobs/jobs/medchron'), { recursive: true })
-    mkdirSync(join(dir, 'operator/runners/jobs/tests'), { recursive: true })
+    mkdirSync(join(dir, 'operator/runners/tasks/tasks/medchron'), { recursive: true })
+    mkdirSync(join(dir, 'operator/runners/tasks/tests'), { recursive: true })
     writeFileSync(join(dir, LANE), 'def group(pages):\n    return {}\n')
     git('add', '-A')
     git('commit', '-q', '-m', 'base')

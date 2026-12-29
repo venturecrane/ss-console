@@ -59,9 +59,9 @@ def _queue(
             "reassign": spec,
         }
     )
-    job_id = verbs._db.submit(valid, **row)
-    verbs._audit_submitted(job_id, valid, cents)
-    return {"ok": True, "accepted": True, "job_id": job_id, "state": "queued", "report": "reassign"}
+    task_id = verbs._db.submit(valid, **row)
+    verbs._audit_submitted(task_id, valid, cents)
+    return {"ok": True, "accepted": True, "job_id": task_id, "state": "queued", "report": "reassign"}
 
 
 def _submit(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], uid: int | None) -> dict[str, Any]:
@@ -88,14 +88,14 @@ def _go(broker: BrokerContext, verbs: LitigationVerbs, request: dict[str, Any], 
     mail = _mail(request)
     settings = _gates(verbs, broker, mail["requester"], uid)
     row, act = litigation_asks.of_list(broker, str(request["list"])) or (None, None)
-    job = litigation_asks.answers(broker, row) if row else None
-    if job is not None:  # the same yes, said again: one act never queues two moves
-        if job["state"] in ("held", "failed"):
+    task = litigation_asks.answers(broker, row) if row else None
+    if task is not None:  # the same yes, said again: one act never queues two moves
+        if task["state"] in ("held", "failed"):
             raise _Refused(
                 "that list was already approved, and its move stopped before it finished; SMD has it, and nothing new "
                 "was queued"
             )
-        return {"ok": True, "accepted": True, "job_id": job["id"], "state": job["state"], "report": "reassign"}
+        return {"ok": True, "accepted": True, "job_id": task["id"], "state": task["state"], "report": "reassign"}
     if row is None or act is None or row["state"] != "held" or not litigation_asks.under_way(act):
         raise _Refused("that list is no longer open, so nothing was moved; ask again and a new list is made")
     out = _queue(verbs, mail, settings, act["payload"]["reassign"], answers_ask=row["ask_id"])

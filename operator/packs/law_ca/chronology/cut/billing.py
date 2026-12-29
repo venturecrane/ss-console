@@ -1,6 +1,6 @@
 """A billing page: a claim form, or an itemized statement or ledger with no clinical narrative. $0.
 
-A copy of the old route's ``jobs.medchron.update.billing_page``. A billing page is never a visit: the cut
+A copy of the old route's ``tasks.medchron.update.billing_page``. A billing page is never a visit: the cut
 leaves it residual (``signals.residual_page``) and takes a dated one back out of the visits
 (``nonvisits``). When in doubt a page is care.
 """

@@ -1,6 +1,6 @@
 """Each record page's date and facility, as a reader states them and code accepts them. $0 here.
 
-A copy of the old route's ``jobs.medchron.visits.labels`` (its acceptance rules; the reader itself is
+A copy of the old route's ``tasks.medchron.visits.labels`` (its acceptance rules; the reader itself is
 the kind's to run). A reader answers per page: at most three dates that could key the page, each with its
 role (``d``, ``r``), the facility, whether a new document starts on it (``starts``), and a stay's admit and
 discharge dates::

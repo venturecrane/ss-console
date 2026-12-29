@@ -3,10 +3,10 @@
 WHY (the Captain, 2026-12-11: "yes, chronology first, then drafting"). The chronology kind ran every single-file
 step as a fresh agent session (``Ctx.work``): one measured job ran 1,817 sessions, each loading the agent program's
 own context before it read a page. A step that reads one file and needs no tool is one model call with its brief
-as a cached system prompt, as the seat's chronology makes it (runners/jobs/jobs/stages/saved_answers.py ``ask``).
+as a cached system prompt, as the seat's chronology makes it (runners/tasks/tasks/stages/saved_answers.py ``ask``).
 
 ONE CALL PATH. The request is shaped, cached, retried, recorded and batched by the jobs runner's doorway
-(runners/jobs/jobs/llm.py ``Doorway``): the same code the seat's chronology runs, never a second copy. Only its
+(runners/tasks/tasks/llm.py ``Doorway``): the same code the seat's chronology runs, never a second copy. Only its
 transport differs: the client here is ``wrapper_api.WrapperClient``, which reaches the Messages API through the
 root wrapper (ops-machine/bin/workrunner-agent ``--api``), because the driver never holds the client's key.
 

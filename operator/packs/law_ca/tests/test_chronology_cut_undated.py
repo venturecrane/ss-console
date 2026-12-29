@@ -1,4 +1,4 @@
-"""Ported with the cut (``chronology/cut``) from the old route's runners/jobs/tests/test_visit_cut_undated_documents.py.
+"""Ported with the cut (``chronology/cut``) from the old route's runners/tasks/tests/test_visit_cut_undated_documents.py.
 
 A visit holds only its own day's pages (plan chron-visit-first, "Sections code cannot date").
 

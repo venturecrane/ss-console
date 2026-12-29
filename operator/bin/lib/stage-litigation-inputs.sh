@@ -7,7 +7,7 @@
 # shellcheck shell=bash
 
 # ---------- Step 2f: the litigation status job's firm inputs (2026-10-07) ----------
-# The litigation job (runners/jobs/jobs/litigation/) reads the firm's
+# The litigation job (runners/tasks/tasks/litigation/) reads the firm's
 # litigation-firm.yaml (models, the per-job and monthly spend caps, the
 # court-paper and discovery patterns, process server names, settlement terms,
 # form hints, the attorney roster, the case-status vocabulary), private, in
@@ -15,7 +15,7 @@
 # baseline/ seed (baseline.json + matters/*.json + manifest/*.json: a hand
 # run's results in the job's state format) that entrypoint-litigation.sh copies
 # into the seat's state dir only when the state holds none. Validated against
-# THIS checkout's runner (python -m jobs.litigation.firm), refused unless
+# THIS checkout's runner (python -m tasks.litigation.firm), refused unless
 # litigation-firm.yaml is engagements origin/main, and SYNCED with --delete to
 # vaults/<slug>/litigation/ (gone means gone). A seat with no litigation inputs
 # is skipped quietly here; its litigation lane defers litigation jobs and its

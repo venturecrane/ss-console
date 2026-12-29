@@ -446,7 +446,7 @@ def test_a_held_send_is_rechecked_at_replay(tmp_path: Path) -> None:
 # -- job and rule anchors -------------------------------------------------------------------
 
 
-def _demand_job(tmp_path: Path, requester: str, request_ref: str) -> str:
+def _demand_task(tmp_path: Path, requester: str, request_ref: str) -> str:
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     return ledger.submit(
         {
@@ -460,24 +460,24 @@ def _demand_job(tmp_path: Path, requester: str, request_ref: str) -> str:
     )
 
 
-def test_a_job_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -> None:
+def test_a_task_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    job = _demand_job(tmp_path, ALICE, "<REQ@mail.firm.example>")
-    anchor = {"kind": "demand_job", "job_id": job}
+    task = _demand_task(tmp_path, ALICE, "<REQ@mail.firm.example>")
+    anchor = {"kind": "demand_job", "job_id": task}
     assert _send(broker, [ALICE, DANA], anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))
 
 
-def test_a_job_whose_request_email_another_person_sent_is_no_anchor(tmp_path: Path) -> None:
+def test_a_task_whose_request_email_another_person_sent_is_no_anchor(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    job = _demand_job(tmp_path, CARL, "<REQ@mail.firm.example>")
+    task = _demand_task(tmp_path, CARL, "<REQ@mail.firm.example>")
     _refused(
         broker,
         box,
-        lambda: _send(broker, [ALICE], anchor={"kind": "demand_job", "job_id": job}),
+        lambda: _send(broker, [ALICE], anchor={"kind": "demand_job", "job_id": task}),
         fence=pf.FENCE_UNVERIFIABLE,
     )
 
@@ -671,11 +671,11 @@ LIT_YAML = YAML + (
 )
 
 
-def _litigation_job(tmp_path: Path, *, trigger: str, requester: str = ALICE, ending: str = "delivered") -> str:
+def _litigation_task(tmp_path: Path, *, trigger: str, requester: str = ALICE, ending: str = "delivered") -> str:
     from workspace_broker.litigation_ledger import LitigationLedger
 
     ledger = LitigationLedger(str(tmp_path / "audit.db"), tmp_path / "lq")
-    job = ledger.submit(
+    task = ledger.submit(
         {
             "trigger": trigger,
             "requester": requester,
@@ -687,9 +687,9 @@ def _litigation_job(tmp_path: Path, *, trigger: str, requester: str = ALICE, end
             "folder_name": "Litigation Status",
         }
     )
-    ledger.record(job, "running", {})
-    ledger.record(job, ending, {})
-    return job
+    ledger.record(task, "running", {})
+    ledger.record(task, ending, {})
+    return task
 
 
 def test_the_litigation_skill_lane_reads_its_comma_string_of_scheduled_recipients(tmp_path: Path) -> None:
@@ -705,8 +705,8 @@ def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_
     reply_binding, or the scheduled_recipients read here, and it is refused."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
-    job = _litigation_job(tmp_path, trigger="scheduled")
-    binding = {"kind": "litigation_job", "job_id": job}
+    task = _litigation_task(tmp_path, trigger="scheduled")
+    binding = {"kind": "litigation_job", "job_id": task}
     bound = broker.handle(
         {"action": "msgraph_reply_bind", "binding": binding}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
@@ -727,14 +727,14 @@ def test_the_litigation_lane_reaches_no_one_else_at_the_firm(tmp_path: Path) -> 
     _refused(broker, box, lambda: _send(broker, [BRUNO], lane="skill:litigation-status"))
 
 
-def test_a_requested_litigation_reply_anchors_on_its_job_id(tmp_path: Path) -> None:
+def test_a_requested_litigation_reply_anchors_on_its_task_id(tmp_path: Path) -> None:
     """FALSIFIER: drop litigation_job from the fence's JOB_KINDS (the anchor is
     refused as malformed) or from reply_binding.job_ledger (the job is read on
     another lane's ledger and is unverifiable)."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
-    job = _litigation_job(tmp_path, trigger="request")
-    anchor = {"kind": "litigation_job", "job_id": job}
+    task = _litigation_task(tmp_path, trigger="request")
+    anchor = {"kind": "litigation_job", "job_id": task}
     assert _reply(broker, "REQ", anchor=anchor)["ok"] is True
     box.posts.clear()
     _refused(broker, box, lambda: _send(broker, [BRUNO], anchor=anchor))

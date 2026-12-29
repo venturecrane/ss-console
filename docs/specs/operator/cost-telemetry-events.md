@@ -22,7 +22,7 @@ Reserved slugs: `_org` holds the org-wide totals as a cross-check against the in
 
 No other driver is collected. The dashboard's category map still names `fly_machine_minutes`, `d1_*`, `r2_*`, `vectorize_*`, `agentmail_*` and `captain_time`; with no rows they show zero.
 
-Task spend on the seat is a separate path: the seat's jobs runner prices each run from `operator/adapter/cost_telemetry/anthropic_pricing.json` and enforces its own caps (`operator/runners/jobs/jobs/budget.py`). The seat's cost hard stop is `shared/cost_breaker.py` (hard stop at 200% of `safety.sticky_stop.cost_cap_daily_cents`). Neither reads `cost_telemetry`.
+Task spend on the seat is a separate path: the seat's jobs runner prices each run from `operator/adapter/cost_telemetry/anthropic_pricing.json` and enforces its own caps (`operator/runners/tasks/tasks/budget.py`). The seat's cost hard stop is `shared/cost_breaker.py` (hard stop at 200% of `safety.sticky_stop.cost_cap_daily_cents`). Neither reads `cost_telemetry`.
 
 ## Reading it
 

@@ -41,7 +41,7 @@ from config_applier.applier import (
     atomic_write,
     config_key,
 )
-from config_applier.lane_proofs import build_adopter
+from config_applier.work_kind_proofs import build_adopter
 from shared import seat_layout
 from shared.audit_client import audit_client_from_env
 
@@ -135,7 +135,7 @@ class PollLoop:
     # changes what this loop applies. None disables it (tests, a seat whose
     # image carries no verifier dependency).
     spec_verifier: Any = None
-    # The seat's authored lane proofs (config_applier.lane_proofs): adopted from
+    # The seat's authored lane proofs (config_applier.work_kind_proofs): adopted from
     # vaults/<slug>/lane-proofs.yaml on the same tick, isolated from the apply
     # below. None disables it (tests of the customer.yaml path alone).
     lane_proofs: Any = None
@@ -191,7 +191,7 @@ class PollLoop:
         current config in place.
         """
         self._verify_spec()
-        self._adopt_lane_proofs()
+        self._adopt_work_kind_proofs()
         if not self._seeded:
             self._seed_cache()
 
@@ -256,7 +256,7 @@ class PollLoop:
         except Exception:  # noqa: BLE001 -- shadow mode must never cost the apply path
             logger.exception("applier: spec verifier step failed; config apply unaffected")
 
-    def _adopt_lane_proofs(self) -> None:
+    def _adopt_work_kind_proofs(self) -> None:
         """One lane-proofs step. Isolated like the verifier: a fault here is
         logged, the installed copy stays, and the config apply runs unchanged."""
         if self.lane_proofs is None:

@@ -4,7 +4,7 @@
 # WHY. 451 Python files, no root manifest, no type checker, no formatter, and
 # 33 `sys.path.insert` shims plus 130 `# noqa: E402` paying for the missing
 # packaging. The three leaf subtrees that do carry a pyproject
-# (connectors/_sdk, connectors/*, runners/jobs) prove the pattern works
+# (connectors/_sdk, connectors/*, runners/tasks) prove the pattern works
 # here; this file extends it to the root so CI installs the tree as packages
 # and pyright has a project to check.
 #

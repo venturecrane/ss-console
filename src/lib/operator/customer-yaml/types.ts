@@ -1242,7 +1242,7 @@ export const OBSERVABILITY_DEFAULTS: Observability = {
  * Authored memory caps per kind of work, in MiB (2026-10-13). Each optional;
  * unauthored means the runner's code default (medchron 2560, demand 1024).
  * The seat entrypoint exports them to the task daemon
- * (operator/runners/jobs/jobs/lane_memory.py holds the same bounds).
+ * (operator/runners/tasks/tasks/work_kind_memory.py holds the same bounds).
  * `demand` caps the cgroup the drafting, litigation, negotiation and records
  * kinds share.
  */

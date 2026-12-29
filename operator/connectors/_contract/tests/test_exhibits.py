@@ -1,7 +1,7 @@
 """records_contract.exhibits: the firm's exhibit names, numbers and record types, one copy for both routes.
 
 The titles below are the shape the firm was delivered on every chronology through 2026-12-07 (the old route's
-``jobs/stages/exhibits.py``); invented providers and dates only.
+``tasks/stages/exhibits.py``); invented providers and dates only.
 """
 
 from __future__ import annotations

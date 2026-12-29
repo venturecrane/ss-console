@@ -130,23 +130,23 @@ def test_a_credit_in_another_cycle_has_no_effect(verbs):
     assert (s["used"], s["remaining"], s["pages_credited"]) == (900, 100, 0)
 
 
-def test_a_job_credit_written_in_a_later_cycle_lands_in_the_jobs_cycle(verbs):
+def test_a_task_credit_written_in_a_later_cycle_lands_in_the_tasks_cycle(verbs):
     """Credit written Nov 1 for an October job lightens October, not November:
     the job's delivery "consumed" and its cycle's "remains" come from one rule."""
     v, db = verbs
-    oct_job = _job(v, db, pages=900, cents=10, created_at=OCT)
+    oct_task = _job(v, db, pages=900, cents=10, created_at=OCT)
     _job(v, db, pages=200, cents=10, created_at="2026-11-02T00:00:00Z", number="NOVEMBER")
-    out = _credit_at(v, db, "2026-11-01T09:00:00Z", pages=300, by="Scott", why="SMD's miss", job_id=oct_job)
+    out = _credit_at(v, db, "2026-11-01T09:00:00Z", pages=300, by="Scott", why="SMD's miss", job_id=oct_task)
     assert out["credit"]["applies_at"] == OCT
     october = v._db.allowance(1000, now=NOW)
     november = v._db.allowance(1000, now="2026-11-20T12:00:00Z")
     assert (october["used"], october["remaining"]) == (600, 400)
     assert (november["used"], november["remaining"], november["pages_credited"]) == (200, 800, 0)
     # The job's own delivery figure nets the same 300 pages.
-    assert v._db.allowance(1000, now=NOW, exclude_job_id=oct_job)["job_pages_credited"] == 300
+    assert v._db.allowance(1000, now=NOW, exclude_job_id=oct_task)["job_pages_credited"] == 300
 
 
-def test_a_job_linked_credit_is_that_jobs_own_headroom_when_it_is_metered(verbs):
+def test_a_task_linked_credit_is_that_tasks_own_headroom_when_it_is_metered(verbs):
     """The runner meters a job with its own pages excluded; the credit for
     those pages has to come back as headroom or a correction larger than the
     cycle's remainder would hold on pages the firm is not paying for."""
@@ -161,11 +161,11 @@ def test_a_job_linked_credit_is_that_jobs_own_headroom_when_it_is_metered(verbs)
     assert _state(v)["used"] == 0
 
 
-def test_the_hold_no_longer_fires_when_the_credit_brings_the_job_under(verbs):
+def test_the_hold_no_longer_fires_when_the_credit_brings_the_task_under(verbs):
     """The runner's page check, fed the broker's figure exactly as the daemon
     stamps it (`job.stamp_period`)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs"))
-    from jobs.limits import LimitHold, Limits
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"))
+    from tasks.limits import LimitHold, Limits
 
     v, db = verbs
     _job(v, db, pages=800, cents=10, created_at=OCT, number="OTHER")
@@ -234,7 +234,7 @@ def test_only_root_may_credit(verbs, pid, uid):
         call(v, "medchron_allowance_credit", peer_pid=pid, peer_uid=uid, pages=1, by="S", why="w")
 
 
-def test_the_job_list_carries_credits_for_the_console(verbs):
+def test_the_task_list_carries_credits_for_the_console(verbs):
     v, db = verbs
     _credit_at(v, db, OCT, pages=856, by="Scott", why="SMD's miss")
     out = call(v, "medchron_job_list", peer_pid=1, peer_uid=AGENT_UID)
@@ -254,7 +254,7 @@ def test_an_existing_ledger_gains_the_credits_table(tmp_path):
         assert c.execute("SELECT COUNT(*) FROM medchron_page_credits").fetchone()[0] == 0
 
 
-def test_job_status_carries_the_jobs_smd_page_credit(verbs):
+def test_task_status_carries_the_tasks_smd_page_credit(verbs):
     """`medchron_job_status(job_id)` exposes `smd_page_credit_pages` (int, 0
     when none): what the Operator reads to decide the waiver sentence."""
     v, db = verbs

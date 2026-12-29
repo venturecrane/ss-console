@@ -1,7 +1,7 @@
 """A seat command's progress lines: the one vocabulary the seat prints them in and the workspace logs them by.
 
 A long seat read prints ``progress <phase> <field>=<number> ...`` on stderr (the negotiation plan read,
-runners/jobs/jobs/negotiation/plan_budget.py), and the workspace logs those lines and nothing else of a
+runners/tasks/tasks/negotiation/plan_budget.py), and the workspace logs those lines and nothing else of a
 command's stderr (workrunner_adapters/seat_errors.py ``progress_lines``). Both take the words from here: a
 line whose phase or any field is not listed below is dropped, so no other word of any command's stderr
 (a name, a title, a word of a document) can reach the workspace's log. WHY a closed list (review of #4645):

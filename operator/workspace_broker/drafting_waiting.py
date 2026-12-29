@@ -89,9 +89,9 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]
             "SELECT id FROM drafting_waiting WHERE request_ref=? AND document_class=?",
             (envelope["request_ref"], envelope["document_class"]),
         ).fetchone()
-        job = conn.execute("SELECT state FROM drafting_jobs WHERE id=?", (after_job_id,)).fetchone()
+        task = conn.execute("SELECT state FROM drafting_jobs WHERE id=?", (after_job_id,)).fetchone()
         conn.commit()
-        return str(row["id"]), (str(job["state"]) if job and job["state"] in ENDED else "")
+        return str(row["id"]), (str(task["state"]) if task and task["state"] in ENDED else "")
     finally:
         conn.close()
 

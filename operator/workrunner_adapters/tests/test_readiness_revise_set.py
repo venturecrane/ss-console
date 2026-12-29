@@ -155,7 +155,7 @@ def test_a_record_that_changed_names_part_way_gives_the_same_snapshot(tmp_path: 
     """The Record's entries under today's names, but for the first ``kept_old``, put back under the older: the revision,
     the delivery it revises and their order are read the same. FALSIFIER: read today's name only, and the delivered
     set is not in the revision's route."""
-    from workspace_broker.job_lanes import both_actions
+    from workspace_broker.work_kinds import both_actions
 
     broker, db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _delivered(broker, writer, ASKED)

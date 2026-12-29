@@ -50,7 +50,7 @@ if str(OPERATOR) not in sys.path:
 #: Each ledger: (the files whose history is its schema, the module and class
 #: built on an empty file). Its lane, the golden dir's name, is its first
 #: file's name without ``_ledger.py`` (``lane_of``): the lane list has one
-#: home, ``contracts/job-lanes.yaml``, and this table names files, not lanes.
+#: home, ``contracts/work-kinds.yaml``, and this table names files, not lanes.
 LEDGERS: tuple[tuple[tuple[str, ...], str, str], ...] = (
     (("medchron_ledger.py", "medchron_credits.py"), "medchron_ledger", "MedchronLedger"),
     (("demand_ledger.py",), "demand_ledger", "DemandLedger"),
@@ -62,11 +62,11 @@ LEDGERS: tuple[tuple[tuple[str, ...], str, str], ...] = (
 )
 
 
-def lane_of(owners: tuple[str, ...]) -> str:
+def work_kind_of(owners: tuple[str, ...]) -> str:
     return owners[0].removesuffix("_ledger.py")
 
 
-LANES = {lane_of(row[0]): row for row in LEDGERS}
+LANES = {work_kind_of(row[0]): row for row in LEDGERS}
 
 
 def git(*args: str) -> str:
@@ -169,7 +169,7 @@ def build(files: dict[str, str], module: str, cls: str, db: Path, queue: Path) -
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def lane_steps(lane: str) -> list[dict[str, Any]]:
+def work_kind_steps(lane: str) -> list[dict[str, Any]]:
     owners, module, cls = LANES[lane]
     hist = {owner: history(owner) for owner in owners}
     order: list[str] = []
@@ -202,9 +202,9 @@ def lane_steps(lane: str) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    for lane in sorted(LANES):
-        steps = lane_steps(lane)
-        dest = OUT / lane
+    for work_kind in sorted(LANES):
+        steps = work_kind_steps(work_kind)
+        dest = OUT / work_kind
         dest.mkdir(parents=True, exist_ok=True)
         doc = {
             "_why": "Each schema an empty file got from one historical version of this lane's ledger "
@@ -213,7 +213,7 @@ def main() -> int:
             "steps": steps,
         }
         (dest / "aged.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
-        print(f"{lane}: {len(steps)} historical schema steps")
+        print(f"{work_kind}: {len(steps)} historical schema steps")
     return 0
 
 

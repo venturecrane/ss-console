@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { env as testEnv } from 'cloudflare:workers'
 import { seedMachineCredential } from './helpers/machine-credential'
 import { POST } from '../src/pages/api/internal/operator-request-card'
-import { nothingTakes } from '../src/lib/operator/lane-takers.generated'
+import { nothingTakes } from '../src/lib/operator/work-kind-takers.generated'
 import {
   cardSubject,
   cardText,
@@ -952,8 +952,8 @@ describe('POST /api/internal/operator-request-card', () => {
         'Kind: negotiation-watch is not proven on this seat: it has never been proven on this seat.',
         `The negotiation task ${HELD} is QUEUED and will not run until the kind is proven.`,
         'The requester has the acknowledgement the Operator already sent; nothing more goes out.',
-        `Prove it: operator/bin/lane-proof.sh ${SLUG} dry-run ${HELD} --wait 3600`,
-        'Runbook: docs/runbooks/operator/lane-proof.md',
+        `Prove it: operator/bin/work-kind-proof.sh ${SLUG} dry-run ${HELD} --wait 3600`,
+        'Runbook: docs/runbooks/operator/work-kind-proof.md',
       ].join('\n')
     )
     expect(sent.text).toContain(
@@ -1135,7 +1135,7 @@ describe('POST /api/internal/operator-request-card', () => {
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
       const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
       expect(sent.subject).toContain(`NEW KIND OF ASK, task waiting: ${key}`)
-      expect(sent.text).toContain('Prove it: operator/bin/lane-proof.sh')
+      expect(sent.text).toContain('Prove it: operator/bin/work-kind-proof.sh')
       expect(sent.text).not.toContain('hand finish')
     }
   )

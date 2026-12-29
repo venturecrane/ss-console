@@ -103,12 +103,12 @@ def test_the_rule_chooses_only_among_the_values_tied_for_the_most_examples() -> 
     assert format_tie.decide(cast, only_minority)[0] in (2.0, 1.0)
 
 
-def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Path) -> None:
+def test_the_handover_check_and_the_task_settle_a_split_the_same_way(tmp_path: Path) -> None:
     from packs.general.handover import flow
 
     files = {"a.docx": EXAMPLE, "b.docx": EXAMPLE, "c.docx": SINGLE_EXAMPLE, "d.docx": SINGLE_EXAMPLE}
     folder = _folder(tmp_path, files, own={"c.docx", "d.docx"})
     by_handover = format_check.firm_uses(flow.examples_in(folder))
-    by_job = format_check.firm_uses(format_check.references(folder))
-    assert by_handover.settled == by_job.settled and by_handover.decided == by_job.decided
-    assert (*SPACING, format_tie.ATTORNEY_OWN) in by_job.decided and by_job.settled[SPACING] == 1.0
+    by_task = format_check.firm_uses(format_check.references(folder))
+    assert by_handover.settled == by_task.settled and by_handover.decided == by_task.decided
+    assert (*SPACING, format_tie.ATTORNEY_OWN) in by_task.decided and by_task.settled[SPACING] == 1.0

@@ -42,7 +42,7 @@ from typing import Any
 from shared import seat_config
 
 #: Job lane -> the skill whose being enabled authors it. The runner's own constants
-#: (jobs/*_lane.py ``SKILL``) must agree; tests/test_capabilities.py pins them.
+#: (jobs/*_work_kind.py ``SKILL``) must agree; tests/test_capabilities.py pins them.
 JOB_LANES: dict[str, str] = {
     "medchron": "medical-chronology-maintainer",
     "demand": "demand-letter-drafter",
@@ -88,10 +88,10 @@ def enabled_skills(doc: dict[str, Any] | None) -> set[str]:
 def authored_lanes(doc: dict[str, Any] | None) -> list[str]:
     """The job lanes this seat authors, in :data:`JOB_LANES` order."""
     skills = enabled_skills(doc)
-    return [lane for lane, skill in JOB_LANES.items() if skill in skills]
+    return [work_kind for work_kind, skill in JOB_LANES.items() if skill in skills]
 
 
-def authors_lane(doc: dict[str, Any] | None, lane: str) -> bool:
+def authors_work_kind(doc: dict[str, Any] | None, lane: str) -> bool:
     return lane in authored_lanes(doc)
 
 
@@ -116,8 +116,8 @@ def _main(argv: list[str]) -> int:
             # Cannot evaluate is not "no lanes": boot then starts every lane and the
             # self-test runs every lane check (a client must not lose one to a bad read).
             return 3
-        for lane in authored_lanes(doc):
-            print(lane)
+        for work_kind in authored_lanes(doc):
+            print(work_kind)
         return 0
     if len(argv) == 3 and argv[0] == "connector":
         return 0 if authors_connector(read(argv[2]), argv[1]) else 1

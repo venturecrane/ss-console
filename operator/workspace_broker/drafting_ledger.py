@@ -80,10 +80,10 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from . import job_intake, job_measures
+from . import task_intake, task_measures
 from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
-from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
+from .work_kind_ledger import RecentTasks, ReplyOnce, SpendMeter, StateRecord, require_cents
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -247,7 +247,7 @@ def _matter(raw: Any, field: str) -> dict[str, str]:
 def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
     """The submit envelope, normalized, or ``EnvelopeError``. ``unlisted``: a ``document_class`` of "" (an ask
     naming none of the listed documents) is admitted; the broker passes it only for an ask it hands over to the
-    firm's workspace, and the ledger only while handing (:func:`job_intake.handing`), so no seat job is ever
+    firm's workspace, and the ledger only while handing (:func:`task_intake.handing`), so no seat job is ever
     written without a class."""
     keys = {"matter", "file_to", "requested_by", "request_ref", "request_text", "document_class"}
     # The sentence is the model's to correct its call by; cap_cents, root's own,
@@ -383,8 +383,8 @@ def pair_proven(files: Any, proven: Any) -> list[dict[str, Any]] | None:
     return out
 
 
-class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
-    """The drafting lane on the shared ledger (``lane_ledger``): its tables,
+class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
+    """The drafting lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
 
     JOBS = "drafting_jobs"
@@ -558,30 +558,30 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         """Row, then queue file, so a job file on disk always has its row.
         ``revise``: the broker's resolution of a delivered brief this job
         revises in place (no draft is counted against the allowance)."""
-        env = validate_envelope(envelope, unlisted=job_intake.handing())
+        env = validate_envelope(envelope, unlisted=task_intake.handing())
         klass = env["document_class"]
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            if not job_intake.handing():  # routing, not a safeguard: the workspace's agent judges it
+            if not task_intake.handing():  # routing, not a safeguard: the workspace's agent judges it
                 self._collisions(conn, env, klass, revise)
             counted: dict[str, int] | None = None
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                # The count as it stood goes on the job's row (job_measures.py); under the
+                # The count as it stood goes on the job's row (task_measures.py); under the
                 # seat's ``limits.mode: proceed`` a draft past it is queued all the same.
                 counted = {"count_allowance": allowance, "count_used": used}
-                if used >= allowance and not job_measures.lifted():
+                if used >= allowance and not task_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's drafting allowance is spent ({used} of {allowance} in {window.label})"
                     )
             # Every check passed: a firm's request goes to the workspace here, with the delivered job its routing
             # found (a revision), so the workspace lays out the documents it revises.
-            job_intake.at_create(
+            task_intake.at_create(
                 conn, {"revise_of": (revise or {}).get("prior_job_id"), "matter_id": env["matter"]["id"]}
             )
             conn.execute(
@@ -589,7 +589,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -603,14 +603,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     revise["prior_job_id"] if revise else None,
                 ),
             )
-            drafting_new_ask.record(conn, job_id, env["request_text"])
+            drafting_new_ask.record(conn, task_id, env["request_text"])
             if counted is not None:
-                job_measures.write(conn, "drafting", job_id, None, counted)
+                task_measures.write(conn, "drafting", task_id, None, counted)
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, revise))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id, revise))
+        return task_id
 
     # -- reads -------------------------------------------------------------
     @staticmethod

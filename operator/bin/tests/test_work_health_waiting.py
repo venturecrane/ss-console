@@ -278,7 +278,7 @@ def test_a_rule_row_opened_before_the_change_keeps_the_promise_it_was_given(kind
     assert "Send the firm nothing" in new.todo
 
 
-def test_a_job_delivered_after_a_hand_step_is_never_a_firm_person_waiting():
+def test_a_task_delivered_after_a_hand_step_is_never_a_firm_person_waiting():
     """A drafting job that failed, was finished by a person and recorded
     delivered: the firm has the work and waits on nothing. It stays listed as
     SMD's to make code, but the two-hour reminder never says a firm person was

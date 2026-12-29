@@ -81,7 +81,7 @@ from bin.goldens.integrity_families import (  # noqa: E402 - imported only once 
 from bin.lib import golden_diff as gd  # noqa: E402 - imported only once sys.path holds the operator tree
 from bin.lib.golden_moves import row_diffs  # noqa: E402 - imported only once sys.path holds the operator tree
 
-RUNNER_TESTS = "runners/jobs/tests"
+RUNNER_TESTS = "runners/tasks/tests"
 OVERLAY_DIR = "hermes-smd-overlay"
 #: Git's own background housekeeping off in the scratch repos this job makes.
 #: A commit of the whole operator tree can start a detached ``gc --auto``
@@ -157,7 +157,7 @@ def runner_venv(work: Path, at: Path) -> Path:
     """The base tree's runner installed as the seat installs it."""
     return venv(work, at, "3.13", [
         ["--no-config", "--require-hashes", "-r", "requirements/jobs.txt"],
-        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/jobs"],
+        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/tasks", "./runners/jobs"],
         ["pytest", "pytest-xdist"],
     ])  # fmt: skip
 
@@ -201,6 +201,7 @@ def regenerate_overlay(work: Path, ov: Path | None, names: set[str]) -> None:
 def code_path(work: Path) -> dict[str, str]:
     """The base tree's own packages ahead of any installed copy."""
     roots = [
+        work / "runners/tasks",
         work / "runners/jobs",
         work / "connectors/_sdk",
         work / "connectors/_contract",
@@ -213,7 +214,7 @@ def regenerate(work: Path, py: Path, cap: Path | None, out: Path, names: set[str
     """Each set's harness, in the base tree; a harness's own pass or fail is
     not the verdict (the files it writes are compared below)."""
     env = {**code_path(work), "JOBS_GOLDENS_OUT": str(out)}
-    runner = ["-c", "runners/jobs/pyproject.toml"]
+    runner = ["-c", "runners/tasks/pyproject.toml"]
     if names & {"host_matrix", "wire"}:
         run([str(py), "-m", "pytest", *runner, f"{RUNNER_TESTS}/test_host_matrix_goldens.py", "-q", "-n", "4", "-k",
              "not every"], work, env, check=False)  # fmt: skip
@@ -423,18 +424,45 @@ def own_tests(f: Family, py: Path, cap: Path | None, ov: Path | None = None) -> 
     elif f.check_with == "broker":
         cmd = [str(py), "-m", "pytest", "-p", "no:cacheprovider", *f.checks, "-q", "-n", "4"]
     else:
-        cmd = [str(py), "-m", "pytest", "-c", "runners/jobs/pyproject.toml", *f.checks, "-q", "-n", "4"]
+        cmd = [str(py), "-m", "pytest", "-c", "runners/tasks/pyproject.toml", *f.checks, "-q", "-n", "4"]
     if run(cmd, OPERATOR, code_path(OPERATOR), check=False) != 0:
         return [f"{f.name}: introduced by this PR, and its own tests fail on the PR's tree ({', '.join(f.checks)})"]
     return []
 
 
+def rename_words(work: Path) -> None:
+    """The base's code under this PR's names, when this PR is a rename (``scripts/rename/code_words.py``): its
+    instrument calls the code by the new names. The recorded answers are not touched, so a rename that changed
+    what the code does still differs from them. A PR whose own tree the tool would still change is not one."""
+    tool = REPO / "scripts/rename/code_words.py"
+    if not tool.is_file():
+        return
+    command = ["uv", "run", "--no-project", "--python", "3.13", str(tool)]
+    if run([*command, "--check"], REPO, check=False) == 0:
+        index(work.parent)
+        run([*command, "--apply"], work.parent)
+
+
+def move_package(tree: Path) -> None:
+    """The base tree with the runner's package where this PR keeps it (``scripts/rename/move_package.py``): moved
+    and named, in its code and in the names its recorded answers hold, by one rule, so any other change still differs."""
+    tools = [REPO / "scripts/rename" / name for name in ("move_package.py", "file_names.py")]
+    if tools[0].is_file() and (OPERATOR / "runners/tasks").is_dir() and not (tree / "runners/tasks").exists():
+        index(tree.parent)
+        for tool in tools:
+            run(["uv", "run", "--no-project", "--python", "3.13", str(tool), "--root", str(tree.parent)], tree.parent)
+        shutil.rmtree(tree.parent / ".git")  # only for the tool's file list; ``as_own_base`` makes its own
+
+
 def check(a: argparse.Namespace, tmp: Path) -> tuple[list[str], list[str]]:
     """(problems, notices)."""
     base, work = extract(a.base, tmp / "base"), extract(a.base, tmp / "work")
+    for tree in (base, work):
+        move_package(tree)
     families = [f for f in FAMILIES if a.only is None or f.name in a.only]
     new = [f for f in families if introduced(f, base)]
     present = [f for f in families if f not in new]
+    rename_words(work)
     overlay(work)
     clear_outputs(work, present)
     index(work.parent)

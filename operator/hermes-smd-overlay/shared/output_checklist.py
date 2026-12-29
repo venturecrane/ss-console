@@ -240,7 +240,7 @@ _FRAGMENT_LEN = 40
 #: firm asked for a brief and reads about the brief, the file and the record,
 #: never about our work as a job, a pipeline, a model or a lane. The drafting
 #: runner's review refuses the same class in the attorney notes
-#: (ss-console ``jobs/drafting/review.py`` check 9).
+#: (ss-console ``tasks/drafting/review.py`` check 9).
 #:
 #: NARROW BY DESIGN. "job" and "lane" are ordinary words in a personal injury
 #: file: "unable to return to the job", "the job site", "his job was full time",
@@ -466,7 +466,7 @@ def _quoted_spans(text: str) -> list[tuple[int, int]]:
 #: The chronology runner's delivery folder name, verbatim: "MEDICAL CHRONOLOGY -
 #: <client> <MM-DD-YY>" and whatever the firm's template appends ("by ...").
 #: The runner creates the folder with the firm's own capitals
-#: (jobs/stages/manifest.py), so a ledger entry or a note naming the folder
+#: (tasks/stages/manifest.py), so a ledger entry or a note naming the folder
 #: is quoting the firm's record, not shouting. On a joint matter, 2026-10-28, the
 #: unquoted name held a ledger write and an SMD note. Narrow on purpose: the
 #: span is the fixed heading, " - ", a client name (letters and name
@@ -508,11 +508,11 @@ def _at(text: str, pos: int, what: str) -> str:
 
 
 def check(
-    body: str, surface: str, profile: str = PROFILE_PARALEGAL, *, job_reply: bool = False
+    body: str, surface: str, profile: str = PROFILE_PARALEGAL, *, task_reply: bool = False
 ) -> list[Violation]:
     """Every checklist rule ``body`` breaks on ``surface``. Empty means it complies.
 
-    ``job_reply`` adds ``system_vocabulary``: the body is a job's delivery reply
+    ``task_reply`` adds ``system_vocabulary``: the body is a job's delivery reply
     to the firm (a bound reply on a job's completion wake), where the work is
     the brief, the file and the record, never "the job" (``_SYSTEM_VOCAB``).
 
@@ -526,7 +526,7 @@ def check(
     if spec is None or not isinstance(body, str) or not body.strip():
         return []
     rules, ceiling, on_wire = spec
-    if job_reply:
+    if task_reply:
         rules = (*rules, "system_vocabulary")
     dropped = _PROFILE_DROPS.get(profile, frozenset())
     if dropped:

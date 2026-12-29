@@ -60,7 +60,7 @@ BROKER_PYTHON = "/opt/workspace-broker/.venv/bin/python"
 BROKER_ROOT = "/opt/workspace-broker"
 TREES = (
     ("overlay", HERMES_PYTHON3, "shared.seat_layout", ""),
-    ("jobs", JOBS_PYTHON, "jobs.seat_layout", ""),
+    ("jobs", JOBS_PYTHON, "tasks.seat_layout", ""),
     ("broker", BROKER_PYTHON, "workspace_broker.seat_layout", BROKER_ROOT),
 )
 IMPORT = (
@@ -71,7 +71,7 @@ IMPORT = (
 TIMEOUT_S = 30
 
 
-def _lanes_run(paths: dict) -> bool:
+def _work_kinds_run(paths: dict) -> bool:
     """True when the seat runs a job lane; unknown counts as yes, as in selftest.sh."""
     yaml_path = paths.get("customer_yaml", {}).get("path", "")
     try:
@@ -104,14 +104,14 @@ def _path_problem(pid: str, spec: dict) -> str | None:
 
 
 def check_paths(paths: dict) -> list[str]:
-    lanes: bool | None = None
+    work_kinds: bool | None = None
     problems = []
     for pid, spec in paths.items():
         if not spec.get("expect"):
             continue
         if spec.get("when") == "lanes":
-            lanes = _lanes_run(paths) if lanes is None else lanes
-            if not lanes:
+            work_kinds = _work_kinds_run(paths) if work_kinds is None else work_kinds
+            if not work_kinds:
                 continue
         problem = _path_problem(pid, spec)
         if problem:
@@ -163,7 +163,7 @@ def _environs() -> list[tuple[str, dict[str, str]]]:
 
 
 def check_env(paths: dict) -> tuple[list[str], int]:
-    """An EMPTY value is an unset one: entrypoint-lanes.sh passes every lane's
+    """An EMPTY value is an unset one: entrypoint-work-kinds.sh passes every lane's
     queue var to the broker and sets it empty when the lane is off, so its verbs
     fail closed. Only a non-empty value that differs is a mismatch."""
     wanted = {name: spec["path"] for spec in paths.values() for name in spec.get("env", [])}

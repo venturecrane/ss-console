@@ -1,7 +1,7 @@
 """The hand-over's return, seat side (docs/plans/job-runner/map.md).
 
 The firm's workspace takes an open hand-over row (``handover.py``), does the work, and reports back here
-through four root-only verbs, each run by root's ``jobs.handover_seat`` command, which the workspace
+through four root-only verbs, each run by root's ``tasks.handover_seat`` command, which the workspace
 driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 
 * ``handover_row``: one open hand-over row with what the workspace lays out as inputs: the request
@@ -117,18 +117,18 @@ def _envelope(raw: Any) -> dict[str, Any]:
 def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:
     """The documents SMD delivered that the row's work may revise, each as it was proven on the matter; [] when
     none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
-    job_intake): every document delivered on its matter, of its class when it names one (a drafting request that
+    task_intake): every document delivered on its matter, of its class when it names one (a drafting request that
     names none, an ask outside the listed documents: of every class, since the email may be about any of them),
     whichever route filed it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over
     (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
-    job = str(env.get("revise_of") or env.get("job_id") or "")
+    task = str(env.get("revise_of") or env.get("job_id") or "")
     from .drafting_ledger import DraftingLedger
 
     out: dict[str, dict[str, Any]] = {}
     try:
         if not env.get("lane"):
-            return (DraftingLedger(db_path, "").proven_files(job) or []) if _ULID.match(job) else []
+            return (DraftingLedger(db_path, "").proven_files(task) or []) if _ULID.match(task) else []
         matter = _matter_id(db_path, env)
         if not matter:
             return []
@@ -137,9 +137,9 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
         ledger = DraftingLedger(db_path, "")
-        jobs = [job] if _ULID.match(job) else []
-        jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != job]
-        for j in jobs:
+        tasks = [task] if _ULID.match(task) else []
+        tasks += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != task]
+        for j in tasks:
             for f in ledger.proven_files(j) or []:
                 if f.get("file_id"):
                     out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
@@ -195,11 +195,11 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
     found = env.get("matter")
     if isinstance(found, dict) and str(found.get("id") or "").strip():
         return str(found["id"])
-    job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
+    task = str(env.get("revise_of") or env.get("job_id") or "")
+    if not _ULID.match(task):
         return ""
     try:
-        return str((_lane_row(db_path, job, MATTER_LOOKUP) or ("",))[0] or "")
+        return str((_lane_row(db_path, task, MATTER_LOOKUP) or ("",))[0] or "")
     except sqlite3.Error:
         return ""  # unread: the row is answered, never filed to (the design's section 2)
 
@@ -436,7 +436,7 @@ def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool
 
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
 #: request email, the matter's number ("" where the lane keeps none) and its delivery record (NULL where none).
-JOB_LOOKUP: dict[str, str] = {
+TASK_LOOKUP: dict[str, str] = {
     "drafting_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_jobs WHERE id = ?",
     "medchron_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_jobs WHERE id = ?",
     "demand_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_jobs WHERE id = ?",
@@ -448,10 +448,10 @@ JOB_LOOKUP: dict[str, str] = {
 }
 
 
-def _job_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
+def _task_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
     """(request email, matter number, filed or SMD's alone) of a seat job by its id, from whichever lane ledger
     has it; ("", "", False) when none does."""
-    row = _lane_row(db_path, job_id, JOB_LOOKUP)
+    row = _lane_row(db_path, job_id, TASK_LOOKUP)
     if not row:
         return "", "", False
     return str(row[0] or ""), str(row[1] or ""), bool(row[3]) or handover.filed({"delivery_json": row[2]})
@@ -493,7 +493,7 @@ def open_stop(
     if kind == handover.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(job_id):
         return False
     try:
-        found_ref, found_number, filed = _job_request(db_path, job_id)
+        found_ref, found_number, filed = _task_request(db_path, job_id)
     except sqlite3.Error:
         return False  # the job's ledger could not be read: SMD is mailed, never a hand-over on a guess
     request_ref, matter_number = request_ref or found_ref, matter_number or found_number

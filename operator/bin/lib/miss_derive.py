@@ -14,7 +14,7 @@ release and who.
 
 HELPED, on the ledger, is only what our own hand-filing tools wrote: a run
 block ``event: hand_delivery``, ``by: smd`` (drafting's
-``runners/jobs/jobs/drafting/deliver_by_smd.py``, and the chronology's hand
+``runners/tasks/tasks/drafting/deliver_by_smd.py``, and the chronology's hand
 delivery). The history run adds inferred and census hand finishes
 (``miss_subs.hand_finishes``, ``miss_history``); every helped miss is printed
 and never counted toward a cause's separation (``miss_history.NOT_A_CAUSE``).
@@ -49,12 +49,12 @@ _READ = frozenset({"SUBMITTED", "RUNNING", "HELD", "FAILED", "DELIVERED", "PROGR
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
-_JOB_ID = re.compile(r"\A[0-9A-Za-z_-]{1,80}\Z")
+_TASK_ID = re.compile(r"\A[0-9A-Za-z_-]{1,80}\Z")
 REFUSED_KINDS = frozenset({"drafting_refused", "drafting_addition"})
 DROPPED_ADDS = frozenset({"compose_started"})
 #: A run block event that is a request's coded ending, and the miss event it is.
 RUN_ENDINGS = {"stop": "stop", "hand_delivery": "helped"}
-#: lane_proof.HOLD_PREFIX: a job waiting on its lane's proof.
+#: work_kind_proof.HOLD_PREFIX: a job waiting on its lane's proof.
 LANE_HOLD = "lane_unproven: "
 
 
@@ -66,9 +66,9 @@ def stage_token(value: Any) -> str:
     return clean("stage", _STAGE.sub("_", text).strip("_")[:48])
 
 
-def job_id_of(value: Any) -> str:
+def task_id_of(value: Any) -> str:
     """A job id as an id, or ""."""
-    return value if isinstance(value, str) and _JOB_ID.match(value) else ""
+    return value if isinstance(value, str) and _TASK_ID.match(value) else ""
 
 
 def ref(value: Any) -> str:
@@ -182,7 +182,7 @@ class Deriver:
         #: classifier in the workspace; never on a Miss, a report or a queue line.
         self.why: dict[tuple[str, str], str] = {}
 
-    def _workspace_lane(self, reason: str) -> bool:
+    def _workspace_work_kind(self, reason: str) -> bool:
         return reason[len(LANE_HOLD) :].strip() in self.workspace_keys
 
     def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
@@ -213,8 +213,8 @@ class Deriver:
         else:
             _add(job.misses, miss)
 
-    def _job_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
-        job_id = job_id_of(md.get("job_id"))
+    def _task_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
+        job_id = task_id_of(md.get("job_id"))
         if not job_id:
             return
         job = self.jobs.setdefault((lane, job_id), _Job(lane, job_id))
@@ -232,8 +232,8 @@ class Deriver:
             else:
                 job.hands.append((ts, job.release))
         reason = str(md.get("reason") or "")
-        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_lane(reason):
-            # A job waiting on its lane's proof (lane_proof.py; the broker's
+        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_work_kind(reason):
+            # A job waiting on its lane's proof (work_kind_proof.py; the broker's
             # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
@@ -280,7 +280,7 @@ class Deriver:
                 code = clean("code", wh.reason_token(detail)) or "uncoded"
                 kind = clean("kind", md.get("document_class")) or "drafting"
             self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
-                                   self._sub(code, {}, md), job_id_of(md.get("job_id")),
+                                   self._sub(code, {}, md), task_id_of(md.get("job_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
             return
         run = _run(md)
@@ -300,7 +300,7 @@ class Deriver:
             action = str(row.get("action_type") or "")
             entry = wh.task_entry(row)
             if entry and entry[1] in _READ:
-                self._job_row(ts, *entry, md)
+                self._task_row(ts, *entry, md)
             else:
                 self._request_row(ts, action, md)
         return self
@@ -346,12 +346,12 @@ class Deriver:
         out = self.loose + [m for j in self.jobs.values() for m in j.misses]
         return sorted(out, key=lambda m: m.at)
 
-    def facts(self) -> dict[str, subs.JobFacts]:
+    def facts(self) -> dict[str, subs.TaskFacts]:
         """job id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
-        out: dict[str, subs.JobFacts] = {}
+        out: dict[str, subs.TaskFacts] = {}
         for j in self.jobs.values():
             at = [t for t in (subs.parse_ts(x) for x in j.delivered_at) if t is not None]
-            out[j.job_id] = subs.JobFacts(j.matter, at)
+            out[j.job_id] = subs.TaskFacts(j.matter, at)
         return out
 
     def passes(self) -> list[Pass]:
@@ -363,4 +363,4 @@ def misses_from_rows(rows: list[dict], registry: Registry) -> list[Miss]:
     return Deriver(registry).feed(rows).misses()
 
 
-__all__ = ["Rules", "Deriver", "Pass", "job_id_of", "misses_from_rows", "ref", "stage_token"]
+__all__ = ["Rules", "Deriver", "Pass", "task_id_of", "misses_from_rows", "ref", "stage_token"]

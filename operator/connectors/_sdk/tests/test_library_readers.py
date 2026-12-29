@@ -20,7 +20,7 @@ def test_every_kind_reader_is_a_known_reader_or_the_addressee():
 
 
 def test_a_reader_with_no_profile_of_its_own_is_carried_by_the_paths_base():
-    for path in (readers.DEMAND_JOB, readers.DRAFTING_JOB, readers.CHAT_TOOL):
+    for path in (readers.DEMAND_TASK, readers.DRAFTING_TASK, readers.CHAT_TOOL):
         got = readers.record(path, "letter")
         assert got["profile"] == readers.FIRM_BASE and got["reader"] is None
     with pytest.raises(ValueError):

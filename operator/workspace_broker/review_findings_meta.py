@@ -4,7 +4,7 @@ The demand ledger keeps a ``reason`` of at most 500 characters (``demand_ledger`
 and until 2026-11-07 a review hold put every must-fix finding in it: a hold
 with five findings showed work health and triage one and a half of them, and
 two triages on the same job met the cut. The runner now sends a one-line
-reason and the findings beside it (``jobs/demand/review.py`` ``held_findings``);
+reason and the findings beside it (``tasks/demand/review.py`` ``held_findings``);
 this module takes them off the record's fields, so the row never stores them,
 and checks their shape before ``demand_verbs`` writes them onto the
 transition's audit row (``DEMAND_TASK_FAILED``), where work health and the
@@ -22,7 +22,7 @@ from typing import Any
 
 FIELD = "findings"
 KEYS = ("code", "finding", "cite", "by")
-#: The runner's own bounds (``jobs/demand/review.py``), re-applied here: a
+#: The runner's own bounds (``tasks/demand/review.py``), re-applied here: a
 #: record is the runner's word, and the broker bounds what it writes.
 TEXT_MAX = 2000
 COUNT_MAX = 60

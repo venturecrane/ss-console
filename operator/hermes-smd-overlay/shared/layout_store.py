@@ -5,7 +5,7 @@ manifest and the install letter did not, so a torn store told the firm a rule
 was "in effect" while the lane applied nothing. They now share this code. The
 seat runs them in different venvs, so the file exists twice, byte for byte, at
 ``operator/hermes-smd-overlay/shared/layout_store.py`` and
-``operator/runners/jobs/jobs/drafting/layout_store.py``, and
+``operator/runners/tasks/tasks/drafting/layout_store.py``, and
 ``tests/test_drafting_firm_rules.py`` fails if the two ever differ.
 
 Three answers, because "nothing here" and "something here we cannot trust" need

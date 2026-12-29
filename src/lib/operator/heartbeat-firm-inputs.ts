@@ -13,11 +13,11 @@
  */
 
 import { isRecord } from '../api/helpers'
-import { FIRM_INPUT_EXTRAS, FIRM_INPUT_LANES } from './job-lanes.generated'
+import { FIRM_INPUT_EXTRAS, FIRM_INPUT_LANES } from './work-kinds.generated'
 
 // The kinds with firm inputs, and the firm's attorney roster: a firm input every
 // document path reads, not a kind of work (operator_connector_sdk/library/roster.py).
-// Both from operator/contracts/job-lanes.yaml.
+// Both from operator/contracts/work-kinds.yaml.
 const FIRM_INPUT_NAMES = new Set([...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS])
 const FIRM_INPUT_VERDICTS = new Set(['fetched', 'rejected'])
 const ENTRY_KEYS = new Set(['etag8', 'verdict', 'applied_at', 'rejected_etag8'])

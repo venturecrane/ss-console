@@ -77,7 +77,7 @@ def test_a_bundle_that_lags_because_no_bundle_path_changed_is_chosen() -> None:
     assert rel and rel["ss_console_sha"] == FLOOR
 
 
-def test_no_bundle_at_or_after_the_floor_defers_the_lane_seat_and_only_it() -> None:
+def test_no_bundle_at_or_after_the_floor_defers_the_work_kind_seat_and_only_it() -> None:
     """The image published before its bundle: the seat waits instead of booting the old one.
 
     FALSIFIER: accept a bundle older than the floor and the seat deploys onto it.
@@ -203,7 +203,7 @@ def test_no_published_bundle_stops_a_one_seat_release_before_the_deploy() -> Non
     assert out.state == "tooling_error" and "nothing was deployed" in out.detail and ev.log == []
 
 
-def test_a_seat_that_authors_no_lane_is_deployed_with_its_pointer_untouched() -> None:
+def test_a_seat_that_authors_no_work_kind_is_deployed_with_its_pointer_untouched() -> None:
     w, ev, r2 = _world()
     w.roll.align = _align(r2, [OLD, FLOOR], authoring=set())
     assert _one(w).state == "done"
@@ -236,7 +236,7 @@ def _image_tick(monkeypatch: Any, published: list[str]) -> tuple[World, _Events,
     return w, ev, rc
 
 
-def test_the_image_tick_defers_a_lane_seat_whose_bundle_is_not_published(monkeypatch: Any) -> None:
+def test_the_image_tick_defers_a_work_kind_seat_whose_bundle_is_not_published(monkeypatch: Any) -> None:
     """Through cli._image_tick, so the defer is proven wired.
 
     FALSIFIER: drop defer= from the image Ticker and the tick reaches the seat
@@ -267,7 +267,7 @@ def test_the_floor_is_asked_of_the_bundle_path_list_and_the_number_refuses_a_sha
     repo = Path(__file__).resolve().parents[3]
     runner = ScriptRunner(Result(0, "", ""), Result(0, FLOOR + "\n", ""))
     assert ordering.bundle_floor(runner, repo, IMAGE) == FLOOR  # type: ignore[arg-type]
-    assert ":(glob)operator/runners/jobs/**" in runner.calls[1]
+    assert ":(glob)operator/runners/tasks/**" in runner.calls[1]
     assert ":(glob)operator/hermes-smd-overlay/**" not in runner.calls[1]
     assert ordering.commit_seq(ScriptRunner(Result(0, "false\n", ""), Result(0, "2680\n", "")), repo, IMAGE) == 2680  # type: ignore[arg-type]
     with pytest.raises(ToolingError, match="shallow"):

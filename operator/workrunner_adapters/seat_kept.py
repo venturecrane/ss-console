@@ -349,7 +349,7 @@ DRAFTING_COLS = ("matter_id", "matter_number", "file_to_matter_id", "document_cl
 
 def _names(action: str) -> list[str]:
     """Every name the seat's Record may hold for ``action``, the older one and today's; [] for none."""
-    from workspace_broker.job_lanes import both_actions
+    from workspace_broker.work_kinds import both_actions
 
     return list(both_actions(action)) if action else []
 
@@ -415,7 +415,7 @@ class KeptOps:
 
     def op_revise_snapshot(self, job: str, ref: str = "") -> dict[str, Any]:
         """What a set revision's route read when it was submitted (read only): see ``SNAPSHOT_SCRIPT``."""
-        from workspace_broker import lane_takers
+        from workspace_broker import work_kind_takers
         from workspace_broker.delivery_proof import PROVEN_TYPE
         from workspace_broker.drafting_ledger import AUDIT_TYPE, DraftingLedger
 
@@ -423,7 +423,7 @@ class KeptOps:
         q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
              "submitted": _names(AUDIT_TYPE["submitted"]), "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
              "states": {state: _names(name) for state, name in AUDIT_TYPE.items()},
-             "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
+             "lane_dir": layout["JOBS_RUN"], "lane_names": [work_kind_takers.AUTHORED_NAME, work_kind_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 
     def op_request_jobs(self, hashes: list[str], specs: list[list[str]]) -> dict[str, Any]:

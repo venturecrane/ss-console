@@ -242,7 +242,7 @@ describe('compileSpec: golden cases', () => {
     expect(
       (r.spec.requires as Record<string, Record<string, unknown>>).lane_schema_digests.demand
     ).toEqual({
-      path: '/app/runners/jobs/jobs/demand/firm.py',
+      path: '/app/runners/tasks/tasks/demand/firm.py',
       sha256: 'd'.repeat(64),
     })
   })
@@ -433,7 +433,7 @@ describe('signing', () => {
 
 describe('tables held equal to the code they mirror', () => {
   // KIND_INPUTS and fleet build's LANE_SCHEMA_MODULES (lane-inputs.json) are both
-  // derived from operator/contracts/job-lanes.yaml; tests/work-kind-lists.test.ts
+  // derived from operator/contracts/work-kinds.yaml; tests/work-kind-lists.test.ts
   // and operator/bin/tests/test_job_lane_lists.py hold each to it.
 
   it('every lane schema module is copied into the image at the path the spec names', () => {

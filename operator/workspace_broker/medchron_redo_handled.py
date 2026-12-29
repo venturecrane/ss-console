@@ -37,11 +37,11 @@ def handled_ids(conn: Any) -> set[str]:
 
 def refusal(ledger: Any, old: str, named: list[str]) -> str | None:
     """None when every id in ``named`` is a failed redo of ``old``; the refusal otherwise."""
-    for job_id in named:
-        row = ledger.read(job_id) or {}
+    for task_id in named:
+        row = ledger.read(task_id) or {}
         if row.get("redo_of") != old or row.get("state") != "failed":
             return (
-                f"redo_refused:bad_handled: job {job_id} is not a failed redo of job {old}; only a failed redo of "
+                f"redo_refused:bad_handled: job {task_id} is not a failed redo of job {old}; only a failed redo of "
                 "the same chronology is marked handled; nothing was queued"
             )
     return None
@@ -54,11 +54,11 @@ def record(ledger: Any, redo: dict[str, Any], for_job: str) -> None:
     conn = ledger._connect()
     try:
         ensure(conn)
-        for job_id in redo["handled"]:
+        for task_id in redo["handled"]:
             conn.execute(
                 "INSERT OR IGNORE INTO medchron_redo_handled (job_id, redo_of, handled_by, why, for_job) "
                 "VALUES (?,?,?,?,?)",
-                (str(job_id), str(redo["of"]), str(redo["by"]), str(redo["why"]), str(for_job)),
+                (str(task_id), str(redo["of"]), str(redo["by"]), str(redo["why"]), str(for_job)),
             )
         conn.commit()
     finally:

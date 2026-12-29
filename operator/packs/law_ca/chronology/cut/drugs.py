@@ -1,6 +1,6 @@
 """Drug and product names a page of care names: a page naming one is never taken out of its visit. $0.
 
-A copy of the old route's list (``jobs/medchron/audit/anchors_drugs.txt``), lower case, matched as whole
+A copy of the old route's list (``tasks/medchron/audit/anchors_drugs.txt``), lower case, matched as whole
 words (``kinds.blocks``).
 """
 

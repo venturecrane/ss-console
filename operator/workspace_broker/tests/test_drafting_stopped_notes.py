@@ -31,8 +31,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_reply_binding import AGENT_UID, GATEWAY_PID, FakeMailbox, _ack_in_thread, _broker, _call, _drafting_job
-from workspace_broker import fixed_wording, job_lanes, reply_text, stop_note
+from test_reply_binding import AGENT_UID, GATEWAY_PID, FakeMailbox, _ack_in_thread, _broker, _call, _drafting_task
+from workspace_broker import fixed_wording, work_kinds, reply_text, stop_note
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.reply_binding import BindingRefused
 
@@ -47,11 +47,11 @@ def _box() -> FakeMailbox:
 
 def _job(tmp_path: Path, path: list[tuple[str, str]]) -> str:
     """A drafting job moved through ``(state, reason)`` steps."""
-    job = _drafting_job(tmp_path, [])
+    task = _drafting_task(tmp_path, [])
     ledger = DraftingLedger(str(tmp_path / "audit.db"), tmp_path / "dq")
     for state, reason in path:
-        ledger.record(job, state, {"reason": reason} if reason else {})
-    return job
+        ledger.record(task, state, {"reason": reason} if reason else {})
+    return task
 
 
 def _note(broker, job: str, uid: int = 0, pid: int = ROOT_PID) -> dict:
@@ -97,9 +97,9 @@ IDS = [c[0] for c in CASES]
 def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, path, cls, code) -> None:
     """Rule 1. FALSIFIER: on the parent commit every one of these binds
     (``bound`` True, with a "not ready yet" note or the old held words)."""
-    job = _job(tmp_path, path)
+    task = _job(tmp_path, path)
     box = _box()
-    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": job})
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_job", "job_id": task})
     assert out["bound"] is False and out["code"] == code, out
     if code != "not_ended":
         assert "Send nothing to anyone" in out["reason"]
@@ -107,7 +107,7 @@ def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, path
         _call(
             _broker(tmp_path, box),
             "msgraph_reply_bound",
-            {"kind": "drafting_job", "job_id": job},
+            {"kind": "drafting_job", "job_id": task},
             payload={"comment": "We are checking it. Nothing is needed from you."},
             session_id="s",
         )
@@ -115,16 +115,16 @@ def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, path
 
 
 @pytest.mark.parametrize(("name", "path", "cls", "code"), CASES, ids=IDS)
-def test_job_note_send_sends_nothing_for_a_stopped_job(tmp_path: Path, name, path, cls, code) -> None:
+def test_task_note_send_sends_nothing_for_a_stopped_task(tmp_path: Path, name, path, cls, code) -> None:
     """Rule 2. FALSIFIER: on the parent commit the outcome is ``sent`` (or the
     old held reply goes out) and one reply reaches the requester."""
-    job = _job(tmp_path, path)
+    task = _job(tmp_path, path)
     box = _box()
     for _ in range(2):
-        out = _note(_broker(tmp_path, box), job)
+        out = _note(_broker(tmp_path, box), task)
         assert out["outcome"] == "not_owed" and out["stop_class"] == cls, out
         assert out["state"] == path[-1][0] and out["job_reason"] == path[-1][1]
-        assert out["key"] == f"drafting_job:{job}:1:{path[-1][0]}"
+        assert out["key"] == f"drafting_job:{task}:1:{path[-1][0]}"
     assert box.replies() == []
 
 
@@ -134,36 +134,36 @@ def test_a_revision_hold_is_silent_too(tmp_path: Path) -> None:
     assert stop_note.held_silent("drafting_job", row)
 
 
-def test_a_delivered_job_still_gets_its_one_reply(tmp_path: Path) -> None:
+def test_a_delivered_task_still_gets_its_one_reply(tmp_path: Path) -> None:
     """Rule 3: a lost wake's delivered reply is sent by the broker, once."""
-    job = _job(tmp_path, [("running", ""), ("delivered", "")])
+    task = _job(tmp_path, [("running", ""), ("delivered", "")])
     box = _box()
-    out = _note(_broker(tmp_path, box), job)
+    out = _note(_broker(tmp_path, box), task)
     assert out["outcome"] == "sent" and out["stop_class"] == "", out.get("why")
     assert len(box.replies()) == 1
-    assert _note(_broker(tmp_path, box), job)["outcome"] == "already_sent"
+    assert _note(_broker(tmp_path, box), task)["outcome"] == "already_sent"
     assert len(box.replies()) == 1
 
 
-def test_a_job_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_path: Path) -> None:
+def test_a_task_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_path: Path) -> None:
     """The responses filed, the exhibits held for SMD (``exhibit_hold``): the
     firm is owed the reply on what was filed, once; the hold is SMD's, never a stop."""
-    job = _job(tmp_path, [("running", ""), ("delivered", "exhibit_hold: over the cap before spend")])
+    task = _job(tmp_path, [("running", ""), ("delivered", "exhibit_hold: over the cap before spend")])
     box = _box()
-    out = _note(_broker(tmp_path, box), job)
+    out = _note(_broker(tmp_path, box), task)
     assert out["outcome"] == "sent" and out["stop_class"] == "", out.get("why")
     assert len(box.replies()) == 1
-    assert _note(_broker(tmp_path, box), job)["outcome"] == "already_sent"
+    assert _note(_broker(tmp_path, box), task)["outcome"] == "already_sent"
 
 
-def test_a_resumed_job_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
-    job = _job(tmp_path, [("running", ""), ("failed", "no_verdict: x")])
+def test_a_resumed_task_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
+    task = _job(tmp_path, [("running", ""), ("failed", "no_verdict: x")])
     box = _box()
-    assert _note(_broker(tmp_path, box), job)["outcome"] == "not_owed"
+    assert _note(_broker(tmp_path, box), task)["outcome"] == "not_owed"
     ledger = DraftingLedger(str(tmp_path / "audit.db"), tmp_path / "dq")
-    ledger.record(job, "running", {})
-    ledger.record(job, "delivered", {})
-    out = _note(_broker(tmp_path, box), job)
+    ledger.record(task, "running", {})
+    ledger.record(task, "delivered", {})
+    out = _note(_broker(tmp_path, box), task)
     assert out["outcome"] == "sent", out.get("why")
     assert len(box.replies()) == 1
 
@@ -174,10 +174,10 @@ def test_no_stopped_wording_is_left_to_send() -> None:
     assert fixed_wording.render("drafting_job", {"state": "failed", "matter_number": "900201"}) == []
     assert fixed_wording.render("drafting_job", {"state": "submitted", "reason": "lane_unproven: x"}) == []
     assert not hasattr(fixed_wording, "STOPPED") and not hasattr(fixed_wording, "stopped_class")
-    assert not any("not ready yet" in t for _lane, _key, t in fixed_wording.delivered_templates())
+    assert not any("not ready yet" in t for _work_kind, _key, t in fixed_wording.delivered_templates())
 
 
-def test_other_lanes_are_untouched() -> None:
+def test_other_work_kinds_are_untouched() -> None:
     # Litigation joined the silent set for its stops only (test_litigation_stopped_notes).
     assert stop_note.SILENT_KINDS == {"drafting_job", "litigation_job"}
     # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
@@ -186,34 +186,34 @@ def test_other_lanes_are_untouched() -> None:
         assert stop_note.stop_class(kind, {"state": "held", "reason": "x"}) is None
 
 
-def test_job_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
-    job = _job(tmp_path, [("running", ""), ("delivered", "")])
+def test_task_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
+    task = _job(tmp_path, [("running", ""), ("delivered", "")])
     box = _box()
     with pytest.raises(PermissionError, match="job_note_send is not permitted"):
-        _note(_broker(tmp_path, box), job, uid=AGENT_UID, pid=GATEWAY_PID)
+        _note(_broker(tmp_path, box), task, uid=AGENT_UID, pid=GATEWAY_PID)
     assert box.replies() == []
     with pytest.raises(Exception, match="sends only"):
-        from workspace_broker import job_notes
+        from workspace_broker import task_notes
 
-        job_notes.send_verb(_broker(tmp_path, box), "job_note_send", {"kind": "demand_job", "job_id": job}, 1, 0)
+        task_notes.send_verb(_broker(tmp_path, box), "job_note_send", {"kind": "demand_job", "job_id": task}, 1, 0)
 
 
 def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     """One list (2026-12-11): ``SILENT_KINDS`` is the generated
     ``SILENT_STOP_JOB_KINDS``, and the runner's copy of that generated module
     holds the same kinds, so the runner's reply watch skips exactly the held
-    jobs this broker refuses a reply (jobs/proof/watch.py ``arm_reply_watch``).
+    jobs this broker refuses a reply (tasks/proof/watch.py ``arm_reply_watch``).
     FALSIFIER: give stop_note its own literal set again, or edit one generated
     module by hand, and this fails."""
     root = Path(__file__).resolve().parents[2]
-    runner = root / "runners" / "jobs" / "jobs" / "job_lanes.py"
+    runner = root / "runners" / "tasks" / "tasks" / "work_kinds.py"
     tree = ast.parse(runner.read_text(encoding="utf-8"))
     (value,) = [
         n.value
         for n in tree.body
         if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_JOB_KINDS"
     ]
-    assert stop_note.SILENT_KINDS == frozenset(job_lanes.SILENT_STOP_JOB_KINDS) == frozenset(ast.literal_eval(value))
+    assert stop_note.SILENT_KINDS == frozenset(work_kinds.SILENT_STOP_JOB_KINDS) == frozenset(ast.literal_eval(value))
     note = ast.parse((root / "workspace_broker" / "stop_note.py").read_text(encoding="utf-8"))
     (assigned,) = [
         n.value

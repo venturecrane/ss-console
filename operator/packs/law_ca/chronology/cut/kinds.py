@@ -1,7 +1,7 @@
 """A page that is not care: its kind, by its title or its content. $0, no model.
 
-A copy of the part of the old route's listing rules (``jobs.medchron.visits.listing`` and
-``jobs.medchron.visits.page_kinds``) that decides whether a dated page is a visit at all
+A copy of the part of the old route's listing rules (``tasks.medchron.visits.listing`` and
+``tasks.medchron.visits.page_kinds``) that decides whether a dated page is a visit at all
 (``nonvisits.page_class``), unchanged in what it decides. The old listing also named kinds that never
 change that decision (a consent, an intake form, a lab accession list, an EEG figure page, a blank page,
 an untitled page without care); here they are no non-visit kind, exactly as they were none there.

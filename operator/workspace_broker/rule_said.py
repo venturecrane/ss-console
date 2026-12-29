@@ -27,13 +27,13 @@ import sqlite3
 import time
 from typing import Any
 
-from . import job_intake, rule_store_read, smd_owed
+from . import task_intake, rule_store_read, smd_owed
 from .rule_record_words import fold
 
 try:
     from shared import wording_rules_store
 except ImportError:  # the runner's copy of the same file (this repo's tests; byte-identical, pinned by a test)
-    from jobs import wording_rules_store  # type: ignore[no-redef]
+    from tasks import wording_rules_store  # type: ignore[no-redef]
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ def stated_in(db_path: str, sender: str, graph_ids: list[str]) -> list[dict[str,
 
 def _refs(row: Any) -> list[str]:
     """Every email the hand-over ``row`` answers: its request, and each one added to it."""
-    also = job_intake._json(row["envelope_json"]).get(job_intake.ALSO)
+    also = task_intake._json(row["envelope_json"]).get(task_intake.ALSO)
     more = [str(a.get("request_ref") or "") for a in also if isinstance(a, dict)] if isinstance(also, list) else []
     return [str(row["request_ref"] or ""), *more]
 

@@ -48,8 +48,8 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
   Smokeball itself: it records what that read-back said.
 - The task has ended `failed`, or it was withdrawn. A task that is `held`, or
   still waiting in the queue for a lane proof, is withdrawn first:
-  `operator/bin/lane-proof.sh <seat> withdraw drafting <job_id> --by <you> --why "answered by hand"`
-  ([lane-proof](lane-proof.md), "Withdraw a held task"). The tool refuses a held
+  `operator/bin/work-kind-proof.sh <seat> withdraw drafting <job_id> --by <you> --why "answered by hand"`
+  ([work-kind-proof](work-kind-proof.md), "Withdraw a held task"). The tool refuses a held
   task and says so.
 - The job dir still keeps its envelope (a finished job's dir is wiped after 72
   hours; past that the tool refuses).
@@ -117,8 +117,8 @@ the same way it runs from `env -i` in the withdraw command. Copy `record.json`
 onto the seat first.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the task's state entry, the
@@ -174,18 +174,18 @@ the task gets no filing (the attorney withdrew it, it was answered by email, or
 the Operator redid it as a new task), record that instead, dry run first:
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
 ```
 
 The reason is one of `withdrawn`, `answered_by_email`, `redone_by_operator`. It
 writes one `HAND_FILING_NONE` audit row (the job id and the reason) and nothing
 else: the task stays failed and the firm's activity feed shows nothing for it.
 Notes in that thread then go out. Code:
-`operator/runners/jobs/jobs/drafting/no_hand_filing.py` and the note gate,
+`operator/runners/tasks/tasks/drafting/no_hand_filing.py` and the note gate,
 `operator/workspace_broker/note_hand_filing.py`.
 
-**Read it back.** `operator/bin/lane-proof.sh <seat> status` shows nothing
+**Read it back.** `operator/bin/work-kind-proof.sh <seat> status` shows nothing
 waiting for this task; the request index shows the request delivered. Record a
 `crane_verify` of that read-back.
 
@@ -194,7 +194,7 @@ a revision of these files. A revise task waits on its own lane key,
 `document-drafter.revise_<class>` (`lane_unproven` on its row), until that kind of task
 is proven, which is the intended route to SMD: the request card pages SMD and
 the attorney hears only the acknowledgment. SMD then either proves the kind of task
-([lane-proof](lane-proof.md)), or revises by hand, withdraws the waiting revise
+([work-kind-proof](work-kind-proof.md)), or revises by hand, withdraws the waiting revise
 task, and records the revised files on it with this tool.
 
 **SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
@@ -214,8 +214,8 @@ this order, on the same task:
    documents, role `draft`):
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set as the reply names it>' --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> /tmp/record.json --set '<set>' --confirm <digest>"
    ```
 
    It writes the proof row first (every file of the task, this one added), adds
@@ -229,8 +229,8 @@ this order, on the same task:
    ([smd-note](smd-note.md)), then mark it told:
 
    ```bash
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --dry-run"
-   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --told --confirm <digest>"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> --set '<set>' --told --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m tasks.drafting.deliver_by_smd <job_id> --set '<set>' --told --confirm <digest>"
    ```
 
    Until then the set stays listed ("tell the attorney: <set> filed as
@@ -261,11 +261,11 @@ closed in `work-health-closed.yaml` (`job: <owed id>`). A task accepted later fo
 the same request email and class closes the owed item by itself. Code:
 `operator/workspace_broker/smd_owed.py`.
 
-Code: `operator/runners/jobs/jobs/drafting/deliver_by_smd.py` (the answer
+Code: `operator/runners/tasks/tasks/drafting/deliver_by_smd.py` (the answer
 check: `drafting/filed_answers.py`, tests `test_drafting_deliver_answers.py`),
 sharing
-`operator/runners/jobs/jobs/hand_delivery.py` with the chronology's
+`operator/runners/tasks/tasks/hand_delivery.py` with the chronology's
 [medchron-deliver-by-smd](medchron-deliver-by-smd.md) (tests:
-`operator/runners/jobs/tests/test_drafting_deliver_by_smd.py`). The revise
+`operator/runners/tasks/tests/test_drafting_deliver_by_smd.py`). The revise
 routing it feeds is `DraftingVerbs._route` in
 `operator/workspace_broker/drafting_verbs.py`.

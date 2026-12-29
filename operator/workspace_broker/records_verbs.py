@@ -1,7 +1,7 @@
 """The ``records_job_submit`` broker verb: a staff member asked by email for papers from one matter's file.
 
 It checks who may ask and hands the request to the firm's workspace, whose roles find the papers and send them in
-their one reply (``job_intake``, ADR 0102). There is no records job, queue or ledger on the seat (deleted
+their one reply (``task_intake``, ADR 0102). There is no records job, queue or ledger on the seat (deleted
 2026-12-25). Gateway only: the envelope is written by the overlay from the turn's verified inbound.
 
 THE CHECKS, in order: the envelope's exact keys; the skill LISTED, ENABLED and its initiation allowing a request;
@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from . import job_intake, records_owed, seat_config
+from . import task_intake, records_owed, seat_config
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
 
@@ -141,7 +141,7 @@ def records_dispatch(
     refused = _refusal(str(broker.customer_path), env["requester"])
     if refused:
         return {"ok": True, "accepted": False, "reason": refused}
-    job_intake.at_create()  # every check passed: the request goes to the firm's workspace here
+    task_intake.at_create()  # every check passed: the request goes to the firm's workspace here
     append = broker.ledger.append if broker.ledger is not None else None
     told = records_owed.owe(broker.audit_db_path, append, env["rfc"], env["message_ref"], env["matter"])
     return {"ok": True, "accepted": False, "code": WITH_SMD, "smd_told": told}

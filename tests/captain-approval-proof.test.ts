@@ -14,7 +14,7 @@ import {
 } from '../scripts/captain-approval-proof.mjs'
 
 const SEAT = 'operator/customers/example-firm/customer.yaml'
-const JOB = 'operator/runners/jobs/jobs/drafting/revise.py'
+const JOB = 'operator/runners/tasks/tasks/drafting/revise.py'
 const SOW = 'src/lib/pdf/sow-template.tsx'
 
 /** A patch that swaps `before` for `after` at line 10. */
@@ -78,7 +78,7 @@ describe('a spend limit raised (the planted violation)', () => {
       scanSpendRaises([
         { filename: JOB, patch: swap(['READ_CAP_BYTES = 64'], ['READ_CAP_BYTES = 256']) },
         { filename: JOB, patch: swap(['TICK_BUDGET_SECONDS_X = 20'], ['WINDOW_CAP = 12']) },
-        { filename: 'operator/runners/jobs/tests/test_revise.py', patch: CAP_RAISE[0].patch },
+        { filename: 'operator/runners/tasks/tests/test_revise.py', patch: CAP_RAISE[0].patch },
         { filename: 'scripts/thing.mjs', patch: CAP_RAISE[0].patch },
       ])
     ).toEqual([])

@@ -6,10 +6,11 @@ WHY. A release restarts the jobs daemon between two ticks of any job, so the
 new host resumes job folders the old host wrote, and a roll back hands the new
 host's folders to the old one. The host matrix goldens hold each version to
 the same behaviour within one process; this runs
-``runners/jobs/tests/test_host_cross_version.py`` with the merge-base tree as
+``runners/tasks/tests/test_host_cross_version.py`` with the merge-base tree as
 the old version, so every checked cell is restarted after each of its ticks
 onto the other version and must record exactly what the old version's own
-restart records.
+restart records. ``test_negotiation_cross_version.py`` does the same for the
+offer watch's record of the documents it has seen.
 
 Run from ``operator/`` (``uv`` on PATH):
 
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 OPERATOR = Path(__file__).resolve().parents[2]
-TEST = "runners/jobs/tests/test_host_cross_version.py"
+TESTS = ("runners/tasks/tests/test_host_cross_version.py", "runners/tasks/tests/test_negotiation_cross_version.py")
 
 
 def _integrity() -> Any:
@@ -51,12 +52,19 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     gi = _integrity()
     with tempfile.TemporaryDirectory(prefix="hosts-xv-") as tmp:
+        released = gi.extract(a.base, Path(tmp) / "released")  # untouched: its own names for what it stores
         old = gi.extract(a.base, Path(tmp) / "base")
+        gi.move_package(old)  # a base from before the package was renamed, under the names the test calls
+        gi.rename_words(old)
         py = Path(a.python) if a.python else gi.runner_venv(OPERATOR, Path(tmp) / "venv")
-        run_env = {**gi.code_path(OPERATOR), "JOBS_CROSS_VERSION_OLD": str(old)}
+        run_env = {
+            **gi.code_path(OPERATOR),
+            "JOBS_CROSS_VERSION_OLD": str(old),
+            "JOBS_CROSS_VERSION_AS_RELEASED": str(released),
+        }
         if a.lanes:
             run_env["JOBS_CROSS_VERSION_LANES"] = a.lanes
-        cmd = [str(py), "-m", "pytest", "-c", "runners/jobs/pyproject.toml", TEST, "-q", "-p", "no:cacheprovider",
+        cmd = [str(py), "-m", "pytest", "-c", "runners/tasks/pyproject.toml", *TESTS, "-q", "-p", "no:cacheprovider",
                "-n", a.workers]  # fmt: skip
         print("+", " ".join(cmd), f"(old version: {a.base})", flush=True)
         code = subprocess.run(cmd, cwd=OPERATOR, env=run_env, check=False).returncode  # noqa: S603 - this tree's own test over a fixed argv

@@ -104,7 +104,7 @@ def test_a_help_question_is_listed_in_its_own_words() -> None:
 def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None:
     """Owner's ruling, 2026-11-20: the requester was given the revise
     acknowledgment, so the line names the ended job and how to deliver it."""
-    job = "01JENDEDJOBAAAAAAAAAAAAAAA"
+    task = "01JENDEDJOBAAAAAAAAAAAAAAA"
     row = {
         "id": OWED,
         "created_at": (NOW - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
@@ -113,11 +113,11 @@ def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None
         "document_class": "memo",
         "matter_number": "4417",
         "refusal_code": "",
-        "detail": f"addition to the memo for matter 4417; job {job} had ended failed",
+        "detail": f"addition to the memo for matter 4417; job {task} had ended failed",
     }
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert "added to a draft whose job had stopped" in it.what and REF in it.what
-    assert f"jobs.drafting.deliver_by_smd {job}" in it.todo and "file the new version" in it.todo
+    assert f"tasks.drafting.deliver_by_smd {task}" in it.todo and "file the new version" in it.todo
     assert it.job == OWED
 
 
@@ -185,10 +185,10 @@ def test_a_failed_open_read_falls_back_to_the_window_never_to_nothing_owed() -> 
     assert owed_wh.read_open_owed(SEAT, _Seam({"entries": [], "unavailable": True})) is None
     (it,) = owed_wh.smd_owed_items(SEAT, [_owed(NOW - timedelta(hours=2))], CFG, NOW, None, None)
     assert it.job == OWED
-    assert owed_wh.owed_jobs_kwargs(None) == {}
+    assert owed_wh.owed_tasks_kwargs(None) == {}
 
 
-def test_owed_jobs_are_passed_only_to_a_reader_that_takes_them() -> None:
+def test_owed_tasks_are_passed_only_to_a_reader_that_takes_them() -> None:
     open_owed = {"owed": [], "owed_jobs": [{"id": "j"}]}
 
     def takes(seat, rows, cfg, now, closed=None, owed_jobs=None):
@@ -197,8 +197,8 @@ def test_owed_jobs_are_passed_only_to_a_reader_that_takes_them() -> None:
     def older(seat, rows, cfg, now, closed=None):
         return []
 
-    assert owed_wh.owed_jobs_kwargs(open_owed, takes) == {"owed_jobs": [{"id": "j"}]}
-    assert owed_wh.owed_jobs_kwargs(open_owed, older) == {}
+    assert owed_wh.owed_tasks_kwargs(open_owed, takes) == {"owed_jobs": [{"id": "j"}]}
+    assert owed_wh.owed_tasks_kwargs(open_owed, older) == {}
 
 
 def _handed(taker: str, **over) -> dict:
@@ -232,7 +232,7 @@ def test_a_hand_over_the_workspace_could_not_finish_is_ours_again() -> None:
     assert "could not finish" in it.what and "With the firm's workspace" not in it.what
 
 
-def test_a_stopped_job_handed_over_is_named_as_one() -> None:
+def test_a_stopped_task_handed_over_is_named_as_one() -> None:
     row = _handed("workspace", kind="drafting_job_stopped", detail="memo job J1 for matter 4417 stopped: rule_unmet")
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_jobs": []})
     assert "drafting job stopped" in it.what

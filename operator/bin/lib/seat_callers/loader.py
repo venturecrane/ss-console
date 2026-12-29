@@ -24,7 +24,7 @@ SCRIPT_TREES = {"templates", "skills"}
 
 def roots(repo: Path) -> list[Path]:
     op = repo / "operator"
-    found = [op / "runners" / "jobs"]
+    found = [op / "runners" / "tasks"]
     connectors = op / "connectors"
     if connectors.is_dir():
         found += sorted(p for p in connectors.iterdir() if p.is_dir() and not p.name.startswith("."))

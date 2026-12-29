@@ -118,7 +118,7 @@ jobs:
         # ruff.toml together. openpyxl is pinned to the connector venv's version
         # (3.1.5): statute-watch builds its workbook there, and its tests build
         # and scan one. pytest-xdist runs the pytest step four at a time; it is
-        # pinned in both suites because runners/jobs/tests/conftest.py
+        # pinned in both suites because runners/tasks/tests/conftest.py
         # subclasses its LoadFileScheduling (a private _split_scope).
         run: python3 -m pip install --quiet pytest pytest-xdist==3.8.0 pyyaml cryptography openpyxl==3.1.5 ruff==0.15.17 pyright==1.1.406
 
@@ -350,7 +350,7 @@ jobs:
       # seat-config caller capture (bin/tests/test_seat_config_callers.py)
       # imports every customer.yaml reader to run it, and seven of them (the
       # Smokeball connector's records/vendor-invoice/resolution-mode readers,
-      # the jobs runner's records lane, and templates/lane-memory-caps-probe.py
+      # the jobs runner's records lane, and templates/work-kind-memory-caps-probe.py
       # by a function-level import) need these. Without them six were recorded
       # "not-executable" and the seventh raised ModuleNotFoundError instead of
       # running; the pin keeps their recorded behaviour from moving with a
@@ -487,7 +487,7 @@ jobs:
           echo "golden readers' base: $GOLDENS_BASE"
           uv venv --python 3.13 /tmp/jobsv
           uv pip install --python /tmp/jobsv/bin/python --no-config --require-hashes -r requirements/jobs.txt
-          uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/jobs
+          uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
           # No pinned distribution may ship a top-level folder named like one of
           # our packages: on a workspace the jobs venv refresh stops on it and
           # every job waits (workrunner_adapters/lane_python.py, --pin-collisions).
@@ -498,9 +498,9 @@ jobs:
           echo "half $HALF: ${#files[@]} test files"
           # Four workers, one test file per worker at a time (loadfile), except
           # the two matrix files, whose cells spread one per worker
-          # (runners/jobs/tests/conftest.py, SPREAD_FILES). The suite is
+          # (runners/tasks/tests/conftest.py, SPREAD_FILES). The suite is
           # tmp_path-isolated, so parallel files share nothing.
-          /tmp/jobsv/bin/python -m pytest -c runners/jobs/pyproject.toml "${files[@]}" -q -rs --numprocesses=4 --dist=loadfile
+          /tmp/jobsv/bin/python -m pytest -c runners/tasks/pyproject.toml "${files[@]}" -q -rs --numprocesses=4 --dist=loadfile
           # The work runner's PDF cuts, in the venv that has the PDF library: the
           # substrate job has none, so there these tests skip (importorskip). The
           # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
@@ -537,7 +537,7 @@ jobs:
           fi
 
       # Every broker verb the runner's source names is frozen in the wire
-      # snapshot (runners/jobs/tests/goldens/wire.json, test_wire_snapshot.py).
+      # snapshot (runners/tasks/tests/goldens/wire.json, test_wire_snapshot.py).
       # A second of work, so both halves run it rather than one carrying a
       # different step list.
       - name: Runner-to-broker wire census

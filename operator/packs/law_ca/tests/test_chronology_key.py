@@ -192,7 +192,7 @@ def test_update_numbers_exhibits_on_from_the_delivered_ones(tmp_path: Path) -> N
     ]
 
 
-def test_a_chronology_changed_while_the_job_ran_is_inserted_into_never_overwritten(tmp_path: Path) -> None:
+def test_a_chronology_changed_while_the_task_ran_is_inserted_into_never_overwritten(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, "update")
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(_current())
     s.run(ctx, until="exhibits")

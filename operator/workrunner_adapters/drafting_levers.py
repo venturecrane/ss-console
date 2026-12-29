@@ -1,7 +1,7 @@
 """The firm's drafting switches, read from its seat (mixed into seat_calls ``RealSeat``).
 
 ``drafting_levers``: one read-only program on the seat, root, in the jobs venv: the ``levers`` section of the
-firm's ``drafting-firm.yaml`` (runners/jobs/jobs/drafting/levers.py), each switch its value or the default, and
+firm's ``drafting-firm.yaml`` (runners/tasks/tasks/drafting/levers.py), each switch its value or the default, and
 its ``response_scope`` and name (the patterns its jobs sort files by and its own rules for exhibit pages; row_tools'
 bill rule and exhibits read them, exhibit_tool.py).
 A seat whose jobs runner predates the switches, or holds no drafting settings, answers the defaults.

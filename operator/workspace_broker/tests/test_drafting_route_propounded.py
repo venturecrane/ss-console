@@ -87,9 +87,9 @@ def test_each_reply_on_the_filed_sets_reaches_the_propounded_runner_with_every_s
     prior = _delivered(broker, writer)
     out = call(broker, "drafting_job_submit", envelope=_sets(ref, text))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    job = _queued(queue, out["job_id"])
-    assert job["document_class"] == "discovery_set"
-    revise = job["revise"]
+    task = _queued(queue, out["job_id"])
+    assert task["document_class"] == "discovery_set"
+    revise = task["revise"]
     assert revise["prior_job_id"] == prior and revise["folder_id"] == "folder-sets-0001"
     assert [u["file_id"] for u in revise["units"]] == ["file-set-0000", "file-set-0001", "file-set-0002"]
     assert [u["set_type"] for u in revise["units"]] == [
@@ -135,7 +135,7 @@ def test_the_next_reply_revises_the_newest_filing_of_each_set(tmp_path) -> None:
 
 def test_sets_smd_recorded_as_delivered_by_hand_are_revised_in_place(tmp_path) -> None:
     """The 11-24 sets were SMD's hand filing of a failed job. Once recorded
-    (``jobs.drafting.deliver_by_smd``: its proof, then the row delivered), a reply
+    (``tasks.drafting.deliver_by_smd``: its proof, then the row delivered), a reply
     revises them. FALSIFIER: route only the Operator's own deliveries, and the
     hand-filed sets stay SMD's forever."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
@@ -173,13 +173,13 @@ def test_more_sets_than_one_revision_takes_stay_smds(tmp_path) -> None:
     assert out["accepted"] is False and out["code"] == "prior_several_drafts" and out["smd_told"] is True
 
 
-def test_the_broker_and_the_job_share_one_ceiling() -> None:
-    """One value, declared once (operator/contracts/job-lanes.yaml), generated into
+def test_the_broker_and_the_task_share_one_ceiling() -> None:
+    """One value, declared once (operator/contracts/work-kinds.yaml), generated into
     each tree. FALSIFIER: restate a number in either module, and a raise in one
     queues jobs the other refuses."""
-    from workspace_broker import drafting_revise_units, job_lanes
+    from workspace_broker import drafting_revise_units, work_kinds
 
-    assert drafting_revise_units.MAX_UNITS == job_lanes.LANE_REVISE_MAX_UNITS["drafting"] == 30
+    assert drafting_revise_units.MAX_UNITS == work_kinds.LANE_REVISE_MAX_UNITS["drafting"] == 30
 
 
 def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:
@@ -196,24 +196,24 @@ def test_the_same_email_after_its_revision_failed_partway_is_never_started_again
     does, and a second job re-applies the edits to the revised files."""
     broker, db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _delivered(broker, writer)
-    job = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
+    task = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
     fields = {"cents": 40, "reason": "filing_failed: x", "delivery": {"uploads_started": True}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="failed", fields=fields)
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="failed", fields=fields)
     again = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))
     assert again["accepted"] is False and again["code"] == "revision_partly_filed" and again["smd_told"] is True
-    assert job in again["reason"] and not [p for p in queue.glob("*.json") if job not in p.name and p.stem != prior]
+    assert task in again["reason"] and not [p for p in queue.glob("*.json") if task not in p.name and p.stem != prior]
     assert [o["refusal_code"] for o in smd_owed.open_items(db)["owed"]] == ["revision_partly_filed"]
 
 
 def test_the_same_email_after_its_revision_failed_before_filing_revises_afresh(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
-    job = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="failed", fields={"cents": 0, "reason": "x"})
+    task = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 0, "reason": "x"})
     again = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))
-    assert again["accepted"] and again["mode"] == "revise" and again["job_id"] != job
+    assert again["accepted"] and again["mode"] == "revise" and again["job_id"] != task
 
 
 def test_unidentified_filed_sets_are_called_sets(tmp_path) -> None:

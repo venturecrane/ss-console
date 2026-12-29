@@ -481,7 +481,7 @@ def test_past_the_ceiling_the_named_file_then_the_newest_are_read_first(tmp_path
 
 
 def test_a_chronology_the_size_of_the_largest_measured_one_fits_its_cap(tmp_path: Path) -> None:
-    # 509 pages: the measured update in runners/jobs/tests/test_medchron_windows.py; the chronology kind's cap is
+    # 509 pages: the measured update in runners/tasks/tests/test_medchron_windows.py; the chronology kind's cap is
     # packs/law_ca/kinds/medical_chronology/kind.toml cap_micros.
     import tomllib
 

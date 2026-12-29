@@ -314,7 +314,7 @@ def test_a_skills_release_not_published_from_main_is_never_weighed() -> None:
     assert w.pointer("ap-staging") is None
 
 
-def test_tick_still_refuses_skills_flag_force_and_lane_acceptance() -> None:
+def test_tick_still_refuses_skills_flag_force_and_work_kind_acceptance() -> None:
     w, ctx = _cli_world()
     assert cli.main(["release", "--skills", OLD, "--tick"], ctx=ctx) == 2
     assert cli.main(["release", "latest", "--tick", "--force-mid-job"], ctx=ctx) == 2

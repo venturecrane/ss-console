@@ -4,7 +4,7 @@
 The `runner` job of .github/workflows/operator-substrate.yml runs its suite as
 two jobs, one per half, behind a summary job that keeps the required check name
 `runner`. The split is deterministic and needs no stored timings. The two
-matrix files in runners/jobs/tests/spread-files.txt, which hold half the
+matrix files in runners/tasks/tests/spread-files.txt, which hold half the
 suite's time, go one to each half (the N-th, counting from 0, to half N mod 2
 + 1); every other file's half is fixed by its path alone (crc32 of the path
 from operator/, mod 2), so a new file lands in a half without anyone choosing
@@ -26,9 +26,9 @@ import zlib
 from pathlib import Path
 
 OPERATOR = Path(__file__).resolve().parents[1]
-TESTS = OPERATOR / "runners" / "jobs" / "tests"
+TESTS = OPERATOR / "runners" / "tasks" / "tests"
 SPREAD = TESTS / "spread-files.txt"
-PYPROJECT = OPERATOR / "runners" / "jobs" / "pyproject.toml"
+PYPROJECT = OPERATOR / "runners" / "tasks" / "pyproject.toml"
 HALVES = 2
 #: pytest's own default for `python_files`, used when the runner's config sets none.
 PYTEST_DEFAULT_FILES = ["test_*.py", "*_test.py"]

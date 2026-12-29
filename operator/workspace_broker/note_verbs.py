@@ -117,7 +117,7 @@ EM_DASH = "—"
 #: in its place, so a note never carries them (critique fix 8, 2026-12-09).
 TEMPLATE_SLOTS = (SLOT_NAME, SLOT_FILE)
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
-_JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_TASK_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _ANCHOR_SELECT = "id,subject,body,toRecipients,ccRecipients"
 
 

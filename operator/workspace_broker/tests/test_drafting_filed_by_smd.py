@@ -107,7 +107,7 @@ def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:
     assert out["accepted"] and out["mode"] == "draft"
 
 
-def test_the_failed_jobs_own_email_asked_again_still_drafts(tmp_path) -> None:
+def test_the_failed_tasks_own_email_asked_again_still_drafts(tmp_path) -> None:
     """A failed job does not hold its email (the ledger's unique index): the
     same request read again is that request, not a comment on filed documents."""
     broker, _db, _queue, _writer = _seat(tmp_path)
@@ -165,7 +165,7 @@ def _add(broker, job_id, ref, thread, **over):
     return call(broker, "drafting_job_add_to_request", **{**req, "words": "Add follow-ups.", **over})
 
 
-def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_filed_job(tmp_path) -> None:
+def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_filed_task(tmp_path) -> None:
     """The overlay's carry after a hold: the email's thread holds the filed (failed,
     hand-filed) job; the running draft is from another thread. FALSIFIER: drop the
     ``about_filed`` branch and it is refused ``other_thread``; drop ``filed_job``
@@ -247,7 +247,7 @@ def test_a_retry_after_an_unfiled_failure_drafts_afresh(tmp_path) -> None:
     assert out["accepted"] and out["mode"] == "draft"
 
 
-def test_a_hand_filing_proof_makes_the_failed_job_smds(tmp_path) -> None:
+def test_a_hand_filing_proof_makes_the_failed_task_smds(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path)
     jid = _failed(broker, reason="runner_error: the render step failed")
     meta = {"lane": "drafting", "job_id": jid, "files": [{"file_id": "s-0", "size": 10, "sha256": "d" * 64}]}

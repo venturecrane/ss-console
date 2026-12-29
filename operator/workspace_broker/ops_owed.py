@@ -152,11 +152,11 @@ def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: fl
     except ValueError:
         return ""
     concern = ops_concern.parse(payload) if isinstance(payload, dict) else {}
-    lane, matter = concern.get(ops_concern.LANE), concern.get(ops_concern.MATTER)
-    if not (lane and matter):
+    work_kind, matter = concern.get(ops_concern.LANE), concern.get(ops_concern.MATTER)
+    if not (work_kind and matter):
         return ""
-    jobs = ops_concern.delivered_jobs(conn, lane, matter, since=_iso(since_epoch))
-    return f"{lane} job {jobs[-1]['job_id']}" if jobs else ""
+    tasks = ops_concern.delivered_tasks(conn, work_kind, matter, since=_iso(since_epoch))
+    return f"{work_kind} job {tasks[-1]['job_id']}" if tasks else ""
 
 
 def answered_by(

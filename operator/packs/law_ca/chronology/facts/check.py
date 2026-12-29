@@ -1,6 +1,6 @@
 """A visit entry written from its fact list, checked against that list by code. $0, no model.
 
-Ported from the old route (``runners/jobs/jobs/medchron/visits/facts_check.py``), in the reading its
+Ported from the old route (``runners/tasks/tasks/medchron/visits/facts_check.py``), in the reading its
 verdicts were scored with (``tests/test_chron_facts_check_pinned.py``); the parity test runs both on the same
 made-up entries until the old route is removed.
 

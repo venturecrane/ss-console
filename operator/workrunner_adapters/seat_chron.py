@@ -22,7 +22,7 @@
   chronology by the firm's own file name.
 - ``chron_take``, ``chron_progress``, ``chron_hold_allowance``, ``chron_release``,
   ``chron_end``, ``chron_approved``: ``python -m jobs.medchron.workspace_job
-  <verb> <job> ... --by workrunner`` (runners/jobs/jobs/medchron/workspace_job.py):
+  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/medchron/workspace_job.py):
   the job taken (the row RUNNING with a ``workrunner`` reason), its stage note
   (the same text as the sitting's ``continue:`` marker), its wait for SMD's
   approval of pages past the allowance (still running; the ops machine sends
@@ -32,7 +32,7 @@
   built in one function (``chron_argv``).
 - ``chron_deliver``: ``python -m jobs.medchron.deliver_by_smd <job> <record> --by
   workrunner --notify [--update]``, dry run then ``--confirm <digest>``, root
-  (runners/jobs/jobs/medchron/deliver_by_smd.py): the covered set, the pages
+  (runners/tasks/tasks/medchron/deliver_by_smd.py): the covered set, the pages
   read per file and the run's cost, once; a repeat of the digest records nothing.
 """
 
@@ -132,7 +132,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 """
 
 
-#: The chronology lane's take (runners/jobs/jobs/medchron/workspace_job.py): every lane's verbs, its wait for
+#: The chronology lane's take (runners/tasks/tasks/medchron/workspace_job.py): every lane's verbs, its wait for
 #: SMD's approval of pages past the allowance, the pages approved, and the approval the firm's standing
 #: setting writes (``limits.mode: proceed``).
 CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved", "approve-standing")

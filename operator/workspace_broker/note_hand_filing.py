@@ -98,12 +98,12 @@ def waiting(audit_db: str | None, thread: str, thread_of: Callable[[str], frozen
         raise Unreadable("this broker has no audit log to read")
     if not thread:
         raise Unreadable("the answered email's thread is not known")
-    for job_id, ref in _unsettled(audit_db):
+    for task_id, ref in _unsettled(audit_db):
         try:
             if ref and thread in thread_of(ref):
-                return job_id
+                return task_id
         except Unreadable as exc:
-            raise Unreadable(f"the mailbox could not say which thread job {job_id}'s request is in ({exc})") from exc
+            raise Unreadable(f"the mailbox could not say which thread job {task_id}'s request is in ({exc})") from exc
     return None
 
 
@@ -111,9 +111,9 @@ def refusal(job_id: str) -> str:
     """The refusal SMD reads (never the firm): the command's own sentence."""
     return (
         f"this thread's drafting job {job_id} was stopped by SMD and its hand filing is not recorded; record it "
-        f"first (python -m jobs.drafting.deliver_by_smd {job_id} <record.json>), so a change he asks next "
+        f"first (python -m tasks.drafting.deliver_by_smd {job_id} <record.json>), so a change he asks next "
         "revises the filed documents; or, if it gets no hand filing, record why (python -m "
-        f"jobs.drafting.deliver_by_smd {job_id} --no-hand-filing withdrawn|answered_by_email|redone_by_operator). "
+        f"tasks.drafting.deliver_by_smd {job_id} --no-hand-filing withdrawn|answered_by_email|redone_by_operator). "
         "Nothing was recorded"
     )
 

@@ -139,7 +139,7 @@ def stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Non
 
 @pytest.fixture(autouse=True)
 def _a_named_writer(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (wr.SOCKET_ENV, wr.JOBS_JOB_MARKER_ENV, wr.PROOF_RUN_ENV):
+    for name in (wr.SOCKET_ENV, wr.TASKS_TASK_MARKER_ENV, wr.PROOF_RUN_ENV):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(wr.ACTOR_ENV, "workspace:workrunner@example")
     monkeypatch.setattr(wr, "DEFAULT_SOCKET", "/tmp/wr-no-seat-here.sock")
@@ -297,12 +297,12 @@ def test_the_operator_itself_is_never_asked_here(
 
 
 @pytest.mark.parametrize("save", SAVES, ids=lambda s: s.__name__)
-def test_a_child_of_the_seats_own_job_is_never_asked_here(
+def test_a_child_of_the_seats_own_task_is_never_asked_here(
     save: Callable[..., Any], firm: Firm, broker: Broker, stop: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The jobs daemon reads the stop itself before it starts a child."""
     monkeypatch.setattr(wr, "_user", lambda: wr.EXEMPT_USER)
-    monkeypatch.setenv(wr.JOBS_JOB_MARKER_ENV, "01HEXAMPLE")
+    monkeypatch.setenv(wr.TASKS_TASK_MARKER_ENV, "01HEXAMPLE")
     stop("HARD_STOP")
     save(firm.client)
     assert firm.writes()

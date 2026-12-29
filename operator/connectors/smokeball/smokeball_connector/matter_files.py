@@ -506,7 +506,7 @@ def register(server: Any) -> None:
     """``find_files_on_matter``, registered through attachment_tools (server.py
     is size-ratcheted). ``stage_matter_files`` is no longer a tool on any seat
     (ADR 0102 amendment 4): the workspace's reply stages its
-    papers in code (``jobs.handover_attach``), and :func:`stage` stays importable."""
+    papers in code (``tasks.handover_attach``), and :func:`stage` stays importable."""
 
     def _client() -> Any:
         from . import server as _server

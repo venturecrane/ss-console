@@ -136,7 +136,7 @@ def test_the_fake_clients_methods_are_the_real_clients():
     it lacks would pass here and raise on a seat (the 2026-11-07 lesson)."""
     import inspect
 
-    from shared.jobs_client import JobsBrokerClient
+    from shared.tasks_client import JobsBrokerClient
 
     for name in ("library_setup_submit", "library_setup_choose"):
         real = inspect.signature(getattr(JobsBrokerClient, name))

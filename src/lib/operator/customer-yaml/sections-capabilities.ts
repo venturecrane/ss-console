@@ -26,11 +26,11 @@
 
 import type { ValidationError } from './types'
 import { isPlainObject } from './helpers'
-import { LANE_SKILL } from '../job-lanes.generated'
+import { LANE_SKILL } from '../work-kinds.generated'
 
 /**
  * Kind of work -> the skill whose being enabled authors it (capabilities.py JOB_LANES),
- * from operator/contracts/job-lanes.yaml.
+ * from operator/contracts/work-kinds.yaml.
  */
 export const WORK_KIND_SKILL = LANE_SKILL
 export type WorkKind = keyof typeof WORK_KIND_SKILL

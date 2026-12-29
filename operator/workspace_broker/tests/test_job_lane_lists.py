@@ -1,6 +1,6 @@
-"""Every job-lane list the broker holds equals operator/contracts/job-lanes.yaml.
+"""Every job-lane list the broker holds equals operator/contracts/work-kinds.yaml.
 
-The declaration is generated into ``workspace_broker/job_lanes.py``. Each list
+The declaration is generated into ``workspace_broker/work_kinds.py``. Each list
 below was a hand copy; this compares it with the generated constant (by the
 column that says how it differs), so a lane added to the yaml and missed here,
 or a hand list edited alone, fails.
@@ -14,20 +14,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import delivery_proof, fixed_wording, help_signals, reply_binding
-from workspace_broker import job_lanes as jl
+from workspace_broker import work_kinds as jl
 
 #: The lanes whose completion wakes a turn (the lanes a wake word names).
-_WAKE_LANES = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_JOB_KIND.values()}
+_WAKE_WORK_KINDS = {kind.removesuffix("_job") for kind in jl.WAKE_WORD_JOB_KIND.values()}
 
 
-def test_every_lane_writes_a_delivery_proof_row() -> None:
+def test_every_work_kind_writes_a_delivery_proof_row() -> None:
     assert delivery_proof.LANES == frozenset(jl.JOB_LANES)
 
 
-def test_the_reply_wording_lanes_are_the_lanes_that_wake_a_turn() -> None:
-    woken = {kind: lane for kind, lane in fixed_wording.KIND_LANE.items() if kind not in reply_binding.CODE_ONLY_KINDS}
-    assert woken == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_LANES}
-    assert fixed_wording.KIND_LANE["handover_job"] == "handover"
+def test_the_reply_wording_work_kinds_are_the_work_kinds_that_wake_a_turn() -> None:
+    woken = {
+        kind: work_kind
+        for kind, work_kind in fixed_wording.KIND_WORK_KIND.items()
+        if kind not in reply_binding.CODE_ONLY_KINDS
+    }
+    assert woken == {jl.LANE_JOB_KIND[work_kind]: work_kind for work_kind in _WAKE_WORK_KINDS}
+    assert fixed_wording.KIND_WORK_KIND["handover_job"] == "handover"
 
 
 def test_reply_binding_names_every_waking_kind() -> None:
@@ -41,5 +45,5 @@ def test_reply_binding_names_every_waking_kind() -> None:
     )
 
 
-def test_the_help_review_reads_every_queued_lane_and_library_setup() -> None:
+def test_the_help_review_reads_every_queued_work_kind_and_library_setup() -> None:
     assert set(help_signals.LANES) == set(jl.QUEUED_LANES) | {"library_setup"}

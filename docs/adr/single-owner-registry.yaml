@@ -47,31 +47,31 @@ entries:
         why: the renderer, which opens the firm's template and applies a class's product default where a named style is missing
       - path: operator/connectors/smokeball/smokeball_connector/letterhead.py
         why: the renderer's letterhead step, same module
-      - path: operator/runners/jobs/jobs/medchron/config.py
+      - path: operator/runners/tasks/tasks/medchron/config.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
-      - path: operator/runners/jobs/jobs/drafting/pleading.py
+      - path: operator/runners/tasks/tasks/drafting/pleading.py
         why: the drafting lane's one rule-derived layout module, pleading paper and line pitch under Cal. Rules of Court 2.108 and 2.110 (ADR 0083 amendment 2026-11-10, item 2)
     known_violation:
       - path: operator/hermes-smd-overlay/shared/layout_rules.py
         why: a firm's layout rule compiled to the drafting lane's spacing keys, not into the firm's template
-      - path: operator/runners/jobs/jobs/drafting/briefpage.py
+      - path: operator/runners/tasks/tasks/drafting/briefpage.py
         why: "the drafting lane's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
-      - path: operator/runners/jobs/jobs/drafting/firm.py
+      - path: operator/runners/tasks/tasks/drafting/firm.py
         why: declares format.font, format.size_pt and layout keys in drafting-firm.yaml; FORMAT_KEY_HOME names each key's home (template or firm_yaml, ADR 0083 amendment items 1 and 4) and the template-homed ones are the copies this row tracks
-      - path: operator/runners/jobs/jobs/drafting/firm_format.py
+      - path: operator/runners/tasks/tasks/drafting/firm_format.py
         why: the same format and layout key declarations, moved out of firm.py unchanged (2026-11-23) to keep firm.py under the module-size ceiling; firm.py re-exports them
-      - path: operator/runners/jobs/jobs/drafting/firm_rules.py
+      - path: operator/runners/tasks/tasks/drafting/firm_rules.py
         why: "the drafting lane's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
-      - path: operator/runners/jobs/jobs/drafting/house.py
+      - path: operator/runners/tasks/tasks/drafting/house.py
         why: builds the renderer's HouseStyle from drafting-firm.yaml (#3093)
-      - path: operator/runners/jobs/jobs/drafting/layout_keys.py
+      - path: operator/runners/tasks/tasks/drafting/layout_keys.py
         why: the lane's layout keys and their ranges (moved out of revise/checklist.py, 2026-12-14), which a firm's layout rule and the revise step set in code
-      - path: operator/runners/jobs/jobs/drafting/revise/filed.py
+      - path: operator/runners/tasks/tasks/drafting/revise/filed.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
-      - path: operator/runners/jobs/jobs/drafting/revise/inplace.py
+      - path: operator/runners/tasks/tasks/drafting/revise/inplace.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
     new_copy:
-      path: operator/runners/jobs/jobs/newlane/house.py
+      path: operator/runners/tasks/tasks/newlane/house.py
       code: |
         def house_style(firm):
             fmt = firm["format"]
@@ -166,18 +166,18 @@ entries:
     allowed:
       - path: operator/connectors/_sdk/operator_connector_sdk/library/roster.py
         why: the one reader
-      - path: operator/runners/jobs/jobs/attorneys/roster.py
+      - path: operator/runners/tasks/tasks/attorneys/roster.py
         why: the runner's byte-for-byte copy the ADR names
-      - path: operator/runners/jobs/jobs/attorneys/firm.py
+      - path: operator/runners/tasks/tasks/attorneys/firm.py
         why: the publish validator, which reads through that copy
       - path: operator/bin/lib/publish-firm-inputs.sh
         why: the publisher, which moves the bytes and never parses them
       - path: operator/hermes-smd-overlay/firm_inputs_applier/applier.py
         why: the seat's installer, which moves the bytes and never parses them
-      - path: operator/runners/jobs/tools/draft_attorney_roster.py
+      - path: operator/runners/tasks/tools/draft_attorney_roster.py
         why: the tool that drafts a roster for review in the engagements repo
     new_copy:
-      path: operator/runners/jobs/jobs/newlane/signers.py
+      path: operator/runners/tasks/tasks/newlane/signers.py
       code: |
         roster = json.loads(Path("/var/lib/smd-config/attorneys/attorneys.json").read_text())
 
@@ -227,7 +227,7 @@ entries:
       match:
         - '\.create_job\('
         - '\bcron create\b'
-        - '^\s*from cron import jobs|^\s*import cron\.jobs'
+        - '^\s*from cron import tasks|^\s*import cron\.jobs'
     allowed:
       - path: operator/hermes-smd-overlay/bootstrap/cron_materialize.py
         why: the materialization step

@@ -1,6 +1,6 @@
 """``facts.check``'s verdicts are pinned to the ones the old route's entries were written and scored against.
 
-Ported unchanged from the old route's ``runners/jobs/tests/test_visit_facts_check_pinned.py``.
+Ported unchanged from the old route's ``runners/tasks/tests/test_visit_facts_check_pinned.py``.
 
 A held chronology resumes from entries already written and checked; a verdict that moves
 under them asks the writer again and pays again. The page check (visit_check) may read

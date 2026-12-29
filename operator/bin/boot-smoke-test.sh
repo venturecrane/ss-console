@@ -444,8 +444,8 @@ fi
 # list's verbs to the ssh transport above; behaviour per check is what it was
 # when the checks lived here. Read seat-checks.sh for what each check proves.
 TEMPLATES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../templates" && pwd)"
-# shellcheck source=../templates/_job-lanes.generated.sh
-. "${TEMPLATES_DIR}/_job-lanes.generated.sh"
+# shellcheck source=../templates/_work-kinds.generated.sh
+. "${TEMPLATES_DIR}/_work-kinds.generated.sh"
 OVERLAY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hermes-smd-overlay" && pwd)"
 # shellcheck disable=SC2034 # read by seat-checks.sh: seat paths are the Machine's own
 SEAT_ROOT=""
@@ -573,7 +573,7 @@ any_lane_runs() {
 }
 lane_skill_enabled() {
   local skill
-  # A firm-input lane's skill (operator/contracts/job-lanes.yaml), or marketing's.
+  # A firm-input lane's skill (operator/contracts/work-kinds.yaml), or marketing's.
   case " ${SMD_FIRM_INPUT_LANES} marketing " in *" $1 "*) ;; *) return 1 ;; esac
   if [ "$1" = marketing ]; then skill=marketing-request-router; else skill="$(smd_lane_skill "$1")"; fi
   # No customer.yaml reads as authored. One that cannot be read stops the smoke, with the

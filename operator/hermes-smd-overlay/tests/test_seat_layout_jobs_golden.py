@@ -12,12 +12,12 @@ import pytest
 
 from bundle_installer import installer, manifest
 from firm_inputs_applier import applier
-from shared import fleet_facts, lane_proofs, record_store
+from shared import fleet_facts, record_store, work_kind_proofs
 
 # (resolved value, the literal it replaced), captured before the migration.
 GOLDEN: dict[str, tuple[object, object]] = {
     "fleet_facts.DEFAULT_LANE_RUN_DIR": (fleet_facts.DEFAULT_LANE_RUN_DIR, "/run/smd-jobs"),
-    "lane_proofs.DEFAULT_DIR": (lane_proofs.DEFAULT_DIR, "/run/smd-jobs"),
+    "lane_proofs.DEFAULT_DIR": (work_kind_proofs.DEFAULT_DIR, "/run/smd-jobs"),
     "record_store.RESERVED_PREFIXES": (
         record_store.RESERVED_PREFIXES,
         (

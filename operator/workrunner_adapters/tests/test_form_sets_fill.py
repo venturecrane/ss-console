@@ -21,7 +21,7 @@ import pytest
 
 pytest.importorskip("pymupdf")
 pytest.importorskip("numpy")
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs" / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tests"))
 
 from forms_firm_blank import firm_served, firm_style_blank
 

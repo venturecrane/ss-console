@@ -3,17 +3,17 @@
 # (operator/customers/<slug>/lane-proofs.yaml) reach its vault object,
 # vaults/<slug>/lane-proofs.yaml. Sourced, never run, by:
 #   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
-#   operator/bin/lib/stage-lane-proofs-inputs.sh   provisioning
+#   operator/bin/lib/stage-work-kind-proofs-inputs.sh   provisioning
 # Needs r2, r2_uri and r2_bucket (scripts/lib/r2-creds.sh) and uv.
 #
 # The seat adopts the object live: the root config applier's poll loop
-# (operator/hermes-smd-overlay/config_applier/lane_proofs.py) HEADs it every
+# (operator/hermes-smd-overlay/config_applier/work_kind_proofs.py) HEADs it every
 # tick and installs a changed copy root-owned 0644 at
 # <JOBS_DATA_DIR>/lane-proofs.yaml, where the lane-proof gate reads it on every
 # claim. Before 2026-12-09 only the provisioner wrote the object, so a merged
 # revocation reached no seat until someone re-ran it (PR #4475).
 #
-# The validator is the jobs runner's own (python -m jobs.lane_proof), from the
+# The validator is the jobs runner's own (python -m tasks.work_kind_proof), from the
 # checkout this file is in, and nothing is written to R2 before it passes: a
 # typo in a key would otherwise hold a lane the author meant to prove.
 # bash 3.2 compatible (the publisher runs on a laptop too).
@@ -23,18 +23,18 @@ _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 lane_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
 
 # The seat adopter's cap (MAX_BYTES in
-# operator/hermes-smd-overlay/config_applier/lane_proofs.py). A file over it is
+# operator/hermes-smd-overlay/config_applier/work_kind_proofs.py). A file over it is
 # refused here, so the vault never holds bytes every seat would refuse.
 LANE_PROOFS_MAX_BYTES=262144
 
 # lane_proofs_validate <file>: exit 0 when the jobs runner's validator accepts it.
 lane_proofs_validate() {
   command -v uv >/dev/null 2>&1 || {
-    echo "uv not found: cannot run python -m jobs.lane_proof" >&2
+    echo "uv not found: cannot run python -m tasks.work_kind_proof" >&2
     return 1
   }
-  PYTHONPATH="${_LANE_PROOFS_REPO}/operator/runners/jobs" \
-    uv run --quiet --with pyyaml python3 -m jobs.lane_proof "$1"
+  PYTHONPATH="${_LANE_PROOFS_REPO}/operator/runners/tasks" \
+    uv run --quiet --with pyyaml python3 -m tasks.work_kind_proof "$1"
 }
 
 # _lane_proofs_put <file> <key> <work>: upload unless R2 already holds these

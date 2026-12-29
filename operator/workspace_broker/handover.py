@@ -13,7 +13,7 @@ today's path exactly. A job's stop is never listed here: who finishes it is
 declared where the stop is defined (``stop_owners.py``, below).
 
 THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
-root-owned ``lane-proofs.yaml``, read beside ``lane_takers``. A reason not
+root-owned ``lane-proofs.yaml``, read beside ``work_kind_takers``. A reason not
 listed there never opens a row. Absent or unreadable: off. A seat whose firm's
 workspace runner is held (``workrunner.enabled_kinds`` empty in
 ``ops-machine/workspaces.json``) may list none:
@@ -42,11 +42,11 @@ broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
 A JOB REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15). With ``request`` on, a
 firm person's job request is passed to the workspace when the model turn submits it, before any lane job is
-queued (``job_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
+queued (``task_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
 
 THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
-file: a handed job request's answer says so (``job_intake.hand``), and the seat then sends nothing of its own
+file: a handed job request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
 on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
 one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
 open the email's ``no_reply`` row before the turn ends. It needs ``request`` and ``no_reply`` on beside it
@@ -76,7 +76,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import lane_takers, litigation_handed, stop_owners
+from . import work_kind_takers, litigation_handed, stop_owners
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -85,17 +85,17 @@ logger = logging.getLogger(__name__)
 CHANGE_TO_FILED = "change_to_filed"
 COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
-JOB_STOPPED = "job_stopped"
+TASK_STOPPED = "job_stopped"
 NO_REPLY = "no_reply"
-#: A firm person's job request, passed to the workspace at intake, before any lane job (job_intake.py).
+#: A firm person's job request, passed to the workspace at intake, before any lane job (task_intake.py).
 REQUEST = "request"
-REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY, REQUEST})
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_STOPPED, NO_REPLY, REQUEST})
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
 #: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
 KIND_JOB_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
-KIND_JOB_STOPPED = "drafting_job_stopped"
+KIND_TASK_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
@@ -103,14 +103,14 @@ KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
-JOB_KINDS: dict[str, str] = {
-    "drafting": KIND_JOB_STOPPED,
+TASK_KINDS: dict[str, str] = {
+    "drafting": KIND_TASK_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
     "demand": KIND_DEMAND_STOPPED,
 }
 #: Each lane's delivered jobs, one literal statement per stopped kind (a delivered job answers its row).
 DELIVERED_SQL: dict[str, str] = {
-    KIND_JOB_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
+    KIND_TASK_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
     KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_jobs WHERE state='delivered'",
     KIND_DEMAND_STOPPED: "SELECT id FROM demand_jobs WHERE state='delivered'",
 }
@@ -136,7 +136,7 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
-    # i: a firm person's job request, passed to the workspace at intake (job_intake.py, 12-15).
+    # i: a firm person's job request, passed to the workspace at intake (task_intake.py, 12-15).
     (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
@@ -179,15 +179,15 @@ COULD_NOT = frozenset(
 )
 #: The switch's key in the seat's lane-proofs.yaml.
 SWITCH_KEY = "handover_reasons"
-#: How a hand-over is made, beside the reasons (``jobs.lane_proof.HANDOVER_OPTIONS``, kept in step by a test).
+#: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDOVER_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handover_options"
 WHOLE_EMAIL = "whole_email"
-#: A request keeps every ask of its email as a task of its own (:func:`tasks_of`; ``job_intake.hand`` writes them).
+#: A request keeps every ask of its email as a task of its own (:func:`tasks_of`; ``task_intake.hand`` writes them).
 TASKS = "tasks"
 OPTIONS = frozenset({WHOLE_EMAIL, TASKS})
 #: The one task of a row that holds none of its own, by the id the workspace gives it too.
 FIRST_TASK = "first"
-#: The reasons the whole email needs on beside it (``jobs.lane_proof.WHOLE_EMAIL_NEEDS``, which refuses a file
+#: The reasons the whole email needs on beside it (``tasks.work_kind_proof.WHOLE_EMAIL_NEEDS``, which refuses a file
 #: without them): a hand-edited file with either missing reads as the option off.
 WHOLE_EMAIL_NEEDS = frozenset({REQUEST, NO_REPLY})
 
@@ -222,18 +222,18 @@ def ensure(conn: sqlite3.Connection) -> None:
 
 def switched_on() -> frozenset[str]:
     """The reasons this seat hands over; unknown names switch nothing on."""
-    return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
+    return frozenset(work_kind_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
 def whole_email_on() -> bool:
     """Whether this seat hands over the whole email (see the module); off when absent, unreadable, or without
     both reasons it needs (:data:`WHOLE_EMAIL_NEEDS`) switched on."""
-    return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
+    return WHOLE_EMAIL in work_kind_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
 
 
 def tasks_on() -> bool:
     """Whether this seat keeps every ask of an email on its row; off, it holds one kind of work, as before."""
-    return TASKS in lane_takers.authored_list(OPTIONS_KEY)
+    return TASKS in work_kind_takers.authored_list(OPTIONS_KEY)
 
 
 def tasks_of(env: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -293,7 +293,7 @@ def hands_over(code: str) -> bool:
 
 
 #: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
-STOPPED_KINDS = frozenset({*JOB_KINDS.values(), KIND_WORKSPACE_STOPPED})
+STOPPED_KINDS = frozenset({*TASK_KINDS.values(), KIND_WORKSPACE_STOPPED})
 
 
 def admitted(source: str, code: str) -> bool:
@@ -304,7 +304,7 @@ def admitted(source: str, code: str) -> bool:
 def reason_for(source: str, code: str) -> str:
     """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
     if source in STOPPED_KINDS:
-        reason = JOB_STOPPED if hands_over(code) else ""
+        reason = TASK_STOPPED if hands_over(code) else ""
     else:
         reason = ADMITS.get((source, code), ("", ""))[0]
     return reason if reason and reason in switched_on() else ""
@@ -343,7 +343,7 @@ def filed(row: Mapping[str, Any]) -> bool:
     return not isinstance(found, dict) or bool(found.get("files"))
 
 
-def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
+def on_task_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
     """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
     from . import smd_owed  # imports this module: read at call time
@@ -351,17 +351,17 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     head = _REASON_HEAD.match(str(row.get("reason") or ""))
     code = head.group(0) if head else ""
     ref = str(row.get("request_ref") or "")
-    kind = JOB_KINDS.get(lane, "")
+    kind = TASK_KINDS.get(lane, "")
     if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code) or filed(row):
         return False
     if filing_stage(str(row.get("reason") or "")):
         return False  # a filing stage's ending: whether anything reached the matter is unknown, so SMD's
-    klass, number, job = (
+    klass, number, task = (
         str(row.get("document_class") or ""),
         str(row.get("matter_number") or ""),
         str(row.get("id") or ""),
     )
-    detail = f"{klass or lane} job {job} for matter {number or '(none named)'} stopped: {code}"
+    detail = f"{klass or lane} job {task} for matter {number or '(none named)'} stopped: {code}"
     return smd_owed.record(
         db_path,
         None,
@@ -372,7 +372,7 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
         document_class=klass,
         matter_number=number,
         refusal_code=code,
-        envelope={"job_id": job},
+        envelope={"job_id": task},
     )
 
 
@@ -496,7 +496,7 @@ __all__ = [
     "COULD_NOT",
     "DEADLINE",
     "GENERAL_KIND",
-    "KIND_JOB_STOPPED",
+    "KIND_TASK_STOPPED",
     "KIND_JOB_REQUEST",
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
@@ -513,7 +513,7 @@ __all__ = [
     "FILING_PREFIXES",
     "ensure",
     "held_for",
-    "on_job_ended",
+    "on_task_ended",
     "reason_for",
     "row_values",
     "switched_on",

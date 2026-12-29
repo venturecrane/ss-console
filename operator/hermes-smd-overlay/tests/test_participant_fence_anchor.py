@@ -67,7 +67,7 @@ def _dispatch_calls() -> list[tuple[str, int, set[str]]]:
     return found
 
 
-def test_every_send_dispatch_call_site_names_its_anchor_and_lane() -> None:
+def test_every_send_dispatch_call_site_names_its_anchor_and_work_kind() -> None:
     """FALSIFIER: drop ``anchor=``/``lane=`` from any site and this names it."""
     calls = _dispatch_calls()
     # establishment x2, prerendered x3, the withheld notice, rule_dispatch,
@@ -77,7 +77,7 @@ def test_every_send_dispatch_call_site_names_its_anchor_and_lane() -> None:
     assert missing == []
 
 
-def test_a_dispatch_without_an_anchor_or_lane_is_a_type_error() -> None:
+def test_a_dispatch_without_an_anchor_or_work_kind_is_a_type_error() -> None:
     with pytest.raises(TypeError):
         send_dispatch.dispatch(to=["a@x.example"], subject="s", text="t")  # type: ignore[call-arg]
     with pytest.raises(TypeError):
@@ -133,7 +133,7 @@ def test_an_agentmail_seat_anchors_on_the_agentmail_message(monkeypatch) -> None
     }
 
 
-def test_a_job_wake_anchors_on_its_own_job() -> None:
+def test_a_task_wake_anchors_on_its_own_task() -> None:
     TURN_SOURCES.note("s-wake", "webhook:handoff", f"Held: for chronology job {JOB}.")
     assert send_anchor.turn_anchor("s-wake") == {"kind": "medchron_job", "job_id": JOB}
     # A wake the model writes into a cron turn is not a wake.
@@ -150,7 +150,7 @@ def test_a_job_wake_anchors_on_its_own_job() -> None:
         ("litigation", "litigation_job"),
     ],
 )
-def test_every_job_lane_wake_anchors_on_its_job(word: str, kind: str) -> None:
+def test_every_task_work_kind_wake_anchors_on_its_task(word: str, kind: str) -> None:
     """Every job lane, the litigation status lane (#431) included: the broker
     resolves the job's request email and requires its From to be the job's
     requester. FALSIFIER: drop a kind from shared.turn_sources and its wake has
@@ -287,7 +287,7 @@ def test_the_tool_replay_uses_the_noted_held_anchor_once(trust, monkeypatch) -> 
     assert seen[1]["anchor"] == {"kind": "graph_message", "graph_message_id": "AAMkAPPROVAL"}
 
 
-def test_an_out_of_turn_dispatch_forwards_its_own_anchor_and_lane(trust, monkeypatch) -> None:
+def test_an_out_of_turn_dispatch_forwards_its_own_anchor_and_work_kind(trust, monkeypatch) -> None:
     seen: dict = {}
 
     def fake(payload, **kwargs):
@@ -313,7 +313,7 @@ class _Cfg:
         self.personas = personas
 
 
-def test_a_routine_with_its_own_recipient_rides_its_skill_lane(monkeypatch) -> None:
+def test_a_routine_with_its_own_recipient_rides_its_skill_work_kind(monkeypatch) -> None:
     from shared import customer_config
 
     personas = [
@@ -396,7 +396,7 @@ def cron_seat(monkeypatch, tmp_path):
     cron_attribution._CACHE.clear()
 
 
-def test_a_scheduled_turn_of_an_opted_in_skill_rides_its_lane(cron_seat) -> None:
+def test_a_scheduled_turn_of_an_opted_in_skill_rides_its_work_kind(cron_seat) -> None:
     assert send_anchor.routine_turn_lane(_CRON_SID) == "skill:open-house-visitor-capture"
     assert send_anchor.capture_context(_CRON_SID) == (None, "skill:open-house-visitor-capture")
 
@@ -420,16 +420,18 @@ def test_a_scheduled_turn_of_an_opted_in_skill_rides_its_lane(cron_seat) -> None
         (None, [_roster_persona(cron=[])]),
     ],
 )
-def test_no_roster_lane_without_every_authored_fact(cron_seat, name, personas) -> None:
+def test_no_roster_work_kind_without_every_authored_fact(cron_seat, name, personas) -> None:
     cron_seat(name=name or "op-managed:brokery-agent:open-house-visitor-capture", personas=personas)
     assert send_anchor.routine_turn_lane(_CRON_SID) is None
 
 
-def test_a_non_cron_session_has_no_roster_lane(cron_seat) -> None:
+def test_a_non_cron_session_has_no_roster_work_kind(cron_seat) -> None:
     assert send_anchor.routine_turn_lane("s-interactive") is None
 
 
-def test_a_process_singleton_session_never_inherits_the_roster_lane(cron_seat, monkeypatch) -> None:
+def test_a_process_singleton_session_never_inherits_the_roster_work_kind(
+    cron_seat, monkeypatch
+) -> None:
     """FALSIFIER: trust MODE_PROCESS and a turn that noted no session borrows a
     cron session's lane through the process-wide singleton."""
     from shared import provenance
@@ -444,7 +446,7 @@ def test_a_process_singleton_session_never_inherits_the_roster_lane(cron_seat, m
     assert send_anchor.routine_turn_lane(None) == "skill:open-house-visitor-capture"
 
 
-def test_an_unreadable_config_is_no_lane_never_a_raise(cron_seat, monkeypatch) -> None:
+def test_an_unreadable_config_is_no_work_kind_never_a_raise(cron_seat, monkeypatch) -> None:
     from shared import customer_config
 
     def boom(cls, path=None):
@@ -454,7 +456,7 @@ def test_an_unreadable_config_is_no_lane_never_a_raise(cron_seat, monkeypatch) -
     assert send_anchor.routine_turn_lane(_CRON_SID) is None
 
 
-def test_the_send_tool_on_a_scheduled_turn_sends_under_the_roster_lane(
+def test_the_send_tool_on_a_scheduled_turn_sends_under_the_roster_work_kind(
     trust, cron_seat, monkeypatch
 ) -> None:
     """The lane is the scheduler's fact: a payload naming another lane changes nothing."""

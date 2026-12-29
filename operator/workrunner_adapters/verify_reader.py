@@ -13,7 +13,7 @@ FIXED WORDS ONLY. The answer is strict JSON, one ``{"n", "verdict", "part"}`` pe
 once more, then ``Unavailable``; a model that cannot be reached is ``Unavailable`` at once. Order is the
 caller's: reader B's reverse order is result_verify's to make, never this module's.
 
-SPEND. The call goes through the jobs runner's doorway (runners/jobs/jobs/llm.py ``Doorway``), on the same
+SPEND. The call goes through the jobs runner's doorway (runners/tasks/tasks/llm.py ``Doorway``), on the same
 client the worker's page read uses (prepare_reads ``_client``: the walled wrapper, never a key here), and its
 usage row is written to ``<home>/worker-runs/verify-usage.jsonl`` (``ledger_path``): token counts, the model and
 the stage, no text. The caller reserves before its first call (prepare_reads ``reserve(home, "verify", limit)``)

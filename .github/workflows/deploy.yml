@@ -250,7 +250,7 @@ jobs:
         run: npm ci
 
       # Each seat's lane-proofs.yaml is validated by the jobs runner's own
-      # validator (python -m jobs.lane_proof, run through uv with pyyaml) before
+      # validator (python -m tasks.work_kind_proof, run through uv with pyyaml) before
       # it is written to the vault the seat adopts it from
       # (scripts/lib/lane-proofs-publish.sh).
       - name: Set up uv (the lane-proofs validator)
@@ -439,7 +439,7 @@ jobs:
           # not-volume-forward-compatible, so a failing seat halts for a hand
           # instead of rolling back onto the moved tree. The move is
           # operator/fleet/volume-epoch (mirrored by JOBS_VOLUME_EPOCH in
-          # entrypoint-lanes.sh; tests/operator-entrypoint.test.ts pins the pair),
+          # entrypoint-work-kinds.sh; tests/operator-entrypoint.test.ts pins the pair),
           # compared with the LAST BUILT commit's, not this merge's parent: a merge
           # whose own build was skipped (main moved, exit 4 below) is built by a
           # later merge, whose parent already carries the new epoch. No file at

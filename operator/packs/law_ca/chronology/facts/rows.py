@@ -1,6 +1,6 @@
 """A visit's fact rows merged by code. $0, no model.
 
-Ported from the old route (``runners/jobs/jobs/medchron/visits/facts_merge.py``), unchanged in what it
+Ported from the old route (``runners/tasks/tasks/medchron/visits/facts_merge.py``), unchanged in what it
 does; the parity test runs both on the same made-up rows until the old route is removed.
 
 The fact-list writer asks the model for a visit's medical facts as rows, one
