@@ -135,6 +135,27 @@ def test_a_layout_rule_for_other_documents_is_kept_and_code_lays_none_of_it(ws, 
     assert "(said for: motions to compel; " in ws.laid(tmp_path, "motion_to_compel")
 
 
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("Demand Letter", "demand_letter"),
+        ("demand-letter", "demand_letter"),
+        ("demand_letter.pre_suit", "demand_letter"),
+        ("Mediation  Brief", "mediation_brief"),
+        ("demand letters", None),
+        ("our demand letter", None),
+        ("memo. Only the long ones", None),
+        ("memo.long ones", None),
+        (".memo", None),
+    ],
+)
+def test_a_kind_spelled_another_way_is_that_kind_and_any_other_words_stay_as_said(ws, said, kept) -> None:
+    """Spelling only: a plural, or a word more, is not the kind's name, and is never widened to it."""
+    ws.keep(ws.request(VENUE), VENUE, said)
+    ws.desk.install()
+    assert ws.rules() == [([kept], None) if kept else (["as_said"], said)]
+
+
 def test_asked_twice_it_is_one_rule(ws) -> None:
     owed = ws.request(VENUE)
     kept = ws.keep(owed, VENUE, WHERE)["proposal_id"]
