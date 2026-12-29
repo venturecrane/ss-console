@@ -197,33 +197,7 @@ made = build_client_from_env().create_folder(mid, name, parent or None) or {}
 fid = str(made.get("id") or made.get("folderId") or "")
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": fid} if fid else {"ok": False, "error": "no_folder"}))
 """,
-    "send_file": """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-mid, folder_id, _folder_name, path, name = sys.argv[1:6]
-data = open(path, "rb").read()
-os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
-build_client_from_env().add_file(mid, name, data, folder_id=folder_id)
-print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
-""",
-    # the older client's own (seat_scripts.VERSION_SCRIPT) does not say a refusal made before anything was sent as one
-    "send_version": """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-mid, fid, version, folder, name, path = sys.argv[1:7]
-data = open(path, "rb").read()
-os.remove(path)
-c = build_client_from_env()
-try:
-    c.add_file_version(mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
-except RuntimeError as exc:
-    if not str(exc).endswith("nothing sent"):
-        raise  # it may have gone: no answer
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "version_refused"}))
-    raise SystemExit
-print("@@SEAT@@" + json.dumps({"ok": True}))
-""",
-    # The two halves of a large file (seat.py ``_large``). A begin that broke may have left an empty file: no answer
+    # The two halves of a file's send (seat.py ``_write``). A begin that broke may have left an empty file: no answer
     "begin_send_file": """
 import json, sys
 from smokeball_connector.client import build_client_from_env

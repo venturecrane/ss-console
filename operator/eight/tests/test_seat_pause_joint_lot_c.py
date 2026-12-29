@@ -135,7 +135,15 @@ def here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Here:
 
 
 @pytest.fixture
-def ours(here: Here) -> real.RealSeat:
+def stored(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The addresses a file's bytes went to, at a store that takes them."""
+    put: list[str] = []
+    monkeypatch.setattr(real.httpx, "put", lambda url, **_kw: put.append(url) or httpx.Response(200))
+    return put
+
+
+@pytest.fixture
+def ours(here: Here, stored: list[str]) -> real.RealSeat:
     return real.RealSeat(f"hermes-{SLUG}", REPO, log=lambda _line: None)
 
 
@@ -144,15 +152,6 @@ def paper(tmp_path: Path) -> str:
     path = tmp_path / "work.pdf"
     path.write_bytes(b"%PDF- invented")
     return str(path)
-
-
-@pytest.fixture
-def large(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Every file is a large one, and its bytes go to a store that takes them. The addresses they went to."""
-    put: list[str] = []
-    monkeypatch.setattr(real, "MOST_BYTES", 4)
-    monkeypatch.setattr(real.httpx, "put", lambda url, **_kw: put.append(url) or httpx.Response(200))
-    return put
 
 
 levels = pytest.mark.parametrize("level", ["HARD_STOP", "unreadable"])
@@ -173,39 +172,27 @@ def ask(ours: real.RealSeat, op: str, paper: str) -> dict[str, Any]:
 
 
 @levels
-def test_the_real_send_file_against_a_paused_seat_ends_as_seat_paused(here: Here, paper: str, level: str) -> None:
+def test_the_real_begin_against_a_paused_seat_ends_as_seat_paused(here: Here, level: str) -> None:
     here.stop(level)
-    placed = here.at / "smd-workrunner-0123"
-    placed.write_bytes(Path(paper).read_bytes())
     seat = WorkspaceSeat(SLUG, probe=__file__)
     with pytest.raises(SeatError) as caught:
-        seat.connector(PROGRAMS["send_file"], M, FOLDER, "Work", str(placed), "A.pdf")
+        seat.connector(PROGRAMS["begin_send_file"], M, FOLDER, "Work", "A.pdf", "0" * 64)
     (done,) = here.done
     assert "@@SMD-SEAT-PAUSED@@" in done.stdout + done.stderr
     assert real.error_code(caught.value) == "seat_paused"
-    assert here.writes() == [] and not placed.exists()
+    assert here.writes() == []
 
 
 @levels
 @saves
 def test_every_save_of_a_paused_seat_is_refused_and_nothing_is_sent(
-    here: Here, ours: real.RealSeat, paper: str, op: str, level: str
+    here: Here, ours: real.RealSeat, stored: list[str], paper: str, op: str, level: str
 ) -> None:
-    here.stop(level)
-    assert ask(ours, op, paper) == {"ok": False, "error": "seat_paused"}
-    assert here.writes() == [] and len(here.done) == 1  # a write is asked once
-
-
-@levels
-@pytest.mark.parametrize("op", ["send_file", "send_version"])
-def test_a_large_file_of_a_paused_seat_is_refused_as_paused(
-    here: Here, ours: real.RealSeat, paper: str, large: list[str], op: str, level: str
-) -> None:
-    """FALSIFIER: ``begin_send_version`` answers whatever broke as ``version_refused``, so a paused revision was taken for
+    """FALSIFIER: ``begin_send_version`` answers whatever broke as ``version_refused``, so a paused revision is taken for
     a file the client changed."""
     here.stop(level)
     assert ask(ours, op, paper) == {"ok": False, "error": "seat_paused"}
-    assert here.writes() == [] and large == []
+    assert here.writes() == stored == [] and len(here.done) == 1  # a write is asked once
 
 
 # -- the job runner's own three calls ----------------------------------------------------------------------------------
@@ -237,27 +224,18 @@ def test_the_job_runners_reads_go_on_while_paused(here: Here) -> None:
 
 @pytest.mark.parametrize("level", [None, "OK"])
 @saves
-def test_a_seat_nobody_paused_saves_as_today(
-    here: Here, ours: real.RealSeat, paper: str, op: str, level: str | None
+def test_a_seat_nobody_paused_saves(
+    here: Here, ours: real.RealSeat, stored: list[str], paper: str, op: str, level: str | None
 ) -> None:
     if level:
         here.stop(level)
     assert ask(ours, op, paper)["ok"] is True
-    assert here.writes()
+    assert here.writes() and stored == ([] if op == "make_folder" else ["https://s3.test/up"])
 
 
-@pytest.mark.parametrize("op", ["send_file", "send_version"])
-def test_a_large_file_goes_as_today(here: Here, ours: real.RealSeat, paper: str, large: list[str], op: str) -> None:
-    here.stop("OK")
-    assert ask(ours, op, paper)["ok"] is True and large == ["https://s3.test/up"]
-
-
-@pytest.mark.parametrize("size", ["small", "large"])
 def test_a_file_the_client_changed_is_still_told_apart_from_a_pause(
-    here: Here, ours: real.RealSeat, paper: str, size: str, request: pytest.FixtureRequest
+    here: Here, ours: real.RealSeat, paper: str
 ) -> None:
-    if size == "large":
-        request.getfixturevalue("large")
     here.stop("OK")
     got = ours.call("send_version", **(VERSION | {"version": "v-0", "path": paper}))
     assert got == {"ok": False, "error": "version_refused"} and here.writes() == []

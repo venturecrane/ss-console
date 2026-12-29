@@ -17,6 +17,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import httpx
 import pytest
 from tasks.workspace_seat import ACTOR
 
@@ -147,26 +148,24 @@ def test_the_papers_are_looked_at_by_their_own_verb_from_a_file_placed_first(wir
 
 
 @pytest.mark.parametrize("op", ["make_folder", "send_file", "send_version"])
-def test_a_write_to_the_clients_system_names_its_writer_and_its_file_goes_first(
-    op: str, wire: Wire, seat: real.RealSeat, tmp_path: Path
+def test_a_write_to_the_clients_system_names_its_writer_and_a_files_bytes_never_go_to_the_seat(
+    op: str, wire: Wire, seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "w").write_bytes(b"the work")
+    put = list[tuple[str, bytes]]()
+    monkeypatch.setattr(real.httpx, "put", lambda url, content, **_k: put.append((url, content)) or httpx.Response(200))
     args = {n: "x" for n in OPS[op].args.replace("?", "").split()} | (
         {} if op == "make_folder" else {"path": str(tmp_path / "w")}
     )
-    seat.call(op, **args)
-    (asked,) = [(a, e) for a, _i, e in wire.calls if a[0] != "fly"]
-    assert len(named(asked[1])) == 1 and asked[0][2] == real.CONNECTOR and "the work" not in str(asked[0])
-    if op == "make_folder":
-        assert len(wire.calls) == 1
-        return
-    put, _asked, gone = wire.calls
-    assert put[1] == b"the work" and "chown hermes /tmp/smd-workrunner-" in put[0][-1] and " rm -f " in gone[0][-1]
-    wire.calls = []
-    wire.says = [done(code=1, err=real.CRASHED)]  # it broke there: it may have gone, so nothing says it did not
-    assert seat.call(op, **args)["error"].startswith("seat_error") and len(wire.calls) == 3
-    wire.calls = []
+    wire.says = [done({"ok": True, "url": "https://store.example.test/a", "write": {}})]
+    assert seat.call(op, **args)["ok"]
+    assert all(a[0] != "fly" and a[2] == real.CONNECTOR and len(named(e)) == 1 for a, _i, e in wire.calls)
+    assert "the work" not in str(wire.calls) and len(wire.calls) == (1 if op == "make_folder" else 2)
+    assert put == ([] if op == "make_folder" else [("https://store.example.test/a", b"the work")])
+    wire.calls, wire.says = [], [done(code=1, err=real.CRASHED)]  # its begin broke there: it may have gone
+    assert seat.call(op, **args)["error"].startswith("seat_error") and len(wire.calls) == 1
     if op == "send_file":
+        wire.calls = []
         assert seat.call(op, **args | {"folder_id": ""})["error"] == "no_folder" and not wire.calls
 
 
@@ -350,22 +349,3 @@ def test_what_the_connectors_programs_say(client: Client, seat: real.RealSeat, m
     assert seat.call("responsible_attorney", matter_id="none") == {"ok": True, "name": ""}
     (row,) = told("files_meta", M, F)["files"]
     assert (row["id"], row["file"]["name"], row["file"]["isDeleted"]) == (F, "A", False)
-
-
-def test_a_version_the_connector_refused_unsent_is_said_and_any_other_failure_is_no_answer(
-    client: Client, tmp_path: Path
-) -> None:
-    fails: list[Exception] = [RuntimeError("the file moved; nothing sent"), RuntimeError("the upload broke"), OSError()]
-    said = []
-    for exc in [None, *fails]:
-
-        def add(*args: Any, _exc: Exception | None = exc, **expected: Any) -> None:
-            assert args == (M, F, b"work") and set(expected.values()) == {"v1", "d", "A.docx"}
-            if _exc:
-                raise _exc
-
-        client.add_file_version = add  # type: ignore[attr-defined]
-        (tmp_path / "work").write_bytes(b"work")
-        said.append(told("send_version", M, F, "v1", "d", "A.docx", str(tmp_path / "work")))
-        assert not (tmp_path / "work").exists()
-    assert said == [{"ok": True}, {"ok": False, "error": "version_refused"}, None, None]

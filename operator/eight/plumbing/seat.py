@@ -34,14 +34,12 @@ from eight.plumbing.thread import ROW_ID
 Answer = dict[str, Any]
 MARK, WAIT_S = "@@SEAT@@", 900
 TRIES, PAUSE_S = 3, 10.0
-PUT_S = 120.0  # each read or write of a large file's put may wait this long
+PUT_S = 120.0  # each read or write of a file's put may wait this long
 #: A read that reached nothing waits a restarting seat out: these pauses, no try begun past RESTART_S after the first.
 RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
 SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
-#: More than this never goes in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
-MOST_BYTES = 25 * 1024 * 1024
 CRASHED = b"Traceback (most recent call last)"
 
 
@@ -173,11 +171,10 @@ class RealSeat:
         return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "tasks.handover_seat", verb, *args]))
 
     @contextmanager
-    def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
+    def _placed(self, path: str, data: bytes) -> Iterator[bool]:
         """A file in the seat's /tmp for one command. Whatever keeps it from landing, nothing was sent; taking it away
-        again never hides that command's answer. ``owner``: who may read it there, when that is not root."""
-        give = f" && chown {owner} {path}" if owner else ""
-        put = f"umask 077; {{ cat > {path}{give}; }} || {{ echo {MARK}NOT_PLACED; exit 1; }}"
+        again never hides that command's answer."""
+        put = f"umask 077; {{ cat > {path}; }} || {{ echo {MARK}NOT_PLACED; exit 1; }}"
         try:
             try:
                 done = self.root(["sh", "-c", put], data)
@@ -201,8 +198,12 @@ class RealSeat:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
 
     def _write(self, name: str, held: Answer) -> Answer:
-        """A program that writes to the client's system. A file goes to the seat first, for the agent user to read: until
-        the whole of it is there, nothing is asked. A new file with no folder would make one of its own every time."""
+        """A program that writes to the client's system. A new file with no folder would make one of its own every time.
+
+        A file is begun on the seat, its bytes put from here straight to the store, and ended on the seat. It is one send:
+        once begun, whatever breaks says it may have gone. Only a put that stored nothing, refused or never connected, is
+        made again, to the same address of the same file: one that timed out may have landed. The address is a
+        credential: it is held here and nowhere else, not in an error either."""
         if name == "send_file" and not held["folder_id"]:
             return {"ok": False, "error": "no_folder"}
         writer = WorkspaceSeat(self.slug, probe=str(self.probe))  # it names the workspace as who writes, as today
@@ -211,19 +212,6 @@ class RealSeat:
             return writer.connector(PROGRAMS[name], *held.values())
         data = Path(held["path"]).read_bytes()
         sha256 = hashlib.sha256(data).hexdigest()
-        if len(data) > MOST_BYTES:
-            return self._large(writer, name, held, data, sha256)
-        path = f"/tmp/smd-workrunner-{sha256[:16]}"
-        with self._placed(path, data, "hermes") as placed:
-            if not placed:
-                return {"ok": False, "error": "record_not_placed"}
-            return writer.connector(PROGRAMS[name], *(held | {"path": path}).values())
-
-    def _large(self, writer: WorkspaceSeat, name: str, held: Answer, data: bytes, sha256: str) -> Answer:
-        """A large file: begun on the seat, its bytes put from here straight to the store, and ended on the seat. It is one
-        send like any other: once begun, whatever breaks says it may have gone. Only a put that stored nothing, refused or
-        never connected, is made again, to the same address of the same file: one that timed out may have landed. The
-        address is a credential: it is held here and nowhere else, not in an error either."""
         begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
         if not begun.get("ok"):
             return begun
