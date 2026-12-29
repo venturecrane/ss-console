@@ -289,7 +289,9 @@ def test_a_slip_a_fix_brought_is_fixed_too_and_the_work_is_saved(stand: Stand, a
     assert stand.go() == "filed" and len(stand.seat.files()) == len(stand.replies()) == 1
     assert stand.steps()[-4:] == [s + again for s in ("fix", "confirm", "fix 2", "confirm 2")]
     assert slip in stand.given("fix 2" + again) and slip in stand.given("confirm 2" + again)
-    assert WRONG not in stand.given("fix 2" + again)  # what the first fix put right is not sent back again
+    # The second check may only say "that was not fixed", so what was first found goes with it.
+    first = stand.rec.state["refused"] if again else WRONG
+    assert first in stand.given("fix 2" + again) and first in stand.given("confirm 2" + again)
 
 
 def test_what_the_checker_still_finds_wrong_after_two_fixes_is_smds(stand: Stand) -> None:

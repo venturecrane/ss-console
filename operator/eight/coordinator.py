@@ -140,9 +140,10 @@ class Coordinator:
             back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
             new = changes.listed(self.rec, self.route.settings, "fix" + n)
             given = (lead, back, ("What the Worker changed", fixed), *new)
-            found = self.step("confirm" + n, "checker.md", CHECKER, *given)
-            if self.right("confirm" + n, found):
+            said = self.step("confirm" + n, "checker.md", CHECKER, *given)
+            if self.right("confirm" + n, said):
                 return
+            found += f"\n\nThe Checker said this after that fix. Put right what it still finds wrong:\n{said}"
         raise ForSmd("still_wrong", "The Checker still finds something wrong after the Worker's second fix.")
 
     def finish(self, plan: str) -> str:
