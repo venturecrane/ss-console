@@ -17,7 +17,7 @@ first checks the installed CLI's help names each one, else ``cli_flags_missing``
 
 The installed CLI offers no ``--max-turns``; with no tools the call has nothing to turn on. The prompt goes in on
 standard input from a file code wrote. The working folder is a fresh empty folder outside the checkout, so no
-project file is near it. The run gets no seat token (``OPS_LEAD=1``: ops-tool-env takes it) and no hand-work mark.
+project file is near it. The run gets no seat token (``OPS_LEAD=1``: ops-tool-env takes it).
 
 It is NOT run under ops-job, whose log copy in ``~/logs`` is never deleted and would keep the model's answer, and
 with it words of the firm's papers. :func:`launch` holds the same busy mark itself (``~/locks/<pid>.lock``, which
@@ -71,8 +71,8 @@ def missing_flags(text: str) -> list[str]:
 
 
 def env() -> dict[str, str]:
-    """What the run receives: no seat token, no hand-work mark (module doc)."""
-    out = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", "FLY_API_TOKEN")}
+    """What the run receives: no seat token (module doc)."""
+    out = {k: v for k, v in os.environ.items() if k != "FLY_API_TOKEN"}
     return {**out, "OPS_LEAD": "1"}
 
 

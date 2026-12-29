@@ -173,6 +173,8 @@ def _undo(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
             gone = next((r for r in _again(broker, sender, found) if r["id"] == rule_id), None)
             if gone is None:
                 raise ForSmd("no rule on this person's list is the one they want gone")
+            if rule_said.in_force(gone["text"], gone):
+                raise ForSmd("the rule is gone, and another in the same words still applies")
             return _done(broker, email, sender, gone)
         if rule["whose"] == THEIRS:
             say = rule_said.someone_elses(rule["text"])

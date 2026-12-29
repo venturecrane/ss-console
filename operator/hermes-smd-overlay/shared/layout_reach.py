@@ -13,7 +13,9 @@ recorded for (``doc_kinds``, ``shared/wording_rules.py``), and this module
 compiles it for exactly those of them the drafting lane lays out. A
 rule whose kinds include none of them (a demand letter, a complaint) compiles no
 layout clause at all, whatever the switch says: it is kept under its own kinds,
-for whoever makes those documents to read, and never reaches another kind.
+for whoever makes those documents to read, and never reaches another kind. So is
+the part of a rule that is for the documents its own words name
+(``wording_rules_store.NAMED_IN_RULE``), whose kinds are never read from its words.
 
 EXISTING RULES ARE NOT REWRITTEN. A rule confirmed before its kinds were
 recorded compiles exactly as :func:`shared.layout_rules.compile_adjustments`
@@ -31,7 +33,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from shared import layout_rules, logic_in_code
+from shared import layout_rules, logic_in_code, wording_rules_store
 
 #: The manifest's record of whether layout.json was compiled with recorded kinds.
 MANIFEST_KEY = "layout_reach"
@@ -77,7 +79,7 @@ def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
     A rule that recorded no kinds compiles as
     :func:`shared.layout_rules.compile_adjustments` does it. One that recorded
     its kinds compiles for them and nothing else: always when none of them is
-    laid out, and otherwise only when on.
+    laid out or its words name some of them, and otherwise only when on.
     """
     rules: list[dict[str, Any]] = []
     for adj in adjustments or ():
@@ -85,7 +87,8 @@ def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
             continue
         rule_id, text = str(adj.get("id") or ""), str(adj.get("text") or "")
         kinds = adj.get("doc_kinds")
-        if kinds and (reach_on or not _laid_out(kinds)):
+        named = wording_rules_store.NAMED_IN_RULE in (kinds or ())
+        if kinds and (reach_on or named or not _laid_out(kinds)):
             body = _scoped_rule(adj)
         else:
             body = layout_rules.compile_rule(text, str(adj.get("at") or ""))

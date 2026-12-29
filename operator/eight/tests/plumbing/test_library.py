@@ -327,6 +327,19 @@ def test_rules_that_cannot_be_read_are_never_called_none(seat: FakeSeat, tmp_pat
         assert "NO RULES" not in shown and "Whose is this?" not in shown
 
 
+def test_a_rule_that_names_its_documents_itself_is_in_scope_and_a_kept_one_must_name_them(
+    seat: FakeSeat, tmp_path: Path
+) -> None:
+    must = "A PREFERENCE for this kind must name it in its own words"
+    rules(seat, {"rule_id": "a1", "text": "Every widget note is dated.", "doc_kinds": [library.NAMED_IN_RULE]})
+    lay(seat, tmp_path)
+    here, _, elsewhere = held(tmp_path, ".")["rules.txt"].partition(library.OTHER_KINDS)
+    assert "Every widget note is dated." in here and must in here + elsewhere
+    usual = library.KINDS[0]
+    lay(seat, tmp_path, usual)
+    assert must not in held(tmp_path, ".", usual)["rules.txt"]
+
+
 def test_no_rules_is_said_as_none(seat: FakeSeat, tmp_path: Path) -> None:
     assert "NO RULES recorded for widget note" in lay(seat, tmp_path)[1]
 

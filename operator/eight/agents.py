@@ -38,7 +38,7 @@ class Stopped(Exception):
 def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: int | None = None,
            seconds: float | None = None) -> None:  # fmt: skip
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
-    env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", SEAT_TOKEN)}
+    env = {k: v for k, v in os.environ.items() if k != SEAT_TOKEN}
     env.update({"OPS_LEAD": "1", SEAT_APP: place.seat_app})  # eight.tool reads the second
     cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(place.repo / SETTINGS),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
