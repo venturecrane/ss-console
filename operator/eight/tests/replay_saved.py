@@ -30,7 +30,7 @@ NOT SHOWN BY IT, whichever the shape:
                           being made is taken to have been there.
   who the reply goes to   the seat chooses that from its own row; the record names the request alone.
   the conversation        taken as read, with nothing new in it.
-  the seat's own rules    the fake seat stands for them, and takes a large file whole (its three steps: test_large.py).
+  the seat's own rules    the fake seat stands for them, and takes a file whole (its three steps: test_send.py).
   what a request taught   the lasting preferences in a hand-back are not given to anyone.
   a request with no save  one closed with no reply, sent to SMD, or a scheduled run is not replayed."""
 

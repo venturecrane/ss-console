@@ -162,7 +162,9 @@ def papers(seat: real.RealSeat, far: Seat, op: str, args: dict[str, Any]) -> Non
 
 
 def test_every_way_ends_in_the_seats_command_or_in_a_program_of_this_sides_own() -> None:
-    assert THERE and all(o.name in PROGRAMS for op, o in OPS.items() if o.way and op not in THERE)
+    begun = {"send_file", "send_version"}  # a file's send is begun there, its bytes put from here
+    ours = {f"begin_{o.name}" if op in begun else o.name for op, o in OPS.items() if o.way and op not in THERE}
+    assert THERE and ours <= set(PROGRAMS)
 
 
 @pytest.mark.parametrize("every", [False, True], ids=["what it must have", "every argument"])
