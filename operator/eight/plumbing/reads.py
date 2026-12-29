@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from jobs import seat_layout
-from jobs.matter import pull
-from jobs.proof.readback import remote_sha
-from jobs.seat import normalize_file
+from tasks import seat_layout
+from tasks.matter import pull
+from tasks.proof.readback import remote_sha
+from tasks.seat import normalize_file
 
 if TYPE_CHECKING:
     from eight.plumbing.seat import RealSeat

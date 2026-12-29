@@ -197,7 +197,7 @@ def test_a_changed_brief_reads_again(tmp_path: Path, world: Confirm, monkeypatch
 
 
 def test_the_prefix_and_the_last_page_are_marked_for_the_cache() -> None:
-    from jobs.llm import build_params_marked  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.llm import build_params_marked  # pyright: ignore[reportMissingImports] - the task runner
 
     unit = Unit("k", "section", [Material("text", "a | page 1", "A."), Material("text", "a | page 2", "B.")])
     blocks, _m = check_call.content(unit, lambda _t: None)

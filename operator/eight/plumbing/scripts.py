@@ -77,7 +77,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
 """,
     "page_readings": """
 import json, sys
-from jobs.matter.store import PageStore
+from tasks.matter.store import PageStore
 root, sha = sys.argv[1], sys.argv[2]
 pages = [int(p) for p in sys.argv[3].split(",") if p]
 held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)

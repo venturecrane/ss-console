@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import library_find as F
 from workrunner_adapters import row_examples, seat_stock, stock_keeper as K
@@ -241,7 +241,7 @@ def test_the_keep_judges_the_file_as_the_keeper_does_and_refuses_every_operator_
 def test_a_seat_before_open_kinds_is_said_in_one_line_and_never_waited_on(
     world: W.World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from jobs.library_setup import stock as stock_mod
+    from tasks.library_setup import stock as stock_mod
 
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     row_examples.find(seat, home, LIEN, stock)
@@ -460,7 +460,7 @@ def test_a_seat_that_gives_nothing_marks_nothing_and_a_second_find_asks_again(
 
 
 def test_a_rows_find_pulls_once_even_when_the_seat_is_behind(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    from jobs.library_setup import stock as stock_mod
+    from tasks.library_setup import stock as stock_mod
 
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     row_examples.find(seat, home, LIEN, stock)

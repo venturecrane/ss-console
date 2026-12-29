@@ -15,7 +15,7 @@ and words stay on the seat, and its name only in a listing.
   reads it), removed again on any failure; it answers the sha256 of the made bytes, computed in memory, which
   the root submit is given (``--sha256``) and refuses any other bytes under.
 * :data:`RECORD_SCRIPT`: as root, the write record's rows that name a file the Operator filed: the connector's
-  document writes (``SMOKEBALL_WRITE``), and the jobs runner's deliveries, which are exempt from those
+  document writes (``SMOKEBALL_WRITE``), and the task runner's deliveries, which are exempt from those
   (``smokeball_connector/write_record.py``): ``DELIVERY_PROVEN`` (``files[]``: file id and sha256, every lane)
   and each lane's ``*_JOB_DELIVERED`` or ``*_TASK_DELIVERED`` row (``files[]``, a file id or sha256 where the lane keeps one). A
   ``*_JOB_ADDED`` row (files SMD added by hand) and a delivery's cited sources are not read. ``first_ts`` is
@@ -102,9 +102,9 @@ JUDGE_SCRIPT = (
     + f"\nSEAT_BEHIND = {SEAT_BEHIND!r}"
     + """
 import inspect
-from jobs.firmbase import adopt, own_papers, uploader
-from jobs.firmbase.hunt_rules import RULES
-from jobs.library_setup import stock
+from tasks.firmbase import adopt, own_papers, uploader
+from tasks.firmbase.hunt_rules import RULES
+from tasks.library_setup import stock
 from smokeball_connector.form_letter_facts import responsible_attorney
 firm = frozenset(q.get("firm_digests") or [])
 # A seat whose jobs package predates a verdict input judges without it; the workspace settles those codes again.
@@ -177,7 +177,7 @@ MAKE_SCRIPT = (
     + """
 import shutil, tempfile
 from pathlib import Path
-from jobs.library_setup import stock
+from tasks.library_setup import stock
 d = tempfile.mkdtemp(prefix="smd-stock-", dir="/tmp")  # 0700, the hermes user's: root reads it
 done = False
 try:

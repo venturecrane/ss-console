@@ -3,7 +3,7 @@
 WHY. A lead names a folder by ``folder_name`` only, and the seat's filing made a folder of that name whenever it was
 given no id (seat_scripts.py ``FOLDER_HEAD``), so every filing into a folder the matter already had made a second one of
 the same name beside it, and a path ("Discovery/Responses") was made as one top-level folder of that whole name. The
-Operator's own filings look the folder up first (jobs/filing.py ``top_folder``); the lead's did not.
+Operator's own filings look the folder up first (tasks/filing.py ``top_folder``); the lead's did not.
 
 THE RULE (:func:`find`). Names are compared by one normalisation (:func:`norm`), used for matching and for telling
 paths apart alike: look-alike characters folded (NFKC, curly quotes and dashes as plain ones), runs of white space as

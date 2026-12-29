@@ -2,7 +2,7 @@
 
 - ``litigation_envelope``: the waiting job's envelope, root (``<LITIGATION_QUEUE>/<job>.json``, written by the
   broker's ``litigation_job_submit`` for a request or the weekday schedule; once taken, its job dir's copy);
-- ``litigation_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.litigation.workspace_job <verb>
+- ``litigation_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.litigation.workspace_task <verb>
   <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the litigation lane);
 - ``litigation_inputs``: the same command's ``inputs``, root, read only: the job file the seat's own route
   would have written, the firm's litigation settings, whether the cycle's list allowance stops the list, and
@@ -34,10 +34,10 @@ from typing import Any
 from workrunner_adapters.seat_errors import SENTINEL, SeatUnreachable, run_call, seat_command
 from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, cents_args, dry_unknown, take_argv
 
-#: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
+#: The longest stage note a litigation row carries (tasks/litigation/workspace_task.py ``MARKER_MAX``).
 MARKER_MOST = 40
 LITIGATION = Lane(
-    module="jobs.litigation.workspace_job",
+    module="tasks.litigation.workspace_task",
     verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver", "textcache", "state"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="LITIGATION_QUEUE",
@@ -52,9 +52,9 @@ ROW_WORDS = {**{s: s for s in ("queued", "running", "delivered", "failed")}, "he
 #: The ledger asked by root, in the jobs venv: argv is the row.
 ROW_SCRIPT = f"""
 import json, os, sys
-from jobs.broker_client import BrokerClient
-from jobs.seat_env import SOCKET_ENV
-from jobs.litigation_lane import LitigationBroker
+from tasks.broker_client import BrokerClient
+from tasks.seat_env import SOCKET_ENV
+from tasks.litigation_work_kind import LitigationBroker
 row = LitigationBroker(BrokerClient(os.environ[SOCKET_ENV])).status(sys.argv[1]) or {{}}
 print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
 """

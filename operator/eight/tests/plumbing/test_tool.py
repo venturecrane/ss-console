@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import importlib
 import json
+import pkgutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import tasks
 
 from eight import tool
 from eight.plumbing import cost, library, ready_made, thread
 from eight.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
 SETTINGS = json.loads((Path(tool.__file__).parent / "settings.json").read_text())
-CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python"
+CALL = "cd /home/ops/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/task runners/jobs/.venv/bin/python"
 #: Each verb with words that fit it.
 FITTING = {
     "cases": ["invented"],
@@ -208,7 +211,12 @@ def denied(command: str) -> bool:
         f"{CALL} -m eight.coordinator {ROW}",
         *(f"{CALL} -m eight.{m} {ROW}" for m in ("supervisor", "finish", "save", "reply", "record")),
         *(f"{CALL} operator/eight/{m}.py" for m in ("coordinator", "supervisor", "finish", "save", "reply", "record")),
-        f"{CALL} -c 'from jobs.seat import x'",
+        *(
+            f"{CALL} -m {p}.{m} x"
+            for p in ("jobs", "tasks")
+            for m in ("handover_seat", "seat", "workspace_seat", "filing")
+        ),
+        *(f"{CALL} -c 'from {p}.seat import x'" for p in ("jobs", "tasks")),
         f"{CALL} eight/plumbing/take.py",
         "fly ssh console -a app",
         "/usr/local/bin/fly ssh sftp",
@@ -221,6 +229,15 @@ def denied(command: str) -> bool:
 )
 def test_what_saves_sends_or_spends_is_refused(command: str) -> None:
     assert denied(command)
+
+
+def test_a_program_that_runs_under_two_names_is_refused_under_both() -> None:
+    """``jobs.x`` is the program ``tasks.x``: one the list refuses by either name is refused by the other too."""
+    pairs = [(f"jobs.{m.name}", f"tasks.{m.name}") for m in pkgutil.iter_modules(tasks.__path__)]
+    refused = [pair for pair in pairs if any(denied(f"{CALL} -m {name} x") for name in pair)]
+    assert ("jobs.handover_seat", "tasks.handover_seat") in refused
+    assert [name for pair in refused for name in pair if not denied(f"{CALL} -m {name} x")] == []
+    assert all(importlib.import_module(old).__name__ == new for old, new in refused)
 
 
 def test_the_tool_and_ordinary_work_are_not_refused() -> None:

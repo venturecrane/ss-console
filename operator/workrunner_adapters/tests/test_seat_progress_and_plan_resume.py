@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from jobs import seat_bound
-from jobs.negotiation import plan_budget
+from tasks import seat_bound
+from tasks.negotiation import plan_budget
 
 from workrunner_adapters import seat_calls, seat_errors, seat_negotiation
 

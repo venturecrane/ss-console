@@ -91,11 +91,11 @@ _FINAL_ERRORS = frozenset({"bad_id"})
 def canonical(name: Any) -> str:
     """The root wording store's kind for a library slot or a kind's name (``discovery_responses``,
     ``demand_letter.pre_suit``), "" for one the store cannot hold. The kinds are the store's own list
-    (jobs.wording_rules_store ``KINDS``, byte for byte the root's); the name is read by firm_rules ``kind_of``,
+    (tasks.wording_rules_store ``KINDS``, byte for byte the root's); the name is read by firm_rules ``kind_of``,
     the one map every rule is read by, so a kind kept here is one a row of that slot is given."""
     if not isinstance(name, str):
         return ""
-    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+    from tasks import wording_rules_store  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
     kind = firm_rules.kind_of("_".join(name.replace("-", " ").lower().split()))[0]  # the map rules are read by
     return kind if kind in wording_rules_store.KINDS else ""

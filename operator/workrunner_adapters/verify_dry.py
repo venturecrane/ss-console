@@ -51,7 +51,7 @@ def _row(home: Path) -> dict[str, Any]:
 
 def located(data: bytes, counted_as: str) -> str | None:
     """The text python-docx gives at ``counted_as`` (merged cells once a row), or None where nothing is there."""
-    import docx  # pyright: ignore[reportMissingImports] - python-docx, in the jobs runner's venv
+    import docx  # pyright: ignore[reportMissingImports] - python-docx, in the task runner's venv
 
     try:
         doc = docx.Document(io.BytesIO(data))

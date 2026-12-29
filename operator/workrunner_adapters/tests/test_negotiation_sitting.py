@@ -1,6 +1,6 @@
 """The negotiation watch's slot through the real kind and the real runner, on a made-up matter: the seat stood in
 (its take, plan and writer), the readers stood in (each answers its run from a script), and the seat's own
-deciding code (jobs/negotiation/votes.py) deciding. Every fixture is made up.
+deciding code (tasks/negotiation/votes.py) deciding. Every fixture is made up.
 
 What is held here: a row is planned only when both readers give the identical entry and code's checks pass on it;
 an entry one gives alone, or code rejects, is surfaced, never entered; the planned outcomes are what the seat writer
@@ -121,8 +121,8 @@ def answer(index: list[dict[str, Any]], said: dict[str, Any]) -> dict[str, Any]:
 
 def seat_decides(plan: dict[str, Any], record: dict[str, Any], state: Path) -> list[dict[str, Any]]:
     """What the seat writer's dry run decides on a staged record: its own parser and its own plan of each matter
-    (jobs/negotiation/enter_record.py, enter_outcomes.py), on the plan's documents."""
-    from jobs.negotiation import enter_outcomes as eo, enter_record, messages, quotes, scan, votes
+    (tasks/negotiation/enter_record.py, enter_outcomes.py), on the plan's documents."""
+    from tasks.negotiation import enter_outcomes as eo, enter_record, messages, quotes, scan, votes
 
     fields = enter_record.parse(record, record["job"], {})
     firm = quotes.Firm(frozenset(plan["firm"]["domains"]), tuple(plan["firm"]["names"]))
@@ -462,8 +462,8 @@ def test_a_hold_and_check_reads_the_held_set_by_whole_matters_and_writes_nothing
     assert {op for op, _ in seat.calls} == {"negotiation_plan", "negotiation_enter"}
     assert all(a["confirm"] is None for op, a in seat.calls if op == "negotiation_enter") and seat.entered == []
     writes = (out / "seat-writes.log").read_text().splitlines()
-    assert writes[0] == "/py -m jobs.negotiation.workspace_job take dry-sitting-negotiation-1 --by workrunner"
-    assert any("jobs.negotiation.enter_by_workspace" in w and "--confirm" in w for w in writes)
+    assert writes[0] == "/py -m tasks.negotiation.workspace_task take dry-sitting-negotiation-1 --by workrunner"
+    assert any("tasks.negotiation.enter_by_workspace" in w and "--confirm" in w for w in writes)
 
 
 def test_whole_matters_fill_a_slot_to_twenty_and_a_larger_matter_is_never_split() -> None:

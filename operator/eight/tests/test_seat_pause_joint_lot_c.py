@@ -1,5 +1,5 @@
 """Both halves of a pause together: the real programs the workspace runs on the seat (``plumbing/scripts.py`` and
-``jobs.workspace_seat``), in a real process of their own, against a stop file that says paused, and what they really
+``tasks.workspace_seat``), in a real process of their own, against a stop file that says paused, and what they really
 printed read by the workspace's real seat, down to the one code it acts on.
 
 Only two things are made up: the way in (``fly`` and the seat's probe, played here on this machine: nothing is reached)
@@ -24,9 +24,9 @@ from typing import Any
 
 import httpx
 import pytest
-from jobs import workspace_seat
-from jobs.seat import SeatError
-from jobs.workspace_seat import RemoteApiError, WorkspaceSeat
+from tasks import workspace_seat
+from tasks.seat import SeatError
+from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
 
 from eight.plumbing import seat as real
 from eight.plumbing.scripts import PROGRAMS

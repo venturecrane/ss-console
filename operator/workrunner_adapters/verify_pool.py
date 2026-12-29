@@ -14,8 +14,8 @@ raised in the main thread, which only waits here) is the same: new calls stop, t
 THE BOUND. Each call is a model request through the workspace's root wrapper (wrapper_api ``WrapperClient``: two
 short-lived processes that wait on the network, ``--api-ready`` and ``--api``), so the cost of a call held open is a
 waiting process, not CPU. Four is the width the workspace already runs through the same wrapper on the same key (the
-litigation read passes' default ``read_workers``, jobs/litigation/firm.py; the exhibit reads' ``CONCURRENCY``,
-jobs/drafting/exhibit_reads.py), so a check beside them does not open a new kind of load on the key's rate limit.
+litigation read passes' default ``read_workers``, tasks/litigation/firm.py; the exhibit reads' ``CONCURRENCY``,
+tasks/drafting/exhibit_reads.py), so a check beside them does not open a new kind of load on the key's rate limit.
 """
 
 from __future__ import annotations

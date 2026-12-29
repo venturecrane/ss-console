@@ -155,7 +155,7 @@ def health_lines(workrunner: Path, on: bool) -> list[str]:
 
 
 def _unruled() -> dict[str, str]:
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     return own_papers.unruled()
 
