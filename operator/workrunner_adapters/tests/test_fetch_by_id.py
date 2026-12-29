@@ -1,8 +1,8 @@
 """Files fetched by their own ids (seat_pull.py): a byte duplicate is its original's bytes under its own name, one
 file that does not come never loses the others, and the matter is never listed.
 
-Run in the jobs venv (CI's runner half 1 extras), where the jobs runner's own pull is importable. Invented ids, names
-and bytes. The seat's script is the real one, run over a stand-in connector; the jobs runner's mint and https fetch
+Run in the jobs venv (CI's runner half 1 extras), where the task runner's own pull is importable. Invented ids, names
+and bytes. The seat's script is the real one, run over a stand-in connector; the task runner's mint and https fetch
 are stood in at its seat calls.
 """
 
@@ -19,10 +19,10 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("jobs.matter.pull")
-pytest.importorskip("jobs.seat")
+pytest.importorskip("tasks.matter.pull")
+pytest.importorskip("tasks.seat")
 
-from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, this venv's
+from tasks.matter import pull  # pyright: ignore[reportMissingImports] - the task runner, this venv's
 
 from workrunner_adapters import row_tools, seat_calls, seat_pull
 from workrunner_adapters.seat_errors import unreachable
@@ -58,7 +58,7 @@ class Firm:
         return {"id": fid, "name": self.names.get(fid, f"Doc {fid}"), "sizeBytes": len(self.files[fid]), "fileExtension": ".pdf",
                 "folder": {"id": "fo-1"}, "isDeleted": fid in self.deleted, "dateCreated": "2031-02-01T00:00:00Z"}  # fmt: skip
 
-    # the jobs runner's ssh seat
+    # the task runner's ssh seat
     def list_files(self, _matter: str) -> list[dict[str, Any]]:
         raise AssertionError("the whole matter was listed for a fetch by id")
 

@@ -1,9 +1,9 @@
 """The real seat: ``call(op, **args)`` reaches the client's Operator from its workspace. The contract is ``__init__.py``.
 
-Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``jobs.handover_seat``)
-and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the jobs runner's own
+Three ways in, ``OPS`` says which each call takes: root over ssh, for the broker's own command (``tasks.handover_seat``)
+and the firm's files; the connector's Python as the agent user, through ``bin/seat-probe.sh``; and the task runner's own
 ssh seat, for listings and downloads. Every one carries the workspace's mark, so a release waits for it, and is stopped
-on the seat before we stop waiting here (jobs.seat_bound). Only an op's name and its code are ever logged.
+on the seat before we stop waiting here (tasks.seat_bound). Only an op's name and its code are ever logged.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from jobs import case_turn, seat_bound, seat_layout
-from jobs.seat import SeatError, SshSeat
-from jobs.seat_env import SOCKET_ENV
-from jobs.workspace_seat import WorkspaceSeat
+from tasks import case_turn, seat_bound, seat_layout
+from tasks.seat import SeatError, SshSeat
+from tasks.seat_env import SOCKET_ENV
+from tasks.workspace_seat import WorkspaceSeat
 
 from eight.plumbing import OPS, reads
 from eight.plumbing.reads import SeatUnreachable
@@ -170,7 +170,7 @@ class RealSeat:
 
     def broker(self, verb: str, *args: str) -> Answer:
         socket = f"{SOCKET_ENV}={seat_layout.BROKER_SOCKET}"
-        return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "jobs.handover_seat", verb, *args]))
+        return _said(self.root(["env", socket, seat_layout.TASKS_PYTHON, "-m", "tasks.handover_seat", verb, *args]))
 
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:

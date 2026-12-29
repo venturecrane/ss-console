@@ -5,11 +5,11 @@
 #
 # It runs operator/workrunner_adapters/seat_job.py from this workspace's
 # checkout (OPS_REPO, default ~/dev/ss-console), brought to main first (else it
-# waits needs_smd:workrunner_checkout_stuck), with the jobs runner's venv, which
+# waits needs_smd:workrunner_checkout_stuck), with the task runner's venv, which
 # must hold every module the job's lane imports (made or refreshed by
 # ops-jobs-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
 # needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
-# jobs runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
+# task runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
 # The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent. On a client
 # workspace it runs on the client's own metered key (2026-12-11), which the wrapper reads as root from
 # ~/.ops-secrets and gives the agent alone, under a dollar budget from the job's cap; the key is taken out
@@ -171,7 +171,7 @@ elif ! canary_passed; then
   fi
 fi
 
-# THE PYTHON. The jobs runner's venv, and nothing else: a step runs in a child that sees only this python's
+# THE PYTHON. The task runner's venv, and nothing else: a step runs in a child that sees only this python's
 # own site-packages (workrunner/core/executor.py CHILD_ENV), so every module the job's lane imports must be
 # installed in it, read from this checkout, at the checkout's pins (workrunner_adapters/lane_python.py, per
 # lane: a chronology is never held for the records contract). Check, refresh and check again happen under
@@ -184,7 +184,7 @@ fi
 # changes between offers is not mailed again, and the mail and this log say which cause it is.
 PY="$REPO/operator/runners/jobs/.venv/bin/python"
 # The check sees the venv exactly as a step's child does: PYTHONPATH the operator tree alone
-# (workrunner/core/executor.py CHILD_ENV), so the jobs runner it reads is the venv's own install.
+# (workrunner/core/executor.py CHILD_ENV), so the task runner it reads is the venv's own install.
 lane_ok() {
   [ -x "$PY" ] && (cd "$REPO/operator" && PYTHONPATH="$REPO/operator" \
     "$PY" -m workrunner_adapters.lane_python --check-kind "${kind:-unknown}") >/dev/null 2>>"$log"

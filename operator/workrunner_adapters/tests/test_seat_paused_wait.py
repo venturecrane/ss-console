@@ -44,7 +44,7 @@ class Clock:
 @pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     made = Clock()
-    from jobs import seat_bound
+    from tasks import seat_bound
     from workrunner_adapters import seat_errors
 
     for module in (
@@ -82,7 +82,7 @@ class Firm:
     def root(self, argv: list[str], stdin: bytes = b"", timeout_s: int = 0) -> subprocess.CompletedProcess[bytes]:
         self.clock.now += 5
         module, verb = argv[argv.index("-m") + 1], argv[argv.index("-m") + 2]
-        what = verb if module.endswith("workspace_job") else module.rsplit(".", 1)[1]
+        what = verb if module.endswith("workspace_task") else module.rsplit(".", 1)[1]
         what += ":confirm" if "--confirm" in argv else ""
         self.ran.append(what)
         if self.on(self.down):

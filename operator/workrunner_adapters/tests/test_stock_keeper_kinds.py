@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import seat_stock, stock_keeper as K, stock_keeper_state as S, stock_plan as P
 from workrunner_adapters.seat_stock_scripts import SEAT_BEHIND
@@ -72,7 +72,7 @@ def test_a_kind_ruled_after_the_last_pass_runs_at_the_next_tick_without_a_reset(
 ) -> None:
     """A complete pass under other rules (here: before the memo's) is not fresh: the next tick stocks the new
     kind, judging only its files; the other kinds' verdicts are kept."""
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     _switched_on(world, monkeypatch)
     seat = W.seat(world, monkeypatch)
@@ -113,8 +113,8 @@ def test_a_seat_that_does_not_know_a_kind_is_retried_with_no_relisting(
 
     FALSIFIER: a pass with a kind behind was not fresh, so every hourly tick began a whole pass and listed every
     Open and Pending matter again until the seat took the release."""
-    from jobs.firmbase import own_papers
-    from jobs.library_setup import stock
+    from tasks.firmbase import own_papers
+    from tasks.library_setup import stock
 
     _switched_on(world, monkeypatch)
     seat = W.seat(world, monkeypatch)
@@ -143,7 +143,7 @@ def test_a_seat_that_does_not_know_a_kind_is_retried_with_no_relisting(
 def test_one_paper_is_never_planned_under_two_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
     """FALSIFIER: the plan of each kind read the slots held before the pass, never the ones the kinds before it
     had just planned, so a file two kinds' rules both took was submitted twice in one pass."""
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     row = {"id": "F1", "versionId": "v1", "name": "Both.docx", "matter_id": "M1"}
     monkeypatch.setattr(own_papers, "candidates", lambda kind, rows, counts=None: [row])
@@ -160,7 +160,7 @@ def test_one_paper_is_never_planned_under_two_kinds(monkeypatch: pytest.MonkeyPa
 
 
 def test_health_names_each_slot_with_no_rule_and_why() -> None:
-    from jobs.firmbase import hunt_rules
+    from tasks.firmbase import hunt_rules
 
     lines = S.health_lines(Path("/nonexistent-keeper-home"), True)
     unruled = {ln.split()[1]: ln.split()[2] for ln in lines if ln.startswith("STOCKUNRULED ")}

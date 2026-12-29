@@ -17,10 +17,10 @@ seat_calls.py, which this wraps and never extends):
   candidates on the first firm); the bytes stay where the firm's files already are.
 * ``record``: the seat's write record's rows that name a file the Operator filed, after a cursor, read only
   as root (ids, methods, digests and times only; which rows, seat_stock_scripts.py).
-* ``ledger``: the library's examples and retired entries (``jobs.library_stock_seat ledger``), root.
+* ``ledger``: the library's examples and retired entries (``tasks.library_stock_seat ledger``), root.
 * ``roster``: the firm's roster's attorneys, by name, or why it could not be read.
 * ``submit``: one pick made into an example on the seat (``stock.example_made`` then ``stock.write`` into a
-  folder of /tmp, as the hermes user), then stocked (``jobs.library_stock_seat submit --sha256 <made sha>``,
+  folder of /tmp, as the hermes user), then stocked (``tasks.library_stock_seat submit --sha256 <made sha>``,
   root), the folder removed by the same root command. A folder a killed keeper left is removed by ``sweep``
   at the next run's start. The answer carries the made file's sha256, the one the library's ledger will hold.
 
@@ -155,7 +155,7 @@ class StockSeat:
         return dict(self.seat._payload(out))
 
     def ledger(self) -> dict[str, Any]:
-        done = self.seat._root([self.seat.layout["TASKS_PYTHON"], "-m", "jobs.library_stock_seat", "ledger"])
+        done = self.seat._root([self.seat.layout["TASKS_PYTHON"], "-m", "tasks.library_stock_seat", "ledger"])
         got = _last_json(done.stdout)
         if got is None or got.get("state") not in ("ok", "empty"):
             return {"ok": False, "error": "ledger_unreadable"}
@@ -204,7 +204,7 @@ class StockSeat:
             return {"status": "made_failed", "reasons": ["bad_spool"]}
         s, jobs_py = self.seat, self.seat.layout["TASKS_PYTHON"]
         line = (
-            f"env {s.broker_env()} {jobs_py} -m jobs.library_stock_seat submit --dir {spool} "
+            f"env {s.broker_env()} {jobs_py} -m tasks.library_stock_seat submit --dir {spool} "
             f"--sha256 {made_sha} --source-matter-id {pick['matter_id']} --wait {SUBMIT_WAIT_S}; "
             f"rc=$?; rm -rf {spool}; exit $rc"
         )

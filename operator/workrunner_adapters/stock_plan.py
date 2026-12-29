@@ -1,7 +1,7 @@
 """The library keeper's choices from what it has read, as pure functions (stock_keeper.py, 2026-12-21).
 
-What to judge, what the library already holds, and the picks to submit, built on the jobs runner's own rules
-(``jobs.firmbase.own_papers``: ``kinds``, ``candidates``, ``plan``; ``jobs.firmbase.uploader``: ``Written``,
+What to judge, what the library already holds, and the picks to submit, built on the task runner's own rules
+(``tasks.firmbase.own_papers``: ``kinds``, ``candidates``, ``plan``; ``tasks.firmbase.uploader``: ``Written``,
 ``own_owner``). No I/O and no seat call: the keeper reads, these decide, the keeper writes.
 
 * :func:`wanted`: each kind's candidate files (named as the kind, not as unfinished, and not in the Document
@@ -41,7 +41,7 @@ MAX_TRIES = 2
 
 
 def recent_years() -> int:
-    from jobs.firmbase.hunt import RECENT_YEARS
+    from tasks.firmbase.hunt import RECENT_YEARS
 
     return int(RECENT_YEARS)
 
@@ -71,7 +71,7 @@ def roster_tag(names: Iterable[str], record: bool = True) -> str:
 
 
 def written(rows: Iterable[Mapping[str, Any]], read: bool, since: str = "") -> Any:
-    from jobs.firmbase.uploader import Written
+    from tasks.firmbase.uploader import Written
 
     return Written.from_rows(rows, since) if read else Written.unread()
 
@@ -80,7 +80,7 @@ def owner(rows: Sequence[Mapping[str, Any]], record: Any) -> tuple[str | None, s
     """The Operator's own owner id and its code (``uploader.own_owner``): the owners of the files it created,
     and of the files it did not, created after its write record began (where the record speaks: an older file
     may be one of its own, uploaded before the record, and is no evidence either way)."""
-    from jobs.firmbase.uploader import own_owner
+    from tasks.firmbase.uploader import own_owner
 
     created, outside = [], []
     for r in rows:
@@ -97,7 +97,7 @@ def firm_digests(verdicts: Mapping[str, Any], record: Any) -> frozenset[str]:
     keeper could not tell), whose bytes the Operator did not write first. A staff re-save of an Operator draft
     is never one: the draft's bytes came before it. Never a held example's own digest: whether a held example
     is the Operator's is what its re-check asks."""
-    from jobs.firmbase.uploader import UNSURE
+    from tasks.firmbase.uploader import UNSURE
 
     out = set()
     for v in verdicts.values():
@@ -183,7 +183,7 @@ def resettle(
     """(the verdicts settled again, the keys to judge again). Only a verdict in :data:`RESETTLE` with its marks
     cached and its file listed at the same version. One that was ours and is now the firm's has no pick cached:
     it is judged again (downloaded); every other change is made here."""
-    from jobs.firmbase.uploader import Marks, verdict
+    from tasks.firmbase.uploader import Marks, verdict
 
     by = {(str(r.get("id")), str(r.get("versionId") or "")): r for r in rows}
     out, again = {}, []
@@ -226,7 +226,7 @@ def wanted(
 ) -> list[dict[str, Any]]:
     """[{key, kind, item}] for each candidate not yet judged at its version, kinds in order, newest first.
     ``kinds``: only these (a pass for one kind), else every kind with a rule (``own_papers.kinds``)."""
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     out = []
     firm = _firm_rows(rows, ctx.library)
@@ -320,13 +320,13 @@ def _slots(ledger: Mapping[str, Any], submitted: Mapping[str, Any]) -> tuple[set
 
 
 def _max_copy() -> int:
-    from jobs.library_stock_seat import MAX_COPY_BYTES
+    from tasks.library_stock_seat import MAX_COPY_BYTES
 
     return int(MAX_COPY_BYTES)
 
 
 def _pickable(v: Mapping[str, Any]) -> bool:
-    from jobs.firmbase.uploader import UNSURE
+    from tasks.firmbase.uploader import UNSURE
 
     return v.get("code") == "pick" and v.get("ours") is False and v.get("ours_code") not in UNSURE
 
@@ -343,7 +343,7 @@ def planned(
 ) -> list[dict[str, Any]]:
     """The picks to submit, as dicts of ``own_papers.Pick``'s fields, every kind's in turn (``kinds``: as
     :func:`wanted`)."""
-    from jobs.firmbase import own_papers
+    from tasks.firmbase import own_papers
 
     held, retired, held_counts, held_bytes, refused = _slots(ledger, submitted)
     tag, library = (ctx.tag, ctx.library) if ctx else ("", {})

@@ -1,6 +1,6 @@
 """Every call this side makes to the seat's own command, taken by that command itself.
 
-``RealSeat`` builds the line; what follows ``jobs.handover_seat`` in it goes to the real ``handover_seat.run``, and that
+``RealSeat`` builds the line; what follows ``tasks.handover_seat`` in it goes to the real ``handover_seat.run``, and that
 one's own answer comes back over the wire. Only the broker behind it and the client's system are invented. A verb, a
 word more or less, or a name in a record that the two sides do not share is red here. Every value is made up.
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from jobs import handover_attach, handover_seat
+from tasks import handover_attach, handover_seat
 
 from eight.plumbing import OPS
 from eight.plumbing import seat as real
@@ -56,7 +56,7 @@ class Seat:
         elif "rm" in line:
             self.placed.pop(line[-1]).unlink()
         else:
-            words = line[line.index("jobs.handover_seat") + 1 :]
+            words = line[line.index("tasks.handover_seat") + 1 :]
             self.words.append(words)
             here = [str(self.placed.get(w, w)) for w in words]
             said = handover_seat.run(here, self.broker, lambda: self.sha, lambda: self.matter, lambda: self)

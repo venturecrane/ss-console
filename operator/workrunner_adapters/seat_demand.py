@@ -2,18 +2,18 @@
 
 - ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<job>.json``, written by the
   broker's ``demand_job_submit``; once taken, the copy its job dir keeps);
-- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.demand.workspace_job <verb> <job> ...
+- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.demand.workspace_task <verb> <job> ...
   --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand lane);
-- ``demand_inputs``: ``python -m jobs.demand.workspace_job inputs <job> --by workrunner``, root, read only: the
+- ``demand_inputs``: ``python -m tasks.demand.workspace_task inputs <job> --by workrunner``, root, read only: the
   matter record as the lane reads it, the firm's demand settings and the files they pin, the attorney roster,
   and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
 - ``demand_pull``: the matter's files pulled into the workspace by the demand lane's own pull
-  (jobs/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
-  client over ssh (jobs/seat.py ``SshSeat``): it reads the seat and writes nothing there;
-- ``demand_deliver``: ``python -m jobs.demand.deliver_by_smd <job> --filed <id>:<role> ... --by workrunner
+  (tasks/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
+  client over ssh (tasks/seat.py ``SshSeat``): it reads the seat and writes nothing there;
+- ``demand_deliver``: ``python -m tasks.demand.deliver_by_smd <job> --filed <id>:<role> ... --by workrunner
   --notify``, dry run then ``--confirm <digest>``, root: every filed file read back from the matter by its id
   and sha256, the delivery recorded, the Operator's own reply in the request thread
-  (jobs/demand/workspace_delivery.py).
+  (tasks/demand/workspace_delivery.py).
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ from workrunner_adapters.seat_take import (
     unanswered,
 )
 
-#: The longest stage note a demand's progress row carries (jobs/demand/workspace_job.py ``MARKER_MAX``).
+#: The longest stage note a demand's progress row carries (tasks/demand/workspace_task.py ``MARKER_MAX``).
 MARKER_MOST = 60
 DEMAND = Lane(
-    module="jobs.demand.workspace_job",
+    module="tasks.demand.workspace_task",
     verbs=(*TAKE_VERBS, "inputs"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="DEMAND_QUEUE",
@@ -58,7 +58,7 @@ def demand_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list
 
 def deliver_argv(layout: dict[str, str], job: str, filed: list[list[str]], confirm: str | None) -> list[str]:
     """The recorder's dry run, or its confirm with the dry run's digest: each filed file by id and role."""
-    argv = [layout["TASKS_PYTHON"], "-m", "jobs.demand.deliver_by_smd", job]
+    argv = [layout["TASKS_PYTHON"], "-m", "tasks.demand.deliver_by_smd", job]
     for file_id, role in filed:
         argv += ["--filed", f"{file_id}:{role}"]
     argv += ["--by", "workrunner", "--notify"]
@@ -114,7 +114,7 @@ class DemandOps(TakeOps):
 
     def op_demand_pull(self, matter_id: str, firm_dir: str, client_emails: list[str], dest: str) -> dict[str, Any]:
         """The demand lane's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
-        from jobs.demand import firm as firm_mod, pull  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.demand import firm as firm_mod, pull  # pyright: ignore[reportMissingImports] - the task runner
 
         firm = firm_mod.load(firm_dir)
         try:

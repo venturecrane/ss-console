@@ -59,7 +59,7 @@ LANE_JOBS: tuple[LaneJob, ...] = (
         stops_end_failed=True,
         direct=True,
     ),
-    # The litigation status list and its reports: the jobs runner's own litigation job, unchanged, through the seat
+    # The litigation status list and its reports: the task runner's own litigation job, unchanged, through the seat
     # and the workspace's model wrapper; its verdict recorded by the lane's own report on the seat (litigation_sitting.py).
     litigation_sitting.LANE,
 )

@@ -6,7 +6,7 @@ workspace route laid out every example of the kind, every attorney's together, s
 checks read them all as one, and its rules were keyed on whoever sent the request: a paralegal asking about
 an attorney's matter got the paralegal's rules, not the attorney's.
 
-THE ATTORNEY (``decide``), as the seat's drafting lane decides it (jobs/drafting/library_pick.py
+THE ATTORNEY (``decide``), as the seat's drafting lane decides it (tasks/drafting/library_pick.py
 ``matter_attorney_or_stop`` and the SDK's resolver): the matter's responsible attorney, read from the case
 system the lane's own way (smokeball_connector.form_letter_facts.responsible_attorney), checked against the
 firm's roster (caller.matter_attorney); unless the request names one of the firm's attorneys
@@ -59,7 +59,7 @@ class Whose:
 def decide(responsible: str | None, request: str, roster_json: bytes) -> Whose:
     """The attorney, from the matter's responsible attorney's name, the request's words and the seat's roster
     file (b"" when none is installed)."""
-    from jobs.demand import terms  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+    from tasks.demand import terms  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
     from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports] - the jobs venv's
     from operator_connector_sdk.library.caller import known_attorneys, matter_attorney  # pyright: ignore[reportMissingImports]
     from operator_connector_sdk.library.resolver import choose_signer  # pyright: ignore[reportMissingImports]

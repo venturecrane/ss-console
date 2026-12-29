@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
-pytest.importorskip("jobs.drafting.exhibits", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - imported after the skips, which need the jobs venv
 

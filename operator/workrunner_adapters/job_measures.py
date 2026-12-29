@@ -3,7 +3,7 @@
 For every job a sitting runs, whatever its ending: the limits it ran under (the per-job cap; for a
 chronology also the month's budget and what was spent of it, and the cycle's pages left) and what it
 measured that its seat row does not hold (a chronology's pages) are put on the job's row on the seat
-(``seat("measures", ...)``: the broker's ``job_measures_record``, by ``python -m jobs.job_measures``). Its
+(``seat("measures", ...)``: the broker's ``job_measures_record``, by ``python -m tasks.task_measures``). Its
 cost reaches the row with its delivery, as today. The seat's read derives what a job went past.
 
 The broker writes ``limits: proceed`` into the queue file of every job it queues while the seat's

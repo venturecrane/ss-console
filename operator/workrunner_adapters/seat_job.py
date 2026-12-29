@@ -14,7 +14,7 @@ requests (eight/README.md). One offered all the same, from whichever of the seat
 ``kind_not_built:<class>`` (a lane's own queue has no class: its kind, ``demand_letter``), held and mailed.
 
 ``--finish-from`` files a hand-finished document from a dry-run folder that already exists (finish_from.py
-``finish_document``: no new one can be made), and its delivery is recorded by :func:`deliver`: the seat's queued job ended (``jobs.stop``) and the filed
+``finish_document``: no new one can be made), and its delivery is recorded by :func:`deliver`: the seat's queued job ended (``tasks.stop``) and the filed
 documents recorded with the Operator's own bound reply in the requester's thread (``deliver_by_smd --notify``,
 dry run, then confirm). ``--dry`` is dry_sitting.py.
 
@@ -60,7 +60,7 @@ CHRONOLOGY = "medical_chronology"
 DEMAND = "demand_letter"
 #: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
 NEGOTIATION = "negotiation_offers"
-#: Nor the litigation lane's (litigation_sitting.py), which runs the jobs runner's own litigation job unchanged
+#: Nor the litigation lane's (litigation_sitting.py), which runs the task runner's own litigation job unchanged
 #: and so has no kind in the pack: built when its driver is.
 LITIGATION = "litigation_status"
 #: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
@@ -101,10 +101,10 @@ def unbuilt(enabled: list[str]) -> list[str]:
 
 
 def folder_name(document_class: str, job_id: str, day: time.struct_time) -> str:
-    """The folder a new draft is filed in, named by the drafting lane's own code (jobs/drafting/folder.py),
-    so a draft is found where the firm finds the old lane's. The jobs runner is on the path wherever this
+    """The folder a new draft is filed in, named by the drafting lane's own code (tasks/drafting/folder.py),
+    so a draft is found where the firm finds the old lane's. The task runner is on the path wherever this
     runs: the workspace's PYTHONPATH (bin/ops-workrunner-run) and the tests' conftest."""
-    from jobs.drafting import folder  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+    from tasks.drafting import folder  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     return folder.folder_name(folder.TITLES[document_class], folder.date_stamp(day), job_id)
 

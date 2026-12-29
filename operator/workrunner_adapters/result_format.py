@@ -403,7 +403,7 @@ _PDFS: dict[str, bytes | None] = {}
 
 
 def pdf_of(data: bytes, within: float | None = None) -> bytes | None:
-    """The document as a PDF, by the drafting lane's own converter (jobs/drafting/page_limits.py ``convert``), in
+    """The document as a PDF, by the drafting lane's own converter (tasks/drafting/page_limits.py ``convert``), in
     ``within`` seconds when given; None when this machine has none or it failed."""
     if _sha(data) not in _PDFS:
         _PDFS[_sha(data)] = _converted(data, within)
@@ -411,7 +411,7 @@ def pdf_of(data: bytes, within: float | None = None) -> bytes | None:
 
 
 def _converted(data: bytes, within: float | None) -> bytes | None:
-    from jobs.drafting import page_limits as limits  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+    from tasks.drafting import page_limits as limits  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     most = limits.CONVERT_TIMEOUT_S
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # a converter cut off may still hold it

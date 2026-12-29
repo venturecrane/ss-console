@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("jobs.stages.vision", reason="the jobs runner's page read")
+pytest.importorskip("tasks.stages.vision", reason="the task runner's page read")
 
 from workrunner_adapters import prepare_layout as PL
 from workrunner_adapters import prepare_matter as PM

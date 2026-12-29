@@ -68,8 +68,8 @@ def test_any_other_verb_is_refused(capsys):
 
 
 def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, capsys):
-    from jobs import broker_client  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import broker_client  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the task runner
 
     monkeypatch.setenv(SOCKET_ENV, "/nowhere.sock")
     asked = []
@@ -87,7 +87,7 @@ def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, 
 
 
 def test_a_builds_note_is_the_seats_own_progress_line_with_its_counts(monkeypatch):
-    from jobs.litigation import workspace_job  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.litigation import workspace_task  # pyright: ignore[reportMissingImports] - the task runner
 
     asked = answering(monkeypatch, b'{"ok": true}\n')
     seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None)
@@ -95,7 +95,7 @@ def test_a_builds_note_is_the_seats_own_progress_line_with_its_counts(monkeypatc
     assert seat("litigation_progress", {"job": ROW, "marker": "built", "cents": 700, "counts": counts})["ok"]
     assert seat("litigation_progress", {"job": ROW, "marker": "stopped", "cents": 0})["ok"]
     for argv in asked:
-        assert argv[1:5] == ["-m", "jobs.litigation.workspace_job", "progress", ROW]
+        assert argv[1:5] == ["-m", "tasks.litigation.workspace_task", "progress", ROW]
     assert asked[0][5:] == ["built", "--cents", "700", "--counts", json.dumps(counts), "--by", "workrunner"]
     assert asked[1][5:] == ["stopped", "--cents", "0", "--by", "workrunner"]
-    assert workspace_job._counts(asked[0][9]) == counts  # as the seat reads it
+    assert workspace_task._counts(asked[0][9]) == counts  # as the seat reads it

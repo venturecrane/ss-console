@@ -19,10 +19,10 @@ WORKSPACES = REPO / "operator" / "ops-machine" / "workspaces.json"
 WORKFLOW = REPO / ".github" / "workflows" / "operator-substrate.yml"
 #: Every module of the route that something outside it named or started, as a dotted path under operator/.
 REMOVED = (
-    "jobs.demand.outcome",
-    "jobs.demand.premise",
-    "jobs.demand.signers",
-    "jobs.demand.workspace_layout",
+    "tasks.demand.outcome",
+    "tasks.demand.premise",
+    "tasks.demand.signers",
+    "tasks.demand.workspace_layout",
     "packs.law_ca.demand.job",
     "packs.law_ca.discovery.briefs",
     "packs.law_ca.documents.job",
