@@ -499,6 +499,9 @@ def test_a_figure_held_when_it_was_new_is_entered_beside_a_later_letter_once(tmp
         unsure = both(asides=[aside([("h1", 0)], "cannot_tell")])  # held with no amount, as an earlier release did
     seat.run(unsure, capsys)
     assert seat.sb.writes == [] and _held(seat)
+    # As an older release kept it: without the matter's id.
+    old_holds = [{k: v for k, v in h.items() if k not in ("matter_id", "firm_told")} for h in _held(seat)]
+    state_mod.dump(seat.state / state_mod.HELD, old_holds)
     news = "We now offer $20,000 to resolve all claims."
     _save(seat, "n1", "Offer two", carrier_email(news, 7), 7)
     new = event([("n1", 0)], news, "counter_offer", 20000, "2026-10-07")

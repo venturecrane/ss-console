@@ -23,11 +23,11 @@ def remember(state: Path, items: list[dict[str, Any]]) -> None:
     state_mod.dump(state / state_mod.HELD, [*have, *(h for h in items if _same(h) not in seen)])
 
 
-def looked(state: Path, mid: str, files: list[str]) -> None:
-    """Each hold of the matter about one of ``files`` marked as looked at again."""
+def looked(state: Path, files: list[str]) -> None:
+    """Each hold about one of ``files`` marked as looked at again."""
     got = state_mod.load(state / state_mod.HELD, []) if files else []
     holds = [h for h in got if isinstance(h, dict)] if isinstance(got, list) else []
-    mine = [h for h in holds if h.get("matter_id") == mid and set(files) & set(state_mod.held_files(h))]
+    mine = [h for h in holds if set(files) & set(state_mod.held_files(h))]
     if any(not h.get(state_mod.LOOKED) for h in mine):
         for h in mine:
             h[state_mod.LOOKED] = True
