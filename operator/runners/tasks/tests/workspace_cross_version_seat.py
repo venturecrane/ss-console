@@ -45,6 +45,10 @@ def _first(at: dict[str, str], *names: str) -> str:
     return next(at[n] for n in names if n in at)
 
 
+#: The workspace's word for a kind in its calls, and the seat's.
+KINDS = {"chron": "medchron", "demand": "demand", "litigation": "litigation"}
+
+
 class Kept:
     """An object that outlives the command that used it."""
 
@@ -56,6 +60,15 @@ class Kept:
         self.path.write_bytes(pickle.dumps(self.value))
 
 
+def _queues() -> dict[str, Path]:
+    """Each kind of work's queue, in the run dir as the booted version names both."""
+    from tasks import work_kinds
+
+    at = _layout()
+    run = Path(_first(at, "TASKS_RUN", "JOBS_RUN"))
+    return {kind: run / work_kinds.LANE_QUEUE_DIR[kind] for kind in work_kinds.QUEUED_LANES}
+
+
 def _environment(at: dict[str, str]) -> None:
     """What the entrypoint exports to the jobs daemon, which a root command takes from it."""
     run = _first(at, "TASKS_RUN", "JOBS_RUN")
@@ -64,7 +77,7 @@ def _environment(at: dict[str, str]) -> None:
         "SMD_WORKSPACE_BROKER_SOCKET": str(ROOT / "b.sock"),
         "SMD_JOBS_RUN_DIR": run,
         "JOBS_DATA_DIR": _first(at, "TASKS_DATA", "JOBS_DATA"),
-        "SMD_NEGOTIATION_QUEUE_DIR": at["NEGOTIATION_QUEUE"],
+        **{f"SMD_{kind.upper()}_QUEUE_DIR": str(at) for kind, at in _queues().items()},
         "JOBS_NEGOTIATION_STATE_DIR": f"{run}/negotiation/state",
         "SMD_STICKY_STOP_DB_PATH": str(ROOT / "sticky.db"),
     }
@@ -76,7 +89,7 @@ def _broker(at: dict[str, str], mailbox: Any) -> Any:
     from workspace_broker.msgraph_ops import MsGraphOps
     from workspace_broker.tests.test_reply_binding import YAML
 
-    broker = build_broker(ROOT, Path(at["AUDIT_VOLUME_DB"]), {"negotiation": Path(at["NEGOTIATION_QUEUE"])})
+    broker = build_broker(ROOT, Path(at["AUDIT_VOLUME_DB"]), _queues())
     for name in ("send", "read"):
         (ROOT / f"{name}.json").write_text(json.dumps({"tenant_id": "t", "client_id": name, "client_secret": "x"}))
     (ROOT / "mail.yaml").write_text(YAML)
@@ -135,6 +148,15 @@ def _seed(at: dict[str, str], broker: Any, smokeball: Any) -> dict[str, str]:
     return {"slot": slot, "owed": _open(broker.audit_db_path)}
 
 
+def _seed_kinds(broker: Any) -> dict[str, str]:
+    """One waiting task of each other kind the workspace takes from the seat."""
+    from host_matrix_kit import Seat
+    from host_matrix_lanes import KITS
+
+    seat = Seat(root=ROOT, sock_dir=ROOT)
+    return {op: KITS[kind].submit(broker, seat) for op, kind in KINDS.items()}
+
+
 def _seen(broker: Any, smokeball: Any, mailbox: Any, slot: str) -> dict[str, Any]:
     """What the firm has: rows written on the matter, notices of the slot, and replies in the request's thread."""
     return {
@@ -163,6 +185,8 @@ def python(argv: list[str]) -> int:
             return 0
         if argv[0] == "seed":
             print(json.dumps(_seed(at, broker, smokeball.value)))
+        elif argv[0] == "seed_kinds":
+            print(json.dumps(_seed_kinds(broker)))
         elif argv[0] == "seen":
             print(json.dumps(_seen(broker, smokeball.value, mailbox.value, argv[1])))
         elif (

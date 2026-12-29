@@ -52,6 +52,8 @@ The workspace and the seat are released on their own, so each passes through a t
 | Either side released first, then the other      | A write cut off in the middle is finished, never doubled | A reply whose answer was lost is never sent again   |
 | Rolled back after the folders moved, either way | The start-up moves the folder and tables back; the same  | Its row is in a table that keeps its name; the same |
 
+A chronology, a demand and a litigation list are each taken, given back, taken again and ended the same way in every mix. One limit: a table made since the seat's last start has no view under its other name until the next start, so until then a workspace on the other release does not list the first task of a kind that seat never had. Taking and ending it go through the broker and work.
+
 "Old" is the release that knows both names (#4978). The one before it knows neither the links nor the other tables' names, so the release that moves them never merges until the firm's seat runs #4978.
 
 ## Who reads the task tables

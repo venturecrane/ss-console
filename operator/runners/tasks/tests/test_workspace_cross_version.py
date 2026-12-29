@@ -194,3 +194,38 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     assert pair.request("handover_deliver", **reply)["reply"] != "sent"
     seen = pair.on_seat("seen", slot)
     assert (seen["rows"], seen["notices"], seen["replies"]) == (1, 1, 1), seen
+
+
+@pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_workspace_first"])
+def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str) -> None:
+    """A chronology, a demand and a litigation list, each taken on one pair, given back on the next, and taken again
+    and ended on a third: one row each, in the state the workspace left it."""
+    begun, carried_on, ended = CASES[case]
+    pair = Pair(tmp_path)
+
+    def states() -> dict[str, str]:
+        rows = [(j["job"], j["state"]) for j in pair.ask("ledger_jobs")["jobs"]]
+        assert len(rows) == len(kinds), rows
+        return dict(rows)
+
+    pair.now(*begun)
+    kinds = pair.on_seat("seed_kinds")
+    pair.now(*begun)  # a table made since the last start is under its other name from the next one
+    waiting = states()
+    for op, task in kinds.items():
+        assert pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_progress", job=task, marker="reading", cents=40)["ok"]
+
+    pair.now(*carried_on)
+    assert set(states().values()) == {"running"}
+    for op, task in kinds.items():
+        assert pair.ask(f"{op}_envelope", job=task)["job"]["job_id"] == task
+        assert pair.ask(f"{op}_release", job=task)["ok"]
+    assert states() == waiting
+
+    pair.now(*ended)
+    for op, task in kinds.items():
+        assert pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_end", job=task, code="no_capacity", cents=60)["ok"]
+        assert not pair.ask(f"{op}_take", job=task)["ok"]
+    assert set(states().values()) == {"failed"}
