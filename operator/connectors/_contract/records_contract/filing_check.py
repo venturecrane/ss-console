@@ -32,6 +32,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from records_contract import hidden
+
 PARTS = ("format", "marks", "cut")
 #: Every code a finding may carry. Each blocks: the check has no advisory findings.
 CODES = (
@@ -86,9 +88,15 @@ def _office(name: str) -> bool:
     return name.lower().endswith((".docx", ".xlsx"))
 
 
+def _new(doc: Document) -> Document:
+    """A new document with nothing hidden in it from the paper it was started from; a new version as it is."""
+    return doc if doc.revises else replace(doc, data=hidden.emptied(doc.data))
+
+
 def ready(doc: Document, checks: Checks) -> Document:
-    """``doc`` as it is filed: an office file through the pack's filing scrub, any other file as it is. A
-    scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
+    """``doc`` as it is filed: a new one emptied of what it hides, and an office file through the pack's filing scrub.
+    A scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
+    doc = _new(doc)
     if checks.ready is None or not _office(doc.name):
         return doc
     try:
@@ -118,6 +126,7 @@ def check(
         if getattr(checks, part) is None and _needed(part, docs):
             out.append({"code": "check_unavailable", "file": "", "part": part})
     for doc in docs:
+        doc = _new(doc)
         if checks.ready is not None and _office(doc.name):
             try:
                 doc = replace(doc, data=checks.ready(doc.data))

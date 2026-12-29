@@ -227,7 +227,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             name += path.suffix
         if not fid and not any(save._key(f.get("folder_name"))):
             wrong.append(f"{name} names no folder: give its folder_name.")
-        data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes())
+        data, codes = strip.clean(name if Path(name).suffix else path.name, path.read_bytes(), new=not fid)
         wrong += [f"{name} {strip.SAY[c]}" for c in codes]
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
