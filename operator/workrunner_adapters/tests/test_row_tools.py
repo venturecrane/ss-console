@@ -314,7 +314,7 @@ def test_a_seat_read_that_fails_partway_still_ends_with_the_library_line(
 
     home = _home(tmp_path)
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: Breaks())
-    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
     assert row_tools.main(["library", ROW, "demand", "--home", str(home.parent)]) == code
     assert capsys.readouterr().out.splitlines()[-1] == f"LIBRARY {ROW} {end}"
 
@@ -430,7 +430,7 @@ def _reading_ended(tmp_path: Path, monkeypatch, capsys, row: str, end: str | Exc
         print(end)  # prepare_run prints its end before main's line
         return end
 
-    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    monkeypatch.setattr("tasks.seat_env.seat_token", lambda _p: None)
     monkeypatch.setattr(row_tools, "case_turns", lambda: _Turns)
     monkeypatch.setattr(row_tools, "run", ran)
     repo = str(Path(__file__).resolve().parents[3])

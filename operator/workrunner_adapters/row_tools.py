@@ -73,7 +73,6 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing.seat import seat_token  # a lead's tools run without it (bin/ops-monitor, ops-tool-env)
 from records_contract import first_copy
 
 from workrunner_adapters import lead_says, still_ours, tool_says
@@ -616,9 +615,12 @@ CRASHED = "{verb}_failed {code}"
 
 
 def main(argv: list[str] | None = None) -> int:
+    from tasks import seat_env
+
     from workrunner_adapters.seat_calls import RealSeat
 
-    seat_token(Path.home() / ".ops-secrets")
+    # A lead's tools run without the token (bin/ops-monitor, ops-tool-env): only this program's own seat calls hold it.
+    seat_env.seat_token(Path.home() / ".ops-secrets")
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.row_tools")
     ap.add_argument("verb", choices=VERBS)

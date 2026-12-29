@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 from tasks import case_turn, seat_bound, seat_layout
 from tasks.seat import SeatError, SshSeat
-from tasks.seat_env import SOCKET_ENV
+from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import WorkspaceSeat
 
 from eight.plumbing import OPS, reads
@@ -39,7 +39,6 @@ PUT_S = 120.0  # each read or write of a large file's put may wait this long
 RESTART_PAUSES, RESTART_S = (10.0, 20.0, 30.0, 60.0, 60.0, 60.0, 60.0), 330.0
 CAUGHT = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 CONNECTOR = "/opt/connectors/smokeball/.venv/bin/python3"
-SEAT_TOKEN = "FLY_API_TOKEN"  # kept from the agents (agents.py): only a seat call of ours holds it
 #: More than this never goes in one piece (smokeball_connector/client.py ``_MAX_DOWNLOAD_BYTES``).
 MOST_BYTES = 25 * 1024 * 1024
 CRASHED = b"Traceback (most recent call last)"
@@ -70,17 +69,6 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
     if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
     return got
-
-
-def seat_token(secrets: Path) -> None:
-    """The seat token from the workspace's tool secrets, when this process was given none."""
-    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
-        return
-    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
-    got = subprocess.run(["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10,  # noqa: S603 - bash reads the secrets file as the shells do
-                         env={}, check=False)  # fmt: skip
-    if got.stdout:
-        os.environ[SEAT_TOKEN] = got.stdout
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:

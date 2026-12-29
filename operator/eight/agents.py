@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from eight.plumbing import SEAT_APP, cost
-from eight.plumbing.seat import SEAT_TOKEN
+from tasks.seat_env import SEAT_TOKEN
 from eight.record import Place, Record
 
 if TYPE_CHECKING:
