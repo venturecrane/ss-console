@@ -413,7 +413,6 @@
     "decisions_frozen.recorder.py",
     "reader_frozen.reader_fixtures.py",
     "reader_frozen.test_reader_goldens.py",
-    "test_wire_snapshot.direct",
     "reader_frozen.reader_names.py",
     "reader_frozen.test_reader_census.py",
     "ledger_golden_kit.fix_clock",
