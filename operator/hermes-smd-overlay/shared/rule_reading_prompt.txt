@@ -13,6 +13,7 @@ How to judge:
 - Judge the meaning, not the grammar. RULE may be short, clumsy or without punctuation where its pieces were joined. If its meaning is plain, it is enough.
 - What RULE leaves out matters only when it changes what a reader would do. Greetings, thanks, reasons, and other rules in the same email are not missing.
 - COVERS is wrong only when their words say otherwise. When they do not say which documents, whose or to whom, whatever COVERS has is right. A rule they give for one kind of document does not cover others. A rule may name its documents in COVERS alone: RULE need not repeat them.
+- But when COVERS has "the documents the rule itself names", RULE must name them ("every complaint"). If it does not, answer missing, with the lines that name them, or RULE's own lines when none does.
 - Someone who asks for a thing now and "from now on" has stated a rule.
 - When in doubt between same and missing, answer missing. When you cannot tell whether they mean it to last, answer not_a_rule.
 

@@ -313,21 +313,34 @@ def test_end_to_end_the_real_intake_withdraws_only_the_stated_rule_and_refuses_a
 # -- what the root's store can hold, failed installs, an unread log (rev-4, 2026-12-22) -----------------------
 
 
-@pytest.mark.parametrize("kind", ["medical_chronology", "discovery_responses"])
-def test_a_kind_the_roots_store_cannot_hold_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
-    """FALSIFIER: a slug-shaped kind passed the broker, showed its feed line, and the root then refused the install."""
-    from shared import wording_rules_store
-
-    assert kind not in wording_rules_store.KINDS
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [
+        ("gadget_schedule", "named_in_the_rule"),
+        ("Sprocket  Petition.short_form", "named_in_the_rule"),
+        (f"{KIND}.short_form", KIND),
+    ],
+)
+def test_a_librarys_kind_the_store_has_no_name_for_is_kept_by_the_words(tmp_path: Path, kind: str, kept: str) -> None:
+    """FALSIFIER: the sentence was refused, because the Library's name was not one of the store's kinds."""
     broker, _, owed = _seat(tmp_path)
-    _refused(_ask(broker, owed, kind=kind), "not a kind", broker)
+    assert _ask(broker, owed, kind=kind)["accepted"] is True
+    assert _ask(broker, owed, kind=kind)["already_recorded"] is True
+    [row] = smd._proposals(broker)
+    assert json.loads(row["subject_json"])["doc_kinds"] == [kept]
+
+
+@pytest.mark.parametrize("kind", ["", "../x", "k" * 41])
+def test_a_malformed_kind_is_refused_before_anything_is_written(tmp_path: Path, kind: str) -> None:
+    broker, _, owed = _seat(tmp_path)
+    _refused(_ask(broker, owed, kind=kind), "must be given", broker)
     assert smd._actors(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE) == [], "no feed line for it"
 
 
 def test_every_kind_the_broker_keeps_is_one_the_roots_reach_check_accepts() -> None:
     from shared import wording_rules, wording_rules_store
 
-    for kind in wording_rules_store.KINDS:
+    for kind in (*wording_rules_store.KINDS, wording_rules_store.NAMED_IN_RULE):
         assert wording_rules.reach_fields({"doc_kinds": [kind], "attorney": "Avery Quill"}, "x")[1] == []
     assert set(preference_record.ABOUT.values()) <= set(wording_rules.PROPERTIES)
 
