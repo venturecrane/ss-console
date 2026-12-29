@@ -28,7 +28,7 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .reply_binding import (
     _GRAPH_ID,
     _NOUN,
-    JOB_KINDS,
+    TASK_KINDS,
     MODE_REPLY,
     BindingRefused,
     _audit,
@@ -65,7 +65,7 @@ def hand_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -> d
     if not isinstance(payload, dict):
         raise ValueError(f"{action} requires a 'payload' object")
     raw = request.get("for_job")
-    if not isinstance(raw, dict) or raw.get("kind") not in JOB_KINDS:
+    if not isinstance(raw, dict) or raw.get("kind") not in TASK_KINDS:
         raise BindingRefused("for_job names a job: {kind, job_id}")
     v = _verified_or_audited(broker, raw, "hand")
     if v.mode != MODE_REPLY:

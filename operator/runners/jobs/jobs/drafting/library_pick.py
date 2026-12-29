@@ -64,7 +64,7 @@ from operator_connector_sdk.library import (
 )
 from operator_connector_sdk.library.caller import (
     ACCEPTED,
-    DRAFTING_JOB,
+    DRAFTING_TASK,
     EDIT_USED,
     NOT_STARTED,
     PINNED,
@@ -121,7 +121,7 @@ def open_store(seat: Any) -> LibraryStore:
 
 def _reader(run: Any) -> dict[str, Any]:
     """Who this document is written for and the profile in effect (``readers.record``)."""
-    return readers.record(readers.DRAFTING_JOB, run.cls)
+    return readers.record(readers.DRAFTING_TASK, run.cls)
 
 
 def matter_attorney_or_stop(run: Any) -> Attorney | None:
@@ -141,7 +141,7 @@ def matter_attorney_or_stop(run: Any) -> Attorney | None:
     write_record(
         run.data,
         build_record(
-            DRAFTING_JOB, Resolution(REFUSED, run.cls, found.reason), BaseUsed(NOT_STARTED), reader=_reader(run)
+            DRAFTING_TASK, Resolution(REFUSED, run.cls, found.reason), BaseUsed(NOT_STARTED), reader=_reader(run)
         ),
     )
     if found.hold == NOT_ROSTERED:
@@ -236,7 +236,7 @@ def stop_if_refused(run: Any, res: Resolution, *, marked_ok: bool, tail: str) ->
     """Raise :func:`refusal`'s failure, the record saying nothing was started."""
     bad = refusal(run, res, marked_ok=marked_ok, tail=tail)
     if bad is not None:
-        write_record(run.data, build_record(DRAFTING_JOB, bad[0], BaseUsed(NOT_STARTED), reader=_reader(run)))
+        write_record(run.data, build_record(DRAFTING_TASK, bad[0], BaseUsed(NOT_STARTED), reader=_reader(run)))
         raise bad[1]
 
 
@@ -282,7 +282,7 @@ def pick_base(run: Any, *, marked_ok: bool = True) -> DraftBase:
     stop_if_refused(run, res, marked_ok=marked_ok, tail=AT_RENDER)
     if res.status == NONE_ACCEPTED:
         assert pinned is not None  # refusal() passed a pin
-        write_record(run.data, build_record(DRAFTING_JOB, res, pinned, reader=_reader(run)))
+        write_record(run.data, build_record(DRAFTING_TASK, res, pinned, reader=_reader(run)))
         out = DraftBase(res, styles=styles, held=held if marked_ok else None)
     else:
         assert res.file is not None and res.data is not None  # refusal() passed it
@@ -291,7 +291,7 @@ def pick_base(run: Any, *, marked_ok: bool = True) -> DraftBase:
         used = BaseUsed.of(ACCEPTED, res.data, contract=res.file.contract)
         overridden = pinned if (marked_ok or styles is not None) else None
         write_record(
-            run.data, build_record(DRAFTING_JOB, res, used, overridden=overridden, firm_edit=edit, reader=_reader(run))
+            run.data, build_record(DRAFTING_TASK, res, used, overridden=overridden, firm_edit=edit, reader=_reader(run))
         )
     setattr(run, _MEMO, out)
     return out

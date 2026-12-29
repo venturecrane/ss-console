@@ -575,8 +575,8 @@ def test_the_four_pairings_produce_four_distinct_states(sf, tmp_path):
     assert items["daily-needs-you-digest"]["state"] == sf.STATE_SCHEDULED
     assert items["motion-calendar-tracker"]["state"] == sf.STATE_PAUSED
     assert items["motion-calendar-tracker"]["paused_reason"] == "vendor outage"
-    assert items["operator-introduce"]["state"] == sf.STATE_AUTHORED_NO_JOB
-    assert items["ghost-routine"]["state"] == sf.STATE_JOB_NOT_AUTHORED
+    assert items["operator-introduce"]["state"] == sf.STATE_AUTHORED_NO_TASK
+    assert items["ghost-routine"]["state"] == sf.STATE_TASK_NOT_AUTHORED
     assert items["retired-routine"]["state"] == sf.STATE_SWITCHED_OFF
     assert items["discovery-served-watch"]["state"] == sf.STATE_NOT_SCHEDULED
     assert len({i["state"] for i in items.values()}) >= 5

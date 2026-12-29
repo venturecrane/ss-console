@@ -591,7 +591,7 @@ def admin_roster(plugin, monkeypatch):
 
 @pytest.fixture
 def no_tasks(ht, monkeypatch):
-    monkeypatch.setattr(ht, "_job_reader", lambda days: {"rows": []})
+    monkeypatch.setattr(ht, "_task_reader", lambda days: {"rows": []})
     monkeypatch.setattr(ht, "_tips", lambda: [dict(t) for t in _TIPS])
 
 

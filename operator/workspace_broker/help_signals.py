@@ -36,7 +36,7 @@ VERB = "help_job_signals"
 DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 30
 #: A hold waiting on its lane's proof (``lane_proofs``), not a hold class.
-LANE_UNPROVEN = "lane_unproven"
+WORK_KIND_UNPROVEN = "lane_unproven"
 
 #: One fixed statement per lane, written out whole.
 _SQL: dict[str, str] = {
@@ -77,8 +77,8 @@ def _window(request: dict[str, Any]) -> int:
 
 def _class_of(lane: str, state: object, reason: object) -> str | None:
     text = str(reason or "")
-    if text.startswith(LANE_UNPROVEN + ":"):
-        return LANE_UNPROVEN
+    if text.startswith(WORK_KIND_UNPROVEN + ":"):
+        return WORK_KIND_UNPROVEN
     if state == "held":
         return hold_class.classify(lane, text)[0]
     return None
@@ -123,4 +123,12 @@ def help_job_signals(
     return {"ok": True, **read_rows(broker.audit_db_path, days=_window(request))}
 
 
-__all__ = ["DEFAULT_WINDOW_DAYS", "LANES", "LANE_UNPROVEN", "MAX_WINDOW_DAYS", "VERB", "help_job_signals", "read_rows"]
+__all__ = [
+    "DEFAULT_WINDOW_DAYS",
+    "LANES",
+    "WORK_KIND_UNPROVEN",
+    "MAX_WINDOW_DAYS",
+    "VERB",
+    "help_job_signals",
+    "read_rows",
+]

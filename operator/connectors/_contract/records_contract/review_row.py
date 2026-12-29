@@ -53,11 +53,11 @@ STATUS_EXPIRED = "expired"
 REASON_CHARS = 500
 #: The job kinds a held reply can be recorded as the reply of (the broker's
 #: ``reply_binding.JOB_KINDS``): ``job`` is ``{"kind": <one>, "job_id": <ULID>}``.
-JOB_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
-JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+TASK_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
+TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 #: ``job`` of a row SMD approved as answering no job (``approve --no-job``).
 #: Not digested: it records the decision, it does not change what is sent.
-JOB_NONE = "none"
+TASK_NONE = "none"
 #: ``author`` of a row SMD wrote by hand (a reply SMD composed and sent through
 #: this review path). Absent, the row is the Operator's (a turn or a lane).
 AUTHOR_SMD = "smd"
@@ -119,7 +119,7 @@ def hold_row(
     who wrote the words, not what is sent), else empty: the Operator's."""
     if author not in ("", AUTHOR_SMD):
         raise ReviewError(f"a review row's author is {AUTHOR_SMD!r} or none")
-    if job is not None and not valid_job(job):
+    if job is not None and not valid_task(job):
         raise ReviewError("a review row's job is {kind, job_id}, naming a job kind and its id")
     row: dict[str, Any] = {
         "id": os.urandom(12).hex(),
@@ -141,20 +141,20 @@ def hold_row(
     return row
 
 
-def valid_job(job: object) -> bool:
+def valid_task(job: object) -> bool:
     """Whether ``job`` is a well-formed ``{"kind", "job_id"}`` naming a job kind."""
     return (
         isinstance(job, dict)
         and set(job) == {"kind", "job_id"}
-        and job.get("kind") in JOB_KINDS
-        and bool(JOB_ID_RE.fullmatch(str(job.get("job_id") or "")))
+        and job.get("kind") in TASK_KINDS
+        and bool(TASK_ID_RE.fullmatch(str(job.get("job_id") or "")))
     )
 
 
-def row_job(row: dict[str, Any]) -> dict[str, str] | None:
+def row_task(row: dict[str, Any]) -> dict[str, str] | None:
     """The job a held row is the reply of, or None (no job, or ``JOB_NONE``)."""
     job = row.get("job")
-    return dict(job) if isinstance(job, dict) and valid_job(job) else None
+    return dict(job) if isinstance(job, dict) and valid_task(job) else None
 
 
 def write_row(row: dict[str, Any], directory: Path | None = None) -> Path:
@@ -286,9 +286,9 @@ __all__ = [
     "DIGEST_RE",
     "HOLD_REASON",
     "ID_RE",
-    "JOB_ID_RE",
-    "JOB_KINDS",
-    "JOB_NONE",
+    "TASK_ID_RE",
+    "TASK_KINDS",
+    "TASK_NONE",
     "REASON_CHARS",
     "REJECT_REASONS",
     "REVIEW_DIR_ENV",
@@ -309,8 +309,8 @@ __all__ = [
     "reject_reason",
     "released_count",
     "review_dir",
-    "row_job",
+    "row_task",
     "smd_authored",
-    "valid_job",
+    "valid_task",
     "write_row",
 ]

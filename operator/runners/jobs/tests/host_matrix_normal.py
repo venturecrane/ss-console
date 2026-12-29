@@ -142,7 +142,7 @@ def readers(run_dir: Path) -> dict[str, Any]:
         sys.path.insert(0, overlay)
     from shared import fleet_facts
 
-    counts = fleet_facts.read_lane_counts(run_dir, clock=lambda: CLOCK)
+    counts = fleet_facts.read_work_kind_counts(run_dir, clock=lambda: CLOCK)
     return {
         "busy_probe": {"busy": verdict.busy, "reasons": verdict.reasons, "facts": facts},
         "fleet_facts_lane_counts": counts._asdict(),

@@ -747,15 +747,15 @@ def main(argv: list[str] | None = None) -> int:
     # Every lane on its own thread, started the same way from one table, so no
     # lane waits on another's job (``lanes.LANES``). Imported here, not at the
     # top: the runner core imports no lane (test_runner_core_imports_no_lane).
-    from .lanes import start_lanes
+    from .lanes import start_work_kinds
 
-    threads = [t for t in start_lanes(d, stop=lambda: stopped["flag"], poll_seconds=poll) or [] if t is not None]
+    threads = [t for t in start_work_kinds(d, stop=lambda: stopped["flag"], poll_seconds=poll) or [] if t is not None]
     supervise(threads, stop=lambda: stopped["flag"])
     # Each lane drains its own child under the same deadline, measured from the
     # stop; the process waits for them instead of abandoning them mid-checkpoint
     # (they are daemon threads).
     if stopped["flag"]:
-        child_mod.join_lanes(threads, since=stopped["at"], budget=d.drain_seconds)
+        child_mod.join_work_kinds(threads, since=stopped["at"], budget=d.drain_seconds)
     # The Machine's stop is FINAL for this process: the entrypoint's loop
     # restarts the daemon on any other exit, and a daemon respawned inside a
     # dying Machine has no stop flag. On 2026-10-15 one did exactly that,

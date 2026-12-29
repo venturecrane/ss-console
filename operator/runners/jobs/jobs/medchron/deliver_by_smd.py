@@ -415,7 +415,7 @@ def plan(
     if wr:
         row = workspace_delivery.row(d, job_id, fields, update=update, same=lambda r: _same_record(r, fields))
     else:
-        row, _st, _env = hand_delivery.check_job(
+        row, _st, _env = hand_delivery.check_task(
             d,
             job_id,
             noun="chronology",

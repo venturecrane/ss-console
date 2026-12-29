@@ -39,10 +39,10 @@ from typing import Any
 from shared import firm_captions, inbound, msgraph_broker
 from shared.turn_sources import (
     HANDOFF_SENDER,
-    JOB_KIND,
-    JOB_KINDS,
+    TASK_KIND,
+    TASK_KINDS,
     TURN_SOURCES,
-    WAKE_JOB,
+    WAKE_TASK,
     WAKE_TRIGGER,
     TurnSources,
 )
@@ -58,8 +58,8 @@ BOUND_INBOX = "verified-binding"
 #: anchor). The chronology wake was missing until 2026-10-07: a held
 #: chronology's wake was unfenced, and the Operator wrote a NEW email to the
 #: requester and the matter's attorney, who was not on the request.
-_WAKE_TASK = WAKE_JOB
-_TASK_KIND = JOB_KIND
+_WAKE_TASK = WAKE_TASK
+_TASK_KIND = TASK_KIND
 _WAKE_TRIGGER = WAKE_TRIGGER
 _LABEL = {kind: f"{word} job" for word, kind in _TASK_KIND.items()}
 
@@ -263,14 +263,14 @@ def record_from_result(
             "only a job's completion wake or a scheduled turn may bind a reply; this turn is neither"
         )
     wake_kind = TURN_SOURCES.job_kind(session_id) if source[0] == "handoff" else ""
-    if source[0] == "handoff" and source[1] and req.get("kind") not in JOB_KINDS:
+    if source[0] == "handoff" and source[1] and req.get("kind") not in TASK_KINDS:
         # A job's wake answers through the job's own binding only: the request
         # email already had its acknowledgment (2026-10-06 practice job).
         return _refused(
             f"this is {_label(wake_kind)} {source[1]}'s wake; bind with job_id={source[1]}, "
             "never the email's id"
         )
-    if req.get("kind") in JOB_KINDS:
+    if req.get("kind") in TASK_KINDS:
         if source[0] != "handoff" or not source[1]:
             return _refused(
                 f"a {_label(str(req.get('kind')))}'s reply binds only from that job's own "
@@ -393,7 +393,7 @@ def wake_send_refusal(session_id: str, tool_name: str, args: Any = None) -> str 
 
 
 __all__ = [
-    "JOB_KINDS",
+    "TASK_KINDS",
     "MODE_NEW_MESSAGE",
     "MODE_REPLY",
     "WAKE_FORBIDDEN_TOOLS",

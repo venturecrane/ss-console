@@ -93,9 +93,9 @@ REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
 #: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
-KIND_JOB_REQUEST = "job_request"
+KIND_TASK_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
-KIND_JOB_STOPPED = "drafting_job_stopped"
+KIND_TASK_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
@@ -103,14 +103,14 @@ KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
-JOB_KINDS: dict[str, str] = {
-    "drafting": KIND_JOB_STOPPED,
+TASK_KINDS: dict[str, str] = {
+    "drafting": KIND_TASK_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
     "demand": KIND_DEMAND_STOPPED,
 }
 #: Each lane's delivered jobs, one literal statement per stopped kind (a delivered job answers its row).
 DELIVERED_SQL: dict[str, str] = {
-    KIND_JOB_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
+    KIND_TASK_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
     KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_jobs WHERE state='delivered'",
     KIND_DEMAND_STOPPED: "SELECT id FROM demand_jobs WHERE state='delivered'",
 }
@@ -137,7 +137,7 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
     # i: a firm person's job request, passed to the workspace at intake (job_intake.py, 12-15).
-    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
+    (KIND_TASK_REQUEST, KIND_TASK_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
@@ -293,7 +293,7 @@ def hands_over(code: str) -> bool:
 
 
 #: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
-STOPPED_KINDS = frozenset({*JOB_KINDS.values(), KIND_WORKSPACE_STOPPED})
+STOPPED_KINDS = frozenset({*TASK_KINDS.values(), KIND_WORKSPACE_STOPPED})
 
 
 def admitted(source: str, code: str) -> bool:
@@ -343,7 +343,7 @@ def filed(row: Mapping[str, Any]) -> bool:
     return not isinstance(found, dict) or bool(found.get("files"))
 
 
-def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
+def on_task_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
     """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
     from . import smd_owed  # imports this module: read at call time
@@ -351,7 +351,7 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     head = _REASON_HEAD.match(str(row.get("reason") or ""))
     code = head.group(0) if head else ""
     ref = str(row.get("request_ref") or "")
-    kind = JOB_KINDS.get(lane, "")
+    kind = TASK_KINDS.get(lane, "")
     if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code) or filed(row):
         return False
     if filing_stage(str(row.get("reason") or "")):
@@ -496,8 +496,8 @@ __all__ = [
     "COULD_NOT",
     "DEADLINE",
     "GENERAL_KIND",
-    "KIND_JOB_STOPPED",
-    "KIND_JOB_REQUEST",
+    "KIND_TASK_STOPPED",
+    "KIND_TASK_REQUEST",
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
@@ -513,7 +513,7 @@ __all__ = [
     "FILING_PREFIXES",
     "ensure",
     "held_for",
-    "on_job_ended",
+    "on_task_ended",
     "reason_for",
     "row_values",
     "switched_on",

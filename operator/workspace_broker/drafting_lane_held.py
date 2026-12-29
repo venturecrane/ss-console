@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-LANE_HELD_AUDIT_TYPE = "DRAFTING_TASK_KIND_HELD"
+WORK_KIND_HELD_AUDIT_TYPE = "DRAFTING_TASK_KIND_HELD"
 WORK_KIND_HOLD_PREFIX = "lane_unproven: "
 
 
@@ -27,4 +27,4 @@ def audit(verbs: Any, job_id: str, state: str, row: dict[str, Any], fields: dict
     if not reason.startswith(WORK_KIND_HOLD_PREFIX):
         return
     held = {"job_id": job_id, "state": state, "document_class": row["document_class"], "reason": reason[:120]}
-    verbs._audit(LANE_HELD_AUDIT_TYPE, held, None)
+    verbs._audit(WORK_KIND_HELD_AUDIT_TYPE, held, None)

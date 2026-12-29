@@ -103,8 +103,8 @@ def refused_today(kind: str, row: dict[str, Any] | None) -> bool:
     Observing never reopens these."""
     from . import fixed_wording
 
-    lane = fixed_wording.KIND_LANE.get(kind)
-    return bool(row) and row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_LANES
+    lane = fixed_wording.KIND_WORK_KIND.get(kind)
+    return bool(row) and row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_WORK_KINDS
 
 
 def refuses(broker: BrokerContext, kind: str, row: dict[str, Any] | None) -> bool:
@@ -116,7 +116,7 @@ def worded(kind: str, row: dict[str, Any] | None) -> bool:
     """True for a job row whose reply this broker words (``fixed_wording``)."""
     from . import fixed_wording
 
-    return kind in fixed_wording.KIND_LANE and bool(row)
+    return kind in fixed_wording.KIND_WORK_KIND and bool(row)
 
 
 def fixed_texts(broker: BrokerContext, kind: str, row: dict[str, Any]) -> list[str]:
@@ -132,8 +132,8 @@ def wording_class(kind: str, row: dict[str, Any]) -> str:
     lane and state. Never the body."""
     from . import fixed_wording, hold_class
 
-    lane = fixed_wording.KIND_LANE[kind]
-    if row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_LANES:
+    lane = fixed_wording.KIND_WORK_KIND[kind]
+    if row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_WORK_KINDS:
         return hold_class.classify(lane, row.get("reason"))[0]
     return f"{lane} {row.get('state')}"
 

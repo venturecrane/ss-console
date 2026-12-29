@@ -41,7 +41,7 @@ from typing import Any
 from .audit_ledger import _iso_utc, _ulid
 from .lane_ledger import ReplyOnce, StateRecord
 
-JOB_KIND = "library_setup"
+TASK_KIND = "library_setup"
 #: Every kind the drafting job makes, in the document-kind registry's order
 #: (``runners/jobs/jobs/library_setup.KINDS``, pinned equal by test).
 KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
@@ -188,7 +188,7 @@ def queue_record(env: dict[str, Any], job_id: str, library_number: str, live: bo
     """The runner's job file. ``document_class`` is the kind, so the drafting
     lane's own reads of a class (its wake, its card) name the right one."""
     return {
-        "kind": JOB_KIND,
+        "kind": TASK_KIND,
         "job_id": job_id,
         "setup_kind": env["kind"],
         "document_class": env["kind"],
@@ -314,7 +314,7 @@ def of_drafting(drafting: Any) -> SetupLedger:
 
 
 __all__ = [
-    "JOB_KIND",
+    "TASK_KIND",
     "KINDS",
     "LIBRARY",
     "STATES",

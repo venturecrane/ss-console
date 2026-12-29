@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from litigation_testkit import JOB, envelope, make_inputs, make_task
+from litigation_testkit import JOB, envelope, make_inputs, make_job
 from jobs import verdict as verdict_mod
 from jobs.litigation_lane import LitigationBroker, LitigationLane
 from jobs.skill_load import load_line
@@ -186,7 +186,7 @@ def test_read_verdict_prefers_the_file_and_ignores_noise(tmp_path):
 
 
 def test_the_cli_prints_one_verdict_line_and_exits_by_outcome(tmp_path):
-    jd = make_task(tmp_path / "job", job_id="bad")
+    jd = make_job(tmp_path / "job", job_id="bad")
     env = {k: v for k, v in os.environ.items() if k != "JOBS_LITIGATION_INPUTS"}
     r = subprocess.run(  # noqa: S603 - the test interpreter running this repo's own CLI on a temp dir
         [sys.executable, "-m", "jobs", "litigate", str(jd), "--inputs", str(make_inputs(tmp_path / "in"))],

@@ -104,14 +104,14 @@ from .transmit_verbs import dispatch_transmit
 
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
-JOB_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
+TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
 #: The kinds that bind with no wake: their reply is sent in code by the broker's own ``job_note_send``,
 #: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
 CODE_ONLY_KINDS = frozenset({"handover_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
 #: job kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
-_LEDGER_MARKED_KINDS = JOB_KINDS
+_LEDGER_MARKED_KINDS = TASK_KINDS
 _NOUN = {
     "demand_job": "demand",
     "drafting_job": "drafting",
@@ -305,7 +305,7 @@ def _parse(raw: Any) -> tuple[str, str]:
             "or an email"
         )
     kind = raw.get("kind")
-    if kind in JOB_KINDS:
+    if kind in TASK_KINDS:
         job_id = str(raw.get("job_id") or "").strip()
         if set(raw) != {"kind", "job_id"} or not _TASK_ID.match(job_id):
             raise BindingRefused(f"a {kind} binding carries exactly the job id")
@@ -452,7 +452,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     kind, ident = _parse(raw)
     job_id, expected_sender, imid, key = "", "", "", ""
     row: dict[str, Any] | None = None
-    if kind in JOB_KINDS:
+    if kind in TASK_KINDS:
         row, key = _verify_task(broker, kind, ident, db_path)
         if kind in SCHEDULED_WORK_KINDS and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
@@ -471,10 +471,10 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in JOB_KINDS)
+    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in TASK_KINDS)
     if refused is not None:
         raise BindingRefused(refused)
-    if kind in JOB_KINDS:
+    if kind in TASK_KINDS:
         row = since_request(row, found.get("received_at"))
         email = found["graph_message_id"]
         answered = after_finish(
@@ -716,7 +716,7 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
     lookup = str(result.get("lookup") or "") if isinstance(result, dict) else ""
     located = lookup.startswith("ok") if lookup else None
     bound_replies.settle(db_path, v.key, "sent", located)
-    if located is not False or v.kind not in JOB_KINDS:
+    if located is not False or v.kind not in TASK_KINDS:
         return
     try:
         delivery_proof.append_alert(

@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_task
+from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_job
 from jobs.litigation.deadlines import book, run as run_mod
 from jobs.litigation.deadlines.pull import in_scope, read_matter
 from jobs.litigation import job as task_mod
@@ -113,7 +113,7 @@ def deadline_task(tmp_path: Path, **over: Any) -> Path:
               "request_text": "Please send me the deadlines report and statute report.",
               "scope": {"attorney_staff_ids": [STAFF_A, STAFF_B]}}  # fmt: skip
     fields.update(over)
-    return make_task(tmp_path / "job", **fields)
+    return make_job(tmp_path / "job", **fields)
 
 
 def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -> tuple[run_mod.DeadlinesRun, Seat]:
@@ -130,13 +130,13 @@ def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -
 
 
 def test_a_status_envelope_is_unchanged_and_a_deadlines_one_names_its_workbooks(tmp_path: Path) -> None:
-    assert task_mod.load(make_task(tmp_path / "a")).report == "status"
+    assert task_mod.load(make_job(tmp_path / "a")).report == "status"
     j = task_mod.load(deadline_task(tmp_path, workbooks=["statute"]))
     assert (j.report, j.workbooks) == ("deadlines", ("statute",))
     with pytest.raises(task_mod.LitigationTaskError):
         task_mod.load(deadline_task(tmp_path / "b", workbooks=[]))
     with pytest.raises(task_mod.LitigationTaskError):
-        task_mod.load(make_task(tmp_path / "c", workbooks=["deadlines"]))
+        task_mod.load(make_job(tmp_path / "c", workbooks=["deadlines"]))
 
 
 def test_scope_takes_attorneys_paralegals_or_both(tmp_path: Path) -> None:

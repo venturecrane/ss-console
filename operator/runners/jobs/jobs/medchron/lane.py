@@ -145,7 +145,7 @@ def build() -> MedchronLane:
     return build_lane(daemon_mod.build())
 
 
-def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread:
+def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread:
     lane = build_lane(d)
     t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="medchron-lane", daemon=True)
     t.start()
@@ -153,4 +153,4 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["MEMORY_MAX_ENV", "SKILL", "MedchronLane", "build", "build_lane", "start_lane"]
+__all__ = ["MEMORY_MAX_ENV", "SKILL", "MedchronLane", "build", "build_lane", "start_work_kind"]

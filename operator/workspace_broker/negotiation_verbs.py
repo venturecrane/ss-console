@@ -80,7 +80,7 @@ RELEASED_AUDIT_TYPE = "NEGOTIATION_TASK_RELEASED"
 #: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
 #: ``lane_unproven: <key>``), and a note while the firm's workspace runs it (``running``, a
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
-LANE_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
+WORK_KIND_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "NEGOTIATION_TASK_PROGRESS"
 #: The seat lane's heartbeat file, beside its queue (runners/jobs/jobs/negotiation_lane.py ``HEARTBEAT``).
 HEARTBEAT = "negotiation-heartbeat.json"
@@ -89,7 +89,7 @@ HEARTBEAT = "negotiation-heartbeat.json"
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
     """The row a same-state record writes, or None (``lane_take.note_kind``, every lane's rule)."""
     kind = note_kind("queued", state, fields, row)
-    return {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
+    return {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -380,7 +380,7 @@ def negotiation_dispatch(
 
 __all__ = [
     "AUDIT_TYPE",
-    "LANE_HELD_AUDIT_TYPE",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",
     "RESUME_AUDIT_TYPE",

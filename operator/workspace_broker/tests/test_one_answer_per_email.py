@@ -127,7 +127,7 @@ def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypa
     db = str(broker.audit_db_path)
     if why == "request":
         env = {"lane": "drafting"}
-        kind = handover.KIND_JOB_REQUEST
+        kind = handover.KIND_TASK_REQUEST
         assert smd_owed.record(db, None, kind, IMID, "a memo", page=False, document_class="memo", envelope=env)
     else:
         assert smd_owed.owe_not_fulfilled(db, lambda _row: "r", IMID, "looking_into")

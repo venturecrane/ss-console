@@ -60,9 +60,9 @@ RECORD_SCHEMA_VERSION = 1
 RECORD_NAME = "library-resolution.json"
 
 CHAT_TOOL = "chat_tool"
-DRAFTING_JOB = "drafting_job"
-DEMAND_JOB = "demand_job"
-PATHS = (CHAT_TOOL, DRAFTING_JOB, DEMAND_JOB)
+DRAFTING_TASK = "drafting_job"
+DEMAND_TASK = "demand_job"
+PATHS = (CHAT_TOOL, DRAFTING_TASK, DEMAND_TASK)
 
 #: Where the document's base came from.
 ACCEPTED = "accepted_library_file"
@@ -410,8 +410,8 @@ __all__ = [
     "ACCEPTED",
     "BY_NAME",
     "CHAT_TOOL",
-    "DEMAND_JOB",
-    "DRAFTING_JOB",
+    "DEMAND_TASK",
+    "DRAFTING_TASK",
     "EDIT_REFUSED",
     "EDIT_USED",
     "EXAMPLES",

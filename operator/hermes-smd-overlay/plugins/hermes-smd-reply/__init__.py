@@ -598,7 +598,7 @@ _UNCONFIRMED = reply_confirm.Unconfirmed()
 #: The bound kinds whose reply delivers a job's work to the firm, and so meets
 #: ``system_vocabulary`` (output_checklist): every job kind but an SMD note,
 #: whose words SMD approved and the broker recorded verbatim.
-_TASK_REPLY_KINDS = binding.JOB_KINDS - {"note_job"}
+_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_job"}
 
 
 def _is_job_reply(bound: binding.Binding | None) -> bool:
@@ -1257,7 +1257,7 @@ def _review_one(row: dict[str, Any]) -> None:
             # broker records it as that job's reply, atomically with the send,
             # so a later rewake or a second row cannot send a second completion
             # (A&P, 2026-11-06).
-            for_job=matter_file_review.row_job(row),
+            for_job=matter_file_review.row_task(row),
             # A records reply goes to the person who asked alone, every part
             # (review item 3, 2026-12-09).
             asker_only=True,

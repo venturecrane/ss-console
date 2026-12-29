@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from litigation_testkit import JOB, M1, LitSeat, first_text, make_inputs, make_task, matter_docs
+from litigation_testkit import JOB, M1, LitSeat, first_text, make_inputs, make_job, matter_docs
 from jobs_testkit import make_pdf
 
 from jobs import lane_proof
@@ -135,7 +135,7 @@ def _kw(tmp_path: Path, seat: LitSeat, client: Any) -> dict[str, Any]:
 
 def _run(tmp_path: Path, seat: LitSeat, client: Any, cents: int = 0, **kw: Any) -> Discovery12Run:
     return Discovery12Run(
-        make_task(tmp_path / "job", cents=cents, report="discovery12"), **_kw(tmp_path, seat, client), **kw
+        make_job(tmp_path / "job", cents=cents, report="discovery12"), **_kw(tmp_path, seat, client), **kw
     )
 
 
@@ -281,7 +281,7 @@ def test_the_proof_reads_the_named_case_and_files_nothing(tmp_path):
     client = Scripted12()
     report = tmp_path / "proof.json"
     r = Discovery12Proof(
-        make_task(tmp_path / "job", report="discovery12"),
+        make_job(tmp_path / "job", report="discovery12"),
         report_path=report,
         only=["100001"],
         **_kw(tmp_path, seat, client),
@@ -605,7 +605,7 @@ def _seat2() -> LitSeat:
 
 
 def _run_job(tmp_path: Path, name: str, seat: LitSeat, client: Any, **kw: Any) -> Discovery12Run:
-    return Discovery12Run(make_task(tmp_path / name, report="discovery12"), **{**_kw(tmp_path, seat, client), **kw})
+    return Discovery12Run(make_job(tmp_path / name, report="discovery12"), **{**_kw(tmp_path, seat, client), **kw})
 
 
 def _asked(client: Scripted12) -> list[str]:
@@ -759,7 +759,7 @@ def test_a_proof_and_a_held_list_save_nothing(tmp_path):
     from jobs.litigation.discovery12 import carry
 
     Discovery12Proof(
-        make_task(tmp_path / "job", report="discovery12"),
+        make_job(tmp_path / "job", report="discovery12"),
         report_path=tmp_path / "p.json",
         only=["100001"],
         **_kw(tmp_path, LitSeat({M1: _docs()}), Scripted12()),
@@ -812,7 +812,7 @@ def test_the_reuse_check_rebuilds_reused_cases_and_spends_nothing(tmp_path):
     report = tmp_path / "check.json"
     c = Scripted12()
     v = Discovery12Proof(
-        make_task(tmp_path / "check", report="discovery12"),
+        make_job(tmp_path / "check", report="discovery12"),
         report_path=report,
         reuse_check=True,
         **_kw(tmp_path, seat, c),
@@ -871,7 +871,7 @@ def test_a_reuse_check_with_nothing_saved_reports_no_case_reused(tmp_path):
     report = tmp_path / "check.json"
     c = Scripted12()
     v = Discovery12Proof(
-        make_task(tmp_path / "check", report="discovery12"),
+        make_job(tmp_path / "check", report="discovery12"),
         report_path=report,
         reuse_check=True,
         **_kw(tmp_path, LitSeat({M1: _docs()}), c),

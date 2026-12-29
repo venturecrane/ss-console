@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import litigation_observe_shapes as shapes
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
 from jobs.litigation import defstatus, eventmode, finalload, manifest, read, statusshadow, update, vocab
 from jobs.litigation.discovery12 import batch, sections
 from jobs.litigation.run import LitigationRun
@@ -35,7 +35,7 @@ def _run(
     tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str = "job", job_id: str = "01KTJ0BX0000000000000000AA"
 ):
     return LitigationRun(
-        make_task(tmp_path / job, job_id=job_id),
+        make_job(tmp_path / job, job_id=job_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

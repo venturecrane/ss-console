@@ -444,7 +444,7 @@ def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None
 
 
 def test_a_failed_or_unfinished_row_renders_nothing() -> None:
-    for kind in fixed_wording.KIND_LANE:
+    for kind in fixed_wording.KIND_WORK_KIND:
         for state in ("failed", "running", "queued"):
             if kind not in ("note_job",):
                 assert fixed_wording.render(kind, {"state": state, "text": "x"}) == [], (kind, state)

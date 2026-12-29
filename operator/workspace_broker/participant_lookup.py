@@ -37,7 +37,7 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .participant_fence import (
     FENCE_PARTICIPANTS,
     FENCE_UNVERIFIABLE,
-    JOB_KINDS,
+    TASK_KINDS,
     MESSAGE_KINDS,
     RULE_KIND,
     Anchor,
@@ -46,7 +46,7 @@ from .participant_fence import (
     check_reply,
     check_send,
     parse_anchor,
-    parse_lane,
+    parse_work_kind,
     seat_facts,
 )
 from . import rehearsal_fence
@@ -167,7 +167,7 @@ def resolver(broker: BrokerContext, channel: str) -> Callable[[Anchor], Particip
         if anchor in cache:
             return cache[anchor]
         try:
-            if anchor.kind in JOB_KINDS:
+            if anchor.kind in TASK_KINDS:
                 found = _job(broker, channel, anchor)
             elif anchor.kind == RULE_KIND:
                 found = _rule(broker, channel, anchor)
@@ -204,7 +204,7 @@ def enforce(
     except (OSError, ValueError, AttributeError) as exc:
         raise _unverifiable(f"customer.yaml could not be read ({type(exc).__name__})") from exc
     anchor = parse_anchor(request.get("anchor"))
-    lane = internal_work_kind or parse_lane(request.get("lane"))
+    lane = internal_work_kind or parse_work_kind(request.get("lane"))
     resolve = resolver(broker, channel)
     # A bound send is a reply, except a scheduled job's one new message (the
     # scheduled litigation list or a negotiation notice), which the broker

@@ -262,12 +262,12 @@ def _main_with(monkeypatch, run_forever) -> int:
 
     import jobs.lanes as lanes
 
-    def start_lanes(d, *, stop, poll_seconds):
+    def start_work_kinds(d, *, stop, poll_seconds):
         t = threading.Thread(target=run_forever, args=(d, stop, poll_seconds), name="medchron-lane", daemon=True)
         t.start()
         return [t]
 
-    monkeypatch.setattr(lanes, "start_lanes", start_lanes)
+    monkeypatch.setattr(lanes, "start_work_kinds", start_work_kinds)
     old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
         return daemon_mod.main([])

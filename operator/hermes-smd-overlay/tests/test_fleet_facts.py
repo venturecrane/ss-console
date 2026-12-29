@@ -27,7 +27,7 @@ def _lane(run_dir, name, **fields):
 
 
 def _counts(run_dir):
-    return ff.read_lane_counts(run_dir, clock=lambda: NOW)
+    return ff.read_work_kind_counts(run_dir, clock=lambda: NOW)
 
 
 def test_image_ref_from_env_else_none():
@@ -58,8 +58,8 @@ def test_skills_version_stripped_capped_and_missing(tmp_path):
 
 def test_no_work_kind_files_means_zero_not_unknown(tmp_path):
     # A seat with no lanes installed has no jobs.
-    assert _counts(tmp_path) == ff.LaneCounts(0, 0, 0)
-    assert _counts(tmp_path / "no-such-dir") == ff.LaneCounts(0, 0, 0)
+    assert _counts(tmp_path) == ff.WorkKindCounts(0, 0, 0)
+    assert _counts(tmp_path / "no-such-dir") == ff.WorkKindCounts(0, 0, 0)
 
 
 def test_sums_across_work_kinds_and_normalizes_running(tmp_path):
@@ -67,13 +67,13 @@ def test_sums_across_work_kinds_and_normalizes_running(tmp_path):
     _lane(tmp_path, "demand-heartbeat", running=None, queued=1)
     _lane(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
     _lane(tmp_path, "note-heartbeat", running=4)
-    assert _counts(tmp_path) == ff.LaneCounts(1 + 0 + 2 + 4, 3, 4)
+    assert _counts(tmp_path) == ff.WorkKindCounts(1 + 0 + 2 + 4, 3, 4)
 
 
 def test_stale_work_kind_makes_every_sum_unknown(tmp_path):
     _lane(tmp_path, "heartbeat", running="job-1", queued=2)
-    _lane(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.LANE_STALE_SECONDS - 1)
-    assert _counts(tmp_path) == ff.LaneCounts(None, None, None)
+    _lane(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.WORK_KIND_STALE_SECONDS - 1)
+    assert _counts(tmp_path) == ff.WorkKindCounts(None, None, None)
 
 
 def test_stale_by_mtime_when_last_poll_at_absent(tmp_path):
@@ -83,13 +83,13 @@ def test_stale_by_mtime_when_last_poll_at_absent(tmp_path):
     os.utime(path, (old, old))
     assert _counts(tmp_path).running is None
     os.utime(path, (NOW - 10, NOW - 10))
-    assert _counts(tmp_path) == ff.LaneCounts(0, 0, 0)
+    assert _counts(tmp_path) == ff.WorkKindCounts(0, 0, 0)
 
 
 @pytest.mark.parametrize("body", ["not json", "[]", "{"])
 def test_malformed_work_kind_is_unknown(tmp_path, body):
     (tmp_path / "heartbeat.json").write_text(body)
-    assert _counts(tmp_path) == ff.LaneCounts(None, None, None)
+    assert _counts(tmp_path) == ff.WorkKindCounts(None, None, None)
 
 
 def test_malformed_field_makes_that_sum_unknown(tmp_path):

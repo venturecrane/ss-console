@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import datetime as dt
 
-from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
@@ -140,7 +140,7 @@ def _past_run(tmp_path: Path, pricing: Path) -> Path:
     home = tmp_path / "past-home"
     (tmp_path / "pricing.json").write_text(pricing.read_text())
     r = LitigationRun(
-        make_task(home / ls.JOB),
+        make_job(home / ls.JOB),
         inputs_dir=str(make_inputs(tmp_path / "past-inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "past-state",

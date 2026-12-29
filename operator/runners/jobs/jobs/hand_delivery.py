@@ -63,7 +63,7 @@ def checked_file(f: Any, *, need_sha: bool = False, need_name: bool = False) -> 
     return {"file_id": str(f["file_id"]), "name": name, "bytes": size, "sha256": sha}
 
 
-def check_job(
+def check_task(
     d: Any,
     job_id: str,
     *,
@@ -243,4 +243,4 @@ def run_cli(
     return 0
 
 
-__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "proof_request", "run_cli"]
+__all__ = ["Refused", "apply", "check_task", "checked_file", "client", "digest", "proof_request", "run_cli"]

@@ -61,7 +61,7 @@ def row(
     d: Any, job_id: str, fields: dict[str, Any], *, update: bool, same: Callable[[dict[str, Any]], bool]
 ) -> dict[str, Any]:
     """The ledger row of the work runner's delivery, every check passed. Raises Refused."""
-    got, st, env = hand_delivery.check_job(
+    got, st, env = hand_delivery.check_task(
         d,
         job_id,
         noun="chronology",

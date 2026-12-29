@@ -31,7 +31,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from records_contract.review_row import JOB_ID_RE, JOB_KINDS, ReviewError
+from records_contract.review_row import TASK_ID_RE, TASK_KINDS, ReviewError
 
 from shared import request_index, seat_layout
 
@@ -88,14 +88,14 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def resolve_job(text: str, *, path: Path | None = None) -> dict[str, str]:
+def resolve_task(text: str, *, path: Path | None = None) -> dict[str, str]:
     """``{"kind", "job_id"}`` for ``--job``'s value: ``<kind>:<id>`` as given, or
     a bare id found in exactly one of the seat's job ledgers."""
     raw = str(text or "").strip()
     kind, _, ident = raw.rpartition(":")
-    if kind and kind not in JOB_KINDS:
-        raise ReviewError(f"--job names a kind from {sorted(JOB_KINDS)}, or a bare job id")
-    if not JOB_ID_RE.fullmatch(ident):
+    if kind and kind not in TASK_KINDS:
+        raise ReviewError(f"--job names a kind from {sorted(TASK_KINDS)}, or a bare job id")
+    if not TASK_ID_RE.fullmatch(ident):
         raise ReviewError("--job names a job id exactly as the job's ledger shows it")
     conn = _open(path or audit_db())
     try:
@@ -139,7 +139,7 @@ def _thread_refs(message_id: str, requests_path: str | None) -> set[str]:
     return ids | {i.strip("<>") for i in ids} | {f"<{i.strip('<>')}>" for i in ids}
 
 
-def unreplied_jobs(
+def unreplied_tasks(
     message_id: str, *, path: Path | None = None, requests_path: str | None = None
 ) -> list[dict[str, str]]:
     """The jobs in ``message_id``'s thread that ended (delivered or held) with
@@ -180,4 +180,11 @@ def named(job: dict[str, Any]) -> str:
     return f"{job.get('kind')}:{job.get('job_id')}"
 
 
-__all__ = ["AUDIT_DB_ENV", "DEFAULT_AUDIT_DB", "audit_db", "named", "resolve_job", "unreplied_jobs"]
+__all__ = [
+    "AUDIT_DB_ENV",
+    "DEFAULT_AUDIT_DB",
+    "audit_db",
+    "named",
+    "resolve_task",
+    "unreplied_tasks",
+]

@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from jobs_testkit import make_pdf
 from jobs.litigation import papers
 from jobs.litigation.run import LitigationRun
@@ -35,7 +35,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 def _lit(tmp_path: Path, client: Any, job: str = "job", **firm: Any) -> LitigationRun:
     seat = LitSeat({M1: matter_docs()})
     return LitigationRun(
-        make_task(tmp_path / job),
+        make_job(tmp_path / job),
         inputs_dir=str(make_inputs(tmp_path / "inputs", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -214,7 +214,7 @@ def _d12(root: Path, name: str, docs: list, client: Any, **kw: Any) -> Any:
 
         (root / "pricing.json").write_text(json.dumps(PRICING))
     args = {**_kw(root, LitSeat({M1: docs}), client), **kw}
-    return Discovery12Run(make_task(root / name, report="discovery12"), **args)
+    return Discovery12Run(make_job(root / name, report="discovery12"), **args)
 
 
 def _requests(client: Any) -> dict[str, list[dict[str, Any]]]:

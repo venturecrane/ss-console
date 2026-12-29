@@ -239,9 +239,9 @@ def test_an_unknown_work_kind_is_refused_before_any_query_names_it(tmp_path):
         "matter_number": MATTER
     }
     rec = _Recording(sqlite3.connect(broker.db_path))  # type: ignore[attr-defined]
-    assert ops_concern.delivered_jobs(rec, "nosuchlane", MATTER) == []  # type: ignore[arg-type]
+    assert ops_concern.delivered_tasks(rec, "nosuchlane", MATTER) == []  # type: ignore[arg-type]
     assert not any("nosuchlane" in s for s in rec.sql)
-    assert set(ops_concern.document_lanes(sqlite3.connect(broker.db_path))) == {  # type: ignore[attr-defined]
+    assert set(ops_concern.document_work_kinds(sqlite3.connect(broker.db_path))) == {  # type: ignore[attr-defined]
         "medchron",
         "demand",
         "drafting",

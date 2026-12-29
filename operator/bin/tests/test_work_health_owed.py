@@ -185,7 +185,7 @@ def test_a_failed_open_read_falls_back_to_the_window_never_to_nothing_owed() -> 
     assert owed_wh.read_open_owed(SEAT, _Seam({"entries": [], "unavailable": True})) is None
     (it,) = owed_wh.smd_owed_items(SEAT, [_owed(NOW - timedelta(hours=2))], CFG, NOW, None, None)
     assert it.job == OWED
-    assert owed_wh.owed_jobs_kwargs(None) == {}
+    assert owed_wh.owed_tasks_kwargs(None) == {}
 
 
 def test_owed_tasks_are_passed_only_to_a_reader_that_takes_them() -> None:
@@ -197,8 +197,8 @@ def test_owed_tasks_are_passed_only_to_a_reader_that_takes_them() -> None:
     def older(seat, rows, cfg, now, closed=None):
         return []
 
-    assert owed_wh.owed_jobs_kwargs(open_owed, takes) == {"owed_jobs": [{"id": "j"}]}
-    assert owed_wh.owed_jobs_kwargs(open_owed, older) == {}
+    assert owed_wh.owed_tasks_kwargs(open_owed, takes) == {"owed_jobs": [{"id": "j"}]}
+    assert owed_wh.owed_tasks_kwargs(open_owed, older) == {}
 
 
 def _handed(taker: str, **over) -> dict:

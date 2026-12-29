@@ -66,7 +66,7 @@ def stage_token(value: Any) -> str:
     return clean("stage", _STAGE.sub("_", text).strip("_")[:48])
 
 
-def job_id_of(value: Any) -> str:
+def task_id_of(value: Any) -> str:
     """A job id as an id, or ""."""
     return value if isinstance(value, str) and _TASK_ID.match(value) else ""
 
@@ -214,7 +214,7 @@ class Deriver:
             _add(job.misses, miss)
 
     def _task_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
-        job_id = job_id_of(md.get("job_id"))
+        job_id = task_id_of(md.get("job_id"))
         if not job_id:
             return
         job = self.jobs.setdefault((lane, job_id), _Job(lane, job_id))
@@ -280,7 +280,7 @@ class Deriver:
                 code = clean("code", wh.reason_token(detail)) or "uncoded"
                 kind = clean("kind", md.get("document_class")) or "drafting"
             self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
-                                   self._sub(code, {}, md), job_id_of(md.get("job_id")),
+                                   self._sub(code, {}, md), task_id_of(md.get("job_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
             return
         run = _run(md)
@@ -346,12 +346,12 @@ class Deriver:
         out = self.loose + [m for j in self.jobs.values() for m in j.misses]
         return sorted(out, key=lambda m: m.at)
 
-    def facts(self) -> dict[str, subs.JobFacts]:
+    def facts(self) -> dict[str, subs.TaskFacts]:
         """job id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
-        out: dict[str, subs.JobFacts] = {}
+        out: dict[str, subs.TaskFacts] = {}
         for j in self.jobs.values():
             at = [t for t in (subs.parse_ts(x) for x in j.delivered_at) if t is not None]
-            out[j.job_id] = subs.JobFacts(j.matter, at)
+            out[j.job_id] = subs.TaskFacts(j.matter, at)
         return out
 
     def passes(self) -> list[Pass]:
@@ -363,4 +363,4 @@ def misses_from_rows(rows: list[dict], registry: Registry) -> list[Miss]:
     return Deriver(registry).feed(rows).misses()
 
 
-__all__ = ["Rules", "Deriver", "Pass", "job_id_of", "misses_from_rows", "ref", "stage_token"]
+__all__ = ["Rules", "Deriver", "Pass", "task_id_of", "misses_from_rows", "ref", "stage_token"]

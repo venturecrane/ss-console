@@ -114,7 +114,7 @@ def _client(client: Any) -> Any:
     return client or BrokerClient(os.environ.get(SOCKET_ENV) or "")
 
 
-def check_job(job_id: str, jd: Path, client: Any) -> None:
+def check_task(job_id: str, jd: Path, client: Any) -> None:
     """A response job, not running and not delivered, whose dir is a real directory."""
     if jd.is_symlink() or not jd.is_dir():
         raise SystemExit(f"served: no drafting job directory {jd}")
@@ -191,7 +191,7 @@ def write(job_id: str, source: Path, jd: Path | None = None, client: Any = None)
     job dir as ``served.json`` (texts inlined), and say what was written and
     how to resume."""
     jd = jd or task_dir_for(job_id)
-    check_job(job_id, jd, _client(client))
+    check_task(job_id, jd, _client(client))
     found = _validated(source, jd)
     p = _write_root(jd, FILE, to_file(found))
     out = [f"wrote {p}", *summary(found)]
@@ -214,7 +214,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
     document has been composed: the hand file, the frozen plan and the unit
     plan are all replaced, and who and why are recorded."""
     jd = jd or task_dir_for(job_id)
-    check_job(job_id, jd, _client(client))
+    check_task(job_id, jd, _client(client))
     if _composed(jd):
         raise SystemExit(f"served: job {job_id} has composed a document; its plan stands. Draft the change by hand")
     data = jd / "data"
@@ -282,7 +282,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
         if not a.why.strip() or not a.by.strip():
             ap.error("resume needs --why: what was named, and --by: who named it")
         c = _client(client)
-        check_job(a.job_id, jd, c)
+        check_task(a.job_id, jd, c)
         try:
             req = {"action": "drafting_job_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
             out = c._request(req)

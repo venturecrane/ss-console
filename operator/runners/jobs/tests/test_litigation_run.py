@@ -18,7 +18,7 @@ from litigation_testkit import (
     first_text,
     good_result,
     make_inputs,
-    make_task,
+    make_job,
     matter_docs,
     read_as,
 )
@@ -34,7 +34,7 @@ def _run(
     tmp_path: Path, client: ScriptedLit, seat: LitSeat | None = None, job: str = "job", **kw
 ) -> tuple[LitigationRun, LitSeat]:
     seat = seat or LitSeat({M1: matter_docs()})
-    jd = make_task(tmp_path / job, **kw)
+    jd = make_job(tmp_path / job, **kw)
     r = LitigationRun(
         jd,
         inputs_dir=str(make_inputs(tmp_path / "inputs")),

@@ -295,7 +295,7 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     )
 
 
-def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
+def owed_tasks_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
     """``{"owed_jobs": ...}`` for ``delivery_proof_items`` when the read worked
     and ``fn`` takes it, else ``{}`` (the windowed rows stand in)."""
     if open_owed is None:
@@ -423,7 +423,7 @@ __all__ = [
     "NOT_STARTED_AFTER",
     "STAGED_AFTER",
     "NO_SEND",
-    "owed_jobs_kwargs",
+    "owed_tasks_kwargs",
     "owed_refs",
     "read_open_owed",
     "smd_owed_items",

@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import M1, M2, LitSeat, NotFound404, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, M2, LitSeat, NotFound404, ScriptedLit, make_inputs, make_job, matter_docs
 from litigation_testkit import stage_answer
 from jobs.litigation import firm as firm_mod, inventory, stage
 from jobs.litigation.run import LitigationRun
@@ -137,7 +137,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 
 def _run(tmp_path: Path, seat: LitSeat) -> LitigationRun:
     return LitigationRun(
-        make_task(tmp_path / "job"),
+        make_job(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

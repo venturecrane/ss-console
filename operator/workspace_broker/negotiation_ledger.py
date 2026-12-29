@@ -38,7 +38,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from .lane_ledger import RecentJobs, SpendMeter, StateRecord
+from .lane_ledger import RecentTasks, SpendMeter, StateRecord
 from .lane_take import WORKRUNNER_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
@@ -287,7 +287,7 @@ def subject(row: dict[str, Any]) -> str:
     return f"New offer, matter {number}"
 
 
-class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
+class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     """The negotiation lane on the shared ledger (``lane_ledger``): its tables,
     its DDL, its notices and its UPDATE. Its reply mark is its own (a job's or
     a notice's, by id)."""

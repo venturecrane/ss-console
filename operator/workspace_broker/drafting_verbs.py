@@ -562,7 +562,7 @@ class DraftingVerbs:
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPE[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
         if state in ("held", "failed"):
-            handover.on_job_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
+            handover.on_task_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 

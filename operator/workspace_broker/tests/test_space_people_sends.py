@@ -96,7 +96,7 @@ def test_the_space_work_kind_reaches_nobody_without_people(tmp_path: Path) -> No
 
 
 def test_a_caller_may_name_the_space_work_kind() -> None:
-    assert pf.parse_lane(WORK_KIND_SPACE) == WORK_KIND_SPACE
+    assert pf.parse_work_kind(WORK_KIND_SPACE) == WORK_KIND_SPACE
 
 
 def test_people_emails_skips_unusable_entries() -> None:

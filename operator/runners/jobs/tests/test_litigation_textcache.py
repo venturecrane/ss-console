@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
 from jobs import textcache
 from jobs.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
@@ -53,7 +53,7 @@ class CountingSeat(LitSeat):
 def _through_extract(tmp_path: Path, job: str, seat: LitSeat, **firm: object) -> tuple[LitigationRun, ScriptedLit]:
     client = ScriptedLit()
     r = LitigationRun(
-        make_task(tmp_path / job, job_id=f"01KTJ0BX0000000000000000{job[-2:].upper()}"),
+        make_job(tmp_path / job, job_id=f"01KTJ0BX0000000000000000{job[-2:].upper()}"),
         inputs_dir=str(make_inputs(tmp_path / f"inputs-{job}", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

@@ -34,9 +34,9 @@ from shared.cron_attribution import parse_cron_session
 HANDOFF_SENDER = "webhook:handoff"
 #: The wake word -> the broker's job kind (ss-console reply_binding.KINDS, and
 #: the participant fence's job anchor kinds), from operator/contracts/job-lanes.yaml.
-JOB_KIND = dict(job_lanes.WAKE_WORD_JOB_KIND)
-WAKE_JOB = re.compile(rf"\b({'|'.join(JOB_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
-JOB_KINDS = frozenset(JOB_KIND.values())
+TASK_KIND = dict(job_lanes.WAKE_WORD_JOB_KIND)
+WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) job ([0-9A-HJKMNP-TV-Z]{{26}})\b")
+TASK_KINDS = frozenset(TASK_KIND.values())
 #: The kinds whose wake may be a SCHEDULED run's (no request email): a
 #: litigation list the calendar ran, a negotiation notice, a NEW-MESSAGE
 #: SMD note (no colleague's email to answer; the broker binds it
@@ -76,8 +76,8 @@ class TurnSources:
         if not session_id or sender_id != HANDOFF_SENDER:
             return
         text = user_message if isinstance(user_message, str) else ""
-        found = WAKE_JOB.search(text)
-        kind = JOB_KIND[found.group(1)] if found else ""
+        found = WAKE_TASK.search(text)
+        kind = TASK_KIND[found.group(1)] if found else ""
         trigger = WAKE_TRIGGER.search(text) if kind in SCHEDULED_KINDS else None
         scheduled = bool(trigger and trigger.group(1) == "scheduled")
         redo = kind == "medchron_job" and bool(WAKE_REDO.search(text))
@@ -145,11 +145,11 @@ TURN_SOURCES = TurnSources()
 
 __all__ = [
     "HANDOFF_SENDER",
-    "JOB_KIND",
-    "JOB_KINDS",
+    "TASK_KIND",
+    "TASK_KINDS",
     "SCHEDULED_KINDS",
     "TURN_SOURCES",
-    "WAKE_JOB",
+    "WAKE_TASK",
     "WAKE_REDO",
     "WAKE_TRIGGER",
     "TurnSources",

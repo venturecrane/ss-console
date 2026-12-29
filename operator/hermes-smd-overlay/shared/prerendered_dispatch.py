@@ -477,8 +477,8 @@ def dispatch_prerendered(session_id: str) -> str | None:
             # (``settings.recipients: roster``, a MANAGED cron job) gets that
             # lane here too: the same scheduler fact that admits this turn's
             # own sends to the roster (send_anchor.routine_turn_lane).
-            fence_work_kind = send_anchor.routine_lane(routine.skill)
-            if fence_work_kind == send_anchor.LANE_ESCALATION:
+            fence_work_kind = send_anchor.routine_work_kind(routine.skill)
+            if fence_work_kind == send_anchor.WORK_KIND_ESCALATION:
                 fence_work_kind = send_anchor.routine_turn_lane(session_id) or fence_work_kind
             if isinstance(entry.get("routing_leg"), str) and entry["routing_leg"]:
                 audit_base["routing_leg"] = entry["routing_leg"]

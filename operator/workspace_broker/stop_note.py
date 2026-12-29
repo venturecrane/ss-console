@@ -52,7 +52,7 @@ SILENT_KINDS = frozenset(SILENT_STOP_JOB_KINDS)
 #: SMD's to finish, never a question for the firm (``drafting/endings.py``).
 DRAFTING_FIRM_HOLDS = frozenset({"no_readable_documents", "record_unreadable", "gate_refused"})
 #: The reason a job waiting on its lane's proof run carries (``lane_proof.HOLD_PREFIX``).
-LANE_UNPROVEN = "lane_unproven"
+WORK_KIND_UNPROVEN = "lane_unproven"
 #: A failed drafting job whose draft exists and the review held with nothing
 #: filed (the lane records ``failed``, since its ``held`` is final).
 DRAFTING_CHECKING = ("review_held", "refused: review_held")
@@ -63,7 +63,7 @@ def _drafting(row: dict[str, Any]) -> str | None:
     reason = str(row.get("reason") or "").strip()
     if state == "failed":
         return "review_held" if reason.startswith(DRAFTING_CHECKING) else "failed"
-    if state == "submitted" and reason.startswith(LANE_UNPROVEN):
+    if state == "submitted" and reason.startswith(WORK_KIND_UNPROVEN):
         return "waiting"
     if state == "held":
         if row.get("revise_of"):
@@ -85,7 +85,7 @@ def _litigation(row: dict[str, Any]) -> str | None:
     reason = str(row.get("reason") or "").strip()
     if state == "failed":
         return "failed"
-    if state == "submitted" and reason.startswith(LANE_UNPROVEN):
+    if state == "submitted" and reason.startswith(WORK_KIND_UNPROVEN):
         return "waiting"
     if state == "held":
         cls = hold_class.classify("litigation", reason)[0]
@@ -134,7 +134,7 @@ def refusal(kind: str, noun: str, ident: str, row: dict[str, Any], replyable: fr
 __all__ = [
     "DRAFTING_CHECKING",
     "DRAFTING_FIRM_HOLDS",
-    "LANE_UNPROVEN",
+    "WORK_KIND_UNPROVEN",
     "LITIGATION_FIRM_HOLDS",
     "SILENT_KINDS",
     "held_silent",

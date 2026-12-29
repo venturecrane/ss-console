@@ -285,7 +285,7 @@ def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict
     def ours(row: dict[str, Any]) -> bool:
         return row.get("folder_id") == facts["folder_id"] and _stored_files(row) == files
 
-    row, _st, _env = hand_delivery.check_job(
+    row, _st, _env = hand_delivery.check_task(
         d,
         job_id,
         noun="drafting",

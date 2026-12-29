@@ -254,7 +254,7 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
     fields["notices"] = [n for n in v.get("notices") or [] if isinstance(n, dict)] if state == "delivered" else []
     if v.get("reason"):
         fields["reason"] = str(v["reason"])[:500]
-    fields.update(page_store_mod.job_fields(lane.job_dir(job_id)))  # the job's page-store counts, for its audit row
+    fields.update(page_store_mod.task_fields(lane.job_dir(job_id)))  # the job's page-store counts, for its audit row
     state, fields = proof_watch.settle(lane, job_id, [v], state, fields)
     fields.setdefault("notices", [])
     if run is not None:
@@ -300,7 +300,7 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
     )
 
 
-def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
+def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
     lane = build_lane(d)
     if lane is None:
         return None
@@ -310,4 +310,4 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "report", "start_lane", "wake_task"]
+__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "report", "start_work_kind", "wake_task"]

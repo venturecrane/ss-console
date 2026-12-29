@@ -307,7 +307,9 @@ class LitigationLane(DraftingLane):
             fields["plan"] = v["plan"]
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
-        fields.update(page_store_mod.job_fields(self.job_dir(job_id)))  # the job's page-store counts, for its audit row
+        fields.update(
+            page_store_mod.task_fields(self.job_dir(job_id))
+        )  # the job's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, job_id, [v], state, fields)
         try:
             self.broker.record(job_id, state, fields)
@@ -441,7 +443,7 @@ def build_lane(d: Daemon) -> LitigationLane | None:
     )
 
 
-def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
+def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
     lane = build_lane(d)
     if lane is None:
         return None
@@ -451,4 +453,4 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["LitigationBroker", "LitigationLane", "build_lane", "start_lane"]
+__all__ = ["LitigationBroker", "LitigationLane", "build_lane", "start_work_kind"]

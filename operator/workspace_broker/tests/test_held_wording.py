@@ -342,7 +342,7 @@ def test_the_chronology_has_no_held_wording() -> None:
     """Its delivered reply is worded (KIND_LANE); a held one never is."""
     from workspace_broker import fixed_wording
 
-    assert "medchron" not in fixed_wording.WORDING and "medchron" not in fixed_wording.HELD_CLASS_LANES
+    assert "medchron" not in fixed_wording.WORDING and "medchron" not in fixed_wording.HELD_CLASS_WORK_KINDS
     held = {"state": "held", "reason": "review_held: 2 must-fix findings", "matter_number": "900201"}
     assert fixed_wording.render("medchron_job", held) == []
 

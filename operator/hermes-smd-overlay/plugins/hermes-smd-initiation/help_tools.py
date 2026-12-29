@@ -130,7 +130,7 @@ def _tips() -> list[dict[str, str]] | None:
         return None
 
 
-def _job_reader(days: int) -> dict[str, Any]:
+def _task_reader(days: int) -> dict[str, Any]:
     from shared.jobs_client import JobsBrokerClient
 
     return JobsBrokerClient().help_job_signals(days)
@@ -138,7 +138,7 @@ def _job_reader(days: int) -> dict[str, Any]:
 
 def run_review() -> dict[str, Any]:
     """The review itself, ungated. Tests and the update tool's evidence."""
-    return help_review.review(tips=_tips(), task_reader=_job_reader)
+    return help_review.review(tips=_tips(), task_reader=_task_reader)
 
 
 def review_handler(args: dict[str, Any], session_id: Any) -> str:
@@ -170,7 +170,7 @@ def update_handler(args: dict[str, Any] | None = None, session_id: Any = "", **_
             return json.dumps({"changed": False, "refused": "the tips could not be read"})
         evidence = None
         if args.get("action") == help_review.ACTION_PROMOTE:
-            evidence = help_review.review(tips=tips, task_reader=_job_reader, store=False)
+            evidence = help_review.review(tips=tips, task_reader=_task_reader, store=False)
         out = help_review.update(
             args.get("action"),
             args.get("tip_id"),

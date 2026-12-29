@@ -154,8 +154,8 @@ VOICE_UNREADABLE = "unreadable"
 STATE_SCHEDULED = "scheduled"
 STATE_PAUSED = "paused"
 STATE_SWITCHED_OFF = "switched_off"
-STATE_AUTHORED_NO_JOB = "authored_no_job"
-STATE_JOB_NOT_AUTHORED = "job_not_authored"
+STATE_AUTHORED_NO_TASK = "authored_no_job"
+STATE_TASK_NOT_AUTHORED = "job_not_authored"
 STATE_NOT_SCHEDULED = "not_scheduled"
 STATE_AUTHORED_LAYER_ONLY = "authored_layer_only"
 
@@ -661,9 +661,9 @@ def _routine_items(
         elif is_authored and job is not None:
             state = STATE_SCHEDULED
         elif is_authored:
-            state = STATE_AUTHORED_NO_JOB
+            state = STATE_AUTHORED_NO_TASK
         elif job is not None:
-            state = STATE_JOB_NOT_AUTHORED
+            state = STATE_TASK_NOT_AUTHORED
         else:
             state = STATE_NOT_SCHEDULED
 
@@ -710,7 +710,7 @@ def _routine_items(
                 "group": GROUP_SCHEDULE,
                 "schedule_expr": expr,
                 "schedule_prose": schedule_prose(expr),
-                "state": STATE_JOB_NOT_AUTHORED,
+                "state": STATE_TASK_NOT_AUTHORED,
                 "paused_reason": job.get("paused_reason"),
                 "event": None,
                 "also_on_request": False,
@@ -1087,8 +1087,8 @@ __all__ = [
     "SCHEMA",
     "SECTIONS",
     "STATE_AUTHORED_LAYER_ONLY",
-    "STATE_AUTHORED_NO_JOB",
-    "STATE_JOB_NOT_AUTHORED",
+    "STATE_AUTHORED_NO_TASK",
+    "STATE_TASK_NOT_AUTHORED",
     "STATE_NOT_SCHEDULED",
     "STATE_PAUSED",
     "STATE_SCHEDULED",

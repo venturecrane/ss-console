@@ -255,7 +255,7 @@ def test_an_admitted_task_stop_opens_a_hand_over_row(seat, proofs) -> None:
     job = _task_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["reason"], row["refusal_code"]) == (
-        smd_owed.KIND_JOB_STOPPED,
+        smd_owed.KIND_TASK_STOPPED,
         "workspace",
         "job_stopped",
         "revise_no_such_number",
@@ -426,7 +426,7 @@ def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -
 def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
     """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every lane, with
     every other reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
-    for source in {src for src, _code in handover.ADMITS} | set(handover.JOB_KINDS.values()):
+    for source in {src for src, _code in handover.ADMITS} | set(handover.TASK_KINDS.values()):
         assert handover.reason_for(source, "review_held") == ""
         assert (source, "review_held") not in handover.ADMITS
     broker, db, *_ = seat
