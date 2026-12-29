@@ -1037,6 +1037,19 @@ def test_said_again_with_other_kinds_beside_it_it_is_one_rule(desk, again, kinds
     assert list(desk.store()) == [kept]
 
 
+def test_a_rule_taken_back_while_the_same_words_still_stand_is_never_said_to_be_gone(desk) -> None:
+    """Pat's is for briefs of one kind, a colleague's goes by its words: both reach that brief. FALSIFIER: an
+    administrator is told it no longer applies, and it does."""
+    text = "Every brief should open with the issues list."
+    pats = desk.recorded(PARALEGAL, text, "mediation_brief")
+    colleagues = desk.recorded(ATTORNEY, text, NAMED, imid=ID2)
+    desk.email(ADMIN, UNDO, imid="<CAthird@mail.firm.example>")
+    assert desk.undo(pats)["wait"] is True
+    desk.install()
+    out = desk.undo(pats)
+    assert (out["accepted"], out["to_smd"]) == (False, True) and list(desk.store()) == [colleagues]
+
+
 def test_every_kind_already_covers_the_documents_a_rule_names(desk) -> None:
     text = "Spell out dates in everything you make."
     desk.email(PARALEGAL, text)
