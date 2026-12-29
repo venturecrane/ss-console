@@ -58,34 +58,40 @@ describe('the handed cards, as the seat posts them', () => {
     for (const body of FIXTURE) expect(parseRequestCard(body).ok, String(body.kind)).toBe(true)
   })
 
-  it('a handed card says it is with the workspace, and why', () => {
+  it('a handed card says which system has it, and why', () => {
     const c = parsed(card('handed', 'Invented subject line'))
     expect(cardSubject(SLUG, c)).toBe(
-      `[SMD Ops] ${SLUG}: handed to the workspace: associate@lawfirm.example: Invented subject line`
+      `[SMD Ops] ${SLUG}: handed to the Document Deliverables System: associate@lawfirm.example: Invented subject line`
     )
     const text = cardText(SLUG, c)
     expect(text).toContain(
-      "WHAT HAPPENED: The Operator handed it to the firm's workspace, because it asked for a task, which the workspace does."
+      'WHAT HAPPENED: The Operator handed it to the Document Deliverables System, because it asked for work that system does.'
     )
     expect(text).toContain(
-      'WHAT YOU NEED TO DO: Nothing. You get another email when the workspace finishes it.'
+      'WHAT YOU NEED TO DO: Nothing. You get another email when it is finished.'
     )
     expect(text).toContain('Invented words of the request.')
-    expect(text).toContain('Hand-over: reason request, kind drafting.')
+    expect(text).toContain('Why it was handed over: request. Kind of work: drafting.')
   })
 
   it('the delivered card says the reply reached them, and needs nothing', () => {
     const c = parsed(card('handed_done'))
-    expect(cardSubject(SLUG, c)).toContain(': workspace delivered: ')
-    expect(cardText(SLUG, c)).toContain('The workspace finished it and its reply reached them')
+    expect(cardSubject(SLUG, c)).toContain(': delivered by the Document Deliverables System: ')
+    expect(cardText(SLUG, c)).toContain(
+      'The Document Deliverables System finished it and its reply reached them'
+    )
+    expect(cardText(SLUG, c)).not.toContain('No tools ran')
+    expect(cardText(SLUG, c)).not.toContain('Replies sent: 0')
     expect(cardReportsSuccess(c)).toBe(true)
   })
 
   it('a handed request nobody picked up is a NO REPLY that asks for an agent', () => {
     const c = parsed(card('handed_waiting'))
-    expect(cardSubject(SLUG, c)).toContain('NO REPLY after 72m, workspace has not started')
+    expect(cardSubject(SLUG, c)).toContain(
+      'NO REPLY after 72m, the Document Deliverables System has not started'
+    )
     const text = cardText(SLUG, c)
-    expect(text).toContain('because nothing on the seat had answered it in 30 minutes')
+    expect(text).toContain('because nothing had answered it in 30 minutes')
     expect(text).toContain('WHAT YOU NEED TO DO: Someone needs to answer them.')
     expect(cardReportsSuccess(c)).toBe(false)
   })
@@ -97,12 +103,17 @@ describe('the handed cards, as the seat posts them', () => {
       handover: { ...(done.handover as object), ending: 'could_not', reply_sent: false },
       job: { ...(done.job as object), state: 'failed', reason: 'could_not' },
     })
-    expect(cardSubject(SLUG, couldNot)).toContain('workspace COULD NOT finish')
+    expect(cardSubject(SLUG, couldNot)).toContain(
+      'COULD NOT be finished by the Document Deliverables System'
+    )
     expect(cardReportsSuccess(couldNot)).toBe(false)
     const silent = parsed({
       ...done,
       handover: { ...(done.handover as object), reply_sent: false },
     })
+    expect(cardSubject(SLUG, silent)).toContain(
+      ': filed by the Document Deliverables System, NO REPLY RECORDED: '
+    )
     expect(cardText(SLUG, silent)).toContain('but no reply to them is recorded as sent')
     expect(cardText(SLUG, silent)).toContain('Someone needs to answer them')
   })
@@ -118,9 +129,17 @@ describe('the handed cards, as the seat posts them', () => {
           handover: { ...(done.handover as object), ending: e, reply_sent: false },
         })
       )
-    expect(ending('nothing_asked')).toContain(': workspace found nothing asked: ')
+    expect(ending('nothing_asked')).toContain(': nothing was asked for: ')
     expect(ending('closed')).toContain(': hand-over closed: ')
     expect(ending('already_answered')).not.toContain('delivered')
+  })
+
+  it('the workspace is named only as the place to go and look', () => {
+    for (const body of FIXTURE) {
+      const c = parsed(body)
+      const said = `${cardSubject(SLUG, c)}\n${cardText(SLUG, c)}`
+      expect(said.replaceAll('Look on the ops workspace', '')).not.toMatch(/workspace/i)
+    }
   })
 
   it('card emails go to team@ only, never to the firm', () => {
