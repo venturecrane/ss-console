@@ -1210,7 +1210,7 @@ def _review_once() -> None:
     Runs on the held-reply sweeper thread. A row is marked ``sending`` before
     anything is sent and is never sent from that state again, so a crash mid-send
     can lose a release but never send one twice. Never raises."""
-    for row in matter_file_review.rows():
+    for row in sweeper.rows_to_review():
         try:
             _review_one(row)
         except Exception as exc:  # noqa: BLE001 - one row's fault never stops the rest

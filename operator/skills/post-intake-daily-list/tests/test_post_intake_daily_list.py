@@ -305,3 +305,18 @@ def test_a_list_with_nothing_unplaced_does_not_offer_to_file(pr, tmp_path):
     body = _envelope(tmp_path)["dispatches"][0]["full_body"]
     assert "Filed, but these need a look:" in body
     assert "Tell me" not in body and "could not tell which matter" not in body
+
+
+def test_a_day_that_falls_in_a_pause_is_on_the_next_list(pr, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_SKILL_DIR.parents[1] / "hermes-smd-overlay"))
+    monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(tmp_path / "stop.db"))
+    from shared import cost_breaker
+
+    _the_day(tmp_path)
+    cost_breaker.pin_hard_stops(actor_id="admin", reason="pause")
+    assert _run(pr)["wakeAgent"] is False
+    assert not (tmp_path / "home" / ".smd" / "pre_run" / "post-intake-daily-list.dispatch.json").exists()
+    assert not (tmp_path / "journal" / "state.json").exists()
+    cost_breaker.clear_hard_stops(captain_id="admin", reason="resume")
+    _run(pr)
+    assert _envelope(tmp_path)["dispatches"]

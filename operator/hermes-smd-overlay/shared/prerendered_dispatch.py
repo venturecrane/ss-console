@@ -597,6 +597,14 @@ def dispatch_prerendered(session_id: str) -> str | None:
                     "Report that in one plain line and send nothing else."
                 )
                 continue
+            if result.reason == send_dispatch.PAUSED:
+                # The pause landed after the pre_run, which writes no envelope on a
+                # paused seat. No skeleton and no appends.
+                lines.append(
+                    f"The Operator is paused, so your {routine.skill} alert to {who} was "
+                    "not sent. Do not compose, resend, or record anything for it."
+                )
+                continue
             if _looks_confirm_withheld(result.reason):
                 # Held for the owner's approval — a legitimate authored
                 # posture. No skeleton, no appends; the approval round-trip
