@@ -118,7 +118,8 @@ def test_any_other_failure_keeps_its_words(wire: Wire, seat: WorkspaceSeat) -> N
 @pytest.mark.parametrize(
     ("last", "kind"),
     [("httpx.ReadTimeout: The read timed out", "ReadTimeout"), ("smokeball_connector.client.WriteError: a: b", "WriteError"),
-     ("KeyboardInterrupt", "KeyboardInterrupt"), ("RuntimeError: one\ntwo: three", "RuntimeError")],
+     ("KeyboardInterrupt", "KeyboardInterrupt"), ("RuntimeError: one\ntwo: three", "RuntimeError"),
+     ("client.ApiError: HTTP 400: Invalid:\n  name\nInvented: bad\n  more\nWord", "ApiError")],
 )  # fmt: skip
 def test_a_program_that_broke_there_is_known_by_its_type(wire: Wire, seat: WorkspaceSeat, last: str, kind: str) -> None:
     trace = (

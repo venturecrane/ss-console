@@ -245,14 +245,39 @@ def test_our_version_the_client_undid_is_never_put_back(at: Home) -> None:
     assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
 
 
-def test_a_receipt_from_before_this_names_no_version_and_the_send_is_made_again(at: Home) -> None:
+def test_a_send_cut_off_with_this_program_or_before_this_rule_names_no_version_and_is_not_made_again(at: Home) -> None:
     fid = at.version()
     at.seat.fail(BEFORE, LOST, "send_version")
     assert code(at.go) == save.NOT_SHOWN
-    (path,) = (at.home / save.SAVES).glob("receipt-*.json")
-    save.keep(path, {"file_id": fid})
+    save.keep(save.receipt(at.home, "file-0"), {"file_id": fid})
+    _after(at, save.LANDS_BY * 9)
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
+
+
+def test_the_wait_is_counted_from_the_end_of_a_send_however_long_it_took(
+    at: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at.version()
+    call = at.seat.call
+
+    def slow(op: str, **args: Any) -> Any:
+        got = call(op, **args)
+        if op == "send_version":
+            _after(at, save.LANDS_BY + 60)
+        return got
+
+    monkeypatch.setattr(at.seat, "call", slow)
+    at.seat.fail(BEFORE, "timeout_expired", "send_version")
+    assert [code(at.go), code(at.go)] == [save.NOT_SHOWN] * 2 and sent(at.seat) == ["send_version"]
+
+
+def test_a_version_seen_once_is_never_sent_again_even_over_the_very_version_it_replaced(at: Home) -> None:
+    fid = at.version()
+    at.seat.fail(AFTER, LOST, "send_version")
+    at.go()
+    at.seat.matters[MATTER]["files"][fid] |= {"data": b"their words", "version": 1}  # the client put it back
     _after(at, save.LANDS_BY + 1)
-    assert at.go()[0]["file_id"] == fid and sent(at.seat) == ["send_version"] * 2
+    assert code(at.go) == save.NOT_SHOWN and sent(at.seat) == ["send_version"]
 
 
 def test_a_new_file_with_no_answer_is_never_sent_again_however_long_ago(at: Home) -> None:

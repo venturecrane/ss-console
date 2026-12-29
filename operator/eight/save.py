@@ -29,7 +29,7 @@ Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
-LANDS_BY = 1200.0  # seconds: the seat ends a call in 900 (tasks.seat_bound), and a version that landed shows in minutes
+LANDS_BY = 1200.0  # seconds after a send that got no answer was over: a version that landed shows within minutes
 FETCH_AGAIN = (
     "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
     "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
@@ -38,8 +38,7 @@ _LOOKS = str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u00a0", "''\"
 
 
 class Stop(Exception):
-    """Not saved, or not yet: the code, what the Worker is told to fix ("": it is not the Worker's), and what SMD is told
-    where that is something else."""
+    """Not saved, or not yet: its code, what the Worker is to fix ("": nothing of theirs), and what SMD is told instead."""
 
     def __init__(self, code: str, say: str = "", smd: str = "") -> None:
         super().__init__(code)
@@ -89,9 +88,7 @@ def began(home: Path) -> bool:
 
 def _once(at: Path, got: Answer) -> None:
     """After the one send whose receipt is ``at``. Only an answer that proves nothing went takes the receipt away."""
-    if got["ok"]:
-        return
-    if got["error"] in NOTHING_SENT | {"version_refused"}:
+    if not got["ok"] and got["error"] in NOTHING_SENT | {"version_refused"}:
         at.unlink()
         raise Stop(f"seat_error_{got['error']}")
 
@@ -138,20 +135,23 @@ def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answe
 def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
     fid, held = f["file_id"], load(at)
     where = {} if held else _unchanged(home, seat, matter, f, [f])  # a change after this look is refused by the seat
-    if held and time.time() - at.stat().st_mtime > LANDS_BY:
+    if held.get("version") and time.time() - at.stat().st_mtime > LANDS_BY:
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
-        if got.get("sha256") == f["base_sha256"] and got["version"] == held.get("version", got["version"]):
+        if got.get("sha256") == f["base_sha256"] and got["version"] == held["version"]:
             where = {k: got[k] for k in ("version", "folder_id", "name")}  # the very version: that send never landed
     if where:
-        keep(at, {"file_id": fid, "version": where["version"]})
+        keep(at, {"file_id": fid})
         got = ops.send_version(seat, matter_id=matter, file_id=fid, path=f["path"], **where)
         if not held:  # a second send's refusal says nothing of the first: its receipt stays
             _once(at, got)
+        if not got["ok"]:  # over, with no answer: only then does the receipt name the version it was for
+            keep(at, {"file_id": fid, "version": where["version"]})
     for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for
         if n:
             time.sleep(READBACK_PAUSE_SECONDS)
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
         if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
+            keep(at, {"file_id": fid})  # seen: never sent again, whatever the client makes of it
             return fid
     raise Stop(NOT_SHOWN)
 
