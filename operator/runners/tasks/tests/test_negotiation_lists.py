@@ -32,8 +32,8 @@ def _seat(tmp_path, monkeypatch, rows: Any = None, tabs: tuple[str, ...] = ()) -
     return seat
 
 
-def _save(seat: Seat, fid: str, name: str, blob: bytes, day: int = 5, ext: str = ".eml") -> None:
-    seat.sb.add_file(fid, name, blob, f"2026-10-{day:02d}T18:00:00Z", ext=ext)
+def _save(seat: Seat, fid: str, name: str, blob: bytes, day: int = 5, ext: str = ".eml", minute: int = 0) -> None:
+    seat.sb.add_file(fid, name, blob, f"2026-10-{day:02d}T18:{minute:02d}:00Z", ext=ext)
 
 
 def _firm_email(body: str, day: int) -> bytes:
@@ -422,12 +422,14 @@ def test_a_tab_changed_before_the_confirm_is_read_again(tmp_path, monkeypatch, c
 # -- the email that sent a letter, whatever it was saved as ---------------------------------------------------------
 
 
-def _letter_and_what_sent_it(seat: Seat, *, letter_day: int, email_day: int, first: str) -> dict[str, Any]:
+def _letter_and_what_sent_it(seat: Seat, *, letter_at: int, email_at: int, first: str) -> dict[str, Any]:
     """Our demand's letter, and its email saved as its subject alone; ``first`` was read by an earlier run."""
     letter = f"October 5, 2026\nRe: Dana Example\n{DEMAND}\nPat Lawyer"
     save = {
-        "l1": lambda: _save(seat, "l1", "Demand letter", docx(letter), letter_day, ext=".docx"),
-        "e1": lambda: _save(seat, "e1", "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5), email_day),
+        "l1": lambda: _save(seat, "l1", "Demand letter", docx(letter), 5, ".docx", letter_at),
+        "e1": lambda: _save(
+            seat, "e1", "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5), minute=email_at
+        ),
     }
     save.pop(first)() if first else None
     if first:
@@ -444,9 +446,9 @@ def _letter_and_what_sent_it(seat: Seat, *, letter_day: int, email_day: int, fir
 @pytest.mark.parametrize("first", ["", "l1", "e1"])
 def test_a_demand_whose_email_is_named_by_its_subject_is_entered(tmp_path, monkeypatch, capsys, first):
     """FALSIFIER: choose papers by their names alone, and the email that proves the demand went out is never read:
-    not beside the letter, not when it was saved first, and not when it is saved a day after the letter was read."""
+    not beside the letter, not when it was saved first, and not when it is saved after the letter was read."""
     seat = _seat(tmp_path, monkeypatch)
-    said = _letter_and_what_sent_it(seat, letter_day=6 if first == "e1" else 5, email_day=6 if first == "l1" else 5,
+    said = _letter_and_what_sent_it(seat, letter_at=50 if first == "e1" else 0, email_at=50 if first == "l1" else 0,
                                     first=first)  # fmt: skip
     job = seat.submit()
     seat.take(job)
@@ -463,6 +465,7 @@ def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, m
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
     _save(seat, "far", "Records request", carrier_email("Please send the records.", 9), 9)
+    _save(seat, "next", "Fax cover", carrier_email("Please see the fax.", 6), 6)
     _save(seat, "scan", "Scan_0042", docx("A bill."), 5, ext=".docx")
     job = seat.submit()
     seat.take(job)
@@ -475,7 +478,7 @@ def test_an_earlier_email_saved_twice_is_given_to_the_readers_once(tmp_path, mon
     for fid in ("e1", "e2"):
         _save(seat, fid, "CLM-0042 Dana Example", _firm_email("Attached. Dana Example.", 5))
     arrivals.commit("negotiation", M1, seat.sb.list_files(M1), data=seat.state)
-    _save(seat, "l1", "Demand letter", docx(f"Re: Dana Example\n{DEMAND}"), 6, ext=".docx")
+    _save(seat, "l1", "Demand letter", docx(f"Re: Dana Example\n{DEMAND}"), 5, ".docx", 20)
     job = seat.submit()
     seat.take(job)
     assert [d["file_id"] for d in seat.plan(job, capsys)["earlier"]] == ["e1"]
@@ -505,13 +508,13 @@ def test_an_offer_in_an_email_passed_by_its_name_is_entered_or_the_firm_told(
         seat.sb.tabs[M1][0] |= {"rows": {0: {"row": 0, "offer_amount": "9000"}}, "details": "Ours."}
     _save(seat, "e1", "CLM-0042 Dana Example", carrier_email(OFFER, 5), 5)
     seat.run(both(), capsys)
-    _save(seat, "d1", "Demand response", docx("Re: Dana Example\nPlease call."), 6, ext=".docx")
+    _save(seat, "d1", "Demand response", docx("Re: Dana Example\nPlease call."), 5, ".docx", 20)
     job, _dry = seat.run(both(_offer("e1")), capsys)
     (notice,) = seat.notices(job)
     assert notice["status"] == ("not_entered" if kept_by_firm else "entered") and "$15,000" in notice["text"]
     assert len(seat.sb.writes) == (0 if kept_by_firm else 1)
     # Read once: a later paper finds it among the earlier ones.
-    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 6, ext=".docx")
+    _save(seat, "d2", "Demand question", docx("Re: Dana Example\nPlease write."), 5, ".docx", 40)
     again = seat.submit()
     seat.take(again)
     plan = seat.plan(again, capsys)
@@ -548,7 +551,7 @@ def test_emails_saved_in_bulk_keep_no_offer_waiting_and_no_demand_from_the_reade
     for n in range(25):
         _save(seat, f"m{n:02d}", f"Status {n}", carrier_email(f"note {n}", 5), 5)
     seat.run(both(), capsys)
-    _save(seat, "o1", "Offer", carrier_email(OFFER, 6), 6)
+    _save(seat, "o1", "Offer", carrier_email(OFFER, 6), 5, minute=30)
     seen: list[str] = []
     for n in range(2):
         job = seat.submit()

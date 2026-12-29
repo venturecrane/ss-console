@@ -70,7 +70,7 @@ then enters each one and records each notice.
    read is never taken as empty.
 2. **Selects offer documents by name.** A file whose name says offer, demand,
    998, tender, counter, settle, accept, evaluation or policy limits, saved as a
-   PDF, Word document or email; and any email saved within a day of one.
+   PDF, Word document or email; and any email saved within an hour of one.
    **Coverage gap:** another file under a generic name ("Scan_0042.pdf") is not
    read, so an offer inside it is neither entered nor announced.
 3. **Two readers, each alone, list what happened.** Each is given, one matter at
