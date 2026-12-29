@@ -467,7 +467,10 @@ def test_a_rule_for_this_matter_alone_is_never_given_to_the_seat(own: Stand) -> 
 
 def test_what_was_not_kept_before_stays_on_record_beside_what_is_kept_now(own: Stand) -> None:
     prefers(own)
-    before = [{"answer": 1, "code": "not_kept", "quote": "a mark"}]
+    before = [
+        {"answer": 1, "code": "not_kept", "quote": "a mark"},
+        *({"answer": n, "code": "not_kept"} for n in (2, 3)),
+    ]
     (own.row_home / "preferences-dropped.json").write_text(json.dumps(before))
     assert own.go() == "filed" and len(own.seat.preferences) == 1 and lost(own) == before
 
@@ -510,6 +513,22 @@ def test_a_rule_kept_stays_kept_when_the_finish_is_asked_again_with_the_seat_awa
     route.rec, route.seat = own.rec, own.seat
     route._preferences([{"quote": RULE, "kind": WHICH}, {"quote": "No Latin.", "kind": "memo"}])
     assert [p["answer"] for p in lost(own)] == [2]
+
+
+@pytest.mark.parametrize("kept_first", [True, False])
+def test_one_sentence_for_two_sets_of_documents_tells_smd_of_the_one_refused(
+    own: Stand, kept_first: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: marked by its sentence alone, the one refused was hidden behind the one kept."""
+    prefers(own, {"quote": RULE, "kind": "every pleading"})
+    kept = WHICH if kept_first else "every pleading"
+    monkeypatch.setattr(
+        own.seat, "_op_handover_prefer", lambda **asked: {"ok": True, "accepted": asked["kind"] == kept}
+    )
+    assert own.go() == "filed" and [(p["answer"], p["code"]) for p in lost(own)] == [
+        (2 if kept_first else 1, "not_kept")
+    ]
+    assert len(result_preferences.listed(own.row_home.parent)) == 2, "the one line, and the line that ends the list"
 
 
 def test_a_quote_with_a_broken_character_stops_no_other(own: Stand) -> None:

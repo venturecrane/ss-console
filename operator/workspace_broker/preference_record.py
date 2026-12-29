@@ -25,8 +25,9 @@ signer's own, and keeps it:
   they stand, joined), at most :data:`MAX_CHARS` characters; each
   message of theirs in the thread up to the claim is tried, the request first;
 * ``kind`` says which documents they meant: one of the store's own kinds
-  (``shared.wording_rules_store.KINDS``; the seat image copies that file into the broker), or, for any others
-  (2026-12-29), plain words of at most ``SCOPE_MAX`` characters, kept as they were given (``AS_SAID`` and ``scope``).
+  (``shared.wording_rules_store.KINDS``, whatever its case, spaces, hyphens or variant after a dot; the seat image
+  copies that file into the broker), or, for any others (2026-12-29), plain words of at most ``SCOPE_MAX``
+  characters, kept as they were given (``AS_SAID`` and ``scope``).
   No code judges what those words cover, or whether they are the ones the attorney would use: the workspace's Checker
   read them against the email. ``about`` says whether it is about wording or layout
   (:data:`ABOUT`, the store's two properties);
@@ -264,6 +265,8 @@ def _checked(request: dict[str, Any]) -> tuple[str, dict[str, Any], str, str]:
     """(owed id, which documents, the signer, the property). Raises ``NotTheirRule``: no words for which documents,
     more than a rule holds, or an ``about`` that is neither wording nor layout, before anything is read or written."""
     owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
+    named = re.sub(r"[\s-]+", "_", re.sub(r"\.\w+$", "", kind.lower()))  # spelling only: a plural stays as said
+    kind = named if named in wording_rules_store.KINDS else kind
     scope = "" if kind in wording_rules_store.KINDS else wording_rules_store.scope_words(kind)
     which = {"doc_kinds": [wording_rules_store.AS_SAID], "scope": scope} if scope else {"doc_kinds": [kind]}
     if not _ULID.match(owed) or not signer or not (scope or kind in wording_rules_store.KINDS):

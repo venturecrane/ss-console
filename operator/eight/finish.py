@@ -248,19 +248,19 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def _preferences(self, given: list[Any]) -> None:
         """The signer's own lasting sentences, given to the seat, which checks that each is theirs: five at most, those
-        the last check named, none for one matter alone. What came of each is noted by a mark of its words, beside any
-        before it, and one kept stays so; SMD's hourly list reads the rest (result_preferences.py)."""
+        the last check named, none for one matter alone. What came of each is noted by a mark of it and its kind, beside
+        any before it, and one kept stays so; SMD's hourly list reads the rest (result_preferences.py)."""
         checks = [w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm"))]
         named = ending("".join(checks[-1:]), "PREFERENCES RIGHT:")
         right = named.replace(",", " ").split() if re.fullmatch(r"[\d, ]+", named) else []  # any other word: none
         at, was, text, who = self.rec.home / "preferences-dropped.json", dict[str, Any](), None, None
         with contextlib.suppress(Exception):  # none before, or not to be read
-            was = {str(r.get("quote")): r for r in json.loads(at.read_text(encoding="utf-8"))}
+            was = {str(r.get("quote", r)): r for r in json.loads(at.read_text(encoding="utf-8"))}
         with contextlib.suppress(Exception):
             text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER] or ""
             who = roster.parse(text).by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
         for n, p in enumerate(given, 1):
-            words, code = str(p), "not_kept"
+            words, said, code = str(p), dict[str, Any](), "not_kept"
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
                 pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
                 words, said = " ".join(pieces), {"kind": p["kind"], "about": p.get("about") or "wording"}
@@ -269,7 +269,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                     code = "seat_unanswered"  # until it answers: it may have kept one it did not answer about
                     if who and (got := ops.handover_prefer(self.seat, signer=who.name, **said))["ok"]:
                         code = "kept" if got.get("accepted") else "not_kept"
-            key = hashlib.sha256(words.encode("utf-8", "surrogatepass")).hexdigest()
+            key = hashlib.sha256(json.dumps([words, said.get("kind")]).encode()).hexdigest()
             was |= {} if was.get(key, {}).get("code") == "kept" else {key: {"answer": n, "code": code, "quote": key}}
             thread.whole(at, json.dumps([*was.values()]))
 
