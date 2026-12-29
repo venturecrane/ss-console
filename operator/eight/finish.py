@@ -7,6 +7,7 @@ request is staged, saved, read back and replied to. An email that comes after th
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import re
 import shutil
@@ -149,6 +150,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
                 raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
+            with contextlib.suppress(Exception):  # before the reply, which then says what is kept; it stops neither
+                self._preferences(self.rec.result().get("preferences") or [])
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
         return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": done, "answer": [],
@@ -237,35 +240,37 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:
-        """Marked as delivered, for the daily sweep and the Coordinator; then what the client's emails taught us."""
+        """Marked as delivered, for the daily sweep and the Coordinator."""
         home = self.rec.home
         shutil.rmtree(home / "inputs", ignore_errors=True)
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
-        if given := self.rec.result().get("preferences"):
-            self._preferences(given if isinstance(given, list) else [given])
 
-    def _preferences(self, given: list[Any]) -> None:
-        """The signer's own lasting sentences, given to the seat, which checks that each is theirs: five at most, those
-        the last check named. One not kept is left for SMD's hourly list (result_preferences.py ``listed``)."""
+    def _preferences(self, given: Any) -> None:
+        """The signer's own lasting sentences, given to the seat, which checks that each is theirs and keeps it once
+        however often it is asked: five at most, those the last check named, none for one matter alone. One not kept is
+        left for SMD's hourly list (result_preferences.py ``listed``), beside any before it, by a mark of its words."""
         checks = [w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm"))]
         named = ending("".join(checks[-1:]), "PREFERENCES RIGHT:")
         right = named.replace(",", " ").split() if re.fullmatch(r"[\d, ]+", named) else []  # any other word: none
-        who, lost = None, list[dict[str, Any]]()
+        at, lost, who = self.rec.home / "preferences-dropped.json", dict[str, Any](), None
+        with contextlib.suppress(Exception):  # none before, or not to be read
+            lost = {str(r.get("quote")): r for r in json.loads(at.read_text(encoding="utf-8"))}
         with contextlib.suppress(Exception):
             text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
             who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
-        for n, p in enumerate(given, 1):
+        for n, p in enumerate(given if isinstance(given, list) else [given], 1):
+            words, kept = str(p), False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
                 pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
-                quote = pieces if len(pieces) > 1 else "".join(pieces)
-                said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
-                if who and str(n) in right[:5] and 0 < len(" ".join(pieces)) <= 300:
-                    if ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said).get("accepted"):
-                        continue
-            lost.append({"answer": n, "code": "not_kept"})
+                words, about = " ".join(pieces), p.get("about") or "wording"
+                said = {"quote": pieces if len(pieces) > 1 else words, "kind": p["kind"], "about": about}
+                if who and str(n) in right[:5] and 0 < len(words) <= 300 and not p.get("one_matter"):
+                    kept = ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said)["accepted"]
+            key = hashlib.sha256(words.encode()).hexdigest()
+            lost[key] = None if kept else {"answer": n, "code": "not_kept", "quote": key}
         if lost:
-            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
+            thread.whole(at, json.dumps([r for r in lost.values() if r]))
 
 
 def _id(m: dict[str, Any]) -> str:

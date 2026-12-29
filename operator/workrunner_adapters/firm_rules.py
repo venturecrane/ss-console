@@ -16,7 +16,9 @@ and one scoped to a reader only when this kind is written for that reader: the
 same call as the old route's (runners/tasks/tasks/wording_rules_store.py
 ``applicable``, names compared by ``name_key``'s fold), except that a rule all
 of whose clauses are layout is kept here, because on this route no code lays
-it and the agent must be told. A rule scoped to another attorney or reader is
+it and the agent must be told. A rule recorded as it was said (``AS_SAID``) goes
+in for every kind with the words for which documents it is, and the agent judges
+whether this is one. A rule scoped to another attorney or reader is
 never in it, and when the attorney cannot be told, only the rules that name
 none are.
 
@@ -184,16 +186,20 @@ def _place(
 ) -> None:  # fmt: skip
     """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known. Each
     rule says whether it is the attorney's own and when it was stated, so the lead can weigh two that disagree."""
+    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
     clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule.get("text") or "").split())]
     if not any(clauses):
         return
     known = of or {}
+    as_said = wording_rules_store.AS_SAID in (known.get("doc_kinds") or [])
     marks = [f"{' '.join(str(known['attorney']).split())}'s own"] if known.get("attorney") else []
     marks += [f"stated {known['stated_on']}"] if known.get("stated_on") else []
+    marks += [f"said for: {known.get('scope') or 'not recorded'}; only those documents"] if as_said else []
     if marks:
         clauses = [*clauses[:-1], f"{clauses[-1]} ({', '.join(marks)})"]
     kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
-    here = kind in kinds or (typ == "layout" and not kinds)
+    here = as_said or kind in kinds or (typ == "layout" and not kinds)
     if of is None:
         out.unknown.append((typ, clauses, kinds))
     elif why := _out_of_scope(of, attorney, reader):

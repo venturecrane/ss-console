@@ -266,6 +266,40 @@ def test_a_rule_for_every_document_is_for_a_kind_no_list_names(seat: FakeSeat, t
     assert "Every rule." in here and "Most rule." not in here and "Most rule." in elsewhere
 
 
+def said_for(who: str | None, scope: str | None, text: str, rid: str = "s") -> dict[str, Any]:
+    return {"rule_id": rid, "text": text, "attorney": who, "doc_kinds": [library.AS_SAID], "scope": scope}
+
+
+@pytest.mark.parametrize("kind", [KIND, "memo", "summons_for_a_boat"])
+def test_a_rule_kept_as_said_is_laid_for_every_document_of_the_persons_with_what_it_was_said_for(
+    seat: FakeSeat, tmp_path: Path, kind: str
+) -> None:
+    """Code never judges which documents a person's own words cover: whoever makes or checks one is shown the words.
+    FALSIFIER: such a rule was refused, or listed among those for other kinds."""
+    rules(
+        seat,
+        said_for(SIGNER, "complaints for damages", "State the venue first."),
+        said_for(OTHER, "complaints for damages", "Hidden rule.", "o"),
+        said_for(None, "letters to a court clerk", "Use the full caption.", "f"),
+        layout=({"rule_id": "s", "doc_classes": [library.AS_SAID], "prose": [{"text": "State the venue first."}]},),
+    )
+    said = lay(seat, tmp_path, kind=kind)[1]
+    text = held(tmp_path, ".", kind)["rules.txt"]
+    here, _, elsewhere = text.partition(library.OTHER_KINDS)
+    only = "only those documents"
+    assert "Hidden" not in text and not elsewhere and "NO RULES" not in said + text
+    assert f"[wording] (stated on no date) (said for: letters to a court clerk; {only}) Use the full" in here
+    for name in ("wording", "layout"):
+        want = f"[{name}] ({SIGNER}'s own, stated on no date) (said for: complaints for damages; {only}) State the"
+        assert want in here
+
+
+def test_a_rule_kept_as_said_with_no_words_for_which_says_so(seat: FakeSeat, tmp_path: Path) -> None:
+    rules(seat, said_for(SIGNER, None, "State the venue first."))
+    lay(seat, tmp_path)
+    assert "(said for: not recorded; " in held(tmp_path, ".")["rules.txt"]
+
+
 def test_the_rules_are_listed_in_the_order_they_were_stated(seat: FakeSeat, tmp_path: Path) -> None:
     """FALSIFIER: in the stores' own order the newer wording rule came before the older layout one, and "the later"
     was the older."""

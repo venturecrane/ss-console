@@ -224,6 +224,16 @@ def test_a_rule_recorded_for_one_pleading_reaches_another_under_the_second_headi
     assert firm_rules.said("discovery_response", {"ok": True, **told}) == []
 
 
+def test_a_rule_kept_as_said_is_given_for_every_kind_with_the_words_for_which_documents() -> None:
+    """FALSIFIER: listed as recorded for another kind, under a name no document has."""
+    said = {**MINE, "rule_id": "s1", "doc_kinds": ["as_said"], "scope": "salvage claims"}
+    laid = {"rule_id": "s1", "doc_classes": ["as_said"], "compiled": [], "prose": [{"text": "Number the pages."}]}
+    for kind in ("memo", "a_kind_nobody_named"):
+        text, told = _lead(kind, _store(said, {**said, "rule_id": "s2", "attorney": HIS["attorney"]}), _store(laid))
+        assert told["rules"] == 2 and text.count("said for: salvage claims; only those documents") == 2, text
+        assert "as_said" not in text and firm_rules.OTHER_KINDS not in text
+
+
 def test_a_rule_for_a_reader_the_kind_is_not_written_for_stays_out_of_both_parts() -> None:
     scoped = [{**CAPTION, "reader": "client"}, {**MINE, "reader": "client"}]
     text, told = _lead("discovery_response", _store(*scoped), None, "opposing_counsel")

@@ -32,7 +32,14 @@ newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
 that kind, and it is said as its name (:func:`kind_words`). Only a malformed
 kind makes the file a problem, because one stored rule must never stop every
 job. What may be RECORDED is
-unchanged: the writers still accept only :data:`KINDS`.
+unchanged: the writers still accept only :data:`KINDS`, or :data:`AS_SAID`.
+
+A RULE KEPT AS IT WAS SAID (2026-12-29). A person may state a rule for documents
+none of :data:`KINDS` names. It is recorded for :data:`AS_SAID` with ``scope``,
+plain words for which documents it covers. No code compares a scope with a
+document: whoever makes or checks one is shown the rule and the words, and
+judges. So :func:`applicable` never selects such a rule for a kind. A rule for
+:data:`AS_SAID` with no scope is still read.
 
 STDLIB ONLY: both venvs and both test suites load it.
 """
@@ -77,6 +84,12 @@ KINDS: tuple[str, ...] = (
 #: underscores, starting with a letter. A stored kind of this shape outside
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
 KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
+
+#: What a rule is recorded for when its documents are said in the ``scope``'s own
+#: words, not by a kind of :data:`KINDS`: never in it, and never beside one.
+AS_SAID = "as_said"
+#: The longest scope, on one line.
+SCOPE_MAX = 80
 
 #: The kinds only a chat turn makes. No queued job makes them, so none reads
 #: this file for them: a chat turn reads the rule from its class's installed
@@ -205,7 +218,8 @@ def _rule_problems(rule: Any) -> list[str]:
 def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     """The keys recorded since the first schema, each optional: ``set_types``
     (known set types), ``replaces`` and ``aliases`` (rule ids), ``stated_on``
-    (the date the firm reads). A reader older than these ignores them."""
+    (the date the firm reads), ``scope`` (the words for which documents). A reader
+    older than these ignores them."""
     set_types = rule.get("set_types")
     if set_types is not None and (
         not _strings(set_types) or not set_types or any(t not in SET_TYPES for t in set_types)
@@ -214,9 +228,10 @@ def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     for key in ("replaces", "aliases"):
         if rule.get(key) is not None and not _strings(rule[key]):
             return [f"rule {rid} has a malformed {key} list"]
-    stated_on = rule.get("stated_on")
-    if stated_on is not None and (not isinstance(stated_on, str) or not stated_on.strip()):
-        return [f"rule {rid} has a malformed stated_on"]
+    for key in ("stated_on", "scope"):
+        said = rule.get(key)
+        if said is not None and (not isinstance(said, str) or not said.strip()):
+            return [f"rule {rid} has a malformed {key}"]
     return []
 
 
@@ -322,6 +337,13 @@ def kind_words(kind: str) -> tuple[str, str]:
     return plain, plain
 
 
+def scope_words(said: Any) -> str:
+    """``said`` as a scope is kept: on one line, a name's underscores as spaces;
+    ``""`` when it is no text, says nothing or is longer than :data:`SCOPE_MAX`."""
+    words = " ".join(said.replace("_", " ").split()) if isinstance(said, str) else ""
+    return words if len(words) <= SCOPE_MAX else ""
+
+
 def in_order(kinds: Any) -> list[str]:
     """``kinds`` as they are said: the known in the registry's order, then each
     well-formed kind this release does not know, in its own order, once."""
@@ -339,6 +361,7 @@ def kinds_said(kinds: list[str] | tuple[str, ...]) -> str:
 
 
 __all__ = [
+    "AS_SAID",
     "BLOCK_HEADING",
     "KINDS",
     "KIND_WORDS",
@@ -352,6 +375,7 @@ __all__ = [
     "READER_WORDS",
     "RULE_CLASS",
     "SCHEMA_VERSION",
+    "SCOPE_MAX",
     "SET_TYPES",
     "KIND_SLUG",
     "SET_TYPE_KINDS",
@@ -367,4 +391,5 @@ __all__ = [
     "kinds_said",
     "name_key",
     "read",
+    "scope_words",
 ]

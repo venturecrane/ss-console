@@ -13,7 +13,7 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from jobs.wording_rules_store import KINDS
+from jobs.wording_rules_store import AS_SAID, KINDS
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
@@ -38,8 +38,7 @@ class _NotRead(OSError):
 def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]:
     """The answer, or :class:`_NotRead`; with ``always`` off, a plain refusal by the Operator is given back."""
     code = "" if got["ok"] else str(got["error"])
-    again = later(code)
-    if code and (again or always):
+    if code and ((again := later(code)) or always):
         raise _NotRead(f"{what} COULD NOT BE READ ({code}): {'ask again' if again else 'it is not known to be empty'}")
     return got
 
@@ -198,7 +197,7 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
                 continue  # whose it is cannot be known, so perhaps another person's: not shown, and the reading is said
             if of.get("attorney") is None or _fold(of["attorney"]) == (whose.key or None):
                 kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
-                here = kind.partition(".")[0] in kinds or all(k in kinds for k in KINDS)
+                here = AS_SAID in kinds or kind.partition(".")[0] in kinds or all(k in kinds for k in KINDS)
                 rank = 2 if not here else 1 if of.get("attorney") else 0
                 kept.append((rank, str(of.get("at") or ""), name, said, rule, of, kinds))
     none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
@@ -209,6 +208,7 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
         own = f"{whose.name}'s own, " if of.get("attorney") else ""
         whence = f" ({own}stated {of.get('stated_on') or 'on no date'})"
         whence += f" (only in a document written for: {_words(of['reader'])})" if of.get("reader") else ""
+        whence += f" (said for: {of.get('scope') or 'not recorded'}; only those documents)" if AS_SAID in kinds else ""
         head = f"{n}. [{name}]{whence}" + (f" (recorded for {', '.join(map(str, kinds))})" if rank == 2 else "")
         text += [f"{head} {said[0]}"] if len(said) == 1 else [head, *(f"   {n}.{i} {s}" for i, s in enumerate(said, 1))]
     dest.write_text("\n".join(text) + "\n", encoding="utf-8")

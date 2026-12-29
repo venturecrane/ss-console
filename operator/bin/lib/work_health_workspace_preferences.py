@@ -5,12 +5,12 @@ A signer's standing rule for a kind, named by the lead from their own message, i
 by the seat (operator/workrunner_adapters/result_preferences.py). One that could not be kept must not vanish: the
 workspace's own checkout prints, with no seat call,
 
-* ``PREFERENCE <epoch> <row> <code>``: one line for each preference of a row dropped by the check for a kind the
-  firm's rules cannot be kept for (``not_store_kind``) or past the most one request keeps (``too_many``), refused by
+* ``PREFERENCE <epoch> <row> <code>``: one line for each preference of a row dropped by the check of an older
+  checkout for a kind the firm's rules could not be kept for (``not_store_kind``) or past the most one request keeps (``too_many``), refused by
   the seat (``seat_refused``) or never answered by it in all its tries (``seat_unanswered``), dropped by a check that
   could not run (``not_checked``), not kept by the Document Deliverables System (``not_kept``: the Checker did not name it
-  as right, it was not text of 300 characters or less, or the seat did not take it), or a record that cannot
-  be read (``unreadable``, never read as clean); the epoch is when that row's record was last written;
+  as right, it was not text of 300 characters or less, it was for one matter alone, or the seat did not take it) or
+  dropped by the check for any other reason, or a record that cannot be read (``unreadable``, never read as clean); the epoch is when that row's record was last written;
 * ``PREFERENCESLISTED`` last, only when it ran.
 
 Ids and codes only; no sentence is printed. Each is an item while its record is inside :data:`WITHIN`, with a
@@ -45,8 +45,8 @@ _SAYS = {
     "seat_refused": "was refused by the seat",
     "seat_unanswered": "was never answered by the seat",
     "not_checked": "could not be checked",
-    "not_kept": "was not named as right by the Checker, was not text of 300 characters or less, or was not taken by "
-    "the seat",
+    "not_kept": "was not named as right by the Checker, was not their own words or was over 300 characters, was for one "
+    "matter alone, or was not taken by the seat",
     "unreadable": "has a record that cannot be read",
 }
 
