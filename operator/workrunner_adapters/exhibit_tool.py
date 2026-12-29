@@ -4,7 +4,7 @@
 
 WHY (a $0 rerun of a past request, 2026-12-16): a lead built a records exhibit by hand with six pages of another
 person's report in it, and a bills exhibit without four of the matter's bills. The lane's exhibit code
-(jobs/drafting/exhibits.py ``read_pages``, ``decide``, ``build``, ``check``, with exhibit_pages_rules) already reads
+(tasks/drafting/exhibits.py ``read_pages``, ``decide``, ``build``, ``check``, with exhibit_pages_rules) already reads
 every page, leaves another person's page out and names it, and builds the PDF as a cover and the kept pages; this
 verb runs it on the files the lead fetched (``row_tools fetch``) and the pages already saved for them (``read``,
 ``save``, prepare), so a scan is decided from its saved reading and nothing is paid. Nothing is filed, and no check
@@ -20,7 +20,7 @@ and codes), each page still to read, and for a bills exhibit each bill of the li
 photograph); only a page whose patient label is another person's (exhibit_check ``foreign``) refuses the build until
 it is left out with ``:without=``.
 
-A picture file (JPG, PNG, TIFF, an iPhone's HEIC) becomes upright Letter pages (jobs/drafting/exhibit_image.py). A file
+A picture file (JPG, PNG, TIFF, an iPhone's HEIC) becomes upright Letter pages (tasks/drafting/exhibit_image.py). A file
 no page can be made from (an email, a locked PDF) refuses the build by its id: it is never left out in silence. Every
 page of every file is counted in and out (``PAGES``), and an exhibit that does not add up is not built.
 
@@ -55,7 +55,7 @@ KINDS = {
 FIRM = "firm.json"
 #: Each built page of an exhibit, beside it: its file and page, and its picture, for the row's other exhibits.
 PAGES = "pages.json"
-#: What a picture's page is short of (jobs/drafting/exhibit_image.py ``notes``), as the lead is told.
+#: What a picture's page is short of (tasks/drafting/exhibit_image.py ``notes``), as the lead is told.
 NOT_WHOLE = {
     "part": "DAMAGED {} page {}: only part of it could be read",
     "first": "MOVING PICTURE {} page {}: the file holds more pictures, and only its first is a page",
@@ -96,7 +96,7 @@ def _texts(home: Path, ids: dict[str, Path]) -> dict[tuple[str, int], str]:
 
 
 def _lay_out(data: Path, kind: str, letter: str, files: dict[str, Path]) -> None:
-    from jobs.drafting import exhibit_plan as xp  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_plan as xp  # pyright: ignore[reportMissingImports] - the task runner
 
     title, category = KINDS[kind]
     corpus = [{"id": i, "path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "ext": p.suffix.lower(),
@@ -111,7 +111,7 @@ def _one_file_each(data: Path, kind: str, letter: str,
                    files: dict[str, Path]) -> tuple[dict[str, str], exhibit_copies.Pages]:  # fmt: skip
     """The exhibit's files, each identical copy taken off before anything is read: (each copy and the file it is, the
     files that stay, opened). The copies of one file's bytes are never opened at all."""
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     copies = exhibit_copies.same_bytes(files)
     _lay_out(data, kind, letter, {i: p for i, p in files.items() if i not in copies})
@@ -133,7 +133,7 @@ def _rows(data: Path, people: list[dict[str, Any]], readings: dict[tuple[str, in
           firm: dict[str, Any] | None) -> list[dict[str, Any]]:  # fmt: skip
     """Every page read and decided for the client most of the pages are, under the firm's own page rules. A page with
     more than one saved reading (one file saved twice, read twice) is another person's when any of them says so."""
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     out: list[dict[str, Any]] = []
     for k in range(max([len(r) for r in readings.values()], default=1)):
@@ -149,7 +149,7 @@ def _rows(data: Path, people: list[dict[str, Any]], readings: dict[tuple[str, in
 
 def _cannot_open(rows: list[dict[str, Any]], without: dict[str, set[int]], files: dict[str, Path]) -> str | None:
     """A file given that no page can be made from, refused by its id; None when every file opened."""
-    from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the task runner
 
     drawn = {r["id"] for r in rows if r.get("missing_part") != "lost"}
     bad = {r["id"] for r in rows if (r.get("unopenable") or r.get("unbuildable") or r.get("missing")
@@ -168,7 +168,7 @@ def _cannot_open(rows: list[dict[str, Any]], without: dict[str, set[int]], files
 def _firm_says(firm: dict[str, Any] | None, files: dict[str, Path], home: Path) -> None:
     """What the firm's settings say of an exhibit: how many page rules are applied, and each file given that they
     never put in one, for the lead to take off."""
-    from jobs.drafting import exhibit_firm_pages as fp, exhibit_plan as xp, response_scope as rs  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_firm_pages as fp, exhibit_plan as xp, response_scope as rs  # pyright: ignore[reportMissingImports] - the task runner
 
     n = len(fp.rules(firm))
     print("FIRM PAGE RULES " + ("not read: ask again" if firm is None else str(n) if n else "none set: none applied"))
@@ -188,7 +188,7 @@ def _same_pages(rows: list[dict[str, Any]], pages: exhibit_copies.Pages, words: 
                 without: dict[str, set[int]]) -> None:  # fmt: skip
     """A file wholly inside another left out, named beside its pages; a page held twice and a look-alike kept and
     named. Only a page going in the exhibit is compared, and only with one that is."""
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     by_lead = [(i, n) for i, ns in without.items() for n in sorted(ns)]
     live = [(r["id"], r["page"]) for r in rows if r["decision"] in (*X.KEPT, "needs_read")]
@@ -212,7 +212,7 @@ def _same_pages(rows: list[dict[str, Any]], pages: exhibit_copies.Pages, words: 
 
 
 def _report(rows: list[dict[str, Any]], without: dict[str, set[int]]) -> dict[str, list[dict[str, Any]]]:
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     out: dict[str, dict[tuple[str, str], list[int]]] = {"left_out": {}, "review": {}, "read": {}}
     for r in rows:
@@ -285,7 +285,7 @@ def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: d
              pages: exhibit_copies.Pages, without: dict[str, set[int]], people: list[dict[str, Any]],
              por: dict[str, Any] | None) -> str:  # fmt: skip
     """Every page of the files that stay decided and named, then the exhibit built and its pages counted."""
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     kept = {i: p for i, p in files.items() if i not in copies}
     for fid, of in copies.items():  # a page left out of one copy is left out of the one file they are
@@ -340,7 +340,7 @@ def _add_up(files: dict[str, Path], pages: exhibit_copies.Pages, rows: list[dict
             built: dict[str, Any]) -> str | None:  # fmt: skip
     """Every page of every file either in the exhibit or left out by a line above: the file's own count, taken from the
     file and not from what was read of it, against both. A refusal by its id when they do not add up."""
-    from jobs.drafting import exhibit_image, exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibit_image, exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     held = {str(d["id"]): list(d["pages"]) for d in built["documents"]}
     for fid, path in files.items():
@@ -441,7 +441,7 @@ def _keep_all(rows: list[dict[str, Any]], without: dict[str, set[int]]) -> None:
 
 def _emptied(rows: list[dict[str, Any]]) -> str | None:
     """A document given whose every page is left out: a plain refusal, to take it off the exhibit."""
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     kept = {r["id"] for r in rows if r["decision"] in X.KEPT}
     copied = {r["id"] for r in rows if r.get("copy_of")}  # its pages are in the exhibit, under another file
@@ -451,7 +451,7 @@ def _emptied(rows: list[dict[str, Any]]) -> str | None:
 
 def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: list[dict[str, Any]],
            words: dict[tuple[str, int], str], copies: set[str]) -> str:  # fmt: skip
-    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the task runner
 
     if not built:
         return "nothing_kept"

@@ -16,7 +16,7 @@ An exhibit is cut by code, never built by an agent:
   no text layer (``no_layer``), so a scan is never dropped as a copy of a text file.
 
 - ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
-  by the drafting lane's own cover maker (jobs/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
+  by the drafting lane's own cover maker (tasks/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
   receives its exhibits today; the title is the index's, not the cover's). Made once per letter. A
   ``cut_pages`` piece ``{"cover": "<letter>"}`` puts that cover in the cut, so code never passes a path.
 
@@ -70,17 +70,17 @@ def find(folders: dict[str, Path], name: str) -> Path:
 
 def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
     """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
-    as the jobs runner's page store already read it: any lane's finished reading of this page of these bytes
+    as the task runner's page store already read it: any lane's finished reading of this page of these bytes
     (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
     store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
-    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid.
+    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no task runner here, the layers as they are. Nothing is paid.
     ``filled``: a list the pages a store filled are added to."""
     try:
-        from jobs.matter import paid, readable  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages.pleading_margin import strip_page  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages.vision import split_handwriting_field  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.matter import paid, readable  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages.pleading_margin import strip_page  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages.vision import split_handwriting_field  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError:
         return texts
     blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
@@ -118,10 +118,10 @@ def thin_pages(texts: list[str], blank: list[int]) -> list[int]:
 
 
 def no_layer(texts: list[str]) -> list[int]:
-    """The pages (from 1) with no usable text layer: none (``transcribed``'s rule; outside the jobs runner, the
+    """The pages (from 1) with no usable text layer: none (``transcribed``'s rule; outside the task runner, the
     empty pages), or one too thin to be their words (``thin_pages``)."""
     try:
-        from jobs.matter import readable  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.matter import readable  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError:
         blank = [n for n, t in enumerate(texts, 1) if not t.strip()]
     else:
@@ -177,7 +177,7 @@ def email_text(path: Path) -> str:
 def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
     """A file's text as a text file: a PDF's page by page (pages split by a form feed, through the records' own
     reader, chron_records ``Poppler.page_texts``; a page with no usable layer as ``transcribed`` holds it), a
-    Word file's through the jobs runner's one Word reader, a saved email's (``email_text``), a text file as it
+    Word file's through the task runner's one Word reader, a saved email's (``email_text``), a text file as it
     is. Made once and kept beside the cuts. KeyError for any other kind."""
     suffix = path.suffix.lower()
     if suffix in (".txt", ".md"):
@@ -195,7 +195,7 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
         text = email_text(path)
     elif suffix == ".docx":
         try:
-            from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+            from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
         except ImportError as exc:
             raise KeyError("no Word reader here") from exc
         text = record_docx_text(path)
@@ -212,7 +212,7 @@ def exhibit_cover(letter: str, dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     out = dest / f"cover-{letter}.pdf"
     if not out.is_file():
-        from jobs.drafting.exhibits import _cover  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.drafting.exhibits import _cover  # pyright: ignore[reportMissingImports] - the task runner
 
         doc = _cover(letter)
         try:

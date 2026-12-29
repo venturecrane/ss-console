@@ -1,11 +1,11 @@
-"""The Model port on a client workspace: one direct model call per request, through the jobs runner's own doorway.
+"""The Model port on a client workspace: one direct model call per request, through the task runner's own doorway.
 
 WHY (the Captain, 2026-12-11: "yes, chronology first, then drafting"). The chronology kind ran every single-file
 step as a fresh agent session (``Ctx.work``): one measured job ran 1,817 sessions, each loading the agent program's
 own context before it read a page. A step that reads one file and needs no tool is one model call with its brief
 as a cached system prompt, as the seat's chronology makes it (runners/tasks/tasks/stages/saved_answers.py ``ask``).
 
-ONE CALL PATH. The request is shaped, cached, retried, recorded and batched by the jobs runner's doorway
+ONE CALL PATH. The request is shaped, cached, retried, recorded and batched by the task runner's doorway
 (runners/tasks/tasks/llm.py ``Doorway``): the same code the seat's chronology runs, never a second copy. Only its
 transport differs: the client here is ``wrapper_api.WrapperClient``, which reaches the Messages API through the
 root wrapper (ops-machine/bin/workrunner-agent ``--api``), because the driver never holds the client's key.
@@ -19,7 +19,7 @@ a follow-up turn reads again); the system prompt is always marked (the doorway's
 
 A REPLY's content: ``{"text", "json", "stop_reason"}`` (``json`` read by saved_answers ``parse_json``, the seat's
 own reader), or ``{"error"}`` when no answer came back after the doorway's own retries. Its cost is the call's
-usage priced by the jobs runner's table (jobs/budget.py ``Pricing``), at the batch rate for a batched answer.
+usage priced by the task runner's table (tasks/budget.py ``Pricing``), at the batch rate for a batched answer.
 
 HALF-PRICE BATCH (the Captain, 2026-12-11: "We expect Anthropic to keep data for 29 days. That's fine.").
 ``call_many`` answers ``Ctx.model_batch``: the calls are grouped by stage, model, brief and limits, and each group
@@ -64,7 +64,7 @@ BATCH_POLL_S = 30.0
 MIN_WINDOW_S = 300.0
 #: How often a batch being waited on is declared (``on_wait``): well inside every watcher's limit.
 WAIT_BEAT_S = 600.0
-#: The workspace kind's stage names, as the seat's batch lever spells the same work (jobs/medchron/config.py
+#: The workspace kind's stage names, as the seat's batch lever spells the same work (tasks/medchron/config.py
 #: ``BATCHABLE_STAGES``): a page transcription is the seat's ``vision``; the gap turn is part of the fact reading;
 #: the image reads (``images:<n>``) are the ``cite`` step's. Any other stage is its own name (the step's id).
 LEVER_NAMES = {"transcribe": "vision", "gap": "facts", "images": "cite"}
@@ -75,7 +75,7 @@ KIND_NAMES = {"vision": "transcribe", "facts": "facts", "write": "write",
               **{s: s for s in ("labels", "revise", "measure", "sort", "cite")}}  # fmt: skip
 
 
-#: The firm's route switch (the seat's ``levers.chron_route``, jobs/medchron/config.py): ``sessions`` plans every
+#: The firm's route switch (the seat's ``levers.chron_route``, tasks/medchron/config.py): ``sessions`` plans every
 #: new job on agent sessions, as before 2026-12-11; anything else (absent) plans on direct calls.
 SESSIONS = "sessions"
 
@@ -94,7 +94,7 @@ CHARS_PER_TOKEN = 3
 IMAGE_TOKENS = 1600
 
 
-#: The price table the jobs runner reads (jobs/budget.py names the same file), in this checkout.
+#: The price table the task runner reads (tasks/budget.py names the same file), in this checkout.
 PRICING = Path(__file__).resolve().parents[1] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 
@@ -102,7 +102,7 @@ def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None, 
                   chron_route: str = "direct", deadline: float | None = None,
                   on_wait: Callable[[float], None] | None = None) -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
     """The port and the route for one chronology's runner: a DirectModel when the wrapper can make direct calls
-    here (a client workspace on an image with ``--api``) and the jobs runner is installed; else no port and agent
+    here (a client workspace on an image with ``--api``) and the task runner is installed; else no port and agent
     sessions, as before. With the firm's ``chron_route`` at ``sessions`` the port is still made, so a job planned
     on direct calls before the switch keeps them; only new jobs are planned on sessions. ``deadline`` (monotonic)
     and ``on_wait``: the sitting's pause point and its progress note (the module's docstring)."""
@@ -114,13 +114,13 @@ def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None, 
     try:
         port = DirectModel(client=use, state_dir=state_dir, pricing=pricing, batch_stages=frozenset(batch_stages),
                            deadline=deadline, on_wait=on_wait)  # fmt: skip
-    except (ImportError, OSError, ValueError):  # no jobs runner, or no price table: sessions, as before
+    except (ImportError, OSError, ValueError):  # no task runner, or no price table: sessions, as before
         return None, route(False, [])
     return port, route(True, batch_stages, chron_route)
 
 
 class DirectModel:
-    """``price`` and ``call`` (and ``call_many``) for the runner's Model port, on the jobs runner's doorway."""
+    """``price`` and ``call`` (and ``call_many``) for the runner's Model port, on the task runner's doorway."""
 
     def __init__(
         self,
@@ -136,9 +136,9 @@ class DirectModel:
         on_wait: Callable[[float], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.llm import Doorway  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.ledger import Ledger  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.llm import Doorway  # pyright: ignore[reportMissingImports] - the task runner
 
         self.state_dir = Path(state_dir)
         self.pricing = Pricing.load(pricing)
@@ -229,7 +229,7 @@ class DirectModel:
     # -- inside ---------------------------------------------------------------------------------------------
 
     def _group(self, members: list[tuple[int, str, dict[str, Any]]]) -> dict[int, ModelReply]:
-        from jobs.llm import Item  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.llm import Item  # pyright: ignore[reportMissingImports] - the task runner
 
         first = members[0][2]
         stage = _stage(first)
@@ -297,8 +297,8 @@ class DirectModel:
         return out
 
     def _reply(self, request: dict[str, Any], result: Any) -> ModelReply:
-        from jobs.ledger import usage_dict  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages.saved_answers import parse_json  # pyright: ignore[reportMissingImports] - the jobs runner
+        from tasks.ledger import usage_dict  # pyright: ignore[reportMissingImports] - the task runner
+        from tasks.stages.saved_answers import parse_json  # pyright: ignore[reportMissingImports] - the task runner
 
         usage = usage_dict(result.usage)
         row = {"model": request["model"], **usage, "batch": bool(getattr(result, "batch", False))}

@@ -15,7 +15,7 @@ go to the live seat through an ALLOWLIST (:data:`LIVE_READS`), each cut at ``as_
 absent or served in its earlier bytes by sha (the case's ``after_as_of``, recovered with readiness_asof), else the
 case is marked "cannot be rerun"; Library entries and rules recorded after it are left out. Filings, versions,
 the matter set, the quiet ending and the reply land in the case folder, answered as the seat answers them
-(jobs/handover_seat.py, workspace_broker/handover_settle.py). Every other op, and any op added later, is refused
+(tasks/handover_seat.py, workspace_broker/handover_settle.py). Every other op, and any op added later, is refused
 ``not_in_rehearsal``. Ids and codes only in what it logs.
 """
 

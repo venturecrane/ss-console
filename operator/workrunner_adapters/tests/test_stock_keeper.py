@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import seat_stock, stock_keeper as K, stock_keeper_state as S, stock_plan as P
 from workrunner_adapters.tests import stock_world as W
@@ -290,7 +290,7 @@ def test_an_own_upload_from_before_the_record_is_ours_and_leaves_the_owner_known
 def test_a_jobs_runner_delivery_is_ours_and_a_file_smd_added_by_hand_is_not(
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FALSIFIER: the record read SMOKEBALL_WRITE rows alone; the jobs runner's filings are exempt from those
+    """FALSIFIER: the record read SMOKEBALL_WRITE rows alone; the task runner's filings are exempt from those
     and recorded on DELIVERY_PROVEN, so its newest brief, owned like the firm's files, was stocked as theirs."""
     a = W.ATTORNEYS[0]
     world.add("M01", "JR1", "Mediation Brief j.docx", W.brief(a, "j1"), "2026-08-01T00:00:00Z")
@@ -395,7 +395,7 @@ def test_a_failed_download_is_retried_and_kept_unreadable_after_three_runs(
 
 
 def _made(blob: bytes) -> str:
-    from jobs.library_setup import stock
+    from tasks.library_setup import stock
 
     made, _answer = stock.example_made("mediation_brief", blob, None, ours=False)
     assert made is not None
@@ -511,7 +511,7 @@ def test_the_made_folder_stays_the_hermes_users_and_is_always_removed(
     """FALSIFIER: the made folder was opened to every user of the seat, and one a failed make left stayed."""
     import glob
 
-    from jobs.library_setup import stock
+    from tasks.library_setup import stock
 
     before = set(glob.glob("/tmp/smd-stock-*"))
     assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok"
@@ -606,7 +606,7 @@ def test_a_paper_the_library_could_not_take_by_size_never_takes_a_slot(
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FALSIFIER: a paper over the library's copy ceiling was planned, refused, and its slot left empty."""
-    from jobs.library_stock_seat import MAX_COPY_BYTES
+    from tasks.library_stock_seat import MAX_COPY_BYTES
 
     big = world.blobs["B03"] + b""
     import io
@@ -807,7 +807,7 @@ def test_every_batch_of_wanted_files_is_judged_not_only_the_first(
 def test_a_seat_whose_verdict_takes_fewer_inputs_still_judges(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
     """FALSIFIER: the workspace's judge script passed a verdict input the seat's older jobs package did not
     take, so every batch crashed with no answer."""
-    from jobs.firmbase import uploader
+    from tasks.firmbase import uploader
 
     real = uploader.verdict
 
@@ -910,7 +910,7 @@ def test_a_failed_call_is_kept_as_a_code_and_a_dropped_link_is_transient() -> No
     import errno
     import subprocess
 
-    from jobs.seat_bound import SeatDraining
+    from tasks.seat_bound import SeatDraining
 
     def boom(exc: BaseException) -> Any:
         def fn() -> Any:

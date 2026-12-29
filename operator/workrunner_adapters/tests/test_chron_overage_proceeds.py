@@ -94,13 +94,17 @@ def test_the_seats_facts_carry_the_setting_the_broker_reads(
         def get(self, *_a: str) -> None:
             return None
 
-    client = types.ModuleType("jobs.broker_client")
+    client = types.ModuleType("tasks.broker_client")
     client.BrokerClient = Broker  # type: ignore[attr-defined]
-    config = types.ModuleType("jobs.medchron.config")
+    config = types.ModuleType("tasks.medchron.config")
     config.load = lambda _p: Cfg()  # type: ignore[attr-defined]
-    medchron = types.ModuleType("jobs.medchron")
+    medchron = types.ModuleType("tasks.medchron")
     medchron.config = config  # type: ignore[attr-defined]
-    for name, mod in {"jobs.broker_client": client, "jobs.medchron": medchron, "jobs.medchron.config": config}.items():
+    for name, mod in {
+        "tasks.broker_client": client,
+        "tasks.medchron": medchron,
+        "tasks.medchron.config": config,
+    }.items():
         monkeypatch.setitem(sys.modules, name, mod)
     argv = ["facts", JOB, "m-1", "", str(tmp_path), "sock", str(tmp_path / "requests.db"), ""]
     monkeypatch.setattr(sys, "argv", argv)

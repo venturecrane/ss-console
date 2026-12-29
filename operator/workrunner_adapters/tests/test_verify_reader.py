@@ -126,7 +126,7 @@ def test_two_unparseable_answers_are_unavailable_and_no_third_call(tmp_path: Pat
 
 
 def test_a_model_that_cannot_be_reached_is_unavailable(tmp_path: Path) -> None:
-    pytest.importorskip("anthropic")  # the wrapper's client is the jobs runner's
+    pytest.importorskip("anthropic")  # the wrapper's client is the task runner's
     fake = Fake(api_error("HTTP 401"))
     with pytest.raises(vr.Unavailable):
         vr.read(PAGE, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake)
@@ -174,7 +174,7 @@ def test_project_is_positive_and_grows_with_the_page_and_the_statements() -> Non
 
 
 def test_project_covers_what_a_call_is_charged(tmp_path: Path) -> None:
-    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters import direct_model
 
@@ -234,7 +234,7 @@ def test_a_picture_projection_counts_the_picture_and_not_the_page_string() -> No
 
 
 def test_a_picture_projection_covers_what_a_picture_call_is_charged(tmp_path: Path) -> None:
-    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.budget import Pricing  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters import direct_model
 

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
 
 from workrunner_adapters import library_find as F
 from workrunner_adapters import stock_keeper_state as S
@@ -282,7 +282,7 @@ def test_only_the_readers_own_verdicts_are_kept(said: str, cached: bool) -> None
 def test_a_seat_behind_is_passed_over_and_a_set_type_reaches_the_keep(
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from jobs.library_setup import stock as stock_mod
+    from tasks.library_setup import stock as stock_mod
 
     repo, wr = _caps(world, monkeypatch, CAPS), world.root / "wr"
     stock, seat = _stock(world, monkeypatch), Seat(world)

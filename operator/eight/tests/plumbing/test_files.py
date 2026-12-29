@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from jobs import case_turn, seat_bound
-from jobs.matter.store import PageStore
+from tasks import case_turn, seat_bound
+from tasks.matter.store import PageStore
 from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, LISTING, PAGES, Row, files, ops
@@ -134,7 +134,7 @@ def test_files_are_listed_and_fetched_by_id_as_they_are_now(seat: FakeSeat, home
 def test_a_listing_waits_while_two_others_run_and_then_goes_anyway(
     freed: bool, seat: FakeSeat, home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seat takes a turn (jobs.seat) and waits for one only where the command says it may: here."""
+    """The seat takes a turn (tasks.seat) and waits for one only where the command says it may: here."""
     monkeypatch.setenv(case_turn.DIR_ENV, str(tmp_path / "turns"))
     monkeypatch.delenv(case_turn.REHEARSAL_ENV, raising=False)
     monkeypatch.setattr(case_turn, "WAIT_S", 0.2)

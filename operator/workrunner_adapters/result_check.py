@@ -24,7 +24,7 @@ the last check, held at 3 so the same check writes the same check.json) refuses 
 ``mode`` is ``agent``) this code check is skipped: its structure question (structure_question.py) judges it.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
-jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
+tasks/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
 ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``), else prepare's live Word file or the row's delivered
 copy, and never one fetched after the work began (revision_base ``begun_from``); its name is the live file's, so a copy the
 attorney renamed or edited is revised as it is; its ``base_sha256`` is those bytes' and the finish files nothing if the live file changed since (finish_from ``revised_changed``).
@@ -249,7 +249,7 @@ class Look(NamedTuple):
 
 
 def _folder_module() -> Any:
-    """jobs/drafting/folder.py, the one home of a delivery's folder and each class's title (it imports nothing)."""
+    """tasks/drafting/folder.py, the one home of a delivery's folder and each class's title (it imports nothing)."""
     return exhibit_check.jobs_module("drafting/folder.py")
 
 

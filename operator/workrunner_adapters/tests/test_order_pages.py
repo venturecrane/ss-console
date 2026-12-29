@@ -85,7 +85,7 @@ def test_the_workspace_store_is_asked_only_for_what_the_seat_lacks() -> None:
 def test_a_thin_caption_page_is_read_like_a_scan_and_the_answer_names_scanned_pages(tmp_path: Path) -> None:
     """A first page whose layer names neither side gets the store's reading after its layer; the file_text
     answer names the pages that had no layer. FALSIFIER: serve page 1's layer alone and no defendant is quoted."""
-    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters import doc_pages
     from workrunner_adapters.tests.chron_fakes import FakeTools, fake_pdf
@@ -111,7 +111,7 @@ def test_a_page_whose_layer_is_only_a_scans_header_is_read_like_a_scan_on_any_pa
     """The blank test's gap (litigation_no_text counts a 4-to-10-word layer as text): a page under the thin
     line on any page is asked of the store, its text the layer and the reading; a real page is never asked.
     FALSIFIER: drop ``thin_pages`` and the stored reading of page 2 is never served."""
-    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters import doc_pages
     from workrunner_adapters.tests.chron_fakes import FakeTools, fake_pdf

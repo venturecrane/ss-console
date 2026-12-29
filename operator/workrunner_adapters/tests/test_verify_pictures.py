@@ -1,7 +1,7 @@
 """Which pages the independent read shows as pictures (verify_pictures.py), and how a picture is made.
 
 Every file name, id, page text and value here is invented. The PDFs and the image are built here with the PDF
-library the jobs runner carries; nothing is fetched and no model is called.
+library the task runner carries; nothing is fetched and no model is called.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from workrunner_adapters import result_verify as rv
 from workrunner_adapters.result_check import prepared
 from workrunner_adapters.result_cites import Saved
 
-pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
+pymupdf = pytest.importorskip("pymupdf")  # the task runner's venv has it; runs in `runner half 1`
 
 LEAD = "Invented Clinic, visit of March 4, 2025. Paid $4,210.00."
 
@@ -179,7 +179,7 @@ def test_a_folder_or_an_unreadable_file_under_the_files_name_is_no_source_and_ne
 
 
 def test_a_render_over_the_api_limit_is_no_picture(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
+    import tasks.stages.vision as vision  # pyright: ignore[reportMissingImports] - the task runner
 
     path = fetched(home, "fid-s", "Scan.pdf", pdf(1))
     monkeypatch.setattr(vision, "IMAGE_B64_LIMIT", 10)
@@ -208,8 +208,8 @@ def test_the_token_is_the_same_on_every_run_and_names_no_words(home: Path) -> No
 def test_a_300_page_scan_cited_on_many_pages_is_hashed_once_opened_once_and_drawn_only_when_read(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+    import tasks.stages.vision as vision  # pyright: ignore[reportMissingImports] - the task runner
+    import pymupdf  # pyright: ignore[reportMissingImports] - the task runner's venv has it
 
     fetched(home, "fid-s", "Big scan.pdf", pdf(300))
     for n in (3, 117, 217, 218):
@@ -267,7 +267,7 @@ def test_row_tools_save_writes_the_mark_the_pictures_look_for(home: Path, monkey
 def test_every_render_waits_for_the_jobs_runners_one_render_lock(home: Path) -> None:
     import threading
 
-    from jobs.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the task runner
 
     path = fetched(home, "fid-s", "Scan.pdf", pdf(1))
     docs, got = vp.Renderer(), []
@@ -357,7 +357,7 @@ def test_a_layer_that_cannot_be_measured_is_read_as_text_with_the_note(home: Pat
 
 def test_the_layer_is_measured_once_a_page_and_nothing_is_drawn_while_planning(home: Path,
                                                                               monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
+    import tasks.stages.vision as vision  # pyright: ignore[reportMissingImports] - the task runner
 
     from workrunner_adapters import chron_records
 

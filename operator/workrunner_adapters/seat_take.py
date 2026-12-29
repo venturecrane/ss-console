@@ -3,7 +3,7 @@ listing (mixed into seat_calls ``RealSeat`` through each lane's ops: seat_chron.
 
 A lane the workspace runs keeps its waiting jobs on the seat; the workspace takes one, notes its progress,
 gives it back, or ends it as a true could-not, through one root command in the jobs venv per lane
-(runners/tasks/tasks/workspace_take.py, bound per lane: ``jobs.medchron.workspace_job``):
+(runners/tasks/tasks/workspace_take.py, bound per lane: ``tasks.medchron.workspace_task``):
 
 - ``take <job>``: the row RUNNING with a ``workrunner`` reason;
 - ``progress <job> <marker> [--cents N]``: its stage note, with the job's recorded cost so far;
@@ -294,7 +294,7 @@ class TakeOps:
         # ``folder``: each file's folder path, as seat_order.py ``op_order_listing`` reads it (the bill rule reads it).
         folders = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in seat.folder_tree(matter_id)}
         keep = ("id", "name", "ext", "size", "folderId")
-        # ``updated``: the file's last change as the jobs runner's rows name it (jobs/seat.py ``normalize_file``:
+        # ``updated``: the file's last change as the task runner's rows name it (tasks/seat.py ``normalize_file``:
         # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is;
         # ``modified`` alone, None when the system gave no change time (matter_copies keeps no read without one).
         return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),

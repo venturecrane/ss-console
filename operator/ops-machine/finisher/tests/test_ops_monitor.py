@@ -375,7 +375,7 @@ def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only(
         f"-m workrunner_adapters.row_tools thread {ROW}",
         "-c 'from eight import finish'",
         "-c 'from eight.plumbing import seat'",
-        "-m jobs.seat",
+        "-m tasks.seat",
         "eight/save.py",
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words

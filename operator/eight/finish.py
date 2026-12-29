@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from jobs.attorneys import roster
+from tasks.attorneys import roster
 from records_contract import first_copy
 
 from eight import attach, reply, save, strip

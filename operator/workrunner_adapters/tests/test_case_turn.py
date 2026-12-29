@@ -1,4 +1,4 @@
-"""Whole-case listings take turns, two at once, and none ever fails or stops for want of one (jobs/case_turn.py).
+"""Whole-case listings take turns, two at once, and none ever fails or stops for want of one (tasks/case_turn.py).
 
 Invented names. The holders are real processes with the real locks; the seat's command is stood in at ``_call``.
 """
@@ -17,17 +17,17 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("httpx", reason="the jobs runner's seat needs it")
+pytest.importorskip("httpx", reason="the task runner's seat needs it")
 
-from jobs import case_turn  # pyright: ignore[reportMissingImports] - the jobs runner
-from jobs.seat import SshSeat  # pyright: ignore[reportMissingImports] - the jobs runner
+from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task runner
+from tasks.seat import SshSeat  # pyright: ignore[reportMissingImports] - the task runner
 
 from workrunner_adapters import rehearse_seat, row_tools, seat_calls
 
 REPO = Path(__file__).resolve().parents[3]
 HOLD = """
 import time
-from jobs import case_turn
+from tasks import case_turn
 with case_turn.turn("workspace"):
     print("running", flush=True)
     time.sleep(60)
@@ -94,7 +94,7 @@ def test_a_holder_stopped_in_its_tracks_is_waited_for_once_then_listed_past(
 def test_a_listing_inside_a_filing_never_waits(listing: Any, seat: Any) -> None:
     """The read-back of a filed document lists the case. FALSIFIER: let it wait and a filed document is not proven in
     time. Nothing has to be said for it: only a command that says it can wait does."""
-    from jobs import filing  # pyright: ignore[reportMissingImports] - the jobs runner
+    from tasks import filing  # pyright: ignore[reportMissingImports] - the task runner
 
     listing(), listing()
     began = time.monotonic()
