@@ -498,16 +498,18 @@ def test_a_seat_that_never_answers_about_a_rule_delays_nothing_and_is_said_as_it
     assert [ln.split()[3:] for ln in result_preferences.listed(own.row_home.parent)[:-1]] == [["seat_unanswered"]]
 
 
-def test_a_rule_kept_stays_kept_when_the_finish_is_asked_again_with_the_seat_away(own: Stand) -> None:
-    """FALSIFIER: killed after the rule was kept, the next try could not read the roster and told SMD it was not."""
-    prefers(own, {"quote": "No Latin.", "kind": "memo"})
-    assert own.go() == "filed" and len(own.seat.preferences) == 2
-    own.seat.fail(BEFORE, "seat_unreachable", "firm_files", "handover_prefer", times=9)
+@pytest.mark.parametrize("away", ["firm_files", "handover_prefer"])
+def test_a_rule_kept_stays_kept_when_the_finish_is_asked_again_with_the_seat_away(
+    own: Stand, away: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: stopped after the rule was kept, the next try could not read the roster and told SMD it was not."""
+    prefers(own)
+    assert own.go() == "filed" and len(own.seat.preferences) == 1
+    monkeypatch.setattr(finish.ops, away, lambda *_a, **_k: {"ok": False, "error": "seat_unreachable"})
     route = finish.Route.__new__(finish.Route)
     route.rec, route.seat = own.rec, own.seat
-    listed = [{"quote": RULE, "kind": WHICH}, {"quote": "No Latin.", "kind": "memo"}]
-    route._preferences(listed)
-    assert lost(own) == []
+    route._preferences([{"quote": RULE, "kind": WHICH}, {"quote": "No Latin.", "kind": "memo"}])
+    assert [p["answer"] for p in lost(own)] == [2]
 
 
 def test_a_quote_with_a_broken_character_stops_no_other(own: Stand) -> None:
