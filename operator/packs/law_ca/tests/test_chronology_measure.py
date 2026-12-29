@@ -172,9 +172,9 @@ def test_the_draw_is_seeded_weighted_to_the_longest_visits_and_disjoint_when_ask
     assert one == MR.order(pages, random.Random(7)), "seeded: a resumed job draws the same visits"
     first4 = [pages[v] for s in range(200) for v in MR.order(pages, random.Random(s))[:4]]
     assert sum(first4) / len(first4) > 18, "weighted to the longest visits (an even draw averages 15.5 pages)"
-    job = {"pages": pages}
+    task = {"pages": pages}
     texts = dict.fromkeys(pages, "x")
-    assert not set(MR.visits_for(job, texts, 400, random.Random(1), {"v030", "v029"})) & {"v030", "v029"}
+    assert not set(MR.visits_for(task, texts, 400, random.Random(1), {"v030", "v029"})) & {"v030", "v029"}
 
 
 def test_a_visit_longer_than_its_share_is_taken_by_a_run_of_whole_chunks_and_named_partial() -> None:

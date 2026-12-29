@@ -235,7 +235,7 @@ def hand(
     if on is None and smd_owed.record(
         broker.audit_db_path,
         None,
-        handover.KIND_TASK_REQUEST,
+        handover.KIND_JOB_REQUEST,
         ref,
         f"a firm person's {lane} request, passed to the workspace at intake",
         page=False,
@@ -424,7 +424,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
         m = env.get("matter")
         if (
             r["claimed_at"] != ""
-            or r["kind"] != handover.KIND_TASK_REQUEST
+            or r["kind"] != handover.KIND_JOB_REQUEST
             or r["document_class"] != got.document_class
             or env.get("lane") != lane
             or any(t["lane"] in job_lanes.REPLY_TO_ASKER_ONLY_LANES for t in handover.tasks_of(env))

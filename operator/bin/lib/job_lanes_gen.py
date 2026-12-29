@@ -54,7 +54,7 @@ PYTHON_RELS = (
 
 VOCABULARY_REL = "operator/contracts/audit-action-vocabulary.json"
 
-_WORK_KIND = re.compile(r"\A[a-z][a-z0-9_]*\Z")
+_LANE = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 _SKILL = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
 _DIRNAME = re.compile(r"\A[a-z][a-z0-9._-]*\Z")
 _WORD = re.compile(r"\A[a-z]+\Z")
@@ -127,7 +127,7 @@ def _str(name: str, spec: dict, key: str, pattern: re.Pattern[str]) -> str | Non
 
 
 def _lane(name: object, spec: object) -> Lane:
-    if not isinstance(name, str) or not _WORK_KIND.match(name):
+    if not isinstance(name, str) or not _LANE.match(name):
         raise ValueError(f"job lanes: lane name {name!r} is not lower_snake_case")
     if not isinstance(spec, dict):
         raise ValueError(f"job lanes: {name} must map its columns")
@@ -154,7 +154,7 @@ def _lane(name: object, spec: object) -> Lane:
     if spec.get("broker_firm_copy") and firm_inputs is None:
         raise ValueError(f"job lanes: {name}: broker_firm_copy needs firm_inputs")
     waits_for = spec.get("waits_for") or []
-    if not isinstance(waits_for, list) or not all(isinstance(w, str) and _WORK_KIND.match(w) for w in waits_for):
+    if not isinstance(waits_for, list) or not all(isinstance(w, str) and _LANE.match(w) for w in waits_for):
         raise ValueError(f"job lanes: {name}.waits_for must be a list of lane names")
     if waits_for and not queued:
         raise ValueError(f"job lanes: {name}: only a queued lane waits for another lane's child")
@@ -197,18 +197,18 @@ def load(path: Path) -> Declaration:
         raise ValueError(f"{path}: lanes must map at least two lanes")
     lanes = tuple(_lane(name, spec) for name, spec in raw["lanes"].items())
     extras = raw["firm_input_extras"]
-    if not isinstance(extras, list) or not all(isinstance(e, str) and _WORK_KIND.match(e) for e in extras):
+    if not isinstance(extras, list) or not all(isinstance(e, str) and _LANE.match(e) for e in extras):
         raise ValueError(f"{path}: firm_input_extras must be a list of names")
-    names = [lane.name for lane in lanes]
+    names = [work_kind.name for work_kind in lanes]
     for column in ("skill", "wake_word", "audit_prefix", "queue_dir", "jobs_dir", "child_pid"):
-        values = [getattr(lane, column) for lane in lanes if getattr(lane, column) is not None]
+        values = [getattr(work_kind, column) for work_kind in lanes if getattr(work_kind, column) is not None]
         if len(values) != len(set(values)) and column != "skill":
             raise ValueError(f"{path}: two lanes share a {column}")
-    queued = {lane.name for lane in lanes if lane.queued}
-    for lane in lanes:
-        wrong = [w for w in lane.waits_for if w not in queued or w == lane.name]
-        if wrong or len(set(lane.waits_for)) != len(lane.waits_for):
-            raise ValueError(f"{path}: {lane.name}.waits_for must name other queued lanes, once each")
+    queued = {work_kind.name for work_kind in lanes if work_kind.queued}
+    for work_kind in lanes:
+        wrong = [w for w in work_kind.waits_for if w not in queued or w == work_kind.name]
+        if wrong or len(set(work_kind.waits_for)) != len(work_kind.waits_for):
+            raise ValueError(f"{path}: {work_kind.name}.waits_for must name other queued lanes, once each")
     if set(extras) & set(names):
         raise ValueError(f"{path}: a firm_input_extras name is a lane")
     return Declaration(lanes=lanes, firm_input_extras=tuple(extras))
@@ -225,66 +225,70 @@ def constants(decl: Declaration) -> list[tuple[str, str, object]]:
 def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
     """The lanes, their skills and kinds, their run-dir names and their wakes."""
     return [
-        ("JOB_LANES", "Every job lane, in declared order.", tuple(lane.name for lane in lanes)),
+        ("JOB_LANES", "Every job lane, in declared order.", tuple(work_kind.name for work_kind in lanes)),
         (
             "LANE_SKILL",
             "Job lane -> the skill whose being enabled authors it.",
-            {lane.name: lane.skill for lane in lanes},
+            {work_kind.name: work_kind.skill for work_kind in lanes},
         ),
         (
             "LANE_JOB_KIND",
             "Job lane -> its job kind (the broker's reply kind).",
-            {lane.name: f"{lane.name}_job" for lane in lanes},
+            {work_kind.name: f"{work_kind.name}_job" for work_kind in lanes},
         ),
         (
             "QUEUED_LANES",
             "Lanes whose jobs the runner takes from a queue under the run dir.",
-            tuple(lane.name for lane in lanes if lane.queued),
+            tuple(work_kind.name for work_kind in lanes if work_kind.queued),
         ),
         (
             "LANE_QUEUE_DIR",
             "Queued lane -> its queue under the run dir.",
-            {lane.name: lane.queue_dir for lane in lanes if lane.queued},
+            {work_kind.name: work_kind.queue_dir for work_kind in lanes if work_kind.queued},
         ),
         (
             "LANE_JOBS_DIR",
             "Queued lane -> its job dirs under the run dir.",
-            {lane.name: lane.jobs_dir for lane in lanes if lane.queued},
+            {work_kind.name: work_kind.jobs_dir for work_kind in lanes if work_kind.queued},
         ),
         (
             "LANE_CHILD_PID",
             "Queued lane -> its child pid file under the run dir.",
-            {lane.name: lane.child_pid for lane in lanes if lane.queued},
+            {work_kind.name: work_kind.child_pid for work_kind in lanes if work_kind.queued},
         ),
         (
             "WAKE_WORD_JOB_KIND",
             "The word a completion wake uses -> the job kind it names.",
-            {lane.wake_word: f"{lane.name}_job" for lane in lanes if lane.wake_word},
+            {work_kind.wake_word: f"{work_kind.name}_job" for work_kind in lanes if work_kind.wake_word},
         ),
         (
             "LANE_WAITS_FOR",
             "Queued lane -> the lanes whose running child keeps its next job from starting.",
-            {lane.name: lane.waits_for for lane in lanes if lane.waits_for},
+            {work_kind.name: work_kind.waits_for for work_kind in lanes if work_kind.waits_for},
         ),
         (
             "LANE_REVISE_MAX_UNITS",
             "Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).",
-            {lane.name: lane.revise_max_units for lane in lanes if lane.revise_max_units is not None},
+            {
+                work_kind.name: work_kind.revise_max_units
+                for work_kind in lanes
+                if work_kind.revise_max_units is not None
+            },
         ),
         (
             "SILENT_STOP_JOB_KINDS",
             "Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).",
-            tuple(f"{lane.name}_job" for lane in lanes if lane.silent_stops),
+            tuple(f"{work_kind.name}_job" for work_kind in lanes if work_kind.silent_stops),
         ),
         (
             "REPLY_TO_ASKER_ONLY_LANES",
             "The lanes whose reply goes to the person who asked alone: each email of one is its own request.",
-            tuple(lane.name for lane in lanes if lane.reply_to_asker_only),
+            tuple(work_kind.name for work_kind in lanes if work_kind.reply_to_asker_only),
         ),
         (
             "SCHEDULED_JOB_KINDS",
             "Job kinds whose wake may be a scheduled run's (no request email).",
-            tuple(f"{lane.name}_job" for lane in lanes if lane.scheduled),
+            tuple(f"{work_kind.name}_job" for work_kind in lanes if work_kind.scheduled),
         ),
     ]
 
@@ -292,43 +296,43 @@ def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
 def _input_constants(decl: Declaration) -> list[tuple[str, str, object]]:
     """Request cards, email labels, audit prefixes and firm inputs."""
     lanes = decl.lanes
-    firm = [lane for lane in lanes if lane.firm_inputs]
+    firm = [work_kind for work_kind in lanes if work_kind.firm_inputs]
     return [
         (
             "REQUEST_CARD_LANES",
             "Lanes that write a request card row.",
-            tuple(lane.name for lane in lanes if lane.request_card),
+            tuple(work_kind.name for work_kind in lanes if work_kind.request_card),
         ),
         (
             "LANE_EMAIL_LABEL",
             "Lane -> what a person calls its work in a card email.",
-            {lane.name: lane.email_label for lane in lanes if lane.email_label},
+            {work_kind.name: work_kind.email_label for work_kind in lanes if work_kind.email_label},
         ),
         (
             "AUDIT_PREFIX_LANE",
             "Audit action_type prefix the broker writes -> its lane.",
-            {lane.audit_prefix: lane.name for lane in lanes if lane.audit_prefix},
+            {work_kind.audit_prefix: work_kind.name for work_kind in lanes if work_kind.audit_prefix},
         ),
-        ("FIRM_INPUT_LANES", "Lanes with firm inputs in the vault.", tuple(lane.name for lane in firm)),
+        ("FIRM_INPUT_LANES", "Lanes with firm inputs in the vault.", tuple(work_kind.name for work_kind in firm)),
         (
             "FIRM_INPUT_FILE_LANES",
             "Firm-input lanes whose inputs are one file, <lane>-firm.yaml.",
-            tuple(lane.name for lane in firm if lane.firm_inputs == "file"),
+            tuple(work_kind.name for work_kind in firm if work_kind.firm_inputs == "file"),
         ),
         (
             "FIRM_INPUT_DIR_LANES",
             "Firm-input lanes whose inputs are a directory, <lane>/.",
-            tuple(lane.name for lane in firm if lane.firm_inputs == "dir"),
+            tuple(work_kind.name for work_kind in firm if work_kind.firm_inputs == "dir"),
         ),
         (
             "LANE_FIRM_MODULE",
             "Firm-input lane -> the runner module whose validate() judges its inputs.",
-            {lane.name: lane.firm_module for lane in firm},
+            {work_kind.name: work_kind.firm_module for work_kind in firm},
         ),
         (
             "BROKER_FIRM_COPY_LANES",
             "Lanes whose firm inputs the applier also copies for the broker.",
-            tuple(lane.name for lane in lanes if lane.broker_firm_copy),
+            tuple(work_kind.name for work_kind in lanes if work_kind.broker_firm_copy),
         ),
         ("FIRM_INPUT_EXTRAS", "Firm inputs that are not job lanes.", decl.firm_input_extras),
     ]

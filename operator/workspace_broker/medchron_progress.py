@@ -262,9 +262,9 @@ def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]
     finally:
         conn.close()
     names: dict[str, list[str]] = {}
-    for job_id, keys, raw in rows:
+    for task_id, keys, raw in rows:
         kept = [str(u["client_name"]) for u in _units(raw) if u.get("client_name")]
-        names[str(job_id)] = kept or _keys(keys)
+        names[str(task_id)] = kept or _keys(keys)
     return [{**j, "clients": names.get(str(j.get("id")), [])} for j in jobs]
 
 

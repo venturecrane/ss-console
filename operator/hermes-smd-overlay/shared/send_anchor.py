@@ -44,11 +44,11 @@ logger = logging.getLogger(__name__)
 
 GRAPH_MESSAGE = "graph_message"
 AGENTMAIL_MESSAGE = "agentmail_message"
-WORK_KIND_ESCALATION = "escalation"
-WORK_KIND_SKILL_PREFIX = "skill:"
+LANE_ESCALATION = "escalation"
+LANE_SKILL_PREFIX = "skill:"
 #: A space-mode seat's people, exactly (ss-console ``space_people.LANE_SPACE``):
 #: a routine's email when Telegram is unbound (``hermes-smd-space-delivery``).
-WORK_KIND_SPACE = "space"
+LANE_SPACE = "space"
 #: The inbox marker a verified reply binding's origin carries (reply binding.py).
 _BOUND_INBOX = "verified-binding"
 _TRUSTED_MODES = frozenset({provenance.MODE_KEYED, provenance.MODE_THREAD, provenance.MODE_PROCESS})
@@ -118,11 +118,11 @@ def message_origin(session_id: str | None = None) -> Anchor | None:
     return None
 
 
-def skill_work_kind(skill: str) -> str:
-    return WORK_KIND_SKILL_PREFIX + skill
+def skill_lane(skill: str) -> str:
+    return LANE_SKILL_PREFIX + skill
 
 
-def routine_work_kind(skill: str) -> str:
+def routine_lane(skill: str) -> str:
     """The lane a routine's code-rendered send rides: ``skill:<name>`` when the
     seat authors that skill its own ``settings.recipient`` (statute-watch's one
     reader), otherwise ``escalation`` (the case-alert lists). The routine is the
@@ -133,7 +133,7 @@ def routine_work_kind(skill: str) -> str:
     try:
         personas = CustomerConfig.from_volume().personas
     except Exception:  # noqa: BLE001 - an unreadable config falls to the narrower lane
-        return WORK_KIND_ESCALATION
+        return LANE_ESCALATION
     for persona in personas:
         for entry in persona.get("skills") or [] if isinstance(persona, dict) else []:
             settings = entry.get("settings") if isinstance(entry, dict) else None
@@ -143,8 +143,8 @@ def routine_work_kind(skill: str) -> str:
                 and entry.get("enabled") is True
                 and settings.get("recipient")
             ):
-                return skill_work_kind(skill)
-    return WORK_KIND_ESCALATION
+                return skill_lane(skill)
+    return LANE_ESCALATION
 
 
 #: The skill setting that opts a skill's SCHEDULED turns into the roster lane
@@ -192,7 +192,7 @@ def routine_turn_lane(session_id: str | None = None) -> str | None:
             if str(persona.get("slug") or persona.get("name") or "").strip() != routine.persona:
                 continue
             if _roster_opted_in(persona, routine.skill):
-                return skill_work_kind(routine.skill)
+                return skill_lane(routine.skill)
         return None
     except Exception:  # noqa: BLE001 - no lane is the safe answer on the send path
         logger.warning("send_anchor: routine turn lane unresolved", exc_info=True)
@@ -278,7 +278,7 @@ def envelope_fields(anchor: Anchor | None, lane: str | None) -> dict[str, Any]:
 
 __all__ = [
     "message_origin",
-    "routine_work_kind",
+    "routine_lane",
     "routine_turn_lane",
     "ROSTER_RECIPIENTS_KEY",
     "ROSTER_RECIPIENTS_VALUE",
@@ -289,8 +289,8 @@ __all__ = [
     "note_replay",
     "refusal_note",
     "take_replay",
-    "WORK_KIND_ESCALATION",
-    "WORK_KIND_SKILL_PREFIX",
+    "LANE_ESCALATION",
+    "LANE_SKILL_PREFIX",
     "Anchor",
     "capture_context",
     "dispatch_scope",
@@ -298,6 +298,6 @@ __all__ = [
     "message_anchor",
     "origin_anchor",
     "seat_adapter",
-    "skill_work_kind",
+    "skill_lane",
     "turn_anchor",
 ]

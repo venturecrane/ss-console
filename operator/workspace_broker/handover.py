@@ -93,7 +93,7 @@ REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
 #: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
-KIND_TASK_REQUEST = "job_request"
+KIND_JOB_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
 KIND_TASK_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
@@ -137,7 +137,7 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
     # i: a firm person's job request, passed to the workspace at intake (job_intake.py, 12-15).
-    (KIND_TASK_REQUEST, KIND_TASK_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
+    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
@@ -356,12 +356,12 @@ def on_task_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draf
         return False
     if filing_stage(str(row.get("reason") or "")):
         return False  # a filing stage's ending: whether anything reached the matter is unknown, so SMD's
-    klass, number, job = (
+    klass, number, task = (
         str(row.get("document_class") or ""),
         str(row.get("matter_number") or ""),
         str(row.get("id") or ""),
     )
-    detail = f"{klass or lane} job {job} for matter {number or '(none named)'} stopped: {code}"
+    detail = f"{klass or lane} job {task} for matter {number or '(none named)'} stopped: {code}"
     return smd_owed.record(
         db_path,
         None,
@@ -372,7 +372,7 @@ def on_task_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draf
         document_class=klass,
         matter_number=number,
         refusal_code=code,
-        envelope={"job_id": job},
+        envelope={"job_id": task},
     )
 
 
@@ -497,7 +497,7 @@ __all__ = [
     "DEADLINE",
     "GENERAL_KIND",
     "KIND_TASK_STOPPED",
-    "KIND_TASK_REQUEST",
+    "KIND_JOB_REQUEST",
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",

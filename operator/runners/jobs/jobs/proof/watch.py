@@ -393,75 +393,77 @@ def check_reply_watches(d: Any) -> None:
     """Each tick: settle every open reply watch from the job's bound replies."""
     from ..broker_client import BrokerError
 
-    for job_id in _watched(d):
-        st = d._daemon_state(job_id)
+    for task_id in _watched(d):
+        st = d._daemon_state(task_id)
         w = dict(st["reply_watch"])
         try:
             resp = _client(d)._request(
                 {
                     "action": "delivery_reply_status",
                     "kind": w["kind"],
-                    "job_id": job_id,
+                    "job_id": task_id,
                     # An AgentMail seat has no bound replies; the broker counts its own
                     # dispatched sends to this requester since the watch was armed.
-                    "requester": _requester(d, job_id),
+                    "requester": _requester(d, task_id),
                     "since": _iso(float(w.get("due") or 0) - REPLY_DEADLINE_SECONDS - 60.0),
                 }
             )
         except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-            logger.warning("%s job %s: reply status unreadable (%s); watch stays open", d.LANE, job_id, exc)
+            logger.warning("%s job %s: reply status unreadable (%s); watch stays open", d.LANE, task_id, exc)
             continue
-        rows = _rows_for(job_id, w, resp)
+        rows = _rows_for(task_id, w, resp)
         if not rows and resp.get("channel") == "agentmail" and int(resp.get("sends_to_requester") or 0) > 0:
             # AgentMail's strongest evidence: the broker's own dispatched send to
             # the requester (there is no Sent Items to read back). A Graph seat
             # never takes this path and stays on the stricter located proof.
             w.update(done=True, proven_at=d.clock(), outcome="dispatched")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         if any(r.get("outcome") == "sent" and r.get("located") is not False for r in rows):
             w.update(done=True, proven_at=d.clock())
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         if any(r.get("outcome") == "unknown" for r in rows):
-            alert(d, job_id, "reply_unproven", "the requester's reply failed in transport; it may or may not have gone")
+            alert(
+                d, task_id, "reply_unproven", "the requester's reply failed in transport; it may or may not have gone"
+            )
             w.update(done=True, outcome="unknown")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         if any(r.get("outcome") == "sent" and r.get("located") is False for r in rows):
             # The broker already paged (reply_not_in_sent_items); close the watch.
             w.update(done=True, outcome="unlocated")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         if resp.get("workspace_answered") is True:
             alert(
                 d,
-                job_id,
+                task_id,
                 "reply_unproven",
                 "the workspace had already answered this request, so the job's own reply was refused; what the "
                 "job filed is filed. Check that the workspace's answer covers it",
             )
             w.update(done=True, outcome="workspace_answered")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         armed = float(w.get("due") or 0) - REPLY_DEADLINE_SECONDS
         if int(resp.get("holds") or 0) > 0 and d.clock() >= armed + HELD_GRACE_SECONDS:
             # The send check held the turn's reply and nothing followed within
             # the grace (a redraft goes in seconds): page now, not at the
             # deadline (A&P 201167, 2026-10-20). `jobs rewake` re-sends it.
-            alert(d, job_id, "reply_unproven", "the reply was held by the outgoing-email check and none followed")
+            alert(d, task_id, "reply_unproven", "the reply was held by the outgoing-email check and none followed")
             w.update(done=True, outcome="held")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
             continue
         if d.clock() >= float(w.get("due") or 0):
             alert(
                 d,
-                job_id,
+                task_id,
                 "reply_unproven",
                 f"no reply to the requester within {int(REPLY_DEADLINE_SECONDS // 60)} minutes of the DELIVER wake",
             )
             w.update(done=True, outcome="none_by_deadline")
-            d._write_state(job_id, reply_watch=w)
+            d._write_state(task_id, reply_watch=w)
 
 
 def wake_lost(d: Any, job_id: str, outcome: str) -> None:

@@ -274,7 +274,7 @@ def capture(lane: Lane, fixture: str, tmp: Path) -> dict[str, Any]:
 
 def _cases() -> list[tuple[str, str]]:
     ls = lanes(None)
-    return sorted((name, fx) for name, lane in ls.items() for fx in lane.fixtures)
+    return sorted((name, fx) for name, work_kind in ls.items() for fx in work_kind.fixtures)
 
 
 CASES = _cases()

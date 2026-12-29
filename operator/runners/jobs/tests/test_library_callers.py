@@ -378,13 +378,13 @@ def test_every_word_render_reaches_the_resolver_or_names_its_exemption(graph):
 def test_a_new_work_kind_that_renders_without_the_resolver_fails(graph):
     """The falsifier: one more function calling the renderer, as a new lane would."""
     callers, params = graph
-    lane = (f"{JOBS}/new_lane.py", "render_a_letter")
+    work_kind = (f"{JOBS}/new_lane.py", "render_a_letter")
     render_document = (f"{CONNECTOR}/docx_format.py", "render_document")
-    widened = ({**callers, render_document: callers[render_document] | {lane}}, params)
-    assert _ends(widened, render_document, set()) == [lane]
+    widened = ({**callers, render_document: callers[render_document] | {work_kind}}, params)
+    assert _ends(widened, render_document, set()) == [work_kind]
     through = (f"{JOBS}/drafting/render.py", "render")
-    widened = ({**callers, through: callers[through] | {lane}}, params)
-    assert _ends(widened, render_document, set()) == [lane]
+    widened = ({**callers, through: callers[through] | {work_kind}}, params)
+    assert _ends(widened, render_document, set()) == [work_kind]
 
 
 def test_the_lists_name_only_what_the_code_has(graph):

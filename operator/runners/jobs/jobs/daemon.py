@@ -287,33 +287,33 @@ class Daemon(BackOff):
         if quiesce.active(self) or proof_run.run_pending(self):
             return None
         for env_path in self._queued():
-            job_id = env_path.stem
+            task_id = env_path.stem
             try:
-                row = self.broker.status(job_id)
+                row = self.broker.status(task_id)
             except BrokerError as exc:
-                logger.warning("broker unreachable while claiming %s: %s", job_id, exc)
+                logger.warning("broker unreachable while claiming %s: %s", task_id, exc)
                 return None
             if row is None:
                 q = self.queue / "quarantine"
                 q.mkdir(exist_ok=True, mode=0o700)
                 env_path.replace(q / env_path.name)
                 retention.mark_set_aside(q / env_path.name)
-                logger.error("quarantined %s: the broker has no ledger row for it", job_id)
+                logger.error("quarantined %s: the broker has no ledger row for it", task_id)
                 continue
             # Before the lane-proof gate, which may release a hold: an ended
             # job's envelope never runs, whenever its lane is proven.
-            why = smd_stop.stale_envelope(self, job_id, row)
+            why = smd_stop.stale_envelope(self, task_id, row)
             if why is not None:
-                smd_stop.set_aside(self, env_path, job_id, why)
+                smd_stop.set_aside(self, env_path, task_id, why)
                 continue
-            if not lane_proof.admits(self, job_id, env_path, row):
+            if not lane_proof.admits(self, task_id, env_path, row):
                 continue
-            jd = self.job_dir(job_id)
+            jd = self.job_dir(task_id)
             jd.mkdir(parents=True, exist_ok=True, mode=0o700)
             if not lane_proof.claim_move(env_path, jd / "envelope.json"):
                 continue  # the firm's workspace took it between the scan and this claim
-            self._write_state(job_id, claimed=True, state="submitted", claimed_at=self.clock(), attempts=0)
-            return job_id
+            self._write_state(task_id, claimed=True, state="submitted", claimed_at=self.clock(), attempts=0)
+            return task_id
         return None
 
     # -- one job ------------------------------------------------------------------
@@ -529,18 +529,18 @@ class Daemon(BackOff):
         import http.client
         from urllib.parse import urlparse
 
-        for job_id in self._wakes_pending():
-            wake = dict(self._daemon_state(job_id).get("wake") or {})
+        for task_id in self._wakes_pending():
+            wake = dict(self._daemon_state(task_id).get("wake") or {})
             if not self.wake_secret:
-                logger.warning("no %s in the daemon env; wake for %s stays pending", WAKE_SECRET_ENV, job_id)
+                logger.warning("no %s in the daemon env; wake for %s stays pending", WAKE_SECRET_ENV, task_id)
                 return
-            if self._thread_already_answered(job_id, wake):
+            if self._thread_already_answered(task_id, wake):
                 continue
             # Each distinct wake gets its own id and every re-post of one wake the
             # same id (`rewake.handoff_id`): the gateway drops a reused id with the
             # same text and refuses one with different text (admission_conflict).
             # The number is persisted BEFORE the post (`rewake.post_id`).
-            body = json.dumps({"handoff_id": rewake.post_id(self, job_id, wake), "task": wake["task"]})
+            body = json.dumps({"handoff_id": rewake.post_id(self, task_id, wake), "task": wake["task"]})
             url = urlparse(self.gate_url)
             sent = False
             outcome = "error"
@@ -569,30 +569,30 @@ class Daemon(BackOff):
                 outcome = wake_grace.failed_outcome(exc, sent=sent)
             # Before every other branch, so any answer (delivered, paused, a
             # timeout) ends this wake's grace and a later outage starts afresh.
-            if wake_grace.waiting(self, job_id, outcome):
+            if wake_grace.waiting(self, task_id, outcome):
                 continue
             if outcome == "delivered" or (sent and outcome.startswith("timeout")):
                 wake.update(pending=False, sent_at=self.clock(), outcome=outcome)
-                self._write_state(job_id, wake=wake)
-                proof_watch.arm_reply_watch(self, job_id)
+                self._write_state(task_id, wake=wake)
+                proof_watch.arm_reply_watch(self, task_id)
                 continue
             if outcome == "paused":
-                logger.info("seat paused; wake for %s stays pending without consuming an attempt", job_id)
+                logger.info("seat paused; wake for %s stays pending without consuming an attempt", task_id)
                 continue
             wake["attempts"] = int(wake.get("attempts", 0)) + 1
             logger.warning(
-                "wake for %s failed (%s), attempt %d/%d", job_id, outcome, wake["attempts"], WAKE_MAX_ATTEMPTS
+                "wake for %s failed (%s), attempt %d/%d", task_id, outcome, wake["attempts"], WAKE_MAX_ATTEMPTS
             )
             if wake["attempts"] >= WAKE_MAX_ATTEMPTS:
                 wake.update(pending=False, outcome=f"failed: {outcome}")
                 self.wakes_failed += 1
                 try:
-                    state = self._daemon_state(job_id).get("state") or "failed"
-                    self.broker.record(job_id, state, {"wake": {"wake_failed": True, "outcome": outcome}})
+                    state = self._daemon_state(task_id).get("state") or "failed"
+                    self.broker.record(task_id, state, {"wake": {"wake_failed": True, "outcome": outcome}})
                 except BrokerError as exc:
-                    logger.error("could not record the lost wake for %s: %s", job_id, exc)
-                proof_watch.wake_lost(self, job_id, outcome)
-            self._write_state(job_id, wake=wake)
+                    logger.error("could not record the lost wake for %s: %s", task_id, exc)
+                proof_watch.wake_lost(self, task_id, outcome)
+            self._write_state(task_id, wake=wake)
 
     # -- the loop ------------------------------------------------------------------
     def _paused(self, job_id: str) -> bool:
@@ -641,27 +641,27 @@ class Daemon(BackOff):
             current = self._ready()
         else:
             current = requeue.due(self, self._in_progress())
-        job_id = current[0] if current else self.claim_next()
-        self.heartbeat(running=job_id)
-        if job_id is None:
+        task_id = current[0] if current else self.claim_next()
+        self.heartbeat(running=task_id)
+        if task_id is None:
             return None
         if quiesce.read(self) is None:
             # Its turn with no release waiting: not paused, even when this turn
             # ends before a child starts (a deferral), so no release waits on it.
-            release_drain.clear(self, job_id)
-        if self._paused(job_id):
+            release_drain.clear(self, task_id)
+        if self._paused(task_id):
             return "paused"
         if self.BACKS_OFF:
-            return self._run_backing_off(job_id)
-        was_paused = bool(self._daemon_state(job_id).get("held_paused"))
+            return self._run_backing_off(task_id)
+        was_paused = bool(self._daemon_state(task_id).get("held_paused"))
         if was_paused:
-            self._write_state(job_id, held_paused=False)
-        out = self.run_job(job_id)
-        if was_paused and out == "deferred" and self._daemon_state(job_id).get("state") == "held":
+            self._write_state(task_id, held_paused=False)
+        out = self.run_job(task_id)
+        if was_paused and out == "deferred" and self._daemon_state(task_id).get("state") == "held":
             # A pause lifted, and the broker could not start the run yet: still
             # a pause hold, which resumes by itself, never a runner hold, which
             # waits for a person forever (the lifecycle matrix, 2026-11-17).
-            self._write_state(job_id, held_paused=True)
+            self._write_state(task_id, held_paused=True)
         return out
 
     def run_forever(self, stop: Callable[[], bool], poll_seconds: float) -> None:

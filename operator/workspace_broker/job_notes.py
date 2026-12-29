@@ -58,16 +58,16 @@ def send_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], pid: int, uid: int | None
 ) -> dict[str, Any]:
     kind = str(request.get("kind") or "")
-    job_id = str(request.get("job_id") or "").strip()
+    task_id = str(request.get("job_id") or "").strip()
     if kind not in reply_text.CODE_SENT_KINDS and kind != "litigation_job":
         raise ValueError(f"job_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_job replies")
-    binding = {"kind": kind, "job_id": job_id}
-    row = _row(broker, kind, job_id)
+    binding = {"kind": kind, "job_id": task_id}
+    row = _row(broker, kind, task_id)
     about = {
         "state": str((row or {}).get("state") or ""),
         "stop_class": stop_note.stop_class(kind, row) or "",
         "job_reason": str((row or {}).get("reason") or "")[:REASON_MAX],
-        "key": reply_binding.reply_key(kind, job_id, row) if row else "",
+        "key": reply_binding.reply_key(kind, task_id, row) if row else "",
     }
 
     def answer(outcome: str, why: str = "") -> dict[str, Any]:

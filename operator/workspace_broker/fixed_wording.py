@@ -193,14 +193,14 @@ def _staff_fill(row: dict[str, Any]) -> tuple[str, str] | None:
 def allowed(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:
     """The texts a HELD job's reply may be on a lane with hold classes, every
     verifiable slot filled. ``<file name>`` stays a slot."""
-    lane = KIND_WORK_KIND[kind]
-    cls = hold_class.classify(lane, row.get("reason"))[0]
+    work_kind = KIND_WORK_KIND[kind]
+    cls = hold_class.classify(work_kind, row.get("reason"))[0]
     if litigation_asks.asks(kind, row) and cls != hold_class.STAFF_UNRESOLVED:
         text = litigation_asks.words(row, str((reads or {}).get("zone") or "UTC"))
         return [text] if text else []
     number = str(row.get("matter_number") or "").strip() or SLOT_NUMBER
     out: list[str] = []
-    for w in _wordings(lane, cls, _report(lane, row)):
+    for w in _wordings(work_kind, cls, _report(work_kind, row)):
         w = w.replace(SLOT_NUMBER, number)
         if SLOT_WHY in w:
             fill = _staff_fill(row)
@@ -236,12 +236,12 @@ def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) 
     kind has no fixed wording in this state (the binding refuses those states
     before any wording could matter). ``reads`` is what the broker read at bind
     time that is not on the row (the chronology's allowance)."""
-    lane = KIND_WORK_KIND.get(kind)
-    if lane is None:
+    work_kind = KIND_WORK_KIND.get(kind)
+    if work_kind is None:
         return []
-    if row.get("state") == "held" and lane in HELD_CLASS_WORK_KINDS:
+    if row.get("state") == "held" and work_kind in HELD_CLASS_WORK_KINDS:
         return allowed(kind, row, reads)
-    text = _rendered(lane, row, reads or {})
+    text = _rendered(work_kind, row, reads or {})
     return [text] if text.strip() else []
 
 
@@ -250,9 +250,9 @@ def delivered_templates() -> list[tuple[str, str, str]]:
     held) reply is built from, fields unfilled, plus each fixed phrase the
     sentences take as a value: what the skills carry word for word."""
     out = [
-        (lane, key, text)
+        (work_kind, key, text)
         for table in (delivered_wording.SENTENCES, delivered_matter.SENTENCES)
-        for lane, sentences in table.items()
+        for work_kind, sentences in table.items()
         for key, text in sentences.items()
     ]
     out += [("litigation", f"label:{key}", label) for key, label in delivered_wording.DEADLINE_LABELS]

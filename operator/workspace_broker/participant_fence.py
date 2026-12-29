@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any
 
 
-from .space_people import WORK_KIND_SPACE, people_emails
+from .space_people import LANE_SPACE, people_emails
 from .recipient_policy import (
     canonicalize,
     domain_of,
@@ -96,11 +96,11 @@ FENCE_UNVERIFIABLE = "participants_unverifiable"
 FENCE_REHEARSAL = "rehearsal"
 FENCES = (FENCE_PARTICIPANTS, FENCE_UNVERIFIABLE, FENCE_REHEARSAL)
 
-WORK_KIND_ESCALATION = "escalation"
-WORK_KIND_SKILL_PREFIX = "skill:"
+LANE_ESCALATION = "escalation"
+LANE_SKILL_PREFIX = "skill:"
 #: The broker's own staff send-as mail (approval emails, notices to the
 #: approver). Never accepted off the wire: only ``send_as_transport`` names it.
-WORK_KIND_SEND_AS = "send_as"
+LANE_SEND_AS = "send_as"
 _SKILL_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 MESSAGE_KINDS = ("graph_message", "agentmail_message")
@@ -234,7 +234,7 @@ def _comma_addresses(value: Any) -> list[str]:
     return _addresses(value) if isinstance(value, list) else []
 
 
-def _skill_work_kinds(personas: Any, roster: frozenset[str] = frozenset()) -> dict[str, frozenset[str]]:
+def _skill_lanes(personas: Any, roster: frozenset[str] = frozenset()) -> dict[str, frozenset[str]]:
     lanes: dict[str, frozenset[str]] = {}
     for persona in personas if isinstance(personas, list) else []:
         skills = persona.get("skills") if isinstance(persona, dict) else None
@@ -248,12 +248,12 @@ def _skill_work_kinds(personas: Any, roster: frozenset[str] = frozenset()) -> di
             if settings.get(ROSTER_RECIPIENTS_KEY) == ROSTER_RECIPIENTS_VALUE:
                 found += sorted(roster)
             if found:
-                key = WORK_KIND_SKILL_PREFIX + name
+                key = LANE_SKILL_PREFIX + name
                 lanes[key] = lanes.get(key, frozenset()) | frozenset(found)
     return lanes
 
 
-def _escalation_work_kind(escalation: Any) -> frozenset[str]:
+def _escalation_lane(escalation: Any) -> frozenset[str]:
     """Every authored ``*_recipients`` list under ``escalation`` and its
     ``case_alert_routing``: the central, failure and fallback lists."""
     found: set[str] = set()
@@ -287,13 +287,13 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     staff, _ = split_authored(scope.get("staff_send_as"))
     devices = split_device_replies(scope.get("device_senders"))
     lanes = {
-        WORK_KIND_ESCALATION: _escalation_work_kind(data.get("escalation")),
-        WORK_KIND_SEND_AS: frozenset(staff),
-        **_skill_work_kinds(data.get("personas"), frozenset(inbound_exact)),
+        LANE_ESCALATION: _escalation_lane(data.get("escalation")),
+        LANE_SEND_AS: frozenset(staff),
+        **_skill_lanes(data.get("personas"), frozenset(inbound_exact)),
         # A space-mode seat's people, exactly (space_people.py): a routine's
         # email to a person, or to both, when Telegram is not bound. Empty on
         # every seat that authors no ``people:``, so the lane reaches nobody there.
-        WORK_KIND_SPACE: frozenset(people_emails(data)),
+        LANE_SPACE: frozenset(people_emails(data)),
     }
     # A new-message SMD note's lane reads either home of its list, the
     # seat-level ``scope.note_recipients`` first (note_recipients.py): the
@@ -301,7 +301,7 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     # is authored.
     note_seat = note_recipients.seat_level(data)
     if note_seat is not None:
-        lanes[WORK_KIND_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
+        lanes[LANE_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
     return SeatFacts(
         typed=typed,
         internal_exact=frozenset(inbound_exact | admins | staff | {t for _, t in devices}),
@@ -327,17 +327,13 @@ def parse_anchor(raw: Any, *, kinds: tuple[str, ...] = ANCHOR_KINDS) -> Anchor |
     return Anchor(str(kind), ident.strip())
 
 
-def parse_work_kind(raw: Any) -> str | None:
+def parse_lane(raw: Any) -> str | None:
     """A caller's lane, or None. ``send_as`` is the broker's own and refused here."""
     if raw is None or raw == "":
         return None
-    if raw in (WORK_KIND_ESCALATION, WORK_KIND_SPACE):
+    if raw in (LANE_ESCALATION, LANE_SPACE):
         return str(raw)
-    if (
-        isinstance(raw, str)
-        and raw.startswith(WORK_KIND_SKILL_PREFIX)
-        and _SKILL_SLUG.match(raw[len(WORK_KIND_SKILL_PREFIX) :])
-    ):
+    if isinstance(raw, str) and raw.startswith(LANE_SKILL_PREFIX) and _SKILL_SLUG.match(raw[len(LANE_SKILL_PREFIX) :]):
         return raw
     raise FenceRefused(FENCE_PARTICIPANTS, f"{raw!r} is not a lane this seat knows.")
 
@@ -452,9 +448,9 @@ __all__ = [
     "FENCE_REHEARSAL",
     "FENCE_UNVERIFIABLE",
     "TASK_KINDS",
-    "WORK_KIND_ESCALATION",
-    "WORK_KIND_SEND_AS",
-    "WORK_KIND_SKILL_PREFIX",
+    "LANE_ESCALATION",
+    "LANE_SEND_AS",
+    "LANE_SKILL_PREFIX",
     "MESSAGE_KINDS",
     "REFUSAL_MARKER",
     "RULE_KIND",
@@ -467,6 +463,6 @@ __all__ = [
     "check_reply",
     "check_send",
     "parse_anchor",
-    "parse_work_kind",
+    "parse_lane",
     "seat_facts",
 ]

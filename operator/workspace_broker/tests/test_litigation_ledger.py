@@ -83,17 +83,17 @@ def test_a_paralegal_scope_validates_and_keys_apart() -> None:
 
 
 def test_submit_writes_the_row_then_the_queue_file(ledger) -> None:
-    job = ledger.submit(_env())
-    record = json.loads((ledger.queue_dir / f"{job}.json").read_text())
-    assert record["kind"] == "litigation" and record["job_id"] == job
-    assert ledger.read(job)["state"] == "queued"
+    task = ledger.submit(_env())
+    record = json.loads((ledger.queue_dir / f"{task}.json").read_text())
+    assert record["kind"] == "litigation" and record["job_id"] == task
+    assert ledger.read(task)["state"] == "queued"
 
 
 def test_a_held_task_frees_its_scope(ledger) -> None:
-    job = ledger.submit(_env())
+    task = ledger.submit(_env())
     with pytest.raises(SubmitRefused):
         ledger.submit(_env(message_ref="<abc2@mail.firm.example>"))
-    ledger.record(job, "held", {"reason": "scope_empty: nothing open"})
+    ledger.record(task, "held", {"reason": "scope_empty: nothing open"})
     assert ledger.submit(_env(message_ref="<abc2@mail.firm.example>"))
 
 
@@ -102,14 +102,14 @@ def test_a_failed_request_frees_its_email_but_a_live_or_held_one_does_not(ledger
     nothing told; the same email asked again with a narrower scope was refused
     as already queued. FALSIFIER: the old full unique index and unfiltered dup
     lookup refuse the resubmission below."""
-    job = ledger.submit(_env())
+    task = ledger.submit(_env())
     with pytest.raises(SubmitRefused):  # queued: still holds the email
         ledger.submit(_env(scope={"paralegal_staff_ids": [STAFF]}))
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "no_verdict: exited -9"})
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "no_verdict: exited -9"})
     again = ledger.submit(_env(scope={"paralegal_staff_ids": [STAFF]}))
-    assert again != job and ledger.read(again)["state"] == "queued"
-    assert ledger.live_for_ref("<abc1@mail.firm.example>", job) == again
+    assert again != task and ledger.read(again)["state"] == "queued"
+    assert ledger.live_for_ref("<abc1@mail.firm.example>", task) == again
     # The new one holds the email again (held too: held is an answer).
     ledger.record(again, "held", {"reason": "scope_empty: nothing open"})
     with pytest.raises(SubmitRefused):
@@ -120,9 +120,9 @@ def test_a_failed_scheduled_run_still_holds_its_date(ledger) -> None:
     """The cron's pre_run may tick again the same day; one scheduled job per
     Pacific date stays the rule even after a failure."""
     ref = "scheduled:2026-10-13"
-    job = ledger.submit(_env(trigger="scheduled", message_ref=ref))
-    ledger.record(job, "running", {})
-    ledger.record(job, "failed", {"reason": "no_verdict"})
+    task = ledger.submit(_env(trigger="scheduled", message_ref=ref))
+    ledger.record(task, "running", {})
+    ledger.record(task, "failed", {"reason": "no_verdict"})
     with pytest.raises(SubmitRefused):
         ledger.submit(_env(trigger="scheduled", message_ref=ref))
 
@@ -138,19 +138,19 @@ def test_an_upgraded_db_drops_the_old_full_index(tmp_path) -> None:
     conn.commit()
     conn.close()
     led = LitigationLedger(db, tmp_path / "q")
-    job = led.submit(_env())
-    led.record(job, "running", {})
-    led.record(job, "failed", {"reason": "x"})
-    assert led.submit(_env(scope={"paralegal_staff_ids": [STAFF]})) != job
+    task = led.submit(_env())
+    led.record(task, "running", {})
+    led.record(task, "failed", {"reason": "x"})
+    assert led.submit(_env(scope={"paralegal_staff_ids": [STAFF]})) != task
 
 
 def test_spend_is_the_delta_and_files_are_metadata_only(ledger) -> None:
-    job = ledger.submit(_env())
-    ledger.record(job, "running", {"cents": 100})
-    ledger.record(job, "running", {"cents": 250})
+    task = ledger.submit(_env())
+    ledger.record(task, "running", {"cents": 100})
+    ledger.record(task, "running", {"cents": 250})
     assert ledger.spend_between("2000-01-01", "2999-01-01") == 250
     files = [{"role": "workbook", "name": "x.xlsx", "size": 9, "sha256": "b" * 64, "file_id": "f", "rows": [1]}]
-    row = ledger.record(job, "delivered", {"files": files})
+    row = ledger.record(task, "delivered", {"files": files})
     assert json.loads(row["delivery_json"])["files"][0] == {
         "role": "workbook",
         "name": "x.xlsx",
@@ -159,19 +159,19 @@ def test_spend_is_the_delta_and_files_are_metadata_only(ledger) -> None:
         "file_id": "f",
     }
     with pytest.raises(ValueError):
-        ledger.record(job, "delivered", {"files": [{"name": "x", "size": -1, "sha256": "b" * 64}]})
+        ledger.record(task, "delivered", {"files": [{"name": "x", "size": -1, "sha256": "b" * 64}]})
 
 
 def test_the_projection_omits_the_ref_and_scope(ledger) -> None:
-    job = ledger.submit(_env())
-    out = LitigationLedger.project(ledger.read(job))
-    assert out["job_id"] == job and out["file"] is None
+    task = ledger.submit(_env())
+    out = LitigationLedger.project(ledger.read(task))
+    assert out["job_id"] == task and out["file"] is None
     assert "request_ref" not in out and "scope_json" not in out
 
 
 def test_the_reply_mark_is_once_per_key(ledger) -> None:
-    job = ledger.submit(_env())
-    assert ledger.mark_replied(job, "1:delivered") is True
-    assert ledger.mark_replied(job, "1:delivered") is False
-    ledger.unmark_replied(job, "1:delivered")
-    assert ledger.mark_replied(job, "1:delivered") is True
+    task = ledger.submit(_env())
+    assert ledger.mark_replied(task, "1:delivered") is True
+    assert ledger.mark_replied(task, "1:delivered") is False
+    ledger.unmark_replied(task, "1:delivered")
+    assert ledger.mark_replied(task, "1:delivered") is True

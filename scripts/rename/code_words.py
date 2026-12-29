@@ -6,6 +6,7 @@ a stored row or a program on another version may still say it. Deleted in piece 
 
     python3 scripts/rename/code_words.py            # what would change, and why the rest is kept
     python3 scripts/rename/code_words.py --apply
+    python3 scripts/rename/code_words.py --check    # exit 1 when a name is left to change
 """
 
 from __future__ import annotations
@@ -55,6 +56,27 @@ def renamed(name: str) -> str:
         else:
             out.append(new)
     return "".join(out)
+
+
+def other_meanings() -> dict[str, tuple[set[str], set[str]]]:
+    """Where a word means something else: a scheduler's entry, a GitHub job, a send path. Decided by reading each
+    file on 2026-12-28, and written down in ``other_meanings.tsv`` (file, word, all or mixed, names, meaning)."""
+    found: dict[str, tuple[set[str], set[str]]] = {}
+    for line in (Path(__file__).parent / "other_meanings.tsv").read_text().splitlines():
+        path, word, extent, names = (line.split("\t") + [""] * 4)[:4]
+        words, listed = found.setdefault(path, (set(), set()))
+        if extent == "all":
+            words.add(word)
+        else:
+            listed.update(name.strip() for name in names.split(",") if name.strip())
+    return found
+
+
+def means_other(name: str, meaning: tuple[set[str], set[str]]) -> bool:
+    words, listed = meaning
+    return name in listed or any(
+        part.lower().rstrip("s") in words for part in PART.findall(name)
+    )
 
 
 def frozen(root: Path) -> frozenset[str]:
@@ -183,7 +205,7 @@ def survey(
     texts: dict[str, str] = {}
     uses: dict[str, collections.Counter] = {}
     kept: dict[str, set[str]] = collections.defaultdict(set)
-    held = frozen(root)
+    held, meanings = frozen(root), other_meanings()
     everywhere: set[str] = set(dir(builtins)) | set(keyword.kwlist)
     ours: set[str] = set()
     modules = {
@@ -231,6 +253,10 @@ def survey(
         if GENERATED.search(text[:600]):
             for name in names:
                 kept[name].add("generated: its source changes it")
+        if path in meanings:
+            for name in names:
+                if means_other(name, meanings[path]):
+                    kept[name].add("means something else")
         if path in held:
             for name in names:
                 kept[name].add("used by a file the goldens freeze")
@@ -249,6 +275,114 @@ def survey(
         elif new in everywhere:
             kept[name].add("the new name is already used")
     return texts, uses, kept
+
+
+def own_variables(
+    text: str, meaning: tuple[set[str], set[str]] = (set(), set())
+) -> str:
+    """A function's own variables, whatever else is spelled the same: nothing outside the function can see them."""
+    tree = ast.parse(text)
+    shared = {
+        n.id
+        for body in (tree.body,)
+        for top in body
+        for n in _outside_functions(top)
+        if isinstance(n, ast.Name)
+    }
+    shared |= {
+        (a.asname or a.name).split(".")[0]
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.Import, ast.ImportFrom))
+        for a in n.names
+    }
+    shared |= {
+        n.name
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    spots: list[tuple[int, int, str]] = []
+    for function in _outermost_functions(tree):
+        inside = list(ast.walk(function))
+        if any(
+            isinstance(n, ast.Name) and n.id in ("locals", "vars", "eval", "exec")
+            for n in inside
+        ):
+            continue
+        fixed = {n.arg for n in inside if isinstance(n, ast.arg)} | {
+            n.name
+            for n in inside
+            if isinstance(
+                n,
+                (
+                    ast.FunctionDef,
+                    ast.AsyncFunctionDef,
+                    ast.ClassDef,
+                    ast.ExceptHandler,
+                ),
+            )
+            and n.name
+        }
+        fixed |= {
+            name
+            for n in inside
+            if isinstance(n, (ast.Global, ast.Nonlocal))
+            for name in n.names
+        }
+        fixed |= {
+            n.id
+            for c in inside
+            if isinstance(c, ast.ClassDef)
+            for b in c.body
+            for n in ast.walk(b)
+            if isinstance(n, ast.Name)
+        }
+        used = {n.id for n in inside if isinstance(n, ast.Name)}
+        stored = {
+            n.id
+            for n in inside
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+        }
+        for name in stored - fixed - shared:
+            new = renamed(name)
+            if (
+                HIT.search(name)
+                and new != name
+                and not means_other(name, meaning)
+                and new not in used | fixed | shared
+            ):
+                spots += [
+                    (n.lineno, n.col_offset, name)
+                    for n in inside
+                    if isinstance(n, ast.Name) and n.id == name
+                ]
+    lines = text.split("\n")
+    for row, start, name in sorted(set(spots), reverse=True):
+        line = lines[row - 1].encode()
+        assert line[start : start + len(name)] == name.encode(), (row, name)
+        lines[row - 1] = (
+            line[:start] + renamed(name).encode() + line[start + len(name) :]
+        ).decode()
+    changed = "\n".join(lines)
+    ast.parse(changed)
+    return changed
+
+
+def _outermost_functions(node: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    found = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            found.append(child)
+        else:
+            found += _outermost_functions(child)
+    return found
+
+
+def _outside_functions(node: ast.AST) -> list[ast.AST]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return []
+    return [node] + [
+        n for child in ast.iter_child_nodes(node) for n in _outside_functions(child)
+    ]
 
 
 def rewrite(text: str, names: dict[str, str]) -> str:
@@ -273,6 +407,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--apply", action="store_true")
     parser.add_argument(
+        "--check", action="store_true", help="exit 1 when any name would change"
+    )
+    parser.add_argument(
         "--kept", action="store_true", help="list each kept name and why"
     )
     args = parser.parse_args()
@@ -291,11 +428,21 @@ def main() -> int:
     change = {name: renamed(name) for name in total if name not in kept}
     clash = {new for new, n in collections.Counter(change.values()).items() if n > 1}
     change = {old: new for old, new in change.items() if new not in clash}
-    wanted = {
-        path: rewrite(text, change)
-        for path, text in texts.items()
-        if any(name in text for name in change)
-    }
+    held, meanings = frozen(root), other_meanings()
+    wanted = {}
+    for path, text in texts.items():
+        now = rewrite(text, change) if any(name in text for name in change) else text
+        ours = (
+            path.startswith("operator/")
+            and not later(path)
+            and path not in held
+            and not GENERATED.search(text[:600])
+        )
+        wanted[path] = (
+            own_variables(now, meanings.get(path, (set(), set())))
+            if ours and HIT.search(now)
+            else now
+        )
     files = [path for path, text in wanted.items() if text != texts[path]]
     print(
         f"{len(change)} names change, {sum(total[n] for n in change)} uses, {len(files)} files"
@@ -310,7 +457,7 @@ def main() -> int:
     if args.apply:
         for path in files:
             (root / path).write_text(wanted[path])
-    return 0
+    return 1 if args.check and files else 0
 
 
 if __name__ == "__main__":

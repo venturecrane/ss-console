@@ -80,20 +80,20 @@ def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_r
     for key, kind in kinds.items():
         runs = any(key == k or key.startswith(f"{k}.") for k in seat)
         assert lane_takers.nothing_takes(key) is (kind not in enabled and not runs), key
-    said = {lane_takers.nothing_takes(job_lanes.LANE_SKILL[lane]) for lane in job_lanes.QUEUED_LANES}
+    said = {lane_takers.nothing_takes(job_lanes.LANE_SKILL[work_kind]) for work_kind in job_lanes.QUEUED_LANES}
     assert said == {True, False}  # both answers are held by today's lanes, so neither half is vacuous
     assert lane_takers.nothing_takes("document-drafter.a_class_added_later")
 
 
 def test_switching_a_kind_on_gives_its_work_kind_a_taker() -> None:
     """A kind of a lane's own and a drafting class, neither written anywhere in the generator."""
-    lanes = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
-    assert lane_takers_gen.workspace_keys({"some_kind", "new_paper"}, lanes) == (
+    work_kinds = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
+    assert lane_takers_gen.workspace_keys({"some_kind", "new_paper"}, work_kinds) == (
         "document-drafter.new_paper",
         "some-skill",
         "some-skill.again",
     )
-    assert lane_takers_gen.workspace_keys(set(), lanes) == ()
+    assert lane_takers_gen.workspace_keys(set(), work_kinds) == ()
 
 
 def test_the_generated_python_reads_back_the_declaration() -> None:
@@ -102,7 +102,7 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert mod.JOB_LANES == tuple(lane.name for lane in decl.lanes)
+    assert mod.JOB_LANES == tuple(work_kind.name for work_kind in decl.lanes)
     for name, _comment, value in gen.constants(decl):
         assert getattr(mod, name) == value, name
     # Not vacuous: the declaration holds today's seven lanes and their columns.

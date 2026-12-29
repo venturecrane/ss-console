@@ -50,6 +50,6 @@ def test_a_constant_resolves_to_its_old_literal(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(QUEUES))
 def test_a_work_kind_queue_default_resolves_to_its_old_literal(name: str) -> None:
-    lane, literal = QUEUES[name]
-    (queue,) = [f for f in fields(lane) if f.name == "queue_dir"]
+    work_kind, literal = QUEUES[name]
+    (queue,) = [f for f in fields(work_kind) if f.name == "queue_dir"]
     assert queue.default_factory() == Path(literal)

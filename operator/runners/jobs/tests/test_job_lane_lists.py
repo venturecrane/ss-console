@@ -14,7 +14,7 @@ from jobs.proof import watch
 
 
 def test_work_kind_proof_covers_every_queued_work_kind_by_its_skill() -> None:
-    assert lane_proof.SKILLS == {lane: jl.LANE_SKILL[lane] for lane in jl.QUEUED_LANES}
+    assert lane_proof.SKILLS == {work_kind: jl.LANE_SKILL[work_kind] for work_kind in jl.QUEUED_LANES}
 
 
 def test_each_queued_work_kinds_queue_and_task_dirs() -> None:
@@ -23,7 +23,9 @@ def test_each_queued_work_kinds_queue_and_task_dirs() -> None:
 
 
 def test_the_stop_tool_knows_each_queued_work_kinds_dirs_and_pid() -> None:
-    assert stop.LANES == {lane: (jl.LANE_JOBS_DIR[lane], jl.LANE_CHILD_PID[lane]) for lane in jl.QUEUED_LANES}
+    assert stop.LANES == {
+        work_kind: (jl.LANE_JOBS_DIR[work_kind], jl.LANE_CHILD_PID[work_kind]) for work_kind in jl.QUEUED_LANES
+    }
 
 
 def test_the_watch_answers_each_work_kind_under_its_task_kind() -> None:

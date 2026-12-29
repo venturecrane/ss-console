@@ -116,10 +116,10 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     refused resume takes the approval back out."""
     from ..broker_client import BrokerError
 
-    job_id, dec = p["job_id"], p["decision"]
-    path = d.job_dir(job_id) / APPROVAL_FILE
+    task_id, dec = p["job_id"], p["decision"]
+    path = d.job_dir(task_id) / APPROVAL_FILE
     before = path.read_text(encoding="utf-8") if path.is_file() else None
-    write_approval(d.job_dir(job_id), usd=dec["usd"], by=dec["by"], attempt=dec["attempt"])
+    write_approval(d.job_dir(task_id), usd=dec["usd"], by=dec["by"], attempt=dec["attempt"])
     d._chown_child(path)
     try:
         d.broker.client._request(p["resume"])

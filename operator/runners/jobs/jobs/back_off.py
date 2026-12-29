@@ -23,9 +23,9 @@ class BackOff:
         if not self.queue.is_dir():
             return
         for marker in self.queue.glob(f"{resume_mod.MARKER_PREFIX}*.json"):
-            job_id = marker.name[len(resume_mod.MARKER_PREFIX) : -len(".json")]
-            if self._daemon_state(job_id).get("state") == "held":
-                self._loop_log.error(self.HELD_RESUME_REFUSED, job_id)
+            task_id = marker.name[len(resume_mod.MARKER_PREFIX) : -len(".json")]
+            if self._daemon_state(task_id).get("state") == "held":
+                self._loop_log.error(self.HELD_RESUME_REFUSED, task_id)
                 marker.unlink(missing_ok=True)
 
     def _ready(self: Any) -> list[str]:

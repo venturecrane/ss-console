@@ -56,10 +56,10 @@ class RowClient(ll.FakeClient):
 
 
 def _lane(tmp_path: Path, script: str) -> tuple[ll.LitigationLane, RowClient]:
-    lane, _ = ll._lane(tmp_path, script=script)
+    work_kind, _ = ll._lane(tmp_path, script=script)
     client = RowClient()
-    lane.broker.client = client
-    return lane, client
+    work_kind.broker.client = client
+    return work_kind, client
 
 
 def _alerts(client: RowClient, code: str = "job_stopped") -> list[dict]:
@@ -68,29 +68,29 @@ def _alerts(client: RowClient, code: str = "job_stopped") -> list[dict]:
 
 def test_a_failed_list_pages_smd_once_and_sends_nothing(tmp_path):
     """Rule 1. FALSIFIER: on the parent commit no ``job_stopped`` alert."""
-    lane, client = _lane(tmp_path, FAILS)
-    ll._submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path, FAILS)
+    ll._submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     (alert,) = _alerts(client)
     assert alert["job_id"] == JOB and alert["lane"] == "litigation"
     assert alert["detail"].startswith("failed (failed): no_verdict: the runner exited 3")
     assert alert["detail"].endswith(job_notes.NOT_TOLD)
-    assert lane._daemon_state(JOB)["wake"]["pending"] is True
+    assert work_kind._daemon_state(JOB)["wake"]["pending"] is True
 
 
 def test_a_held_list_that_paged_its_own_code_is_not_paged_twice(tmp_path):
     """One page per stop: a parity hold already paged ``gate_held``."""
-    lane, client = _lane(tmp_path, ll.HELD)
-    ll._submit(lane, client)
-    assert lane.tick() == "held"
+    work_kind, client = _lane(tmp_path, ll.HELD)
+    ll._submit(work_kind, client)
+    assert work_kind.tick() == "held"
     assert _alerts(client) == [] and len(_alerts(client, "gate_held")) == 1
 
 
 def test_a_firm_question_hold_is_labelled_for_smd(tmp_path):
     """Rule 2."""
-    lane, client = _lane(tmp_path, STAFF_HELD)
-    ll._submit(lane, client)
-    assert lane.tick() == "held"
+    work_kind, client = _lane(tmp_path, STAFF_HELD)
+    ll._submit(work_kind, client)
+    assert work_kind.tick() == "held"
     (alert,) = _alerts(client)
     assert alert["detail"].startswith("held (held_firm_cause, staff_unresolved): staff_unresolved: from ambiguous")
 
@@ -98,11 +98,11 @@ def test_a_firm_question_hold_is_labelled_for_smd(tmp_path):
 def test_a_delivered_list_is_not_paged_and_a_lost_wake_sends_nothing(tmp_path):
     """Rule 3."""
     assert "litigation" not in job_notes.DELIVERED_IN_CODE
-    lane, client = _lane(tmp_path, ll.RUNNER)
-    ll._submit(lane, client)
-    assert lane.tick() == "delivered"
+    work_kind, client = _lane(tmp_path, ll.RUNNER)
+    ll._submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
     assert _alerts(client) == []
-    watch.wake_lost(lane, JOB, "spawn_failed")
+    watch.wake_lost(work_kind, JOB, "spawn_failed")
     (lost,) = _alerts(client, "wake_lost")
     assert lost["detail"].endswith("nobody was told")
     assert _alerts(client) == []

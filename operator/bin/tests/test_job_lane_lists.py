@@ -26,18 +26,21 @@ def test_work_health_reads_each_work_kinds_audit_prefix() -> None:
 
 def test_preflight_knows_each_firm_input_work_kinds_vault_marker() -> None:
     expected = {
-        lane: f"{lane}-firm.yaml" if lane in jl.FIRM_INPUT_FILE_LANES else f"{lane}/" for lane in jl.FIRM_INPUT_LANES
+        work_kind: f"{work_kind}-firm.yaml" if work_kind in jl.FIRM_INPUT_FILE_LANES else f"{work_kind}/"
+        for work_kind in jl.FIRM_INPUT_LANES
     }
     assert WORK_KIND_VAULT_MARKERS == expected
 
 
 def test_work_kind_validate_judges_each_firm_input_work_kind_with_its_module() -> None:
-    assert WORK_KIND_VALIDATORS == {lane: (_marker(lane), jl.LANE_FIRM_MODULE[lane]) for lane in jl.FIRM_INPUT_LANES}
+    assert WORK_KIND_VALIDATORS == {
+        work_kind: (_marker(work_kind), jl.LANE_FIRM_MODULE[work_kind]) for work_kind in jl.FIRM_INPUT_LANES
+    }
 
 
 def test_build_hashes_each_firm_input_work_kinds_schema_module() -> None:
     expected = {
-        lane: "operator/runners/jobs/" + jl.LANE_FIRM_MODULE[lane].replace(".", "/") + ".py"
-        for lane in jl.FIRM_INPUT_LANES
+        work_kind: "operator/runners/jobs/" + jl.LANE_FIRM_MODULE[work_kind].replace(".", "/") + ".py"
+        for work_kind in jl.FIRM_INPUT_LANES
     }
     assert LANE_SCHEMA_MODULES == expected

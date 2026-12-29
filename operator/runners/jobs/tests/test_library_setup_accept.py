@@ -649,11 +649,11 @@ def _long(blob: bytes) -> bytes:
 
 
 def _memo_task(chosen: bytes, donors: list[tuple[str, bytes]]) -> dict:
-    job = _job(chosen, setup_kind="memo")
-    job["choice"]["chart_donors"] = [
+    task = _job(chosen, setup_kind="memo")
+    task["choice"]["chart_donors"] = [
         {"file_id": fid, "matter_id": CLIENT_MATTER, "sha256": hashlib.sha256(b).hexdigest()} for fid, b in donors
     ]
-    return job
+    return task
 
 
 def test_a_chartless_pick_takes_the_firms_best_chart_memos_charts_and_the_acceptance_names_it(seat):

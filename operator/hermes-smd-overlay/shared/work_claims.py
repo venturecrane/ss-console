@@ -95,15 +95,15 @@ def live_work(
     read cannot answer: the caller then refuses the claim."""
     live: list[dict[str, Any]] = []
     for read in work_kind_reads:
-        for job in read() or []:
-            if not isinstance(job, dict):
+        for task in read() or []:
+            if not isinstance(task, dict):
                 continue
-            if str(job.get("state") or "") in LIVE_WORK_KIND_STATES:
+            if str(task.get("state") or "") in LIVE_WORK_KIND_STATES:
                 live.append(
                     {
                         "lane": "lane",
-                        "matter_number": str(job.get("matter_number") or ""),
-                        "id": str(job.get("id") or ""),
+                        "matter_number": str(task.get("matter_number") or ""),
+                        "id": str(task.get("id") or ""),
                     }
                 )
     return live
@@ -124,7 +124,7 @@ def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) 
         return claims[0]
     matters = named_matters(claims)
     if matters:
-        if any(job.get("matter_number") in matters for job in live):
+        if any(task.get("matter_number") in matters for task in live):
             return None
         return claims[0]
     return None if live else claims[0]
@@ -134,11 +134,11 @@ def default_live_reader() -> list[dict[str, Any]]:
     """The seat's own ledgers, through the capability broker."""
     from shared.jobs_client import JobsBrokerClient
 
-    lanes = JobsBrokerClient()
+    work_kinds = JobsBrokerClient()
     return live_work(
         (
-            lanes.list_all,
-            lambda: list(lanes.demand_status().get("jobs") or []),
-            lambda: list(lanes.drafting_status().get("jobs") or []),
+            work_kinds.list_all,
+            lambda: list(work_kinds.demand_status().get("jobs") or []),
+            lambda: list(work_kinds.drafting_status().get("jobs") or []),
         ),
     )

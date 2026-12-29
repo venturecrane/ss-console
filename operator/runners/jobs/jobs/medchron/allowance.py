@@ -443,8 +443,8 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     if p.get("already"):  # covered by an approval already on file: no file, no billing row
         d.broker.record(p["job_id"], *p["record"])
         return
-    job_id, dec = p["job_id"], p["decision"]
-    jd = d.job_dir(job_id)
+    task_id, dec = p["job_id"], p["decision"]
+    jd = d.job_dir(task_id)
     path = jd / APPROVAL_FILE
     before = path.read_text(encoding="utf-8") if path.is_file() else None
     at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -452,7 +452,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     d._chown_child(path)
     try:
         if "record" in p:  # a workspace-held job (plan_approve): back to the workspace, no daemon woken
-            d.broker.record(job_id, *p["record"])
+            d.broker.record(task_id, *p["record"])
         else:
             d.broker._request(p["resume"])
     except (BrokerError, OSError, ValueError) as exc:
@@ -461,7 +461,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
         else:
             path.write_text(before, encoding="utf-8")
         raise Refused(f"the broker refused the resume ({exc}); the approval was taken back out") from exc
-    d._write_state(job_id, allowance_decision={**dec, "at": at})
+    d._write_state(task_id, allowance_decision={**dec, "at": at})
 
 
 def plan_decline(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
@@ -497,12 +497,12 @@ def plan_decline(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
 
 
 def apply_decline(d: Any, p: dict[str, Any]) -> None:
-    job_id = p["job_id"]
+    task_id = p["job_id"]
     state, fields = p["record"]
-    d.broker.record(job_id, state, fields)
+    d.broker.record(task_id, state, fields)
     at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     d._write_state(
-        job_id,
+        task_id,
         state="failed",
         reason=fields["reason"],
         finished_at=d.clock(),
@@ -517,7 +517,7 @@ def apply_decline(d: Any, p: dict[str, Any]) -> None:
         {
             "action": "delivery_proof_alert",
             "lane": "medchron",
-            "job_id": job_id,
+            "job_id": task_id,
             "attempt": int(p["decision"]["attempt"]),
             "code": "limit_held",
             "detail": detail[:300],
@@ -534,9 +534,9 @@ def plan_credit(d: Any, *, pages: int, by: str, why: str, job_id: str | None) ->
         raise Refused("--by is required: who waived the pages")
     if not why.strip():
         raise Refused("--why is required: what SMD is not charging for, and why")
-    job = (job_id or "").strip() or None
-    if job is not None and d.broker.status(job) is None:
-        raise Refused(f"there is no chronology job {job}; nothing was credited")
+    task = (job_id or "").strip() or None
+    if task is not None and d.broker.status(task) is None:
+        raise Refused(f"there is no chronology job {task}; nothing was credited")
     before = d.broker.allowance()
     return {
         "request": {
@@ -544,7 +544,7 @@ def plan_credit(d: Any, *, pages: int, by: str, why: str, job_id: str | None) ->
             "pages": pages,
             "by": by.strip(),
             "why": why.strip(),
-            **({"job_id": job} if job else {}),
+            **({"job_id": task} if task else {}),
         },
         "before": {k: before.get(k) for k in ("month", "allowance", "used", "remaining", "pages_credited")},
     }

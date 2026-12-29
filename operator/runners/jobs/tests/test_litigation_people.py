@@ -88,9 +88,9 @@ def test_any_staff_role_is_in_scope_responsible_assisting_or_originating():
         "orig": {"personResponsibleStaffId": STAFF_B, "originatingStaffs": [{"id": STAFF_A}]},
         "none": {"personResponsibleStaffId": STAFF_B, "originatingStaffId": None},
     }
-    job = SimpleNamespace(scope_all=False, attorney_staff_ids=(), paralegal_staff_ids=(), people=object())
+    task = SimpleNamespace(scope_all=False, attorney_staff_ids=(), paralegal_staff_ids=(), people=object())
     views = {k: {"roles": arrivals.staff_roles(r)} for k, r in rows.items()}
-    assert sorted(k for k, v in views.items() if people.in_scope(v, job, frozenset({STAFF_A}))) == [
+    assert sorted(k for k, v in views.items() if people.in_scope(v, task, frozenset({STAFF_A}))) == [
         "assist",
         "orig",
         "resp",
@@ -99,10 +99,10 @@ def test_any_staff_role_is_in_scope_responsible_assisting_or_originating():
 
 
 def test_a_list_with_no_originating_key_on_any_row_holds_rather_than_under_count():
-    job = SimpleNamespace(people=object())
+    task = SimpleNamespace(people=object())
     with pytest.raises(LitigationHold, match=r"^roles_unlisted: none of the 2 "):
-        people.check_roles_listed(job, [False, False], 2)
-    people.check_roles_listed(job, [False, True], 2)
+        people.check_roles_listed(task, [False, False], 2)
+    people.check_roles_listed(task, [False, True], 2)
     people.check_roles_listed(SimpleNamespace(people=None), [False], 1)
 
 

@@ -400,8 +400,8 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _added_result("no_email_this_turn", {})
-    job_id = str(args.get("job_id") or "").strip()
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip()
+    if not task_id:
         return _added_result("no_such_job", {})
 
     def filed_too(added: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
@@ -411,7 +411,7 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
         added = drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
         return drafting_filed.submit_delivered(added, resp, _task_of, lambda a: _submit(origin, a))
 
-    return _add_to_request(origin, job_id, then=filed_too)
+    return _add_to_request(origin, task_id, then=filed_too)
 
 
 def _task_of(job_id: str) -> dict[str, Any] | None:
@@ -419,11 +419,11 @@ def _task_of(job_id: str) -> dict[str, Any] | None:
     if not job_id:
         return None
     try:
-        job = JobsBrokerClient().drafting_status(job_id).get("job")
+        task = JobsBrokerClient().drafting_status(job_id).get("job")
     except JobsBrokerError:
         logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
         return None
-    return job if isinstance(job, dict) else None
+    return task if isinstance(task, dict) else None
 
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
@@ -586,13 +586,13 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
 
 
 def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().drafting_status(job_id)
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip() or None
+    resp = JobsBrokerClient().drafting_status(task_id)
+    if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
-    job = resp.get("job")
-    out: dict[str, Any] = {"job": job}
-    if isinstance(job, dict) and job.get("state") == "failed":
+    task = resp.get("job")
+    out: dict[str, Any] = {"job": task}
+    if isinstance(task, dict) and task.get("state") == "failed":
         # A failed drafting job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # drafting_job_failed), which raises SMD's shortfall alert; the client

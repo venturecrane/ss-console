@@ -16,7 +16,7 @@ import pytest
 from firm_inputs_applier import __main__ as main_mod
 from firm_inputs_applier.applier import (
     KEEP_VERSIONS,
-    WORK_KINDS_BY_NAME,
+    LANES_BY_NAME,
     FirmInputsApplier,
     Outcome,
     ValidatorResult,
@@ -116,7 +116,7 @@ def world(tmp_path: Path):
         lanes=authored_lanes("litigation,medchron,note"),
         config_dir=tmp_path / "smd-config",
         state_dir=tmp_path / "run/smd-firm-inputs",
-        work_kind_state_dir=tmp_path / "run/smd-lanes",
+        lane_state_dir=tmp_path / "run/smd-lanes",
         validator=validator,
         chown=lambda p, uid, gid: owned.append((p, gid)),
         group_id=lambda g: {"jobs": 1001, "workspace-broker": 1002}[g],
@@ -137,7 +137,9 @@ def test_etag8_and_the_authored_set() -> None:
     assert etag8(None) is None and etag8('"xyz"') is None
     # FALSIFIER: include a lane with no firm inputs (note, negotiation) and this fails.
     # The attorney roster is not a lane: it is watched on any seat that authors one.
-    assert [lane.name for lane in authored_lanes("litigation, note,medchron,negotiation")] == [
+    assert [
+        work_kind.name for work_kind in authored_lanes("litigation, note,medchron,negotiation")
+    ] == [
         "litigation",
         "medchron",
         "attorneys",
@@ -190,7 +192,7 @@ def test_a_published_change_is_staged_validated_and_swapped_atomically(world) ->
     )
     assert {gid for _, gid in owned} == {1001, 1002}
     assert oct(os.stat(live / "litigation-firm.yaml").st_mode & 0o777) == "0o640"
-    assert (applier.work_kind_state_dir / "litigation.inputs").read_text() == "fetched\n"
+    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "fetched\n"
     assert state(applier)["litigation"] == {
         "etag8": "1a2b3c4d",
         "verdict": "fetched",
@@ -222,7 +224,7 @@ def test_a_refused_version_keeps_the_live_one_and_is_not_retried(world) -> None:
     detail = applier.state_dir / "litigation.rejected"
     assert detail.read_text().startswith("litigation-firm.yaml: budget")
     assert oct(os.stat(detail).st_mode & 0o777) == "0o640"
-    assert (applier.work_kind_state_dir / "litigation.inputs").read_text() == "rejected\n"
+    assert (applier.lane_state_dir / "litigation.inputs").read_text() == "rejected\n"
     # The same refused ETag is not re-staged, even by a new process (state survives).
     calls = len(validator.calls)
     fresh = FirmInputsApplier(**{**applier.__dict__, "_logged_head": {}})
@@ -270,7 +272,7 @@ def test_prune_keeps_three_versions_and_always_the_live_one(world) -> None:
         assert applier.tick()["litigation"] is Outcome.APPLIED
         stamp = 1_700_000_000 + i
         os.utime(applier.config_dir / f"litigation.v{etag}", (stamp, stamp))
-    applier.prune(WORK_KINDS_BY_NAME["litigation"])
+    applier.prune(LANES_BY_NAME["litigation"])
     versions = sorted(
         p.name for p in applier.config_dir.iterdir() if p.name.startswith("litigation.v")
     )
@@ -326,7 +328,7 @@ def test_a_boot_adopted_version_is_recorded_without_refetching(world) -> None:
     assert applier.tick()["litigation"] is Outcome.UNCHANGED
     assert validator.calls == []
     assert state(applier)["litigation"]["etag8"] == "1a2b3c4d"
-    assert current_label(WORK_KINDS_BY_NAME["litigation"], applier.config_dir) == "1a2b3c4d"
+    assert current_label(LANES_BY_NAME["litigation"], applier.config_dir) == "1a2b3c4d"
 
 
 def test_the_heartbeat_carries_the_state_without_the_detail(world) -> None:
@@ -393,12 +395,10 @@ def test_the_state_is_readable_by_the_heartbeat_user_under_the_root_umask(
         applier.tick()
     finally:
         os.umask(old)
-    for d in (applier.state_dir, applier.work_kind_state_dir):
+    for d in (applier.state_dir, applier.lane_state_dir):
         assert oct(os.stat(d).st_mode & 0o777) == "0o755", d
     assert oct(os.stat(applier.state_dir / "state.json").st_mode & 0o777) == "0o644"
-    assert (
-        oct(os.stat(applier.work_kind_state_dir / "litigation.inputs").st_mode & 0o777) == "0o644"
-    )
+    assert oct(os.stat(applier.lane_state_dir / "litigation.inputs").st_mode & 0o777) == "0o644"
     assert fleet_facts.read_firm_inputs(applier.state_dir / "state.json") == {
         "litigation": {
             "etag8": "1a2b3c4d",

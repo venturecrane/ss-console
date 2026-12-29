@@ -92,7 +92,7 @@ def _verdicts(conn, facts, mail) -> list:
     return [replay.judge(fence, facts, ledger, mail, s, "graph_message") for s in ledger.sends]
 
 
-def test_a_routine_rides_its_authored_work_kind(seat) -> None:
+def test_a_routine_rides_its_authored_lane(seat) -> None:
     conn = _conn()
     _send(conn, "2026-10-01T08:00:00Z", [ALICE, SCOTT], skill="statute-watch")
     _send(conn, "2026-10-01T08:01:00Z", [ALICE], skill="deadline-miss-escalator")

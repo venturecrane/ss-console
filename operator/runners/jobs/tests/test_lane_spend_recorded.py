@@ -54,32 +54,32 @@ def _tuple_cents(client: Any) -> int | None:
 def _demand(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_demand_lane as t
 
-    lane, client = t._lane(tmp_path)
-    t._submit(lane, client)
-    return lane, lambda: _tuple_cents(client)
+    work_kind, client = t._lane(tmp_path)
+    t._submit(work_kind, client)
+    return work_kind, lambda: _tuple_cents(client)
 
 
 def _drafting(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_drafting_lane as t
 
-    lane, client = t._lane(tmp_path)
-    t._submit(lane, client)
-    return lane, lambda: _tuple_cents(client)
+    work_kind, client = t._lane(tmp_path)
+    t._submit(work_kind, client)
+    return work_kind, lambda: _tuple_cents(client)
 
 
 def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_litigation_lane as t
 
-    lane, client = t._lane(tmp_path)
-    t._submit(lane, client)
-    return lane, lambda: _tuple_cents(client)
+    work_kind, client = t._lane(tmp_path)
+    t._submit(work_kind, client)
+    return work_kind, lambda: _tuple_cents(client)
 
 
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_negotiation_lane as t
 
-    lane, client = t._lane(tmp_path, [])
-    return lane, lambda: _tuple_cents(client)
+    work_kind, client = t._lane(tmp_path, [])
+    return work_kind, lambda: _tuple_cents(client)
 
 
 def _medchron(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
@@ -102,9 +102,9 @@ LANES = {
 @pytest.mark.parametrize("lane_name", sorted(LANES))
 def test_a_task_without_usage_or_verdict_still_records_nothing_spent(tmp_path, monkeypatch, lane_name):
     """The rule never invents spend: no usage rows, no verdict, 0 (or no figure)."""
-    lane, cents = LANES[lane_name](tmp_path, monkeypatch)
-    _script(lane, "import sys\nsys.exit(1)\n")
-    lane.tick()
+    work_kind, cents = LANES[lane_name](tmp_path, monkeypatch)
+    _script(work_kind, "import sys\nsys.exit(1)\n")
+    work_kind.tick()
     assert not cents()
 
 

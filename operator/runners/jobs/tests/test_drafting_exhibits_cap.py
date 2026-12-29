@@ -35,13 +35,13 @@ def _firm(cap: Any = None, build: bool = True) -> dict[str, Any]:
 
 
 def _run(m: K.Matter, tmp_path: Path, body: dict[str, Any], cap_cents: int | None = None) -> Any:
-    job_dir = tmp_path / "job"
-    job_dir.mkdir(exist_ok=True)
+    task_dir = tmp_path / "job"
+    task_dir.mkdir(exist_ok=True)
     logs: list[str] = []
     limits = Limits(cap_usd=ORDINARY, monthly_budget_usd=750.0, usd_per_scanned_page=0.012, usd_per_audit_claim=0.0)
     return SimpleNamespace(
         data=m.data, firm=SimpleNamespace(data=body, model=lambda _s: "claude-sonnet-5-5"), log=logs.append,
-        logs=logs, job=SimpleNamespace(matter_id="m-1", job_dir=job_dir, cap_cents=cap_cents),
+        logs=logs, job=SimpleNamespace(matter_id="m-1", job_dir=task_dir, cap_cents=cap_cents),
         _json=lambda _name: K.FACTS, budget=SimpleNamespace(refresh=lambda: 0.0, cap_usd=ORDINARY),
         pricing=None, limits=limits, doorway=None,
     )  # fmt: skip

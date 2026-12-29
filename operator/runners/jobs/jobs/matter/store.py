@@ -459,12 +459,12 @@ def probe_matter(root: Path, matter_id: str) -> list[str]:
 
 def stats(root: Path) -> dict[str, Any]:
     files = page_files(root)
-    lanes = _read(root / PAGES / STATS)
+    work_kinds = _read(root / PAGES / STATS)
     return {
         "pages": len(files),
         "page_bytes": sum(f.stat().st_size for f in files),
         "files": len({f.parent.parent.name for f in files}),
-        "by_lane": lanes if isinstance(lanes, dict) else {},
+        "by_lane": work_kinds if isinstance(work_kinds, dict) else {},
     }
 
 

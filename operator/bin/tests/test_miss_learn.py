@@ -67,7 +67,7 @@ def _registry_without(tmp: Path, code: str) -> Path:
     """The real registry with one code removed from wherever it is listed."""
     doc = yaml.safe_load(ms.REGISTRY.read_text(encoding="utf-8"))
     doc["sub_codes"].pop(code, None)
-    doc["codes"] = {lane: [c for c in codes if c != code] for lane, codes in doc["codes"].items()}
+    doc["codes"] = {work_kind: [c for c in codes if c != code] for work_kind, codes in doc["codes"].items()}
     out = tmp / "registry.yaml"
     out.write_text(yaml.safe_dump(doc), encoding="utf-8")
     return out

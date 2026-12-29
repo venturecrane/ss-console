@@ -235,30 +235,30 @@ def run_pending(d: Any) -> bool:
     marker = markers[0]
     try:
         req = json.loads(marker.read_text(encoding="utf-8"))
-        job_id, attempt = str(req["job_id"]), str(req["attempt"])
-        if not _ULID.match(job_id) or not re.fullmatch(r"\d{8}T\d{6}Z", attempt):
+        task_id, attempt = str(req["job_id"]), str(req["attempt"])
+        if not _ULID.match(task_id) or not re.fullmatch(r"\d{8}T\d{6}Z", attempt):
             raise ValueError("bad marker fields")
     except (OSError, ValueError, KeyError) as exc:
         logger.error("unreadable proof marker %s: %s", marker.name, exc)
         marker.unlink(missing_ok=True)
         return True
     root = proofs_root(d.run_dir, d.LANE) / attempt
-    env = source_envelope(d, job_id)
+    env = source_envelope(d, task_id)
     if env is not None and not _runs_on_seat(d, env):
         why = "this lane has no run of its own on the seat for this job; the firm's workspace does it"
-        _finish(root, job_id, d, {"status": "refused", "why": why})
+        _finish(root, task_id, d, {"status": "refused", "why": why})
         marker.unlink(missing_ok=True)
         return True
-    jd = root / job_id
+    jd = root / task_id
     if not (jd / "envelope.json").is_file():
         if env is None:
-            _finish(root, job_id, d, {"status": "refused", "why": "no envelope for that job in this lane"})
+            _finish(root, task_id, d, {"status": "refused", "why": "no envelope for that job in this lane"})
             marker.unlink(missing_ok=True)
             return True
         jd.mkdir(parents=True, exist_ok=True, mode=0o700)
         shutil.copyfile(env, jd / "envelope.json")
         _traversable(d, root)
-    return _run(d, marker, root, job_id)
+    return _run(d, marker, root, task_id)
 
 
 def _runs_on_seat(d: Any, env: Path) -> bool:

@@ -101,8 +101,8 @@ def test_built_work_kinds_carry_the_authored_caps(
     monkeypatch.setenv(lane_mod.QUEUE_ENV, str(tmp_path / "queue"))
     d = daemon.build()
     assert medchron_lane.build_lane(d).memory_max == 1024 * MIB
-    lane = lane_mod.build_lane(d)
-    assert lane is not None and lane.memory_max == 512 * MIB
+    work_kind = lane_mod.build_lane(d)
+    assert work_kind is not None and work_kind.memory_max == 512 * MIB
 
 
 # ---- seat check lane-memory-caps-leave-gateway-reserve, executed ----

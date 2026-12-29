@@ -122,13 +122,13 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
     whichever route filed it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over
     (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
-    job = str(env.get("revise_of") or env.get("job_id") or "")
+    task = str(env.get("revise_of") or env.get("job_id") or "")
     from .drafting_ledger import DraftingLedger
 
     out: dict[str, dict[str, Any]] = {}
     try:
         if not env.get("lane"):
-            return (DraftingLedger(db_path, "").proven_files(job) or []) if _ULID.match(job) else []
+            return (DraftingLedger(db_path, "").proven_files(task) or []) if _ULID.match(task) else []
         matter = _matter_id(db_path, env)
         if not matter:
             return []
@@ -137,9 +137,9 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
         ledger = DraftingLedger(db_path, "")
-        jobs = [job] if _ULID.match(job) else []
-        jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != job]
-        for j in jobs:
+        tasks = [task] if _ULID.match(task) else []
+        tasks += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != task]
+        for j in tasks:
             for f in ledger.proven_files(j) or []:
                 if f.get("file_id"):
                     out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
@@ -195,11 +195,11 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
     found = env.get("matter")
     if isinstance(found, dict) and str(found.get("id") or "").strip():
         return str(found["id"])
-    job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
+    task = str(env.get("revise_of") or env.get("job_id") or "")
+    if not _ULID.match(task):
         return ""
     try:
-        return str((_lane_row(db_path, job, MATTER_LOOKUP) or ("",))[0] or "")
+        return str((_lane_row(db_path, task, MATTER_LOOKUP) or ("",))[0] or "")
     except sqlite3.Error:
         return ""  # unread: the row is answered, never filed to (the design's section 2)
 

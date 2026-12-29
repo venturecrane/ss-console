@@ -70,69 +70,69 @@ def _answer(lane: DraftingLane, key: str) -> dict:
 
 
 def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    jd = _claimed(lane)
-    _mark(lane)
-    ra.take(lane)
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    _mark(work_kind)
+    ra.take(work_kind)
     ra.close_door(jd)
-    key = _mark(lane)
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "applied"
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "applied"
 
 
 def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    jd = _claimed(lane)
-    lane._write_state(JOB, state="delivered")
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    work_kind._write_state(JOB, state="delivered")
     was = (jd / "envelope.json").read_bytes()
-    key = _mark(lane)
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "job_ended"
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
     assert (jd / "envelope.json").read_bytes() == was
     assert smd_stop.read(jd) is None
     assert not (jd / ".stop-request").exists()
 
 
 def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    _claimed(lane)
-    lane._write_state(JOB, state="held")
-    key = _mark(lane)
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "job_ended"
-    lane._write_state(JOB, held_paused=True)
-    key = _mark(lane)
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "applied"
+    work_kind = _lane(tmp_path)
+    _claimed(work_kind)
+    work_kind._write_state(JOB, state="held")
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+    work_kind._write_state(JOB, held_paused=True)
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "applied"
 
 
 def test_a_stopped_task_is_ended(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    jd = _claimed(lane)
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
     smd_stop.request(jd, by="scott", why="duplicate", at=1.0)
-    key = _mark(lane)
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "job_ended"
+    key = _mark(work_kind)
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
 
 
 def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    key = _mark(lane)
-    (lane.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
-    ra.take(lane)
-    assert _answer(lane, key)["result"] == "job_ended"
-    assert not list(lane.queue.glob(f"{ra.MARKER_PREFIX}*"))
+    work_kind = _lane(tmp_path)
+    key = _mark(work_kind)
+    (work_kind.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
+    ra.take(work_kind)
+    assert _answer(work_kind, key)["result"] == "job_ended"
+    assert not list(work_kind.queue.glob(f"{ra.MARKER_PREFIX}*"))
 
 
 def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
     """FALSIFIER: the lane thread sits in ``run_child`` for the whole job, so
     without the poll inside that wait the words wait for the job to end."""
-    lane = _lane(tmp_path)
-    lane.runner_cmd = [
+    work_kind = _lane(tmp_path)
+    work_kind.runner_cmd = [
         os.environ.get("PYTHON", "python3"),
         "-c",
         "import time, pathlib, sys\n"
-        f"q = pathlib.Path({str(lane.queue)!r})\n"
+        f"q = pathlib.Path({str(work_kind.queue)!r})\n"
         "for _ in range(100):\n"
         "    if list(q.glob('.added-*')):\n"
         "        break\n"
@@ -140,33 +140,33 @@ def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
         "else:\n"
         "    sys.exit(9)\n",
     ]
-    (lane.queue / f"{JOB}.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
-    lane.claim_next()
-    key = _mark(lane)
-    lane._report = lambda job_id, code, out: str(code)  # type: ignore[method-assign]
-    assert lane.run_job(JOB) == "0"
-    assert _answer(lane, key)["result"] == "applied"
+    (work_kind.queue / f"{JOB}.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
+    work_kind.claim_next()
+    key = _mark(work_kind)
+    work_kind._report = lambda job_id, code, out: str(code)  # type: ignore[method-assign]
+    assert work_kind.run_job(JOB) == "0"
+    assert _answer(work_kind, key)["result"] == "applied"
 
 
 def test_the_daemons_lock_under_its_umask_stays_openable_by_the_child(tmp_path) -> None:
     """2026-11-24, A&P: root's ``umask 027`` made the lock 0640, which the
     jobs-uid child (to that file, "other") cannot open, and a paid job died at
     compose. FALSIFIER: drop the ``fchmod`` in ``_shareable`` and this lock is 0640."""
-    lane = _lane(tmp_path)
-    jd = _claimed(lane)
-    key = _mark(lane)
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
+    key = _mark(work_kind)
     was = os.umask(0o027)
     try:
-        ra.take(lane)
+        ra.take(work_kind)
     finally:
         os.umask(was)
-    assert _answer(lane, key)["result"] == "applied"
+    assert _answer(work_kind, key)["result"] == "applied"
     assert (jd / ra.LOCK).stat().st_mode & 0o777 == 0o644
 
 
 def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None:
-    lane = _lane(tmp_path)
-    jd = _claimed(lane)
+    work_kind = _lane(tmp_path)
+    jd = _claimed(work_kind)
     (jd / ra.LOCK).touch()
     (jd / ra.LOCK).chmod(0o640)
     ra.close_door(jd)

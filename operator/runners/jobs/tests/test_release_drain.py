@@ -124,10 +124,10 @@ def test_the_marker_read(tmp_path, _fingerprints, case, want):
 
 
 def test_a_work_kind_that_cannot_pause_never_drains(tmp_path):
-    lane, _c, _s, _k = _demand(tmp_path)
-    assert lane.DRAINS_FOR_RELEASE is False
-    _marker(lane, {"demand": FP})
-    assert release_drain.wanted(lane) is None
+    work_kind, _c, _s, _k = _demand(tmp_path)
+    assert work_kind.DRAINS_FOR_RELEASE is False
+    _marker(work_kind, {"demand": FP})
+    assert release_drain.wanted(work_kind) is None
 
 
 def test_which_work_kinds_pause():
@@ -151,24 +151,24 @@ def test_an_unusable_fingerprint_file_is_none(_fingerprints, body):
 # ---- the lane, end to end, with a real child --------------------------------------------
 def _start_paused(tmp_path: Path, make: Any) -> tuple[Any, Any, str, list[str]]:
     """A job claimed, its child running, then the release's marker: paused."""
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     submit()
-    own = _with(lane, tmp_path, "checkpoint")
-    lane.stopping = lambda: False
-    real = lane.poll_requests
+    own = _with(work_kind, tmp_path, "checkpoint")
+    work_kind.stopping = lambda: False
+    real = work_kind.poll_requests
     armed = {"done": False}
 
     def poll() -> None:  # the fleet writes its marker once the child is running
-        if not armed["done"] and (lane.run_dir / job_lanes.LANE_CHILD_PID[lane.LANE]).exists():
+        if not armed["done"] and (work_kind.run_dir / job_lanes.LANE_CHILD_PID[work_kind.LANE]).exists():
             armed["done"] = True
-            _marker(lane, {lane.LANE: FP})
+            _marker(work_kind, {work_kind.LANE: FP})
         real()
 
-    lane.poll_requests = poll
-    assert lane.tick() == "interrupted"
-    lane.poll_requests = real
-    jid = next(d.name for d in lane.jobs.iterdir() if (d / "daemon.json").is_file())
-    return lane, client, jid, own
+    work_kind.poll_requests = poll
+    assert work_kind.tick() == "interrupted"
+    work_kind.poll_requests = real
+    jid = next(d.name for d in work_kind.jobs.iterdir() if (d / "daemon.json").is_file())
+    return work_kind, client, jid, own
 
 
 def _pause_notes(client: Any) -> list[str]:
@@ -182,11 +182,11 @@ def _moves(client: Any) -> list[str]:
 
 @pytest.mark.parametrize("make", [_drafting], ids=["drafting"])
 def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
-    lane, client, jid, own = _start_paused(tmp_path, make)
-    st = lane._daemon_state(jid)
+    work_kind, client, jid, own = _start_paused(tmp_path, make)
+    st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
-    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == lane.LANE
-    assert (lane.job_dir(jid) / stop_request.NAME).is_file()
+    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == work_kind.LANE
+    assert (work_kind.job_dir(jid) / stop_request.NAME).is_file()
     # No failed, no held: nothing the firm or triage reads as a failure. A lane
     # with progress notes adds exactly one: the pause, a note the broker applies
     # without a transition (``drafting_progress.is_note``; internal audit row).
@@ -194,52 +194,52 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     assert _pause_notes(client) == ([jid] if make is _drafting else [])
     assert not st.get("infra_requeues") and not st.get("wake")
     # While the marker stands: nothing resumes, and the heartbeat lists the pause.
-    assert lane.tick() is None
-    hb = _hb(lane)
+    assert work_kind.tick() is None
+    hb = _hb(work_kind)
     assert hb["running"] is None and hb["quiesced"] is True
-    assert hb["paused_for_release"] == [{"job_id": jid, "lane": lane.LANE, "fingerprint": FP}]
+    assert hb["paused_for_release"] == [{"job_id": jid, "lane": work_kind.LANE, "fingerprint": FP}]
     assert _moves(client) == ["running"]
     # The release ends: the marker goes, the job resumes on the real (fake) runner.
-    (lane.run_dir / quiesce.NAME).unlink()
-    lane.runner_cmd = own
-    assert lane.tick() == "delivered"
+    (work_kind.run_dir / quiesce.NAME).unlink()
+    work_kind.runner_cmd = own
+    assert work_kind.tick() == "delivered"
     assert _moves(client) == ["running", "running", "delivered"]
     assert len(_pause_notes(client)) == (1 if make is _drafting else 0)
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert not st.get(release_drain.FIELD) and not st.get("infra_requeues")
-    assert not (lane.job_dir(jid) / stop_request.NAME).exists()
-    lane.heartbeat(running=None)
-    assert _hb(lane)["paused_for_release"] == []
+    assert not (work_kind.job_dir(jid) / stop_request.NAME).exists()
+    work_kind.heartbeat(running=None)
+    assert _hb(work_kind)["paused_for_release"] == []
 
 
 def test_a_paused_task_resumes_at_boot_once_the_marker_is_gone(tmp_path):
     """The release restarted the seat and cleared its marker: the new daemon resumes it."""
-    lane, client, jid, own = _start_paused(tmp_path, _drafting)
-    (lane.run_dir / quiesce.NAME).unlink()
-    lane.runner_cmd = own
-    lane.release_drains.clear()  # a fresh process remembers nothing in memory
-    assert lane.tick() == "delivered"
+    work_kind, client, jid, own = _start_paused(tmp_path, _drafting)
+    (work_kind.run_dir / quiesce.NAME).unlink()
+    work_kind.runner_cmd = own
+    work_kind.release_drains.clear()  # a fresh process remembers nothing in memory
+    assert work_kind.tick() == "delivered"
     assert _states(client)[-1] == "delivered"
 
 
 @pytest.mark.parametrize("why", ["mismatch", "no_drain"])
 def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_path, why):
-    lane, client, submit, _skill = _chronology(tmp_path)
+    work_kind, client, submit, _skill = _chronology(tmp_path)
     submit()
-    _with(lane, tmp_path, "late")
-    lane.stopping = lambda: False
-    real = lane.poll_requests
+    _with(work_kind, tmp_path, "late")
+    work_kind.stopping = lambda: False
+    real = work_kind.poll_requests
 
     def poll() -> None:
-        if (lane.run_dir / job_lanes.LANE_CHILD_PID[lane.LANE]).exists():
-            _marker(lane, {"medchron": "ffff"} if why == "mismatch" else None)
+        if (work_kind.run_dir / job_lanes.LANE_CHILD_PID[work_kind.LANE]).exists():
+            _marker(work_kind, {"medchron": "ffff"} if why == "mismatch" else None)
         real()
 
-    lane.poll_requests = poll
-    assert lane.tick() != "interrupted"  # exit 0: the child ran to its own end
-    jid = next(d.name for d in lane.jobs.iterdir() if (d / "daemon.json").is_file())
-    assert not (lane.job_dir(jid) / stop_request.NAME).exists()
-    assert not lane._daemon_state(jid).get(release_drain.FIELD)
+    work_kind.poll_requests = poll
+    assert work_kind.tick() != "interrupted"  # exit 0: the child ran to its own end
+    jid = next(d.name for d in work_kind.jobs.iterdir() if (d / "daemon.json").is_file())
+    assert not (work_kind.job_dir(jid) / stop_request.NAME).exists()
+    assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
 
 
 # ---- run_child itself, with a small lane ----------------------------------------------------
@@ -287,21 +287,21 @@ def _run(tmp_path: Path, lane: _Lane, mode: str) -> tuple[int, Path]:
 
 
 def test_the_request_is_written_once_while_the_drain_stands(tmp_path, monkeypatch):
-    lane = _Lane(tmp_path)
-    _marker(lane, {"medchron": FP})
+    work_kind = _Lane(tmp_path)
+    _marker(work_kind, {"medchron": FP})
     writes: list[Path] = []
     real = child_mod.request_stop
     monkeypatch.setattr(child_mod, "request_stop", lambda jd, chown=None: (writes.append(jd), real(jd)))
-    code, _jd = _run(tmp_path, lane, "late")
-    assert code == 76 and len(writes) == 1 and lane.polls >= 2
-    assert lane.release_drains == {"J1": FP}
+    code, _jd = _run(tmp_path, work_kind, "late")
+    assert code == 76 and len(writes) == 1 and work_kind.polls >= 2
+    assert work_kind.release_drains == {"J1": FP}
 
 
 def test_a_drain_that_goes_before_the_child_took_it_is_withdrawn(tmp_path):
-    lane = _Lane(tmp_path)
-    _marker(lane, {"medchron": FP})
-    lane.on_poll = lambda n: (lane.run_dir / quiesce.NAME).unlink(missing_ok=True) if n == 1 else None
-    code, jd = _run(tmp_path, lane, "late")
+    work_kind = _Lane(tmp_path)
+    _marker(work_kind, {"medchron": FP})
+    work_kind.on_poll = lambda n: (work_kind.run_dir / quiesce.NAME).unlink(missing_ok=True) if n == 1 else None
+    code, jd = _run(tmp_path, work_kind, "late")
     assert code == 0  # the child found no request at its next checkpoint: it was never stopped
     assert not (jd / stop_request.NAME).exists()
 
@@ -309,13 +309,13 @@ def test_a_drain_that_goes_before_the_child_took_it_is_withdrawn(tmp_path):
 def test_a_drain_starts_no_terminate_timer_and_a_later_machine_stop_times_from_itself(tmp_path):
     """FALSIFIER: sharing ``requested_at`` with the drain would terminate the
     child the moment the Machine stop arrived (the drain is older than the budget)."""
-    lane = _Lane(tmp_path)
-    lane.drain_seconds = 1.0
-    _marker(lane, {"medchron": FP})
+    work_kind = _Lane(tmp_path)
+    work_kind.drain_seconds = 1.0
+    _marker(work_kind, {"medchron": FP})
     stop_at = time.monotonic() + 2.5
-    lane.stopping = lambda: time.monotonic() >= stop_at
+    work_kind.stopping = lambda: time.monotonic() >= stop_at
     t0 = time.monotonic()
-    code, jd = _run(tmp_path, lane, "deaf")
+    code, jd = _run(tmp_path, work_kind, "deaf")
     ended = time.monotonic()
     assert code != 0  # terminated: a deaf child
     assert ended - t0 >= 2.5 + 0.9  # the 1 s budget ran from the Machine stop, not from the drain
@@ -323,36 +323,36 @@ def test_a_drain_starts_no_terminate_timer_and_a_later_machine_stop_times_from_i
 
 
 def test_a_machine_stop_keeps_its_request_when_the_drain_goes(tmp_path):
-    lane = _Lane(tmp_path)
-    lane.drain_seconds = 30.0
-    _marker(lane, {"medchron": FP})
+    work_kind = _Lane(tmp_path)
+    work_kind.drain_seconds = 30.0
+    _marker(work_kind, {"medchron": FP})
 
     def poll(n: int) -> None:
         if n == 2:
-            lane.stopping = lambda: True
+            work_kind.stopping = lambda: True
         if n == 3:
-            (lane.run_dir / quiesce.NAME).unlink(missing_ok=True)
+            (work_kind.run_dir / quiesce.NAME).unlink(missing_ok=True)
 
-    lane.on_poll = poll
-    code, jd = _run(tmp_path, lane, "late")
+    work_kind.on_poll = poll
+    code, jd = _run(tmp_path, work_kind, "late")
     assert code == 76 and (jd / stop_request.NAME).is_file()
 
 
 def test_a_withdrawn_drain_is_forgotten_so_a_later_machine_stop_is_no_pause(tmp_path):
     """FALSIFIER: kept, ``settle`` recorded a Machine stop's 76 as a release pause."""
-    lane = _Lane(tmp_path)
-    lane.drain_seconds = 30.0
-    _marker(lane, {"medchron": FP})
+    work_kind = _Lane(tmp_path)
+    work_kind.drain_seconds = 30.0
+    _marker(work_kind, {"medchron": FP})
 
     def poll(n: int) -> None:
         if n == 2:
-            (lane.run_dir / quiesce.NAME).unlink(missing_ok=True)
+            (work_kind.run_dir / quiesce.NAME).unlink(missing_ok=True)
         if n == 3:
-            lane.stopping = lambda: True
+            work_kind.stopping = lambda: True
 
-    lane.on_poll = poll
-    code, _jd = _run(tmp_path, lane, "later")
-    assert code == 76 and lane.release_drains == {}
+    work_kind.on_poll = poll
+    code, _jd = _run(tmp_path, work_kind, "later")
+    assert code == 76 and work_kind.release_drains == {}
 
 
 # ---- review fixes: no stale pause ---------------------------------------------------------
@@ -396,13 +396,13 @@ def test_a_pause_is_recorded_only_while_its_request_stands(tmp_path, request_sta
 
 def test_a_paused_task_whose_next_turn_defers_is_no_longer_paused(tmp_path):
     """FALSIFIER: only ``start_run`` cleared it, so a deferral kept the seat busy for the release."""
-    lane, _client, jid, _own = _start_paused(tmp_path, _drafting)
-    (lane.run_dir / quiesce.NAME).unlink()
-    lane.run_job = lambda job_id: "deferred"
-    assert lane.tick() == "deferred"
-    assert not lane._daemon_state(jid).get(release_drain.FIELD)
-    lane.heartbeat(running=None)
-    assert _hb(lane)["paused_for_release"] == []
+    work_kind, _client, jid, _own = _start_paused(tmp_path, _drafting)
+    (work_kind.run_dir / quiesce.NAME).unlink()
+    work_kind.run_job = lambda job_id: "deferred"
+    assert work_kind.tick() == "deferred"
+    assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
+    work_kind.heartbeat(running=None)
+    assert _hb(work_kind)["paused_for_release"] == []
 
 
 def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
@@ -421,8 +421,8 @@ def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
 
 
 def test_a_withdrawal_that_cannot_unlink_leaves_the_child_running(tmp_path, monkeypatch):
-    lane = _Lane(tmp_path)
-    lane.release_drains["J1"] = FP
+    work_kind = _Lane(tmp_path)
+    work_kind.release_drains["J1"] = FP
     jd = tmp_path / "J1"
     jd.mkdir()
     real = Path.unlink
@@ -433,5 +433,5 @@ def test_a_withdrawal_that_cannot_unlink_leaves_the_child_running(tmp_path, monk
         real(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "unlink", refuse)
-    assert child_mod.watch_release(lane, "J1", jd, True, machine=False) is False
-    assert lane.release_drains == {}
+    assert child_mod.watch_release(work_kind, "J1", jd, True, machine=False) is False
+    assert work_kind.release_drains == {}

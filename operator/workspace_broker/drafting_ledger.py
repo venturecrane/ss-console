@@ -560,7 +560,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         revises in place (no draft is counted against the allowance)."""
         env = validate_envelope(envelope, unlisted=job_intake.handing())
         klass = env["document_class"]
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -589,7 +589,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -603,14 +603,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                     revise["prior_job_id"] if revise else None,
                 ),
             )
-            drafting_new_ask.record(conn, job_id, env["request_text"])
+            drafting_new_ask.record(conn, task_id, env["request_text"])
             if counted is not None:
-                job_measures.write(conn, "drafting", job_id, None, counted)
+                job_measures.write(conn, "drafting", task_id, None, counted)
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, revise))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id, revise))
+        return task_id
 
     # -- reads -------------------------------------------------------------
     @staticmethod

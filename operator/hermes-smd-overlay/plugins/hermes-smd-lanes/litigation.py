@@ -163,15 +163,15 @@ def _project(job: Any) -> dict[str, Any] | None:
 
 
 def litigation_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip()
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip()
+    if not task_id:
         return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
-    resp = JobsBrokerClient().litigation_status(job_id)
-    job = _project(resp.get("job") if "job" in resp else resp)
-    if job is not None:
-        job.setdefault("job_id", job_id)
-    out: dict[str, Any] = {"job": job}
-    if job is not None and job.get("state") == "failed":
+    resp = JobsBrokerClient().litigation_status(task_id)
+    task = _project(resp.get("job") if "job" in resp else resp)
+    if task is not None:
+        task.setdefault("job_id", task_id)
+    out: dict[str, Any] = {"job": task}
+    if task is not None and task.get("state") == "failed":
         # A failed litigation job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # litigation_job_failed), which raises SMD's shortfall alert; the

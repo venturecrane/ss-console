@@ -364,16 +364,16 @@ def run(
 def run_dir(job_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[str, Any]:
     """``run`` on a job dir's ``job.json``; a job file that will not read holds."""
     try:
-        job = json.loads((Path(job_dir) / "job.json").read_text(encoding="utf-8"))
+        task = json.loads((Path(job_dir) / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return _held(BAD_TASK, False)
-    if not isinstance(job, dict):
+    if not isinstance(task, dict):
         return _held(BAD_TASK, False)
-    if job.get("mode") == "accept":
+    if task.get("mode") == "accept":
         from . import accept
 
-        return accept.run(job, Path(job_dir), inputs_dir=inputs_dir, **kw)
-    return run(job, inputs_dir=inputs_dir, **kw)
+        return accept.run(task, Path(job_dir), inputs_dir=inputs_dir, **kw)
+    return run(task, inputs_dir=inputs_dir, **kw)
 
 
 __all__ = [

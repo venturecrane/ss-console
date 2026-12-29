@@ -23,10 +23,10 @@ SKILLS = Path(__file__).resolve().parents[2] / "skills"
 def test_every_class_resolves_to_wording_on_every_report() -> None:
     """A class with no entry falls back to smd_finishing; nothing raises."""
     reports = {"litigation": ("status", "deadlines", "reassign")}
-    for lane, names in reports.items():
+    for work_kind, names in reports.items():
         for cls in hold_class.CLASSES:
             for report in names:
-                assert fixed_wording._wordings(lane, cls, report)
+                assert fixed_wording._wordings(work_kind, cls, report)
 
 
 # -- every DELIVER section works in both modes (ADR 0104) --------------------------
@@ -120,5 +120,5 @@ def test_the_compose_branch_is_mains_text_unchanged(lane: str) -> None:
 
 def test_no_delivered_sentence_carries_a_slot_the_model_could_fill() -> None:
     """A delivered sentence has fields code fills, never a ``<slot>``."""
-    for lane, key, sentence in fixed_wording.delivered_templates():
-        assert "<" not in sentence and "\u2014" not in sentence, f"{lane}/{key}"
+    for work_kind, key, sentence in fixed_wording.delivered_templates():
+        assert "<" not in sentence and "\u2014" not in sentence, f"{work_kind}/{key}"

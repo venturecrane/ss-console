@@ -53,5 +53,5 @@ def test_root_sets_a_cap_and_the_runner_reads_it_in_the_queue_file(seat) -> None
     broker, _db, _yaml, queue = seat
     out = call(broker, "drafting_job_submit", pid=1, uid=0, envelope=_envelope(cap_cents=3500))
     assert out["accepted"] is True, out
-    job = json.loads((queue / f"{out['job_id']}.json").read_text())
-    assert job["cap_cents"] == 3500
+    task = json.loads((queue / f"{out['job_id']}.json").read_text())
+    assert task["cap_cents"] == 3500

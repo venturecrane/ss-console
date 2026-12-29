@@ -95,8 +95,8 @@ def _lanes() -> tuple[str, ...]:
 
 
 def _ticks(cell: str) -> int:
-    lane, ending = cell.split("/")
-    return NOTE_TICKS[ending] if lane == "note" else TICKS[ending]
+    work_kind, ending = cell.split("/")
+    return NOTE_TICKS[ending] if work_kind == "note" else TICKS[ending]
 
 
 #: Without an old tree both sides are this one: the suite then runs one
@@ -126,8 +126,8 @@ class CrossRun(Run):
     per entry of ``plan`` (a fresh worker is a restart)."""
 
     def __init__(self, tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> None:
-        lane, ending = cell.split("/")
-        super().__init__(tmp_path, mp, lane, ending)
+        work_kind, ending = cell.split("/")
+        super().__init__(tmp_path, mp, work_kind, ending)
         self.plan = plan
         self.n = 0
         self.proc: subprocess.Popen[str] | None = None

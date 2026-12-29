@@ -72,16 +72,16 @@ class FakeVault:
 
 @pytest.fixture
 def seat(tmp_path: Path):
-    jobs = tmp_path / "jobs"
-    jobs.mkdir()
-    (jobs / "lane-proofs.yaml").write_bytes(OLD)
-    (jobs / "lane-proofs.runtime.json").write_text(json.dumps(RUNTIME))
+    tasks = tmp_path / "jobs"
+    tasks.mkdir()
+    (tasks / "lane-proofs.yaml").write_bytes(OLD)
+    (tasks / "lane-proofs.runtime.json").write_text(json.dumps(RUNTIME))
     vault = FakeVault()
     adopter = lp.WorkKindProofsAdopter(
         s3_client=vault,
         bucket="smd-customer-config",
         slug=SLUG,
-        target=jobs / "lane-proofs.yaml",
+        target=tasks / "lane-proofs.yaml",
         chown=lambda _p: None,
     )
     loop = PollLoop(
@@ -93,7 +93,7 @@ def seat(tmp_path: Path):
         audit_client=None,
         lane_proofs=adopter,
     )
-    return jobs, vault, adopter, loop
+    return tasks, vault, adopter, loop
 
 
 def _runtime_untouched(jobs: Path) -> None:
@@ -101,22 +101,22 @@ def _runtime_untouched(jobs: Path) -> None:
 
 
 def test_a_merged_revocation_is_adopted_by_the_next_tick_and_the_gate_reads_it(seat):
-    jobs, vault, _adopter, loop = seat
-    assert gate.load(jobs).is_proven("document-drafter.memo")
+    tasks, vault, _adopter, loop = seat
+    assert gate.load(tasks).is_proven("document-drafter.memo")
     vault.put(KEY, REVOKED, '"e1"')
 
     loop.run_once()
 
-    assert (jobs / "lane-proofs.yaml").read_bytes() == REVOKED
-    assert stat.S_IMODE((jobs / "lane-proofs.yaml").stat().st_mode) == 0o644
-    proofs = gate.load(jobs)
+    assert (tasks / "lane-proofs.yaml").read_bytes() == REVOKED
+    assert stat.S_IMODE((tasks / "lane-proofs.yaml").stat().st_mode) == 0o644
+    proofs = gate.load(tasks)
     assert not proofs.is_proven("document-drafter.memo")
     assert proofs.card_why("document-drafter.memo")["revoked_taken_by"] == "workrunner"
-    _runtime_untouched(jobs)
+    _runtime_untouched(tasks)
 
 
 def test_an_unchanged_etag_is_not_fetched_again(seat):
-    _jobs, vault, adopter, _loop = seat
+    _tasks, vault, adopter, _loop = seat
     vault.put(KEY, REVOKED, '"e1"')
     assert adopter.step() is lp.Outcome.APPLIED
     assert adopter.step() is lp.Outcome.UNCHANGED
@@ -143,21 +143,21 @@ def test_the_loop_the_entrypoint_launches_carries_the_adopter(monkeypatch, tmp_p
 
 
 def test_fail_static_when_the_vault_has_no_object(seat):
-    jobs, _vault, adopter, _loop = seat
+    tasks, _vault, adopter, _loop = seat
     assert adopter.step() is lp.Outcome.ABSENT
-    assert (jobs / "lane-proofs.yaml").read_bytes() == OLD
-    _runtime_untouched(jobs)
+    assert (tasks / "lane-proofs.yaml").read_bytes() == OLD
+    _runtime_untouched(tasks)
 
 
 def test_fail_static_on_an_r2_fault_and_retried_next_tick(seat):
-    jobs, vault, adopter, _loop = seat
+    tasks, vault, adopter, _loop = seat
     vault.put(KEY, REVOKED, '"e1"')
     vault.fail = True
     assert adopter.step() is lp.Outcome.RETRY
-    assert (jobs / "lane-proofs.yaml").read_bytes() == OLD
+    assert (tasks / "lane-proofs.yaml").read_bytes() == OLD
     vault.fail = False
     assert adopter.step() is lp.Outcome.APPLIED
-    assert (jobs / "lane-proofs.yaml").read_bytes() == REVOKED
+    assert (tasks / "lane-proofs.yaml").read_bytes() == REVOKED
 
 
 @pytest.mark.parametrize(
@@ -166,20 +166,20 @@ def test_fail_static_on_an_r2_fault_and_retried_next_tick(seat):
     ids=["empty", "lanes-not-mapping", "no-lanes", "no-schema", "not-utf8"],
 )
 def test_fail_static_on_bytes_the_gate_could_not_read(seat, body):
-    jobs, vault, adopter, _loop = seat
+    tasks, vault, adopter, _loop = seat
     vault.put(KEY, body, '"bad"')
     assert adopter.step() is lp.Outcome.REJECTED
-    assert (jobs / "lane-proofs.yaml").read_bytes() == OLD
+    assert (tasks / "lane-proofs.yaml").read_bytes() == OLD
     # A refused object is not fetched again until its ETag moves.
     assert adopter.step() is lp.Outcome.UNCHANGED
     assert vault.gets == 1
     vault.put(KEY, REVOKED, '"good"')
     assert adopter.step() is lp.Outcome.APPLIED
-    _runtime_untouched(jobs)
+    _runtime_untouched(tasks)
 
 
 def test_a_work_kind_proofs_fault_never_costs_the_config_apply(seat):
-    _jobs, _vault, _adopter, loop = seat
+    _tasks, _vault, _adopter, loop = seat
 
     class Boom:
         def step(self):
@@ -190,14 +190,14 @@ def test_a_work_kind_proofs_fault_never_costs_the_config_apply(seat):
 
 
 def test_an_object_over_the_cap_is_refused_once_not_fetched_every_tick(seat):
-    jobs, vault, adopter, _loop = seat
+    tasks, vault, adopter, _loop = seat
     big = REVOKED + b"#" * (lp.MAX_BYTES + 10) + b"\n"
     vault.put(KEY, big, '"big"')
     assert adopter.step() is lp.Outcome.REJECTED
-    assert (jobs / "lane-proofs.yaml").read_bytes() == OLD
+    assert (tasks / "lane-proofs.yaml").read_bytes() == OLD
     # Refused like any unreadable body: not fetched again until its ETag moves.
     assert adopter.step() is lp.Outcome.UNCHANGED
     assert vault.gets == 1
     vault.put(KEY, REVOKED, '"small"')
     assert adopter.step() is lp.Outcome.APPLIED
-    _runtime_untouched(jobs)
+    _runtime_untouched(tasks)

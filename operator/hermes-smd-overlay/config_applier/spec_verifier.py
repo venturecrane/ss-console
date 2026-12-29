@@ -232,15 +232,15 @@ def _unmet_capabilities(needs: Any, image: ImageView) -> list[str]:
 
 def _unmet_work_kinds(lanes: Any, image: ImageView) -> list[str]:
     out: list[str] = []
-    for lane, ref in sorted((lanes or {}).items()) if isinstance(lanes, dict) else []:
+    for work_kind, ref in sorted((lanes or {}).items()) if isinstance(lanes, dict) else []:
         path = ref.get("path") if isinstance(ref, dict) else None
         want = ref.get("sha256") if isinstance(ref, dict) else None
         if not isinstance(path, str) or not _WORK_KIND_PATH.match(path) or ".." in path:
-            out.append(f"lane:{lane}")
+            out.append(f"lane:{work_kind}")
             continue
         data = image.read_bytes(path)
         if data is None or hashlib.sha256(data).hexdigest() != want:
-            out.append(f"lane:{lane}")
+            out.append(f"lane:{work_kind}")
     return out
 
 

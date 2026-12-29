@@ -415,19 +415,19 @@ def test_a_litigation_proof_reads_the_runners_one_object_verdict(honest, status,
 
     d, client = lit_work_kind(tmp_path, script=LIT_RUNNER % {"honest": honest})
     _authored(d.run_dir, {})
-    job = lit_submit(d, client)
+    task = lit_submit(d, client)
     d.tick()  # unproven: the job waits
     before = list(client.records)
-    proof_run.request(d.queue, job)
+    proof_run.request(d.queue, task)
     d.tick()
     res = proof_run.results(d.run_dir)[-1]
-    assert res["status"] == status and res["key"] == "litigation-status" and res["job_id"] == job
+    assert res["status"] == status and res["key"] == "litigation-status" and res["job_id"] == task
     if honest:
         assert res["why"] == "" and res["stages"] == ["file"] and res["cents"] == 2453
     else:
         assert res["why"] == "the runner wrote no dry_run verdict"
     assert client.records == before  # the proof moved no ledger row
-    assert (d.queue / f"{job}.json").is_file()  # the firm's job still waits
+    assert (d.queue / f"{task}.json").is_file()  # the firm's job still waits
 
 
 @pytest.mark.parametrize(

@@ -559,9 +559,9 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
     plugin = load_plugin("hermes-smd-lanes")
     assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.JOB_LANES)
     owners: dict[str, list[str]] = {}
-    for lane, tools in plugin.WORK_KIND_TOOLS.items():
+    for work_kind, tools in plugin.WORK_KIND_TOOLS.items():
         for name in tools:
-            owners.setdefault(name, []).append(lane)
+            owners.setdefault(name, []).append(work_kind)
     every = {
         **plugin.TOOLS,
         **plugin.demand.TOOLS,

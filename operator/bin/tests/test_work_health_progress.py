@@ -56,5 +56,5 @@ def test_a_running_task_whose_count_froze_is_stuck_from_its_last_move() -> None:
 
 def test_a_progress_row_is_not_a_state() -> None:
     """It never ends or starts a job: a job with only progress rows is not read."""
-    jobs = wh.tasks_from_rows([_row("DRAFTING_TASK_PROGRESS", NOW, stage="pull", progress="1/2")])
-    assert jobs == []
+    tasks = wh.tasks_from_rows([_row("DRAFTING_TASK_PROGRESS", NOW, stage="pull", progress="1/2")])
+    assert tasks == []

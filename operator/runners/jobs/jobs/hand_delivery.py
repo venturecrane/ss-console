@@ -145,14 +145,14 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     records the ledger and then the proof; the drafting lane writes the proof
     first (``proof_first``), so its row is never delivered without one. The
     terminal daemon state is always last."""
-    job_id = p["job_id"]
+    task_id = p["job_id"]
     if p.get("proof_first"):
         client(d)._request(p["proof"])
     for state, fields in p["records"]:
-        d.broker.record(job_id, state, fields)
+        d.broker.record(task_id, state, fields)
     if not p.get("proof_first"):
         client(d)._request(p["proof"])
-    d._write_state(job_id, finished_at=d.clock(), **p["state"])
+    d._write_state(task_id, finished_at=d.clock(), **p["state"])
 
 
 def digest(p: dict[str, Any]) -> str:

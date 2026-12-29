@@ -43,37 +43,37 @@ def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
 def _demand(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_demand_lane as t
 
-    lane, client = t._lane(tmp_path)
-    jid = t._submit(lane, client)
-    assert lane.tick() == "delivered"
-    return client.records, lane._daemon_state(jid)
+    work_kind, client = t._lane(tmp_path)
+    jid = t._submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
+    return client.records, work_kind._daemon_state(jid)
 
 
 def _drafting(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_drafting_lane as t
 
-    lane, client = t._lane(tmp_path)
-    jid = t._submit(lane, client)
-    assert lane.tick() == "delivered"
-    return client.records, lane._daemon_state(jid)
+    work_kind, client = t._lane(tmp_path)
+    jid = t._submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
+    return client.records, work_kind._daemon_state(jid)
 
 
 def _litigation(tmp_path: Path, mp: Any, held: bool = False) -> tuple[Any, Any]:
     import test_litigation_lane as t
 
-    lane, client = t._lane(tmp_path, script=t.HELD) if held else t._lane(tmp_path)
-    jid = t._submit(lane, client)
-    assert lane.tick() == ("held" if held else "delivered")
-    return client.records, lane._daemon_state(jid)
+    work_kind, client = t._lane(tmp_path, script=t.HELD) if held else t._lane(tmp_path)
+    jid = t._submit(work_kind, client)
+    assert work_kind.tick() == ("held" if held else "delivered")
+    return client.records, work_kind._daemon_state(jid)
 
 
 def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_negotiation_lane as t
 
     notices = [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}] * 2
-    lane, client = t._lane(tmp_path, notices, [t.N1, t.N2])
-    assert lane.tick() == "delivered"
-    return client.records, lane._daemon_state(t.JOB)
+    work_kind, client = t._lane(tmp_path, notices, [t.N1, t.N2])
+    assert work_kind.tick() == "delivered"
+    return client.records, work_kind._daemon_state(t.JOB)
 
 
 CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {

@@ -337,9 +337,9 @@ def test_a_routine_with_its_own_recipient_rides_its_skill_work_kind(monkeypatch)
         "from_volume",
         classmethod(lambda cls, path=None: _Cfg(personas)),
     )
-    assert send_anchor.routine_work_kind("statute-watch") == "skill:statute-watch"
-    assert send_anchor.routine_work_kind("retired") == "escalation"
-    assert send_anchor.routine_work_kind("deadline-miss-escalator") == "escalation"
+    assert send_anchor.routine_lane("statute-watch") == "skill:statute-watch"
+    assert send_anchor.routine_lane("retired") == "escalation"
+    assert send_anchor.routine_lane("deadline-miss-escalator") == "escalation"
 
 
 # -- a scheduled turn of an opted-in skill rides its roster lane ------------------------------

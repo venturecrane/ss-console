@@ -67,11 +67,11 @@ def reach_underway(resp: dict[str, Any], add: Callable[..., str]) -> None:
     """Carry the email to the draft still running on the matter, when the broker
     named one. ``add(job_id, about_filed=True)`` is the drafting tool's own
     add-to-request; its answer is logged, never said (the submit's sentence is)."""
-    job_id = str(resp.get("underway_job_id") or "").strip()
-    if not job_id:
+    task_id = str(resp.get("underway_job_id") or "").strip()
+    if not task_id:
         return
     try:
-        result = json.loads(add(job_id, about_filed=True)).get("result")
+        result = json.loads(add(task_id, about_filed=True)).get("result")
     except (ValueError, AttributeError):
         result = "unreadable"
     logger.info("drafting: the email about filed documents reached the running draft: %s", result)
@@ -128,10 +128,10 @@ def submit_delivered(
     the submit gave nothing to say."""
     if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
         return added  # not a named response or series: the model decides, as before
-    job = job_of(str(resp.get("job_id") or "").strip())
-    if not isinstance(job, dict) or job.get("state") != "delivered":
+    task = job_of(str(resp.get("job_id") or "").strip())
+    if not isinstance(task, dict) or task.get("state") != "delivered":
         return added
-    args = {k: str(job.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}
+    args = {k: str(task.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}
     if not all(args.values()):
         return added
     try:

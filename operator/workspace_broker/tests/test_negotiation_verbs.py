@@ -184,9 +184,9 @@ def test_each_submit_check_refuses(seat, over, needle):
 
 def test_a_spent_month_refuses(seat):
     broker, _db, _y, _q = seat
-    job = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={})
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="delivered", fields={"cents": 2500, "notices": []})
+    task = submit(broker)["job_id"]
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []})
     # The ledger stamps rows with the wall clock, so the month is read on it too:
     # a clock pinned to October read a $0 month from November on.
     broker.negotiation._now = lambda: datetime.now(timezone.utc)
@@ -196,19 +196,19 @@ def test_a_spent_month_refuses(seat):
 
 def test_a_delivery_writes_one_notice_per_offer_once(seat):
     broker, db, _y, _q = seat
-    job = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={})
+    task = submit(broker)["job_id"]
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
     out = call(
         broker,
         "negotiation_job_record",
         uid=0,
-        job_id=job,
+        job_id=task,
         state="delivered",
         fields={"cents": 40, "docs_read": 2, "notices": [NOTICE, {**NOTICE, "status": "not_entered"}]},
     )
     ids = out["notice_ids"]
     assert len(ids) == 2 and len(set(ids)) == 2
-    again = call(broker, "negotiation_job_record", uid=0, job_id=job, state="delivered", fields={"notices": [NOTICE]})
+    again = call(broker, "negotiation_job_record", uid=0, job_id=task, state="delivered", fields={"notices": [NOTICE]})
     assert again["notice_ids"] == ids
     status = call(broker, "negotiation_job_status", pid=GATEWAY_PID, job_id=ids[0])["job"]
     assert (
@@ -221,42 +221,44 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
 
 def test_a_notice_with_an_em_dash_is_refused(seat):
     broker, _db, _y, _q = seat
-    job = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={})
+    task = submit(broker)["job_id"]
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
     with pytest.raises(Exception):
         broker.negotiation.handle(
             "negotiation_job_record",
-            {"job_id": job, "state": "delivered", "fields": {"notices": [{**NOTICE, "text": "a — b"}]}},
+            {"job_id": task, "state": "delivered", "fields": {"notices": [{**NOTICE, "text": "a — b"}]}},
             0,
         )
 
 
 def test_record_and_resume_are_root_only(seat):
     broker, _db, _y, _q = seat
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_job_record", job_id=job, state="running", fields={})
+        call(broker, "negotiation_job_record", job_id=task, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_job_resume", job_id=job, reason="x")
+        call(broker, "negotiation_job_resume", job_id=task, reason="x")
 
 
 def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
     """The ops machine's pickup reads a waiting run and a running take from audit rows: the lane gate's
     same-state note and a progress note each write one; any other same-state record writes none."""
     broker, db, _y, _q = seat
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     call(
         broker,
         "negotiation_job_record",
         uid=0,
-        job_id=job,
+        job_id=task,
         state="queued",
         fields={"reason": "lane_unproven: negotiation"},
     )
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running",
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running",
          fields={"reason": "workrunner: taken by the firm's workspace (negotiation)"})  # fmt: skip
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"stage": "reading", "cents": 40})
-    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"wake": {"pending": False}})
+    call(
+        broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={"stage": "reading", "cents": 40}
+    )
+    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={"wake": {"pending": False}})
     assert audit_types(db)[1:] == [
         "NEGOTIATION_TASK_KIND_HELD",
         "NEGOTIATION_TASK_RUNNING",

@@ -154,14 +154,14 @@ def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypat
     (tmp_path / quiesce.NAME).write_text(json.dumps({"until": time.time() + 600, "by": "machine-stop", "reason": "t"}))
     built = []
     for name in lanes.LANES:
-        lane = lanes._module(name).build_lane(base)
-        assert lane is not None, name
-        lane.queue.mkdir(parents=True, exist_ok=True)
-        env = lane.queue / "01JQUIESCED0000000000000000.json"
+        work_kind = lanes._module(name).build_lane(base)
+        assert work_kind is not None, name
+        work_kind.queue.mkdir(parents=True, exist_ok=True)
+        env = work_kind.queue / "01JQUIESCED0000000000000000.json"
         env.write_text("{}")
-        assert quiesce.active(lane) and lane.claim_next() is None, lane.LANE
-        assert env.is_file(), f"{lane.LANE} moved a queued envelope while quiesced"
-        built.append(lane.LANE)
+        assert quiesce.active(work_kind) and work_kind.claim_next() is None, work_kind.LANE
+        assert env.is_file(), f"{work_kind.LANE} moved a queued envelope while quiesced"
+        built.append(work_kind.LANE)
     assert len(set(built)) == len(lanes.LANES)
 
 
@@ -180,26 +180,26 @@ def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_
     (tmp_path / quiesce.NAME).write_text(json.dumps(marker))
     ticked = []
     for name in lanes.LANES:
-        lane = lanes._module(name).build_lane(base)
-        assert lane is not None, name
-        if not lane.CLAIMS:
+        work_kind = lanes._module(name).build_lane(base)
+        assert work_kind is not None, name
+        if not work_kind.CLAIMS:
             continue
         started: list[str] = []
         # Only the steps that would talk to the broker are stood in for; the
         # claim and resume decisions are the lane's own.
-        monkeypatch.setattr(lane, "run_job", lambda job_id, _s=started: _s.append(job_id) or "done")
-        monkeypatch.setattr(lane, "dispatch_wakes", lambda: None)
-        monkeypatch.setattr(lane, "wipe_expired", lambda: [])
-        monkeypatch.setattr(lane, "poll_requests", lambda: None)
-        lane.queue.mkdir(parents=True, exist_ok=True)
-        env = lane.queue / "01JQUEUED00000000000000000.json"
+        monkeypatch.setattr(work_kind, "run_job", lambda job_id, _s=started: _s.append(job_id) or "done")
+        monkeypatch.setattr(work_kind, "dispatch_wakes", lambda: None)
+        monkeypatch.setattr(work_kind, "wipe_expired", lambda: [])
+        monkeypatch.setattr(work_kind, "poll_requests", lambda: None)
+        work_kind.queue.mkdir(parents=True, exist_ok=True)
+        env = work_kind.queue / "01JQUEUED00000000000000000.json"
         env.write_text("{}")
-        claimed = lane.job_dir("01JCLAIMED0000000000000000")
+        claimed = work_kind.job_dir("01JCLAIMED0000000000000000")
         claimed.mkdir(parents=True, exist_ok=True)
         (claimed / "daemon.json").write_text(json.dumps({"state": "running", "claimed": True, "attempts": 1}))
-        assert lane.tick() is None, lane.LANE
-        assert started == [], f"{lane.LANE} started {started} under a live release marker"
-        assert env.is_file(), f"{lane.LANE} claimed a queued envelope under a live release marker"
-        assert json.loads((claimed / "daemon.json").read_text())["state"] == "running", lane.LANE
-        ticked.append(lane.LANE)
+        assert work_kind.tick() is None, work_kind.LANE
+        assert started == [], f"{work_kind.LANE} started {started} under a live release marker"
+        assert env.is_file(), f"{work_kind.LANE} claimed a queued envelope under a live release marker"
+        assert json.loads((claimed / "daemon.json").read_text())["state"] == "running", work_kind.LANE
+        ticked.append(work_kind.LANE)
     assert "medchron" in ticked and len(ticked) >= 2

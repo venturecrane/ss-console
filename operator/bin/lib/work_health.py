@@ -350,7 +350,7 @@ def tasks_from_rows(rows: list[dict]) -> list[Job]:
     """Every job the window shows, keyed (lane, job_id), events in ledger order.
     A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
-    jobs: dict[tuple[str, str], Job] = {}
+    tasks: dict[tuple[str, str], Job] = {}
     moved: dict[tuple[str, str], datetime] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
@@ -370,7 +370,7 @@ def tasks_from_rows(rows: list[dict]) -> list[Job]:
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not job_id:
             continue
-        job = jobs.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
+        job = tasks.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
         if state == "RESUME_REQUESTED":
             job.resumes.append(ts)
             continue
@@ -386,10 +386,10 @@ def tasks_from_rows(rows: list[dict]) -> list[Job]:
         if md.get("trigger") == "scheduled" or str(md.get("request_ref") or "").startswith("scheduled:"):
             job.scheduled = True
     for key, at in moved.items():
-        if key in jobs:
-            jobs[key].moved = at
+        if key in tasks:
+            tasks[key].moved = at
     # A resume whose job's state rows fell outside the window has no state to judge.
-    return [job for job in jobs.values() if job.events]
+    return [job for job in tasks.values() if job.events]
 
 
 def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
@@ -500,21 +500,21 @@ def job_items(
 ) -> list[Item]:
     """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
     is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
-    jobs = tasks_from_rows(rows)
+    tasks = tasks_from_rows(rows)
     closed_work_kinds = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
-    for job in jobs:
+    for job in tasks:
         if closed and (seat, job.job_id) in closed:
             continue
         ts, state, reason = job.last
         lane = cfg.lanes[job.lane]
         name = _task_name(job, cfg)
-        lane_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
-        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_work_kinds, now, item)
+        work_kind_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
+        waiting = work_health_revoked.closed_wait(seat, job, name, work_kind_key, closed_work_kinds, now, item)
         if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
             out += waiting
             continue
-        if lane_key:
+        if work_kind_key:
             # Held by the lane gate (PR #3148) until SMD's proof run: waiting,
             # not running and not stuck.
             out.append(
@@ -523,7 +523,7 @@ def job_items(
                     "job_held",
                     f"{job.lane}:{job.job_id}:lane_unproven",
                     ts,
-                    f"The {name} is waiting on SMD's proof run: {lane_key} (held {span(now - ts)}); "
+                    f"The {name} is waiting on SMD's proof run: {work_kind_key} (held {span(now - ts)}); "
                     "nothing runs until the lane is proven.",
                     f"Run the lane's proof: operator/bin/lane-proof.sh {seat} status.",
                     job=job.job_id,
@@ -533,7 +533,7 @@ def job_items(
         if state in IN_FLIGHT:
             phase = IN_FLIGHT[state]
             limit = lane.queue_minutes if phase == "queued" else lane.run_minutes
-            clock = _queue_clock(job, jobs, cfg, now) if phase == "queued" else max(ts, job.moved or ts)
+            clock = _queue_clock(job, tasks, cfg, now) if phase == "queued" else max(ts, job.moved or ts)
             if clock is None or now - clock < timedelta(minutes=limit):
                 continue
             out.append(
@@ -549,7 +549,7 @@ def job_items(
                 )
             )
         elif state in ENDED_BAD:
-            if now - ts > timedelta(hours=cfg.ended_job_hours) or _superseded(job, jobs):
+            if now - ts > timedelta(hours=cfg.ended_job_hours) or _superseded(job, tasks):
                 continue
             if reason in _CLOSED_REASONS:
                 # Ended on purpose by a person ("superseded": a relaunch replaced

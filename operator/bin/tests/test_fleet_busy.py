@@ -36,7 +36,7 @@ def test_idle_seat_is_idle() -> None:
 
 
 def test_queued_work_is_not_busy() -> None:
-    lane = {
+    work_kind = {
         "file": "heartbeat.json",
         "age_s": 5,
         "running": None,
@@ -44,25 +44,25 @@ def test_queued_work_is_not_busy() -> None:
         "wakes_pending": 0,
         "daemon_alive": True,
     }
-    assert not busy.decide(_facts(lanes=[lane])).busy
+    assert not busy.decide(_facts(lanes=[work_kind])).busy
 
 
 def test_running_task_child_or_wakes_are_busy() -> None:
     assert busy.decide(_facts(children=[{"file": "demand-child.pid", "pid": "12", "alive": True}])).busy
     assert not busy.decide(_facts(children=[{"file": "demand-child.pid", "pid": "12", "alive": False}])).busy
-    lane = {"file": "heartbeat.json", "age_s": 5, "running": "job-1", "wakes_pending": 0, "daemon_alive": True}
-    assert busy.decide(_facts(lanes=[lane])).busy
-    lane = {"file": "heartbeat.json", "age_s": 5, "running": None, "wakes_pending": 2, "daemon_alive": True}
-    assert busy.decide(_facts(lanes=[lane])).busy
+    work_kind = {"file": "heartbeat.json", "age_s": 5, "running": "job-1", "wakes_pending": 0, "daemon_alive": True}
+    assert busy.decide(_facts(lanes=[work_kind])).busy
+    work_kind = {"file": "heartbeat.json", "age_s": 5, "running": None, "wakes_pending": 2, "daemon_alive": True}
+    assert busy.decide(_facts(lanes=[work_kind])).busy
 
 
 def test_stale_heartbeat_with_live_daemon_is_never_idle() -> None:
     # FALSIFIER: drop the staleness rule and a chronology that has not beaten in
     # an hour (old images have no beat thread) reads as idle and gets restarted.
-    lane = {"file": "heartbeat.json", "age_s": 3600, "running": None, "wakes_pending": 0, "daemon_alive": True}
-    verdict = busy.decide(_facts(lanes=[lane]))
+    work_kind = {"file": "heartbeat.json", "age_s": 3600, "running": None, "wakes_pending": 0, "daemon_alive": True}
+    verdict = busy.decide(_facts(lanes=[work_kind]))
     assert verdict.busy and "stale" in verdict.reasons[0]
-    dead = dict(lane, daemon_alive=False)
+    dead = dict(work_kind, daemon_alive=False)
     assert not busy.decide(_facts(lanes=[dead])).busy
 
 
@@ -71,7 +71,7 @@ def test_a_beat_the_live_daemon_never_wrote_is_not_busy() -> None:
     # litigation and negotiation there; their old beats stayed on the volume,
     # named the live daemon's pid, and held four releases "busy" for 3 h.
     # FALSIFIER: drop the leftover rule and this lane is busy again.
-    lane = {
+    work_kind = {
         "file": "drafting-heartbeat.json",
         "age_s": 10532,
         "running": None,
@@ -79,12 +79,12 @@ def test_a_beat_the_live_daemon_never_wrote_is_not_busy() -> None:
         "daemon_alive": True,
         "written_before_daemon": True,
     }
-    assert not busy.decide(_facts(lanes=[lane])).busy
+    assert not busy.decide(_facts(lanes=[work_kind])).busy
     # Unknown start time (an old probe, no /proc) keeps the stale rule.
-    assert busy.decide(_facts(lanes=[dict(lane, written_before_daemon=None)])).busy
-    assert busy.decide(_facts(lanes=[dict(lane, written_before_daemon=False)])).busy
+    assert busy.decide(_facts(lanes=[dict(work_kind, written_before_daemon=None)])).busy
+    assert busy.decide(_facts(lanes=[dict(work_kind, written_before_daemon=False)])).busy
     # A leftover that names a running job is still busy.
-    assert busy.decide(_facts(lanes=[dict(lane, running="job-1")])).busy
+    assert busy.decide(_facts(lanes=[dict(work_kind, running="job-1")])).busy
 
 
 def test_the_probe_marks_a_beat_older_than_its_daemon(tmp_path: Path) -> None:
@@ -92,12 +92,15 @@ def test_the_probe_marks_a_beat_older_than_its_daemon(tmp_path: Path) -> None:
     now = time.time()
     (run / "drafting-heartbeat.json").write_text(json.dumps({"pid": os.getpid(), "last_poll_at": now - 10**7}))
     (run / "heartbeat.json").write_text(json.dumps({"pid": os.getpid(), "last_poll_at": now}))
-    lanes = {lane["file"]: lane for lane in busy.parse_probe(_run_remote("remote_busy_probe.py", tmp_path))["lanes"]}
+    work_kinds = {
+        work_kind["file"]: work_kind
+        for work_kind in busy.parse_probe(_run_remote("remote_busy_probe.py", tmp_path))["lanes"]
+    }
     if Path("/proc/self/stat").exists():  # Linux, as on a seat
-        assert lanes["drafting-heartbeat.json"]["written_before_daemon"] is True
-        assert lanes["heartbeat.json"]["written_before_daemon"] is False
+        assert work_kinds["drafting-heartbeat.json"]["written_before_daemon"] is True
+        assert work_kinds["heartbeat.json"]["written_before_daemon"] is False
     else:  # no /proc: unknown, never a guess
-        assert lanes["drafting-heartbeat.json"]["written_before_daemon"] is None
+        assert work_kinds["drafting-heartbeat.json"]["written_before_daemon"] is None
 
 
 def test_cron_window_and_recent_fire() -> None:
@@ -168,7 +171,7 @@ def test_remote_probe_reads_a_seat_shaped_tree(tmp_path: Path) -> None:
     (data / "profiles" / "operator" / "cron" / "jobs.json").write_text(json.dumps(jobs))
     out = _run_remote("remote_busy_probe.py", tmp_path)
     facts = busy.parse_probe(out)
-    assert {lane["file"] for lane in facts["lanes"]} == {"heartbeat.json", "negotiation-heartbeat.json"}
+    assert {work_kind["file"] for work_kind in facts["lanes"]} == {"heartbeat.json", "negotiation-heartbeat.json"}
     assert facts["children"][0]["alive"] is True
     assert [c["name"] for c in facts["crons"]] == ["op-managed:operator:negotiation-watch"]
     verdict = busy.decide(facts)
@@ -195,7 +198,7 @@ def test_a_seat_before_the_volume_move_is_read_and_quiesced_at_its_old_run_dir(t
     )
     (old / "child.pid").write_text(str(os.getpid()))
     facts = busy.parse_probe(_run_remote("remote_busy_probe.py", tmp_path))
-    assert [lane["file"] for lane in facts["lanes"]] == ["heartbeat.json"]
+    assert [work_kind["file"] for work_kind in facts["lanes"]] == ["heartbeat.json"]
     verdict = busy.decide(facts)
     assert verdict.busy and "child.pid" in " ".join(verdict.reasons)
     args = {"action": "set", "until": now + 600, "by": "fleet:test", "reason": "release"}

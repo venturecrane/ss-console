@@ -61,17 +61,17 @@ def _final() -> dict:
 
 
 def _setup(tmp_path: Path, final: list | dict | None = None, stored: dict | None = STORED) -> tuple[Path, Path, Path]:
-    state, job = tmp_path / "state", tmp_path / "job"
+    state, task = tmp_path / "state", tmp_path / "job"
     if stored is not None:
         manifest.commit(state, M1, stored, [{"id": "f-c1", "modified": "2026-03-03"}])
-    (job / "data" / "files").mkdir(parents=True)
-    (job / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
-    (job / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
+    (task / "data" / "files").mkdir(parents=True)
+    (task / "job.json").write_text(json.dumps({"job_id": "01NEWJOB"}))
+    (task / "data" / "state.json").write_text(json.dumps({"today": "2026-10-23"}))
     listing = [{"id": f, "modified": "2026-05-02T10:00:00"} for f in ("f-c1", "f-p1", "f-a1", "f-s1", "f-d1")]
-    (job / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))
-    fj = job / "data" / "final.json"
+    (task / "data" / "files" / f"{M1}.json").write_text(json.dumps(listing))
+    fj = task / "data" / "final.json"
     fj.write_text(json.dumps([_final()] if final is None else final))
-    return state, fj, job / "data" / "files"
+    return state, fj, task / "data" / "files"
 
 
 def _hash(root: Path) -> dict[str, str]:

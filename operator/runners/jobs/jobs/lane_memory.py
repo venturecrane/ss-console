@@ -51,21 +51,23 @@ LANE_ENVS: dict[str, tuple[str, ...]] = {
 def authored_bytes(doc: Any) -> dict[str, int]:
     """Lane -> cap in bytes, for each lane the customer.yaml authors validly."""
     machine = doc.get("machine") if isinstance(doc, dict) else None
-    lanes = machine.get("lane_memory_mb") if isinstance(machine, dict) else None
-    if not isinstance(lanes, dict):
+    work_kinds = machine.get("lane_memory_mb") if isinstance(machine, dict) else None
+    if not isinstance(work_kinds, dict):
         return {}
     out: dict[str, int] = {}
-    for lane in LANE_ENVS:
-        mib = lanes.get(lane)
+    for work_kind in LANE_ENVS:
+        mib = work_kinds.get(work_kind)
         if isinstance(mib, int) and not isinstance(mib, bool) and MIN_MIB <= mib <= MAX_MIB:
-            out[lane] = mib * 1024 * 1024
+            out[work_kind] = mib * 1024 * 1024
     return out
 
 
 def env_words(doc: Any) -> list[str]:
     """The ``NAME=BYTES`` words the daemon's environment gets."""
     caps = authored_bytes(doc)
-    return [f"{name}={caps[lane]}" for lane, names in LANE_ENVS.items() if lane in caps for name in names]
+    return [
+        f"{name}={caps[work_kind]}" for work_kind, names in LANE_ENVS.items() if work_kind in caps for name in names
+    ]
 
 
 def main(argv: list[str]) -> int:

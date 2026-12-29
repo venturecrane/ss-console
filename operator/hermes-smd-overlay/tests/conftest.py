@@ -191,7 +191,7 @@ def write_seat_yaml(
 
     from shared import capabilities
 
-    names = [capabilities.JOB_LANES[lane] for lane in lanes] + list(skills)
+    names = [capabilities.JOB_LANES[work_kind] for work_kind in lanes] + list(skills)
     doc: dict[str, Any] = {
         "customer_id": "test-seat",
         "personas": [{"name": "operator", "skills": [{"name": n} for n in names]}],

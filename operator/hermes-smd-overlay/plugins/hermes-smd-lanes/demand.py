@@ -165,13 +165,13 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
 
 
 def demand_job_status(args: dict[str, Any], **_: Any) -> str:
-    job_id = str(args.get("job_id") or "").strip() or None
-    resp = JobsBrokerClient().demand_status(job_id)
-    if not job_id:
+    task_id = str(args.get("job_id") or "").strip() or None
+    resp = JobsBrokerClient().demand_status(task_id)
+    if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
-    job = resp.get("job")
-    out: dict[str, Any] = {"job": job}
-    if isinstance(job, dict) and job.get("state") == "failed":
+    task = resp.get("job")
+    out: dict[str, Any] = {"job": task}
+    if isinstance(task, dict) and task.get("state") == "failed":
         # A failed demand job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # demand_job_failed), which raises SMD's shortfall alert; the client is

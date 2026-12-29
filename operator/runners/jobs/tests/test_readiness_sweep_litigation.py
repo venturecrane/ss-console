@@ -82,11 +82,11 @@ def _keeping_filed(monkeypatch, kept: list[list[str]]) -> None:
 
 
 def _sweep(seat, tmp_path, monkeypatch, pricing_path, *, with_reads: bool) -> tuple[dict[str, Any], Path, Path]:
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     jid = _waiting(seat)
     before = broker.litigation._db.read(jid)
     past = _past_run(tmp_path, pricing_path) if with_reads else None
-    w = _workspace(tmp_path, lane, jid, past)
+    w = _workspace(tmp_path, work_kind, jid, past)
     data = w.home / ls.DATA
     tree = _tree(data)
     out = tmp_path / "out"
@@ -96,7 +96,7 @@ def _sweep(seat, tmp_path, monkeypatch, pricing_path, *, with_reads: bool) -> tu
     monkeypatch.setattr(ls, "run_child", _recording(child, seen, out, log))
     filed: list[list[str]] = []
     _keeping_filed(monkeypatch, filed)
-    report = readiness_sweep.run(w, _ReadOnlySeat(lane), out, timeout_s=300.0)
+    report = readiness_sweep.run(w, _ReadOnlySeat(work_kind), out, timeout_s=300.0)
     assert broker.litigation._db.read(jid) == before, "the ledger row never moved"
     assert _tree(data) == tree, "the workspace's own lane data was copied, never written"
     saw = json.loads(log.read_text())

@@ -209,10 +209,10 @@ def test_a_number_queues_one_accept_task_for_its_kind_with_the_contract_the_list
     broker, _db, _y, queue = live
     parent = _library(broker)
     out = _reply(broker, discovery_response="2", memo="keep", depo_outline="1")
-    jobs = _accepts(queue)
+    tasks = _accepts(queue)
     assert out["accepted"] is True and len(out["job_ids"]) == 2
-    assert set(jobs) == {"discovery_response", "depo_outline"}
-    picked = jobs["discovery_response"]
+    assert set(tasks) == {"discovery_response", "depo_outline"}
+    picked = tasks["discovery_response"]
     assert (picked["choice"]["file_id"], picked["choice"]["contract"]) == ("r2", "styles")
     assert (picked["parent_id"], picked["setup_kind"]) == (parent, "discovery_response")
     assert out["say"] == W.chosen_library([("discovery_response", 2), ("memo", None), ("depo_outline", 1)])

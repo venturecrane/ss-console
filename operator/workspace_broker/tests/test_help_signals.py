@@ -135,9 +135,9 @@ def _holdable_task_work_kinds() -> set[str]:
 def test_every_task_work_kind_that_can_hold_or_fail_is_read():
     """FALSIFIER: a lane added without a statement here (the records job was, 2026-11)
     reads as "nothing held" in the review, because it was never asked."""
-    lanes = _holdable_task_work_kinds()
-    assert {"demand", "medchron", "library_setup"} <= lanes, lanes
-    assert lanes <= set(help_signals.LANES), sorted(lanes - set(help_signals.LANES))
+    work_kinds = _holdable_task_work_kinds()
+    assert {"demand", "medchron", "library_setup"} <= work_kinds, work_kinds
+    assert work_kinds <= set(help_signals.LANES), sorted(work_kinds - set(help_signals.LANES))
 
 
 def test_a_failed_library_setup_task_is_counted(tmp_path):

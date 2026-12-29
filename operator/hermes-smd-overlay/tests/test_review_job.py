@@ -151,11 +151,11 @@ def test_an_unreadable_ledger_is_never_no_task(tmp_path, monkeypatch) -> None:
 def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
-    job = review_job.resolve_task(JOB)
-    assert job == {"kind": "drafting_job", "job_id": JOB}
-    path = rev.decide(row["id"], "approve", row["digest"], job=job)
+    task = review_job.resolve_task(JOB)
+    assert task == {"kind": "drafting_job", "job_id": JOB}
+    path = rev.decide(row["id"], "approve", row["digest"], job=task)
     (held,) = rev.rows()
-    assert held["job"] == job and held["digest"] == rev.digest(held) != row["digest"]
+    assert held["job"] == task and held["digest"] == rev.digest(held) != row["digest"]
     assert path.name == f"{row['id']}.{held['digest']}.approve"
     # The job is digested: a row edited to name another job matches no decision.
     assert rev.digest({**held, "job": {"kind": "drafting_job", "job_id": OTHER}}) != held["digest"]
@@ -173,24 +173,24 @@ def test_approve_with_no_task_is_the_explicit_answer(tmp_path) -> None:
 def test_task_and_no_task_together_and_a_split_reply_are_refused(tmp_path) -> None:
     _job(tmp_path)
     row = _row(author=rev.AUTHOR_SMD)
-    job = {"kind": "drafting_job", "job_id": JOB}
+    task = {"kind": "drafting_job", "job_id": JOB}
     with pytest.raises(rev.ReviewError, match="two different"):
-        rev.decide(row["id"], "approve", row["digest"], job=job, no_job=True)
+        rev.decide(row["id"], "approve", row["digest"], job=task, no_job=True)
     split = _row(
         author=rev.AUTHOR_SMD,
         batches=[[{"name": "a", "sha256": "a" * 64, "handle": "b" * 32}]] * 2,
     )
     with pytest.raises(rev.ReviewError, match="several parts"):
-        rev.decide(split["id"], "approve", split["digest"], job=job)
+        rev.decide(split["id"], "approve", split["digest"], job=task)
 
 
 def test_a_row_held_with_its_task_needs_no_flag(tmp_path) -> None:
     _job(tmp_path)
-    job = {"kind": "drafting_job", "job_id": JOB}
-    row = _row(author=rev.AUTHOR_SMD, job=job)
+    task = {"kind": "drafting_job", "job_id": JOB}
+    row = _row(author=rev.AUTHOR_SMD, job=task)
     assert rev.decide(row["id"], "approve", row["digest"]).exists()
     with pytest.raises(rev.ReviewError, match="already held"):
-        other = _row(author=rev.AUTHOR_SMD, job=job)
+        other = _row(author=rev.AUTHOR_SMD, job=task)
         rev.decide(other["id"], "approve", other["digest"], no_job=True)
 
 
@@ -221,11 +221,11 @@ def test_the_release_of_a_task_reply_names_the_task_to_the_broker(lane, monkeypa
     """FALSIFIER: on origin/main the release is a plain reply and the broker is
     never told which job it answers, so it records nothing."""
     mod, _d1, sent, _spool, _b = lane
-    job = {"kind": "drafting_job", "job_id": JOB}
-    _row(author=rev.AUTHOR_SMD, job=job)
+    task = {"kind": "drafting_job", "job_id": JOB}
+    _row(author=rev.AUTHOR_SMD, job=task)
     plain = _row(message_id="AAMkPLAIN0000000004=")
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
     by_id = {s["message_id"]: s for s in sent}
-    assert by_id[GRAPH]["for_job"] == job
+    assert by_id[GRAPH]["for_job"] == task
     assert "for_job" not in by_id[plain["message_id"]]

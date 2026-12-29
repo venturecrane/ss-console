@@ -216,7 +216,7 @@ def test_the_item_recorded_for_the_same_email_under_either_id_is_not_doubled(sea
     assert [r["request_ref"] for r in owed(seat["db"])] == [REF] and len(pages(seat["db"])) == 1
 
 
-OTHERS = sorted(k for k in smd_owed._WORK_KIND if k not in smd_owed.INTERNAL_KINDS | {smd_owed.KIND_RECORDS})
+OTHERS = sorted(k for k in smd_owed._LANE if k not in smd_owed.INTERNAL_KINDS | {smd_owed.KIND_RECORDS})
 
 
 @pytest.mark.parametrize("ref", [RFC, REF])

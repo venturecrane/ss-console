@@ -103,8 +103,8 @@ def refused_today(kind: str, row: dict[str, Any] | None) -> bool:
     Observing never reopens these."""
     from . import fixed_wording
 
-    lane = fixed_wording.KIND_WORK_KIND.get(kind)
-    return bool(row) and row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_WORK_KINDS
+    work_kind = fixed_wording.KIND_WORK_KIND.get(kind)
+    return bool(row) and row.get("state") == "held" and work_kind in fixed_wording.HELD_CLASS_WORK_KINDS
 
 
 def refuses(broker: BrokerContext, kind: str, row: dict[str, Any] | None) -> bool:
@@ -132,10 +132,10 @@ def wording_class(kind: str, row: dict[str, Any]) -> str:
     lane and state. Never the body."""
     from . import fixed_wording, hold_class
 
-    lane = fixed_wording.KIND_WORK_KIND[kind]
-    if row.get("state") == "held" and lane in fixed_wording.HELD_CLASS_WORK_KINDS:
-        return hold_class.classify(lane, row.get("reason"))[0]
-    return f"{lane} {row.get('state')}"
+    work_kind = fixed_wording.KIND_WORK_KIND[kind]
+    if row.get("state") == "held" and work_kind in fixed_wording.HELD_CLASS_WORK_KINDS:
+        return hold_class.classify(work_kind, row.get("reason"))[0]
+    return f"{work_kind} {row.get('state')}"
 
 
 def bind_keys(broker: BrokerContext, kind: str, row: dict[str, Any] | None) -> dict[str, Any]:
@@ -222,23 +222,23 @@ def with_reply_text(kind: str, handler: Handler) -> Handler:
         broker: BrokerContext, action: str, request: dict[str, Any], pid: int, uid: int | None
     ) -> dict[str, Any]:
         out = handler(broker, action, request, pid, uid)
-        job_id = str(request.get("job_id") or "").strip()
-        job = out.get("job") if isinstance(out, dict) else None
-        if not (action.endswith("_job_status") and job_id and isinstance(job, dict)):
+        task_id = str(request.get("job_id") or "").strip()
+        task = out.get("job") if isinstance(out, dict) else None
+        if not (action.endswith("_job_status") and task_id and isinstance(task, dict)):
             return out
         try:
             if not enforcing(broker):
                 return out
-            texts = texts_for(broker, kind, job_id)
+            texts = texts_for(broker, kind, task_id)
         except (ValueError, OSError, sqlite3.Error):
             # The status read still answers; the bind renders (and the send
             # enforces) the same text, so nothing unchecked can go out.
-            logger.exception("the reply text of %s %s could not be rendered", kind, job_id)
+            logger.exception("the reply text of %s %s could not be rendered", kind, task_id)
             return out
         if len(texts) == 1:
-            job["reply_text"] = texts[0]
+            task["reply_text"] = texts[0]
         elif texts:
-            job["reply_texts"] = texts
+            task["reply_texts"] = texts
         return out
 
     return handle

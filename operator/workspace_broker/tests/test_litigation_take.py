@@ -23,13 +23,13 @@ def _types(db: str) -> list[str]:
 
 def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
-    _record(broker, job, "queued", reason=HOLD)  # the lane gate's note (jobs/lane_proof.py admits)
+    task = submit(broker)["job_id"]
+    _record(broker, task, "queued", reason=HOLD)  # the lane gate's note (jobs/lane_proof.py admits)
     run = {"v": 1, "event": "start", "by": "code"}
-    _record(broker, job, "running", reason=TAKEN, run=run)  # the take, with its run record
-    _record(broker, job, "running", stage="running_3")  # a progress note
+    _record(broker, task, "running", reason=TAKEN, run=run)  # the take, with its run record
+    _record(broker, task, "running", stage="running_3")  # a progress note
     assert audit_rows(db)[-1][1]["stage"] == "running_3"
-    out = _record(broker, job, "queued", reason=HOLD)  # the release: back to the lane gate's wait
+    out = _record(broker, task, "queued", reason=HOLD)  # the release: back to the lane gate's wait
     assert out["job"]["state"] == "queued"
     assert _types(db) == [
         "LITIGATION_TASK_SUBMITTED",
@@ -39,35 +39,35 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
         "LITIGATION_TASK_RELEASED",
     ]
     # Taken again and delivered: the ending is the state's own row, as on the seat's route.
-    _record(broker, job, "running", reason=TAKEN)
-    _record(broker, job, "delivered", cents=250, matters_total=4)
-    _record(broker, job, "delivered", reason="")  # the take's reason cleared: a note, no row
+    _record(broker, task, "running", reason=TAKEN)
+    _record(broker, task, "delivered", cents=250, matters_total=4)
+    _record(broker, task, "delivered", reason="")  # the take's reason cleared: a note, no row
     assert _types(db)[-2:] == ["LITIGATION_TASK_RUNNING", "LITIGATION_TASK_DELIVERED"]
 
 
-def test_the_release_edge_is_refused_for_a_task_the_old_work_kind_runs(seat) -> None:
+def test_the_release_edge_is_refused_for_a_job_the_old_lane_runs(seat) -> None:
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
-    _record(broker, job, "running")  # the seat's own route claimed it: no workrunner reason
+    task = submit(broker)["job_id"]
+    _record(broker, task, "running")  # the seat's own route claimed it: no workrunner reason
     with pytest.raises(ValueError, match="illegal transition running -> queued"):
-        _record(broker, job, "queued", reason=HOLD)
+        _record(broker, task, "queued", reason=HOLD)
     before = _types(db)
-    _record(broker, job, "running", stage="read1")  # the old route's own stage note writes no row
+    _record(broker, task, "running", stage="read1")  # the old route's own stage note writes no row
     assert _types(db) == before
 
 
 def test_a_release_must_return_the_task_to_its_wait_note(seat) -> None:
     broker, *_ = seat
-    job = submit(broker)["job_id"]
-    _record(broker, job, "running", reason=TAKEN)
+    task = submit(broker)["job_id"]
+    _record(broker, task, "running", reason=TAKEN)
     with pytest.raises(ValueError, match="lane_unproven"):
-        _record(broker, job, "queued", reason="the workspace gave it back")
+        _record(broker, task, "queued", reason="the workspace gave it back")
 
 
 def test_a_lost_wake_note_still_writes_its_row(seat) -> None:
     broker, db, *_ = seat
-    job = submit(broker)["job_id"]
-    _record(broker, job, "running")
-    _record(broker, job, "delivered", cents=10)
-    _record(broker, job, "delivered", wake={"wake_failed": True, "outcome": "lost"})
+    task = submit(broker)["job_id"]
+    _record(broker, task, "running")
+    _record(broker, task, "delivered", cents=10)
+    _record(broker, task, "delivered", wake={"wake_failed": True, "outcome": "lost"})
     assert _types(db)[-1] == "LITIGATION_TASK_DELIVERED" and audit_rows(db)[-1][1]["wake"]["wake_failed"] is True

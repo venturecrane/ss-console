@@ -137,7 +137,7 @@ class Desk:
             for i, k in enumerate(kinds)
         ]
         assert smd_owed.record(
-            self.db, None, handover.KIND_TASK_REQUEST, ref, "a request", page=False, document_class=kinds[0],
+            self.db, None, handover.KIND_JOB_REQUEST, ref, "a request", page=False, document_class=kinds[0],
             matter_number="900301", refusal_code="", envelope={"lane": "drafting", handover.TASKS: tasks},
         )  # fmt: skip
         conn = sqlite3.connect(self.db)

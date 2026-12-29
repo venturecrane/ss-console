@@ -344,7 +344,7 @@ def add_to_request(
     change to that draft. Words whose thread also holds filed documents of the
     class are never kept waiting: the overlay submits them as their revision
     (``filed_in_thread``), and one email is never both."""
-    job_id = str(request.get("job_id") or "").strip()
+    task_id = str(request.get("job_id") or "").strip()
     ref = str(request.get("request_ref") or "").strip()
     by = str(request.get("requested_by") or "").strip().lower()
     words = str(request.get("words") or "").strip()
@@ -353,10 +353,10 @@ def add_to_request(
     def out(result: str, **extra: Any) -> dict[str, Any]:
         return {"ok": True, "result": result, **extra}
 
-    row = db.read(job_id) if job_id else None
+    row = db.read(task_id) if task_id else None
     if row is None:
         return out("no_such_job")
-    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "job_id": job_id}
+    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "job_id": task_id}
     about = request.get("about_filed") is True
     refused = _whose(db, row, ref, by, thread, about, words)
     if refused:
@@ -383,21 +383,21 @@ def add_to_request(
     if row["state"] not in IN_FLIGHT:
         return ended(row["state"])
     key, at = _key(ref), now()
-    marker = {"job_id": job_id, "key": key, "by": by, "at": at, "words": words}
-    answer = ask_runner(db.queue_dir, job_id, key, marker, wait) or {"result": "not_confirmed"}
+    marker = {"job_id": task_id, "key": key, "by": by, "at": at, "words": words}
+    answer = ask_runner(db.queue_dir, task_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
     if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
         result = "new_ask"
     named = {**named, **_by_kind(db, row, (ref, by, words), result, bool(named.get("filed_in_thread")), keep, owe_left)}
-    note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
+    note_addition(db, task_id, key=key, digest=digest, at=at, by=by, words=None)
     audit(
         AUDIT_TYPE,
-        {"job_id": job_id, "result": result, "request_ref": ref, "envelope_digest": digest},
+        {"job_id": task_id, "result": result, "request_ref": ref, "envelope_digest": digest},
         row["matter_id"],
     )
     if result == "job_ended":
-        return ended((db.read(job_id) or {}).get("state"), repeat=bool(answer.get("repeat")))
+        return ended((db.read(task_id) or {}).get("state"), repeat=bool(answer.get("repeat")))
     return out(result, repeat=bool(answer.get("repeat")), **named)
 
 

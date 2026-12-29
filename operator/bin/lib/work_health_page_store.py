@@ -34,19 +34,19 @@ ENDED = ("DELIVERED", "HELD", "FAILED")
 
 def _runs(rows: list[dict]) -> dict[str, list[tuple[datetime, str, dict]]]:
     """{lane: [(when, job id, page_store)]}, oldest first, one per job (its last row)."""
-    by_job: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
+    by_task: dict[tuple[str, str], tuple[datetime, str, dict]] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
         if entry is None or entry[1] not in ENDED:
             continue
         md = meta(row)
-        store, job_id = md.get("page_store"), md.get("job_id")
-        if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(job_id, str):
+        store, task_id = md.get("page_store"), md.get("job_id")
+        if not isinstance(store, dict) or store.get("store") not in ("on", "off") or not isinstance(task_id, str):
             continue
-        by_job[(entry[0], job_id)] = (ts, job_id, store)
+        by_task[(entry[0], task_id)] = (ts, task_id, store)
     out: dict[str, list[tuple[datetime, str, dict]]] = {}
-    for (lane, _job), run in sorted(by_job.items(), key=lambda kv: kv[1][0]):
-        out.setdefault(lane, []).append(run)
+    for (work_kind, _task), run in sorted(by_task.items(), key=lambda kv: kv[1][0]):
+        out.setdefault(work_kind, []).append(run)
     return out
 
 
@@ -57,15 +57,15 @@ def _count(store: dict, key: str) -> int:
 
 def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) -> list[Item]:
     out: list[Item] = []
-    for lane, runs in _runs(rows).items():
-        label = cfg.lanes[lane].label if lane in cfg.lanes else lane
-        ts, job_id, store = runs[-1]
+    for work_kind, runs in _runs(rows).items():
+        label = cfg.lanes[work_kind].label if work_kind in cfg.lanes else work_kind
+        ts, task_id, store = runs[-1]
         if store["store"] == "off":
             out.append(
                 item(
                     seat,
                     "page_store_off",
-                    f"{lane}:{job_id}:page_store_off",
+                    f"{work_kind}:{task_id}:page_store_off",
                     ts,
                     f"The {label} job that ended {hhmm(ts)} read pages with the page store off, so every page "
                     "it read was paid for again.",
@@ -78,12 +78,12 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
         window = read[-cfg.page_store_cold_jobs :] if cfg.page_store_cold_jobs > 0 else []
         cold = [r for r in window if _count(r[2], "repeats")]
         if cold:
-            ts, job_id, store = cold[-1]
+            ts, task_id, store = cold[-1]
             out.append(
                 item(
                     seat,
                     "page_store_cold",
-                    f"{lane}:{job_id}:page_store_cold",
+                    f"{work_kind}:{task_id}:page_store_cold",
                     ts,
                     f"The {label} job that ended {hhmm(ts)} paid again for {_count(store, 'repeats')} page(s) "
                     "the page store already held, read the same way.",

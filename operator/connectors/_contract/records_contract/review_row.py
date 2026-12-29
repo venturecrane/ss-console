@@ -153,8 +153,8 @@ def valid_task(job: object) -> bool:
 
 def row_task(row: dict[str, Any]) -> dict[str, str] | None:
     """The job a held row is the reply of, or None (no job, or ``JOB_NONE``)."""
-    job = row.get("job")
-    return dict(job) if isinstance(job, dict) and valid_task(job) else None
+    task = row.get("job")
+    return dict(task) if isinstance(task, dict) and valid_task(task) else None
 
 
 def write_row(row: dict[str, Any], directory: Path | None = None) -> Path:

@@ -211,8 +211,8 @@ CASES = [
 
 def _all_cases(tmp_path: Path) -> tuple[Path, list[dict]]:
     db = _seat(tmp_path)
-    for n, lane, values, _env, _kind in CASES:
-        _insert(db, lane, n, **values)
+    for n, work_kind, values, _env, _kind in CASES:
+        _insert(db, work_kind, n, **values)
     return db, [_request(n) for n, *_ in CASES]
 
 
@@ -222,13 +222,13 @@ def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
     restoring request_cards.py from origin/main and running it)."""
     db, requests = _all_cases(tmp_path)
     cards = {c["card_key"]: c for c in _task_done(_decide(db, requests))}
-    for n, lane, _values, envelope, kind in CASES:
+    for n, work_kind, _values, envelope, kind in CASES:
         card = cards[rc.job_done_key(f"graph-msg-{n}", "delivered", 1)]
-        assert card["job"]["lane"] == lane
-        assert card["job"]["kind"] == kind, (n, lane)
+        assert card["job"]["lane"] == work_kind
+        assert card["job"]["kind"] == kind, (n, work_kind)
         if envelope is not None:
             # The kind IS the key the lane-proof gate gives the same job.
-            assert kind == _M.lane_proof.lane_key(lane, envelope)
+            assert kind == _M.lane_proof.lane_key(work_kind, envelope)
 
 
 def test_nothing_else_on_the_card_changes(tmp_path):

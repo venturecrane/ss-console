@@ -138,7 +138,7 @@ KIND_OPS = "ops_request"
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
 #: The kinds the agent may record (the others are the broker's own).
 AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED, KIND_RULE_UNRECORDED})
-_WORK_KIND = {
+_LANE = {
     KIND_DRAFTING: "drafting",
     KIND_ADDITION: "drafting",
     KIND_HELP: "operator",
@@ -149,7 +149,7 @@ _WORK_KIND = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
-    **dict.fromkeys((handover.KIND_TASK_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
+    **dict.fromkeys((handover.KIND_JOB_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
     KIND_NEGOTIATION: "negotiation",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.TASK_KINDS.items()},
@@ -220,7 +220,7 @@ def alert_row(kind: str, owed_id: str, request_ref: str, detail: str) -> dict[st
     """The audit row that pages SMD (an internal task's, :data:`INTERNAL_KINDS`,
     is not sent up by the heartbeat, so it pages nobody)."""
     meta = {
-        "lane": _WORK_KIND[kind],
+        "lane": _LANE[kind],
         "job_id": owed_id,
         "attempt": 1,
         "code": CODE,
@@ -452,7 +452,7 @@ def _close_answered(
     """Close the open :data:`ANSWERED_BY_JOB` items of ``lane`` (None: every one) for this email, class and matter, both read as
     :func:`_text` reads them when written. Nothing when either is empty: an item no job could answer."""
     klass, number = _text(klass), _text(number)
-    kinds = [k for k in ANSWERED_BY_TASK if lane is None or _WORK_KIND.get(k) == lane]
+    kinds = [k for k in ANSWERED_BY_TASK if lane is None or _LANE.get(k) == lane]
     if not (klass and number and kinds):
         return 0
     return sum(
@@ -492,10 +492,10 @@ def open_items(db_path: str) -> dict[str, Any]:
     :func:`open_job` and delivered by hand) is closed."""
     conn = _connect(db_path)
     try:
-        jobs = {
+        tasks = {
             r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_jobs'")
         }
-        owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if jobs else _OPEN_SQL_NO_TASKS).fetchall())
+        owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
@@ -504,7 +504,7 @@ def open_items(db_path: str) -> dict[str, Any]:
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_jobs "
                 "WHERE state='delivered' AND delivery_json LIKE '%served_sets%'"
             ).fetchall()
-            if jobs
+            if tasks
             else []
         )
     finally:

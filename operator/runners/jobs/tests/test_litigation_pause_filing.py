@@ -44,9 +44,9 @@ def test_a_list_paused_as_it_is_saved_is_saved_once_after_and_never_ends_failed(
     to the seat, and SMD is told to finish it by hand.
 
     A limit is no pause, so the seat still gives the run: each look runs it again, and pays for nothing again."""
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     jid = _waiting(seat)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
     tenant, model = _tenant(), ScriptedLit()
     writes: list[str] = []
     naps: list[float] = []
@@ -59,7 +59,7 @@ def test_a_list_paused_as_it_is_saved_is_saved_once_after_and_never_ends_failed(
             if name == refused and not naps and not writes.count("refused"):
                 holds.append(None)
                 if kind is SeatPaused:
-                    stop(lane, "HARD_STOP")
+                    stop(work_kind, "HARD_STOP")
             if holds:
                 writes.append("refused")
                 raise kind
@@ -75,11 +75,11 @@ def test_a_list_paused_as_it_is_saved_is_saved_once_after_and_never_ends_failed(
         naps.append(s)
         if len(naps) == 3:
             holds.clear()
-            stop(lane, "OK")
+            stop(work_kind, "OK")
 
     monkeypatch.setattr(seat_take, "time", type("T", (), {"sleep": staticmethod(nap), "monotonic": time.monotonic}))
     monkeypatch.setenv(seat_take.OWN_PROGRAM, f"{jid} litigation-1")
-    ops = PausedOps(lane)
+    ops = PausedOps(work_kind)
     children: list[int] = []  # the paid calls made before each start of the job
     inner = _in_process(tenant, model, pricing_path, monkeypatch)
 

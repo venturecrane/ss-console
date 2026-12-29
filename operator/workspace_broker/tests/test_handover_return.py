@@ -274,9 +274,9 @@ def test_row_g_finds_the_request_and_matter_by_the_tasks_own_id_in_any_work_kind
     and the row's matter from the same job. FALSIFIER: drop a lane from ``JOB_LOOKUP`` and its job is never found."""
     path, append, _ = db
     switched("job_stopped")
-    job = "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    _work_kind_task(path, table, job, "<CAlane@mail.firm.example>")
-    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number")
+    task = "01JBBBBBBBBBBBBBBBBBBBBBBB"
+    _work_kind_task(path, table, task, "<CAlane@mail.firm.example>")
+    assert handover_return.open_stop(path, append, job_id=task, kind="memo", stop_code="revise_no_such_number")
     (row,) = smd_owed.open_items(path)["owed"]
     assert (row["request_ref"], row["refusal_code"]) == ("<CAlane@mail.firm.example>", "revise_no_such_number")
     assert handover_return.read_row(path, row["id"])["matter_id"] == matter
@@ -288,18 +288,18 @@ def test_a_negotiation_watch_or_a_note_is_never_handed_over(db, switched, table)
     a record that nothing was sent, so both fail closed: SMD's."""
     path, append, _ = db
     switched("job_stopped")
-    job = "01JNNNNNNNNNNNNNNNNNNNNNNN"
-    _work_kind_task(path, table, job, "<CAneg@mail.firm.example>")
-    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number") is False
+    task = "01JNNNNNNNNNNNNNNNNNNNNNNN"
+    _work_kind_task(path, table, task, "<CAneg@mail.firm.example>")
+    assert handover_return.open_stop(path, append, job_id=task, kind="memo", stop_code="revise_no_such_number") is False
     assert smd_owed.open_items(path)["owed"] == []
 
 
 def test_row_g_never_opens_for_a_task_that_already_filed(db, switched) -> None:
     path, append, _ = db
     switched("job_stopped")
-    job = "01JCCCCCCCCCCCCCCCCCCCCCCC"
-    _work_kind_task(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
-    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is False
+    task = "01JCCCCCCCCCCCCCCCCCCCCCCC"
+    _work_kind_task(path, "drafting_jobs", task, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
+    assert handover_return.open_stop(path, append, job_id=task, kind="memo", stop_code="rule_unmet") is False
     assert smd_owed.open_items(path)["owed"] == []
 
 

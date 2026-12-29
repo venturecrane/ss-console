@@ -88,146 +88,146 @@ def test_the_two_sides_name_the_pause_alike():
 @pytest.mark.parametrize("level", STOPS)
 def test_a_slot_due_while_paused_waits_and_is_taken_and_entered_once_after(seat, tmp_path, capsys, level):
     stop(seat.lane, level)
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
-    assert seat.row(job)["state"] == "queued" and (seat.queue / f"{job}.json").is_file()
+    assert seat.row(task)["state"] == "queued" and (seat.queue / f"{task}.json").is_file()
     assert offered(tmp_path, seat.client.audit, "negotiation_offers") == []
     with pytest.raises(workspace_take.Paused):
-        seat.take(job)
+        seat.take(task)
     assert seat.sb.writes == [] and seat.wakes() == [] and seat.owed() == [] and seat.pages() == []
 
     stop(seat.lane, "OK")
     ticks(seat.lane)
-    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [task]
     assert seat.client.audit_types().count("NEGOTIATION_TASK_KIND_HELD") == 1
-    seat.take(job)
+    seat.take(task)
     with pytest.raises(workspace_take.Already):
-        seat.take(job)
-    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
-    assert seat.enter(job, rec, capsys)[0] == workspace_take.DONE
-    assert len(seat.sb.writes) == 1 and len(seat.notices(job)) == len(seat.wakes()) == 1
+        seat.take(task)
+    rec = seat.record(task, seat.plan(task, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    assert seat.enter(task, rec, capsys)[0] == workspace_take.DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(task)) == len(seat.wakes()) == 1
     assert seat.owed() == []
 
 
 def test_every_later_slot_of_a_long_pause_leaves_the_first_one_waiting_and_tells_smd_nothing(seat, tmp_path):
     """FALSIFIER: let a paused run give way as a stuck one does, and SMD gets one item for each slot of the pause."""
     stop(seat.lane, "HARD_STOP")
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
     for day in (8, 9, 10):
         assert seat.fire(day)["accepted"] is False
         ticks(seat.lane)
-    assert seat.row(job)["state"] == "queued" and seat.owed() == [] and seat.pages() == []
+    assert seat.row(task)["state"] == "queued" and seat.owed() == [] and seat.pages() == []
     stop(seat.lane, "OK")
     ticks(seat.lane)
-    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [task]
     # The pause is over: one nobody takes gives way to the next slot as before.
-    assert seat.fire(11)["accepted"] is True and seat.row(job)["state"] == "failed" and len(seat.owed()) == 1
+    assert seat.fire(11)["accepted"] is True and seat.row(task)["state"] == "failed" and len(seat.owed()) == 1
 
 
 def test_a_slot_offered_just_before_the_pause_is_not_taken_during_it(seat):
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
     stop(seat.lane, "HARD_STOP")
-    said = workspace_take.run(seat.lane, lambda _d: seat.take(job), None)
-    assert said == workspace_take.REFUSED and seat.row(job)["state"] == "queued"
+    said = workspace_take.run(seat.lane, lambda _d: seat.take(task), None)
+    assert said == workspace_take.REFUSED and seat.row(task)["state"] == "queued"
     stop(seat.lane, "OK")
-    seat.take(job)
-    assert seat.row(job)["state"] == "running"
+    seat.take(task)
+    assert seat.row(task)["state"] == "running"
 
 
 @pytest.mark.parametrize("level", ["OK", "WARN", "SOFT_STOP", None])
 def test_only_a_pause_holds_a_slot(seat, tmp_path, level):
     if level:
         stop(seat.lane, level)
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
-    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [job]
+    assert offered(tmp_path, seat.client.audit, "negotiation_offers") == [task]
 
 
 @pytest.mark.parametrize("level", STOPS)
 def test_a_litigation_run_the_seat_queues_waits_the_same_way(litigation_seat, tmp_path, monkeypatch, level):
-    broker, lane, db = litigation_seat
-    close_route(lane, "litigation-status")
+    broker, work_kind, db = litigation_seat
+    close_route(work_kind, "litigation-status")
     pages: list[str] = []
     monkeypatch.setattr(job_notes, "tell", lambda _d, job_id, **_k: pages.append(job_id))
 
     def rows() -> list[dict]:
         return [{"action_type": t, "metadata": json.dumps(m)} for t, m in lv.audit_rows(db)]
 
-    stop(lane, level)
-    job = lv.submit(broker, message_ref="<req-9@mail.firm.example>")["job_id"]
-    ticks(lane)
+    stop(work_kind, level)
+    task = lv.submit(broker, message_ref="<req-9@mail.firm.example>")["job_id"]
+    ticks(work_kind)
     assert offered(tmp_path, rows(), "litigation_status") == [] and pages == []
     with pytest.raises(workspace_take.Paused):
-        litigation_job.take(lane, job, by="workrunner")
-    assert broker.litigation._db.read(job)["state"] == "queued"
+        litigation_job.take(work_kind, task, by="workrunner")
+    assert broker.litigation._db.read(task)["state"] == "queued"
 
-    stop(lane, "OK")
-    ticks(lane)
-    assert offered(tmp_path, rows(), "litigation_status") == [job] and pages == [job]
-    litigation_job.take(lane, job, by="workrunner")
-    assert broker.litigation._db.read(job)["state"] == "running"
-    ticks(lane)
-    assert pages == [job]
+    stop(work_kind, "OK")
+    ticks(work_kind)
+    assert offered(tmp_path, rows(), "litigation_status") == [task] and pages == [task]
+    litigation_job.take(work_kind, task, by="workrunner")
+    assert broker.litigation._db.read(task)["state"] == "running"
+    ticks(work_kind)
+    assert pages == [task]
 
 
 def test_a_run_already_taken_is_not_gone_on_with_during_a_pause_and_is_after(seat):
     """A program started again, or asking whether it may go on, is told of the pause; the run stays its own."""
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
-    seat.take(job)
+    seat.take(task)
     stop(seat.lane, "HARD_STOP")
     with pytest.raises(workspace_take.Paused):
-        seat.take(job)
-    assert seat.row(job)["state"] == "running" and seat.owed() == []
+        seat.take(task)
+    assert seat.row(task)["state"] == "running" and seat.owed() == []
     stop(seat.lane, "OK")
     with pytest.raises(workspace_take.Already):
-        seat.take(job)
+        seat.take(task)
 
 
 @pytest.mark.parametrize("level", STOPS)
 def test_a_taken_run_keeps_its_place_through_three_slots_of_a_pause_and_is_entered_once_after(seat, capsys, level):
     """FALSIFIER: exempt only a run nobody was offered, and the first slot of the pause ends the taken one: SMD gets an
     item and the same offer is read, and paid for, again by the next run."""
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
-    seat.take(job)
-    rec = seat.record(job, seat.plan(job, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
-    dry = seat.dry(job, rec, capsys)
+    seat.take(task)
+    rec = seat.record(task, seat.plan(task, capsys), {"f1": three(read(0, OFFER, "offer", 15000))})
+    dry = seat.dry(task, rec, capsys)
     stop(seat.lane, level)
     ticks(seat.lane)
-    before = seat.row(job)
+    before = seat.row(task)
     for day in (8, 9, 10):
         assert seat.fire(day)["accepted"] is False
         ticks(seat.lane)
-        assert seat.enter(job, rec, capsys, dry=dry)[0] == workspace_take.PARTWAY
-    assert (seat.row(job)["state"], seat.row(job)["reason"]) == (before["state"], before["reason"])
+        assert seat.enter(task, rec, capsys, dry=dry)[0] == workspace_take.PARTWAY
+    assert (seat.row(task)["state"], seat.row(task)["reason"]) == (before["state"], before["reason"])
     assert seat.owed() == [] and seat.pages() == [] and seat.sb.writes == []
 
     stop(seat.lane, "OK")
     ticks(seat.lane)
-    assert seat.enter(job, rec, capsys, dry=dry)[0] == workspace_take.DONE
-    assert len(seat.sb.writes) == 1 and len(seat.notices(job)) == 1 and seat.owed() == []
+    assert seat.enter(task, rec, capsys, dry=dry)[0] == workspace_take.DONE
+    assert len(seat.sb.writes) == 1 and len(seat.notices(task)) == 1 and seat.owed() == []
     assert seat.fire(11)["accepted"] is True
 
 
 def test_a_run_offered_and_not_yet_taken_keeps_its_place_too(seat):
-    job = seat.fire(7)["job_id"]
+    task = seat.fire(7)["job_id"]
     ticks(seat.lane)
     stop(seat.lane, "HARD_STOP")
     for day in (8, 9, 10):
         ticks(seat.lane)
         assert seat.fire(day)["accepted"] is False
-    assert seat.row(job)["state"] == "queued" and seat.owed() == []
+    assert seat.row(task)["state"] == "queued" and seat.owed() == []
     stop(seat.lane, "OK")
-    seat.take(job)
+    seat.take(task)
 
 
 @pytest.mark.parametrize("said", ["not paused", "nothing", "long ago", "no JSON", "a list"])
 def test_a_stuck_run_gives_way_as_before_unless_the_seat_says_now_that_it_is_paused(seat, said):
-    job = seat.fire(7)["job_id"]
-    seat.take(job)
+    task = seat.fire(7)["job_id"]
+    seat.take(task)
     beat = seat.queue.parent / negotiation_verbs.HEARTBEAT
     if said == "not paused":
         ticks(seat.lane)
@@ -239,5 +239,5 @@ def test_a_stuck_run_gives_way_as_before_unless_the_seat_says_now_that_it_is_pau
     elif said != "nothing":
         beat.write_text({"no JSON": "{", "a list": "[1]"}[said])
     assert seat.fire(8)["accepted"] is True
-    assert seat.row(job)["state"] == "failed" and seat.row(job)["reason"].startswith("gave_way: ")
+    assert seat.row(task)["state"] == "failed" and seat.row(task)["reason"].startswith("gave_way: ")
     assert len(seat.owed()) == len(seat.pages()) == 1

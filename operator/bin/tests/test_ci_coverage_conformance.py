@@ -464,7 +464,7 @@ def _summary_step(check: str) -> dict:
 
 
 @pytest.mark.parametrize("check", sorted(SUMMARIES))
-def test_a_required_summary_is_green_only_when_every_task_it_reads_succeeded(check: str, tmp_path: Path) -> None:
+def test_a_required_summary_is_green_only_when_every_job_it_reads_succeeded(check: str, tmp_path: Path) -> None:
     """The summary's own script, run with every result GitHub can hand it for each
     job it reads: only all `success` passes. Falsifier: a skipped or cancelled job
     that read as green would let a PR whose suite never ran merge."""
@@ -513,7 +513,7 @@ GOLDENS_BASE_SHA = "${{ github.event.pull_request.base.sha || github.event.merge
 GOLDENS_BASE_LINE = 'GOLDENS_BASE="$(git merge-base "${BASE_SHA:-HEAD}" HEAD)"'
 
 
-def test_the_golden_readers_take_the_goldens_tasks_base() -> None:
+def test_the_golden_readers_take_the_goldens_jobs_base() -> None:
     """The golden readers (golden_diff.reviewed) tell a change's own allowed
     entries from inherited ones by GOLDENS_BASE. Falsifier: a pytest step that
     leaves it unset reads `git merge-base origin/main HEAD`, which in a merge
@@ -536,7 +536,7 @@ def test_the_golden_readers_take_the_goldens_tasks_base() -> None:
             assert run.index("export GOLDENS_BASE") < run.index("-m pytest"), f"{where}: export it before pytest runs"
 
 
-def test_overlay_task_runs_the_seat_runtime_suite() -> None:
+def test_overlay_job_runs_the_seat_runtime_suite() -> None:
     """ADR 0095 (2026-10-22): the seat runtime is operator/hermes-smd-overlay and
     its suite runs as the `overlay` job. hermes-smd-overlay is pytest-exempt
     above, so pin here what makes that exemption honest: the job exists, is
@@ -572,7 +572,7 @@ def test_overlay_task_runs_the_seat_runtime_suite() -> None:
     )
 
 
-def test_overlay_e2e_task_runs_the_harness_at_the_image_pin() -> None:
+def test_overlay_e2e_job_runs_the_harness_at_the_image_pin() -> None:
     """ss W3: `overlay-e2e` runs operator/hermes-smd-overlay/tests_e2e against the
     pinned Hermes. Pin what makes it an instrument rather than a decoration: it
     is gated like `overlay` (detect step, every later step guarded, the scope
@@ -636,7 +636,7 @@ RINGS_PATH = OPERATOR_DIR / "fleet" / "rings.yaml"
 FLEET_RELEASE_ENVIRONMENT = "fleet-release"
 
 
-def _task_runs(job: dict) -> str:
+def _job_runs(job: dict) -> str:
     return "\n".join(s.get("run") or "" for s in job.get("steps") or [])
 
 
@@ -686,7 +686,7 @@ def test_release_tick_runs_protected_serialized_and_on_schedule() -> None:
     job = wf["jobs"]["tick"]
     assert job.get("environment") == FLEET_RELEASE_ENVIRONMENT
     assert "refs/heads/main" in str(job.get("if")), "a tick runs only from main"
-    runs = _task_runs(job)
+    runs = _job_runs(job)
     assert "--tick" in runs and "operator/bin/fleet" in runs
 
 
@@ -701,7 +701,7 @@ def test_the_scheduled_tick_runs_latest_so_skills_releases_roll_too() -> None:
     job = wf["jobs"]["tick"]
     assert job["env"]["RELEASE"] == "${{ inputs.release || 'latest' }}", "a scheduled tick must run `latest`"
     assert _on_block(wf)["workflow_dispatch"]["inputs"]["release"]["default"] == "latest"
-    assert 'release "$RELEASE" --tick' in _task_runs(job)
+    assert 'release "$RELEASE" --tick' in _job_runs(job)
 
 
 def test_the_urgent_one_seat_release_offers_every_ringed_seat_and_nothing_else() -> None:
@@ -715,13 +715,13 @@ def test_the_urgent_one_seat_release_offers_every_ringed_seat_and_nothing_else()
     assert sorted(seat["options"][1:]) == sorted(_ringed_seats())
 
 
-def test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_work_kind() -> None:
+def test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_lane() -> None:
     """One seat, now, judged by its own self-test with no ssh fallback, a running
     client job waited for. It runs in a per-seat concurrency lane so it never
     queues behind a tick (the seat lease stops a double deploy)."""
     text = RELEASE_TICK_PATH.read_text(encoding="utf-8")
     wf = yaml.safe_load(text)
-    runs = _task_runs(wf["jobs"]["tick"])
+    runs = _job_runs(wf["jobs"]["tick"])
     urgent = runs.split('if [ "$SEAT" != "none" ]; then', 1)[1].split("\nfi\n", 1)[0]
     for flag in ('--only "$SEAT"', "--verify selftest", "--no-ssh-fallback", "--max-idle-wait"):
         assert flag in urgent, f"the urgent release must pass {flag}"
@@ -743,7 +743,7 @@ def test_release_automation_never_forces_a_busy_seat_or_accepts_work_kind_inputs
 ENABLE_GATE = "vars.FLEET_RELEASE_ENABLED == 'true'"
 
 
-def test_every_task_that_enters_fleet_release_is_gated_on_the_enable_variable_at_task_level() -> None:
+def test_every_job_that_enters_fleet_release_is_gated_on_the_enable_variable_at_job_level() -> None:
     """A job `if:` is evaluated before the environment is entered, so a disabled
     run never touches fleet-release, and never makes GitHub auto-create it
     without its main-only branch policy (ADR 0096). FALSIFIER: drop the variable
@@ -781,7 +781,7 @@ def test_release_tick_carries_one_token_per_ringed_seat_named_as_the_cli_reads_i
     assert "toJSON(secrets)" not in RELEASE_TICK_PATH.read_text(encoding="utf-8")
 
 
-def test_build_seat_image_task_builds_at_the_merge_from_the_protected_environment() -> None:
+def test_build_seat_image_job_builds_at_the_merge_from_the_protected_environment() -> None:
     wf = yaml.safe_load(DEPLOY_PATH.read_text(encoding="utf-8"))
     job = wf["jobs"].get("build-seat-image")
     assert job, "deploy.yml has no build-seat-image job"
@@ -1071,7 +1071,7 @@ def test_publish_bundle_builds_after_the_image_from_the_protected_environment() 
     assert not any(k.startswith("FLY_DEPLOY_TOKEN__") for k in env), "the bundle build never holds a seat token"
 
 
-def test_seat_artifacts_need_the_migrations_task_not_the_web_deploy() -> None:
+def test_seat_artifacts_need_the_migrations_job_not_the_web_deploy() -> None:
     """Skills, the image and the bundle need the migrated D1 schema, never the
     Cloudflare web build, so they wait on `migrate` alone and the migrations run
     nowhere else. FALSIFIER: put `deploy` back in publish-skills' needs and a skill
@@ -1113,36 +1113,31 @@ def test_the_tick_re_dispatches_itself_after_progress_and_deploy_dispatches_it_o
     tick = tick_wf["jobs"]["tick"]
     assert (tick.get("permissions") or {}).get("actions") == "write"
     assert (tick.get("permissions") or {}).get("contents") == "read"
-    runs = _task_runs(tick)
+    runs = _job_runs(tick)
     assert runs.index("--tick") < runs.index(START_TICK), "the chain runs after the tick"
     chain = next(s for s in tick["steps"] if START_TICK in (s.get("run") or ""))
     assert "steps.tick.outputs.fleet_rc == '0'" in str(chain.get("if")), "chain only after progress (exit 0)"
     assert "env.DRY_RUN == ''" in str(chain.get("if")) and "env.SEAT == 'none'" in str(chain.get("if"))
     tick_step = next(s for s in tick["steps"] if s.get("name") == "Tick")
     assert tick_step.get("id") == "tick" and 'echo "fleet_rc=$rc" >> "$GITHUB_OUTPUT"' in tick_step["run"]
-    deploy_tasks = yaml.safe_load(DEPLOY_PATH.read_text(encoding="utf-8"))["jobs"]
-    dispatching = [
-        deploy_tasks["publish-skills"],
-        deploy_tasks["build-seat-image"],
-        deploy_tasks["publish-bundle"],
-        tick,
-    ]
+    deploy_jobs = yaml.safe_load(DEPLOY_PATH.read_text(encoding="utf-8"))["jobs"]
+    dispatching = [deploy_jobs["publish-skills"], deploy_jobs["build-seat-image"], deploy_jobs["publish-bundle"], tick]
     for job in dispatching:
         assert (job.get("permissions") or {}).get("actions") == "write"
         assert _dispatches(job), "this job must start the release tick"
-    publish = _dispatches(deploy_tasks["publish-skills"])[0]
-    steps = deploy_tasks["publish-skills"]["steps"]
+    publish = _dispatches(deploy_jobs["publish-skills"])[0]
+    steps = deploy_jobs["publish-skills"]["steps"]
     names = [s.get("run") or "" for s in steps]
     assert names.index(publish) > next(i for i, r in enumerate(names) if "ci-publish-skills.sh" in r)
-    build_steps = deploy_tasks["build-seat-image"]["steps"]
+    build_steps = deploy_jobs["build-seat-image"]["steps"]
     build_runs = [s.get("run") or "" for s in build_steps]
     start = next(s for s in build_steps if START_TICK in (s.get("run") or ""))
     assert start.get("if") == "steps.changes.outputs.relevant == 'true'"
     assert build_runs.index(start["run"]) > next(i for i, r in enumerate(build_runs) if "fleet build" in r)
-    assert "FLY_" not in str(deploy_tasks["publish-skills"]), "publish-skills holds no Fly secret"
+    assert "FLY_" not in str(deploy_jobs["publish-skills"]), "publish-skills holds no Fly secret"
     # An image waits for its bundle (#3871): the bundle publish starts the tick too,
     # after the publish and only when one ran.
-    bundle_steps = deploy_tasks["publish-bundle"]["steps"]
+    bundle_steps = deploy_jobs["publish-bundle"]["steps"]
     bundle_runs = [s.get("run") or "" for s in bundle_steps]
     bstart = next(s for s in bundle_steps if START_TICK in (s.get("run") or ""))
     assert bstart.get("if") == "steps.changes.outputs.relevant == 'true'"
@@ -1163,7 +1158,7 @@ def test_the_tick_rolls_bundles_only_behind_the_switch_and_the_urgent_path_can_s
     assert artifact.get("type") == "choice" and artifact.get("default") == "image"
     assert artifact["options"] == ["image", "bundle"]
     assert wf["jobs"]["tick"]["env"]["ARTIFACT"] == "${{ inputs.artifact || 'image' }}"
-    runs = _task_runs(wf["jobs"]["tick"])
+    runs = _job_runs(wf["jobs"]["tick"])
     urgent = runs.split('if [ "$SEAT" != "none" ]; then', 1)[1].split("\nfi\n", 1)[0]
     branch = urgent.split('if [ "$ARTIFACT" = "bundle" ]; then', 1)[1].split("else", 1)[0]
     assert '--bundle "$RELEASE"' in branch and '--only "$SEAT"' in branch and "--max-idle-wait" in branch

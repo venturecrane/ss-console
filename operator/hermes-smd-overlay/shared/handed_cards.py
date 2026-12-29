@@ -145,7 +145,7 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
             continue
         env = _envelope(env_raw)
         also = env.get("also")
-        lane = (
+        work_kind = (
             env.get("lane") if env.get("lane") in LANES else _STOPPED_KIND_WORK_KIND.get(str(kind))
         )
         out.append(
@@ -159,7 +159,7 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                     if isinstance(a, dict) and isinstance(a.get("request_ref"), str)
                 ],
                 "reason": reason if reason in REASONS else "other",
-                "lane": lane,
+                "lane": work_kind,
                 "taker": str(taker or ""),
                 "claimed": bool(claimed),
                 "claimed_at": _parse(claimed),
@@ -293,14 +293,14 @@ def _done_card(
     # answered already, asking nothing, covered by another's reply, or closed by SMD delivered no job of
     # its own and names no outcome.
     state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
-    job = (
+    task = (
         {"lane": row["lane"], "state": state, "reason": ended, "id": None, "kind": None}
         if row["lane"] and state
         else None
     )
     extra = {
         "replies": 1 if reached else 0,
-        "job": job,
+        "job": task,
         "handover": {**how, "ending": ended, "reply_sent": reached},
     }
     return _card(key, "handed_done", base, received, max(at, handed_at), extra)

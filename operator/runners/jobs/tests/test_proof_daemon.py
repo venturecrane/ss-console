@@ -71,7 +71,7 @@ def _run(tmp_path: Path, *outcomes: dict, envelope: dict | None = None) -> tuple
 def test_a_dry_run_verdict_is_held_on_the_chronology_work_kind_and_pages(tmp_path):
     d, broker, state = _run(tmp_path, _unit(outcome="dry_run"))
     assert state == "held"
-    job, recorded, fields = broker.records[-1]
+    task, recorded, fields = broker.records[-1]
     assert recorded == "held" and fields["reason"].startswith("dry_run_reported")
     assert "folder_id" not in fields and "delivery" not in fields
     assert _codes(broker) == ["dry_run_reported"]
@@ -103,9 +103,9 @@ def test_a_proof_runs_dry_run_is_its_expected_ending_and_pages_nothing():
 
 def test_a_dry_run_on_a_work_kind_without_a_resumable_hold_is_failed(tmp_path):
     out = [{"unit": "demand", "kind": "demand", "outcome": "dry_run", "stage": "file", "dollars": 0.5}]
-    lane, client = demand_t._lane(tmp_path, script=f"import json\nprint(json.dumps({out!r}))\n")
-    demand_t._submit(lane, client)
-    assert lane.tick() == "failed"
+    work_kind, client = demand_t._lane(tmp_path, script=f"import json\nprint(json.dumps({out!r}))\n")
+    demand_t._submit(work_kind, client)
+    assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["reason"].startswith("dry_run_reported")
     alerts = [r for r in client.requests if r["action"] == "delivery_proof_alert"]
     assert [a["code"] for a in alerts] == ["dry_run_reported"] and alerts[0]["lane"] == "demand"

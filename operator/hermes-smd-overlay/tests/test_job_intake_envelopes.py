@@ -80,10 +80,16 @@ def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
 
 def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
     """The envelope the lane's real tool builds for this invented email."""
-    lanes = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(lanes)[lane]
+    work_kinds = load_plugin("hermes-smd-lanes")
+    module, tool, args = _lanes(work_kinds)[lane]
     client = _Capture()
-    for mod in (lanes, lanes.demand, lanes.drafting, lanes.records, lanes.litigation):
+    for mod in (
+        work_kinds,
+        work_kinds.demand,
+        work_kinds.drafting,
+        work_kinds.records,
+        work_kinds.litigation,
+    ):
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
     getattr(module, tool)(dict(args), session_id="mail-turn-intake")
@@ -140,10 +146,10 @@ def test_each_work_kinds_real_envelope_opens_the_workspace_row(lane, seat, monke
 
 def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(monkeypatch) -> None:
     """Who asked, the email and the matter number come out the same from every lane's own envelope."""
-    for lane in LANES:
-        got = job_intake.asked(_envelope(lane, monkeypatch))
-        number = "" if lane == "litigation" else NUMBER
-        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), lane
+    for work_kind in LANES:
+        got = job_intake.asked(_envelope(work_kind, monkeypatch))
+        number = "" if work_kind == "litigation" else NUMBER
+        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, number), work_kind
 
 
 def test_every_work_kind_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
@@ -187,9 +193,9 @@ def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch
     (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
     )
-    actions = [f"{lane}_job_submit" for lane in ("records", "drafting")]
-    for lane, action in zip(("records", "drafting"), actions, strict=True):
-        envelope = _envelope(lane, monkeypatch)
+    actions = [f"{work_kind}_job_submit" for work_kind in ("records", "drafting")]
+    for work_kind, action in zip(("records", "drafting"), actions, strict=True):
+        envelope = _envelope(work_kind, monkeypatch)
         job_intake.straight_to_workspace(work_kind_handler)(
             _broker(seat), action, {"envelope": envelope}, GATEWAY, 1000
         )

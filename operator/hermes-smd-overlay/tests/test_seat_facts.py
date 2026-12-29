@@ -185,7 +185,7 @@ def _raw_config(**overrides) -> dict:
     return base
 
 
-def _write_tasks(tmp_path, jobs: list[dict], slug: str = "operator"):
+def _write_jobs(tmp_path, jobs: list[dict], slug: str = "operator"):
     path = tmp_path / "profiles" / slug / "cron" / "jobs.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
@@ -284,7 +284,7 @@ def test_tool_description_carries_both_trigger_phrasings_and_the_prohibitions():
 def test_every_section_is_always_present(sf, tmp_path):
     """T3. An omitted section reads as 'nothing there', which is the one thing an
     honest self-description may never say by accident."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path)
     assert facts["schema"] == "operator.seat.facts/v1"
     for section in sf.SECTIONS:
@@ -312,7 +312,7 @@ def test_matters_and_inbox_are_instruction_markers_not_failures(sf, tmp_path):
     """§1.4: the live observations stay model-driven MCP calls so the audit row
     is the proof that a capability was observed THIS TURN. Falsifier: populate
     them here and 'observed live' becomes something the tool asserts."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path)
     assert facts["matters"] == {"read": False, "open_count": None, "reason": sf._OBSERVE_YOURSELF}
     assert facts["inbox"] == {"read": False, "unread_count": None, "reason": sf._OBSERVE_YOURSELF}
@@ -322,7 +322,7 @@ def test_matters_and_inbox_are_instruction_markers_not_failures(sf, tmp_path):
 def test_depth_is_echoed_and_an_unknown_depth_falls_back(sf, tmp_path):
     """The depth argument exists to make 'depth 2 asked, depth 1 answered'
     decidable from the ledger. It must round-trip, and never raise."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     assert _build(sf, tmp_path, depth="walkthrough")["depth"] == "walkthrough"
     assert _build(sf, tmp_path, depth="nonsense")["depth"] == "introduction"
 
@@ -331,7 +331,7 @@ def test_connections_reports_the_authored_roster_with_unknown_auth(sf, tmp_path)
     """Labelling authored state 'observed' is the exact fabrication shape this
     tool exists to prevent, so the key is ``declared`` and auth is ``unknown``.
     Disabled connectors are not reported at all."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     conns = _build(sf, tmp_path)["connections"]
     assert conns["read"] is True
     capabilities = {c["capability"] for c in conns["declared"]}
@@ -343,7 +343,7 @@ def test_connections_reports_the_authored_roster_with_unknown_auth(sf, tmp_path)
 def test_identity_reports_no_email_address_when_none_is_authored(sf, tmp_path):
     """AgentMail seats author no address in customer.yaml. ``None`` is 'not
     authored'; inventing one would be the Pattern B failure in miniature."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     identity = _build(sf, tmp_path)["identity"]
     assert identity["read"] is True
     assert identity["persona_name"] == "Operator"
@@ -388,7 +388,7 @@ def test_no_matter_or_client_content_reaches_the_result(sf, tmp_path):
     raw["webhook_triggers"][0]["matter"] = _MATTER_MARKERS[1]
     raw["output_classes"]["work_product"]["example_matter"] = _MATTER_MARKERS[0]
 
-    _write_tasks(
+    _write_jobs(
         tmp_path,
         [
             {
@@ -417,7 +417,7 @@ def test_authored_labels_pass_through_verbatim_and_that_is_the_contract(sf, tmp_
     read path is free text."""
     raw = _raw_config()
     raw["routine_names"]["daily-needs-you-digest"] = "Morning digest"
-    _write_tasks(
+    _write_jobs(
         tmp_path,
         [
             {
@@ -447,7 +447,7 @@ def test_run_history_is_dropped_at_the_read_boundary(sf, tmp_path):
 
     Falsifier: reuse ``config_snapshot._read_cron_jobs``, which returns all
     three."""
-    path = _write_tasks(
+    path = _write_jobs(
         tmp_path,
         [
             {
@@ -461,7 +461,7 @@ def test_run_history_is_dropped_at_the_read_boundary(sf, tmp_path):
             }
         ],
     )
-    jobs = sf._read_tasks(path)
+    jobs = sf._read_jobs(path)
     assert set(jobs[0]) == {
         "name",
         "skill",
@@ -476,17 +476,17 @@ def test_run_history_is_dropped_at_the_read_boundary(sf, tmp_path):
         assert banned not in serialized
 
 
-def test_read_tasks_tolerates_both_schedule_shapes(sf, tmp_path):
+def test_read_jobs_tolerates_both_schedule_shapes(sf, tmp_path):
     """The store has carried ``schedule`` as a bare string and as
     ``{expr: ...}``. Reading only one shape would silently blank the schedule."""
-    path = _write_tasks(
+    path = _write_jobs(
         tmp_path,
         [
             {"skill": "a", "schedule": {"expr": "0 7 * * *"}},
             {"skill": "b", "schedule": "0 8 * * *"},
         ],
     )
-    jobs = {j["skill"]: j for j in sf._read_tasks(path)}
+    jobs = {j["skill"]: j for j in sf._read_jobs(path)}
     assert jobs["a"]["schedule_expr"] == "0 7 * * *"
     assert jobs["b"]["schedule_expr"] == "0 8 * * *"
 
@@ -546,7 +546,7 @@ def test_the_four_pairings_produce_four_distinct_states(sf, tmp_path):
     whichever reads better — a disagreement IS the finding.
 
     Falsifier: make ``authored_no_job`` fall back to ``scheduled``."""
-    _write_tasks(
+    _write_jobs(
         tmp_path,
         [
             # authored + present + enabled -> scheduled
@@ -575,15 +575,15 @@ def test_the_four_pairings_produce_four_distinct_states(sf, tmp_path):
     assert items["daily-needs-you-digest"]["state"] == sf.STATE_SCHEDULED
     assert items["motion-calendar-tracker"]["state"] == sf.STATE_PAUSED
     assert items["motion-calendar-tracker"]["paused_reason"] == "vendor outage"
-    assert items["operator-introduce"]["state"] == sf.STATE_AUTHORED_NO_TASK
-    assert items["ghost-routine"]["state"] == sf.STATE_TASK_NOT_AUTHORED
+    assert items["operator-introduce"]["state"] == sf.STATE_AUTHORED_NO_JOB
+    assert items["ghost-routine"]["state"] == sf.STATE_JOB_NOT_AUTHORED
     assert items["retired-routine"]["state"] == sf.STATE_SWITCHED_OFF
     assert items["discovery-served-watch"]["state"] == sf.STATE_NOT_SCHEDULED
     assert len({i["state"] for i in items.values()}) >= 5
 
 
-def test_a_task_disabled_by_the_scheduler_reads_paused_not_scheduled(sf, tmp_path):
-    _write_tasks(
+def test_a_job_disabled_by_the_scheduler_reads_paused_not_scheduled(sf, tmp_path):
+    _write_jobs(
         tmp_path,
         [
             {
@@ -601,7 +601,7 @@ def test_routines_are_grouped_by_the_skills_own_precedence(sf, tmp_path):
     """A cron entry wins over a webhook grant, which wins over manual. A routine
     that can ALSO be asked for says so on its own line rather than being listed
     twice."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     items = {i["skill"]: i for i in _build(sf, tmp_path)["routines"]["items"]}
     assert items["daily-needs-you-digest"]["group"] == sf.GROUP_SCHEDULE
     assert items["daily-needs-you-digest"]["also_on_request"] is True
@@ -615,7 +615,7 @@ def test_counts_report_what_was_actually_parsed(sf, tmp_path):
     """The counts line exists so a mis-parse is visible to the reader instead of
     silently shortening the roster: a roster that quietly lost half its entries
     reads exactly like a small seat."""
-    _write_tasks(
+    _write_jobs(
         tmp_path,
         [
             {
@@ -652,7 +652,7 @@ def test_an_unreadable_scheduler_keeps_the_authored_layer(sf, tmp_path):
     assert facts["counts"]["skill_entries"] == 5
 
 
-def test_an_absent_tasks_file_is_a_fact_not_a_failed_read(sf, tmp_path):
+def test_an_absent_jobs_file_is_a_fact_not_a_failed_read(sf, tmp_path):
     """No jobs file means nothing materialized — determinable, and the same call
     ``config_snapshot.read_profiles`` makes. Degrading it would report our
     blindness where the firm has a real (empty) state."""
@@ -667,7 +667,7 @@ def test_an_absent_tasks_file_is_a_fact_not_a_failed_read(sf, tmp_path):
 
 
 def test_voice_reports_installed_when_the_manifest_names_a_verified_spec(sf, tmp_path):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     manifest = _FakeManifest(state="ok", installed=(("work_product", "voice"),))
     classes = {c["class"]: c for c in _build(sf, tmp_path, manifest=manifest)["voice"]["classes"]}
     assert classes["work_product"]["status"] == sf.VOICE_INSTALLED
@@ -684,7 +684,7 @@ def test_an_absent_manifest_is_not_installed_not_unreadable(sf, tmp_path):
 
     Falsifier: read ``load_entries``' collapsed ``{}`` instead, which cannot
     tell this apart from the case below."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path, manifest=_FakeManifest(state="absent"))
     assert facts["voice"]["manifest_state"] == "absent"
     assert {c["status"] for c in facts["voice"]["classes"]} == {sf.VOICE_NOT_INSTALLED}
@@ -696,7 +696,7 @@ def test_an_unreadable_manifest_is_unreadable_not_absent(sf, tmp_path):
     process cannot prove ANYTHING — it must never render as 'the firm never
     established a voice', which is a claim about the firm made out of our own
     blindness."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path, manifest=_FakeManifest(state="unreadable"))
     assert {c["status"] for c in facts["voice"]["classes"]} == {sf.VOICE_UNREADABLE}
     assert any(e["section"] == "voice" for e in facts["unreadable"])
@@ -706,7 +706,7 @@ def test_a_spec_that_fails_verification_is_not_claimed_as_installed(sf, tmp_path
     """A file that no longer hashes to what root recorded cannot back a claim
     that the seat learned that voice. Under-claiming is the safe direction, and
     it is the same pairing ``spec_control_check`` makes."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     manifest = _FakeManifest(state="ok", installed=(("work_product", "voice"),))
     manifest.verify_result = False
     classes = {c["class"]: c for c in _build(sf, tmp_path, manifest=manifest)["voice"]["classes"]}
@@ -714,7 +714,7 @@ def test_a_spec_that_fails_verification_is_not_claimed_as_installed(sf, tmp_path
 
 
 def test_a_format_spec_does_not_satisfy_the_voice_question(sf, tmp_path):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     manifest = _FakeManifest(state="ok", installed=(("work_product", "format"),))
     classes = {c["class"]: c for c in _build(sf, tmp_path, manifest=manifest)["voice"]["classes"]}
     assert classes["work_product"]["status"] == sf.VOICE_NOT_INSTALLED
@@ -726,7 +726,7 @@ def test_a_format_spec_does_not_satisfy_the_voice_question(sf, tmp_path):
 
 
 def test_the_facts_carry_no_cohort_section(sf, tmp_path):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path)
     assert "cohort_discrepancies" not in facts
     assert not hasattr(sf, "_cohort_section")
@@ -757,7 +757,7 @@ def test_each_source_fails_open_independently(sf, tmp_path, monkeypatch, attr, s
         raise OSError(f"{attr} exploded")
 
     monkeypatch.setattr(sf, attr, _boom)
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     facts = _build(sf, tmp_path)
 
     reasons = {e["section"] for e in facts["unreadable"]}
@@ -1198,7 +1198,7 @@ def _help_roots(tmp_path):
 
 
 def _help(sf, tmp_path, *, sender, raw=None, roots=None, loader=None):
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     cfg = _FakeConfig(raw if raw is not None else _help_raw())
     return sf.build_facts(
         depth="help",
@@ -1219,7 +1219,7 @@ def test_help_is_a_depth_and_the_other_depths_carry_no_help_section(sf, tmp_path
     SECTIONS and every introduction grows a section its skill never reads."""
     assert "help" in sf.DEPTHS
     assert "help" not in sf.SECTIONS
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     assert "help" not in _build(sf, tmp_path, depth="introduction")
     assert "help" not in _build(sf, tmp_path, depth="walkthrough")
     facts = _help(sf, tmp_path, sender=_ADMIN)
@@ -1454,7 +1454,7 @@ def gate_env(monkeypatch):
 def test_marketing_seat_reads_registers_through_the_gates_own_loader(sf, tmp_path, gate_env):
     """A marketing seat's file tools cannot read the staged registers (the record
     store path fence), so the facts carry them, parsed by the gate's loader."""
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     m = _mbuild(sf, tmp_path, _marketing_raw())["marketing"]
     assert m["available"] is True
     assert m["admins"] == ["a@example-firm.test"]
@@ -1477,7 +1477,7 @@ def test_marketing_seat_with_missing_registers_is_unavailable_never_guessed(
     sf, tmp_path, gate_env, monkeypatch
 ):
     monkeypatch.setenv(gate_env.REGISTERS_ENV, str(tmp_path / "absent.yaml"))
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     m = _mbuild(sf, tmp_path, _marketing_raw())["marketing"]
     assert m["available"] is False
     assert "absent.yaml" in m["reason"]
@@ -1491,7 +1491,7 @@ def test_marketing_seat_with_malformed_registers_is_unavailable(
     bad = tmp_path / "bad.yaml"
     bad.write_text("schema: 2\nfirm: {}\n", encoding="utf-8")
     monkeypatch.setenv(gate_env.REGISTERS_ENV, str(bad))
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     m = _mbuild(sf, tmp_path, _marketing_raw())["marketing"]
     assert m["available"] is False and "firm" not in m
 
@@ -1504,7 +1504,7 @@ def test_non_marketing_seat_envelope_is_unchanged(sf, tmp_path, monkeypatch):
         raise AssertionError("marketing facts built on a non-marketing seat")
 
     monkeypatch.setattr(sf.marketing_facts, "build", _never)
-    _write_tasks(tmp_path, [])
+    _write_jobs(tmp_path, [])
     for raw in (_raw_config(), {**_raw_config(), "seat": {"role": "couples"}}):
         for depth in ("introduction", "walkthrough", "help"):
             facts = _mbuild(sf, tmp_path, raw, depth=depth)

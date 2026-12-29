@@ -211,18 +211,18 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
         if answered:
             replied[answered] = max(ts, replied.get(answered, ts))
         md = meta(row)
-        job_id = str(md.get("job_id") or "")
-        if not job_id:
+        task_id = str(md.get("job_id") or "")
+        if not task_id:
             continue
         if row.get("action_type") == "DELIVERY_PROVEN":
-            proven[job_id] = ts
+            proven[task_id] = ts
         elif row.get("action_type") == "DELIVERY_PROOF_FAILED":
             code = reason_token(md.get("code"))
-            (unrecorded if code == UNRECORDED else owed if code == OWED else failures)[job_id] = (ts, md)
+            (unrecorded if code == UNRECORDED else owed if code == OWED else failures)[task_id] = (ts, md)
         elif (entry := task_entry(row)) and entry[1] in ("FAILED", "HELD", "DELIVERED"):
-            ended[job_id] = ts
+            ended[task_id] = ts
             if entry[1] != "DELIVERED":
-                ended_bad[job_id] = ts
+                ended_bad[task_id] = ts
     rejected = {r.job: r.at for r in review_rejections(rows)}
     return _ProofLedger(proven, replied, failures, ended_bad, rejected, unrecorded, ended, owed)
 
@@ -236,12 +236,12 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
     follows the page: a wipe's page begins ``true ending <state>;``
     (``jobs/medchron/unrecorded.detail``)."""
     out: list[Item] = []
-    for job_id, (ts, md) in led.unrecorded.items():
-        if now - ts > timedelta(hours=cfg.ended_job_hours) or (closed and (seat, job_id) in closed):
+    for task_id, (ts, md) in led.unrecorded.items():
+        if now - ts > timedelta(hours=cfg.ended_job_hours) or (closed and (seat, task_id) in closed):
             continue
-        if job_id in led.ended and led.ended[job_id] >= ts:
+        if task_id in led.ended and led.ended[task_id] >= ts:
             continue
-        lane = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
+        work_kind = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
         said = str(md.get("detail") or "the page gave no detail").rstrip(".")
         if said.startswith(_WIPED):
             true = said.removeprefix(_WIPED).split(";", 1)[0].strip()
@@ -255,11 +255,11 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
             item(
                 seat,
                 "job_failed",
-                f"proof:{job_id}:{UNRECORDED}",
+                f"proof:{task_id}:{UNRECORDED}",
                 ts,
-                f"The {lane} job's ending is not in its record ({hhmm(ts)}, ref {job_id[-8:]}): {said}.",
+                f"The {work_kind} job's ending is not in its record ({hhmm(ts)}, ref {task_id[-8:]}): {said}.",
                 todo,
-                job=job_id,
+                job=task_id,
             )
         )
     return out
@@ -321,8 +321,8 @@ def served_owed_items(
     One line per set, until it is filed and told."""
     out: list[Item] = []
     for job in jobs:
-        job_id = str(job.get("id") or "")
-        if not job_id or job.get("state") != "delivered" or (closed and (seat, job_id) in closed):
+        task_id = str(job.get("id") or "")
+        if not task_id or job.get("state") != "delivered" or (closed and (seat, task_id) in closed):
             continue
         matter = str(job.get("matter_number") or "")[:40]
         on = parse_ts(job.get("updated_at")) or now
@@ -333,13 +333,13 @@ def served_owed_items(
                     item(
                         seat,
                         "job_hand_step",
-                        f"proof:{job_id}:{OWED}:{label}",
+                        f"proof:{task_id}:{OWED}:{label}",
                         on,
-                        f"SMD owes {label} on matter {matter} (ref {job_id[-8:]}); the attorney was told it is being "
+                        f"SMD owes {label} on matter {matter} (ref {task_id[-8:]}); the attorney was told it is being "
                         "prepared by us.",
                         "Draft it, file it on the matter, and record it with "
-                        f"python -m jobs.drafting.deliver_by_smd {job_id} <record.json> --set '{label}'.",
-                        job=job_id,
+                        f"python -m jobs.drafting.deliver_by_smd {task_id} <record.json> --set '{label}'.",
+                        job=task_id,
                     )
                 )
             elif r.get("drafted_by") == "smd" and not _told(job, r, rows):  # an Operator set's reply told him
@@ -348,12 +348,12 @@ def served_owed_items(
                     item(
                         seat,
                         "job_hand_step",
-                        f"proof:{job_id}:{OWED}:{label}:told",
+                        f"proof:{task_id}:{OWED}:{label}:told",
                         parse_ts(r.get("recorded_at")) or on,
-                        f"{label} on matter {matter} is filed (ref {job_id[-8:]}), and the attorney has not been told.",
+                        f"{label} on matter {matter} is filed (ref {task_id[-8:]}), and the attorney has not been told.",
                         f'Tell the attorney: {label}: filed as "{doc}". Send it as an SMD note in his request\'s '
-                        f"thread, then mark it: python -m jobs.drafting.deliver_by_smd {job_id} --set '{label}' --told.",
-                        job=job_id,
+                        f"thread, then mark it: python -m jobs.drafting.deliver_by_smd {task_id} --set '{label}' --told.",
+                        job=task_id,
                     )
                 )
     return out
@@ -402,31 +402,31 @@ def delivery_proof_items(
     if owed_jobs is not None:
         out += served_owed_items(seat, owed_jobs, rows, now, closed)
     else:
-        for job_id, (ts, md) in led.owed.items():
-            owed = None if closed and (seat, job_id) in closed else _owed_item(seat, job_id, ts, md, led)
+        for task_id, (ts, md) in led.owed.items():
+            owed = None if closed and (seat, task_id) in closed else _owed_item(seat, task_id, ts, md, led)
             out += [owed] if owed is not None else []
-    for job_id, (ts, md) in led.failures.items():
-        if closed and (seat, job_id) in closed:
+    for task_id, (ts, md) in led.failures.items():
+        if closed and (seat, task_id) in closed:
             continue
         if reason_token(md.get("code")) == "smd_owed":
             continue  # work SMD owes a person, listed by work_health_sources.smd_owed_items
         if now - ts > timedelta(hours=cfg.ended_job_hours):
             continue
-        if _proof_closed(job_id, ts, md, led):
+        if _proof_closed(task_id, ts, md, led):
             continue
         code = reason_token(md.get("code")) or "unknown"
-        lane = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
+        work_kind = cfg.lanes[md["lane"]].label if md.get("lane") in cfg.lanes else str(md.get("lane") or "a")
         if code == "spend_unrecorded":
-            out.append(_spend_item(seat, job_id, lane, md, ts))
+            out.append(_spend_item(seat, task_id, work_kind, md, ts))
             continue
         why, todo = (
             _PROOF_WORDS.get(code, code),
             "Check what the requester actually received before anyone says it was delivered.",
         )
-        if job_id in led.rejected:
+        if task_id in led.rejected:
             # One job, one line, naming the real cause (triage, 2026-11-04):
             # "not in Sent Items" and "nobody was told" both pointed away from it.
-            why = f"SMD rejected its reply in review {hhmm(led.rejected[job_id])}, so nothing reached the requester"
+            why = f"SMD rejected its reply in review {hhmm(led.rejected[task_id])}, so nothing reached the requester"
             todo = (
                 "Rewrite and send the reply SMD's review stopped, or tell the requester why; they have heard nothing."
             )
@@ -434,11 +434,11 @@ def delivery_proof_items(
             item(
                 seat,
                 "job_failed",
-                f"proof:{job_id}:{code}",
+                f"proof:{task_id}:{code}",
                 ts,
-                f"The {lane} job is NOT proven delivered: {why} ({hhmm(ts)}, ref {job_id[-8:]}).",
+                f"The {work_kind} job is NOT proven delivered: {why} ({hhmm(ts)}, ref {task_id[-8:]}).",
                 todo,
-                job=job_id,
+                job=task_id,
             )
         )
     return out

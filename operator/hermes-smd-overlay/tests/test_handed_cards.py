@@ -366,7 +366,7 @@ def _handed_at_intake(broker, ref: str) -> str:
     assert broker_owed.record(
         broker.audit_db_path,
         None,
-        handover.KIND_TASK_REQUEST,
+        handover.KIND_JOB_REQUEST,
         ref,
         "a firm person's drafting request, passed to the workspace at intake",
         page=False,

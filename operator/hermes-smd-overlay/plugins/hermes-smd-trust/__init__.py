@@ -773,21 +773,21 @@ def _smd_send_message(args: dict[str, Any], **kwargs: Any) -> str:
     # value: an approved held send replays under the anchor it was held with,
     # and anything else sends under THIS turn's own email or job wake. This
     # tool never takes a lane; lanes belong to the code paths that own them.
-    fence_anchor, fence_work_kind = _tool_send_fence(kwargs, payload)
+    fence_anchor, fence_lane = _tool_send_fence(kwargs, payload)
     try:
         if _seat_email_adapter() == _ADAPTER_MSGRAPH:
             message_id = outbound_send.send_via_msgraph(
                 payload,
                 session_id=send_session_id,
                 matter_ref=send_matter_ref,
-                **send_anchor.envelope_fields(fence_anchor, fence_work_kind),
+                **send_anchor.envelope_fields(fence_anchor, fence_lane),
             )
         else:
             message_id = outbound_send.send_message(
                 payload=payload,
                 session_id=send_session_id,
                 matter_ref=send_matter_ref,
-                **send_anchor.envelope_fields(fence_anchor, fence_work_kind),
+                **send_anchor.envelope_fields(fence_anchor, fence_lane),
             )
     except outbound_send.SendOutcomeUnknown as exc:
         logger.error("hermes-smd-trust: send tool outcome unknown (%s)", exc)
@@ -924,7 +924,7 @@ def _dispatch_approved_send(
     # The participant fence: the anchor and lane this send was HELD under. The
     # approval turn is not the turn that composed it, so its email vouches for
     # nobody here; the broker re-reads the held anchor at the send below.
-    fence_anchor, fence_work_kind = rec.anchor, rec.lane
+    fence_anchor, fence_lane = rec.anchor, rec.lane
     # The outbound scans FIRST, under the session that COMPOSED the send, and
     # before the gate below spends the approval.
     #
@@ -949,13 +949,13 @@ def _dispatch_approved_send(
     # withdrawn, not spent: the record stays pending, and nothing ships without
     # a fresh "yes".
     scan_session = getattr(rec, "session_id", None) or session_id
-    with send_anchor.dispatch_scope(fence_anchor, fence_work_kind):
+    with send_anchor.dispatch_scope(fence_anchor, fence_lane):
         scan_block = _scan_approved_send(rec, payload, scan_session)
     if scan_block is not None:
         rec.approved = False
         return scan_block
     try:
-        with send_anchor.dispatch_scope(fence_anchor, fence_work_kind):
+        with send_anchor.dispatch_scope(fence_anchor, fence_lane):
             block = enforce.evaluate_tool_call(
                 rec.tool_name, payload, customer_slug, session_id=session_id
             )
@@ -1003,7 +1003,7 @@ def _dispatch_approved_send(
                 payload,
                 session_id=session_id,
                 matter_ref=send_matter_ref,
-                **send_anchor.envelope_fields(fence_anchor, fence_work_kind),
+                **send_anchor.envelope_fields(fence_anchor, fence_lane),
             )
         else:
             # ss#2258: AgentMail transmit is a broker verb now. No key is read
@@ -1017,7 +1017,7 @@ def _dispatch_approved_send(
                 payload=payload,
                 session_id=session_id,
                 matter_ref=send_matter_ref,
-                **send_anchor.envelope_fields(fence_anchor, fence_work_kind),
+                **send_anchor.envelope_fields(fence_anchor, fence_lane),
             )
     except outbound_send.SendOutcomeUnknown as exc:
         # The request reached the broker, or may have, and the answer was lost.

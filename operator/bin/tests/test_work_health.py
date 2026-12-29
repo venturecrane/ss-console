@@ -1056,8 +1056,8 @@ def test_a_drafting_task_held_by_the_work_kind_gate_is_waiting_not_stuck_in_queu
     }
     items = wh.job_items(SEAT, rows, CFG, NOW, None, [card])
     assert _kinds(items) == ["job_held"] and "document-drafter.discovery_set" in items[0].what
-    other_lane = {**card, "work_kind": "demand"}
-    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW, None, [other_lane])) == ["job_stuck"]
+    other_work_kind = {**card, "work_kind": "demand"}
+    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW, None, [other_work_kind])) == ["job_stuck"]
 
 
 def test_a_failed_delivery_proof_is_open_until_proven():

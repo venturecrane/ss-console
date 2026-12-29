@@ -69,8 +69,10 @@ def test_a_drafting_change_moves_drafting_and_only_the_work_kinds_that_run_it(ba
     tree, before, reaches, units = base
     after = _mutated(tree, tmp_path, f"{lf.PKG}/{rel}")
     module_of = {p.relative_to(tree / lf.PKG).as_posix(): n for n, p in lf.module_index(tree / lf.PKG).items()}
-    expected = {lane: lane == "drafting" or lf.hashed(rel, r, units, module_of) for lane, r in reaches.items()}
-    moved = {lane: before[lane] != after[lane] for lane in before}
+    expected = {
+        work_kind: work_kind == "drafting" or lf.hashed(rel, r, units, module_of) for work_kind, r in reaches.items()
+    }
+    moved = {work_kind: before[work_kind] != after[work_kind] for work_kind in before}
     assert moved == expected, _table(tree, reaches, units)
     assert moved["drafting"]
 
@@ -89,14 +91,14 @@ def test_a_drafting_fix_leaves_the_chronology_resumable(base, tmp_path: Path) ->
 def test_a_shared_file_or_the_lock_moves_every_work_kind(base, tmp_path: Path, rel: str) -> None:
     tree, before, reaches, units = base
     after = _mutated(tree, tmp_path, rel)
-    assert all(before[lane] != after[lane] for lane in before), _table(tree, reaches, units)
+    assert all(before[work_kind] != after[work_kind] for work_kind in before), _table(tree, reaches, units)
 
 
 def test_the_connector_moves_every_work_kind(base, tmp_path: Path) -> None:
     tree, before, _reaches, _units = base
     connector = next(p for p in lf.shipped_files(tree / "operator/connectors/smokeball") if p.suffix == ".py")
     after = _mutated(tree, tmp_path, connector.relative_to(tree).as_posix())
-    assert all(before[lane] != after[lane] for lane in before)
+    assert all(before[work_kind] != after[work_kind] for work_kind in before)
 
 
 def test_a_work_kind_table_entry_moves_only_its_work_kind(base, tmp_path: Path) -> None:
@@ -109,7 +111,7 @@ def test_a_work_kind_table_entry_moves_only_its_work_kind(base, tmp_path: Path) 
         text.replace("    child_pid: litigation-child.pid\n", "    child_pid: litigation-child.pid\n    # x\n")
     )
     after = lf.compute(copy)[0]
-    assert {lane for lane in before if before[lane] != after[lane]} == {"litigation"}
+    assert {work_kind for work_kind in before if before[work_kind] != after[work_kind]} == {"litigation"}
 
 
 def test_the_map_is_deterministic_and_independent_of_file_order(base, tmp_path: Path) -> None:
@@ -132,9 +134,9 @@ def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
     """The seat's reader and the fleet look a lane up by its daemon ``LANE``."""
     tree, before, _reaches, _units = base
     index = lf.module_index(tree / lf.PKG)
-    for lane in before:
-        source = index[lf.work_kind_root(lane, index)].read_text(encoding="utf-8")
-        assert f'    LANE = "{lane}"' in source, lane
+    for work_kind in before:
+        source = index[lf.work_kind_root(work_kind, index)].read_text(encoding="utf-8")
+        assert f'    LANE = "{work_kind}"' in source, work_kind
     assert {"medchron", "drafting", "litigation"} <= set(before)
 
 

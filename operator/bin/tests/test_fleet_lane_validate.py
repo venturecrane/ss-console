@@ -64,9 +64,9 @@ def test_every_work_kind_the_gate_digests_has_a_validator_and_a_marker() -> None
     """FALSIFIER: add a lane to fleet build's digests without naming its validator here, and that
     lane's change would always fall back to the bytes-only refusal without anyone noticing."""
     assert set(WORK_KIND_VALIDATORS) == set(LANE_SCHEMA_MODULES) == set(WORK_KIND_VAULT_MARKERS)
-    for lane, (marker, module) in WORK_KIND_VALIDATORS.items():
-        assert (REPO / "operator/runners/jobs" / (module.replace(".", "/") + ".py")).is_file(), lane
-        assert marker.startswith(WORK_KIND_VAULT_MARKERS[lane]), lane
+    for work_kind, (marker, module) in WORK_KIND_VALIDATORS.items():
+        assert (REPO / "operator/runners/jobs" / (module.replace(".", "/") + ".py")).is_file(), work_kind
+        assert marker.startswith(WORK_KIND_VAULT_MARKERS[work_kind]), work_kind
 
 
 def test_the_release_s_own_validator_judges_the_staged_marker() -> None:

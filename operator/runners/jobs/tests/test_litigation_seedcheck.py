@@ -206,18 +206,18 @@ def test_a_proof_state_is_a_copy_of_the_real_state_and_writes_nothing_back(tmp_p
 
 
 def test_a_proof_state_is_empty_when_the_work_kind_has_none(tmp_path):
-    for lane in (_Lane(str(tmp_path / "absent")), _Lane(None)):
-        dest = proof_run.seed_state(lane, tmp_path / f"a{id(lane)}")
+    for work_kind in (_Lane(str(tmp_path / "absent")), _Lane(None)):
+        dest = proof_run.seed_state(work_kind, tmp_path / f"a{id(work_kind)}")
         assert not dest.exists() or not any(dest.iterdir())
-        assert lane.chowned == []
+        assert work_kind.chowned == []
 
 
 def test_the_litigation_twin_reads_the_copied_state(tmp_path):
     from test_litigation_lane import _lane
 
-    lane, _client = _lane(tmp_path)
-    (Path(lane.state_dir) / "matters").mkdir(parents=True)
-    (Path(lane.state_dir) / "matters" / "m.json").write_text("{}")
-    t = proof_run.twin(lane, tmp_path / "run" / "x")
-    assert t.state_dir == str(tmp_path / "run" / "x" / "state") and t.state_dir != lane.state_dir
+    work_kind, _client = _lane(tmp_path)
+    (Path(work_kind.state_dir) / "matters").mkdir(parents=True)
+    (Path(work_kind.state_dir) / "matters" / "m.json").write_text("{}")
+    t = proof_run.twin(work_kind, tmp_path / "run" / "x")
+    assert t.state_dir == str(tmp_path / "run" / "x" / "state") and t.state_dir != work_kind.state_dir
     assert (Path(t.state_dir) / "matters" / "m.json").is_file()

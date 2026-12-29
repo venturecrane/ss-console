@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker import participant_fence as pf
 from workspace_broker.agentmail_ops import AgentMailOps, AgentMailRefused
-from workspace_broker.space_people import WORK_KIND_SPACE, people_emails
+from workspace_broker.space_people import LANE_SPACE, people_emails
 
 SEAT = "captain-mark"
 SEAT_INBOX = "captain-mark@agentmail.to"
@@ -70,14 +70,14 @@ def _no_lookup(_anchor):
     raise AssertionError("the space lane must decide without reading a mailbox")
 
 
-def test_the_space_work_kind_reaches_exactly_the_people(tmp_path: Path) -> None:
+def test_the_space_lane_reaches_exactly_the_people(tmp_path: Path) -> None:
     facts = _facts(tmp_path, COUPLE_YAML)
-    assert facts.lanes[WORK_KIND_SPACE] == frozenset({P1, P2})
-    pf.check_send(facts, [P1, P2], lane=WORK_KIND_SPACE, anchor=None, resolve=_no_lookup)
-    pf.check_send(facts, [P2], lane=WORK_KIND_SPACE, anchor=None, resolve=_no_lookup)
+    assert facts.lanes[LANE_SPACE] == frozenset({P1, P2})
+    pf.check_send(facts, [P1, P2], lane=LANE_SPACE, anchor=None, resolve=_no_lookup)
+    pf.check_send(facts, [P2], lane=LANE_SPACE, anchor=None, resolve=_no_lookup)
 
 
-def test_the_space_work_kind_does_not_reach_the_rest_of_the_roster(tmp_path: Path) -> None:
+def test_the_space_lane_does_not_reach_the_rest_of_the_roster(tmp_path: Path) -> None:
     # scott@smd.services is SMD, which the fence never gates; a firm-class
     # roster member who is not a person is the falsifier.
     text = COUPLE_YAML.replace(
@@ -85,18 +85,18 @@ def test_the_space_work_kind_does_not_reach_the_rest_of_the_roster(tmp_path: Pat
     )
     facts = _facts(tmp_path, text)
     with pytest.raises(pf.FenceRefused, match="nanny@example.net"):
-        pf.check_send(facts, [P1, "nanny@example.net"], lane=WORK_KIND_SPACE, anchor=None, resolve=_no_lookup)
+        pf.check_send(facts, [P1, "nanny@example.net"], lane=LANE_SPACE, anchor=None, resolve=_no_lookup)
 
 
-def test_the_space_work_kind_reaches_nobody_without_people(tmp_path: Path) -> None:
+def test_the_space_lane_reaches_nobody_without_people(tmp_path: Path) -> None:
     facts = _facts(tmp_path, SOLO_YAML)
-    assert facts.lanes[WORK_KIND_SPACE] == frozenset()
+    assert facts.lanes[LANE_SPACE] == frozenset()
     with pytest.raises(pf.FenceRefused):
-        pf.check_send(facts, [P1], lane=WORK_KIND_SPACE, anchor=None, resolve=_no_lookup)
+        pf.check_send(facts, [P1], lane=LANE_SPACE, anchor=None, resolve=_no_lookup)
 
 
-def test_a_caller_may_name_the_space_work_kind() -> None:
-    assert pf.parse_work_kind(WORK_KIND_SPACE) == WORK_KIND_SPACE
+def test_a_caller_may_name_the_space_lane() -> None:
+    assert pf.parse_lane(LANE_SPACE) == LANE_SPACE
 
 
 def test_people_emails_skips_unusable_entries() -> None:

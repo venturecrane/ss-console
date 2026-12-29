@@ -49,10 +49,10 @@ def _records(client: Any, jid: str) -> list[str]:
 
 
 def _drafting(tmp_path: Path) -> tuple[Any, Any, str, str]:
-    lane, client = drafting_t._lane(tmp_path)
-    jid = drafting_t._submit(lane, client)
-    env = json.loads((lane.queue / f"{jid}.json").read_text())
-    return lane, client, jid, lane_proof.lane_key("drafting", env)
+    work_kind, client = drafting_t._lane(tmp_path)
+    jid = drafting_t._submit(work_kind, client)
+    env = json.loads((work_kind.queue / f"{jid}.json").read_text())
+    return work_kind, client, jid, lane_proof.lane_key("drafting", env)
 
 
 def _hold(lane: Any, client: Any, jid: str, key: str) -> None:
@@ -69,88 +69,88 @@ def _prove(lane: Any, key: str) -> None:
 
 # ---- rule 1: the stop works on a queued and a held job ---------------------------------
 def test_stop_ends_a_task_held_for_its_work_kind_proof_and_it_never_runs(tmp_path, real_lane_gate, capsys):
-    lane, client, jid, key = _drafting(tmp_path)
-    _hold(lane, client, jid, key)
+    work_kind, client, jid, key = _drafting(tmp_path)
+    _hold(work_kind, client, jid, key)
 
     def work_kind_polls(_s: float) -> None:  # the lane's idle wait, a second later
-        smd_stop.take_unclaimed(lane)
+        smd_stop.take_unclaimed(work_kind)
 
-    assert _cli(lane, jid, sleep=work_kind_polls) == 0
+    assert _cli(work_kind, jid, sleep=work_kind_polls) == 0
     out = capsys.readouterr().out
     assert "before: queued" in out and "after: state=stopped_by_smd by=scott why=answered by hand" in out
     assert "ledger_recorded=True" in out
-    jd = lane.job_dir(jid)
-    assert not (lane.queue / f"{jid}.json").exists() and (jd / smd_stop.ENVELOPE).is_file()
+    jd = work_kind.job_dir(jid)
+    assert not (work_kind.queue / f"{jid}.json").exists() and (jd / smd_stop.ENVELOPE).is_file()
     # A job that never ran made no paid call: its spend is $0, priced without a rate card (2026-11-24).
     assert client.records[-1] == (jid, "failed", {"reason": "stopped_by_smd: by scott: answered by hand", "cents": 0})
-    st = lane._daemon_state(jid)
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "stopped_by_smd" and not st.get("claimed") and not st.get("wake")
-    assert lane_proof.holds(lane.run_dir) == [], "the hold is set aside, not left waiting on a proof"
+    assert lane_proof.holds(work_kind.run_dir) == [], "the hold is set aside, not left waiting on a proof"
     assert json.loads((jd / smd_stop.HOLD_KEPT).read_text())["job_id"] == jid
     # The lane is proven: the job still never runs, and nothing more is recorded.
-    _prove(lane, key)
+    _prove(work_kind, key)
     n = len(client.records)
-    assert lane.tick() is None
+    assert work_kind.tick() is None
     assert len(client.records) == n and "running" not in _records(client, jid)
-    assert not (lane.run_dir / "drafting-jobs" / jid / "job.json").exists(), "no child input was ever written"
+    assert not (work_kind.run_dir / "drafting-jobs" / jid / "job.json").exists(), "no child input was ever written"
     # Twice is safe: it reads the stop back.
-    assert _cli(lane, jid) == 0
+    assert _cli(work_kind, jid) == 0
     assert "already stopped by scott" in capsys.readouterr().out
     assert len(client.records) == n
 
 
 @cut_t.LANES
 def test_stop_ends_a_queued_task_on_every_work_kind(tmp_path, make):
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    assert _cli(lane, jid, "--wait", "0") == 3  # written; the lane has not polled yet
-    assert not (lane.queue / f"{jid}.json").exists()
-    assert lane.tick() is None, "the stopped job is never claimed"
+    assert _cli(work_kind, jid, "--wait", "0") == 3  # written; the lane has not polled yet
+    assert not (work_kind.queue / f"{jid}.json").exists()
+    assert work_kind.tick() is None, "the stopped job is never claimed"
     assert _records(client, jid) == ["failed"]
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd"
-    assert _cli(lane, jid) == 0
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
+    assert _cli(work_kind, jid) == 0
 
 
 def test_a_claim_racing_the_stop_still_finds_the_stop(tmp_path):
     """The marker is written before the envelope moves: a lane that claimed
     the envelope a moment earlier is refused at its child's start."""
-    lane, client, jid, _key = _drafting(tmp_path)
-    assert lane.claim_next() == jid  # the lane won the race
-    assert smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="scott", why="dup", at=1.0) is False
-    lane.queue.joinpath(f"{jid}.json").write_text("{}")  # the envelope seen by the CLI an instant before
-    assert smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="scott", why="dup", at=1.0) is True
-    stop_t._spin(lane, tmp_path)
-    lane.tick()
-    assert not (lane.job_dir(jid) / "child-ran").exists()
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd"
-    assert smd_stop.read(lane.job_dir(jid))["at"] == 1.0
-    lane.queue.joinpath(f"{jid}.json").write_text("{}")
-    assert smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="other", why="again", at=2.0) is True
-    assert smd_stop.read(lane.job_dir(jid))["by"] == "scott", "a second stop keeps the first request"
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd", "a second stop never reopens an ended one"
-    assert not (lane.queue / f"{jid}.json").exists()
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    assert work_kind.claim_next() == jid  # the lane won the race
+    assert smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(jid), by="scott", why="dup", at=1.0) is False
+    work_kind.queue.joinpath(f"{jid}.json").write_text("{}")  # the envelope seen by the CLI an instant before
+    assert smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(jid), by="scott", why="dup", at=1.0) is True
+    stop_t._spin(work_kind, tmp_path)
+    work_kind.tick()
+    assert not (work_kind.job_dir(jid) / "child-ran").exists()
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
+    assert smd_stop.read(work_kind.job_dir(jid))["at"] == 1.0
+    work_kind.queue.joinpath(f"{jid}.json").write_text("{}")
+    assert smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(jid), by="other", why="again", at=2.0) is True
+    assert smd_stop.read(work_kind.job_dir(jid))["by"] == "scott", "a second stop keeps the first request"
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd", "a second stop never reopens an ended one"
+    assert not (work_kind.queue / f"{jid}.json").exists()
 
 
 def test_stop_ends_a_parked_task_that_the_work_kind_would_never_reach(tmp_path, capsys):
     """A runner-held job is claimed and parked: no tick runs it, so a stop
     left for its child would wait forever."""
-    lane, client, jid, _key = _drafting(tmp_path)
-    assert lane.claim_next() == jid
-    lane._write_state(jid, state="held", wake={"pending": True, "task": "tell the firm"})
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    assert work_kind.claim_next() == jid
+    work_kind._write_state(jid, state="held", wake={"pending": True, "task": "tell the firm"})
     client.rows[jid]["state"] = "held"
-    assert jid not in lane._in_progress()
+    assert jid not in work_kind._in_progress()
 
     def work_kind_polls(_s: float) -> None:
-        smd_stop.take_unclaimed(lane)
+        smd_stop.take_unclaimed(work_kind)
 
-    assert _cli(lane, jid, sleep=work_kind_polls) == 0
-    st = lane._daemon_state(jid)
+    assert _cli(work_kind, jid, sleep=work_kind_polls) == 0
+    st = work_kind._daemon_state(jid)
     assert st["state"] == "stopped_by_smd" and st["wake"] is None, "no DELIVER turn reaches the firm"
     assert _records(client, jid)[-1] == "failed"
 
 
 def test_a_stop_the_broker_cannot_record_is_retried_and_never_runs(tmp_path):
-    lane, client, jid, _key = _drafting(tmp_path)
+    work_kind, client, jid, _key = _drafting(tmp_path)
     real = client._request
     down = {"on": True}
 
@@ -160,27 +160,27 @@ def test_a_stop_the_broker_cannot_record_is_retried_and_never_runs(tmp_path):
         return real(req)
 
     client._request = flaky
-    assert smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="scott", why="dup", at=1.0)
-    assert smd_stop.take_unclaimed(lane) == []
-    assert lane._daemon_state(jid)["state"] == "submitted", "not closed while the ledger still says it is live"
-    assert lane.tick() is None and "running" not in _records(client, jid)
+    assert smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(jid), by="scott", why="dup", at=1.0)
+    assert smd_stop.take_unclaimed(work_kind) == []
+    assert work_kind._daemon_state(jid)["state"] == "submitted", "not closed while the ledger still says it is live"
+    assert work_kind.tick() is None and "running" not in _records(client, jid)
     down["on"] = False
-    lane.clock = lambda: 1_000_000.0 + smd_stop.RETRY_SECONDS + 1
-    assert smd_stop.take_unclaimed(lane) == [jid]
+    work_kind.clock = lambda: 1_000_000.0 + smd_stop.RETRY_SECONDS + 1
+    assert smd_stop.take_unclaimed(work_kind) == [jid]
     assert _records(client, jid) == ["failed"]
 
 
 def test_the_work_kind_records_a_stop_from_its_idle_wait(tmp_path):
-    lane, client, jid, _key = _drafting(tmp_path)
-    smd_stop.stop_queued(lane.queue, lane.job_dir(jid), by="scott", why="dup", at=1.0)
-    lane.tick = lambda: None  # only the wait between ticks runs
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(jid), by="scott", why="dup", at=1.0)
+    work_kind.tick = lambda: None  # only the wait between ticks runs
     deadline = time.monotonic() + 15
 
     def done() -> bool:
-        return lane._daemon_state(jid).get("state") == "stopped_by_smd" or time.monotonic() > deadline
+        return work_kind._daemon_state(jid).get("state") == "stopped_by_smd" or time.monotonic() > deadline
 
-    lane.run_forever(done, poll_seconds=3)
-    assert lane._daemon_state(jid)["state"] == "stopped_by_smd"
+    work_kind.run_forever(done, poll_seconds=3)
+    assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
     assert _records(client, jid) == ["failed"]
 
 
@@ -188,28 +188,28 @@ def test_the_work_kind_records_a_stop_beside_another_tasks_running_child(tmp_pat
     """The lane thread sits in one child's wait for as long as that job runs;
     a stop of a queued job must not wait for it."""
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
-    lane, client = drafting_t._lane(tmp_path)
-    a = drafting_t._submit(lane, client, "01DRAFTJ0B000000000000000A")
-    b = drafting_t._submit(lane, client, "01DRAFTJ0B000000000000000B")
-    stop_t._spin(lane, tmp_path)
-    lane.stopping = lambda: False
+    work_kind, client = drafting_t._lane(tmp_path)
+    a = drafting_t._submit(work_kind, client, "01DRAFTJ0B000000000000000A")
+    b = drafting_t._submit(work_kind, client, "01DRAFTJ0B000000000000000B")
+    stop_t._spin(work_kind, tmp_path)
+    work_kind.stopping = lambda: False
 
     def go() -> None:
         deadline = time.monotonic() + 20
         try:
-            while not (lane.job_dir(a) / "child-ran").is_file() and time.monotonic() < deadline:
+            while not (work_kind.job_dir(a) / "child-ran").is_file() and time.monotonic() < deadline:
                 time.sleep(0.02)
-            smd_stop.stop_queued(lane.queue, lane.job_dir(b), by="scott", why="dup", at=1.0)
-            while lane._daemon_state(b).get("state") != "stopped_by_smd" and time.monotonic() < deadline:
+            smd_stop.stop_queued(work_kind.queue, work_kind.job_dir(b), by="scott", why="dup", at=1.0)
+            while work_kind._daemon_state(b).get("state") != "stopped_by_smd" and time.monotonic() < deadline:
                 time.sleep(0.05)
         finally:  # always end the spinning child, whatever the code under test did
-            smd_stop.request(lane.job_dir(a), by="scott", why="end the test", at=1.0)
+            smd_stop.request(work_kind.job_dir(a), by="scott", why="end the test", at=1.0)
 
     t = threading.Thread(target=go, daemon=True)
     t.start()
-    lane.tick()
+    work_kind.tick()
     t.join()
-    assert lane._daemon_state(b)["state"] == "stopped_by_smd"
+    assert work_kind._daemon_state(b)["state"] == "stopped_by_smd"
     order = [(j, s) for j, s, _f in client.records if s == "failed"]
     assert order[0] == (b, "failed"), "the queued job was recorded while the other child ran"
     assert _records(client, a).count("failed") == 1, "the running job is the lane's own to record, once"
@@ -220,25 +220,25 @@ def test_the_work_kind_records_a_stop_beside_another_tasks_running_child(tmp_pat
 def test_claim_sets_aside_an_envelope_whose_ledger_row_ended(tmp_path, real_lane_gate, ledger, caplog):
     """The row was marked ended by hand while the envelope sat held; the lane
     is proven later. The hold must not release it into a run."""
-    lane, client, jid, key = _drafting(tmp_path)
-    _hold(lane, client, jid, key)
+    work_kind, client, jid, key = _drafting(tmp_path)
+    _hold(work_kind, client, jid, key)
     client.rows[jid]["state"] = ledger
-    _prove(lane, key)
+    _prove(work_kind, key)
     n = len(client.records)
-    assert lane.tick() is None
+    assert work_kind.tick() is None
     assert len(client.records) == n, "nothing recorded: no running, no released note"
-    assert not (lane.queue / f"{jid}.json").exists()
-    assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
-    assert not lane.job_dir(jid).exists()
-    assert lane_proof.holds(lane.run_dir) == []
-    assert (lane.run_dir / lane_proof.HOLDS_DIR / smd_stop.ENDED_DIR / f"drafting-{jid}.json").is_file()
+    assert not (work_kind.queue / f"{jid}.json").exists()
+    assert (work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
+    assert not work_kind.job_dir(jid).exists()
+    assert lane_proof.holds(work_kind.run_dir) == []
+    assert (work_kind.run_dir / lane_proof.HOLDS_DIR / smd_stop.ENDED_DIR / f"drafting-{jid}.json").is_file()
     said = [r.getMessage() for r in caplog.records if jid in r.getMessage() and "not claimed" in r.getMessage()]
     assert len(said) == 1 and f"its ledger row is {ledger}" in said[0]
 
 
 def test_claim_sets_aside_an_envelope_whose_task_dir_carries_a_stop(tmp_path):
     """Even while the broker cannot record the stop (the row still looks live)."""
-    lane, client, jid, _key = _drafting(tmp_path)
+    work_kind, client, jid, _key = _drafting(tmp_path)
     real = client._request
 
     def no_record(req: dict) -> dict:
@@ -247,50 +247,52 @@ def test_claim_sets_aside_an_envelope_whose_task_dir_carries_a_stop(tmp_path):
         return real(req)
 
     client._request = no_record
-    lane.job_dir(jid).mkdir(parents=True)
-    smd_stop.request(lane.job_dir(jid), by="scott", why="dup", at=1.0)
-    assert lane.claim_next() is None
+    work_kind.job_dir(jid).mkdir(parents=True)
+    smd_stop.request(work_kind.job_dir(jid), by="scott", why="dup", at=1.0)
+    assert work_kind.claim_next() is None
     assert client.rows[jid]["state"] == "submitted"
-    assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
+    assert (work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
 
 
 def test_smd_resume_of_a_failed_task_still_runs(tmp_path):
     """The resume re-queues while the row still says failed: not stale."""
-    lane, client, jid, _key = _drafting(tmp_path)
-    assert lane.tick() == "delivered"
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    assert work_kind.tick() == "delivered"
     client.rows[jid]["state"] = "failed"
-    lane._write_state(jid, state="failed")
-    (lane.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(json.dumps({"job_id": jid, "reason": "fixed"}))
-    assert resume_mod.take_requests(lane) == [jid]
-    assert lane.claim_next() == jid
+    work_kind._write_state(jid, state="failed")
+    (work_kind.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
+        json.dumps({"job_id": jid, "reason": "fixed"})
+    )
+    assert resume_mod.take_requests(work_kind) == [jid]
+    assert work_kind.claim_next() == jid
 
 
 def test_smd_resume_of_a_task_smd_stopped_runs(tmp_path):
     """A job SMD stopped carries ``stopped_by_smd`` in its daemon state. The
     resume must leave that state, or ``stale_envelope`` sets the re-queued
     envelope aside and the job never runs (A&P 2026-11-21)."""
-    lane, client, jid, _key = _drafting(tmp_path)
-    assert lane.tick() == "delivered"
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    assert work_kind.tick() == "delivered"
     client.rows[jid]["state"] = "failed"
-    lane._write_state(jid, state=smd_stop.STATE, finished_at=5.0)
-    (lane.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
+    work_kind._write_state(jid, state=smd_stop.STATE, finished_at=5.0)
+    (work_kind.queue / f"{resume_mod.MARKER_PREFIX}{jid}.json").write_text(
         json.dumps({"job_id": jid, "reason": "Captain resumed"})
     )
-    assert resume_mod.take_requests(lane) == [jid]
-    assert lane._daemon_state(jid)["state"] == "failed"
-    assert lane.claim_next() == jid
-    assert not (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").exists()
+    assert resume_mod.take_requests(work_kind) == [jid]
+    assert work_kind._daemon_state(jid)["state"] == "failed"
+    assert work_kind.claim_next() == jid
+    assert not (work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json").exists()
 
 
 def test_a_resume_of_a_stopped_task_is_refused_by_the_ledger_rule_once_it_has_ended_again(tmp_path):
     """A failed row whose job dir has ended (finished_at set) is not a resume."""
-    lane, client, jid, _key = _drafting(tmp_path)
-    assert lane.tick() == "delivered"
+    work_kind, client, jid, _key = _drafting(tmp_path)
+    assert work_kind.tick() == "delivered"
     client.rows[jid]["state"] = "failed"
-    lane._write_state(jid, state="failed", resumes=1, finished_at=5.0)
-    (lane.queue / f"{jid}.json").write_text(json.dumps(drafting_t.envelope(jid)))
-    assert lane.claim_next() is None
-    assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
+    work_kind._write_state(jid, state="failed", resumes=1, finished_at=5.0)
+    (work_kind.queue / f"{jid}.json").write_text(json.dumps(drafting_t.envelope(jid)))
+    assert work_kind.claim_next() is None
+    assert (work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
 
 
 @cut_t.LANES
@@ -298,16 +300,16 @@ def test_a_resume_of_a_stopped_task_is_refused_by_the_ledger_rule_once_it_has_en
 def test_claim_sets_aside_an_envelope_whose_task_already_ended_on_the_seat(tmp_path, make, ended, caplog):
     """The daemon state decides, whatever the row says (2026-12-13): an attempt that ended (its final state
     and ``finished_at``) with an envelope still queued, the row still live, is never claimed on any lane."""
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    lane.job_dir(jid).mkdir(parents=True)
-    lane._write_state(jid, state=ended, claimed=False, finished_at=5.0)
+    work_kind.job_dir(jid).mkdir(parents=True)
+    work_kind._write_state(jid, state=ended, claimed=False, finished_at=5.0)
     n = len(client.records)
-    assert lane.claim_next() is None
+    assert work_kind.claim_next() is None
     assert len(client.records) == n, "nothing recorded"
-    assert not (lane.queue / f"{jid}.json").exists()
-    assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
-    st = lane._daemon_state(jid)
+    assert not (work_kind.queue / f"{jid}.json").exists()
+    assert (work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
+    st = work_kind._daemon_state(jid)
     assert st["state"] == ended and not st.get("claimed")
     said = [r.getMessage() for r in caplog.records if jid in r.getMessage() and "not claimed" in r.getMessage()]
     assert len(said) == 1 and f"already ended {ended}" in said[0]
@@ -316,12 +318,12 @@ def test_claim_sets_aside_an_envelope_whose_task_already_ended_on_the_seat(tmp_p
 @cut_t.LANES
 def test_smd_resume_of_a_held_task_still_runs(tmp_path, make):
     """A resume clears ``finished_at``: the job's attempt is open again, so the claim takes it."""
-    lane, client, submit, _skill = make(tmp_path)
+    work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
-    lane.job_dir(jid).mkdir(parents=True)
-    lane._write_state(jid, state="held", claimed=False, finished_at=5.0, resumes=1)
-    lane._write_state(jid, finished_at=None)
-    assert lane.claim_next() == jid
+    work_kind.job_dir(jid).mkdir(parents=True)
+    work_kind._write_state(jid, state="held", claimed=False, finished_at=5.0, resumes=1)
+    work_kind._write_state(jid, finished_at=None)
+    assert work_kind.claim_next() == jid
 
 
 def test_set_aside_envelopes_and_holds_are_pruned_after_the_terminal_window(tmp_path, real_lane_gate):
@@ -329,28 +331,28 @@ def test_set_aside_envelopes_and_holds_are_pruned_after_the_terminal_window(tmp_
     terminal workdir's (``wipe_hours``) and starts when the file is set aside."""
     from jobs import retention
 
-    lane, client, jid, key = _drafting(tmp_path)
+    work_kind, client, jid, key = _drafting(tmp_path)
     now = time.time()
-    lane.clock = lambda: now
-    _hold(lane, client, jid, key)
+    work_kind.clock = lambda: now
+    _hold(work_kind, client, jid, key)
     client.rows[jid]["state"] = "failed"
-    _prove(lane, key)
-    assert lane.tick() is None
-    ended = lane.queue / smd_stop.ENDED_DIR / f"{jid}.json"
-    hold = lane.run_dir / retention.HOLDS_SET_ASIDE / f"drafting-{jid}.json"
+    _prove(work_kind, key)
+    assert work_kind.tick() is None
+    ended = work_kind.queue / smd_stop.ENDED_DIR / f"{jid}.json"
+    hold = work_kind.run_dir / retention.HOLDS_SET_ASIDE / f"drafting-{jid}.json"
     assert ended.is_file() and hold.is_file()
-    (lane.queue / "q1.json").write_text("{}")  # no ledger row: quarantined
-    assert lane.tick() is None
-    quarantined = lane.queue / "quarantine" / "q1.json"
+    (work_kind.queue / "q1.json").write_text("{}")  # no ledger row: quarantined
+    assert work_kind.tick() is None
+    quarantined = work_kind.queue / "quarantine" / "q1.json"
     assert quarantined.is_file()
-    other = lane.run_dir / retention.HOLDS_SET_ASIDE / "demand-01X.json"  # another lane's, not ours to prune
+    other = work_kind.run_dir / retention.HOLDS_SET_ASIDE / "demand-01X.json"  # another lane's, not ours to prune
     other.write_text("{}")
-    lane.wipe_expired()
+    work_kind.wipe_expired()
     assert ended.is_file() and hold.is_file() and quarantined.is_file(), "inside the window: kept"
-    old = now - lane.wipe_hours * 3600 - 60
+    old = now - work_kind.wipe_hours * 3600 - 60
     for p in (ended, hold, quarantined, other):
         os.utime(p, (old, old))
-    lane.wipe_expired()
+    work_kind.wipe_expired()
     assert not ended.exists() and not hold.exists() and not quarantined.exists()
     assert other.exists()
     assert retention.HOLDS_SET_ASIDE == f"{lane_proof.HOLDS_DIR}/{smd_stop.ENDED_DIR}"

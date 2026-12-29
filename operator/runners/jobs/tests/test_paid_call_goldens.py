@@ -354,9 +354,9 @@ CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
 
 
 def record_case(case: str, tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[dict[str, Any]]:
-    lane, fn, ordered = CASES[case]
+    work_kind, fn, ordered = CASES[case]
     tape = Tape(tmp)
-    install(mp, tape, _run_classes()[lane])
+    install(mp, tape, _run_classes()[work_kind])
     fn(tmp, mp, rq)
     return _events(tape, tmp, ordered)
 

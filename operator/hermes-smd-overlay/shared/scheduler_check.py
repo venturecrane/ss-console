@@ -88,7 +88,7 @@ class SchedulerCheck:
     max_overdue_seconds: int | None
 
 
-def _task_overdue_seconds(job: object, now_utc: datetime, source: str) -> tuple[float | None, bool]:
+def _job_overdue_seconds(job: object, now_utc: datetime, source: str) -> tuple[float | None, bool]:
     """(overdue_seconds, job_is_error) for one job record.
 
     Returns ``(None, False)`` for every skip case; ``(None, True)`` for an
@@ -194,10 +194,10 @@ def check(
         return SchedulerCheck(ok=False, job_count=0, max_overdue_seconds=None)
 
     for profile in entries:
-        tasks_path = profile / "cron" / "jobs.json"
+        jobs_path = profile / "cron" / "jobs.json"
         source = f"{profile.name}/cron/jobs.json"
         try:
-            text = tasks_path.read_text(encoding="utf-8")
+            text = jobs_path.read_text(encoding="utf-8")
         except FileNotFoundError:
             continue  # profile with no cron — legitimate
         except OSError as exc:
@@ -219,8 +219,8 @@ def check(
             continue
         job_count += len(jobs)
         for job in jobs:
-            overdue, task_error = _task_overdue_seconds(job, now, source)
-            if task_error:
+            overdue, job_error = _job_overdue_seconds(job, now, source)
+            if job_error:
                 ok = False
             if overdue is not None and overdue > max_overdue:
                 max_overdue = overdue

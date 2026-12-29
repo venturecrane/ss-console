@@ -330,10 +330,10 @@ def _operator_items(
     items = wh.request_items(slug, rows, cfg, now, closed)
     items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed))
     paused = slug in paused_wh.seats(console.status)
-    jobs = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
-    items += paused_wh.jobs(jobs, console.status.get(slug) or {}, cfg, now)
-    owed_jobs = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
-    items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_jobs)
+    tasks = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
+    items += paused_wh.jobs(tasks, console.status.get(slug) or {}, cfg, now)
+    owed_tasks = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
+    items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_tasks)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).

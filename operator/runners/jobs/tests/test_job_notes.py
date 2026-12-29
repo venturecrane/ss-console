@@ -50,10 +50,10 @@ class NoteClient(dl.FakeClient):
 
 
 def _lane(tmp_path, script=dl.FAIL_RUNNER, outcome="sent"):
-    lane, _client = dl._lane(tmp_path, script=script)
+    work_kind, _client = dl._lane(tmp_path, script=script)
     client = NoteClient(outcome)
-    lane.broker.client = client
-    return lane, client
+    work_kind.broker.client = client
+    return work_kind, client
 
 
 def _actions(client) -> list[str]:
@@ -67,24 +67,24 @@ def _alerts(client, code="job_stopped") -> list[dict]:
 def test_a_failed_task_pages_smd_once_and_sends_nothing(tmp_path):
     """Rule 1. FALSIFIER: on the parent commit ``job_note_send`` is asked and
     the page says the requester was sent its note."""
-    lane, client = _lane(tmp_path)
-    dl._submit(lane, client, JOB)
-    assert lane.tick() == "failed"
+    work_kind, client = _lane(tmp_path)
+    dl._submit(work_kind, client, JOB)
+    assert work_kind.tick() == "failed"
     acts = _actions(client)
     assert "job_note_send" not in acts
     (alert,) = _alerts(client)
     assert alert["job_id"] == JOB and alert["lane"] == "drafting"
     assert alert["detail"].startswith("failed (failed): the gate refused")
     assert alert["detail"].endswith(job_notes.NOT_TOLD)
-    assert lane._daemon_state(JOB)["wake"]["pending"] is True
+    assert work_kind._daemon_state(JOB)["wake"]["pending"] is True
 
 
 def test_a_held_task_pages_smd_once_and_sends_nothing(tmp_path):
-    lane, client = _lane(tmp_path)
-    dl._submit(lane, client, JOB)
-    (lane.jobs / JOB).mkdir(parents=True, exist_ok=True)
+    work_kind, client = _lane(tmp_path)
+    dl._submit(work_kind, client, JOB)
+    (work_kind.jobs / JOB).mkdir(parents=True, exist_ok=True)
     client.rows[JOB] = {"state": "held", "reason": "request_incomplete: a name", "attempt": 1}
-    assert job_notes.tell(lane, JOB, why="t") == job_notes.NOT_OWED
+    assert job_notes.tell(work_kind, JOB, why="t") == job_notes.NOT_OWED
     assert "job_note_send" not in _actions(client)
     (alert,) = _alerts(client)
     assert alert["detail"] == f"held (held): request_incomplete: a name; {job_notes.NOT_TOLD}"
@@ -92,42 +92,42 @@ def test_a_held_task_pages_smd_once_and_sends_nothing(tmp_path):
 
 def test_a_delivered_task_is_not_paged_by_the_daemon(tmp_path):
     """Rule 2."""
-    lane, client = _lane(tmp_path, script=dl.RUNNER)
-    dl._submit(lane, client, JOB)
-    assert lane.tick() == "delivered"
+    work_kind, client = _lane(tmp_path, script=dl.RUNNER)
+    dl._submit(work_kind, client, JOB)
+    assert work_kind.tick() == "delivered"
     assert "job_note_send" not in _actions(client) and _alerts(client) == []
 
 
 def test_one_alert_per_task_state_and_a_new_state_pages_again(tmp_path):
     """Rule 3: the alert is keyed on the reply key, not the attempt."""
-    lane, client = _lane(tmp_path)
-    dl._submit(lane, client, JOB)
-    (lane.jobs / JOB).mkdir(parents=True, exist_ok=True)
+    work_kind, client = _lane(tmp_path)
+    dl._submit(work_kind, client, JOB)
+    (work_kind.jobs / JOB).mkdir(parents=True, exist_ok=True)
     client.rows[JOB] = {"state": "held", "reason": "destination_mismatch: x"}
-    job_notes.tell(lane, JOB, why="t")
-    job_notes.tell(lane, JOB, why="t")
+    job_notes.tell(work_kind, JOB, why="t")
+    job_notes.tell(work_kind, JOB, why="t")
     assert len(_alerts(client)) == 1
     client.rows[JOB] = {"state": "failed", "reason": "no_verdict: the runner exited -9 without a verdict"}
-    job_notes.tell(lane, JOB, why="t")
+    job_notes.tell(work_kind, JOB, why="t")
     assert len(_alerts(client)) == 2 and "no_verdict" in _alerts(client)[-1]["detail"]
     assert "job_note_send" not in _actions(client)
 
 
 def test_an_unreachable_broker_still_pages(tmp_path):
     """Rule 6."""
-    lane, client = _lane(tmp_path)
+    work_kind, client = _lane(tmp_path)
     client.down = True
-    assert job_notes.tell(lane, JOB, why="the job ended failed") == "failed"
+    assert job_notes.tell(work_kind, JOB, why="the job ended failed") == "failed"
     assert "could not be read; nothing was sent" in _alerts(client)[-1]["detail"]
 
 
 def test_a_lost_wake_sends_a_delivered_reply_in_code_and_says_so(tmp_path):
     """Rule 4, delivered: unchanged from the parent commit."""
-    lane, client = _lane(tmp_path, script=dl.RUNNER)
-    dl._submit(lane, client, JOB)
-    lane.tick()
+    work_kind, client = _lane(tmp_path, script=dl.RUNNER)
+    dl._submit(work_kind, client, JOB)
+    work_kind.tick()
     client.rows[JOB]["state"] = "delivered"
-    watch.wake_lost(lane, JOB, "status 500")
+    watch.wake_lost(work_kind, JOB, "status 500")
     assert _actions(client).count("job_note_send") == 1
     (lost,) = _alerts(client, "wake_lost")
     assert "the requester was sent the reply in code" in lost["detail"]
@@ -137,11 +137,11 @@ def test_a_lost_wake_sends_a_delivered_reply_in_code_and_says_so(tmp_path):
 def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
     """Rule 4, stopped. FALSIFIER: on the parent commit the broker is asked to
     send and the page says the requester was sent the reply."""
-    lane, client = _lane(tmp_path)
-    dl._submit(lane, client, JOB)
-    lane.tick()
+    work_kind, client = _lane(tmp_path)
+    dl._submit(work_kind, client, JOB)
+    work_kind.tick()
     client.requests.clear()
-    watch.wake_lost(lane, JOB, "status 500")
+    watch.wake_lost(work_kind, JOB, "status 500")
     assert "job_note_send" not in _actions(client)
     (lost,) = _alerts(client, "wake_lost")
     assert lost["detail"].endswith("nobody was told")
@@ -149,9 +149,9 @@ def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
 
 def test_other_work_kinds_are_not_paged(tmp_path):
     """Rule 6: only the code-sent lanes."""
-    lane, client = _lane(tmp_path)
-    lane.LANE = "demand"
-    assert job_notes.tell(lane, JOB, why="t") == job_notes.NOT_OWED
+    work_kind, client = _lane(tmp_path)
+    work_kind.LANE = "demand"
+    assert job_notes.tell(work_kind, JOB, why="t") == job_notes.NOT_OWED
     assert "job_note_send" not in _actions(client) and _alerts(client) == []
 
 
@@ -173,11 +173,11 @@ def test_the_page_names_the_stop_class(row, cls):
 def test_a_task_waiting_on_its_work_kinds_proof_is_paged_once_and_told_nothing(tmp_path):
     """Rule 5. FALSIFIER: on the parent commit the waiting job's requester is
     sent a "we are checking it" note (``job_note_send``)."""
-    lane, client = _lane(tmp_path)
-    (lane.run_dir / lane_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")
-    dl._submit(lane, client, JOB)
+    work_kind, client = _lane(tmp_path)
+    (work_kind.run_dir / lane_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")
+    dl._submit(work_kind, client, JOB)
     for _ in range(3):
-        assert lane.claim_next() is None
+        assert work_kind.claim_next() is None
     assert "job_note_send" not in _actions(client)
     (alert,) = _alerts(client)
     assert alert["detail"].startswith("submitted (waiting): lane_unproven: document-drafter.")

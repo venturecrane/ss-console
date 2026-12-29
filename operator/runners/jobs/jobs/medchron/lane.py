@@ -146,10 +146,10 @@ def build() -> MedchronLane:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread:
-    lane = build_lane(d)
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="medchron-lane", daemon=True)
+    work_kind = build_lane(d)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="medchron-lane", daemon=True)
     t.start()
-    logger.info("medchron lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
+    logger.info("medchron lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 

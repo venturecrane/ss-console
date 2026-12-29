@@ -348,7 +348,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         """Row, then queue file. The duplicate-slot and one-at-a-time checks run
         inside one write transaction."""
         env = validate_envelope(envelope)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -366,13 +366,13 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             conn.execute(
                 "INSERT INTO negotiation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
                 "envelope_digest) VALUES (?,?,?,?,?,?,?,?)",
-                (job_id, now, now, "queued", env["trigger"], env["requester"], env["message_ref"], digest(env)),
+                (task_id, now, now, "queued", env["trigger"], env["requester"], env["message_ref"], digest(env)),
             )
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id))
-        return job_id
+        self._write_queue(task_id, queue_record(env, task_id))
+        return task_id
 
     def read_job(self, job_id: str) -> dict[str, Any] | None:
         return super().read(job_id)
@@ -388,9 +388,9 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
     def read(self, ident: str) -> dict[str, Any] | None:
         """A job row, or a notice in the job-row shape the reply binding reads
         (``notice`` true, ``state`` delivered, ``trigger`` scheduled)."""
-        job = self.read_job(ident)
-        if job is not None:
-            return {**job, "notice": False}
+        task = self.read_job(ident)
+        if task is not None:
+            return {**task, "notice": False}
         n = self.read_notice(ident)
         if n is None:
             return None

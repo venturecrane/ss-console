@@ -130,7 +130,7 @@ def _rel(img: str, bundle: str = "") -> str:
 
 def test_every_registered_sub_names_a_site_that_exists(reg):
     doc = __import__("yaml").safe_load(ms.REGISTRY.read_text(encoding="utf-8"))
-    jobs = OPERATOR / "runners" / "jobs" / "jobs"
+    tasks = OPERATOR / "runners" / "jobs" / "jobs"
     for code, entry in doc["sub_codes"].items():
         sites = entry["emitted_by"]
         derived = set(entry.get("derived_by") or {})
@@ -139,7 +139,7 @@ def test_every_registered_sub_names_a_site_that_exists(reg):
         assert derived <= set(entry["subs"]) and set(entry.get("means") or {}) <= set(entry["subs"]), code
         for where in sites.values():
             name = where.split(":")[0].split(" ")[0]
-            assert list(jobs.rglob(Path(name).name)), f"{code}: {name} is not a file in the runner"
+            assert list(tasks.rglob(Path(name).name)), f"{code}: {name} is not a file in the runner"
 
 
 def test_the_slug_is_built_by_code_and_an_unregistered_sub_is_dropped(reg):

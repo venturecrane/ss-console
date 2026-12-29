@@ -277,8 +277,8 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
-    jobs = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
-    return {"owed": owed, "owed_jobs": jobs}
+    tasks = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
+    return {"owed": owed, "owed_jobs": tasks}
 
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:

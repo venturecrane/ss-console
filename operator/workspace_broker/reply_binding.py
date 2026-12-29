@@ -131,7 +131,7 @@ MODE_REPLY = "reply"
 MODE_NEW_MESSAGE = "new_message"
 #: Each scheduled kind's authored lane (the skill whose scheduled_recipients it
 #: may reach).
-SCHEDULED_WORK_KINDS = {
+SCHEDULED_LANES = {
     "litigation_job": "skill:litigation-status",
     "negotiation_job": "skill:negotiation-watch",
     # 2026-10-16: a note with no request email (``note_ledger``
@@ -454,7 +454,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     row: dict[str, Any] | None = None
     if kind in TASK_KINDS:
         row, key = _verify_task(broker, kind, ident, db_path)
-        if kind in SCHEDULED_WORK_KINDS and row.get("trigger") == "scheduled":
+        if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
         job_id, expected_sender = ident, row["requester"]
         found = request_email(ops, str(row["request_ref"] or ""))
@@ -642,7 +642,7 @@ def reply_verb(
             },
             send=transmit,
             reply=transmit,
-            internal_work_kind=SCHEDULED_WORK_KINDS.get(v.kind) if v.mode == MODE_NEW_MESSAGE else None,
+            internal_lane=SCHEDULED_LANES.get(v.kind) if v.mode == MODE_NEW_MESSAGE else None,
             refused=MsGraphRefused,
             transport=MsGraphTransportError,
             attempted_for_send=lambda _payload: [v.sender],

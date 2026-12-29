@@ -141,8 +141,8 @@ def validate(request: dict[str, Any]) -> tuple[int, str, str, str | None]:
     why = str(request.get("why") or "").strip()
     if not why:
         raise ValueError("medchron_allowance_credit requires why: what SMD is not charging for, and why")
-    job_id = str(request.get("job_id") or "").strip() or None
-    return pages, by[:120], why[:500], job_id
+    task_id = str(request.get("job_id") or "").strip() or None
+    return pages, by[:120], why[:500], task_id
 
 
 class CreditLedger:

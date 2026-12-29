@@ -36,7 +36,7 @@ OVERLAY = Path(__file__).resolve().parents[1]
 SKILLS = OVERLAY.parent / "skills"
 
 
-def managed_task(profile: Path, persona: str, skill: str) -> dict[str, Any]:
+def managed_job(profile: Path, persona: str, skill: str) -> dict[str, Any]:
     """The managed job ``op-managed:<persona>:<skill>`` in the persona's cron store."""
     store = json.loads((profile / "cron" / "jobs.json").read_text(encoding="utf-8"))
     jobs = store.get("jobs") if isinstance(store, dict) else store
@@ -138,7 +138,7 @@ def cron_turn(
     from tests_e2e._model_stub import ScriptedTurn
 
     fresh_ladder()
-    job = managed_task(r.profile, persona, skill)
+    job = managed_job(r.profile, persona, skill)
     session = cron_session(r.agent, str(job["id"]), datetime.now())
     marker = f"[e2e-turn {uuid.uuid4().hex}]"
     r.script.reset(marker)
@@ -175,4 +175,4 @@ def cron_turn(
     return record
 
 
-__all__ = ["cron_session", "cron_turn", "managed_task", "run_pre_run"]
+__all__ = ["cron_session", "cron_turn", "managed_job", "run_pre_run"]

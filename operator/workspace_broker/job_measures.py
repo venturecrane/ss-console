@@ -149,10 +149,10 @@ def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
     """``job_measures_record`` (root only: the runner daemon and the workspace route's seat call)."""
-    lane, job_id = request.get("lane"), request.get("job_id")
-    if lane not in JOB_LANES:
-        raise ValueError(f"job_measures_record: unknown lane {lane!r}")
-    if not isinstance(job_id, str) or not _TASK.match(job_id):
+    work_kind, task_id = request.get("lane"), request.get("job_id")
+    if work_kind not in JOB_LANES:
+        raise ValueError(f"job_measures_record: unknown lane {work_kind!r}")
+    if not isinstance(task_id, str) or not _TASK.match(task_id):
         raise ValueError("job_measures_record: a job id is required")
     measures = checked(request.get("measures"), MEASURES, "measures")
     limits = checked(request.get("limits"), LIMITS, "limits")
@@ -162,7 +162,7 @@ def record_verb(
     conn = sqlite3.connect(db, timeout=30)
     try:
         with conn:
-            return {"ok": True, "written": write(conn, str(lane), job_id, measures, limits)}
+            return {"ok": True, "written": write(conn, str(work_kind), task_id, measures, limits)}
     finally:
         conn.close()
 
@@ -210,7 +210,7 @@ def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[di
         row = dict(r)
         measures = json.loads(row["measures_json"] or "{}")
         pages = row.get("pages") if lane == "medchron" and row.get("pages") else measures.get("pages")
-        job = {
+        task = {
             "lane": lane,
             "job_id": row[key],
             "kind": row.get("document_class") or lane,
@@ -221,8 +221,8 @@ def _work_kind_tasks(conn: sqlite3.Connection, lane: str, which: str) -> list[di
             "documents": _documents(row),
             "limits": json.loads(row["limits_json"] or "{}"),
         }
-        job["over"] = over(job)
-        out.append(job)
+        task["over"] = over(task)
+        out.append(task)
     return out
 
 
@@ -231,9 +231,9 @@ def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
     if not _MONTH.match(which):
         raise ValueError("month must be YYYY-MM")
     conn.row_factory = sqlite3.Row
-    jobs = [j for lane in JOB_LANES for j in _work_kind_tasks(conn, lane, which)]
+    tasks = [j for work_kind in JOB_LANES for j in _work_kind_tasks(conn, work_kind, which)]
     totals: dict[str, dict[str, int]] = {}
-    for j in jobs:
+    for j in tasks:
         t = totals.setdefault(
             j["lane"], {"jobs": 0, "cents": 0, "pages": 0, "documents": 0, **dict.fromkeys(j["over"], 0)}
         )
@@ -243,7 +243,7 @@ def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
         t["documents"] += int(j["documents"] or 0)
         for k, v in j["over"].items():
             t[k] += v
-    return {"month": which, "totals": totals, "jobs": jobs}
+    return {"month": which, "totals": totals, "jobs": tasks}
 
 
 def main(argv: list[str] | None = None) -> int:

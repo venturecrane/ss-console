@@ -104,14 +104,14 @@ def _path_problem(pid: str, spec: dict) -> str | None:
 
 
 def check_paths(paths: dict) -> list[str]:
-    lanes: bool | None = None
+    work_kinds: bool | None = None
     problems = []
     for pid, spec in paths.items():
         if not spec.get("expect"):
             continue
         if spec.get("when") == "lanes":
-            lanes = _work_kinds_run(paths) if lanes is None else lanes
-            if not lanes:
+            work_kinds = _work_kinds_run(paths) if work_kinds is None else work_kinds
+            if not work_kinds:
                 continue
         problem = _path_problem(pid, spec)
         if problem:

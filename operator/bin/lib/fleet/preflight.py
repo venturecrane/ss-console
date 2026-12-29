@@ -99,11 +99,11 @@ def refused_work_kinds(detail: str | None) -> set[str] | None:
     if not detail or not detail.startswith(REFUSED_PREFIX):
         return None
     body = detail[len(REFUSED_PREFIX) :].split(" | ", 1)[0]
-    lanes = {m.group("lane") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
-    if not lanes:
+    work_kinds = {m.group("lane") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
+    if not work_kinds:
         return None
     rest = WORK_KIND_REFUSAL_RE.sub("", body).replace(";", "").strip()
-    return lanes if not rest else None
+    return work_kinds if not rest else None
 
 
 def accepted_work_kinds(declaration: dict[str, Any] | None) -> set[str]:
@@ -111,18 +111,18 @@ def accepted_work_kinds(declaration: dict[str, Any] | None) -> set[str]:
     empty set when there is no usable declaration."""
     if not isinstance(declaration, dict):
         return set()
-    lanes = declaration.get("lanes")
-    if lanes == "*":
+    work_kinds = declaration.get("lanes")
+    if work_kinds == "*":
         return {"*"}
-    if isinstance(lanes, list):
-        return {str(x) for x in lanes}
+    if isinstance(work_kinds, list):
+        return {str(x) for x in work_kinds}
     return set()
 
 
 def covers(declarations: list[dict[str, Any]], lane: str) -> dict[str, Any] | None:
     for d in declarations:
-        lanes = accepted_work_kinds(d)
-        if lane in lanes or "*" in lanes:
+        work_kinds = accepted_work_kinds(d)
+        if lane in work_kinds or "*" in work_kinds:
             return d
     return None
 
@@ -291,13 +291,13 @@ class PreflightChecker:
         passes the release's validator (the firm's inputs were corrected and republished, or the
         validator could not be asked the first time). The tick may then retry the seat instead of
         standing halted. False for any other failure, or while one lane is still unanswered."""
-        lanes = refused_work_kinds(detail)
-        if not lanes:
+        work_kinds = refused_work_kinds(detail)
+        if not work_kinds:
             return False
         sha = release.get("ss_console_sha")
         target_sha = str(sha) if sha else None
         declared = self.declarations.applying(target_sha, current_sha) if self.declarations is not None else []
-        for lane in sorted(lanes):
+        for lane in sorted(work_kinds):
             if covers(declared, lane) is not None:
                 continue
             if (

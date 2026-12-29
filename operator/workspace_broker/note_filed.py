@@ -105,10 +105,10 @@ def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
     out: dict[str, set[tuple[str, str]]] = {}
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        for lane, job_id, sha in conn.execute(_PROVEN_SQL):
+        for lane, task_id, sha in conn.execute(_PROVEN_SQL):
             key = str(sha or "").lower()
-            if key in shas and lane and job_id:
-                out.setdefault(key, set()).add((str(lane), str(job_id)))
+            if key in shas and lane and task_id:
+                out.setdefault(key, set()).add((str(lane), str(task_id)))
     finally:
         conn.close()
     return out
@@ -141,10 +141,10 @@ def _in_thread(
     ``ThreadUnreadable`` when the mailbox cannot be read."""
     audit = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        refs = {job: _request_ref(audit, *job) for job in jobs}
+        refs = {task: _request_ref(audit, *task) for task in jobs}
     finally:
         audit.close()
-    return {job for job, ref in refs.items() if ref and thread_of(ref) == thread}
+    return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
 def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
@@ -157,8 +157,8 @@ def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Call
         return list(shas)
     try:
         proofs = _proofs(audit_db, set(shas))
-        jobs = {job for pairs in proofs.values() for job in pairs}
-        here = _in_thread(audit_db, jobs, thread, thread_of) if jobs else set()
+        tasks = {task for pairs in proofs.values() for task in pairs}
+        here = _in_thread(audit_db, tasks, thread, thread_of) if tasks else set()
     except sqlite3.Error:
         return list(shas)
     return [s for s in shas if not (proofs.get(s, set()) & here)]

@@ -176,10 +176,10 @@ def test_a_task_from_before_the_yes_is_not_read_as_one_with_it() -> None:
 
 def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -> None:
     broker, db, _y, _queue = moving
-    job = ask(broker)["job_id"]
+    task = ask(broker)["job_id"]
 
     def record(state: str, **fields):
-        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
+        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state=state, fields=fields)
 
     record("running")
     with pytest.raises(ValueError, match="each write is"):
@@ -199,7 +199,7 @@ def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -
     record("delivered", counts=counts, writes=writes)
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_TASK_DELIVERED" and meta["writes"] == writes and meta["counts"] == counts
-    got = call(broker, "litigation_job_status", job_id=job)["job"]
+    got = call(broker, "litigation_job_status", job_id=task)["job"]
     assert got["report"] == "reassign" and "writes" not in got
 
 

@@ -91,15 +91,15 @@ def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -
     """Start each authored lane; returns the threads that started, which the daemon
     joins on a Machine stop so a lane's child drains instead of being cut."""
     threads: list[Any] = []
-    for lane in LANES:
-        if lane not in UNGATED and not authored(lane):
-            logger.info("%s not started: this seat does not author it", lane)
-            _forget(d, lane.removesuffix("_lane"))
+    for work_kind in LANES:
+        if work_kind not in UNGATED and not authored(work_kind):
+            logger.info("%s not started: this seat does not author it", work_kind)
+            _forget(d, work_kind.removesuffix("_lane"))
             continue
         try:
-            t = _module(lane).start_work_kind(d, stop=stop, poll_seconds=poll_seconds)
+            t = _module(work_kind).start_work_kind(d, stop=stop, poll_seconds=poll_seconds)
         except Exception:  # logged with its trace; the other lanes keep running
-            logger.exception("%s not started", lane)
+            logger.exception("%s not started", work_kind)
             continue
         if t is not None:
             threads.append(t)

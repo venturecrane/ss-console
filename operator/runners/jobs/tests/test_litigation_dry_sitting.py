@@ -66,16 +66,16 @@ class _ReadOnlySeat:
             return {"ok": False, "error": "not_queued"}  # every other lane's queue: not this job
         if op not in READS:
             raise AssertionError(f"a write reached the seat: {op}")
-        job, by, dry = args.get("job", ""), "workrunner", bool(args.get("dry"))
+        task, by, dry = args.get("job", ""), "workrunner", bool(args.get("dry"))
         if op == "litigation_envelope":
-            return {"ok": True, "job": json.loads((self.lane.queue / f"{job}.json").read_text())}
+            return {"ok": True, "job": json.loads((self.lane.queue / f"{task}.json").read_text())}
         try:
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, job, by=by, with_state=bool(args.get("with_state")), dry=dry)
+                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")), dry=dry)
             if op == "litigation_state":
-                return wj.state(self.lane, job, by=by, dry=dry)
+                return wj.state(self.lane, task, by=by, dry=dry)
             with open(args["dest"], "wb") as out:
-                return {"ok": True, "files": wj.textcache(self.lane, job, by=by, out=out, dry=dry)}
+                return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out, dry=dry)}
         except wj.Refused as exc:
             return {"ok": False, "error": "refused", "why": str(exc)}
 
@@ -172,14 +172,14 @@ def _real_data(tmp_path: Path) -> Path:
 
 
 def _sit(seat, tmp_path, monkeypatch, pricing_path, answers: Path | None) -> tuple[str, dict, _ReadOnlySeat, Path]:
-    broker, lane, _db = seat
+    broker, work_kind, _db = seat
     jid = _waiting(seat)
     before = broker.litigation._db.read(jid)
     out, real = tmp_path / "out", _real_data(tmp_path)
     tree = _tree(real)
     seen: dict[str, str] = {}
     monkeypatch.setattr(ls, "run_child", _with_run(_child(_tenant(), pricing_path, out, monkeypatch, seen)))
-    ops = _ReadOnlySeat(lane)
+    ops = _ReadOnlySeat(work_kind)
     argv = [jid, "--dry", "--seat-app", "hermes-example", "--repo", ".", "--out", str(out),
             "--litigation-data-from", str(real)]  # fmt: skip
     if answers is not None:
@@ -232,15 +232,15 @@ def test_with_no_saved_reads_the_stages_hold_on_their_own_checks(seat, tmp_path,
 
 
 def test_a_dry_read_of_a_task_never_taken_is_refused_to_anyone_but_the_workspace(seat) -> None:
-    _broker, lane, _db = seat
+    _broker, work_kind, _db = seat
     jid = _waiting(seat)
     with pytest.raises(wj.Refused):
-        wj.inputs(lane, jid, by="workrunner")  # without --dry a job not taken is never read
-    assert wj.inputs(lane, jid, by="workrunner", dry=True)["ok"] is True
+        wj.inputs(work_kind, jid, by="workrunner")  # without --dry a job not taken is never read
+    assert wj.inputs(work_kind, jid, by="workrunner", dry=True)["ok"] is True
     with pytest.raises(wj.Refused):
-        wj.inputs(lane, jid, by="somebody-else", dry=True)
+        wj.inputs(work_kind, jid, by="somebody-else", dry=True)
     with pytest.raises(wj.Refused):
-        wj.inputs(lane, "01KTJ0BX00000000000000ZZZZ", by="workrunner", dry=True)
+        wj.inputs(work_kind, "01KTJ0BX00000000000000ZZZZ", by="workrunner", dry=True)
 
 
 def test_a_dry_litigation_task_never_runs_outside_its_out_folder(tmp_path) -> None:

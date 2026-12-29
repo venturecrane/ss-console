@@ -451,13 +451,13 @@ def capture_held_send(
     held under, bound to the person and chat that raised it (only they approve
     it), and to this session (the scans at approval judge what it read)."""
     if call["is_send"] and call["send_recips"] and decision.audit_action == "await_approval":
-        held_anchor, held_work_kind = send_anchor.capture_context(session_id)
+        held_anchor, held_lane = send_anchor.capture_context(session_id)
         PENDING_SEND.capture(
             tool_name,
             args,
             call["send_recips"],
             anchor=held_anchor,
-            lane=held_work_kind,
+            lane=held_lane,
             requester=turn_principal.requester(),
             session_id=session_id,
         )

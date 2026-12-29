@@ -212,9 +212,9 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
     return Ledger(sends, starts, events, inbound, jobs, rules, tokens)
 
 
-def routine_work_kind(fence: ModuleType, facts: Any, skill: str) -> str:
-    key = fence.WORK_KIND_SKILL_PREFIX + skill
-    return key if key in facts.lanes else fence.WORK_KIND_ESCALATION
+def routine_lane(fence: ModuleType, facts: Any, skill: str) -> str:
+    key = fence.LANE_SKILL_PREFIX + skill
+    return key if key in facts.lanes else fence.LANE_ESCALATION
 
 
 def _latest_before(items: list[tuple[datetime, Any]], start: datetime, window: timedelta) -> Any:
@@ -233,7 +233,7 @@ def derive(
     if send.verb in REPLY_VERBS:
         return ("bound_reply" if send.verb.endswith("_bound") else "reply"), None, None
     if send.skill:
-        return f"routine:{send.skill}", None, routine_work_kind(fence, facts, send.skill)
+        return f"routine:{send.skill}", None, routine_lane(fence, facts, send.skill)
     if _OPS_TAG.search(subject):
         return "ops_request", None, None
     tag = _RULE_TAG.search(subject)
@@ -343,7 +343,7 @@ def _shown(facts: Any, address: str) -> str:
 
 
 def report(facts: Any, verdicts: list[Verdict]) -> dict[str, Any]:
-    by_job = Counter((v.path, v.decision) for v in verdicts)
+    by_task = Counter((v.path, v.decision) for v in verdicts)
     refusals = [
         {
             "ts": v.send.ts,
@@ -361,7 +361,7 @@ def report(facts: Any, verdicts: list[Verdict]) -> dict[str, Any]:
     ]
     return {
         "sends": len(verdicts),
-        "by_path": [{"path": p, "decision": d, "count": n} for (p, d), n in sorted(by_job.items())],
+        "by_path": [{"path": p, "decision": d, "count": n} for (p, d), n in sorted(by_task.items())],
         "would_refuse": refusals,
     }
 

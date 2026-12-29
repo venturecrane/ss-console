@@ -271,7 +271,7 @@ def build_broker(seat: Seat) -> Any:
 
     from jobs import job_lanes
 
-    queues = {lane: seat.run_dir / job_lanes.LANE_QUEUE_DIR[lane] for lane in job_lanes.QUEUED_LANES}
+    queues = {work_kind: seat.run_dir / job_lanes.LANE_QUEUE_DIR[work_kind] for work_kind in job_lanes.QUEUED_LANES}
     return build(seat.root, seat.audit_db, queues, slug=SLUG, socket_path=seat.socket_path)
 
 

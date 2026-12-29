@@ -69,7 +69,7 @@ def broker_env(root: Path, audit_db: Path, queues: dict[str, Path], *, slug: str
         "CUSTOMER_SLUG": slug,
         "SMD_GATEWAY_PID": str(GATEWAY_PID),
         "SMD_AUDIT_DB_PATH": str(audit_db),
-        **{queue_env(lane): str(q) for lane, q in queues.items()},
+        **{queue_env(work_kind): str(q) for work_kind, q in queues.items()},
     }
 
 

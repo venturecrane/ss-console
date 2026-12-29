@@ -270,8 +270,8 @@ def test_a_chosen_styles_document_is_made_as_a_styles_base_filed_and_passes_the_
     choice = {"n": 1, "file_id": "r-1", "matter_id": "00000000-0000-0000-0000-0000000c11e7",
               "matter_number": "2024-0113", "saved_on": "2026-05-08", "sha256": hashlib.sha256(blob).hexdigest(),
               "contract": STYLES}  # fmt: skip
-    job = {"mode": "accept", "setup_kind": "discovery_response", "live": True, "choice": choice}
-    v = A.run(job, tmp_path, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=tmp_path / "spec",
+    task = {"mode": "accept", "setup_kind": "discovery_response", "live": True, "choice": choice}
+    v = A.run(task, tmp_path, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=tmp_path / "spec",
               pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed" and v["contract"] == STYLES, v
     assert tenant.writes == [("add_file", "Template - Discovery Response.docx")]

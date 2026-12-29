@@ -62,10 +62,10 @@ def _judge(target: dict[str, str] | None) -> Any:
 def test_the_drain_list_is_valid_and_holds_no_work_kind_that_re_pays_work() -> None:
     # FALSIFIER: list a lane the contract does not declare, or list records,
     # whose checkpoints do not save paid work yet, and this fails.
-    lanes = drain.load_work_kinds()
-    assert lanes == {"drafting", "medchron"}
-    assert lanes <= set(job_lanes.QUEUED_LANES)
-    assert "records" not in lanes
+    work_kinds = drain.load_work_kinds()
+    assert work_kinds == {"drafting", "medchron"}
+    assert work_kinds <= set(job_lanes.QUEUED_LANES)
+    assert "records" not in work_kinds
 
 
 def test_a_drain_list_naming_an_unknown_work_kind_is_refused(tmp_path: Path) -> None:

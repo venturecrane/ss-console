@@ -78,7 +78,7 @@ def _customer(cron_entries: list[dict], slug: str = "crane") -> dict:
     return {"personas": [_persona(slug, cron_entries)]}
 
 
-def test_registers_one_task_per_authored_entry() -> None:
+def test_registers_one_job_per_authored_entry() -> None:
     f = FakeFactory()
     registered = materialize_cron(
         _customer([{"skill": "inbox-triage", "schedule": "0 7-19 * * *", "wake_policy": "always"}]),
@@ -108,7 +108,7 @@ def test_registers_into_each_personas_own_store() -> None:
     assert [c["name"] for c in f.stores["scribe"].creates] == ["op-managed:scribe:digest"]
 
 
-def test_idempotent_reprovision_keeps_one_task() -> None:
+def test_idempotent_reprovision_keeps_one_job() -> None:
     """Materialize twice (same factory/store) → still exactly one job."""
     entries = [{"skill": "inbox-triage", "schedule": "0 7-19 * * *", "wake_policy": "always"}]
     f = FakeFactory()
@@ -153,7 +153,7 @@ def test_dropping_one_of_several_entries_is_cleaned() -> None:
     assert managed == ["op-managed:crane:inbox-triage"]
 
 
-def test_leaves_unmanaged_tasks_untouched() -> None:
+def test_leaves_unmanaged_jobs_untouched() -> None:
     """A user/agent-created job (no managed prefix) is never removed."""
     store = FakeCronStore(jobs=[{"id": "user-1", "name": "my own job", "schedule": "* * * * *"}])
     f = FakeFactory(preset={"crane": store})
@@ -197,7 +197,7 @@ class _RecordingStager:
         return f"{skill}/{pre_run}"
 
 
-def test_pre_run_decides_registers_task_with_staged_script() -> None:
+def test_pre_run_decides_registers_job_with_staged_script() -> None:
     f = FakeFactory()
     stager = _RecordingStager()
     registered = materialize_cron(
@@ -317,7 +317,7 @@ def test_bad_entry_raises_before_mutating_store() -> None:
 # --- drop-ALL reconciliation: the orphan-firing bug -------------------------
 
 
-def test_dropping_all_cron_removes_orphaned_task() -> None:
+def test_dropping_all_cron_removes_orphaned_job() -> None:
     """Dropping ALL of a persona's cron: with the persona in ``reconcile_slugs``,
     its previously-registered managed job is removed. This is the live defect —
     a cron commented out of customer.yaml whose job kept firing across reboots."""
@@ -425,7 +425,7 @@ class TestContainment:
     #2258-incident lever (the sentinel is read by translate.py; this is the
     semantics it invokes)."""
 
-    def test_removes_managed_tasks_and_creates_nothing(self) -> None:
+    def test_removes_managed_jobs_and_creates_nothing(self) -> None:
         entry = {"skill": "inbox-triage", "schedule": "0 * * * *"}
         store = FakeCronStore(
             jobs=[

@@ -36,24 +36,24 @@ def test_a_hand_filing_names_who_filed_it_and_keeps_its_served_sets(seat) -> Non
     """FALSIFIER: record the fixed "smd" and nobody can say who filed the
     version the next change starts from; skip the keep and the next change's
     numbering pin is gone (``set_units.served_numbers`` reads None)."""
-    broker, _client, lane, db, _q = seat
+    broker, _client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
-    data = lane.job_dir(jid) / "data"
+    data = work_kind.job_dir(jid) / "data"
     data.mkdir(parents=True)
     (data / "served-plan.json").write_text(json.dumps({"sets": SERVED}))
     (data / saved.UNIT_FILE).write_text(json.dumps({"label": "x", "answers": [{"number": "1.1"}]}))
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), by="pat"))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), by="pat"))
     assert _row(broker, jid)["state"] == "delivered"
     assert _delivered_meta(db)["by"] == "smd:pat"
-    kept = json.loads((lane.run_dir / saved.STORE / f"{jid}.json").read_text())
+    kept = json.loads((work_kind.run_dir / saved.STORE / f"{jid}.json").read_text())
     assert kept["served"] == SERVED
     assert kept["units"] == []  # the job's own form values are not what SMD filed by hand
 
 
 def test_a_hand_filing_without_a_person_records_none(seat) -> None:
-    _broker, _client, lane, db, _q = seat
+    _broker, _client, work_kind, db, _q = seat
     jid = _ended(seat, "failed")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec()))
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec()))
     assert "by" not in _delivered_meta(db)
 
 

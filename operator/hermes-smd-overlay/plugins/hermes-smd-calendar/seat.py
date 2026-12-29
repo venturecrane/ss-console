@@ -38,7 +38,7 @@ from shared.customer_config import CustomerConfig, CustomerConfigError
 logger = logging.getLogger(__name__)
 
 CALENDAR_SKILL = "calendar"
-LANE = send_anchor.skill_work_kind(CALENDAR_SKILL)
+LANE = send_anchor.skill_lane(CALENDAR_SKILL)
 
 
 class CalendarRefused(RuntimeError):

@@ -91,12 +91,12 @@ def queued_but_not_closed(firm: Firm, monkeypatch: pytest.MonkeyPatch) -> str:
 
 def test_one_yes_never_moves_twice(firm: Firm, monkeypatch) -> None:
     email = queued_but_not_closed(firm, monkeypatch)
-    (job,) = moves(firm)
-    assert go(firm, email)["job_id"] == job["id"]
-    firm.run(job["id"])
+    (task,) = moves(firm)
+    assert go(firm, email)["job_id"] == task["id"]
+    firm.run(task["id"])
     firm.vendor.w["matters"][mid(1)][0]["personAssistingStaffId"] = PAT  # given back on purpose
     assert go(firm, email) == {
-        "ok": True, "accepted": True, "job_id": job["id"], "state": "delivered", "report": "reassign",
+        "ok": True, "accepted": True, "job_id": task["id"], "state": "delivered", "report": "reassign",
     }  # fmt: skip
     assert len(moves(firm)) == 1 and assisting(firm.vendor, mid(1)) == PAT
 
@@ -191,22 +191,22 @@ def test_a_yes_to_a_declined_list_is_never_answered_with_another_lists_move(firm
 
 
 def test_a_move_queued_before_moves_waited_for_a_yes_never_starts(firm: Firm) -> None:
-    job = firm.ask(MOVE_ALL, ALL)["job_id"]
+    task = firm.ask(MOVE_ALL, ALL)["job_id"]
     conn = sqlite3.connect(firm.db)
-    spec = json.loads(firm.job(job)["reassign_json"])
+    spec = json.loads(firm.job(task)["reassign_json"])
     old = {k: v for k, v in spec.items() if k not in ("approved", "leave", "keep_to")}
-    conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(old), job))
+    conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(old), task))
     conn.commit()
     for _ in range(2):
         with pytest.raises(ValueError, match="nobody was shown its list"):
-            record(firm, job, "running")
-    row = firm.job(job)
+            record(firm, task, "running")
+    row = firm.job(task)
     assert row["state"] == "failed" and row["reason"].startswith("envelope_invalid: ")
     told = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROOF_FAILED'").fetchall()
     assert [json.loads(m)["code"] for (m,) in told] == ["job_stopped"]  # SMD is told once
     with pytest.raises(ValueError, match="nobody was shown its list"):
         firm.broker.handle(
-            {"action": "litigation_job_resume", "job_id": job, "reason": "again"}, peer_pid=1, peer_uid=0
+            {"action": "litigation_job_resume", "job_id": task, "reason": "again"}, peer_pid=1, peer_uid=0
         )
     assert firm.ask(MOVE_ALL, ALL)["accepted"] is True  # and nothing waits behind it
 
@@ -215,27 +215,27 @@ def test_a_move_queued_before_moves_waited_for_a_yes_never_starts(firm: Firm) ->
 def test_the_seat_ends_such_a_move_and_tries_it_again_only_if_the_broker_was_away(
     firm: Firm, monkeypatch, answers: bool
 ) -> None:
-    job = firm.ask(MOVE_ALL, ALL)["job_id"]
-    lane = firm.lane
-    lane.job_dir(job).mkdir(parents=True)
-    spec = {k: v for k, v in json.loads(firm.job(job)["reassign_json"]).items() if k != "approved"}
-    (lane.job_dir(job) / "envelope.json").write_text(json.dumps({"report": "reassign", "reassign": spec}))
+    task = firm.ask(MOVE_ALL, ALL)["job_id"]
+    work_kind = firm.lane
+    work_kind.job_dir(task).mkdir(parents=True)
+    spec = {k: v for k, v in json.loads(firm.job(task)["reassign_json"]).items() if k != "approved"}
+    (work_kind.job_dir(task) / "envelope.json").write_text(json.dumps({"report": "reassign", "reassign": spec}))
     if answers:
         conn = sqlite3.connect(firm.db)
-        conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(spec), job))
+        conn.execute("UPDATE litigation_jobs SET reassign_json=? WHERE id=?", (json.dumps(spec), task))
         conn.commit()
 
     def refused(*_a: Any, **_k: Any) -> Any:
         if answers:
             with pytest.raises(ValueError):
-                record(firm, job, "running")
+                record(firm, task, "running")
         raise BrokerError("refused")
 
-    monkeypatch.setattr(lane, "_write_job", lambda _id: lane.job_dir(job))
-    monkeypatch.setattr(lane.broker, "record", refused)
-    monkeypatch.setattr(lane.broker, "status", lambda _id: firm.job(job), raising=False)
-    assert lane._start(job) is None
-    assert (lane._daemon_state(job).get("state") == "failed") is answers
+    monkeypatch.setattr(work_kind, "_write_job", lambda _id: work_kind.job_dir(task))
+    monkeypatch.setattr(work_kind.broker, "record", refused)
+    monkeypatch.setattr(work_kind.broker, "status", lambda _id: firm.job(task), raising=False)
+    assert work_kind._start(task) is None
+    assert (work_kind._daemon_state(task).get("state") == "failed") is answers
 
 
 def test_an_older_yes_is_not_resumed_after_a_newer_request(firm: Firm) -> None:
@@ -284,12 +284,12 @@ def test_a_task_file_that_cannot_be_written_blocks_nothing(firm: Firm, monkeypat
 
 
 def test_a_list_that_came_without_its_cases_is_an_ordinary_stop(firm: Firm) -> None:
-    job = firm.ask(MOVE_ALL, ALL)["job_id"]
-    record(firm, job, "running")
-    record(firm, job, "held", reason="awaiting_go: the list of 4 case(s) waits for a yes")
+    task = firm.ask(MOVE_ALL, ALL)["job_id"]
+    record(firm, task, "running")
+    record(firm, task, "held", reason="awaiting_go: the list of 4 case(s) waits for a yes")
     sent = len(firm.box.bodies)
     out = firm.broker.handle(
-        {"action": "job_note_send", "kind": "litigation_job", "job_id": job}, peer_pid=1, peer_uid=0
+        {"action": "job_note_send", "kind": "litigation_job", "job_id": task}, peer_pid=1, peer_uid=0
     )
     assert out["outcome"] == "not_owed" and out["stop_class"] == "held" and len(firm.box.bodies) == sent
 
@@ -312,11 +312,11 @@ def killed_after(vendor: Vendor, n: int) -> None:
 
 
 def test_a_run_that_left_no_verdict_still_records_its_writes(firm: Firm, monkeypatch) -> None:
-    job = firm.yes(firm.list_for(MOVE_ALL, ALL))["job_id"]
+    task = firm.yes(firm.list_for(MOVE_ALL, ALL))["job_id"]
     killed_after(firm.vendor, 3)
     with pytest.raises(Killed):
-        firm.run(job)
-    firm.lane._report(job, 137, "")
+        firm.run(task)
+    firm.lane._report(task, 137, "")
     kept = audited(firm, "LITIGATION_TASK_FAILED")
     assert kept["reason"].startswith("no_verdict") and len(kept["writes"]) == 3
     assert [w["ok"] for w in kept["writes"]] == [True, True, False]

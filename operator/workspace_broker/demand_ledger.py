@@ -308,7 +308,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         serialize on the database lock and only one can take a slot.
         ``SubmitRefused`` when one of them says no."""
         env = validate_envelope(envelope)
-        job_id = _ulid()
+        task_id = _ulid()
         now = _iso_utc()
         conn = self._connect()
         try:
@@ -347,7 +347,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    job_id,
+                    task_id,
                     now,
                     now,
                     "submitted",
@@ -361,15 +361,15 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 ),
             )
             if counted is not None:
-                job_measures.write(conn, "demand", job_id, None, counted)
+                job_measures.write(conn, "demand", task_id, None, counted)
             conn.commit()
         finally:
             conn.close()
-        queued = {**env, "job_id": job_id, "kind": "demand", "submitted_at": now}
+        queued = {**env, "job_id": task_id, "kind": "demand", "submitted_at": now}
         if supersedes:
             queued["supersedes"] = supersedes
-        self._write_queue(job_id, queued)
-        return job_id
+        self._write_queue(task_id, queued)
+        return task_id
 
     # -- reads -------------------------------------------------------------
     @staticmethod

@@ -400,9 +400,9 @@ print(json.dumps(out))
 def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
     import test_drafting_lane as dl
 
-    lane, client = dl._lane(tmp_path, script=SERVED_RUNNER)
-    dl._submit(lane, client)
-    assert lane.tick() == "delivered"
+    work_kind, client = dl._lane(tmp_path, script=SERVED_RUNNER)
+    dl._submit(work_kind, client)
+    assert work_kind.tick() == "delivered"
     sets_ = client.records[-1][2]["delivery"]["served_sets"]
     assert [x["status"] for x in sets_] == ["filed", "being prepared by us"]
     # FALSIFIER (review, 11-19): the owed set had no durable record once delivered.
@@ -422,10 +422,10 @@ def _delivered_with_owed(seat, owed: list[str]) -> str:
     """A response job delivered by its runner with two files and ``owed`` sets SMD still owes."""
     from jobs.drafting import deliver_by_smd as dbs
 
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
-    dbs.apply(lane, dbs.plan(lane, jid, _rec(), quiet=True))
-    jd = lane.job_dir(jid)
+    dbs.apply(work_kind, dbs.plan(work_kind, jid, _rec(), quiet=True))
+    jd = work_kind.job_dir(jid)
     proof = [{"file_id": f["file_id"], "size": f["bytes"], "sha256": f["sha256"]} for f in _rec()["files"]]
     (jd / "verdict.json").write_text(json.dumps([{"outcome": "delivered", "proof": {"files": proof}}]))
     rows = [{"set": SROG_SET, "drafted_by": "operator", "status": "filed", "document": "A.docx"}]
@@ -449,11 +449,11 @@ def _owed_alerts(client) -> list[str]:
 def test_smd_records_an_owed_set_on_a_delivered_task_proof_first_and_marks_it_filed(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     jid = _delivered_with_owed(seat, [FORM])
-    p = dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=False)
+    p = dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=False)
     assert p["reply"] == f'{FORM}: filed as "Form Responses.docx".'
-    dbs.apply_set(lane, p)
+    dbs.apply_set(work_kind, p)
     row = _row(broker, jid)
     assert row["state"] == "delivered"
     delivery = json.loads(row["delivery_json"])
@@ -461,10 +461,10 @@ def test_smd_records_an_owed_set_on_a_delivered_task_proof_first_and_marks_it_fi
     assert [x["file_id"] for x in broker.drafting.ledger.proven_files(jid)][-1] == "file-form"
     filed = delivery["served_sets"][1]
     assert filed["status"] == "filed" and filed["told"] is False and filed["recorded_at"]
-    rows = json.loads((lane.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
+    rows = json.loads((work_kind.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
     assert rows[1]["status"] == "filed" and rows[1]["document"] == "Form Responses.docx"
     with pytest.raises(dbs.Refused, match="already filed"):
-        dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
+        dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
 
 
 def test_an_smd_filed_set_stays_owed_until_the_attorney_is_told(seat):
@@ -472,38 +472,38 @@ def test_an_smd_filed_set_stays_owed_until_the_attorney_is_told(seat):
     by us"; a filed set with no note to him was closed and he never heard."""
     from jobs.drafting import deliver_by_smd as dbs
 
-    broker, client, lane, _db, _q = seat
+    broker, client, work_kind, _db, _q = seat
     land = "Responses to Demands for Inspection of Land, Set One"
     jid = _delivered_with_owed(seat, [FORM, land])
     with pytest.raises(dbs.Refused, match="not filed yet"):
-        dbs.plan_told(lane, jid, FORM)
-    dbs.apply_set(lane, dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=False))
+        dbs.plan_told(work_kind, jid, FORM)
+    dbs.apply_set(work_kind, dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=False))
     assert _owed_alerts(client) == [f"2 owed by SMD: {TELL}; {land}"]
-    dbs.apply_told(lane, dbs.plan_told(lane, jid, FORM))
+    dbs.apply_told(work_kind, dbs.plan_told(work_kind, jid, FORM))
     assert json.loads(_row(broker, jid)["delivery_json"])["served_sets"][1]["told"] is True
     with pytest.raises(dbs.Refused, match="already marked told"):
-        dbs.plan_told(lane, jid, FORM)
+        dbs.plan_told(work_kind, jid, FORM)
 
 
 def test_a_set_still_owed_after_one_is_recorded_pages_again(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
-    _broker, client, lane, _db, _q = seat
+    _broker, client, work_kind, _db, _q = seat
     other = "Responses to Demands for Inspection of Land, Set One"
     jid = _delivered_with_owed(seat, [FORM, other])
-    dbs.apply_set(lane, dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True))
+    dbs.apply_set(work_kind, dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True))
     assert _owed_alerts(client) == [f"2 owed by SMD: {TELL}; {other}"]
 
 
 def test_a_file_id_already_on_the_task_is_refused(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _delivered_with_owed(seat, [FORM])
     dup = json.loads(json.dumps(HAND))
     dup["files"][0]["file_id"] = _rec()["files"][0]["file_id"]
     with pytest.raises(dbs.Refused, match="is already filed on job"):
-        dbs.plan_set(lane, jid, dup, FORM, quiet=True)
+        dbs.plan_set(work_kind, jid, dup, FORM, quiet=True)
 
 
 def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch):
@@ -512,9 +512,9 @@ def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch)
     from jobs.drafting import deliver_by_smd as dbs
     from jobs.drafting import served_deliver
 
-    broker, _client, lane, _db, _q = seat
+    broker, _client, work_kind, _db, _q = seat
     jid = _delivered_with_owed(seat, [FORM])
-    p = dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
+    p = dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     real = served_deliver.served_mod.write_outcomes
 
     def lost(*a, **k):
@@ -522,12 +522,12 @@ def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch)
 
     monkeypatch.setattr(served_deliver.served_mod, "write_outcomes", lost)
     with pytest.raises(OSError):
-        dbs.apply_set(lane, p)
+        dbs.apply_set(work_kind, p)
     monkeypatch.setattr(served_deliver.served_mod, "write_outcomes", real)
-    again = dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
+    again = dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     assert again["finish"] is True
-    dbs.apply_set(lane, again)
-    rows = json.loads((lane.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
+    dbs.apply_set(work_kind, again)
+    rows = json.loads((work_kind.job_dir(jid) / "data" / served.OUTCOMES).read_text())["sets"]
     assert rows[1]["status"] == "filed"
     assert len(json.loads(_row(broker, jid)["delivery_json"])["files"]) == 3  # nothing recorded twice
 
@@ -535,27 +535,27 @@ def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch)
 def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
     from jobs.drafting import deliver_by_smd as dbs
 
-    _broker, _client, lane, _db, _q = seat
+    _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
     with pytest.raises(dbs.Refused, match="records a set owed on a delivered job"):
-        dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
+        dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     jid2 = _delivered_with_owed(seat, [FORM])
     with pytest.raises(dbs.Refused, match="has no served set"):
-        dbs.plan_set(lane, jid2, json.loads(json.dumps(HAND)), "Responses to Something Else, Set Two", quiet=True)
+        dbs.plan_set(work_kind, jid2, json.loads(json.dumps(HAND)), "Responses to Something Else, Set Two", quiet=True)
 
 
 def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen_rules(tmp_path):
     import test_job_notes as tjn
     from jobs import job_notes
 
-    lane, client = tjn._lane(tmp_path)
+    work_kind, client = tjn._lane(tmp_path)
     jid = tjn.JOB
-    tjn.dl._submit(lane, client, jid)
-    (lane.jobs / jid).mkdir(parents=True, exist_ok=True)
+    tjn.dl._submit(work_kind, client, jid)
+    (work_kind.jobs / jid).mkdir(parents=True, exist_ok=True)
     rules = {"rules": [{"id": "a"}, {"id": "b"}]}
-    (lane.jobs / jid / served.STOP_NOTE).write_text(json.dumps({"code": "served_unknown", "wording_rules": rules}))
+    (work_kind.jobs / jid / served.STOP_NOTE).write_text(json.dumps({"code": "served_unknown", "wording_rules": rules}))
     client.rows[jid] = {"state": "failed", "reason": "served_unknown: SMD has not named the served sets", "attempt": 1}
-    job_notes.tell(lane, jid, why="t")
+    job_notes.tell(work_kind, jid, why="t")
     (alert,) = tjn._alerts(client)
     assert alert["detail"] == (
         "failed (failed): served_unknown: SMD has not named the served sets; next: name the served sets "
@@ -565,11 +565,11 @@ def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen
     assert len(nxt) <= 90, nxt
     # A long reason (a party list) is cut so the next line still fits the broker's 300 characters.
     client.rows[jid] = {"state": "failed", "reason": "party_unknown: " + "Example Party; " * 40, "attempt": 3}
-    job_notes.tell(lane, jid, why="t")
+    job_notes.tell(work_kind, jid, why="t")
     long = tjn._alerts(client)[-1]["detail"]
     assert len(long) <= job_notes.ALERT_MAX and "; next: name the parties" in long, long
     client.rows[jid] = {"state": "failed", "reason": "gate_refused: x", "attempt": 2}
-    job_notes.tell(lane, jid, why="t")
+    job_notes.tell(work_kind, jid, why="t")
     assert "next:" not in tjn._alerts(client)[-1]["detail"]  # every other stop's page is unchanged
 
 

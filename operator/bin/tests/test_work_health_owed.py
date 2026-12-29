@@ -104,7 +104,7 @@ def test_a_help_question_is_listed_in_its_own_words() -> None:
 def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None:
     """Owner's ruling, 2026-11-20: the requester was given the revise
     acknowledgment, so the line names the ended job and how to deliver it."""
-    job = "01JENDEDJOBAAAAAAAAAAAAAAA"
+    task = "01JENDEDJOBAAAAAAAAAAAAAAA"
     row = {
         "id": OWED,
         "created_at": (NOW - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
@@ -113,11 +113,11 @@ def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None
         "document_class": "memo",
         "matter_number": "4417",
         "refusal_code": "",
-        "detail": f"addition to the memo for matter 4417; job {job} had ended failed",
+        "detail": f"addition to the memo for matter 4417; job {task} had ended failed",
     }
     (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
     assert "added to a draft whose job had stopped" in it.what and REF in it.what
-    assert f"jobs.drafting.deliver_by_smd {job}" in it.todo and "file the new version" in it.todo
+    assert f"jobs.drafting.deliver_by_smd {task}" in it.todo and "file the new version" in it.todo
     assert it.job == OWED
 
 

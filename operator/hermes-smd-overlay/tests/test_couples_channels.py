@@ -247,7 +247,7 @@ def test_person_routine_delivers_to_that_persons_dm_only():
     assert job["deliver"] not in (f"telegram:{P2}", f"telegram:{GROUP}")
 
 
-def test_each_partner_gets_their_own_task_and_the_shared_one_goes_to_the_group():
+def test_each_partner_gets_their_own_job_and_the_shared_one_goes_to_the_group():
     jobs = _run(
         _with_cron(
             _couple(),

@@ -503,12 +503,12 @@ def build_lane(d: Daemon) -> DraftingLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
-    if lane is None:
+    work_kind = build_lane(d)
+    if work_kind is None:
         return None
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="drafting-lane", daemon=True)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="drafting-lane", daemon=True)
     t.start()
-    logger.info("drafting lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
+    logger.info("drafting lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 

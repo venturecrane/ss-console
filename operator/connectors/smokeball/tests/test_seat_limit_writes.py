@@ -161,9 +161,9 @@ def test_a_read_the_operator_and_a_child_of_the_seats_own_task_are_never_asked(
     with monkeypatch.context() as gateway:
         gateway.setattr(wr, "_proc_cmdline", lambda _pid: "hermes -p operator gateway run")
         new_file(firm.client)
-    with monkeypatch.context() as job:
-        job.setattr(wr, "_user", lambda: wr.EXEMPT_USER)
-        job.setenv(wr.TASKS_TASK_MARKER_ENV, "01HEXAMPLE")
+    with monkeypatch.context() as task:
+        task.setattr(wr, "_user", lambda: wr.EXEMPT_USER)
+        task.setenv(wr.TASKS_TASK_MARKER_ENV, "01HEXAMPLE")
         new_file(firm.client)
     assert firm.writes() == [f"POST {FILES}", "PUT store"] * 2
     with pytest.raises(wr.SeatPaused):

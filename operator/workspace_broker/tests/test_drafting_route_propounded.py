@@ -87,9 +87,9 @@ def test_each_reply_on_the_filed_sets_reaches_the_propounded_runner_with_every_s
     prior = _delivered(broker, writer)
     out = call(broker, "drafting_job_submit", envelope=_sets(ref, text))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    job = _queued(queue, out["job_id"])
-    assert job["document_class"] == "discovery_set"
-    revise = job["revise"]
+    task = _queued(queue, out["job_id"])
+    assert task["document_class"] == "discovery_set"
+    revise = task["revise"]
     assert revise["prior_job_id"] == prior and revise["folder_id"] == "folder-sets-0001"
     assert [u["file_id"] for u in revise["units"]] == ["file-set-0000", "file-set-0001", "file-set-0002"]
     assert [u["set_type"] for u in revise["units"]] == [
@@ -196,24 +196,24 @@ def test_the_same_email_after_its_revision_failed_partway_is_never_started_again
     does, and a second job re-applies the edits to the revised files."""
     broker, db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _delivered(broker, writer)
-    job = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
+    task = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
     fields = {"cents": 40, "reason": "filing_failed: x", "delivery": {"uploads_started": True}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="failed", fields=fields)
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="failed", fields=fields)
     again = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))
     assert again["accepted"] is False and again["code"] == "revision_partly_filed" and again["smd_told"] is True
-    assert job in again["reason"] and not [p for p in queue.glob("*.json") if job not in p.name and p.stem != prior]
+    assert task in again["reason"] and not [p for p in queue.glob("*.json") if task not in p.name and p.stem != prior]
     assert [o["refusal_code"] for o in smd_owed.open_items(db)["owed"]] == ["revision_partly_filed"]
 
 
 def test_the_same_email_after_its_revision_failed_before_filing_revises_afresh(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
-    job = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="running", fields={})
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=job, state="failed", fields={"cents": 0, "reason": "x"})
+    task = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))["job_id"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 0, "reason": "x"})
     again = call(broker, "drafting_job_submit", envelope=_sets(*REPLIES[2]))
-    assert again["accepted"] and again["mode"] == "revise" and again["job_id"] != job
+    assert again["accepted"] and again["mode"] == "revise" and again["job_id"] != task
 
 
 def test_unidentified_filed_sets_are_called_sets(tmp_path) -> None:

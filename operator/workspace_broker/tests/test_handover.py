@@ -244,15 +244,15 @@ def test_the_sweep_verb_is_the_runners(seat, tmp_path, proofs) -> None:
 
 
 def _task_ends(broker, state: str, reason: str) -> str:
-    job = submit(broker)["job_id"]
-    call(broker, "drafting_job_record", uid=0, job_id=job, state=state, fields={"reason": reason})
-    return job
+    task = submit(broker)["job_id"]
+    call(broker, "drafting_job_record", uid=0, job_id=task, state=state, fields={"reason": reason})
+    return task
 
 
 def test_an_admitted_task_stop_opens_a_hand_over_row(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _task_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
+    task = _task_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["reason"], row["refusal_code"]) == (
         smd_owed.KIND_TASK_STOPPED,
@@ -260,7 +260,7 @@ def test_an_admitted_task_stop_opens_a_hand_over_row(seat, proofs) -> None:
         "job_stopped",
         "revise_no_such_number",
     )
-    assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": job}
+    assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": task}
 
 
 def test_a_task_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(seat, proofs) -> None:
@@ -281,10 +281,10 @@ def test_a_task_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(s
 def test_a_task_stop_row_leaves_the_open_read_once_the_task_is_delivered(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _task_ends(broker, "failed", "revise_not_pinned: a sentence")
+    task = _task_ends(broker, "failed", "revise_not_pinned: a sentence")
     assert len(smd_owed.open_items(db)["owed"]) == 1
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="delivered", fields={"reason": "done"})
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="delivered", fields={"reason": "done"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -415,11 +415,11 @@ def test_a_held_task_that_already_filed_stays_smds() -> None:
 def test_a_held_drafting_task_with_a_filed_document_opens_no_row(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = submit(broker)["job_id"]
+    task = submit(broker)["job_id"]
     filed = {"files": [{"name": "brief.docx", "size": 10, "role": "draft"}], "folder_id": "F1"}
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), job))
-    call(broker, "drafting_job_record", uid=0, job_id=job, state="held", fields={"reason": "rule_unmet: x"})
+        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), task))
+    call(broker, "drafting_job_record", uid=0, job_id=task, state="held", fields={"reason": "rule_unmet: x"})
     assert smd_owed.open_items(db)["owed"] == []
 
 
@@ -455,13 +455,13 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
         resolve_agent_uid=lambda: AGENT_UID,
     )
     proofs("job_stopped")
-    job = m_call(v, "medchron_job_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
+    task = m_call(v, "medchron_job_submit", envelope=envelope(request_ref="<chron1@mail.firm.example>"))["job_id"]
     m_call(
         v,
         "medchron_job_record",
         peer_pid=1,
         peer_uid=ROOT,
-        job_id=job,
+        job_id=task,
         state="held",
         fields={"reason": "records_unreadable: x"},
     )
@@ -491,8 +491,10 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
         DemandLedger(db, tmp_path / "q"), customer_yaml=str(tmp_path / "customer.yaml"), audit_append=writer.append
     )
     proofs("job_stopped")
-    job = d_submit(broker)["job_id"]
-    d_call(broker, "demand_job_record", uid=0, job_id=job, state="failed", fields={"reason": "placeholder_in_paper: x"})
+    task = d_submit(broker)["job_id"]
+    d_call(
+        broker, "demand_job_record", uid=0, job_id=task, state="failed", fields={"reason": "placeholder_in_paper: x"}
+    )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (
         handover.KIND_DEMAND_STOPPED,

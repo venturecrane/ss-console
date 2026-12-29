@@ -279,12 +279,12 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
     :data:`RETRY_SECONDS`; it cannot run meanwhile (its envelope is out of the
     queue, ``claim_next`` refuses its dir, and ``run_child`` refuses to start it)."""
     try:
-        jobs = Path(d.jobs)
-        if not jobs.is_dir():
+        tasks = Path(d.jobs)
+        if not tasks.is_dir():
             return []
         ended = _ended_states()
         done: list[str] = []
-        for jd in sorted(jobs.iterdir()):
+        for jd in sorted(tasks.iterdir()):
             if jd.name == running or not (jd / MARKER).is_file():
                 continue
             st = d._daemon_state(jd.name)

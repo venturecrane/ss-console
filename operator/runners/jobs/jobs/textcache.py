@@ -404,11 +404,11 @@ def main(argv: list[str] | None = None) -> int:
     root = _arg(args, "--dir")
     dry = "--dry-run" in args
     if args[:1] == ["seed"] and "--job" in args:
-        job = Path(args[args.index("--job") + 1])
-        jj = _read(job / "job.json") or {}
-        cache = TextCache(root, method_version=method_version(_model(args)), job_id=str(jj.get("job_id") or job.name))
+        task = Path(args[args.index("--job") + 1])
+        jj = _read(task / "job.json") or {}
+        cache = TextCache(root, method_version=method_version(_model(args)), job_id=str(jj.get("job_id") or task.name))
         cache.read_only = dry
-        print(json.dumps({**seed_task(cache, job), "dry_run": dry, "method_version": cache.method_version}))
+        print(json.dumps({**seed_task(cache, task), "dry_run": dry, "method_version": cache.method_version}))
         return 0
     if args[:1] == ["purge"] and _arg(args, "--matter"):
         print(json.dumps({**purge_matter(root, str(_arg(args, "--matter")), dry), "dry_run": dry}))

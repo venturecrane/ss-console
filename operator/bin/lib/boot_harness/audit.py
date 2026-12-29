@@ -175,7 +175,7 @@ def check_cron_store(bundle: dict[str, Any], ex: Expect) -> Verdict:
     managed = sorted({n for jobs in after.values() for n, _ in jobs if n.startswith("op-managed:")})
     if lost or dupes:
         return Verdict(name, False, f"lost or changed {lost[:5]}; duplicated {dupes[:5]}")
-    if ex.require_managed_tasks and not managed:
+    if ex.require_managed_jobs and not managed:
         return Verdict(name, False, "the fixture authors routines but no op-managed job is in the store")
     total = sum(len(v) for v in after.values())
     return Verdict(name, True, f"{total} job(s) after boot, managed {managed}, none lost or changed, no duplicates")
