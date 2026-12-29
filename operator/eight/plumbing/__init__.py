@@ -83,10 +83,9 @@ OPS: dict[str, Op] = {
     "read_sha": Op("matter_id file_id", READ, {"version": str, "folder_id": str, "name": str, "sha256": str}),
     # THE CLIENT'S SYSTEM, WRITTEN. Asked twice, each is there twice: a receipt goes before every one (save.py)
     "make_folder": Op("matter_id name parent_id?", ONCE, {"folder_id": str}, "write", "make_folder"),
-    # The new file's id is NOT answered. One over the connector's own limit goes in three steps inside the one call
-    # (seat.py), a version too
+    # The new file's id is NOT answered. It goes in three steps inside the one call (seat.py), a version too
     "send_file": Op("matter_id folder_id folder_name path name", ONCE, {"folder_id": str}, "write", "send_file"),
-    # Refuses: version_refused, nothing sent, when the file is no longer at that version, folder and name
+    # Refuses: version_refused, nothing stored: the file is no longer at that version, folder and name, or it broke
     "send_version": Op("matter_id file_id version folder_id name path", ONCE, {}, "write", "send_version"),
     # pages: 400 at most asked; {"n": text or null} answered. Refuses: no_reader
     "page_readings": Op("sha256 pages", READ, {"pages": dict}),
